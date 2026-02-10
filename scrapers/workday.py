@@ -1,0 +1,78 @@
+"""Scraper for Workday career sites using JSON API."""
+
+from __future__ import annotations
+
+import logging
+
+from storage.models import JobListing
+from .base import BaseScraper
+
+logger = logging.getLogger(__name__)
+
+
+class WorkdayScraper(BaseScraper):
+    """Scraper for Workday-powered career sites.
+
+    Workday exposes a JSON API for job searches. The endpoint is typically:
+    https://{tenant}.wd5.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs
+    """
+
+    def fetch_listings(self) -> list[JobListing]:
+        listings = []
+        offset = 0
+        limit = 20
+
+        # Parse the Workday tenant and site from the URL
+        # URL format: https://dcsd.wd5.myworkdayjobs.com/DCSD
+        parts = self.base_url.rstrip("/").split("/")
+        site = parts[-1]
+        host = parts[2]  # e.g. dcsd.wd5.myworkdayjobs.com
+        tenant = host.split(".")[0]
+
+        api_url = f"https://{host}/wday/cxs/{tenant}/{site}/jobs"
+
+        while True:
+            try:
+                payload = {
+                    "appliedFacets": {},
+                    "limit": limit,
+                    "offset": offset,
+                    "searchText": "",
+                }
+                resp = self._post(api_url, json=payload)
+                data = resp.json()
+
+                job_postings = data.get("jobPostings", [])
+                if not job_postings:
+                    break
+
+                for posting in job_postings:
+                    title = posting.get("title", "")
+                    external_path = posting.get("externalPath", "")
+                    posted_on = posting.get("postedOn", "")
+                    location = posting.get("locationsText", "")
+
+                    if external_path:
+                        job_url = f"https://{host}/en-US/{site}{external_path}"
+                    else:
+                        job_url = self.base_url
+
+                    listings.append(JobListing(
+                        district=self.district_name,
+                        title=title,
+                        url=job_url,
+                        location=location,
+                        posted_date=posted_on,
+                    ))
+
+                total = data.get("total", 0)
+                offset += limit
+                if offset >= total:
+                    break
+
+            except Exception as e:
+                logger.error(f"[{self.district_name}] Workday API error at offset {offset}: {e}")
+                break
+
+        logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
+        return listings

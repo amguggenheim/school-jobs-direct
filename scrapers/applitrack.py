@@ -1,0 +1,160 @@
+"""Scraper for Frontline/AppliTrack career sites."""
+
+from __future__ import annotations
+
+import logging
+import re
+
+from storage.models import JobListing
+from .base import BaseScraper
+
+logger = logging.getLogger(__name__)
+
+# Known AppliTrack base URLs for districts.
+# AppliTrack URLs follow the pattern: https://www.applitrack.com/{org}/onlineapp/
+APPLITRACK_URLS = {
+    "Adams 12 Five Star Schools": "https://www.applitrack.com/adams12/onlineapp/",
+    "St Vrain Valley Schools": "https://www.applitrack.com/stvrain/onlineapp/",
+    "Brighton 27J School District": "https://www.applitrack.com/brighton/onlineapp/",
+    "Englewood Schools": "https://www.applitrack.com/englewoodk12/onlineapp/",
+    "Mapleton Public Schools": "https://www.applitrack.com/mapleton/onlineapp/",
+    "Westminster Public Schools": "https://www.applitrack.com/adams50/onlineapp/",
+    "Littleton Public Schools": "https://www.applitrack.com/littleton/onlineapp/",
+    "Sheridan School District": "https://www.applitrack.com/sheridan/onlineapp/",
+    "Township HSD 214": "https://www.applitrack.com/d214/onlineapp/",
+    "Glenbrook HSD 225": "https://www.applitrack.com/d225/onlineapp/",
+    "Evanston Township HSD 202": "https://www.applitrack.com/d202/onlineapp/",
+    "Niles Township HSD 219": "https://www.applitrack.com/d219/onlineapp/",
+    "Maine Township HSD 207": "https://www.generalasp.com/D207/onlineapp/",
+}
+
+
+class AppliTrackScraper(BaseScraper):
+    """Scraper for Frontline/AppliTrack job listing pages.
+
+    AppliTrack embeds an iframe pointing to jobpostings/Output.asp which
+    returns all current job postings as HTML. Each job appears as a table
+    row with the title, JobID, and an Apply button with an onclick handler
+    containing the job code.
+
+    We fetch Output.asp?all=1 directly to get all jobs at once.
+    """
+
+    def __init__(self, district_config: dict, scraping_settings: dict):
+        super().__init__(district_config, scraping_settings)
+        self.applitrack_url = APPLITRACK_URLS.get(
+            self.district_name, self.base_url
+        )
+
+    def fetch_listings(self) -> list[JobListing]:
+        base = self.applitrack_url.rstrip("/") + "/"
+        output_url = base + "jobpostings/Output.asp?all=1"
+
+        try:
+            resp = self._get(output_url)
+            # Handle non-UTF-8 encoding (AppliTrack uses Latin-1)
+            resp.encoding = "latin-1"
+            # Output.asp wraps HTML in JS with escaped quotes - unescape them
+            html = resp.text.replace("\\'", "'").replace('\\"', '"')
+        except Exception as e:
+            logger.error(f"[{self.district_name}] Failed to load Output.asp: {e}")
+            return []
+
+        listings = self._parse_output_page(html, base)
+        logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
+        return listings
+
+    def _parse_output_page(self, html: str, base_url: str) -> list[JobListing]:
+        """Parse the Output.asp HTML to extract job listings.
+
+        Each job has a table row like:
+        <table class='title'>
+          <tr>
+            <td>Job Title Here</td>
+            <td>JobID: 12345 <input onclick="applyFor('12345','Category','Title')"/></td>
+          </tr>
+        </table>
+
+        Followed by detail divs with location, dates, etc.
+        """
+        listings = []
+        seen_ids = set()
+
+        # Extract jobs using the applyFor pattern
+        # applyFor('jobcode', 'category', 'specialty')
+        apply_pattern = re.compile(
+            r"applyFor\('(\d+)','([^']*?)','([^']*?)'\)"
+        )
+
+        # Also extract job titles from the table cells before the JobID
+        # Pattern: <td ...>Job Title</td><td ...>JobID: 12345
+        title_pattern = re.compile(
+            r"<td[^>]*id='wrapword'[^>]*>(.*?)</td>.*?"
+            r"JobID:\s*(\d+)",
+            re.DOTALL,
+        )
+
+        # Try the title pattern first (more reliable for job titles)
+        for match in title_pattern.finditer(html):
+            raw_title = match.group(1)
+            job_id = match.group(2)
+
+            if job_id in seen_ids:
+                continue
+            seen_ids.add(job_id)
+
+            # Clean HTML tags from title
+            title = re.sub(r"<[^>]+>", "", raw_title).strip()
+            if not title:
+                continue
+
+            job_url = f"{base_url}default.aspx?AppliTrackJobId={job_id}"
+
+            # Try to extract location from the detail section that follows
+            location = self._extract_location(html, job_id)
+
+            listings.append(JobListing(
+                district=self.district_name,
+                title=title,
+                url=job_url,
+                location=location,
+            ))
+
+        # If title pattern didn't find anything, fall back to applyFor
+        if not listings:
+            for match in apply_pattern.finditer(html):
+                job_code = match.group(1)
+                title = match.group(3)
+
+                if job_code in seen_ids:
+                    continue
+                seen_ids.add(job_code)
+
+                if not title:
+                    continue
+
+                job_url = f"{base_url}default.aspx?AppliTrackJobId={job_code}"
+
+                listings.append(JobListing(
+                    district=self.district_name,
+                    title=title,
+                    url=job_url,
+                ))
+
+        return listings
+
+    def _extract_location(self, html: str, job_id: str) -> str:
+        """Try to extract location info for a specific job from the page."""
+        # Look for location in the detail section following this job's entry.
+        # Pattern: id='p{jobid}_' ... then a line with "Location" label
+        loc_pattern = re.compile(
+            rf"id='p{job_id}_'.*?Location\s*:?\s*</[^>]+>\s*([^<]+)",
+            re.DOTALL | re.IGNORECASE,
+        )
+        match = loc_pattern.search(html)
+        if match:
+            loc = match.group(1).strip()
+            # Clean up any residual HTML entities
+            loc = loc.replace("&amp;", "&").replace("&nbsp;", " ").strip()
+            return loc
+        return ""

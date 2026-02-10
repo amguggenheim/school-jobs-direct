@@ -1,0 +1,168 @@
+"""Playwright-based browser scraper for PeopleSoft career sites (Jeffco)."""
+
+from __future__ import annotations
+
+import logging
+import re
+from urllib.parse import urljoin
+
+from storage.models import JobListing
+from .base import BaseScraper
+
+logger = logging.getLogger(__name__)
+
+# PeopleSoft career site URLs
+PEOPLESOFT_CONFIGS = {
+    "Jefferson County Public Schools": {
+        "jobs_url": "https://careers.jeffco.k12.co.us/psc/careers/EMPLOYEE/APPLICANT/c/HRS_HRAM_FL.HRS_CG_SEARCH_FL.GBL?FOCUS=Applicant&SiteId=3",
+    },
+}
+
+
+class BrowserScraper(BaseScraper):
+    """Scraper for PeopleSoft career sites using Playwright.
+
+    PeopleSoft sites require clicking "View All Jobs" to load the job list,
+    then parsing structured job data from the rendered page.
+    """
+
+    def fetch_listings(self) -> list[JobListing]:
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            logger.error(
+                f"[{self.district_name}] Playwright not installed. "
+                f"Run: pip install playwright && playwright install chromium"
+            )
+            return []
+
+        config = PEOPLESOFT_CONFIGS.get(self.district_name, {})
+        jobs_url = config.get("jobs_url", self.base_url)
+
+        listings = []
+
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(headless=True)
+                context = browser.new_context(
+                    user_agent=self.user_agent,
+                    viewport={"width": 1280, "height": 720},
+                )
+                page = context.new_page()
+
+                logger.info(f"[{self.district_name}] Loading {jobs_url}")
+                page.goto(jobs_url, wait_until="networkidle", timeout=60000)
+                page.wait_for_timeout(3000)
+
+                # Click "View All Jobs" to load the job search page
+                try:
+                    page.click("text=View All Jobs", timeout=10000)
+                    page.wait_for_timeout(5000)
+                except Exception:
+                    # May already be on the search page
+                    pass
+
+                # Click "Search Jobs" to show all results
+                try:
+                    page.click("text=Search Jobs", timeout=5000)
+                    page.wait_for_timeout(5000)
+                except Exception:
+                    pass
+
+                # Extract job data from PeopleSoft rendered page
+                page_text = page.inner_text("body")
+                listings = self._parse_peoplesoft_jobs(page_text, page.url)
+
+                browser.close()
+
+        except Exception as e:
+            logger.error(f"[{self.district_name}] Browser scraper failed: {e}")
+
+        logger.info(f"[{self.district_name}] Found {len(listings)} listings")
+        return listings
+
+    def _parse_peoplesoft_jobs(self, text: str, page_url: str) -> list[JobListing]:
+        """Parse job listings from PeopleSoft rendered text.
+
+        PeopleSoft renders jobs in a pattern like:
+            Job Title
+            Job ID12345
+            LocationSome Location
+            DepartmentSome Dept
+            Job FamilySome Family
+            Posted Date01/15/2026
+            Close Date02/15/2026
+        """
+        listings = []
+
+        # Split into sections by "Job ID" markers
+        # Each job starts with a title line followed by Job ID
+        lines = [l.strip() for l in text.split("\n") if l.strip()]
+
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+
+            # Look for "Job ID" followed by a number
+            job_id_match = re.match(r"Job\s*ID\s*(\d+)", line)
+            if job_id_match:
+                job_id = job_id_match.group(1)
+
+                # Title is the line before Job ID
+                title = lines[i - 1] if i > 0 else ""
+
+                # Skip if title looks like a nav element
+                if not title or len(title) < 5 or title.lower() in (
+                    "search jobs", "clear search", "save search",
+                ):
+                    i += 1
+                    continue
+
+                # Parse subsequent metadata lines
+                location = ""
+                department = ""
+                posted_date = ""
+                close_date = ""
+                job_family = ""
+
+                for j in range(i + 1, min(i + 10, len(lines))):
+                    meta = lines[j]
+                    if meta.startswith("Location"):
+                        location = meta[len("Location"):].strip()
+                    elif meta.startswith("Department"):
+                        department = meta[len("Department"):].strip()
+                    elif meta.startswith("Posted Date"):
+                        posted_date = meta[len("Posted Date"):].strip()
+                    elif meta.startswith("Close Date"):
+                        close_date = meta[len("Close Date"):].strip()
+                    elif meta.startswith("Job Family"):
+                        job_family = meta[len("Job Family"):].strip()
+                    elif re.match(r"Job\s*ID\s*\d+", meta):
+                        # Hit next job
+                        break
+
+                # Build job URL
+                base = page_url.split("/psc/")[0] if "/psc/" in page_url else page_url
+                job_url = (
+                    f"{base}/psc/careers/EMPLOYEE/APPLICANT/c/"
+                    f"HRS_HRAM_FL.HRS_CG_SEARCH_FL.GBL?Page=HRS_APP_JBPST_FL"
+                    f"&Action=U&FOCUS=Applicant&SiteId=3&JobOpeningId={job_id}"
+                    f"&PostingSeq=1"
+                )
+
+                loc = location or department
+                snippet = f"Job Family: {job_family}" if job_family else ""
+
+                listings.append(JobListing(
+                    district=self.district_name,
+                    title=title,
+                    url=job_url,
+                    location=loc,
+                    posted_date=posted_date,
+                    closing_date=close_date,
+                    description_snippet=snippet,
+                ))
+
+            i += 1
+
+        return listings

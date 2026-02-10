@@ -1,0 +1,208 @@
+"""Scraper for Infor/Paradox career sites (BVSD)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+
+from storage.models import JobListing
+from .base import BaseScraper
+
+logger = logging.getLogger(__name__)
+
+
+class InforParadoxScraper(BaseScraper):
+    """Scraper for Infor/Paradox-powered career sites.
+
+    These sites often embed job data in a `window.__PRELOAD_STATE__` or
+    similar JavaScript variable in the page source. We try to extract
+    that JSON first, and fall back to Playwright if needed.
+    """
+
+    def fetch_listings(self) -> list[JobListing]:
+        listings = []
+
+        # First try: fetch page source and look for embedded JSON
+        try:
+            resp = self._get(self.base_url)
+            listings = self._extract_from_preload(resp.text)
+            if listings:
+                logger.info(
+                    f"[{self.district_name}] Extracted {len(listings)} listings "
+                    f"from preload state"
+                )
+                return listings
+        except Exception as e:
+            logger.warning(f"[{self.district_name}] Preload extraction failed: {e}")
+
+        # Second try: look for an API endpoint in the page source
+        try:
+            resp = self._get(self.base_url)
+            api_listings = self._try_api_endpoints(resp.text)
+            if api_listings:
+                return api_listings
+        except Exception as e:
+            logger.warning(f"[{self.district_name}] API endpoint search failed: {e}")
+
+        # Third try: use Playwright
+        try:
+            listings = self._browser_fallback()
+        except Exception as e:
+            logger.error(f"[{self.district_name}] Browser fallback failed: {e}")
+
+        return listings
+
+    def _extract_from_preload(self, html: str) -> list[JobListing]:
+        """Try to extract job data from embedded JavaScript state."""
+        patterns = [
+            r"window\.__PRELOAD_STATE__\s*=\s*({.*?});",
+            r"window\.__INITIAL_STATE__\s*=\s*({.*?});",
+            r"window\.__DATA__\s*=\s*({.*?});",
+            r"window\.jobData\s*=\s*(\[.*?\]);",
+        ]
+
+        for pattern in patterns:
+            match = re.search(pattern, html, re.DOTALL)
+            if match:
+                try:
+                    data = json.loads(match.group(1))
+                    return self._parse_json_state(data)
+                except json.JSONDecodeError:
+                    continue
+
+        return []
+
+    def _parse_json_state(self, data: dict | list) -> list[JobListing]:
+        """Parse a preload state object to extract job listings."""
+        listings = []
+
+        if isinstance(data, list):
+            for item in data:
+                listing = self._extract_job_from_dict(item)
+                if listing:
+                    listings.append(listing)
+        elif isinstance(data, dict):
+            # Walk the dict looking for arrays of job-like objects
+            for key, value in data.items():
+                if isinstance(value, list):
+                    for item in value:
+                        if isinstance(item, dict):
+                            listing = self._extract_job_from_dict(item)
+                            if listing:
+                                listings.append(listing)
+                elif isinstance(value, dict):
+                    listings.extend(self._parse_json_state(value))
+
+        return listings
+
+    def _extract_job_from_dict(self, d: dict) -> JobListing | None:
+        """Try to extract a job listing from a dictionary."""
+        # Look for common field names
+        title_keys = ["title", "jobTitle", "job_title", "name", "positionTitle", "position_title"]
+        url_keys = ["url", "applyUrl", "apply_url", "link", "detailUrl", "detail_url", "jobUrl"]
+        location_keys = ["location", "locationText", "city", "site"]
+
+        title = None
+        url = None
+        location = ""
+
+        for key in title_keys:
+            if key in d and d[key]:
+                title = str(d[key]).strip()
+                break
+
+        for key in url_keys:
+            if key in d and d[key]:
+                url = str(d[key]).strip()
+                break
+
+        for key in location_keys:
+            if key in d and d[key]:
+                location = str(d[key]).strip()
+                break
+
+        if title and len(title) > 3:
+            return JobListing(
+                district=self.district_name,
+                title=title,
+                url=url or self.base_url,
+                location=location,
+            )
+        return None
+
+    def _try_api_endpoints(self, html: str) -> list[JobListing]:
+        """Look for API endpoint URLs in page source and try fetching them."""
+        # Look for API URLs in the JavaScript
+        api_patterns = [
+            r'"(https?://[^"]*api[^"]*jobs[^"]*)"',
+            r'"(https?://[^"]*careers[^"]*api[^"]*)"',
+            r'"(/api/[^"]*jobs[^"]*)"',
+        ]
+
+        for pattern in api_patterns:
+            matches = re.findall(pattern, html, re.IGNORECASE)
+            for url in matches:
+                try:
+                    resp = self._get(url)
+                    data = resp.json()
+                    listings = self._parse_json_state(data)
+                    if listings:
+                        logger.info(
+                            f"[{self.district_name}] Found {len(listings)} jobs via API: {url}"
+                        )
+                        return listings
+                except Exception:
+                    continue
+
+        return []
+
+    def _browser_fallback(self) -> list[JobListing]:
+        """Use Playwright as a last resort."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            logger.error(
+                f"[{self.district_name}] Playwright not installed for browser fallback"
+            )
+            return []
+
+        listings = []
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            context = browser.new_context(user_agent=self.user_agent)
+            page = context.new_page()
+
+            page.goto(self.base_url, wait_until="networkidle", timeout=60000)
+            page.wait_for_timeout(5000)
+
+            # Try to extract job data from the rendered page
+            links = page.evaluate("""
+                () => {
+                    const results = [];
+                    document.querySelectorAll('a[href]').forEach(a => {
+                        const text = a.innerText.trim();
+                        const href = a.href;
+                        if (text && text.length > 5 && href) {
+                            results.push({title: text, url: href});
+                        }
+                    });
+                    return results;
+                }
+            """)
+
+            seen = set()
+            for link in links:
+                if link["url"] not in seen:
+                    seen.add(link["url"])
+                    listings.append(JobListing(
+                        district=self.district_name,
+                        title=link["title"],
+                        url=link["url"],
+                    ))
+
+            browser.close()
+
+        logger.info(f"[{self.district_name}] Browser fallback found {len(listings)} links")
+        return listings

@@ -1,0 +1,580 @@
+// ===== State =====
+let allJobs = [];
+let allDistricts = [];
+let selectedAlertDistricts = ['all'];
+let alertKeywords = [];
+let alertExclusions = [];
+
+// ===== Navigation =====
+
+function showView(viewName) {
+  var views = document.querySelectorAll('.view');
+  for (var i = 0; i < views.length; i++) {
+    views[i].style.display = 'none';
+  }
+
+  var target = document.getElementById('view-' + viewName);
+  if (target) {
+    target.style.display = '';
+    // Re-trigger fade animation
+    target.style.animation = 'none';
+    target.offsetHeight; // force reflow
+    target.style.animation = '';
+  }
+
+  var links = document.querySelectorAll('.nav-link');
+  for (var i = 0; i < links.length; i++) {
+    links[i].classList.remove('active');
+    if (links[i].getAttribute('data-view') === viewName) {
+      links[i].classList.add('active');
+    }
+  }
+
+  // Close mobile menu if open
+  var navLinks = document.querySelector('.nav-links');
+  if (navLinks) {
+    navLinks.classList.remove('open');
+  }
+}
+
+function toggleMobileMenu() {
+  var navLinks = document.querySelector('.nav-links');
+  if (navLinks) {
+    navLinks.classList.toggle('open');
+  }
+}
+
+// ===== Utility =====
+
+function formatDate(dateStr) {
+  if (!dateStr) return '';
+  var d = new Date(dateStr);
+  if (isNaN(d.getTime())) return dateStr;
+  var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
+}
+
+function isNewJob(dateStr) {
+  if (!dateStr) return false;
+  var posted = new Date(dateStr);
+  var now = new Date();
+  var diffDays = (now - posted) / (1000 * 60 * 60 * 24);
+  return diffDays <= 7;
+}
+
+function escapeHTML(str) {
+  var div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ===== Jobs View =====
+
+async function loadStats() {
+  try {
+    var resp = await fetch('/api/stats');
+    if (!resp.ok) throw new Error('Failed to load stats');
+    var data = await resp.json();
+    document.getElementById('stat-districts').textContent = data.total_districts || 0;
+    document.getElementById('stat-listings').textContent = data.total_jobs || 0;
+    document.getElementById('stat-new').textContent = data.new_this_week || 0;
+  } catch (err) {
+    console.error('Error loading stats:', err);
+    document.getElementById('stat-districts').textContent = '--';
+    document.getElementById('stat-listings').textContent = '--';
+    document.getElementById('stat-new').textContent = '--';
+  }
+}
+
+async function loadJobs() {
+  var jobsList = document.getElementById('jobs-list');
+  var jobsCount = document.getElementById('jobs-count');
+  jobsList.innerHTML = '<div class="loading-indicator">Loading...</div>';
+  jobsCount.textContent = 'Loading jobs...';
+
+  var params = new URLSearchParams();
+  var search = document.getElementById('search-input').value.trim();
+  var district = document.getElementById('filter-district').value;
+  var category = document.getElementById('filter-category').value;
+  var region = document.getElementById('filter-region').value;
+  var sort = document.getElementById('filter-sort').value;
+
+  if (search) params.set('q', search);
+  if (district) params.set('district', district);
+  if (category) params.set('category', category);
+  if (region) params.set('region', region);
+  if (sort) params.set('sort', sort);
+
+  try {
+    var url = '/api/jobs' + (params.toString() ? '?' + params.toString() : '');
+    var resp = await fetch(url);
+    if (!resp.ok) throw new Error('Failed to load jobs');
+    var data = await resp.json();
+    allJobs = data.jobs || data || [];
+    renderJobs(allJobs);
+  } catch (err) {
+    console.error('Error loading jobs:', err);
+    jobsList.innerHTML = '<div class="loading-indicator">Unable to load jobs. Please try again later.</div>';
+    jobsCount.textContent = '';
+  }
+}
+
+function renderJobs(jobs) {
+  var jobsList = document.getElementById('jobs-list');
+  var jobsCount = document.getElementById('jobs-count');
+
+  if (!jobs || jobs.length === 0) {
+    jobsList.innerHTML = '<div class="loading-indicator">No jobs found matching your criteria.</div>';
+    jobsCount.textContent = '0 jobs found';
+    return;
+  }
+
+  jobsCount.textContent = jobs.length + ' job' + (jobs.length !== 1 ? 's' : '') + ' found';
+  var html = '';
+  for (var i = 0; i < jobs.length; i++) {
+    html += jobCardHTML(jobs[i]);
+  }
+  jobsList.innerHTML = html;
+}
+
+function jobCardHTML(job) {
+  var cat = (job.category || 'other').toLowerCase();
+  var categoryClass = 'category-' + cat;
+
+  var tagClass = 'tag-' + cat;
+  if (cat === 'admin' || cat === 'administration') {
+    tagClass = 'tag-admin';
+    categoryClass = 'category-admin';
+  } else if (cat === 'teacher' || cat === 'teaching') {
+    tagClass = 'tag-teacher';
+    categoryClass = 'category-teacher';
+  } else if (cat === 'support') {
+    tagClass = 'tag-support';
+    categoryClass = 'category-support';
+  } else {
+    tagClass = 'tag-other';
+    categoryClass = 'category-other';
+  }
+
+  var catLabel = job.category || 'Other';
+  var newTag = '';
+  if (isNewJob(job.posted_date || job.first_seen)) {
+    newTag = ' <span class="tag tag-new">NEW</span>';
+  }
+
+  var viewBtn = '';
+  if (job.url) {
+    viewBtn = '<a href="' + escapeHTML(job.url) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline">View</a>';
+  }
+
+  return (
+    '<div class="job-card ' + categoryClass + '">' +
+      '<div class="job-card-body">' +
+        '<div class="job-card-title">' +
+          escapeHTML(job.title || 'Untitled Position') +
+          ' <span class="tag ' + tagClass + '">' + escapeHTML(catLabel) + '</span>' +
+          newTag +
+        '</div>' +
+        '<div class="job-card-meta">' +
+          '<span>' + escapeHTML(job.district || '') + '</span>' +
+          (job.location ? '<span>' + escapeHTML(job.location) + '</span>' : '') +
+          '<span>' + formatDate(job.posted_date || job.first_seen) + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="job-card-actions">' + viewBtn + '</div>' +
+    '</div>'
+  );
+}
+
+function applyFilters() {
+  loadJobs();
+}
+
+// ===== Populate Dropdowns =====
+
+async function loadDistricts() {
+  try {
+    var resp = await fetch('/api/districts');
+    if (!resp.ok) throw new Error('Failed to load districts');
+    var data = await resp.json();
+    allDistricts = data.districts || data || [];
+
+    // Populate filter dropdown
+    var districtSelect = document.getElementById('filter-district');
+    var regionSelect = document.getElementById('filter-region');
+    var regions = {};
+
+    for (var i = 0; i < allDistricts.length; i++) {
+      var d = allDistricts[i];
+      var opt = document.createElement('option');
+      opt.value = d.name || d.id || '';
+      opt.textContent = d.name || '';
+      districtSelect.appendChild(opt);
+
+      if (d.region && !regions[d.region]) {
+        regions[d.region] = true;
+        var regionOpt = document.createElement('option');
+        regionOpt.value = d.region;
+        regionOpt.textContent = d.region;
+        regionSelect.appendChild(regionOpt);
+      }
+    }
+
+    // Populate alert district chips
+    renderDistrictChips();
+  } catch (err) {
+    console.error('Error loading districts:', err);
+  }
+}
+
+function renderDistrictChips() {
+  var container = document.getElementById('district-chips');
+  var html = '<span class="chip ' + (selectedAlertDistricts.indexOf('all') !== -1 ? 'chip-selected' : '') + '" data-district="all" onclick="toggleDistrictChip(\'all\')">All Districts</span>';
+
+  for (var i = 0; i < allDistricts.length; i++) {
+    var name = allDistricts[i].name || '';
+    var isSelected = selectedAlertDistricts.indexOf(name) !== -1;
+    html += '<span class="chip ' + (isSelected ? 'chip-selected' : '') + '" data-district="' + escapeHTML(name) + '" onclick="toggleDistrictChip(\'' + escapeHTML(name).replace(/'/g, "\\'") + '\')">' + escapeHTML(name) + '</span>';
+  }
+  container.innerHTML = html;
+}
+
+// ===== Email Alerts View =====
+
+function toggleDistrictChip(name) {
+  if (name === 'all') {
+    // Toggle "All Districts"
+    if (selectedAlertDistricts.indexOf('all') !== -1) {
+      selectedAlertDistricts = [];
+    } else {
+      selectedAlertDistricts = ['all'];
+    }
+  } else {
+    // Remove "all" if selecting individual districts
+    var allIdx = selectedAlertDistricts.indexOf('all');
+    if (allIdx !== -1) {
+      selectedAlertDistricts.splice(allIdx, 1);
+    }
+
+    var idx = selectedAlertDistricts.indexOf(name);
+    if (idx !== -1) {
+      selectedAlertDistricts.splice(idx, 1);
+    } else {
+      selectedAlertDistricts.push(name);
+    }
+
+    // If none selected, default back to all
+    if (selectedAlertDistricts.length === 0) {
+      selectedAlertDistricts = ['all'];
+    }
+  }
+  renderDistrictChips();
+}
+
+function addKeyword(text) {
+  text = text.trim();
+  if (!text || alertKeywords.indexOf(text) !== -1) return;
+  alertKeywords.push(text);
+  renderKeywordChips();
+}
+
+function removeKeyword(index) {
+  alertKeywords.splice(index, 1);
+  renderKeywordChips();
+}
+
+function renderKeywordChips() {
+  var container = document.getElementById('keyword-chips');
+  var html = '';
+  for (var i = 0; i < alertKeywords.length; i++) {
+    html += '<span class="chip chip-selected">' +
+      escapeHTML(alertKeywords[i]) +
+      ' <span class="chip-remove" onclick="removeKeyword(' + i + ')">&times;</span>' +
+    '</span>';
+  }
+  container.innerHTML = html;
+}
+
+function handleKeywordKeydown(e) {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    var input = document.getElementById('keyword-input');
+    addKeyword(input.value);
+    input.value = '';
+  }
+}
+
+function addExclusion(text) {
+  text = text.trim();
+  if (!text || alertExclusions.indexOf(text) !== -1) return;
+  alertExclusions.push(text);
+  renderExclusionChips();
+}
+
+function removeExclusion(index) {
+  alertExclusions.splice(index, 1);
+  renderExclusionChips();
+}
+
+function renderExclusionChips() {
+  var container = document.getElementById('exclusion-chips');
+  var html = '';
+  for (var i = 0; i < alertExclusions.length; i++) {
+    html += '<span class="chip chip-selected">' +
+      escapeHTML(alertExclusions[i]) +
+      ' <span class="chip-remove" onclick="removeExclusion(' + i + ')">&times;</span>' +
+    '</span>';
+  }
+  container.innerHTML = html;
+}
+
+function handleExclusionKeydown(e) {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    var input = document.getElementById('exclusion-input');
+    addExclusion(input.value);
+    input.value = '';
+  }
+}
+
+async function subscribe(e) {
+  if (e) e.preventDefault();
+  var statusEl = document.getElementById('subscribe-status');
+  statusEl.className = 'form-status';
+  statusEl.style.display = 'none';
+
+  var email = document.getElementById('alert-email').value.trim();
+  if (!email) {
+    statusEl.textContent = 'Please enter your email address.';
+    statusEl.className = 'form-status error';
+    statusEl.style.display = 'block';
+    return;
+  }
+
+  var frequency = document.getElementById('alert-frequency').value;
+
+  var districts = selectedAlertDistricts.indexOf('all') !== -1 ? [] : selectedAlertDistricts;
+
+  var payload = {
+    email: email,
+    districts: districts,
+    keywords: alertKeywords,
+    exclusions: alertExclusions,
+    frequency: frequency
+  };
+
+  try {
+    var resp = await fetch('/api/subscribers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!resp.ok) {
+      var errData = await resp.json().catch(function() { return {}; });
+      throw new Error(errData.message || 'Subscription failed');
+    }
+    statusEl.textContent = 'Subscribed successfully! You will receive job alerts at ' + email + '.';
+    statusEl.className = 'form-status success';
+    statusEl.style.display = 'block';
+
+    // Reset form
+    document.getElementById('alert-email').value = '';
+    alertKeywords = [];
+    alertExclusions = [];
+    selectedAlertDistricts = ['all'];
+    renderKeywordChips();
+    renderExclusionChips();
+    renderDistrictChips();
+  } catch (err) {
+    console.error('Subscribe error:', err);
+    statusEl.textContent = 'Error: ' + err.message;
+    statusEl.className = 'form-status error';
+    statusEl.style.display = 'block';
+  }
+}
+
+// ===== Add District View =====
+
+async function detectPlatform() {
+  var urlInput = document.getElementById('detect-url');
+  var resultEl = document.getElementById('detect-result');
+  var formEl = document.getElementById('add-district-form');
+  var url = urlInput.value.trim();
+
+  if (!url) {
+    resultEl.textContent = 'Please enter a URL.';
+    resultEl.className = 'detect-result error';
+    resultEl.style.display = 'block';
+    formEl.style.display = 'none';
+    return;
+  }
+
+  resultEl.textContent = 'Detecting platform...';
+  resultEl.className = 'detect-result';
+  resultEl.style.display = 'block';
+  formEl.style.display = 'none';
+
+  try {
+    var resp = await fetch('/api/districts/detect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: url })
+    });
+    if (!resp.ok) throw new Error('Detection request failed');
+    var data = await resp.json();
+
+    if (data.supported) {
+      resultEl.innerHTML = '<strong>Platform detected:</strong> ' + escapeHTML(data.platform || 'Unknown') +
+        ' &mdash; <span style="color:#276749">Supported</span>';
+      resultEl.className = 'detect-result detected';
+      formEl.style.display = 'block';
+    } else if (data.platform) {
+      resultEl.innerHTML = '<strong>Platform detected:</strong> ' + escapeHTML(data.platform) +
+        ' &mdash; <span style="color:#856404">Not yet supported</span>';
+      resultEl.className = 'detect-result unsupported';
+      formEl.style.display = 'none';
+    } else {
+      resultEl.textContent = 'Could not detect a known job board platform at this URL.';
+      resultEl.className = 'detect-result unsupported';
+      formEl.style.display = 'none';
+    }
+  } catch (err) {
+    console.error('Detect error:', err);
+    resultEl.textContent = 'Error: Could not detect platform. Please check the URL and try again.';
+    resultEl.className = 'detect-result error';
+    resultEl.style.display = 'block';
+    formEl.style.display = 'none';
+  }
+}
+
+async function submitDistrict(e) {
+  if (e) e.preventDefault();
+  var statusEl = document.getElementById('add-district-status');
+  statusEl.className = 'form-status';
+  statusEl.style.display = 'none';
+
+  var url = document.getElementById('detect-url').value.trim();
+  var name = document.getElementById('district-name').value.trim();
+  var region = document.getElementById('district-region').value.trim();
+
+  if (!name || !region) {
+    statusEl.textContent = 'Please fill in all fields.';
+    statusEl.className = 'form-status error';
+    statusEl.style.display = 'block';
+    return;
+  }
+
+  // Detect platform from the URL
+  var detected_platform = '';
+  var urlLower = url.toLowerCase();
+  if (urlLower.indexOf('applitrack.com') !== -1 || urlLower.indexOf('generalasp.com') !== -1) {
+    detected_platform = 'applitrack';
+  } else if (urlLower.indexOf('redroverk12.com') !== -1) {
+    detected_platform = 'redrover';
+  } else if (urlLower.indexOf('schoolspring.com') !== -1) {
+    detected_platform = 'schoolspring';
+  } else if (urlLower.indexOf('workday') !== -1) {
+    detected_platform = 'workday';
+  } else if (urlLower.indexOf('oraclecloud.com') !== -1) {
+    detected_platform = 'oracle_hcm';
+  }
+
+  var payload = {
+    url: url,
+    name: name,
+    detected_platform: detected_platform
+  };
+
+  try {
+    var resp = await fetch('/api/districts/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!resp.ok) {
+      var errData = await resp.json().catch(function() { return {}; });
+      throw new Error(errData.message || 'Submission failed');
+    }
+    statusEl.textContent = 'District submitted successfully! We will review and add it shortly.';
+    statusEl.className = 'form-status success';
+    statusEl.style.display = 'block';
+
+    // Reset form
+    document.getElementById('detect-url').value = '';
+    document.getElementById('district-name').value = '';
+    document.getElementById('district-region').value = '';
+    document.getElementById('detect-result').style.display = 'none';
+    document.getElementById('add-district-form').style.display = 'none';
+
+    // Refresh grid
+    loadDistrictGrid();
+  } catch (err) {
+    console.error('Submit district error:', err);
+    statusEl.textContent = 'Error: ' + err.message;
+    statusEl.className = 'form-status error';
+    statusEl.style.display = 'block';
+  }
+}
+
+async function loadDistrictGrid() {
+  var grid = document.getElementById('district-grid');
+  grid.innerHTML = '<div class="loading-indicator">Loading districts...</div>';
+
+  try {
+    var resp = await fetch('/api/districts');
+    if (!resp.ok) throw new Error('Failed to load districts');
+    var data = await resp.json();
+    var districts = data.districts || data || [];
+
+    if (districts.length === 0) {
+      grid.innerHTML = '<div class="loading-indicator">No districts tracked yet.</div>';
+      return;
+    }
+
+    var html = '';
+    for (var i = 0; i < districts.length; i++) {
+      var d = districts[i];
+      html += '<div class="district-card">' +
+        '<div class="district-card-name">' + escapeHTML(d.name || '') + '</div>' +
+        '<div class="district-card-region">' + escapeHTML(d.region || '') + '</div>' +
+        '<span class="district-card-badge">' + escapeHTML(d.scraper || 'Unknown') + '</span>' +
+      '</div>';
+    }
+    grid.innerHTML = html;
+  } catch (err) {
+    console.error('Error loading district grid:', err);
+    grid.innerHTML = '<div class="loading-indicator">Unable to load districts.</div>';
+  }
+}
+
+// ===== Init =====
+
+document.addEventListener('DOMContentLoaded', function() {
+  loadStats();
+  loadJobs();
+  loadDistricts();
+  loadDistrictGrid();
+
+  // Search on Enter key
+  var searchInput = document.getElementById('search-input');
+  if (searchInput) {
+    searchInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        applyFilters();
+      }
+    });
+  }
+
+  // Detect URL on Enter key
+  var detectUrlInput = document.getElementById('detect-url');
+  if (detectUrlInput) {
+    detectUrlInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        detectPlatform();
+      }
+    });
+  }
+});

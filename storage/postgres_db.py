@@ -1,0 +1,462 @@
+"""Postgres database layer for the school district job scraper.
+
+Replaces the SQLite storage backend with PostgreSQL via psycopg2.
+Connects using a DATABASE_URL environment variable or an explicit URL
+passed to the constructor.
+"""
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+
+import psycopg2
+import psycopg2.extras
+
+from storage.models import JobListing
+
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _generate_job_id(district: str, title: str, url: str) -> str:
+    """Create a deterministic SHA-256 job ID from district + title + url."""
+    raw = f"{district.strip().lower()}|{title.strip().lower()}|{url.strip().lower()}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _now() -> datetime:
+    """Return the current UTC timestamp."""
+    return datetime.now(timezone.utc)
+
+
+# ---------------------------------------------------------------------------
+# Schema DDL
+# ---------------------------------------------------------------------------
+
+_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS jobs (
+    job_id              TEXT PRIMARY KEY,
+    district            TEXT NOT NULL,
+    title               TEXT NOT NULL,
+    url                 TEXT NOT NULL,
+    category            TEXT DEFAULT '',
+    location            TEXT DEFAULT '',
+    posted_date         TEXT,
+    closing_date        TEXT,
+    description_snippet TEXT DEFAULT '',
+    first_seen          TIMESTAMP NOT NULL,
+    last_seen           TIMESTAMP NOT NULL,
+    notified            BOOLEAN DEFAULT FALSE
+);
+
+CREATE TABLE IF NOT EXISTS scrape_runs (
+    id               SERIAL PRIMARY KEY,
+    run_time         TIMESTAMP NOT NULL,
+    district         TEXT NOT NULL,
+    jobs_found       INTEGER DEFAULT 0,
+    jobs_matched     INTEGER DEFAULT 0,
+    new_jobs         INTEGER DEFAULT 0,
+    errors           TEXT DEFAULT '',
+    duration_seconds REAL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS districts (
+    name     TEXT PRIMARY KEY,
+    region   TEXT DEFAULT '',
+    url      TEXT NOT NULL,
+    scraper  TEXT NOT NULL,
+    notes    TEXT DEFAULT '',
+    active   BOOLEAN DEFAULT TRUE,
+    added_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS subscribers (
+    id                SERIAL PRIMARY KEY,
+    email             TEXT NOT NULL,
+    districts         JSONB DEFAULT '[]',
+    keywords          JSONB DEFAULT '[]',
+    exclusions        JSONB DEFAULT '[]',
+    frequency         TEXT DEFAULT 'daily',
+    unsubscribe_token TEXT NOT NULL,
+    active            BOOLEAN DEFAULT TRUE,
+    created_at        TIMESTAMP DEFAULT NOW(),
+    UNIQUE(email)
+);
+
+CREATE TABLE IF NOT EXISTS district_requests (
+    id                SERIAL PRIMARY KEY,
+    url               TEXT NOT NULL,
+    name              TEXT DEFAULT '',
+    detected_platform TEXT DEFAULT '',
+    status            TEXT DEFAULT 'pending',
+    submitted_at      TIMESTAMP DEFAULT NOW()
+);
+"""
+
+# ---------------------------------------------------------------------------
+# Database class
+# ---------------------------------------------------------------------------
+
+class PostgresDB:
+    """Thin Postgres wrapper that owns one connection and exposes
+    domain-specific helper methods for the job-scraper application."""
+
+    def __init__(self, database_url: Optional[str] = None) -> None:
+        self.database_url = database_url or os.environ.get("DATABASE_URL", "")
+        if not self.database_url:
+            raise ValueError(
+                "No database URL provided. Pass one explicitly or set the "
+                "DATABASE_URL environment variable."
+            )
+        self.conn = psycopg2.connect(self.database_url)
+        self.conn.autocommit = True
+        self._create_tables()
+
+    # ------------------------------------------------------------------
+    # Internal helpers
+    # ------------------------------------------------------------------
+
+    def _create_tables(self) -> None:
+        """Ensure all required tables exist."""
+        with self.conn.cursor() as cur:
+            cur.execute(_SCHEMA_SQL)
+        logger.info("Database tables verified / created.")
+
+    def _fetchall_dicts(self, cur) -> List[Dict[str, Any]]:
+        """Convert a cursor's results to a list of dicts."""
+        columns = [desc[0] for desc in cur.description]
+        return [dict(zip(columns, row)) for row in cur.fetchall()]
+
+    # ------------------------------------------------------------------
+    # Jobs
+    # ------------------------------------------------------------------
+
+    def upsert_job(self, job: JobListing) -> bool:
+        """Insert a new job or update *last_seen* if it already exists.
+
+        Returns ``True`` when the job is brand-new, ``False`` on update.
+        """
+        now = _now()
+        job_id = job.job_id or _generate_job_id(job.district, job.title, job.url)
+
+        sql = """
+            INSERT INTO jobs (
+                job_id, district, title, url, category, location,
+                posted_date, closing_date, description_snippet,
+                first_seen, last_seen, notified
+            ) VALUES (
+                %s, %s, %s, %s, %s, %s,
+                %s, %s, %s,
+                %s, %s, %s
+            )
+            ON CONFLICT (job_id) DO UPDATE
+                SET last_seen          = EXCLUDED.last_seen,
+                    category           = COALESCE(NULLIF(EXCLUDED.category, ''), jobs.category),
+                    location           = COALESCE(NULLIF(EXCLUDED.location, ''), jobs.location),
+                    posted_date        = COALESCE(EXCLUDED.posted_date, jobs.posted_date),
+                    closing_date       = COALESCE(EXCLUDED.closing_date, jobs.closing_date),
+                    description_snippet = COALESCE(NULLIF(EXCLUDED.description_snippet, ''), jobs.description_snippet)
+            RETURNING (xmax = 0) AS is_new;
+        """
+
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (
+                job_id,
+                job.district,
+                job.title,
+                job.url,
+                job.category or "",
+                job.location or "",
+                job.posted_date,
+                job.closing_date,
+                job.description_snippet or "",
+                now,
+                now,
+                job.notified,
+            ))
+            row = cur.fetchone()
+            return bool(row and row[0])
+
+    def get_all_jobs(
+        self,
+        district: Optional[str] = None,
+        category: Optional[str] = None,
+        search: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Return jobs with optional filters.
+
+        Parameters
+        ----------
+        district : filter by exact district name (case-insensitive).
+        category : filter by exact category (case-insensitive).
+        search   : case-insensitive substring match on title or
+                   description_snippet.
+        """
+        clauses: List[str] = []
+        params: List[Any] = []
+
+        if district:
+            clauses.append("LOWER(district) = LOWER(%s)")
+            params.append(district)
+        if category:
+            clauses.append("LOWER(category) = LOWER(%s)")
+            params.append(category)
+        if search:
+            clauses.append(
+                "(LOWER(title) LIKE %s OR LOWER(description_snippet) LIKE %s)"
+            )
+            like = f"%{search.lower()}%"
+            params.extend([like, like])
+
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        sql = f"SELECT * FROM jobs{where} ORDER BY last_seen DESC;"
+
+        with self.conn.cursor() as cur:
+            cur.execute(sql, params)
+            return self._fetchall_dicts(cur)
+
+    def get_jobs_for_subscriber(self, subscriber: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Return jobs that match a subscriber's districts, keywords, and
+        exclusions.
+
+        Matching logic:
+        - If the subscriber has districts listed, the job's district must be
+          in that list (case-insensitive).
+        - If keywords are specified, at least one must appear in the job title
+          or description_snippet (case-insensitive).
+        - Any job whose title or description_snippet contains an exclusion
+          term is dropped.
+        """
+        districts: List[str] = subscriber.get("districts") or []
+        keywords: List[str] = subscriber.get("keywords") or []
+        exclusions: List[str] = subscriber.get("exclusions") or []
+
+        clauses: List[str] = []
+        params: List[Any] = []
+
+        # District filter
+        if districts:
+            placeholders = ", ".join(["%s"] * len(districts))
+            clauses.append(f"LOWER(district) IN ({placeholders})")
+            params.extend([d.lower() for d in districts])
+
+        # Keyword filter (OR across keywords)
+        if keywords:
+            kw_parts: List[str] = []
+            for kw in keywords:
+                kw_parts.append(
+                    "(LOWER(title) LIKE %s OR LOWER(description_snippet) LIKE %s)"
+                )
+                like = f"%{kw.lower()}%"
+                params.extend([like, like])
+            clauses.append(f"({' OR '.join(kw_parts)})")
+
+        # Exclusion filter
+        for exc in exclusions:
+            clauses.append(
+                "LOWER(title) NOT LIKE %s AND LOWER(description_snippet) NOT LIKE %s"
+            )
+            like = f"%{exc.lower()}%"
+            params.extend([like, like])
+
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        sql = f"SELECT * FROM jobs{where} ORDER BY last_seen DESC;"
+
+        with self.conn.cursor() as cur:
+            cur.execute(sql, params)
+            return self._fetchall_dicts(cur)
+
+    def count_jobs(self) -> int:
+        """Return total number of jobs."""
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM jobs;")
+            return cur.fetchone()[0]
+
+    def count_jobs_since(self, since: str) -> int:
+        """Return number of jobs first seen since a given ISO timestamp."""
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM jobs WHERE first_seen >= %s;", (since,))
+            return cur.fetchone()[0]
+
+    def count_active_districts(self) -> int:
+        """Return number of active districts."""
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM districts WHERE active = TRUE;")
+            return cur.fetchone()[0]
+
+    def purge_old_records(self, days: int = 90) -> int:
+        """Delete jobs whose *last_seen* is older than *days* ago.
+
+        Returns the number of rows deleted.
+        """
+        cutoff = _now() - timedelta(days=days)
+        sql = "DELETE FROM jobs WHERE last_seen < %s;"
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (cutoff,))
+            return cur.rowcount
+
+    # ------------------------------------------------------------------
+    # Scrape runs
+    # ------------------------------------------------------------------
+
+    def log_scrape_run(
+        self,
+        district: str,
+        jobs_found: int = 0,
+        jobs_matched: int = 0,
+        new_jobs: int = 0,
+        errors: str = "",
+        duration_seconds: float = 0.0,
+    ) -> None:
+        """Record a single scrape run."""
+        sql = """
+            INSERT INTO scrape_runs
+                (run_time, district, jobs_found, jobs_matched, new_jobs, errors, duration_seconds)
+            VALUES (%s, %s, %s, %s, %s, %s, %s);
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (
+                _now(), district, jobs_found, jobs_matched,
+                new_jobs, errors, duration_seconds,
+            ))
+
+    # ------------------------------------------------------------------
+    # Districts
+    # ------------------------------------------------------------------
+
+    def get_districts(self, active_only: bool = True) -> List[Dict[str, Any]]:
+        """Return tracked districts as a list of dicts."""
+        sql = "SELECT * FROM districts"
+        params: List[Any] = []
+        if active_only:
+            sql += " WHERE active = TRUE"
+        sql += " ORDER BY name;"
+        with self.conn.cursor() as cur:
+            cur.execute(sql, params)
+            return self._fetchall_dicts(cur)
+
+    def add_district(
+        self,
+        name: str,
+        region: str,
+        url: str,
+        scraper: str,
+        notes: str = "",
+    ) -> bool:
+        """Add a new district. Returns ``True`` on success, ``False`` if the
+        district already exists."""
+        sql = """
+            INSERT INTO districts (name, region, url, scraper, notes)
+            VALUES (%s, %s, %s, %s, %s)
+            ON CONFLICT (name) DO NOTHING;
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (name, region, url, scraper, notes))
+            return cur.rowcount > 0
+
+    # ------------------------------------------------------------------
+    # Subscribers
+    # ------------------------------------------------------------------
+
+    def add_subscriber(
+        self,
+        email: str,
+        districts: Optional[List[str]] = None,
+        keywords: Optional[List[str]] = None,
+        exclusions: Optional[List[str]] = None,
+        frequency: str = "daily",
+    ) -> Dict[str, Any]:
+        """Create a new subscriber and return the row as a dict.
+
+        If the email already exists, return the existing record unchanged.
+        """
+        token = str(uuid.uuid4())
+        sql = """
+            INSERT INTO subscribers
+                (email, districts, keywords, exclusions, frequency, unsubscribe_token)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            ON CONFLICT (email) DO NOTHING
+            RETURNING *;
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (
+                email,
+                psycopg2.extras.Json(districts or []),
+                psycopg2.extras.Json(keywords or []),
+                psycopg2.extras.Json(exclusions or []),
+                frequency,
+                token,
+            ))
+            row = cur.fetchone()
+            if row:
+                columns = [desc[0] for desc in cur.description]
+                return dict(zip(columns, row))
+            # Already existed — return the existing record.
+            return self.get_subscriber_by_email(email)
+
+    def get_subscriber_by_email(self, email: str) -> Optional[Dict[str, Any]]:
+        """Look up a subscriber by email. Returns ``None`` if not found."""
+        sql = "SELECT * FROM subscribers WHERE email = %s;"
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (email,))
+            row = cur.fetchone()
+            if not row:
+                return None
+            columns = [desc[0] for desc in cur.description]
+            return dict(zip(columns, row))
+
+    def deactivate_subscriber(self, email: str, token: str) -> bool:
+        """Deactivate a subscriber only if the email and unsubscribe token
+        match. Returns ``True`` on success."""
+        sql = """
+            UPDATE subscribers
+               SET active = FALSE
+             WHERE email = %s AND unsubscribe_token = %s AND active = TRUE;
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (email, token))
+            return cur.rowcount > 0
+
+    def get_active_subscribers(self) -> List[Dict[str, Any]]:
+        """Return all active subscribers."""
+        sql = "SELECT * FROM subscribers WHERE active = TRUE ORDER BY created_at;"
+        with self.conn.cursor() as cur:
+            cur.execute(sql)
+            return self._fetchall_dicts(cur)
+
+    # ------------------------------------------------------------------
+    # District requests
+    # ------------------------------------------------------------------
+
+    def add_district_request(
+        self,
+        url: str,
+        name: str = "",
+        detected_platform: str = "",
+    ) -> Dict[str, Any]:
+        """Record a user-submitted district request and return the new row."""
+        sql = """
+            INSERT INTO district_requests (url, name, detected_platform)
+            VALUES (%s, %s, %s)
+            RETURNING *;
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (url, name, detected_platform))
+            columns = [desc[0] for desc in cur.description]
+            return dict(zip(columns, cur.fetchone()))
+
+    # ------------------------------------------------------------------
+    # Lifecycle
+    # ------------------------------------------------------------------
+
+    def close(self) -> None:
+        """Close the underlying database connection."""
+        if self.conn and not self.conn.closed:
+            self.conn.close()
+            logger.info("Database connection closed.")

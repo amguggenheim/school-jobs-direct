@@ -1,0 +1,122 @@
+"""Scraper for SchoolSpring (PowerSchool) career sites."""
+
+from __future__ import annotations
+
+import logging
+from urllib.parse import urlparse
+
+from storage.models import JobListing
+from .base import BaseScraper
+
+logger = logging.getLogger(__name__)
+
+# SchoolSpring sites use a REST API at api.schoolspring.com.
+# The district subdomain (e.g., d128.schoolspring.com) maps to a domainName
+# parameter that can be left empty when hitting the subdomain directly.
+# Job listings are returned as paginated JSON.
+
+# API endpoint for fetching paged job listings
+JOBS_API = "https://api.schoolspring.com/api/Jobs/GetPagedJobsWithSearch"
+
+# Direct link format for individual job postings
+JOB_URL_TEMPLATE = "https://www.schoolspring.com/jobs?jobid={job_id}"
+
+
+class SchoolSpringScraper(BaseScraper):
+    """Scraper for SchoolSpring job boards.
+
+    SchoolSpring exposes a public REST API that returns job listings as JSON.
+    No browser rendering needed — plain HTTP requests.
+    """
+
+    def fetch_listings(self) -> list[JobListing]:
+        # The API identifies the district via Referer/Origin headers
+        self.session.headers.update({
+            "Referer": self.base_url,
+            "Origin": self.base_url.rstrip("/"),
+        })
+
+        listings = []
+        page_num = 1
+        page_size = 100  # request a large page to minimize round-trips
+
+        while True:
+            params = {
+                "domainName": "",
+                "keyword": "",
+                "location": "",
+                "category": "",
+                "gradelevel": "",
+                "jobtype": "",
+                "organization": "",
+                "swLat": "",
+                "swLon": "",
+                "neLat": "",
+                "neLon": "",
+                "page": page_num,
+                "size": page_size,
+            }
+
+            try:
+                resp = self._get(JOBS_API, params=params)
+                data = resp.json()
+            except Exception as e:
+                logger.error(
+                    f"[{self.district_name}] SchoolSpring API request failed: {e}"
+                )
+                break
+
+            if not data.get("success"):
+                logger.error(
+                    f"[{self.district_name}] SchoolSpring API error: "
+                    f"{data.get('message', 'unknown')}"
+                )
+                break
+
+            value = data.get("value", {})
+            jobs_list = value.get("jobsList", [])
+
+            if not jobs_list:
+                break
+
+            for job in jobs_list:
+                job_id = job.get("jobId")
+                title = job.get("title", "").strip()
+                if not title or not job_id:
+                    continue
+
+                employer = job.get("employer", "")
+                location = job.get("location", "")
+                # Combine employer and location for richer context
+                loc_str = f"{employer} - {location}" if employer else location
+
+                listings.append(JobListing(
+                    district=self.district_name,
+                    title=title,
+                    url=JOB_URL_TEMPLATE.format(job_id=job_id),
+                    location=loc_str,
+                    posted_date=job.get("displayDate", ""),
+                ))
+
+            # Check if there are more pages
+            if len(jobs_list) < page_size:
+                break
+            page_num += 1
+
+        logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
+        return listings
+
+    def _get_domain_name(self) -> str:
+        """Extract the subdomain prefix for the API domainName parameter.
+
+        For 'https://d128.schoolspring.com/', the domainName is 'd128'.
+        The API also works with an empty domainName when the Referer header
+        is set, but using the subdomain is more explicit.
+        """
+        parsed = urlparse(self.base_url)
+        host = parsed.hostname or ""
+        # Extract subdomain: "d128.schoolspring.com" -> "d128"
+        parts = host.split(".")
+        if len(parts) >= 3 and "schoolspring" in parts:
+            return parts[0]
+        return ""

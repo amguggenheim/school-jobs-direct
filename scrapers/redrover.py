@@ -1,0 +1,108 @@
+"""Scraper for RedRover K12 career sites (Next.js/MUI SPA)."""
+
+from __future__ import annotations
+
+import logging
+
+from storage.models import JobListing
+from .base import BaseScraper
+
+logger = logging.getLogger(__name__)
+
+
+class RedRoverScraper(BaseScraper):
+    """Scraper for RedRover K12 job listing pages.
+
+    RedRover sites are Next.js SPAs using Material UI components.
+    Job cards are MuiPaper elements with aria-label="job opening".
+    Each card contains:
+    - Title in an h3 with MuiTypography-h4 class
+    - Link (<a>) pointing to /org/{slug}/opening/{id}
+    - Category and location in MuiTypography-tiny spans
+
+    We use Playwright to render the SPA and extract from the DOM.
+    All postings are displayed on a single page (no pagination).
+    """
+
+    def fetch_listings(self) -> list[JobListing]:
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            logger.error(
+                f"[{self.district_name}] Playwright not installed. "
+                f"Run: pip install playwright && playwright install chromium"
+            )
+            return []
+
+        listings = []
+
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(headless=True)
+                context = browser.new_context(
+                    user_agent=self.user_agent,
+                    viewport={"width": 1280, "height": 720},
+                )
+                page = context.new_page()
+
+                logger.info(f"[{self.district_name}] Loading {self.base_url}")
+                page.goto(self.base_url, wait_until="networkidle", timeout=60000)
+                # Wait for job cards to render
+                page.wait_for_timeout(5000)
+
+                listings = self._extract_listings(page)
+                browser.close()
+
+        except Exception as e:
+            logger.error(f"[{self.district_name}] RedRover scraper failed: {e}")
+
+        logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
+        return listings
+
+    def _extract_listings(self, page) -> list[JobListing]:
+        """Extract job listings from rendered MUI job cards."""
+        raw_jobs = page.evaluate("""() => {
+            const results = [];
+            const cards = document.querySelectorAll('[aria-label="job opening"]');
+
+            for (const card of cards) {
+                // Title lives in an h3 with MuiTypography-h4
+                const titleEl = card.querySelector('.MuiTypography-h4');
+                const title = titleEl ? titleEl.innerText.trim() : '';
+                if (!title) continue;
+
+                // Link to individual posting
+                const linkEl = card.querySelector('a[href]');
+                const url = linkEl ? linkEl.href : '';
+
+                // Category and location are in MuiTypography-tiny spans
+                const tinyEls = card.querySelectorAll('.MuiTypography-tiny');
+                const meta = Array.from(tinyEls)
+                    .map(e => e.innerText.trim())
+                    .filter(t => t.length > 0);
+                // Typically: [category, location, ...]
+                const location = meta.length >= 2 ? meta[1] : '';
+
+                results.push({title, url, location});
+            }
+            return results;
+        }""")
+
+        seen_urls = set()
+        listings = []
+
+        for job in raw_jobs:
+            title = job.get("title", "").strip()
+            url = job.get("url", "") or self.base_url
+            if not title or url in seen_urls:
+                continue
+            seen_urls.add(url)
+
+            listings.append(JobListing(
+                district=self.district_name,
+                title=title,
+                url=url,
+                location=job.get("location", ""),
+            ))
+
+        return listings

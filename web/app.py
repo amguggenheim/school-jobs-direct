@@ -1,0 +1,509 @@
+"""School Jobs Direct - FastAPI web application for K-12 school district job board."""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import List, Optional
+
+# Ensure project root is on sys.path so we can import sibling packages.
+_PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
+if _PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, _PROJECT_ROOT)
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
+
+from storage.postgres_db import PostgresDB, _generate_job_id
+from storage.models import JobListing
+
+# ---------------------------------------------------------------------------
+# Logging
+# ---------------------------------------------------------------------------
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("school_jobs_direct")
+
+# ---------------------------------------------------------------------------
+# Database
+# ---------------------------------------------------------------------------
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+db = PostgresDB(DATABASE_URL)
+
+# ---------------------------------------------------------------------------
+# FastAPI application
+# ---------------------------------------------------------------------------
+app = FastAPI(title="School Jobs Direct", version="1.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Static files & templates
+_WEB_DIR = Path(__file__).resolve().parent
+app.mount("/static", StaticFiles(directory=str(_WEB_DIR / "static")), name="static")
+templates = Jinja2Templates(directory=str(_WEB_DIR / "templates"))
+
+# ---------------------------------------------------------------------------
+# JSON serialization helper
+# ---------------------------------------------------------------------------
+
+def _serialize_row(row: dict) -> dict:
+    """Convert datetime objects to ISO strings for JSON serialization."""
+    out = {}
+    for k, v in row.items():
+        if isinstance(v, datetime):
+            out[k] = v.isoformat()
+        else:
+            out[k] = v
+    return out
+
+def _serialize_rows(rows: list[dict]) -> list[dict]:
+    return [_serialize_row(r) for r in rows]
+
+# ---------------------------------------------------------------------------
+# Pydantic request/response models
+# ---------------------------------------------------------------------------
+
+class SubscriberCreate(BaseModel):
+    email: str
+    districts: List[str] = []
+    keywords: List[str] = []
+    exclusions: List[str] = []
+    frequency: str = "daily"
+
+
+class DistrictDetectRequest(BaseModel):
+    url: str
+
+
+class DistrictRequestBody(BaseModel):
+    url: str
+    name: str = ""
+    detected_platform: str = ""
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
+
+@app.get("/", response_class=HTMLResponse)
+async def index(request: Request):
+    """Serve the single-page frontend."""
+    return templates.TemplateResponse("index.html", {"request": request})
+
+
+@app.get("/api/jobs")
+async def get_jobs(
+    q: Optional[str] = Query(None, description="Search query (substring match on title)"),
+    district: Optional[str] = Query(None, description="Filter by district name"),
+    category: Optional[str] = Query(None, description="Filter by category"),
+    sort: str = Query("newest", description="Sort order: newest or title"),
+):
+    """Return a JSON list of jobs with optional filtering and sorting."""
+    try:
+        jobs = db.get_all_jobs(district=district, category=category, search=q)
+    except Exception as exc:
+        logger.error("Failed to fetch jobs: %s", exc)
+        raise HTTPException(status_code=500, detail="Could not retrieve jobs.")
+
+    # -- Sorting --
+    if sort == "title":
+        jobs.sort(key=lambda j: j.get("title", "").lower())
+    elif sort == "district":
+        jobs.sort(key=lambda j: j.get("district", "").lower())
+    elif sort == "oldest":
+        jobs.sort(key=lambda j: j.get("first_seen") or "", reverse=False)
+    else:
+        # newest first
+        jobs.sort(key=lambda j: j.get("first_seen") or "", reverse=True)
+
+    return JSONResponse(content=_serialize_rows(jobs))
+
+
+@app.get("/api/districts")
+async def get_districts():
+    """Return all active districts with name, region, scraper type, and URL."""
+    try:
+        districts = db.get_districts(active_only=True)
+    except Exception as exc:
+        logger.error("Failed to fetch districts: %s", exc)
+        raise HTTPException(status_code=500, detail="Could not retrieve districts.")
+    return JSONResponse(content=_serialize_rows(districts))
+
+
+@app.post("/api/subscribers")
+async def create_subscriber(body: SubscriberCreate):
+    """Create a new email subscription."""
+    try:
+        db.add_subscriber(
+            email=body.email,
+            districts=body.districts,
+            keywords=body.keywords,
+            exclusions=body.exclusions,
+            frequency=body.frequency,
+        )
+    except Exception as exc:
+        logger.error("Failed to create subscriber: %s", exc)
+        raise HTTPException(status_code=500, detail="Could not create subscription.")
+    return JSONResponse(
+        content={"message": "Subscription created successfully."},
+        status_code=201,
+    )
+
+
+@app.get("/api/unsubscribe", response_class=HTMLResponse)
+async def unsubscribe(
+    email: str = Query(..., description="Subscriber email"),
+    token: str = Query(..., description="Unsubscribe token"),
+):
+    """Deactivate a subscriber if email + token match. Returns simple HTML page."""
+    try:
+        success = db.deactivate_subscriber(email=email, token=token)
+    except Exception as exc:
+        logger.error("Unsubscribe error: %s", exc)
+        return HTMLResponse(
+            content="<html><body><h1>Error</h1><p>Something went wrong.</p></body></html>",
+            status_code=500,
+        )
+
+    if success:
+        return HTMLResponse(
+            content=(
+                "<html><body>"
+                "<h1>Unsubscribed</h1>"
+                "<p>You have been successfully unsubscribed from School Jobs Direct notifications.</p>"
+                "</body></html>"
+            )
+        )
+    return HTMLResponse(
+        content=(
+            "<html><body>"
+            "<h1>Not Found</h1>"
+            "<p>Could not find a matching subscription. You may have already unsubscribed.</p>"
+            "</body></html>"
+        ),
+        status_code=404,
+    )
+
+
+@app.post("/api/districts/detect")
+async def detect_district_platform(body: DistrictDetectRequest):
+    """Auto-detect the ATS platform from a given URL."""
+    url_lower = body.url.lower()
+
+    if "applitrack.com" in url_lower or "generalasp.com" in url_lower:
+        platform = "applitrack"
+    elif "redroverk12.com" in url_lower:
+        platform = "redrover"
+    elif "schoolspring.com" in url_lower:
+        platform = "schoolspring"
+    elif "myworkdayjobs.com" in url_lower or "workday" in url_lower:
+        platform = "workday"
+    elif "oraclecloud.com" in url_lower:
+        platform = "oracle_hcm"
+    else:
+        platform = "unknown"
+
+    supported = platform != "unknown"
+    return JSONResponse(content={"platform": platform, "supported": supported})
+
+
+@app.post("/api/districts/request")
+async def request_district(body: DistrictRequestBody):
+    """Save a district addition request."""
+    try:
+        db.add_district_request(
+            url=body.url,
+            name=body.name,
+            detected_platform=body.detected_platform,
+        )
+    except Exception as exc:
+        logger.error("Failed to save district request: %s", exc)
+        raise HTTPException(status_code=500, detail="Could not save district request.")
+    return JSONResponse(
+        content={"message": "District request submitted successfully."},
+        status_code=201,
+    )
+
+
+@app.get("/api/stats")
+async def get_stats():
+    """Return aggregate stats for the hero section."""
+    try:
+        total_jobs = db.count_jobs()
+        total_districts = db.count_active_districts()
+        one_week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+        new_this_week = db.count_jobs_since(one_week_ago)
+    except Exception as exc:
+        logger.error("Failed to compute stats: %s", exc)
+        raise HTTPException(status_code=500, detail="Could not retrieve stats.")
+    return JSONResponse(
+        content={
+            "total_jobs": total_jobs,
+            "total_districts": total_districts,
+            "new_this_week": new_this_week,
+        }
+    )
+
+
+# ---------------------------------------------------------------------------
+# Seed districts from YAML on startup
+# ---------------------------------------------------------------------------
+
+def seed_districts_from_yaml() -> None:
+    """Load district_registry.yaml and insert any missing districts into Postgres."""
+    from utils.config_loader import load_yaml
+
+    config_dir = Path(_PROJECT_ROOT) / "config"
+    registry_path = config_dir / "district_registry.yaml"
+    if not registry_path.exists():
+        logger.warning("No district_registry.yaml found; skipping seed.")
+        return
+
+    registry = load_yaml(str(registry_path))
+    all_districts = registry.get("districts", {})
+
+    count = 0
+    for name, info in all_districts.items():
+        added = db.add_district(
+            name=name,
+            region=info.get("region", ""),
+            url=info.get("url", ""),
+            scraper=info.get("scraper", "generic_html"),
+            notes=info.get("notes", ""),
+        )
+        if added:
+            count += 1
+
+    if count:
+        logger.info("Seeded %d new districts from YAML.", count)
+
+
+# ---------------------------------------------------------------------------
+# Background scraper
+# ---------------------------------------------------------------------------
+
+def run_scrape() -> None:
+    """Execute a full scrape cycle across all active districts."""
+    import time
+
+    logger.info("Starting scheduled scrape run.")
+    try:
+        from scrapers.registry import get_scraper
+        from utils.config_loader import load_job_titles, load_yaml
+        from utils.text_match import matches_any_title
+
+        config_dir = Path(_PROJECT_ROOT) / "config"
+        title_patterns = load_job_titles(str(config_dir / "job_titles.txt"))
+
+        # Get active districts from the database
+        districts = db.get_districts(active_only=True)
+        total_new = 0
+
+        # Default scraping settings
+        scraping_settings = {
+            "request_delay_seconds": 2,
+            "request_timeout_seconds": 30,
+            "user_agent": "SchoolJobsDirect/1.0",
+            "max_retries": 2,
+        }
+
+        for dist in districts:
+            name = dist["name"]
+            scraper_type = dist["scraper"]
+            url = dist["url"]
+
+            # Build a district_config dict matching what get_scraper expects
+            district_config = {
+                "name": name,
+                "url": url,
+                "scraper": scraper_type,
+            }
+
+            logger.info("Scraping %s (%s)...", name, scraper_type)
+            start_time = time.time()
+            try:
+                scraper = get_scraper(district_config, scraping_settings)
+                raw_listings = scraper.fetch_listings()
+                matched = 0
+
+                for listing in raw_listings:
+                    cat = matches_any_title(
+                        listing.title, title_patterns, listing.location or ""
+                    )
+                    if not cat:
+                        continue
+                    matched += 1
+                    listing.category = cat
+
+                    inserted = db.upsert_job(listing)
+                    if inserted:
+                        total_new += 1
+
+                duration = time.time() - start_time
+                db.log_scrape_run(
+                    district=name,
+                    jobs_found=len(raw_listings),
+                    jobs_matched=matched,
+                    new_jobs=total_new,
+                    duration_seconds=duration,
+                )
+            except Exception as exc:
+                duration = time.time() - start_time
+                logger.error("Scrape failed for %s: %s", name, exc)
+                db.log_scrape_run(
+                    district=name,
+                    errors=str(exc),
+                    duration_seconds=duration,
+                )
+
+        logger.info("Scrape complete. %d new jobs upserted.", total_new)
+    except Exception as exc:
+        logger.error("Fatal error during scrape run: %s", exc)
+
+    # After scraping, send email notifications.
+    try:
+        send_subscriber_emails()
+    except Exception as exc:
+        logger.error("Failed to send subscriber emails: %s", exc)
+
+
+# ---------------------------------------------------------------------------
+# Email notifications
+# ---------------------------------------------------------------------------
+
+def send_subscriber_emails() -> None:
+    """Send email notifications to active subscribers with matching jobs."""
+    import smtplib
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+
+    gmail_address = os.environ.get("GMAIL_ADDRESS")
+    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
+
+    if not gmail_address or not gmail_password:
+        logger.warning("Gmail credentials not configured; skipping email notifications.")
+        return
+
+    try:
+        subscribers = db.get_active_subscribers()
+    except Exception as exc:
+        logger.error("Could not load subscribers: %s", exc)
+        return
+
+    if not subscribers:
+        logger.info("No active subscribers to notify.")
+        return
+
+    for sub in subscribers:
+        try:
+            matching_jobs = db.get_jobs_for_subscriber(sub)
+
+            if not matching_jobs:
+                continue
+
+            # Build HTML email body
+            job_rows = ""
+            for job in matching_jobs:
+                job_rows += (
+                    f"<tr>"
+                    f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
+                    f"<a href='{job.get('url', '#')}'>{job.get('title', 'Untitled')}</a></td>"
+                    f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
+                    f"{job.get('district', '')}</td>"
+                    f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
+                    f"{job.get('posted_date', '')}</td>"
+                    f"</tr>"
+                )
+
+            email_addr = sub["email"]
+            token = sub.get("unsubscribe_token", "")
+            base_url = os.environ.get("BASE_URL", "http://localhost:8000")
+            unsub_link = f"{base_url}/api/unsubscribe?email={email_addr}&token={token}"
+
+            html_body = (
+                f"<html><body>"
+                f"<h2>School Jobs Direct - Job Listings</h2>"
+                f"<table style='border-collapse:collapse;width:100%;'>"
+                f"<tr style='background:#f5f5f5;'>"
+                f"<th style='padding:8px;text-align:left;'>Title</th>"
+                f"<th style='padding:8px;text-align:left;'>District</th>"
+                f"<th style='padding:8px;text-align:left;'>Posted</th>"
+                f"</tr>"
+                f"{job_rows}"
+                f"</table>"
+                f"<p style='margin-top:20px;font-size:12px;color:#888;'>"
+                f"<a href='{unsub_link}'>Unsubscribe</a></p>"
+                f"</body></html>"
+            )
+
+            msg = MIMEMultipart("alternative")
+            msg["Subject"] = "School Jobs Direct - Job Listings"
+            msg["From"] = gmail_address
+            msg["To"] = email_addr
+            msg.attach(MIMEText(html_body, "html"))
+
+            with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+                server.login(gmail_address, gmail_password)
+                server.sendmail(gmail_address, email_addr, msg.as_string())
+
+            logger.info("Sent notification email to %s (%d jobs).", email_addr, len(matching_jobs))
+        except Exception as exc:
+            logger.error("Failed to send email to %s: %s", sub.get("email"), exc)
+
+
+# ---------------------------------------------------------------------------
+# APScheduler startup
+# ---------------------------------------------------------------------------
+
+@app.on_event("startup")
+async def startup_event() -> None:
+    """Seed districts and start the background scraper if enabled."""
+    # Always seed districts from YAML
+    try:
+        seed_districts_from_yaml()
+    except Exception as exc:
+        logger.error("Failed to seed districts: %s", exc)
+
+    if os.environ.get("RUN_SCRAPER", "").lower() != "true":
+        logger.info("RUN_SCRAPER is not enabled; background scraper will not run.")
+        return
+
+    from apscheduler.schedulers.background import BackgroundScheduler
+
+    scrape_time = os.environ.get("SCRAPE_TIME", "08:00")
+    try:
+        hour, minute = (int(part) for part in scrape_time.split(":"))
+    except ValueError:
+        logger.warning("Invalid SCRAPE_TIME '%s'; defaulting to 08:00.", scrape_time)
+        hour, minute = 8, 0
+
+    scheduler = BackgroundScheduler()
+    scheduler.add_job(run_scrape, "cron", hour=hour, minute=minute, id="daily_scrape")
+    # Also run once at startup after a 30-second delay.
+    scheduler.add_job(
+        run_scrape,
+        "date",
+        run_date=datetime.now(timezone.utc) + timedelta(seconds=30),
+        id="startup_scrape",
+    )
+    scheduler.start()
+    logger.info(
+        "Background scraper scheduled: daily at %02d:%02d, initial run in 30 seconds.",
+        hour,
+        minute,
+    )

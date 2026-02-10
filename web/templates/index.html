@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>School Jobs Direct</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <div class="nav-inner">
+      <a href="#" class="logo" onclick="showView('jobs'); return false;">School Jobs Direct</a>
+      <div class="nav-links">
+        <a href="#" class="nav-link active" data-view="jobs" onclick="showView('jobs'); return false;">Browse Jobs</a>
+        <a href="#" class="nav-link" data-view="alerts" onclick="showView('alerts'); return false;">Email Alerts</a>
+        <a href="#" class="nav-link" data-view="add-district" onclick="showView('add-district'); return false;">Add District</a>
+      </div>
+      <button class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle menu">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- View 1: Browse Jobs -->
+  <div id="view-jobs" class="view">
+    <div class="hero">
+      <div class="hero-inner">
+        <h1>K-12 School District Jobs</h1>
+        <p class="hero-subtitle">Search admin and teaching positions across school districts.</p>
+        <div class="hero-stats">
+          <div class="stat">
+            <span class="stat-number" id="stat-districts">--</span>
+            <span class="stat-label">Districts</span>
+          </div>
+          <div class="stat">
+            <span class="stat-number" id="stat-listings">--</span>
+            <span class="stat-label">Current Listings</span>
+          </div>
+          <div class="stat">
+            <span class="stat-number" id="stat-new">--</span>
+            <span class="stat-label">New This Week</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="search-section">
+      <div class="search-bar">
+        <input type="text" id="search-input" placeholder="Search job titles, keywords, districts..." aria-label="Search jobs">
+        <button class="btn btn-primary" onclick="applyFilters()">Search</button>
+      </div>
+      <div class="filters">
+        <select id="filter-district" onchange="applyFilters()" aria-label="Filter by district">
+          <option value="">All Districts</option>
+        </select>
+        <select id="filter-category" onchange="applyFilters()" aria-label="Filter by category">
+          <option value="">All Categories</option>
+          <option value="admin">Administration</option>
+          <option value="teacher">Teaching</option>
+          <option value="support">Support Staff</option>
+          <option value="other">Other</option>
+        </select>
+        <select id="filter-region" onchange="applyFilters()" aria-label="Filter by region">
+          <option value="">All Regions</option>
+        </select>
+        <select id="filter-sort" onchange="applyFilters()" aria-label="Sort results">
+          <option value="newest">Newest First</option>
+          <option value="oldest">Oldest First</option>
+          <option value="district">By District</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="jobs-container">
+      <div class="jobs-header">
+        <span id="jobs-count">Loading jobs...</span>
+      </div>
+      <div class="jobs-list" id="jobs-list">
+        <div class="loading-indicator">Loading...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- View 2: Email Alerts -->
+  <div id="view-alerts" class="view" style="display:none">
+    <div class="page-section">
+      <h2>Get Daily Job Alerts</h2>
+      <p class="section-subtitle">Pick districts and keywords. We'll email matching jobs every morning.</p>
+
+      <form id="alert-form" class="alert-form" onsubmit="subscribe(event)">
+        <div class="form-group">
+          <label for="alert-email">Email Address</label>
+          <input type="email" id="alert-email" placeholder="you@example.com" required>
+        </div>
+
+        <div class="form-group">
+          <label>Districts</label>
+          <p class="form-hint">Click to select districts you want alerts for.</p>
+          <div class="chips-container" id="district-chips">
+            <span class="chip chip-selected" data-district="all" onclick="toggleDistrictChip('all')">All Districts</span>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="keyword-input">Keywords</label>
+          <p class="form-hint">Type a keyword and press Enter to add it.</p>
+          <input type="text" id="keyword-input" placeholder="e.g. principal, math teacher, IT..." onkeydown="handleKeywordKeydown(event)">
+          <div class="chips-container" id="keyword-chips"></div>
+        </div>
+
+        <div class="form-group">
+          <label for="exclusion-input">Exclusions</label>
+          <p class="form-hint">Jobs containing these words will be excluded.</p>
+          <input type="text" id="exclusion-input" placeholder="e.g. substitute, part-time..." onkeydown="handleExclusionKeydown(event)">
+          <div class="chips-container" id="exclusion-chips"></div>
+        </div>
+
+        <div class="form-group">
+          <label for="alert-frequency">Frequency</label>
+          <select id="alert-frequency">
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+          </select>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-lg">Subscribe</button>
+        <div id="subscribe-status" class="form-status"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- View 3: Add District -->
+  <div id="view-add-district" class="view" style="display:none">
+    <div class="page-section">
+      <h2>Add a School District</h2>
+      <p class="section-subtitle">Paste the district's careers page URL and we'll detect the platform.</p>
+
+      <div class="detect-section">
+        <div class="detect-row">
+          <input type="url" id="detect-url" placeholder="https://district.example.com/careers" aria-label="District careers URL">
+          <button class="btn btn-primary" onclick="detectPlatform()">Detect</button>
+        </div>
+        <div id="detect-result" class="detect-result" style="display:none"></div>
+      </div>
+
+      <form id="add-district-form" class="add-district-form" onsubmit="submitDistrict(event)" style="display:none">
+        <div class="form-group">
+          <label for="district-name">District Name</label>
+          <input type="text" id="district-name" placeholder="e.g. Springfield Public Schools" required>
+        </div>
+        <div class="form-group">
+          <label for="district-region">Region</label>
+          <input type="text" id="district-region" placeholder="e.g. Illinois, Midwest" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg">Submit District</button>
+        <div id="add-district-status" class="form-status"></div>
+      </form>
+
+      <div class="tracked-districts">
+        <h3>Currently Tracked Districts</h3>
+        <div class="district-grid" id="district-grid">
+          <div class="loading-indicator">Loading districts...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <p>School Jobs Direct &mdash; Updated daily</p>
+    </div>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
