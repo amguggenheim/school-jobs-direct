@@ -387,7 +387,12 @@ class PostgresDB:
             INSERT INTO subscribers
                 (email, districts, keywords, exclusions, frequency, unsubscribe_token)
             VALUES (%s, %s, %s, %s, %s, %s)
-            ON CONFLICT (email) DO NOTHING
+            ON CONFLICT (email) DO UPDATE SET
+                districts = EXCLUDED.districts,
+                keywords = EXCLUDED.keywords,
+                exclusions = EXCLUDED.exclusions,
+                frequency = EXCLUDED.frequency,
+                active = TRUE
             RETURNING *;
         """
         with self.conn.cursor() as cur:
@@ -400,11 +405,8 @@ class PostgresDB:
                 token,
             ))
             row = cur.fetchone()
-            if row:
-                columns = [desc[0] for desc in cur.description]
-                return dict(zip(columns, row))
-            # Already existed — return the existing record.
-            return self.get_subscriber_by_email(email)
+            columns = [desc[0] for desc in cur.description]
+            return dict(zip(columns, row))
 
     def get_subscriber_by_email(self, email: str) -> Optional[Dict[str, Any]]:
         """Look up a subscriber by email. Returns ``None`` if not found."""
