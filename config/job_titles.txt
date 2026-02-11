@@ -45,6 +45,7 @@ social worker
 counselor
 therapist
 speech language pathologist
+mental health
 
 # Teacher
 interventionist
