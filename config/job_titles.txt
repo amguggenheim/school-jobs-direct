@@ -45,8 +45,6 @@ high school instructor
 secondary instructor
 
 # Teacher
-teacher
-instructor
 interventionist
 media specialist
 librarian
