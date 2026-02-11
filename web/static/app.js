@@ -483,7 +483,8 @@ async function submitDistrict(e) {
   var payload = {
     url: url,
     name: name,
-    detected_platform: detected_platform
+    detected_platform: detected_platform,
+    region: region
   };
 
   try {

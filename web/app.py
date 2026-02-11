@@ -94,6 +94,7 @@ class DistrictRequestBody(BaseModel):
     url: str
     name: str = ""
     detected_platform: str = ""
+    region: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -224,18 +225,52 @@ async def detect_district_platform(body: DistrictDetectRequest):
 
 @app.post("/api/districts/request")
 async def request_district(body: DistrictRequestBody):
-    """Save a district addition request."""
+    """Save a district addition request. If the platform is supported, add it live immediately."""
+    # Detect platform if not provided
+    platform = body.detected_platform
+    if not platform:
+        url_lower = body.url.lower()
+        if "applitrack.com" in url_lower or "generalasp.com" in url_lower:
+            platform = "applitrack"
+        elif "redroverk12.com" in url_lower:
+            platform = "redrover"
+        elif "schoolspring.com" in url_lower:
+            platform = "schoolspring"
+        elif "myworkdayjobs.com" in url_lower or "workday" in url_lower:
+            platform = "workday"
+        elif "oraclecloud.com" in url_lower:
+            platform = "oracle_hcm"
+
+    supported = platform and platform != "unknown"
+
     try:
+        # Always log the request
         db.add_district_request(
             url=body.url,
             name=body.name,
-            detected_platform=body.detected_platform,
+            detected_platform=platform or "",
         )
+
+        # If supported, add it as an active district immediately
+        if supported and body.name:
+            db.add_district(
+                name=body.name,
+                region=body.region,
+                url=body.url,
+                scraper=platform,
+                notes=f"User-submitted, auto-added",
+            )
     except Exception as exc:
         logger.error("Failed to save district request: %s", exc)
         raise HTTPException(status_code=500, detail="Could not save district request.")
+
+    if supported and body.name:
+        return JSONResponse(
+            content={"message": f"District added and will be scraped daily ({platform})."},
+            status_code=201,
+        )
     return JSONResponse(
-        content={"message": "District request submitted successfully."},
+        content={"message": "District request submitted for review."},
         status_code=201,
     )
 
