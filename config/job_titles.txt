@@ -32,6 +32,13 @@ department coordinator
 # Instructional Coach
 instructional coach
 
+# Early Childhood
+early childhood
+preschool teacher
+pre-k teacher
+child development
+cdc
+
 # Elementary
 elementary teacher
 elementary instructor
@@ -49,6 +56,7 @@ school psychologist
 social worker
 counselor
 therapist
+speech language pathologist
 
 # Teacher
 interventionist
@@ -92,8 +100,6 @@ non school based
 !lifeguard
 !marching band
 !pool
-!preschool
-!pre-k
 !horace mann
 !deanna
 !nadine
@@ -117,7 +123,6 @@ non school based
 !jrotc
 !security specialist
 !football
-!speech patholog
 !secretary
 !adult education
 !long-term sub
@@ -179,3 +184,29 @@ non school based
 !technical college
 !work study
 !nursing
+!event assistant
+!golf
+!enterprise systems
+!teaching assistant
+!instructional assistant
+!licensed retiree
+!retiree
+!driver
+!bus-
+!nurse
+!technology specialist
+!proctor
+!theater worker
+!kitchen
+!gameworker
+!gsa
+!mock trial
+!student management
+!transition services
+!babysitter
+!physical plant
+!call-in
+!track -
+!alliance
+!student union
+!student council

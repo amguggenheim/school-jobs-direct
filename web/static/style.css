@@ -310,6 +310,11 @@ input, select, button {
   color: #6b21a8;
 }
 
+.tag-early-childhood {
+  background: #d1fae5;
+  color: #065f46;
+}
+
 .tag-elementary {
   background: #fef3c7;
   color: #92400e;
