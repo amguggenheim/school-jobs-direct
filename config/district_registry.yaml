@@ -6,13 +6,15 @@ districts:
     region: Denver Metro
     url: https://careers.dpsk12.org
     scraper: oracle_hcm
-    notes: Main DPS careers site - Vue.js SPA
+    active: false
+    notes: Blocked from cloud IPs - times out on Render
 
   Denver Public Schools Job Board:
     region: Denver Metro
     url: https://dpsjobboard.dpsk12.org
     scraper: oracle_hcm
-    notes: DPS secondary job board
+    active: false
+    notes: Blocked from cloud IPs - times out on Render
 
   Jefferson County Public Schools:
     region: West Metro

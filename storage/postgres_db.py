@@ -360,6 +360,12 @@ class PostgresDB:
             cur.execute(sql, (name, region, url, scraper, notes))
             return cur.rowcount > 0
 
+    def set_district_active(self, name: str, active: bool) -> None:
+        """Set a district's active status."""
+        sql = "UPDATE districts SET active = %s WHERE name = %s;"
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (active, name))
+
     # ------------------------------------------------------------------
     # Subscribers
     # ------------------------------------------------------------------
