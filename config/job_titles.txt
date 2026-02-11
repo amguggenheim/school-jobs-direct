@@ -33,11 +33,33 @@ child development
 
 # Elementary
 elementary
+kindergarten
+1st grade
+2nd grade
+3rd grade
+4th grade
+5th grade
+grade k
+gr. k
+k-3
+k-5
+3rd-5th
 
 # Secondary
 middle school
 high school
 secondary
+6th grade
+7th grade
+8th grade
+9th grade
+10th grade
+11th grade
+12th grade
+6th-8th
+9th-12th
+6th - 8th
+9th - 12th
 
 # Student Support
 school psychologist
@@ -48,10 +70,14 @@ speech language pathologist
 mental health
 
 # Teacher
+teacher
 interventionist
 media specialist
 librarian
 tosa
+special education
+occupational therapist
+facilitator
 
 # Support
 registrar
