@@ -126,3 +126,5 @@ human resources
 !administrative assistant
 !bookkeeper
 !clerk
+!aquatics
+!swim
