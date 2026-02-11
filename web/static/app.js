@@ -520,6 +520,9 @@ async function submitDistrict(e) {
   }
 }
 
+var gridDistricts = [];
+var selectedRegion = 'all';
+
 async function loadDistrictGrid() {
   var grid = document.getElementById('district-grid');
   grid.innerHTML = '<div class="loading-indicator">Loading districts...</div>';
@@ -528,27 +531,70 @@ async function loadDistrictGrid() {
     var resp = await fetch('/api/districts');
     if (!resp.ok) throw new Error('Failed to load districts');
     var data = await resp.json();
-    var districts = data.districts || data || [];
+    gridDistricts = data.districts || data || [];
 
-    if (districts.length === 0) {
+    if (gridDistricts.length === 0) {
       grid.innerHTML = '<div class="loading-indicator">No districts tracked yet.</div>';
       return;
     }
 
-    var html = '';
-    for (var i = 0; i < districts.length; i++) {
-      var d = districts[i];
-      html += '<div class="district-card">' +
-        '<div class="district-card-name">' + escapeHTML(d.name || '') + '</div>' +
-        '<div class="district-card-region">' + escapeHTML(d.region || '') + '</div>' +
-        '<span class="district-card-badge">' + escapeHTML(d.scraper || 'Unknown') + '</span>' +
-      '</div>';
-    }
-    grid.innerHTML = html;
+    renderRegionChips();
+    renderDistrictGrid();
   } catch (err) {
     console.error('Error loading district grid:', err);
     grid.innerHTML = '<div class="loading-indicator">Unable to load districts.</div>';
   }
+}
+
+function renderRegionChips() {
+  var container = document.getElementById('region-chips');
+  var regions = {};
+  for (var i = 0; i < gridDistricts.length; i++) {
+    var r = gridDistricts[i].region || 'Other';
+    if (!regions[r]) regions[r] = 0;
+    regions[r]++;
+  }
+
+  var regionNames = Object.keys(regions).sort();
+  var html = '<span class="chip ' + (selectedRegion === 'all' ? 'chip-selected' : '') + '" onclick="filterByRegion(\'all\')">All (' + gridDistricts.length + ')</span>';
+  for (var i = 0; i < regionNames.length; i++) {
+    var name = regionNames[i];
+    var isSelected = selectedRegion === name;
+    html += '<span class="chip ' + (isSelected ? 'chip-selected' : '') + '" onclick="filterByRegion(\'' + escapeHTML(name).replace(/'/g, "\\'") + '\')">' + escapeHTML(name) + ' (' + regions[name] + ')</span>';
+  }
+  container.innerHTML = html;
+}
+
+function filterByRegion(region) {
+  selectedRegion = region;
+  renderRegionChips();
+  renderDistrictGrid();
+}
+
+function renderDistrictGrid() {
+  var grid = document.getElementById('district-grid');
+  var filtered = gridDistricts;
+  if (selectedRegion !== 'all') {
+    filtered = gridDistricts.filter(function(d) {
+      return (d.region || 'Other') === selectedRegion;
+    });
+  }
+
+  if (filtered.length === 0) {
+    grid.innerHTML = '<div class="loading-indicator">No districts in this region.</div>';
+    return;
+  }
+
+  var html = '';
+  for (var i = 0; i < filtered.length; i++) {
+    var d = filtered[i];
+    html += '<div class="district-card">' +
+      '<div class="district-card-name">' + escapeHTML(d.name || '') + '</div>' +
+      '<div class="district-card-region">' + escapeHTML(d.region || '') + '</div>' +
+      '<span class="district-card-badge">' + escapeHTML(d.scraper || 'Unknown') + '</span>' +
+    '</div>';
+  }
+  grid.innerHTML = html;
 }
 
 // ===== Init =====
