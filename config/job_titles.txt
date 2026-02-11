@@ -154,3 +154,4 @@ human resources
 !cheerleading
 !before and after school
 !before & after school
+!sweeper
