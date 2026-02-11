@@ -1,36 +1,100 @@
+# Executive
+superintendent
+assistant superintendent
+chief
+deputy superintendent
+
+# Senior Admin
+executive director
+senior director
+director of
+
+# District Admin
+coordinator
+specialist
+analyst
+manager
+officer
+
 # School Admin
+principal
 vice principal
 assistant principal
 associate principal
 dean of students
-student support administrator
-campus administrator
-department chair
-division head
-curriculum specialist
-instructional coach
 dean of culture
 dean of instruction
+department chair
+division head
+instructional coach
+campus administrator
+student support administrator
 department coordinator
 
 # Teacher
-ela teacher
-english teacher
-english language arts teacher
+teacher
+instructor
+interventionist
+media specialist
+librarian
+speech language pathologist
+school psychologist
+social worker
+counselor
+therapist
+tosa
 
-!secretary
-!marching band
+# Support
+secretary
+administrative assistant
+registrar
+bookkeeper
+clerk
+office manager
+receptionist
+human resources
+
+# Exclusions - these jobs are skipped entirely
+!coach
+!athletic
+!athletics
+!maintenance
+!summer school
+!summer program
+!technician
+!para
+!paraeducator
+!paraprofessional
 !custod
-!food service
+!sports
+!substitute
 !bus driver
-!tutor
-!deanna
-!nadine
-!elementary
+!nutrition
+!food service
+!student worker
+!temporary
+!seasonal
+!intern,
+!crossing guard
+!playground
+!lifeguard
+!marching band
 !pool posting
-!early college
 !preschool
 !pre-k
 !horace mann
-!mathematics department chair
-!counseling
+!deanna
+!nadine
+!tutor
+!aide
+!monitor
+!warehouse
+!grounds
+!plumber
+!electrician
+!hvac
+!mechanic
+!painter
+!carpenter
+!locksmith
+!laundry

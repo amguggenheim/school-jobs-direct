@@ -349,7 +349,7 @@ def run_scrape() -> None:
     try:
         from scrapers.registry import get_scraper
         from utils.config_loader import load_job_titles, load_yaml
-        from utils.text_match import matches_any_title
+        from utils.text_match import matches_any_title, is_excluded
 
         config_dir = Path(_PROJECT_ROOT) / "config"
         title_patterns = load_job_titles(str(config_dir / "job_titles.txt"))
@@ -386,15 +386,19 @@ def run_scrape() -> None:
                 matched = 0
 
                 for listing in raw_listings:
-                    # Categorize if possible, but save ALL jobs
+                    # Skip excluded jobs entirely
+                    if is_excluded(listing.title, title_patterns, listing.location or ""):
+                        continue
+
+                    # Categorize if possible, otherwise "other"
                     cat = matches_any_title(
                         listing.title, title_patterns, listing.location or ""
                     )
                     if cat:
                         listing.category = cat
-                        matched += 1
                     else:
                         listing.category = "other"
+                    matched += 1
 
                     inserted = db.upsert_job(listing)
                     if inserted:

@@ -142,11 +142,11 @@ function jobCardHTML(job) {
   var cat = (job.category || 'other').toLowerCase();
   var categoryClass = 'category-' + cat;
 
-  var tagClass = 'tag-' + cat;
-  if (cat === 'admin' || cat === 'administration') {
+  var tagClass = 'tag-other';
+  if (cat === 'executive' || cat === 'senior_admin' || cat === 'district_admin' || cat === 'school_admin') {
     tagClass = 'tag-admin';
     categoryClass = 'category-admin';
-  } else if (cat === 'teacher' || cat === 'teaching') {
+  } else if (cat === 'teacher') {
     tagClass = 'tag-teacher';
     categoryClass = 'category-teacher';
   } else if (cat === 'support') {
@@ -157,7 +157,16 @@ function jobCardHTML(job) {
     categoryClass = 'category-other';
   }
 
-  var catLabel = job.category || 'Other';
+  var catLabels = {
+    'executive': 'Executive',
+    'senior_admin': 'Senior Admin',
+    'district_admin': 'District Admin',
+    'school_admin': 'School Admin',
+    'teacher': 'Teacher',
+    'support': 'Support',
+    'other': 'Other'
+  };
+  var catLabel = catLabels[job.category] || job.category || 'Other';
   var newTag = '';
   if (isNewJob(job.posted_date || job.first_seen)) {
     newTag = ' <span class="tag tag-new">NEW</span>';

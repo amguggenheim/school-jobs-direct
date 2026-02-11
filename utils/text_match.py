@@ -43,3 +43,19 @@ def matches_any_title(
                 return category
 
     return None
+
+
+def is_excluded(
+    job_title: str,
+    title_categories: dict[str, list[str]],
+    location: str = "",
+) -> bool:
+    """Check if a job should be excluded based on exclusion terms.
+
+    Returns True if the job matches any exclusion term.
+    """
+    check_text = f"{job_title.lower()} {location.lower()}"
+    for term in title_categories.get("_exclusions", []):
+        if term in check_text:
+            return True
+    return False
