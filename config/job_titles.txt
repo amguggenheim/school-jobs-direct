@@ -32,6 +32,18 @@ department coordinator
 # Instructional Coach
 instructional coach
 
+# Elementary
+elementary teacher
+elementary instructor
+
+# Secondary
+middle school teacher
+high school teacher
+secondary teacher
+middle school instructor
+high school instructor
+secondary instructor
+
 # Teacher
 teacher
 instructor
@@ -45,10 +57,7 @@ therapist
 tosa
 
 # Support
-administrative assistant
 registrar
-bookkeeper
-clerk
 office manager
 receptionist
 human resources
@@ -109,3 +118,7 @@ human resources
 !adult education
 !long-term sub
 !long term sub
+!attendance clerk
+!administrative assistant
+!bookkeeper
+!clerk

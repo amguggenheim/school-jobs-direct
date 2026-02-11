@@ -310,6 +310,16 @@ input, select, button {
   color: #6b21a8;
 }
 
+.tag-elementary {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.tag-secondary {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
 .tag-teacher {
   background: #e6f7ed;
   color: #276749;

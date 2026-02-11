@@ -21,7 +21,7 @@ def matches_any_title(
     job_lower = job_title.lower()
 
     # Check in priority order (highest first)
-    priority = ["executive", "senior_admin", "instructional_coach", "school_admin", "district_admin", "teacher"]
+    priority = ["executive", "senior_admin", "instructional_coach", "school_admin", "district_admin", "elementary", "secondary", "teacher"]
 
     for category in priority:
         terms = title_categories.get(category, [])

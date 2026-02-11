@@ -149,6 +149,12 @@ function jobCardHTML(job) {
   } else if (cat === 'instructional_coach') {
     tagClass = 'tag-coach';
     categoryClass = 'category-coach';
+  } else if (cat === 'elementary') {
+    tagClass = 'tag-elementary';
+    categoryClass = 'category-elementary';
+  } else if (cat === 'secondary') {
+    tagClass = 'tag-secondary';
+    categoryClass = 'category-secondary';
   } else if (cat === 'teacher') {
     tagClass = 'tag-teacher';
     categoryClass = 'category-teacher';
@@ -166,6 +172,8 @@ function jobCardHTML(job) {
     'district_admin': 'District Admin',
     'school_admin': 'School Admin',
     'instructional_coach': 'Instructional Coach',
+    'elementary': 'Elementary',
+    'secondary': 'Secondary',
     'teacher': 'Teacher',
     'support': 'Support',
     'other': 'Other'
