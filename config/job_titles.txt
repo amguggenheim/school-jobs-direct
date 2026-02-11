@@ -219,7 +219,7 @@ non school based
 !pavement
 !equipment entry level
 !equipment journey
-!assistant manager eths
+!eths dance
 !costume coordinator
 !educational assistant
 !student information system
