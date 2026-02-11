@@ -155,6 +155,16 @@ human resources
 !before and after school
 !before & after school
 !sweeper
+!stadium
+!behavior analyst
+!bcba
+!esy
+!ambassador
+!assistive technology
+!facility manager
+!project coordinator
+!site coordinator
+!academy
 !cashier
 !trainee
 !braille
