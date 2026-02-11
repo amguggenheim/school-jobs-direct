@@ -157,3 +157,12 @@ human resources
 !sweeper
 !cashier
 !trainee
+!braille
+!interpreter
+!deaf
+!foundation
+!construction
+!pickens technical
+!technical college
+!work study
+!nursing
