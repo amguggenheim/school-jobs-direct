@@ -112,9 +112,29 @@
 
         <div class="form-group">
           <label for="keyword-input">Keywords</label>
-          <p class="form-hint">Type a keyword and press Enter to add it.</p>
-          <input type="text" id="keyword-input" placeholder="e.g. principal, math teacher, IT..." onkeydown="handleKeywordKeydown(event)">
+          <p class="form-hint">Keywords match against job titles. Type a keyword and press Enter, or click a suggestion below. Leave blank to get all jobs.</p>
+          <input type="text" id="keyword-input" placeholder="e.g. principal, math, science, IT..." onkeydown="handleKeywordKeydown(event)">
           <div class="chips-container" id="keyword-chips"></div>
+          <p class="form-hint" style="margin-top:8px">Suggestions:</p>
+          <div class="chips-container" id="keyword-suggestions">
+            <span class="chip" onclick="addKeyword('superintendent')">superintendent</span>
+            <span class="chip" onclick="addKeyword('principal')">principal</span>
+            <span class="chip" onclick="addKeyword('assistant principal')">assistant principal</span>
+            <span class="chip" onclick="addKeyword('dean')">dean</span>
+            <span class="chip" onclick="addKeyword('director')">director</span>
+            <span class="chip" onclick="addKeyword('coordinator')">coordinator</span>
+            <span class="chip" onclick="addKeyword('manager')">manager</span>
+            <span class="chip" onclick="addKeyword('instructional coach')">instructional coach</span>
+            <span class="chip" onclick="addKeyword('teacher')">teacher</span>
+            <span class="chip" onclick="addKeyword('math')">math</span>
+            <span class="chip" onclick="addKeyword('science')">science</span>
+            <span class="chip" onclick="addKeyword('english')">english</span>
+            <span class="chip" onclick="addKeyword('special education')">special education</span>
+            <span class="chip" onclick="addKeyword('counselor')">counselor</span>
+            <span class="chip" onclick="addKeyword('psychologist')">psychologist</span>
+            <span class="chip" onclick="addKeyword('social worker')">social worker</span>
+            <span class="chip" onclick="addKeyword('librarian')">librarian</span>
+          </div>
         </div>
 
         <div class="form-group">
