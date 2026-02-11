@@ -162,6 +162,9 @@ function jobCardHTML(job) {
   } else if (cat === 'teacher') {
     tagClass = 'tag-teacher';
     categoryClass = 'category-teacher';
+  } else if (cat === 'summer_school') {
+    tagClass = 'tag-summer-school';
+    categoryClass = 'category-summer-school';
   } else if (cat === 'support') {
     tagClass = 'tag-support';
     categoryClass = 'category-support';
@@ -180,6 +183,7 @@ function jobCardHTML(job) {
     'secondary': 'Secondary',
     'student_support': 'Student Support',
     'teacher': 'Teacher',
+    'summer_school': 'Summer School',
     'support': 'Support',
     'other': 'Other'
   };

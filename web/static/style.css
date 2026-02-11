@@ -330,6 +330,11 @@ input, select, button {
   color: #9d174d;
 }
 
+.tag-summer-school {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
 .tag-teacher {
   background: #e6f7ed;
   color: #276749;

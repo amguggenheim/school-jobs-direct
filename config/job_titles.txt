@@ -24,12 +24,15 @@ student support administrator
 
 # Instructional Coach
 instructional coach
+instructional guide
 
 # Early Childhood
 early childhood
 preschool teacher
 pre-k teacher
 child development
+preschool site director
+facilitator, preschool
 
 # Elementary
 elementary
@@ -60,6 +63,9 @@ secondary
 9th-12th
 6th - 8th
 9th - 12th
+multilingual learner
+home and hospital
+homebound
 
 # Student Support
 school psychologist
@@ -67,7 +73,11 @@ social worker
 counselor
 therapist
 speech language pathologist
+speech/language pathologist
 mental health
+restorative practice
+liaison, student support
+compliance coordinator
 
 # Teacher
 teacher
@@ -84,9 +94,11 @@ registrar
 office manager
 receptionist
 human resources
-home hospital
-non-school based
-non school based
+
+# Summer School
+summer school
+summer program
+saturday school
 
 # Exclusions - these jobs are skipped entirely
 !coach
@@ -94,8 +106,6 @@ non school based
 !athletic
 !athletics
 !maintenance
-!summer school
-!summer program
 !technician
 !paraeducator
 !paraprofessional
@@ -284,8 +294,6 @@ non school based
 !artist, guest
 !facilities occupational
 !crew lead
-!extended learning
-!saturday school
 !cabinetmaker
 !office support
 !safe aide
@@ -313,3 +321,13 @@ non school based
 !senior manager, facilities
 !specialist, data systems
 !crew lead ii
+!strategic sourcing
+!supply chain
+!staff aide
+!facilities trainer
+!cross country
+!classified staff
+!curriculum specialist, bilingual
+!tlc regional
+!social emotional learning specialist
+!district services coordinator
