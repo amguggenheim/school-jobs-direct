@@ -85,7 +85,7 @@ non school based
 !playground
 !lifeguard
 !marching band
-!pool posting
+!pool
 !horace mann
 !deanna
 !nadine
@@ -229,3 +229,21 @@ non school based
 !network administrator
 !intern
 !outdoor lab
+!para educator
+!para professional
+!intramural
+!campus security
+!wildkit academy
+!preschool intensive
+!base special needs
+!adult life guard
+!flex group leader
+!site coordinator
+!private music
+!rbt lead
+!school office assistant
+!ged/credit recovery
+!division assistant
+!patriot recreation
+!k-5 child care
+!child care director
