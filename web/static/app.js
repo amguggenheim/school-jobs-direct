@@ -96,13 +96,11 @@ async function loadJobs() {
   var params = new URLSearchParams();
   var search = document.getElementById('search-input').value.trim();
   var district = document.getElementById('filter-district').value;
-  var category = document.getElementById('filter-category').value;
   var region = document.getElementById('filter-region').value;
   var sort = document.getElementById('filter-sort').value;
 
   if (search) params.set('q', search);
   if (district) params.set('district', district);
-  if (category) params.set('category', category);
   if (region) params.set('region', region);
   if (sort) params.set('sort', sort);
 
@@ -143,7 +141,7 @@ function jobCardHTML(job) {
   var categoryClass = 'category-' + cat;
 
   var tagClass = 'tag-other';
-  if (cat === 'executive' || cat === 'senior_admin' || cat === 'district_admin' || cat === 'school_admin') {
+  if (cat === 'executive' || cat === 'senior_admin' || cat === 'school_admin') {
     tagClass = 'tag-admin';
     categoryClass = 'category-admin';
   } else if (cat === 'instructional_coach') {
@@ -175,7 +173,6 @@ function jobCardHTML(job) {
   var catLabels = {
     'executive': 'Executive',
     'senior_admin': 'Senior Admin',
-    'district_admin': 'District Admin',
     'school_admin': 'School Admin',
     'instructional_coach': 'Instructional Coach',
     'early_childhood': 'Early Childhood',

@@ -9,12 +9,6 @@ executive director
 senior director
 director of
 
-# District Admin
-coordinator
-analyst
-manager
-officer
-
 # School Admin
 principal
 vice principal
@@ -27,7 +21,6 @@ department chair
 division head
 campus administrator
 student support administrator
-department coordinator
 
 # Instructional Coach
 instructional coach
@@ -37,19 +30,14 @@ early childhood
 preschool teacher
 pre-k teacher
 child development
-cdc
 
 # Elementary
-elementary teacher
-elementary instructor
+elementary
 
 # Secondary
-middle school teacher
-high school teacher
-secondary teacher
-middle school instructor
-high school instructor
-secondary instructor
+middle school
+high school
+secondary
 
 # Student Support
 school psychologist
@@ -82,7 +70,6 @@ non school based
 !summer school
 !summer program
 !technician
-!para
 !paraeducator
 !paraprofessional
 !custod
@@ -94,17 +81,15 @@ non school based
 !student worker
 !temporary
 !seasonal
-!intern
 !crossing guard
 !playground
 !lifeguard
 !marching band
-!pool
+!pool posting
 !horace mann
 !deanna
 !nadine
 !tutor
-!aide
 !monitor
 !warehouse
 !grounds
@@ -130,7 +115,6 @@ non school based
 !attendance clerk
 !administrative assistant
 !bookkeeper
-!clerk
 !aquatics
 !swim
 !catering
@@ -138,17 +122,11 @@ non school based
 !birth to three
 !pre-approved
 !security personnel
-!night watchman
 !watchman
-!sponsor
 !concession
 !bus assistant
 !apprentice
 !camp director
-!camp
-!club
-!part-time
-!part time
 !gymnastics
 !lacrosse
 !tennis
@@ -170,9 +148,6 @@ non school based
 !ambassador
 !assistive technology
 !facility manager
-!project coordinator
-!site coordinator
-!academy
 !cashier
 !trainee
 !braille
@@ -191,7 +166,6 @@ non school based
 !instructional assistant
 !licensed retiree
 !retiree
-!driver
 !bus-
 !nurse
 !technology specialist
@@ -206,7 +180,7 @@ non school based
 !babysitter
 !physical plant
 !call-in
-!track -
-!alliance
 !student union
 !student council
+!sponsor
+!club sponsor

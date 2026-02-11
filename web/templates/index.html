@@ -16,6 +16,7 @@
         <a href="#" class="nav-link active" data-view="jobs" onclick="showView('jobs'); return false;">Browse Jobs</a>
         <a href="#" class="nav-link" data-view="alerts" onclick="showView('alerts'); return false;">Email Alerts</a>
         <a href="#" class="nav-link" data-view="add-district" onclick="showView('add-district'); return false;">Add District</a>
+        <a href="#" class="nav-link" data-view="faq" onclick="showView('faq'); return false;">FAQ</a>
         <a href="#" class="nav-link" data-view="support" onclick="showView('support'); return false;">Support Us</a>
       </div>
       <button class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle menu">
@@ -29,7 +30,7 @@
     <div class="hero">
       <div class="hero-inner">
         <h1>K-12 School District Jobs</h1>
-        <p class="hero-subtitle">Search admin and teaching positions across school districts.</p>
+        <p class="hero-subtitle">Every district has its own careers page. We pull them all into one place so you don't have to check each one every day.</p>
         <div class="hero-stats">
           <div class="stat">
             <span class="stat-number" id="stat-districts">--</span>
@@ -55,20 +56,6 @@
       <div class="filters">
         <select id="filter-district" onchange="applyFilters()" aria-label="Filter by district">
           <option value="">All Districts</option>
-        </select>
-        <select id="filter-category" onchange="applyFilters()" aria-label="Filter by category">
-          <option value="">All Categories</option>
-          <option value="executive">Executive</option>
-          <option value="senior_admin">Senior Admin</option>
-          <option value="district_admin">District Admin</option>
-          <option value="school_admin">School Admin</option>
-          <option value="instructional_coach">Instructional Coach</option>
-          <option value="early_childhood">Early Childhood</option>
-          <option value="elementary">Elementary</option>
-          <option value="secondary">Secondary</option>
-          <option value="student_support">Student Support</option>
-          <option value="support">Support</option>
-          <option value="other">Other</option>
         </select>
         <select id="filter-region" onchange="applyFilters()" aria-label="Filter by region">
           <option value="">All Regions</option>
@@ -196,7 +183,59 @@
     </div>
   </div>
 
-  <!-- View 4: Support Us -->
+  <!-- View 4: FAQ -->
+  <div id="view-faq" class="view" style="display:none">
+    <div class="page-section">
+      <h2>Frequently Asked Questions</h2>
+
+      <div class="faq-item">
+        <h3>What is this site?</h3>
+        <p>K12 Careers aggregates job postings from school district career pages into one searchable site. Instead of checking 20+ district websites every day, you can search them all here.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>What types of jobs are listed?</h3>
+        <p>We focus on professional roles in K-12 education: administrators (superintendents, principals, deans), instructional coaches, teachers, counselors, psychologists, and support staff. Jobs are automatically categorized so you can find what you're looking for.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>What types of jobs are NOT included?</h3>
+        <p>We filter out positions that aren't core professional roles, including:</p>
+        <ul>
+          <li><strong>Athletics and extracurriculars:</strong> coaches, athletic directors, club sponsors, gameworkers</li>
+          <li><strong>Facilities and operations:</strong> custodians, maintenance, plumbers, electricians, painters, carpenters, warehouse, grounds, HVAC, locksmiths</li>
+          <li><strong>Food service:</strong> nutrition, catering, cooks, cashiers, kitchen staff</li>
+          <li><strong>Transportation:</strong> bus drivers, bus assistants</li>
+          <li><strong>Temporary and seasonal:</strong> substitutes, guest teachers, summer school, seasonal, temporary, interns</li>
+          <li><strong>Paraprofessionals:</strong> paraeducators, paraprofessionals, instructional assistants, teaching assistants, aides</li>
+          <li><strong>Other:</strong> security personnel, crossing guards, lifeguards, student workers, playground monitors, babysitters</li>
+        </ul>
+        <p>If you think a job type is being filtered incorrectly, let us know.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>How often is the site updated?</h3>
+        <p>Job listings are refreshed daily. New postings typically appear within 24 hours of being published on the district's career page.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>Can I add a district that isn't listed?</h3>
+        <p>Yes! Go to the <a href="#" onclick="showView('add-district'); return false;">Add District</a> page, paste the district's careers page URL, and we'll detect the platform. If it's a supported platform, the district will be added immediately.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>What platforms are supported?</h3>
+        <p>We currently support: AppliTrack/Frontline, RedRover K12, SchoolSpring, Oracle HCM, Workday, and EdJoin. More platforms are added over time.</p>
+      </div>
+
+      <div class="faq-item">
+        <h3>How do email alerts work?</h3>
+        <p>Choose your districts and keywords on the <a href="#" onclick="showView('alerts'); return false;">Email Alerts</a> page. We'll email you matching job postings daily or weekly. You can unsubscribe at any time using the link in each email.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- View 5: Support Us -->
   <div id="view-support" class="view" style="display:none">
     <div class="page-section support-section">
       <h2>Support K12 Careers</h2>

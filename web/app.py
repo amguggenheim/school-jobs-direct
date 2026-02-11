@@ -112,7 +112,6 @@ async def index(request: Request):
 async def get_jobs(
     q: Optional[str] = Query(None, description="Search query (substring match on title)"),
     district: Optional[str] = Query(None, description="Filter by district name"),
-    category: Optional[str] = Query(None, description="Filter by category"),
     region: Optional[str] = Query(None, description="Filter by region"),
     sort: str = Query("newest", description="Sort order: newest or title"),
 ):
@@ -124,7 +123,7 @@ async def get_jobs(
             all_districts = db.get_districts(active_only=True)
             region_districts = [d["name"] for d in all_districts if d.get("region", "").lower() == region.lower()]
 
-        jobs = db.get_all_jobs(district=district, category=category, search=q, region_districts=region_districts)
+        jobs = db.get_all_jobs(district=district, search=q, region_districts=region_districts)
     except Exception as exc:
         logger.error("Failed to fetch jobs: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve jobs.")
@@ -350,8 +349,13 @@ def seed_districts_from_yaml() -> None:
 # ---------------------------------------------------------------------------
 
 def purge_excluded_jobs() -> None:
-    """Delete any existing jobs that match current exclusion terms."""
+    """Delete any existing jobs that match current exclusion terms.
+
+    Respects the allowlist so jobs like 'instructional coach' aren't
+    purged even though 'coach' is an exclusion term.
+    """
     from utils.config_loader import load_job_titles
+    from utils.text_match import _ALLOWLIST
 
     config_dir = Path(_PROJECT_ROOT) / "config"
     title_patterns = load_job_titles(str(config_dir / "job_titles.txt"))
@@ -360,13 +364,23 @@ def purge_excluded_jobs() -> None:
     if not exclusions:
         return
 
-    clauses = []
+    # Build exclusion clauses
+    excl_clauses = []
     params = []
     for term in exclusions:
-        clauses.append("LOWER(title) LIKE %s")
+        excl_clauses.append("LOWER(title) LIKE %s")
         params.append(f"%{term}%")
 
-    where = " OR ".join(clauses)
+    # Build allowlist clauses (these jobs are protected)
+    allow_clauses = []
+    for phrase in _ALLOWLIST:
+        allow_clauses.append("LOWER(title) NOT LIKE %s")
+        params.append(f"%{phrase}%")
+
+    where = f"({' OR '.join(excl_clauses)})"
+    if allow_clauses:
+        where += f" AND ({' AND '.join(allow_clauses)})"
+
     sql = f"DELETE FROM jobs WHERE {where};"
 
     with db.conn.cursor() as cur:
