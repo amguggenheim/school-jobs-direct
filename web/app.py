@@ -8,6 +8,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Optional
+from urllib.parse import quote
 
 # Ensure project root is on sys.path so we can import sibling packages.
 _PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
@@ -482,7 +483,7 @@ def send_subscriber_emails() -> None:
             email_addr = sub["email"]
             token = sub.get("unsubscribe_token", "")
             base_url = os.environ.get("BASE_URL", "http://localhost:8000")
-            unsub_link = f"{base_url}/api/unsubscribe?email={email_addr}&token={token}"
+            unsub_link = f"{base_url}/api/unsubscribe?email={quote(email_addr)}&token={quote(token)}"
 
             html_body = (
                 f"<html><body>"

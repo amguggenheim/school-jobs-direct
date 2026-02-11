@@ -354,7 +354,11 @@ class PostgresDB:
         sql = """
             INSERT INTO districts (name, region, url, scraper, notes)
             VALUES (%s, %s, %s, %s, %s)
-            ON CONFLICT (name) DO NOTHING;
+            ON CONFLICT (name) DO UPDATE SET
+                region = EXCLUDED.region,
+                url = EXCLUDED.url,
+                scraper = EXCLUDED.scraper,
+                notes = EXCLUDED.notes;
         """
         with self.conn.cursor() as cur:
             cur.execute(sql, (name, region, url, scraper, notes))
