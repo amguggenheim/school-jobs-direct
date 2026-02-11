@@ -6,15 +6,14 @@ districts:
     region: Denver Metro
     url: https://careers.dpsk12.org
     scraper: oracle_hcm
-    active: false
-    notes: Blocked from cloud IPs - times out on Render
+    notes: Uses Oracle REST API directly (no Playwright)
 
   Denver Public Schools Job Board:
     region: Denver Metro
     url: https://dpsjobboard.dpsk12.org
     scraper: oracle_hcm
     active: false
-    notes: Blocked from cloud IPs - times out on Render
+    notes: Same data as main DPS site - disabled to avoid duplicates
 
   Jefferson County Public Schools:
     region: West Metro
