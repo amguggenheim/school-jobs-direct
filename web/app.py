@@ -62,12 +62,28 @@ templates = Jinja2Templates(directory=str(_WEB_DIR / "templates"))
 # JSON serialization helper
 # ---------------------------------------------------------------------------
 
+import re
+
+_JS_JUNK_RE = re.compile(r"'\);\s*document\.write\('", re.IGNORECASE)
+
+def _clean_title(title: str) -> str:
+    """Strip JavaScript document.write() artifacts from scraped titles."""
+    if not title:
+        return title
+    cleaned = _JS_JUNK_RE.sub(" ", title)
+    # Also strip HTML entity leftovers and control chars
+    cleaned = cleaned.replace("\r", "").replace("\n", " ")
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+    return cleaned
+
 def _serialize_row(row: dict) -> dict:
     """Convert datetime objects to ISO strings for JSON serialization."""
     out = {}
     for k, v in row.items():
         if isinstance(v, datetime):
             out[k] = v.isoformat()
+        elif k == "title" and isinstance(v, str):
+            out[k] = _clean_title(v)
         else:
             out[k] = v
     return out
@@ -436,6 +452,9 @@ def run_scrape() -> None:
                 matched = 0
 
                 for listing in raw_listings:
+                    # Clean up JavaScript artifacts in titles
+                    listing.title = _clean_title(listing.title)
+
                     # Check exclusions first — always skip excluded jobs
                     if is_excluded(listing.title, title_patterns, listing.location or ""):
                         continue
@@ -575,6 +594,23 @@ async def startup_event() -> None:
         seed_districts_from_yaml()
     except Exception as exc:
         logger.error("Failed to seed districts: %s", exc)
+
+    # Clean corrupted job titles (JavaScript document.write artifacts)
+    try:
+        with db.conn.cursor() as cur:
+            cur.execute(
+                "UPDATE jobs SET title = regexp_replace(title, E'\\'\\);\\s*document\\.write\\(\\'', ' ', 'gi') "
+                "WHERE title LIKE '%document.write%';"
+            )
+            cur.execute(
+                "UPDATE jobs SET title = regexp_replace(title, E'\\s{2,}', ' ', 'g') "
+                "WHERE title LIKE '%  %';"
+            )
+            cleaned = cur.rowcount
+            if cleaned:
+                logger.info("Cleaned %d corrupted job titles.", cleaned)
+    except Exception as exc:
+        logger.error("Failed to clean corrupted titles: %s", exc)
 
     # Purge jobs matching current exclusion terms
     try:
