@@ -40,6 +40,11 @@ def matches_any_title(
     return None
 
 
+_ALLOWLIST = [
+    "instructional coach",
+]
+
+
 def is_excluded(
     job_title: str,
     title_categories: dict[str, list[str]],
@@ -47,9 +52,17 @@ def is_excluded(
 ) -> bool:
     """Check if a job should be excluded based on exclusion terms.
 
-    Returns True if the job matches any exclusion term.
+    Returns True if the job matches any exclusion term, unless the
+    title matches an allowlisted phrase.
     """
-    check_text = f"{job_title.lower()} {location.lower()}"
+    job_lower = job_title.lower()
+
+    # Allowlisted titles are never excluded
+    for phrase in _ALLOWLIST:
+        if phrase in job_lower:
+            return False
+
+    check_text = f"{job_lower} {location.lower()}"
     for term in title_categories.get("_exclusions", []):
         if term in check_text:
             return True

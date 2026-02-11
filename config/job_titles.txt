@@ -63,10 +63,7 @@ receptionist
 human resources
 
 # Exclusions - these jobs are skipped entirely
-!head coach
-!assistant coach
-!varsity coach
-!jv coach
+!coach
 !coaching
 !athletic
 !athletics
@@ -128,3 +125,30 @@ human resources
 !clerk
 !aquatics
 !swim
+!catering
+!cook
+!birth to three
+!pre-approved
+!security personnel
+!night watchman
+!watchman
+!sponsor
+!concession
+!bus assistant
+!apprentice
+!camp director
+!camp
+!club
+!part-time
+!part time
+!gymnastics
+!lacrosse
+!tennis
+!basketball
+!baseball
+!softball
+!soccer
+!volleyball
+!wrestling
+!track and field
+!cheerleading
