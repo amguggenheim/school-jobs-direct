@@ -342,6 +342,34 @@ def seed_districts_from_yaml() -> None:
 # Background scraper
 # ---------------------------------------------------------------------------
 
+def purge_excluded_jobs() -> None:
+    """Delete any existing jobs that match current exclusion terms."""
+    from utils.config_loader import load_job_titles
+
+    config_dir = Path(_PROJECT_ROOT) / "config"
+    title_patterns = load_job_titles(str(config_dir / "job_titles.txt"))
+    exclusions = title_patterns.get("_exclusions", [])
+
+    if not exclusions:
+        return
+
+    clauses = []
+    params = []
+    for term in exclusions:
+        clauses.append("LOWER(title) LIKE %s")
+        params.append(f"%{term}%")
+
+    where = " OR ".join(clauses)
+    sql = f"DELETE FROM jobs WHERE {where};"
+
+    with db.conn.cursor() as cur:
+        cur.execute(sql, params)
+        deleted = cur.rowcount
+
+    if deleted:
+        logger.info("Purged %d jobs matching exclusion terms.", deleted)
+
+
 def run_scrape() -> None:
     """Execute a full scrape cycle across all active districts."""
     import time
@@ -526,6 +554,12 @@ async def startup_event() -> None:
         seed_districts_from_yaml()
     except Exception as exc:
         logger.error("Failed to seed districts: %s", exc)
+
+    # Purge jobs matching current exclusion terms
+    try:
+        purge_excluded_jobs()
+    except Exception as exc:
+        logger.error("Failed to purge excluded jobs: %s", exc)
 
     if os.environ.get("RUN_SCRAPER", "").lower() != "true":
         logger.info("RUN_SCRAPER is not enabled; background scraper will not run.")
