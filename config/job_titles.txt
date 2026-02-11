@@ -155,3 +155,5 @@ human resources
 !before and after school
 !before & after school
 !sweeper
+!cashier
+!trainee
