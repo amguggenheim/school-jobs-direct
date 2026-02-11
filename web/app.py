@@ -113,11 +113,18 @@ async def get_jobs(
     q: Optional[str] = Query(None, description="Search query (substring match on title)"),
     district: Optional[str] = Query(None, description="Filter by district name"),
     category: Optional[str] = Query(None, description="Filter by category"),
+    region: Optional[str] = Query(None, description="Filter by region"),
     sort: str = Query("newest", description="Sort order: newest or title"),
 ):
     """Return a JSON list of jobs with optional filtering and sorting."""
     try:
-        jobs = db.get_all_jobs(district=district, category=category, search=q)
+        # If region filter is set, get districts in that region and filter
+        region_districts = None
+        if region:
+            all_districts = db.get_districts(active_only=True)
+            region_districts = [d["name"] for d in all_districts if d.get("region", "").lower() == region.lower()]
+
+        jobs = db.get_all_jobs(district=district, category=category, search=q, region_districts=region_districts)
     except Exception as exc:
         logger.error("Failed to fetch jobs: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve jobs.")

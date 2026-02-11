@@ -188,6 +188,7 @@ class PostgresDB:
         district: Optional[str] = None,
         category: Optional[str] = None,
         search: Optional[str] = None,
+        region_districts: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         """Return jobs with optional filters.
 
@@ -213,6 +214,14 @@ class PostgresDB:
             )
             like = f"%{search.lower()}%"
             params.extend([like, like])
+        if region_districts is not None:
+            if region_districts:
+                placeholders = ", ".join(["%s"] * len(region_districts))
+                clauses.append(f"district IN ({placeholders})")
+                params.extend(region_districts)
+            else:
+                # No districts in this region — return nothing
+                clauses.append("FALSE")
 
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         sql = f"SELECT * FROM jobs{where} ORDER BY last_seen DESC;"
