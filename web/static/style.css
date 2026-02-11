@@ -639,28 +639,50 @@ input, select, button {
 .faq-item {
   background: #fff;
   border-radius: 10px;
-  padding: 24px 28px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+  overflow: hidden;
 }
 
-.faq-item h3 {
+.faq-item summary {
+  padding: 18px 28px;
   font-size: 1.05rem;
+  font-weight: 600;
   color: #1e3a5f;
-  margin-bottom: 8px;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
-.faq-item p {
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-item summary::after {
+  content: "+";
+  font-size: 1.3rem;
+  font-weight: 400;
+  color: #999;
+  transition: transform 0.2s;
+}
+
+.faq-item[open] summary::after {
+  content: "-";
+}
+
+.faq-item p,
+.faq-item ul {
+  padding: 0 28px 18px;
   color: #555;
   line-height: 1.7;
-  margin-bottom: 8px;
+  margin: 0;
 }
 
 .faq-item ul {
-  margin: 8px 0;
-  padding-left: 20px;
-  color: #555;
-  line-height: 1.7;
+  padding-left: 48px;
+  padding-bottom: 18px;
 }
 
 .faq-item a {
