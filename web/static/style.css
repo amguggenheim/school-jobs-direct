@@ -305,6 +305,11 @@ input, select, button {
   color: #1e3a5f;
 }
 
+.tag-coach {
+  background: #f3e8ff;
+  color: #6b21a8;
+}
+
 .tag-teacher {
   background: #e6f7ed;
   color: #276749;

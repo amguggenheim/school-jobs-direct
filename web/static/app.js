@@ -146,6 +146,9 @@ function jobCardHTML(job) {
   if (cat === 'executive' || cat === 'senior_admin' || cat === 'district_admin' || cat === 'school_admin') {
     tagClass = 'tag-admin';
     categoryClass = 'category-admin';
+  } else if (cat === 'instructional_coach') {
+    tagClass = 'tag-coach';
+    categoryClass = 'category-coach';
   } else if (cat === 'teacher') {
     tagClass = 'tag-teacher';
     categoryClass = 'category-teacher';
@@ -162,6 +165,7 @@ function jobCardHTML(job) {
     'senior_admin': 'Senior Admin',
     'district_admin': 'District Admin',
     'school_admin': 'School Admin',
+    'instructional_coach': 'Instructional Coach',
     'teacher': 'Teacher',
     'support': 'Support',
     'other': 'Other'

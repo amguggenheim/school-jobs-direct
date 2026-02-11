@@ -14,19 +14,14 @@ def matches_any_title(
     Categories are checked in priority order so a job matching multiple
     categories gets the highest-priority one.
 
-    Titles matching any term in the "_exclusions" list are rejected.
-    Exclusions are checked against both the title and location fields.
+    Note: Exclusions are handled separately via is_excluded() so that
+    specific category matches (e.g. 'instructional coach') can override
+    broad exclusion terms (e.g. 'coach').
     """
     job_lower = job_title.lower()
-    check_text = f"{job_lower} {location.lower()}"
 
-    # Check exclusions against title + location
-    for term in title_categories.get("_exclusions", []):
-        if term in check_text:
-            return None
-
-    # Check in priority order: school_admin > teacher (add more as needed)
-    priority = ["executive", "senior_admin", "school_admin", "district_admin", "teacher"]
+    # Check in priority order (highest first)
+    priority = ["executive", "senior_admin", "instructional_coach", "school_admin", "district_admin", "teacher"]
 
     for category in priority:
         terms = title_categories.get(category, [])

@@ -386,17 +386,16 @@ def run_scrape() -> None:
                 matched = 0
 
                 for listing in raw_listings:
-                    # Skip excluded jobs entirely
-                    if is_excluded(listing.title, title_patterns, listing.location or ""):
-                        continue
-
-                    # Categorize if possible, otherwise "other"
+                    # Categorize first — specific matches override exclusions
                     cat = matches_any_title(
                         listing.title, title_patterns, listing.location or ""
                     )
                     if cat:
                         listing.category = cat
                     else:
+                        # Only exclude uncategorized jobs
+                        if is_excluded(listing.title, title_patterns, listing.location or ""):
+                            continue
                         listing.category = "other"
                     matched += 1
 

@@ -11,7 +11,6 @@ director of
 
 # District Admin
 coordinator
-specialist
 analyst
 manager
 officer
@@ -26,10 +25,12 @@ dean of culture
 dean of instruction
 department chair
 division head
-instructional coach
 campus administrator
 student support administrator
 department coordinator
+
+# Instructional Coach
+instructional coach
 
 # Teacher
 teacher
@@ -37,7 +38,6 @@ instructor
 interventionist
 media specialist
 librarian
-speech language pathologist
 school psychologist
 social worker
 counselor
@@ -45,7 +45,6 @@ therapist
 tosa
 
 # Support
-secretary
 administrative assistant
 registrar
 bookkeeper
@@ -74,12 +73,12 @@ human resources
 !student worker
 !temporary
 !seasonal
-!intern,
+!intern
 !crossing guard
 !playground
 !lifeguard
 !marching band
-!pool posting
+!pool
 !preschool
 !pre-k
 !horace mann
@@ -98,3 +97,12 @@ human resources
 !carpenter
 !locksmith
 !laundry
+!student teacher
+!guest teacher
+!roofing
+!bond manager
+!jrotc
+!security specialist
+!football
+!speech patholog
+!secretary
