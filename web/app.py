@@ -377,13 +377,15 @@ def run_scrape() -> None:
                 matched = 0
 
                 for listing in raw_listings:
+                    # Categorize if possible, but save ALL jobs
                     cat = matches_any_title(
                         listing.title, title_patterns, listing.location or ""
                     )
-                    if not cat:
-                        continue
-                    matched += 1
-                    listing.category = cat
+                    if cat:
+                        listing.category = cat
+                        matched += 1
+                    else:
+                        listing.category = "other"
 
                     inserted = db.upsert_job(listing)
                     if inserted:

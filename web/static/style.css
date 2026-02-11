@@ -610,6 +610,73 @@ input, select, button {
   color: #1e3a5f;
 }
 
+/* ===== Support Page ===== */
+.support-section {
+  text-align: center;
+}
+
+.support-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 48px 32px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  margin: 32px 0;
+}
+
+.support-icon {
+  font-size: 3rem;
+  margin-bottom: 16px;
+}
+
+.support-card p {
+  color: #555;
+  margin-bottom: 24px;
+  font-size: 1.05rem;
+  max-width: 480px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.support-card .btn {
+  margin-bottom: 16px;
+}
+
+.support-note {
+  font-size: 0.85rem !important;
+  color: #999 !important;
+  margin-bottom: 0 !important;
+}
+
+.support-details {
+  text-align: left;
+  max-width: 400px;
+  margin: 0 auto;
+}
+
+.support-details h3 {
+  font-size: 1.1rem;
+  color: #1e3a5f;
+  margin-bottom: 12px;
+}
+
+.support-details ul {
+  list-style: none;
+  padding: 0;
+}
+
+.support-details li {
+  padding: 8px 0;
+  color: #555;
+  font-size: 0.95rem;
+}
+
+.support-details li::before {
+  content: "\2713\0020";
+  color: #38a169;
+  font-weight: 700;
+  margin-right: 8px;
+}
+
 /* ===== Loading Indicator ===== */
 .loading-indicator {
   text-align: center;

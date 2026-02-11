@@ -79,7 +79,7 @@ class OracleHCMScraper(BaseScraper):
                 page.on("response", capture_api_response)
 
                 logger.info(f"[{self.district_name}] Loading {jobs_url}")
-                page.goto(jobs_url, wait_until="networkidle", timeout=60000)
+                page.goto(jobs_url, wait_until="networkidle", timeout=90000)
                 page.wait_for_timeout(8000)
 
                 # If we captured API data, parse it

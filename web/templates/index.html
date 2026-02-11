@@ -16,6 +16,7 @@
         <a href="#" class="nav-link active" data-view="jobs" onclick="showView('jobs'); return false;">Browse Jobs</a>
         <a href="#" class="nav-link" data-view="alerts" onclick="showView('alerts'); return false;">Email Alerts</a>
         <a href="#" class="nav-link" data-view="add-district" onclick="showView('add-district'); return false;">Add District</a>
+        <a href="#" class="nav-link" data-view="support" onclick="showView('support'); return false;">Support Us</a>
       </div>
       <button class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle menu">
         <span></span><span></span><span></span>
@@ -163,6 +164,30 @@
         <div class="district-grid" id="district-grid">
           <div class="loading-indicator">Loading districts...</div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- View 4: Support Us -->
+  <div id="view-support" class="view" style="display:none">
+    <div class="page-section support-section">
+      <h2>Support School Jobs Direct</h2>
+      <p class="section-subtitle">This site is free to use and run by volunteers. If it helped you find a job or saved you time, consider buying us a coffee.</p>
+
+      <div class="support-card">
+        <div class="support-icon">&#9749;</div>
+        <p>Every donation helps cover hosting costs and keeps this site running for educators across the country.</p>
+        <a href="https://buymeacoffee.com/YOUR_USERNAME_HERE" target="_blank" rel="noopener" class="btn btn-primary btn-lg">Buy Me a Coffee</a>
+        <p class="support-note">No account needed. All donations are anonymous.</p>
+      </div>
+
+      <div class="support-details">
+        <h3>Where does the money go?</h3>
+        <ul>
+          <li>Server hosting and database costs</li>
+          <li>Adding new school districts</li>
+          <li>Keeping the scrapers up to date</li>
+        </ul>
       </div>
     </div>
   </div>

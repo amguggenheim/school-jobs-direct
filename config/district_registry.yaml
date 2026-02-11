@@ -151,4 +151,5 @@ districts:
     region: North Metro
     url: https://www.adams14.org/careers
     scraper: generic_html
-    notes: Career page may be broken
+    active: false
+    notes: Career page is down (404)
