@@ -1,4 +1,4 @@
-"""School Jobs Direct - FastAPI web application for K-12 school district job board."""
+"""K12 Careers - FastAPI web application for K-12 school district job board."""
 from __future__ import annotations
 
 import json
@@ -43,7 +43,7 @@ db = PostgresDB(DATABASE_URL)
 # ---------------------------------------------------------------------------
 # FastAPI application
 # ---------------------------------------------------------------------------
-app = FastAPI(title="School Jobs Direct", version="1.0.0")
+app = FastAPI(title="K12 Careers", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -187,7 +187,7 @@ async def unsubscribe(
             content=(
                 "<html><body>"
                 "<h1>Unsubscribed</h1>"
-                "<p>You have been successfully unsubscribed from School Jobs Direct notifications.</p>"
+                "<p>You have been successfully unsubscribed from K12 Careers notifications.</p>"
                 "</body></html>"
             )
         )
@@ -513,7 +513,7 @@ def send_subscriber_emails() -> None:
 
             html_body = (
                 f"<html><body>"
-                f"<h2>School Jobs Direct - Job Listings</h2>"
+                f"<h2>K12 Careers - Job Listings</h2>"
                 f"<table style='border-collapse:collapse;width:100%;'>"
                 f"<tr style='background:#f5f5f5;'>"
                 f"<th style='padding:8px;text-align:left;'>Title</th>"
@@ -528,7 +528,7 @@ def send_subscriber_emails() -> None:
             )
 
             msg = MIMEMultipart("alternative")
-            msg["Subject"] = "School Jobs Direct - Job Listings"
+            msg["Subject"] = "K12 Careers - Job Listings"
             msg["From"] = gmail_address
             msg["To"] = email_addr
             msg.attach(MIMEText(html_body, "html"))
