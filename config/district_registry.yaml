@@ -61,7 +61,8 @@ districts:
     region: Denver Metro
     url: https://www.svvsd.org/departments/human-resources
     scraper: applitrack
-    notes: Frontline/AppliTrack
+    active: false
+    notes: Not Denver Metro - disabled
 
   Mapleton Public Schools:
     region: Denver Metro
