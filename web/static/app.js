@@ -155,6 +155,9 @@ function jobCardHTML(job) {
   } else if (cat === 'secondary') {
     tagClass = 'tag-secondary';
     categoryClass = 'category-secondary';
+  } else if (cat === 'student_support') {
+    tagClass = 'tag-student-support';
+    categoryClass = 'category-student-support';
   } else if (cat === 'teacher') {
     tagClass = 'tag-teacher';
     categoryClass = 'category-teacher';
@@ -174,6 +177,7 @@ function jobCardHTML(job) {
     'instructional_coach': 'Instructional Coach',
     'elementary': 'Elementary',
     'secondary': 'Secondary',
+    'student_support': 'Student Support',
     'teacher': 'Teacher',
     'support': 'Support',
     'other': 'Other'

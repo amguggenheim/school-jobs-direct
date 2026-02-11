@@ -44,14 +44,16 @@ middle school instructor
 high school instructor
 secondary instructor
 
-# Teacher
-interventionist
-media specialist
-librarian
+# Student Support
 school psychologist
 social worker
 counselor
 therapist
+
+# Teacher
+interventionist
+media specialist
+librarian
 tosa
 
 # Support
@@ -59,6 +61,9 @@ registrar
 office manager
 receptionist
 human resources
+home hospital
+non-school based
+non school based
 
 # Exclusions - these jobs are skipped entirely
 !coach

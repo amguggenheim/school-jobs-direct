@@ -320,6 +320,11 @@ input, select, button {
   color: #1e40af;
 }
 
+.tag-student-support {
+  background: #fce7f3;
+  color: #9d174d;
+}
+
 .tag-teacher {
   background: #e6f7ed;
   color: #276749;
