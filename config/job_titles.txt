@@ -247,3 +247,42 @@ non school based
 !patriot recreation
 !k-5 child care
 !child care director
+!special needs assistant
+!referee
+!enrichment instructor
+!tlc team
+!tlc senior
+!caretaker
+!guest artist
+!artist, guest
+!facilities occupational
+!crew lead
+!extended learning
+!saturday school
+!cabinetmaker
+!office support
+!safe aide
+!faculty operations
+!imo technology
+!program leader
+!enterprise management
+!farm education
+!community engagement
+!lieutenant
+!accounts payable
+!pathology assistant
+!chef trainer
+!food delivery
+!benefits and leave
+!client technologies
+!high school office
+!enrollment
+!supervisor iii
+!supervisor, extended
+!supervisor, faculty
+!manager i, facility
+!manager, client
+!manager, high school office
+!senior manager, facilities
+!specialist, data systems
+!crew lead ii
