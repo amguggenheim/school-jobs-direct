@@ -184,3 +184,46 @@ non school based
 !student council
 !sponsor
 !club sponsor
+!severe needs
+!campus safety
+!student services internship
+!internship
+!camp patriot
+!locker room
+!school age care
+!school age child care
+!project coordinator
+!parapro
+!behind the wheel
+!wildcat academic
+!gender and sexuality alliance
+!student intern
+!special services aid
+!cafe worker
+!clerk
+!non cdl
+!route driver
+!track -
+!naval science
+!24/7
+!beyond
+!project launch
+!stem accelerator
+!care group leader
+!s2c mentor
+!ece teacher assistant
+!textbook center
+!quest food
+!design your new trier
+!innovation educational assistant
+!pavement
+!equipment entry level
+!equipment journey
+!assistant manager eths
+!costume coordinator
+!educational assistant
+!student information system
+!cclc site leader
+!ns manager
+!base program site leader
+!network administrator
