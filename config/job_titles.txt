@@ -110,7 +110,7 @@ human resources
 !student teacher
 !guest teacher
 !roofing
-!bond manager
+!bond
 !jrotc
 !security specialist
 !football
