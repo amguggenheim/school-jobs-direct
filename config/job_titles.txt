@@ -227,3 +227,5 @@ non school based
 !ns manager
 !base program site leader
 !network administrator
+!intern
+!outdoor lab
