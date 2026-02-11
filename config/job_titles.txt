@@ -106,3 +106,6 @@ human resources
 !football
 !speech patholog
 !secretary
+!adult education
+!long-term sub
+!long term sub
