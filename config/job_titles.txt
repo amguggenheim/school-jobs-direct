@@ -63,7 +63,11 @@ receptionist
 human resources
 
 # Exclusions - these jobs are skipped entirely
-!coach
+!head coach
+!assistant coach
+!varsity coach
+!jv coach
+!coaching
 !athletic
 !athletics
 !maintenance

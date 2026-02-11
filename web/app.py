@@ -387,17 +387,15 @@ def run_scrape() -> None:
                 matched = 0
 
                 for listing in raw_listings:
-                    # Categorize first — specific matches override exclusions
+                    # Check exclusions first — always skip excluded jobs
+                    if is_excluded(listing.title, title_patterns, listing.location or ""):
+                        continue
+
+                    # Categorize if possible, otherwise "other"
                     cat = matches_any_title(
                         listing.title, title_patterns, listing.location or ""
                     )
-                    if cat:
-                        listing.category = cat
-                    else:
-                        # Only exclude uncategorized jobs
-                        if is_excluded(listing.title, title_patterns, listing.location or ""):
-                            continue
-                        listing.category = "other"
+                    listing.category = cat if cat else "other"
                     matched += 1
 
                     inserted = db.upsert_job(listing)
