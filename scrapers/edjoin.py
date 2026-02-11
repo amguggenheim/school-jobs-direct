@@ -1,0 +1,131 @@
+"""Scraper for EdJoin (edjoin.org) school district job boards."""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+
+from storage.models import JobListing
+from .base import BaseScraper
+
+logger = logging.getLogger(__name__)
+
+# EdJoin uses .NET JSON date format: /Date(1770595200000)/
+def _parse_dotnet_date(date_str: str) -> str:
+    """Convert /Date(timestamp)/ to YYYY-MM-DD string."""
+    if not date_str:
+        return ""
+    try:
+        # Extract millisecond timestamp from /Date(1234567890000)/
+        ts = int(date_str.replace("/Date(", "").replace(")/", ""))
+        return datetime.utcfromtimestamp(ts / 1000).strftime("%Y-%m-%d")
+    except (ValueError, AttributeError):
+        return ""
+
+
+class EdJoinScraper(BaseScraper):
+    """Scraper for EdJoin career pages.
+
+    EdJoin provides a JSON API at /Home/LoadJobs that returns paginated
+    job listings. Requires a session cookie from visiting the page first.
+
+    The base_url should be the full EdJoin district URL, e.g.:
+    https://www.edjoin.org/Home/Jobs?districtID=770
+    """
+
+    def fetch_listings(self) -> list[JobListing]:
+        # Extract districtID from the URL
+        district_id = self._extract_district_id()
+        if not district_id:
+            logger.error(
+                f"[{self.district_name}] Could not extract districtID from URL: {self.base_url}"
+            )
+            return []
+
+        # Visit the page first to establish session cookies
+        try:
+            self.session.get(self.base_url, timeout=self.timeout)
+        except Exception as exc:
+            logger.error(f"[{self.district_name}] Failed to establish session: {exc}")
+            return []
+
+        listings = []
+        page = 1
+        rows_per_page = 50
+
+        while True:
+            try:
+                resp = self.session.get(
+                    "https://www.edjoin.org/Home/LoadJobs",
+                    params={
+                        "rows": rows_per_page,
+                        "page": page,
+                        "sort": "postingDate",
+                        "sortVal": 0,
+                        "order": "desc",
+                        "districtID": district_id,
+                        "searchType": "all",
+                        "catID": 0,
+                        "days": 0,
+                        "recruitmentCenterID": 0,
+                        "stateID": 0,
+                        "regionID": 0,
+                        "searchID": 0,
+                    },
+                    headers={
+                        "X-Requested-With": "XMLHttpRequest",
+                        "Accept": "application/json",
+                        "Referer": self.base_url,
+                    },
+                    timeout=self.timeout,
+                )
+                resp.raise_for_status()
+                data = resp.json()
+            except Exception as exc:
+                logger.error(f"[{self.district_name}] API request failed (page {page}): {exc}")
+                break
+
+            jobs = data.get("data", [])
+            if not jobs:
+                break
+
+            for job in jobs:
+                posting_id = job.get("postingID", "")
+                title = job.get("positionTitle", "").strip()
+                district = job.get("districtName", self.district_name).strip()
+                city = job.get("city", "")
+                county = job.get("fullCountyName", "")
+                location = f"{city}, {county}" if city and county else city or county
+                posted_date = _parse_dotnet_date(job.get("postingDate", ""))
+                closing_date = _parse_dotnet_date(job.get("displayUntil", ""))
+                category = job.get("categoryName", "")
+                job_url = f"https://www.edjoin.org/Home/JobPosting/{posting_id}"
+
+                if not title or not posting_id:
+                    continue
+
+                listings.append(JobListing(
+                    district=district,
+                    title=title,
+                    url=job_url,
+                    location=location,
+                    posted_date=posted_date,
+                    closing_date=closing_date,
+                    description_snippet=category,
+                ))
+
+            total_pages = data.get("totalPages", 1)
+            if page >= total_pages:
+                break
+            page += 1
+
+        logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
+        return listings
+
+    def _extract_district_id(self) -> str:
+        """Extract districtID from the URL query string."""
+        from urllib.parse import urlparse, parse_qs
+        parsed = urlparse(self.base_url)
+        params = parse_qs(parsed.query)
+        ids = params.get("districtID", [])
+        return ids[0] if ids else ""

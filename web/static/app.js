@@ -478,6 +478,8 @@ async function submitDistrict(e) {
     detected_platform = 'workday';
   } else if (urlLower.indexOf('oraclecloud.com') !== -1) {
     detected_platform = 'oracle_hcm';
+  } else if (urlLower.indexOf('edjoin.org') !== -1) {
+    detected_platform = 'edjoin';
   }
 
   var payload = {

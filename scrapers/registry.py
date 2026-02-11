@@ -18,6 +18,7 @@ _SCRAPER_MAP: dict[str, str] = {
     "generic_html": "scrapers.generic_html:GenericHTMLScraper",
     "redrover": "scrapers.redrover:RedRoverScraper",
     "schoolspring": "scrapers.schoolspring:SchoolSpringScraper",
+    "edjoin": "scrapers.edjoin:EdJoinScraper",
 }
 
 

@@ -58,4 +58,5 @@ Districts can be added through the website's "Add District" page, or by editing 
 - **Oracle HCM Cloud** — large urban districts, requires Playwright
 - **Workday** — JSON API
 - **PeopleSoft** — requires Playwright
+- **EdJoin** — REST API (California districts)
 - **Infor/Paradox** — preloaded JSON

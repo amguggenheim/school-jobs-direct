@@ -216,6 +216,8 @@ async def detect_district_platform(body: DistrictDetectRequest):
         platform = "workday"
     elif "oraclecloud.com" in url_lower:
         platform = "oracle_hcm"
+    elif "edjoin.org" in url_lower:
+        platform = "edjoin"
     else:
         platform = "unknown"
 
@@ -240,6 +242,8 @@ async def request_district(body: DistrictRequestBody):
             platform = "workday"
         elif "oraclecloud.com" in url_lower:
             platform = "oracle_hcm"
+        elif "edjoin.org" in url_lower:
+            platform = "edjoin"
 
     supported = platform and platform != "unknown"
 
