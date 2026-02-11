@@ -352,9 +352,8 @@ def seed_districts_from_yaml() -> None:
         if added:
             count += 1
 
-        # Sync active status from YAML (deactivate districts marked active: false)
-        if not is_active:
-            db.set_district_active(name, False)
+        # Sync active status from YAML
+        db.set_district_active(name, is_active)
 
     if count:
         logger.info("Seeded %d new districts from YAML.", count)
