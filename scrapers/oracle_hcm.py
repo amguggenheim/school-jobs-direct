@@ -116,7 +116,9 @@ class OracleHCMScraper(BaseScraper):
                 else:
                     job_url = f"{frontend_base}/job/{job_id}"
 
-                location = req.get("PrimaryLocation", "") or req.get("Department", "")
+                work_locs = req.get("workLocation", [])
+                loc_name = work_locs[0].get("LocationName", "") if work_locs else ""
+                location = loc_name or req.get("PrimaryLocation", "") or req.get("Department", "")
                 posted_date = req.get("PostedDate", "")
                 description = req.get("ShortDescriptionStr", "") or ""
 

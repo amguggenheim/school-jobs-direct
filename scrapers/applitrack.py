@@ -146,15 +146,26 @@ class AppliTrackScraper(BaseScraper):
     def _extract_location(self, html: str, job_id: str) -> str:
         """Try to extract location info for a specific job from the page."""
         # Look for location in the detail section following this job's entry.
-        # Pattern: id='p{jobid}_' ... then a line with "Location" label
+        # AppliTrack HTML: <ul id='p{jobid}_'> ... <span class="label">Location:</span>
+        #                   <span class="normal">School Name</span>
         loc_pattern = re.compile(
-            rf"id='p{job_id}_'.*?Location\s*:?\s*</[^>]+>\s*([^<]+)",
+            rf"id='p{job_id}_'.*?"
+            r"""Location\s*:?\s*</span>\s*<span[^>]*class=["']normal["'][^>]*>\s*([^<]+)""",
             re.DOTALL | re.IGNORECASE,
         )
         match = loc_pattern.search(html)
         if match:
             loc = match.group(1).strip()
-            # Clean up any residual HTML entities
+            loc = loc.replace("&amp;", "&").replace("&nbsp;", " ").strip()
+            return loc
+        # Fallback: try the older format without span.normal wrapper
+        loc_fallback = re.compile(
+            rf"id='p{job_id}_'.*?Location\s*:?\s*</[^>]+>\s*([^<]+)",
+            re.DOTALL | re.IGNORECASE,
+        )
+        match = loc_fallback.search(html)
+        if match:
+            loc = match.group(1).strip()
             loc = loc.replace("&amp;", "&").replace("&nbsp;", " ").strip()
             return loc
         return ""

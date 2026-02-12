@@ -101,7 +101,7 @@ class InforParadoxScraper(BaseScraper):
         # Look for common field names
         title_keys = ["title", "jobTitle", "job_title", "name", "positionTitle", "position_title"]
         url_keys = ["url", "applyUrl", "apply_url", "link", "detailUrl", "detail_url", "jobUrl"]
-        location_keys = ["location", "locationText", "city", "site"]
+        location_keys = ["location", "locationText", "location_name", "locationName", "city", "site", "building", "school", "facility"]
 
         title = None
         url = None
