@@ -44,7 +44,8 @@ summer school
 summer program
 summer camp
 stem camp
-saturday school
+teacher-summer
+-summer-
 
 # SPED/Interventionist
 special education
@@ -62,6 +63,8 @@ life skills
 # Elementary
 elementary
 dual language teacher
+bilingual education teacher
+bilingual el teacher
 kindergarten
 1st grade
 2nd grade
@@ -152,14 +155,17 @@ american sign language
 english language development
 english language learning
 english learner
+gifted and talented
+technology teaching
 
 # Student Support
-school psychologist
+psychologist
 social worker
 counselor
 therapist
 speech language pathologist
 speech/language pathologist
+speech-language pathologist
 mental health
 restorative practice
 coordinator, restorative practices
@@ -171,6 +177,8 @@ behavior analyst
 bcba
 community engagement specialist
 specialist, community engagement
+family constituency
+instructional support coordinator
 
 # Exclusions - these jobs are skipped entirely
 !coach
@@ -217,6 +225,7 @@ specialist, community engagement
 !security specialist
 !football
 !secretary
+!secretaries
 !adult education
 !long-term sub
 !long term sub
@@ -413,3 +422,28 @@ specialist, community engagement
 !health aide
 !designated volunteer
 !payroll
+!saturday school
+!hris
+!workshop instructor
+!physical therapist
+!transportation
+!business services
+!business official
+!csbo
+!prefect
+!lunchroom
+!generic job posting
+!supervisory aide
+!bus aide
+!parent liaison
+!kids club
+!homework room
+!classroom assistant
+!recess
+!daily living skills
+!therapy assistant
+!library assistant
+!psychology intern
+!counselor intern
+!social work intern
+!writing intern
