@@ -97,11 +97,13 @@ async function loadJobs() {
   var search = document.getElementById('search-input').value.trim();
   var district = document.getElementById('filter-district').value;
   var region = document.getElementById('filter-region').value;
+  var category = document.getElementById('filter-category').value;
   var sort = document.getElementById('filter-sort').value;
 
   if (search) params.set('q', search);
   if (district) params.set('district', district);
   if (region) params.set('region', region);
+  if (category) params.set('category', category);
   if (sort) params.set('sort', sort);
 
   try {
