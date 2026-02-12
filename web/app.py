@@ -650,6 +650,14 @@ def run_scrape() -> None:
         excluded_jobs = []  # collect (title, district, exclusion_term) tuples
         missing_location_jobs = []  # collect (title, district) tuples
         zero_job_districts = []  # districts that returned 0 jobs
+        district_job_counts = {}  # {district_name: jobs_found} for summary
+        stale_districts = []  # (name, prev_count, curr_count) for >50% drops
+
+        # Get previous run counts for staleness detection
+        try:
+            prev_counts = db.get_previous_scrape_counts()
+        except Exception:
+            prev_counts = {}
 
         # Default scraping settings
         scraping_settings = {
@@ -678,8 +686,19 @@ def run_scrape() -> None:
                 raw_listings = scraper.fetch_listings()
                 matched = 0
 
+                district_job_counts[name] = len(raw_listings)
+
                 if not raw_listings:
                     zero_job_districts.append(name)
+
+                # Staleness detection: flag >50% drop from previous run
+                prev = prev_counts.get(name)
+                if prev and prev >= 10 and len(raw_listings) < prev * 0.5:
+                    stale_districts.append((name, prev, len(raw_listings)))
+                    logger.warning(
+                        "%s: job count dropped %d → %d (>50%% decrease)",
+                        name, prev, len(raw_listings),
+                    )
 
                 # Track jobs with empty locations
                 empty_loc = sum(1 for l in raw_listings if not (l.location and l.location.strip()))
@@ -739,6 +758,8 @@ def run_scrape() -> None:
     except Exception as exc:
         logger.error("Fatal error during scrape run: %s", exc)
         zero_job_districts = []
+        district_job_counts = {}
+        stale_districts = []
 
     # After scraping, send email notifications.
     try:
@@ -748,7 +769,10 @@ def run_scrape() -> None:
 
     # Send exclusion audit email to admin
     try:
-        send_exclusion_audit(excluded_jobs, missing_location_jobs, zero_job_districts)
+        send_exclusion_audit(
+            excluded_jobs, missing_location_jobs, zero_job_districts,
+            district_job_counts, stale_districts,
+        )
     except Exception as exc:
         logger.error("Failed to send exclusion audit email: %s", exc)
 
@@ -761,16 +785,21 @@ def send_exclusion_audit(
     excluded_jobs: list[tuple[str, str, str]],
     missing_location_jobs: list[tuple[str, str]] | None = None,
     zero_job_districts: list[str] | None = None,
+    district_job_counts: dict[str, int] | None = None,
+    stale_districts: list[tuple[str, int, int]] | None = None,
 ) -> None:
-    """Email the admin a table of jobs that were excluded during the scrape,
-    plus a section listing jobs with missing locations, plus scraper health.
+    """Email the admin a scrape audit report.
 
-    Each excluded entry is (title, district, exclusion_term).
-    Each missing-location entry is (title, district).
-    zero_job_districts lists districts that returned 0 jobs.
-    Skips sending if all lists are empty.
+    Sections (in order, each optional):
+    - Scraper health: districts that returned 0 jobs
+    - Staleness alerts: districts with >50% job count drop
+    - Per-district job count summary table
+    - Exclusion audit: jobs excluded and the matching term
+    - Missing locations: jobs with no location extracted
     """
-    if not excluded_jobs and not missing_location_jobs and not zero_job_districts:
+    if (not excluded_jobs and not missing_location_jobs
+            and not zero_job_districts and not district_job_counts
+            and not stale_districts):
         return
 
     import smtplib
@@ -847,9 +876,66 @@ def send_exclusion_audit(
             f"<ul>{district_items}</ul>"
         )
 
+    # Build staleness alert section
+    stale_html = ""
+    if stale_districts:
+        stale_rows = ""
+        for name, prev, curr in sorted(stale_districts, key=lambda x: x[0]):
+            pct = round((1 - curr / prev) * 100) if prev else 0
+            stale_rows += (
+                f"<tr>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{name}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{prev}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{curr}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;color:#c0392b;'>-{pct}%</td>"
+                f"</tr>"
+            )
+        stale_html = (
+            f"<h2 style='color:#e67e22;margin-top:32px;'>Staleness Alert &mdash; "
+            f"{len(stale_districts)} Districts With Large Drop</h2>"
+            f"<p style='color:#666;'>These districts returned significantly fewer jobs than "
+            f"the previous run (&gt;50% decrease). Pagination may be broken or the site may have changed.</p>"
+            f"<table style='border-collapse:collapse;width:100%;'>"
+            f"<tr style='background:#f5f5f5;'>"
+            f"<th style='padding:8px;text-align:left;'>District</th>"
+            f"<th style='padding:8px;text-align:left;'>Previous</th>"
+            f"<th style='padding:8px;text-align:left;'>Current</th>"
+            f"<th style='padding:8px;text-align:left;'>Change</th>"
+            f"</tr>"
+            f"{stale_rows}"
+            f"</table>"
+        )
+
+    # Build per-district summary table
+    summary_html = ""
+    if district_job_counts:
+        total = sum(district_job_counts.values())
+        summary_rows = ""
+        for name in sorted(district_job_counts.keys()):
+            count = district_job_counts[name]
+            style = " color:#c0392b;font-weight:bold;" if count == 0 else ""
+            summary_rows += (
+                f"<tr>"
+                f"<td style='padding:4px 8px;border-bottom:1px solid #eee;{style}'>{name}</td>"
+                f"<td style='padding:4px 8px;border-bottom:1px solid #eee;{style}'>{count}</td>"
+                f"</tr>"
+            )
+        summary_html = (
+            f"<h2 style='color:#1e3a5f;margin-top:32px;'>District Summary &mdash; {total} Total Jobs</h2>"
+            f"<table style='border-collapse:collapse;width:100%;'>"
+            f"<tr style='background:#f5f5f5;'>"
+            f"<th style='padding:8px;text-align:left;'>District</th>"
+            f"<th style='padding:8px;text-align:left;'>Jobs Found</th>"
+            f"</tr>"
+            f"{summary_rows}"
+            f"</table>"
+        )
+
     html_body = (
         f"<html><body style='font-family:Arial,sans-serif;color:#333;max-width:800px;margin:0 auto;'>"
         f"{health_html}"
+        f"{stale_html}"
+        f"{summary_html}"
         f"{exclusion_html}"
         f"{missing_loc_html}"
         f"</body></html>"
@@ -860,6 +946,8 @@ def send_exclusion_audit(
         subject_parts = []
         if zero_job_districts:
             subject_parts.append(f"{len(zero_job_districts)} scrapers down")
+        if stale_districts:
+            subject_parts.append(f"{len(stale_districts)} stale")
         if excluded_jobs:
             subject_parts.append(f"{len(excluded_jobs)} excluded")
         if missing_location_jobs:

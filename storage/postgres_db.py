@@ -420,6 +420,23 @@ class PostgresDB:
                 new_jobs, errors, duration_seconds,
             ))
 
+    def get_previous_scrape_counts(self) -> Dict[str, int]:
+        """Return the most recent jobs_found per district from scrape_runs.
+
+        Used for staleness detection — comparing the current run against
+        the previous run to flag big drops.
+        """
+        sql = """
+            SELECT DISTINCT ON (district) district, jobs_found
+            FROM scrape_runs
+            WHERE errors = '' OR errors IS NULL
+            ORDER BY district, run_time DESC;
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql)
+            rows = self._fetchall_dicts(cur)
+        return {r["district"]: r["jobs_found"] for r in rows}
+
     # ------------------------------------------------------------------
     # Districts
     # ------------------------------------------------------------------

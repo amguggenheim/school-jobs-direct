@@ -82,11 +82,26 @@ class InforParadoxScraper(BaseScraper):
         listings = []
         page = 1
         total_jobs = None
+        cookie_retried = False
 
         while True:
             api_url = f"{base_api_url}?page_number={page}"
-            resp = self._post(api_url, json=post_body, headers=extra_headers)
-            data = resp.json()
+            try:
+                resp = self._post(api_url, json=post_body, headers=extra_headers)
+                data = resp.json()
+            except Exception as e:
+                # If the first request fails, the session cookie may be stale.
+                # Re-GET the main page for a fresh cookie and retry once.
+                if not cookie_retried:
+                    cookie_retried = True
+                    logger.warning(
+                        f"[{self.district_name}] Paradox API failed, refreshing cookie: {e}"
+                    )
+                    self._get(self.base_url)
+                    resp = self._post(api_url, json=post_body, headers=extra_headers)
+                    data = resp.json()
+                else:
+                    raise
 
             if total_jobs is None:
                 total_jobs = data.get("totalJob", 0)

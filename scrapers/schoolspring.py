@@ -42,7 +42,7 @@ class SchoolSpringScraper(BaseScraper):
 
         while True:
             params = {
-                "domainName": "",
+                "domainName": self._get_domain_name(),
                 "keyword": "",
                 "location": "",
                 "category": "",
