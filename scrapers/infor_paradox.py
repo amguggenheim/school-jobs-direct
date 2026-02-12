@@ -23,7 +23,15 @@ class InforParadoxScraper(BaseScraper):
     def fetch_listings(self) -> list[JobListing]:
         listings = []
 
-        # First try: fetch page source and look for embedded JSON
+        # First try: Paradox /api/get-jobs endpoint (returns all jobs)
+        try:
+            listings = self._try_paradox_api()
+            if listings:
+                return listings
+        except Exception as e:
+            logger.warning(f"[{self.district_name}] Paradox API failed: {e}")
+
+        # Second try: fetch page source and look for embedded JSON
         try:
             resp = self._get(self.base_url)
             listings = self._extract_from_preload(resp.text)
@@ -36,7 +44,7 @@ class InforParadoxScraper(BaseScraper):
         except Exception as e:
             logger.warning(f"[{self.district_name}] Preload extraction failed: {e}")
 
-        # Second try: look for an API endpoint in the page source
+        # Third try: look for an API endpoint in the page source
         try:
             resp = self._get(self.base_url)
             api_listings = self._try_api_endpoints(resp.text)
@@ -51,6 +59,55 @@ class InforParadoxScraper(BaseScraper):
         except Exception as e:
             logger.error(f"[{self.district_name}] Browser fallback failed: {e}")
 
+        return listings
+
+    def _try_paradox_api(self) -> list[JobListing]:
+        """Try the Paradox /api/get-jobs endpoint.
+
+        Paradox career sites expose a POST endpoint that returns all jobs
+        as JSON (10 per page). We first GET the main page to establish a
+        session cookie, then paginate through /api/get-jobs?page_number=N.
+        """
+        # GET the main page to pick up the session cookie (ct)
+        self._get(self.base_url)
+
+        base_api_url = self.base_url.rstrip("/") + "/api/get-jobs"
+        post_body = {"disable_switch_search_mode": False, "site_available_languages": ["en"]}
+        extra_headers = {
+            "Content-Type": "application/json",
+            "Origin": self.base_url.rstrip("/"),
+            "Referer": self.base_url.rstrip("/") + "/",
+        }
+
+        listings = []
+        page = 1
+        total_jobs = None
+
+        while True:
+            api_url = f"{base_api_url}?page_number={page}"
+            resp = self._post(api_url, json=post_body, headers=extra_headers)
+            data = resp.json()
+
+            if total_jobs is None:
+                total_jobs = data.get("totalJob", 0)
+
+            jobs = data.get("jobs", [])
+            if not jobs:
+                break
+
+            for job in jobs:
+                listing = self._extract_job_from_dict(job)
+                if listing:
+                    listings.append(listing)
+
+            if len(listings) >= total_jobs:
+                break
+            page += 1
+
+        logger.info(
+            f"[{self.district_name}] Paradox API returned {len(listings)} listings "
+            f"(total: {total_jobs})"
+        )
         return listings
 
     def _extract_from_preload(self, html: str) -> list[JobListing]:
@@ -101,7 +158,7 @@ class InforParadoxScraper(BaseScraper):
         # Look for common field names
         title_keys = ["title", "jobTitle", "job_title", "name", "positionTitle", "position_title"]
         url_keys = ["url", "applyUrl", "apply_url", "link", "detailUrl", "detail_url", "jobUrl"]
-        location_keys = ["location", "locationText", "location_name", "locationName", "city", "site", "building", "school", "facility"]
+        location_keys = ["locations", "location", "locationText", "location_name", "locationName", "city", "site", "building", "school", "facility"]
 
         title = None
         url = None
@@ -119,7 +176,12 @@ class InforParadoxScraper(BaseScraper):
 
         for key in location_keys:
             if key in d and d[key]:
-                location = str(d[key]).strip()
+                val = d[key]
+                # Handle locations as array of objects (Paradox format)
+                if isinstance(val, list) and val and isinstance(val[0], dict):
+                    location = val[0].get("locationName", "") or val[0].get("name", "") or val[0].get("city", "")
+                else:
+                    location = str(val).strip()
                 break
 
         if title and len(title) > 3:

@@ -145,10 +145,11 @@ class AppliTrackScraper(BaseScraper):
 
     def _extract_location(self, html: str, job_id: str) -> str:
         """Try to extract location info for a specific job from the page."""
-        # Pattern 1: <span class="label">Location:</span><span class="normal">VALUE</span>
+        # Pattern 1: <span class="label">Location:</span> ... <span class="normal">VALUE</span>
+        # The gap may contain <br/>, &nbsp;, whitespace, or other inline HTML
         loc_pattern = re.compile(
             rf"id='p{job_id}_'.*?"
-            r"""Location\s*:?\s*</span>\s*<span[^>]*class=["']normal["'][^>]*>\s*([^<]+)""",
+            r"""Location\s*:?\s*</span>(?:\s|<br\s*/?>|&nbsp;)*<span[^>]*class=["']normal["'][^>]*>\s*([^<]+)""",
             re.DOTALL | re.IGNORECASE,
         )
         match = loc_pattern.search(html)
