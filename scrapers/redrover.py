@@ -47,8 +47,16 @@ class RedRoverScraper(BaseScraper):
 
                 logger.info(f"[{self.district_name}] Loading {self.base_url}")
                 page.goto(self.base_url, wait_until="networkidle", timeout=60000)
-                # Wait for job cards to render
-                page.wait_for_timeout(5000)
+                # Wait for job cards to actually render
+                try:
+                    page.wait_for_selector(
+                        '[aria-label="job opening"]', timeout=10000
+                    )
+                except Exception:
+                    logger.warning(
+                        f"[{self.district_name}] No job cards found after waiting — "
+                        f"page may be empty or layout changed"
+                    )
 
                 listings = self._extract_listings(page)
                 browser.close()

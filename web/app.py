@@ -649,6 +649,7 @@ def run_scrape() -> None:
         total_new = 0
         excluded_jobs = []  # collect (title, district, exclusion_term) tuples
         missing_location_jobs = []  # collect (title, district) tuples
+        zero_job_districts = []  # districts that returned 0 jobs
 
         # Default scraping settings
         scraping_settings = {
@@ -676,6 +677,9 @@ def run_scrape() -> None:
                 scraper = get_scraper(district_config, scraping_settings)
                 raw_listings = scraper.fetch_listings()
                 matched = 0
+
+                if not raw_listings:
+                    zero_job_districts.append(name)
 
                 # Track jobs with empty locations
                 empty_loc = sum(1 for l in raw_listings if not (l.location and l.location.strip()))
@@ -723,9 +727,18 @@ def run_scrape() -> None:
                     duration_seconds=duration,
                 )
 
-        logger.info("Scrape complete. %d new jobs upserted.", total_new)
+        ok_count = len(districts) - len(zero_job_districts)
+        logger.info(
+            "Scrape complete. %d new jobs upserted. "
+            "Scrape health: %d districts OK, %d returned 0 jobs%s",
+            total_new,
+            ok_count,
+            len(zero_job_districts),
+            f": {zero_job_districts}" if zero_job_districts else "",
+        )
     except Exception as exc:
         logger.error("Fatal error during scrape run: %s", exc)
+        zero_job_districts = []
 
     # After scraping, send email notifications.
     try:
@@ -735,7 +748,7 @@ def run_scrape() -> None:
 
     # Send exclusion audit email to admin
     try:
-        send_exclusion_audit(excluded_jobs, missing_location_jobs)
+        send_exclusion_audit(excluded_jobs, missing_location_jobs, zero_job_districts)
     except Exception as exc:
         logger.error("Failed to send exclusion audit email: %s", exc)
 
@@ -747,15 +760,17 @@ def run_scrape() -> None:
 def send_exclusion_audit(
     excluded_jobs: list[tuple[str, str, str]],
     missing_location_jobs: list[tuple[str, str]] | None = None,
+    zero_job_districts: list[str] | None = None,
 ) -> None:
     """Email the admin a table of jobs that were excluded during the scrape,
-    plus a section listing jobs with missing locations.
+    plus a section listing jobs with missing locations, plus scraper health.
 
     Each excluded entry is (title, district, exclusion_term).
     Each missing-location entry is (title, district).
-    Skips sending if both lists are empty.
+    zero_job_districts lists districts that returned 0 jobs.
+    Skips sending if all lists are empty.
     """
-    if not excluded_jobs and not missing_location_jobs:
+    if not excluded_jobs and not missing_location_jobs and not zero_job_districts:
         return
 
     import smtplib
@@ -820,8 +835,21 @@ def send_exclusion_audit(
             f"</table>"
         )
 
+    # Build scraper health section
+    health_html = ""
+    if zero_job_districts:
+        district_items = "".join(f"<li>{d}</li>" for d in sorted(zero_job_districts))
+        health_html = (
+            f"<h2 style='color:#c0392b;margin-top:32px;'>Scraper Health &mdash; "
+            f"{len(zero_job_districts)} Districts Returned 0 Jobs</h2>"
+            f"<p style='color:#666;'>These districts returned zero job listings. "
+            f"The scraper URL may have changed or the site may be down.</p>"
+            f"<ul>{district_items}</ul>"
+        )
+
     html_body = (
         f"<html><body style='font-family:Arial,sans-serif;color:#333;max-width:800px;margin:0 auto;'>"
+        f"{health_html}"
         f"{exclusion_html}"
         f"{missing_loc_html}"
         f"</body></html>"
@@ -830,6 +858,8 @@ def send_exclusion_audit(
     try:
         msg = MIMEMultipart("alternative")
         subject_parts = []
+        if zero_job_districts:
+            subject_parts.append(f"{len(zero_job_districts)} scrapers down")
         if excluded_jobs:
             subject_parts.append(f"{len(excluded_jobs)} excluded")
         if missing_location_jobs:

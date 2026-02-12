@@ -3,6 +3,7 @@ superintendent
 assistant superintendent
 chief
 deputy superintendent
+president,
 
 # Senior Admin
 executive director
@@ -29,6 +30,7 @@ student support administrator
 
 # Instructional Coach
 instructional coach
+instructional coaching
 instructional guide
 
 # Early Childhood
@@ -444,6 +446,7 @@ instructional support coordinator
 !therapy assistant
 !library assistant
 !psychology intern
+!psychologist intern
 !counselor intern
 !social work intern
 !writing intern

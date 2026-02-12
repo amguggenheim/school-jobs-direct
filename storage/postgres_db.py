@@ -309,7 +309,21 @@ class PostgresDB:
                     term_clauses.append("LOWER(title) LIKE %s")
                     params.append(f"%{term.lower()}%")
 
-                pos_clauses.append(f"({' OR '.join(term_clauses)})")
+                title_expr = f"({' OR '.join(term_clauses)})"
+
+                # If location_terms are specified, require at least one to
+                # match the job's location (or title) — this lets positions
+                # like "Elementary School Admin" filter by school level.
+                location_terms = pos_config.get("location_terms", [])
+                if location_terms:
+                    loc_clauses: List[str] = []
+                    for lt in location_terms:
+                        loc_clauses.append("(LOWER(COALESCE(location, '')) LIKE %s OR LOWER(title) LIKE %s)")
+                        params.append(f"%{lt.lower()}%")
+                        params.append(f"%{lt.lower()}%")
+                    title_expr = f"({title_expr} AND ({' OR '.join(loc_clauses)}))"
+
+                pos_clauses.append(title_expr)
 
             if pos_clauses:
                 clauses.append(f"({' OR '.join(pos_clauses)})")

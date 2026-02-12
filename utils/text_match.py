@@ -61,6 +61,7 @@ def matches_any_title(
 
 _ALLOWLIST = [
     "instructional coach",
+    "instructional coaching",
     "speech language pathologist",
     "facilitator, preschool",
     "preschool facilitator",

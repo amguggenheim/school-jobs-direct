@@ -1,0 +1,416 @@
+"""Smoke tests for scraper parsing logic and text_match categorization.
+
+All tests use mocked HTTP responses — no network calls.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+# Ensure project root is on path
+_PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
+if _PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, _PROJECT_ROOT)
+
+from storage.models import JobListing
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+SCRAPING_SETTINGS = {
+    "request_delay_seconds": 0,
+    "request_timeout_seconds": 5,
+    "user_agent": "TestBot/1.0",
+    "max_retries": 1,
+}
+
+
+def _make_config(name: str, url: str, scraper: str) -> dict:
+    return {"name": name, "url": url, "scraper": scraper}
+
+
+def _mock_response(text: str = "", json_data=None, status_code: int = 200):
+    resp = MagicMock()
+    resp.status_code = status_code
+    resp.text = text
+    resp.encoding = "utf-8"
+    if json_data is not None:
+        resp.json.return_value = json_data
+    else:
+        resp.json.return_value = {}
+    return resp
+
+
+# ---------------------------------------------------------------------------
+# AppliTrack tests
+# ---------------------------------------------------------------------------
+
+APPLITRACK_HTML = """
+<html><body>
+<table class='title'><tr>
+  <td id='wrapword'>Math Teacher - High School</td>
+  <td>JobID: 12345 <input onclick="applyFor('12345','Teaching','Math Teacher')"/></td>
+</tr></table>
+<div id='p12345_details'>
+  <span class='label'>Location:</span><br/>&nbsp;&nbsp;
+  <span class='normal'>Lincoln High School</span>
+</div>
+
+<table class='title'><tr>
+  <td id='wrapword'>Principal</td>
+  <td>JobID: 67890 <input onclick="applyFor('67890','Admin','Principal')"/></td>
+</tr></table>
+<div id='p67890_details'>
+  <b>Location:</b> Oak Elementary School
+</div>
+</body></html>
+"""
+
+
+class TestAppliTrack:
+    def test_parse_titles_and_locations(self):
+        from scrapers.applitrack import AppliTrackScraper
+
+        config = _make_config("Test District", "https://www.applitrack.com/test/onlineapp/", "applitrack")
+        scraper = AppliTrackScraper(config, SCRAPING_SETTINGS)
+
+        with patch.object(scraper, "_get", return_value=_mock_response(text=APPLITRACK_HTML)):
+            listings = scraper.fetch_listings()
+
+        assert len(listings) == 2
+        titles = {l.title for l in listings}
+        assert "Math Teacher - High School" in titles
+        assert "Principal" in titles
+
+        # Check that locations were extracted
+        by_title = {l.title: l for l in listings}
+        assert by_title["Math Teacher - High School"].location == "Lincoln High School"
+        assert "Oak Elementary" in by_title["Principal"].location
+
+    def test_fallback_to_apply_pattern(self):
+        """When no wrapword td exists, fall back to applyFor pattern."""
+        from scrapers.applitrack import AppliTrackScraper
+
+        html = """<html><body>
+        <input onclick="applyFor('111','Cat','Science Teacher')"/>
+        </body></html>"""
+
+        config = _make_config("Test", "https://www.applitrack.com/test/onlineapp/", "applitrack")
+        scraper = AppliTrackScraper(config, SCRAPING_SETTINGS)
+
+        with patch.object(scraper, "_get", return_value=_mock_response(text=html)):
+            listings = scraper.fetch_listings()
+
+        assert len(listings) == 1
+        assert listings[0].title == "Science Teacher"
+
+    def test_clean_location(self):
+        from scrapers.applitrack import AppliTrackScraper
+
+        assert AppliTrackScraper._clean_location("  Lincoln HS &amp; More  ") == "Lincoln HS & More"
+
+
+# ---------------------------------------------------------------------------
+# Oracle HCM tests
+# ---------------------------------------------------------------------------
+
+ORACLE_API_RESPONSE = {
+    "items": [
+        {
+            "TotalJobsCount": 2,
+            "requisitionList": [
+                {
+                    "Id": "1001",
+                    "Title": "Assistant Principal",
+                    "PostedDate": "2026-01-15",
+                    "workLocation": [{"LocationName": "Meadow Elementary"}],
+                    "PrimaryLocation": "",
+                    "ShortDescriptionStr": "Lead the school...",
+                },
+                {
+                    "Id": "1002",
+                    "Title": "School Counselor",
+                    "PostedDate": "2026-01-20",
+                    "workLocation": [],
+                    "PrimaryLocation": "District Office",
+                    "ShortDescriptionStr": "",
+                },
+            ],
+        }
+    ]
+}
+
+
+class TestOracleHCM:
+    def test_parse_api_response(self):
+        from scrapers.oracle_hcm import OracleHCMScraper
+
+        config = _make_config(
+            "Test DPS",
+            "https://esgj.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+            "oracle_hcm",
+        )
+        scraper = OracleHCMScraper(config, SCRAPING_SETTINGS)
+
+        with patch.object(scraper, "_get", return_value=_mock_response(json_data=ORACLE_API_RESPONSE)):
+            listings = scraper.fetch_listings()
+
+        assert len(listings) == 2
+        by_title = {l.title: l for l in listings}
+        assert by_title["Assistant Principal"].location == "Meadow Elementary"
+        # Falls back to PrimaryLocation when workLocation is empty
+        assert by_title["School Counselor"].location == "District Office"
+
+    def test_empty_response(self):
+        from scrapers.oracle_hcm import OracleHCMScraper
+
+        config = _make_config(
+            "Empty",
+            "https://esgj.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+            "oracle_hcm",
+        )
+        scraper = OracleHCMScraper(config, SCRAPING_SETTINGS)
+
+        with patch.object(scraper, "_get", return_value=_mock_response(json_data={"items": []})):
+            listings = scraper.fetch_listings()
+
+        assert len(listings) == 0
+
+
+# ---------------------------------------------------------------------------
+# Workday tests
+# ---------------------------------------------------------------------------
+
+WORKDAY_API_RESPONSE = {
+    "total": 2,
+    "jobPostings": [
+        {
+            "title": "Elementary Teacher",
+            "externalPath": "/job/Elementary-Teacher_R-12345",
+            "postedOn": "Posted 3 Days Ago",
+            "locationsText": "Thunder Ridge Elementary",
+        },
+        {
+            "title": "Bus Driver",
+            "externalPath": "/job/Bus-Driver_R-99999",
+            "postedOn": "Posted Today",
+            "locationsText": "Transportation Center",
+        },
+    ],
+}
+
+
+class TestWorkday:
+    def test_parse_jobs_api(self):
+        from scrapers.workday import WorkdayScraper
+
+        config = _make_config("DCSD", "https://dcsd.wd5.myworkdayjobs.com/DCSD", "workday")
+        scraper = WorkdayScraper(config, SCRAPING_SETTINGS)
+
+        with patch.object(scraper, "_post", return_value=_mock_response(json_data=WORKDAY_API_RESPONSE)):
+            listings = scraper.fetch_listings()
+
+        assert len(listings) == 2
+        assert listings[0].title == "Elementary Teacher"
+        assert listings[0].location == "Thunder Ridge Elementary"
+        assert "/DCSD/job/Elementary-Teacher" in listings[0].url
+
+
+# ---------------------------------------------------------------------------
+# Infor/Paradox tests
+# ---------------------------------------------------------------------------
+
+PARADOX_API_RESPONSE = {
+    "totalJob": 2,
+    "jobs": [
+        {
+            "title": "Kindergarten Teacher",
+            "url": "https://jobs.bvsd.org/job/123",
+            "locations": [{"locationName": "High Peaks Elementary"}],
+        },
+        {
+            "title": "Custodian",
+            "url": "https://jobs.bvsd.org/job/456",
+            "locations": [{"locationName": "Education Center"}],
+        },
+    ],
+}
+
+
+class TestInforParadox:
+    def test_paradox_api_parsing(self):
+        from scrapers.infor_paradox import InforParadoxScraper
+
+        config = _make_config("BVSD", "https://jobs.bvsd.org", "infor_paradox")
+        scraper = InforParadoxScraper(config, SCRAPING_SETTINGS)
+
+        # Mock both the session-establishing GET and the API POST
+        with patch.object(scraper, "_get", return_value=_mock_response()):
+            with patch.object(scraper, "_post", return_value=_mock_response(json_data=PARADOX_API_RESPONSE)):
+                listings = scraper._try_paradox_api()
+
+        assert len(listings) == 2
+        assert listings[0].title == "Kindergarten Teacher"
+        assert listings[0].location == "High Peaks Elementary"
+
+    def test_locations_array_handling(self):
+        from scrapers.infor_paradox import InforParadoxScraper
+
+        config = _make_config("Test", "https://example.com", "infor_paradox")
+        scraper = InforParadoxScraper(config, SCRAPING_SETTINGS)
+
+        job_dict = {
+            "title": "Math Teacher",
+            "url": "https://example.com/job/1",
+            "locations": [{"locationName": "Creekside Middle School"}],
+        }
+        listing = scraper._extract_job_from_dict(job_dict)
+        assert listing is not None
+        assert listing.location == "Creekside Middle School"
+
+
+# ---------------------------------------------------------------------------
+# SchoolSpring tests
+# ---------------------------------------------------------------------------
+
+SCHOOLSPRING_API_RESPONSE = {
+    "success": True,
+    "value": {
+        "jobsList": [
+            {
+                "jobId": "3001",
+                "title": "English Teacher",
+                "employer": "Community HSD 128",
+                "location": "Vernon Hills, IL",
+                "displayDate": "Jan 15, 2026",
+            },
+        ],
+    },
+}
+
+
+class TestSchoolSpring:
+    def test_parse_api_response(self):
+        from scrapers.schoolspring import SchoolSpringScraper
+
+        config = _make_config("Community HSD 128", "https://d128.schoolspring.com/", "schoolspring")
+        scraper = SchoolSpringScraper(config, SCRAPING_SETTINGS)
+
+        with patch.object(scraper, "_get", return_value=_mock_response(json_data=SCHOOLSPRING_API_RESPONSE)):
+            listings = scraper.fetch_listings()
+
+        assert len(listings) == 1
+        assert listings[0].title == "English Teacher"
+        assert "Community HSD 128" in listings[0].location
+
+    def test_pagination_exit_on_empty(self):
+        """Scraper stops when jobsList is empty."""
+        from scrapers.schoolspring import SchoolSpringScraper
+
+        empty_resp = {"success": True, "value": {"jobsList": []}}
+        config = _make_config("Test", "https://test.schoolspring.com/", "schoolspring")
+        scraper = SchoolSpringScraper(config, SCRAPING_SETTINGS)
+
+        with patch.object(scraper, "_get", return_value=_mock_response(json_data=empty_resp)):
+            listings = scraper.fetch_listings()
+
+        assert len(listings) == 0
+
+
+# ---------------------------------------------------------------------------
+# text_match categorization + exclusion tests
+# ---------------------------------------------------------------------------
+
+class TestTextMatch:
+    @pytest.fixture(autouse=True)
+    def load_titles(self):
+        from utils.config_loader import load_job_titles
+
+        config_path = str(Path(_PROJECT_ROOT) / "config" / "job_titles.txt")
+        self.title_patterns = load_job_titles(config_path)
+
+    def test_executive_match(self):
+        from utils.text_match import matches_any_title
+
+        assert matches_any_title("Superintendent", self.title_patterns) == "executive"
+        assert matches_any_title("Assistant Superintendent of HR", self.title_patterns) == "executive"
+        assert matches_any_title("PRESIDENT, EMILY GRIFFITH TECHNICAL COLLEGE", self.title_patterns) == "executive"
+
+    def test_elementary_by_location(self):
+        from utils.text_match import matches_any_title
+
+        result = matches_any_title("Principal", self.title_patterns, "Niwot Elementary School")
+        assert result == "elementary"
+
+    def test_secondary_by_location(self):
+        from utils.text_match import matches_any_title
+
+        result = matches_any_title("Assistant Principal", self.title_patterns, "Lincoln High School")
+        assert result == "secondary"
+
+    def test_school_admin_no_level(self):
+        from utils.text_match import matches_any_title
+
+        result = matches_any_title("Principal", self.title_patterns, "")
+        assert result == "school_admin"
+
+    def test_instructional_coach_not_excluded(self):
+        from utils.text_match import is_excluded
+
+        assert not is_excluded("Instructional Coach", self.title_patterns)
+        assert not is_excluded("Instructional Coaching Specialist", self.title_patterns)
+
+    def test_instructional_coaching_categorized(self):
+        from utils.text_match import matches_any_title
+
+        assert matches_any_title("Instructional Coaching Specialist", self.title_patterns) == "instructional_coach"
+
+    def test_coach_excluded(self):
+        from utils.text_match import is_excluded
+
+        assert is_excluded("Varsity Basketball Coach", self.title_patterns)
+        assert is_excluded("Head Football Coach", self.title_patterns)
+
+    def test_exclusion_reason(self):
+        from utils.text_match import get_exclusion_reason
+
+        reason = get_exclusion_reason("Bus Driver", self.title_patterns)
+        assert reason == "bus driver"
+
+    def test_psychologist_intern_excluded(self):
+        from utils.text_match import is_excluded
+
+        assert is_excluded("School Psychologist Intern", self.title_patterns)
+        assert is_excluded("Psychology Intern - Fall 2026", self.title_patterns)
+
+    def test_psychologist_not_excluded(self):
+        from utils.text_match import is_excluded
+
+        assert not is_excluded("School Psychologist", self.title_patterns)
+
+    def test_sped_match(self):
+        from utils.text_match import matches_any_title
+
+        assert matches_any_title("Special Education Teacher", self.title_patterns) == "sped/interventionist"
+
+    def test_student_support_match(self):
+        from utils.text_match import matches_any_title
+
+        assert matches_any_title("School Counselor", self.title_patterns) == "student_support"
+        assert matches_any_title("Speech Language Pathologist", self.title_patterns) == "student_support"
+
+    def test_summer_school_match(self):
+        from utils.text_match import matches_any_title
+
+        assert matches_any_title("Summer School Teacher", self.title_patterns) == "summer_school"
+
+    def test_no_match(self):
+        from utils.text_match import matches_any_title
+
+        assert matches_any_title("IT Systems Analyst", self.title_patterns) is None

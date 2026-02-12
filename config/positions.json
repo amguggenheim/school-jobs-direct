@@ -9,6 +9,10 @@
       "chief_officer": {
         "label": "Chief Officer",
         "terms": ["chief"]
+      },
+      "president": {
+        "label": "President",
+        "terms": ["president,"]
       }
     }
   },
@@ -28,6 +32,16 @@
   "school_admin": {
     "label": "School Admin",
     "positions": {
+      "elementary_admin": {
+        "label": "Elementary School Admin",
+        "terms": ["principal", "assistant principal", "vice principal", "associate principal", "dean of students", "dean of culture", "dean of instruction"],
+        "location_terms": ["elementary", "primary"]
+      },
+      "secondary_admin": {
+        "label": "Secondary School Admin",
+        "terms": ["principal", "assistant principal", "vice principal", "associate principal", "dean of students", "dean of culture", "dean of instruction"],
+        "location_terms": ["middle school", "high school", "secondary"]
+      },
       "principal": {
         "label": "Principal",
         "terms": ["principal"]
@@ -55,7 +69,7 @@
     "positions": {
       "instructional_coach": {
         "label": "Instructional Coach",
-        "terms": ["instructional coach", "instructional guide"]
+        "terms": ["instructional coach", "instructional coaching", "instructional guide"]
       }
     }
   },

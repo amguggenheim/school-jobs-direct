@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 import re
 
+from bs4 import BeautifulSoup
+
 from storage.models import JobListing
 from .base import BaseScraper
 
@@ -145,58 +147,52 @@ class AppliTrackScraper(BaseScraper):
         return listings
 
     def _extract_location(self, html: str, job_id: str) -> str:
-        """Try to extract location info for a specific job from the page."""
-        # Pattern 1: <span class="label">Location:</span> ... <span class="normal">VALUE</span>
-        # The gap may contain <br/>, &nbsp;, whitespace, or other inline HTML
-        loc_pattern = re.compile(
-            rf"id='p{job_id}_[^']*'.*?"
-            r"""Location\s*:?\s*</span>(?:\s|<br\s*/?>|&nbsp;)*<span[^>]*class=["']normal["'][^>]*>\s*([^<]+)""",
-            re.DOTALL | re.IGNORECASE,
-        )
-        match = loc_pattern.search(html)
-        if match:
-            return self._clean_location(match.group(1))
+        """Extract location info for a specific job using BeautifulSoup.
 
-        # Pattern 2: older format without span.normal wrapper
-        loc_fallback = re.compile(
-            rf"id='p{job_id}_[^']*'.*?Location\s*:?\s*</[^>]+>\s*([^<]+)",
-            re.DOTALL | re.IGNORECASE,
-        )
-        match = loc_fallback.search(html)
-        if match:
-            return self._clean_location(match.group(1))
+        Looks for the detail section for this job (elements with
+        id starting with 'p{job_id}_') and finds the Location label,
+        then extracts the adjacent value text.
+        """
+        # Lazily parse the HTML once and cache on the instance
+        if not hasattr(self, "_soup"):
+            self._soup = BeautifulSoup(html, "lxml")
 
-        # Pattern 3: <b>Location</b> or <b>Location:</b> followed by text
-        loc_bold = re.compile(
-            rf"id='p{job_id}_[^']*'.*?"
-            r"""<b>\s*Location\s*:?\s*</b>\s*:?\s*([^<]+)""",
-            re.DOTALL | re.IGNORECASE,
-        )
-        match = loc_bold.search(html)
-        if match:
-            return self._clean_location(match.group(1))
+        soup = self._soup
 
-        # Pattern 4: Location inside a <div> without class="normal"
-        loc_div = re.compile(
-            rf"id='p{job_id}_[^']*'.*?"
-            r"""Location\s*:?\s*</[^>]+>\s*<div[^>]*>\s*([^<]+)""",
-            re.DOTALL | re.IGNORECASE,
-        )
-        match = loc_div.search(html)
-        if match:
-            return self._clean_location(match.group(1))
+        # Find the detail section for this job (id like 'p12345_...')
+        section = soup.find(id=re.compile(rf"^p{job_id}_"))
+        if not section:
+            logger.debug("[%s] No detail section for job %s", self.district_name, job_id)
+            return ""
 
-        # Pattern 5: broad catch — any "Location" label near this job section
-        loc_broad = re.compile(
-            rf"id='p{job_id}_[^']*'.*?Location\s*:?\s*([^<]{{2,80}})",
-            re.DOTALL | re.IGNORECASE,
+        # Find element containing "Location" text (span.label, b, td, etc.)
+        loc_label = section.find(
+            string=re.compile(r"Location\s*:?", re.IGNORECASE)
         )
-        match = loc_broad.search(html)
-        if match:
-            candidate = self._clean_location(match.group(1))
-            # Only accept if it looks like a real value (not another HTML tag start)
-            if candidate and not candidate.startswith("<"):
-                return candidate
+        if not loc_label:
+            logger.debug("[%s] No location label for job %s", self.district_name, job_id)
+            return ""
+
+        parent = loc_label.parent
+
+        # Strategy 1: sibling <span class="normal"> holds the value
+        normal_span = parent.find_next("span", class_="normal")
+        if normal_span and normal_span.get_text(strip=True):
+            return self._clean_location(normal_span.get_text(strip=True))
+
+        # Strategy 2: next sibling text or <div> after the label's parent
+        for sibling in parent.next_siblings:
+            text = sibling.get_text(strip=True) if hasattr(sibling, "get_text") else str(sibling).strip()
+            text = text.replace("\xa0", " ").strip()
+            if text and text.lower() not in ("", ":", "location", "location:"):
+                return self._clean_location(text)
+
+        # Strategy 3: the parent element's full text minus the label
+        full_text = parent.get_text(separator=" ", strip=True)
+        label_text = loc_label.strip() if isinstance(loc_label, str) else loc_label
+        cleaned = re.sub(r"Location\s*:?\s*", "", full_text, flags=re.IGNORECASE).strip()
+        if cleaned:
+            return self._clean_location(cleaned)
 
         logger.debug("[%s] No location found for job %s", self.district_name, job_id)
         return ""
