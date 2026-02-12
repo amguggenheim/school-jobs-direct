@@ -128,12 +128,6 @@ facilitator
 clde teacher
 american sign language
 
-# Support
-registrar
-office manager
-receptionist
-human resources
-
 # Summer School
 summer school
 summer program
@@ -372,6 +366,10 @@ saturday school
 !district services coordinator
 !facility operations
 !homebound
+!registrar
+!office manager
+!receptionist
+!human resources
 !acda travel chaperone
 !laredo cdc - summer
 !health aide

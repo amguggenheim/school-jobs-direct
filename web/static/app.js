@@ -190,7 +190,6 @@ function jobCardHTML(job) {
     'student_support': 'Student Support',
     'teacher': 'Teacher',
     'summer_school': 'Summer School',
-    'support': 'Support',
     'other': 'Other'
   };
   var catLabel = catLabels[job.category] || job.category || 'Other';
