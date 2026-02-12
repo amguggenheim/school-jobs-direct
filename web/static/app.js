@@ -164,15 +164,9 @@ function jobCardHTML(job) {
   } else if (cat === 'student_support') {
     tagClass = 'tag-student-support';
     categoryClass = 'category-student-support';
-  } else if (cat === 'teacher') {
-    tagClass = 'tag-teacher';
-    categoryClass = 'category-teacher';
   } else if (cat === 'summer_school') {
     tagClass = 'tag-summer-school';
     categoryClass = 'category-summer-school';
-  } else if (cat === 'support') {
-    tagClass = 'tag-support';
-    categoryClass = 'category-support';
   } else {
     tagClass = 'tag-other';
     categoryClass = 'category-other';
@@ -533,7 +527,7 @@ async function submitDistrict(e) {
       var errData = await resp.json().catch(function() { return {}; });
       throw new Error(errData.message || 'Submission failed');
     }
-    statusEl.textContent = 'District submitted successfully! We will review and add it shortly.';
+    statusEl.textContent = 'District request submitted! We\'ll review it and add it after verifying jobs import correctly.';
     statusEl.className = 'form-status success';
     statusEl.style.display = 'block';
 

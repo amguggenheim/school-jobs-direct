@@ -251,7 +251,7 @@ async def detect_district_platform(body: DistrictDetectRequest):
 
 @app.post("/api/districts/request")
 async def request_district(body: DistrictRequestBody):
-    """Save a district addition request. If the platform is supported, add it live immediately."""
+    """Save a district addition request and notify admin via email."""
     # Detect platform if not provided
     platform = body.detected_platform
     if not platform:
@@ -269,38 +269,74 @@ async def request_district(body: DistrictRequestBody):
         elif "edjoin.org" in url_lower:
             platform = "edjoin"
 
-    supported = platform and platform != "unknown"
-
     try:
-        # Always log the request
         db.add_district_request(
             url=body.url,
             name=body.name,
             detected_platform=platform or "",
         )
-
-        # If supported, add it as an active district immediately
-        if supported and body.name:
-            db.add_district(
-                name=body.name,
-                region=body.region,
-                url=body.url,
-                scraper=platform,
-                notes=f"User-submitted, auto-added",
-            )
     except Exception as exc:
         logger.error("Failed to save district request: %s", exc)
         raise HTTPException(status_code=500, detail="Could not save district request.")
 
-    if supported and body.name:
-        return JSONResponse(
-            content={"message": f"District added and will be scraped daily ({platform})."},
-            status_code=201,
-        )
+    # Send admin notification email
+    _send_district_request_email(
+        name=body.name,
+        url=body.url,
+        region=body.region,
+        platform=platform or "unknown",
+    )
+
     return JSONResponse(
-        content={"message": "District request submitted for review."},
+        content={"message": "District request submitted for review. We'll add it after verifying jobs import correctly."},
         status_code=201,
     )
+
+
+def _send_district_request_email(name: str, url: str, region: str, platform: str) -> None:
+    """Send an email to the admin with a district addition request."""
+    import smtplib
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+
+    gmail_address = os.environ.get("GMAIL_ADDRESS")
+    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
+    admin_email = os.environ.get("ADMIN_EMAIL", gmail_address)
+
+    if not gmail_address or not gmail_password:
+        logger.warning("Gmail credentials not configured; cannot send district request email.")
+        return
+
+    html_body = (
+        f"<html><body>"
+        f"<h2>New District Request</h2>"
+        f"<table style='border-collapse:collapse;'>"
+        f"<tr><td style='padding:8px;font-weight:bold;'>District Name:</td>"
+        f"<td style='padding:8px;'>{name}</td></tr>"
+        f"<tr><td style='padding:8px;font-weight:bold;'>URL:</td>"
+        f"<td style='padding:8px;'><a href='{url}'>{url}</a></td></tr>"
+        f"<tr><td style='padding:8px;font-weight:bold;'>Region:</td>"
+        f"<td style='padding:8px;'>{region}</td></tr>"
+        f"<tr><td style='padding:8px;font-weight:bold;'>Detected Platform:</td>"
+        f"<td style='padding:8px;'>{platform}</td></tr>"
+        f"</table>"
+        f"</body></html>"
+    )
+
+    try:
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = f"OneBoard - District Request: {name}"
+        msg["From"] = gmail_address
+        msg["To"] = admin_email
+        msg.attach(MIMEText(html_body, "html"))
+
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+            server.login(gmail_address, gmail_password)
+            server.sendmail(gmail_address, admin_email, msg.as_string())
+
+        logger.info("Sent district request email for %s to %s.", name, admin_email)
+    except Exception as exc:
+        logger.error("Failed to send district request email: %s", exc)
 
 
 @app.get("/api/stats")
