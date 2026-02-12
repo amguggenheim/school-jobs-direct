@@ -146,6 +146,9 @@ mathematics teacher
 history/social science
 clde
 american sign language
+english language development
+english language learning
+english learner
 
 # Student Support
 school psychologist
@@ -405,4 +408,7 @@ compliance coordinator
 !facilitator
 !director of musical
 !health office assistant
+!health/office assistant
 !health aide
+!designated volunteer
+!payroll

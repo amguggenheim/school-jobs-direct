@@ -144,7 +144,7 @@
       },
       "world_language_teacher": {
         "label": "World Language Teacher",
-        "terms": ["teacher, spanish", "spanish teacher", "american sign language", "clde"]
+        "terms": ["teacher, spanish", "spanish teacher", "american sign language", "clde", "english language development", "english language learning", "english learner"]
       },
       "art_music_teacher": {
         "label": "Art/Music Teacher",
