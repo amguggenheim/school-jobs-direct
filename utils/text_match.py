@@ -44,6 +44,7 @@ _ALLOWLIST = [
     "instructional coach",
     "speech language pathologist",
     "facilitator, preschool",
+    "preschool facilitator",
     "internal",
 ]
 

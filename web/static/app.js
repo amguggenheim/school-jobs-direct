@@ -2,9 +2,10 @@
 let allJobs = [];
 let allDistricts = [];
 let selectedAlertDistricts = ['all'];
-let selectedAlertCategories = [];
-let alertKeywords = [];
+let selectedPositions = new Set();
 let alertExclusions = [];
+let positionsConfig = {};
+let expandedGroups = new Set();
 
 // ===== Navigation =====
 
@@ -301,59 +302,105 @@ function toggleDistrictChip(name) {
   renderDistrictChips();
 }
 
-function toggleCategoryChip(cat) {
-  var idx = selectedAlertCategories.indexOf(cat);
-  if (idx !== -1) {
-    selectedAlertCategories.splice(idx, 1);
-  } else {
-    selectedAlertCategories.push(cat);
-  }
-  renderCategoryChips();
-}
+// ===== Position Picker =====
 
-function renderCategoryChips() {
-  var chips = document.querySelectorAll('#category-chips .chip');
-  for (var i = 0; i < chips.length; i++) {
-    var cat = chips[i].getAttribute('data-category');
-    if (selectedAlertCategories.indexOf(cat) !== -1) {
-      chips[i].classList.add('chip-selected');
-    } else {
-      chips[i].classList.remove('chip-selected');
-    }
+async function loadPositions() {
+  try {
+    var resp = await fetch('/api/positions');
+    if (!resp.ok) throw new Error('Failed to load positions');
+    positionsConfig = await resp.json();
+    renderPositionPicker();
+  } catch (err) {
+    console.error('Error loading positions:', err);
+    var picker = document.getElementById('position-picker');
+    if (picker) picker.innerHTML = '<div class="loading-indicator">Unable to load positions.</div>';
   }
 }
 
-function addKeyword(text) {
-  text = text.trim();
-  if (!text || alertKeywords.indexOf(text) !== -1) return;
-  alertKeywords.push(text);
-  renderKeywordChips();
-}
+function renderPositionPicker() {
+  var picker = document.getElementById('position-picker');
+  if (!picker) return;
 
-function removeKeyword(index) {
-  alertKeywords.splice(index, 1);
-  renderKeywordChips();
-}
-
-function renderKeywordChips() {
-  var container = document.getElementById('keyword-chips');
   var html = '';
-  for (var i = 0; i < alertKeywords.length; i++) {
-    html += '<span class="chip chip-selected">' +
-      escapeHTML(alertKeywords[i]) +
-      ' <span class="chip-remove" onclick="removeKeyword(' + i + ')">&times;</span>' +
-    '</span>';
+  var catKeys = Object.keys(positionsConfig);
+  for (var i = 0; i < catKeys.length; i++) {
+    var catKey = catKeys[i];
+    var cat = positionsConfig[catKey];
+    var posKeys = Object.keys(cat.positions);
+    var selectedCount = 0;
+
+    for (var j = 0; j < posKeys.length; j++) {
+      if (selectedPositions.has(catKey + ':' + posKeys[j])) {
+        selectedCount++;
+      }
+    }
+
+    var isExpanded = expandedGroups.has(catKey);
+    var countBadge = selectedCount > 0 ? ' <span class="position-count">' + selectedCount + '</span>' : '';
+
+    html += '<div class="position-group' + (isExpanded ? ' expanded' : '') + '">';
+    html += '<div class="position-group-header" onclick="togglePositionGroup(\'' + catKey + '\')">';
+    html += '<span class="position-group-arrow">' + (isExpanded ? '&#9660;' : '&#9654;') + '</span>';
+    html += '<span class="position-group-label">' + escapeHTML(cat.label) + countBadge + '</span>';
+    html += '<span class="position-group-actions">';
+    html += '<span class="position-select-all" onclick="event.stopPropagation(); selectAllInCategory(\'' + catKey + '\')">All</span>';
+    html += '<span class="position-deselect-all" onclick="event.stopPropagation(); deselectAllInCategory(\'' + catKey + '\')">None</span>';
+    html += '</span>';
+    html += '</div>';
+    html += '<div class="position-group-body" style="' + (isExpanded ? '' : 'display:none') + '">';
+    html += '<div class="chips-container">';
+
+    for (var j = 0; j < posKeys.length; j++) {
+      var posKey = posKeys[j];
+      var pos = cat.positions[posKey];
+      var fullKey = catKey + ':' + posKey;
+      var isSelected = selectedPositions.has(fullKey);
+      html += '<span class="chip' + (isSelected ? ' chip-selected' : '') + '" onclick="togglePosition(\'' + catKey + '\', \'' + posKey + '\')">' + escapeHTML(pos.label) + '</span>';
+    }
+
+    html += '</div></div></div>';
   }
-  container.innerHTML = html;
+  picker.innerHTML = html;
 }
 
-function handleKeywordKeydown(e) {
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    var input = document.getElementById('keyword-input');
-    addKeyword(input.value);
-    input.value = '';
+function togglePositionGroup(catKey) {
+  if (expandedGroups.has(catKey)) {
+    expandedGroups.delete(catKey);
+  } else {
+    expandedGroups.add(catKey);
   }
+  renderPositionPicker();
+}
+
+function togglePosition(catKey, posKey) {
+  var fullKey = catKey + ':' + posKey;
+  if (selectedPositions.has(fullKey)) {
+    selectedPositions.delete(fullKey);
+  } else {
+    selectedPositions.add(fullKey);
+  }
+  renderPositionPicker();
+}
+
+function selectAllInCategory(catKey) {
+  var cat = positionsConfig[catKey];
+  if (!cat) return;
+  var posKeys = Object.keys(cat.positions);
+  for (var i = 0; i < posKeys.length; i++) {
+    selectedPositions.add(catKey + ':' + posKeys[i]);
+  }
+  if (!expandedGroups.has(catKey)) expandedGroups.add(catKey);
+  renderPositionPicker();
+}
+
+function deselectAllInCategory(catKey) {
+  var cat = positionsConfig[catKey];
+  if (!cat) return;
+  var posKeys = Object.keys(cat.positions);
+  for (var i = 0; i < posKeys.length; i++) {
+    selectedPositions.delete(catKey + ':' + posKeys[i]);
+  }
+  renderPositionPicker();
 }
 
 function addExclusion(text) {
@@ -410,8 +457,7 @@ async function subscribe(e) {
   var payload = {
     email: email,
     districts: districts,
-    categories: selectedAlertCategories,
-    keywords: alertKeywords,
+    positions: Array.from(selectedPositions),
     exclusions: alertExclusions,
     frequency: frequency
   };
@@ -432,14 +478,13 @@ async function subscribe(e) {
 
     // Reset form
     document.getElementById('alert-email').value = '';
-    alertKeywords = [];
     alertExclusions = [];
     selectedAlertDistricts = ['all'];
-    selectedAlertCategories = [];
-    renderKeywordChips();
+    selectedPositions = new Set();
+    expandedGroups = new Set();
     renderExclusionChips();
     renderDistrictChips();
-    renderCategoryChips();
+    renderPositionPicker();
   } catch (err) {
     console.error('Subscribe error:', err);
     statusEl.textContent = 'Error: ' + err.message;
@@ -658,6 +703,7 @@ document.addEventListener('DOMContentLoaded', function() {
   loadJobs();
   loadDistricts();
   loadDistrictGrid();
+  loadPositions();
 
   // Search on Enter key
   var searchInput = document.getElementById('search-input');

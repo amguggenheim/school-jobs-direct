@@ -105,6 +105,7 @@ teacher, business
 teacher, career and technical
 teacher - career and technical
 language arts teacher
+ela teacher
 math teacher
 science teacher
 english teacher
@@ -380,3 +381,4 @@ compliance coordinator
 !occupational therapist
 !media specialist
 !facilitator
+!director of musical

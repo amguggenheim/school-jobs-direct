@@ -101,6 +101,7 @@ class SubscriberCreate(BaseModel):
     categories: List[str] = []
     keywords: List[str] = []
     exclusions: List[str] = []
+    positions: List[str] = []
     frequency: str = "daily"
 
 
@@ -171,6 +172,19 @@ async def get_districts():
     return JSONResponse(content=_serialize_rows(districts))
 
 
+@app.get("/api/positions")
+async def get_positions():
+    """Return the structured position groupings for the subscription picker."""
+    positions_path = Path(_PROJECT_ROOT) / "config" / "positions.json"
+    try:
+        with open(positions_path) as f:
+            data = json.load(f)
+        return JSONResponse(content=data)
+    except Exception as exc:
+        logger.error("Failed to load positions config: %s", exc)
+        raise HTTPException(status_code=500, detail="Could not load positions.")
+
+
 @app.post("/api/subscribers")
 async def create_subscriber(body: SubscriberCreate):
     """Create a new email subscription."""
@@ -181,6 +195,7 @@ async def create_subscriber(body: SubscriberCreate):
             categories=body.categories,
             keywords=body.keywords,
             exclusions=body.exclusions,
+            positions=body.positions,
             frequency=body.frequency,
         )
     except Exception as exc:
@@ -662,15 +677,22 @@ async def startup_event() -> None:
 
     from apscheduler.schedulers.background import BackgroundScheduler
 
-    scrape_time = os.environ.get("SCRAPE_TIME", "08:00")
-    try:
-        hour, minute = (int(part) for part in scrape_time.split(":"))
-    except ValueError:
-        logger.warning("Invalid SCRAPE_TIME '%s'; defaulting to 08:00.", scrape_time)
-        hour, minute = 8, 0
+    # Support multiple scrape times via SCRAPE_TIMES (comma-separated) or legacy SCRAPE_TIME
+    scrape_times_raw = os.environ.get("SCRAPE_TIMES", "") or os.environ.get("SCRAPE_TIME", "08:00")
+    scrape_entries = [t.strip() for t in scrape_times_raw.split(",") if t.strip()]
+    if not scrape_entries:
+        scrape_entries = ["08:00"]
 
     scheduler = BackgroundScheduler()
-    scheduler.add_job(run_scrape, "cron", hour=hour, minute=minute, id="daily_scrape")
+    for idx, entry in enumerate(scrape_entries):
+        try:
+            hour, minute = (int(part) for part in entry.split(":"))
+        except ValueError:
+            logger.warning("Invalid scrape time '%s'; skipping.", entry)
+            continue
+        scheduler.add_job(run_scrape, "cron", hour=hour, minute=minute, id=f"scrape_{idx}")
+        logger.info("Scheduled scrape at %02d:%02d UTC.", hour, minute)
+
     # Also run once at startup after a 30-second delay.
     scheduler.add_job(
         run_scrape,
@@ -680,7 +702,6 @@ async def startup_event() -> None:
     )
     scheduler.start()
     logger.info(
-        "Background scraper scheduled: daily at %02d:%02d, initial run in 30 seconds.",
-        hour,
-        minute,
+        "Background scraper scheduled: %d daily runs, initial run in 30 seconds.",
+        len(scrape_entries),
     )

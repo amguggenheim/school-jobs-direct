@@ -7,10 +7,12 @@ passed to the constructor.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import psycopg2
@@ -132,6 +134,10 @@ class PostgresDB:
                 ALTER TABLE subscribers
                 ADD COLUMN IF NOT EXISTS categories JSONB DEFAULT '[]';
             """)
+            cur.execute("""
+                ALTER TABLE subscribers
+                ADD COLUMN IF NOT EXISTS positions JSONB DEFAULT '[]';
+            """)
         logger.info("Database tables verified / created.")
 
     def _fetchall_dicts(self, cur) -> List[Dict[str, Any]]:
@@ -236,22 +242,37 @@ class PostgresDB:
             cur.execute(sql, params)
             return self._fetchall_dicts(cur)
 
+    def _load_positions_config(self) -> Dict[str, Any]:
+        """Load positions.json config. Cached after first load."""
+        if not hasattr(self, "_positions_cache"):
+            config_path = Path(__file__).resolve().parent.parent / "config" / "positions.json"
+            if config_path.exists():
+                try:
+                    with open(config_path) as f:
+                        self._positions_cache = json.load(f)
+                except (json.JSONDecodeError, OSError) as exc:
+                    logger.error("Failed to parse positions.json: %s", exc)
+                    self._positions_cache = {}
+            else:
+                logger.warning("positions.json not found at %s; position filtering disabled.", config_path)
+                self._positions_cache = {}
+        return self._positions_cache
+
     def get_jobs_for_subscriber(self, subscriber: Dict[str, Any]) -> List[Dict[str, Any]]:
-        """Return jobs that match a subscriber's districts, keywords, and
-        exclusions.
+        """Return jobs that match a subscriber's preferences.
 
         Matching logic:
-        - If the subscriber has districts listed, the job's district must be
-          in that list (case-insensitive).
-        - If keywords are specified, at least one must appear in the job title
-          or description_snippet (case-insensitive).
-        - Any job whose title or description_snippet contains an exclusion
-          term is dropped.
+        - If positions are specified, match jobs using position-based term
+          matching: for each selected position, build LIKE clauses for its
+          search terms against the job's category and title.
+        - Falls back to legacy category + keyword matching if no positions.
+        - District and exclusion filters always apply.
         """
         districts: List[str] = subscriber.get("districts") or []
         categories: List[str] = subscriber.get("categories") or []
         keywords: List[str] = subscriber.get("keywords") or []
         exclusions: List[str] = subscriber.get("exclusions") or []
+        positions: List[str] = subscriber.get("positions") or []
 
         clauses: List[str] = []
         params: List[Any] = []
@@ -262,22 +283,59 @@ class PostgresDB:
             clauses.append(f"LOWER(district) IN ({placeholders})")
             params.extend([d.lower() for d in districts])
 
-        # Category filter
-        if categories:
-            placeholders = ", ".join(["%s"] * len(categories))
-            clauses.append(f"LOWER(category) IN ({placeholders})")
-            params.extend([c.lower() for c in categories])
+        # Position-based matching (new system)
+        if positions:
+            positions_config = self._load_positions_config()
+            pos_clauses: List[str] = []
 
-        # Keyword filter (OR across keywords)
-        if keywords:
-            kw_parts: List[str] = []
-            for kw in keywords:
-                kw_parts.append(
-                    "(LOWER(title) LIKE %s OR LOWER(description_snippet) LIKE %s)"
+            for pos_key in positions:
+                # pos_key format: "category_key:position_key"
+                parts = pos_key.split(":", 1)
+                if len(parts) != 2:
+                    continue
+                cat_key, position_key = parts
+
+                # Look up terms from positions config
+                cat_config = positions_config.get(cat_key, {})
+                pos_config = cat_config.get("positions", {}).get(position_key, {})
+                terms = pos_config.get("terms", [])
+
+                if not terms:
+                    continue
+
+                # Build title LIKE clauses for each term
+                term_clauses: List[str] = []
+                for term in terms:
+                    term_clauses.append("LOWER(title) LIKE %s")
+                    params.append(f"%{term.lower()}%")
+
+                pos_clauses.append(f"({' OR '.join(term_clauses)})")
+
+            if pos_clauses:
+                clauses.append(f"({' OR '.join(pos_clauses)})")
+            else:
+                # Positions were selected but no terms resolved (e.g. config missing).
+                # Log a warning; fall through to return all jobs rather than nothing.
+                logger.warning(
+                    "Subscriber %s has positions %s but no terms resolved; returning all jobs.",
+                    subscriber.get("email", "?"), positions,
                 )
-                like = f"%{kw.lower()}%"
-                params.extend([like, like])
-            clauses.append(f"({' OR '.join(kw_parts)})")
+        else:
+            # Legacy category + keyword matching for backwards compatibility
+            if categories:
+                placeholders = ", ".join(["%s"] * len(categories))
+                clauses.append(f"LOWER(category) IN ({placeholders})")
+                params.extend([c.lower() for c in categories])
+
+            if keywords:
+                kw_parts: List[str] = []
+                for kw in keywords:
+                    kw_parts.append(
+                        "(LOWER(title) LIKE %s OR LOWER(description_snippet) LIKE %s)"
+                    )
+                    like = f"%{kw.lower()}%"
+                    params.extend([like, like])
+                clauses.append(f"({' OR '.join(kw_parts)})")
 
         # Exclusion filter
         for exc in exclusions:
@@ -403,6 +461,7 @@ class PostgresDB:
         categories: Optional[List[str]] = None,
         keywords: Optional[List[str]] = None,
         exclusions: Optional[List[str]] = None,
+        positions: Optional[List[str]] = None,
         frequency: str = "daily",
     ) -> Dict[str, Any]:
         """Create a new subscriber and return the row as a dict.
@@ -412,13 +471,14 @@ class PostgresDB:
         token = str(uuid.uuid4())
         sql = """
             INSERT INTO subscribers
-                (email, districts, categories, keywords, exclusions, frequency, unsubscribe_token)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+                (email, districts, categories, keywords, exclusions, positions, frequency, unsubscribe_token)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (email) DO UPDATE SET
                 districts = EXCLUDED.districts,
                 categories = EXCLUDED.categories,
                 keywords = EXCLUDED.keywords,
                 exclusions = EXCLUDED.exclusions,
+                positions = EXCLUDED.positions,
                 frequency = EXCLUDED.frequency,
                 active = TRUE
             RETURNING *;
@@ -430,6 +490,7 @@ class PostgresDB:
                 psycopg2.extras.Json(categories or []),
                 psycopg2.extras.Json(keywords or []),
                 psycopg2.extras.Json(exclusions or []),
+                psycopg2.extras.Json(positions or []),
                 frequency,
                 token,
             ))

@@ -1,0 +1,188 @@
+{
+  "executive": {
+    "label": "Executive",
+    "positions": {
+      "superintendent": {
+        "label": "Superintendent",
+        "terms": ["superintendent", "assistant superintendent", "deputy superintendent"]
+      },
+      "chief_officer": {
+        "label": "Chief Officer",
+        "terms": ["chief"]
+      }
+    }
+  },
+  "senior_admin": {
+    "label": "Senior Admin",
+    "positions": {
+      "executive_senior_director": {
+        "label": "Executive/Senior Director",
+        "terms": ["executive director", "senior director", "director of"]
+      },
+      "district_coordinator": {
+        "label": "District Coordinator",
+        "terms": ["coordinator", "alternative licensure", "assistant director for curriculum and instruction"]
+      }
+    }
+  },
+  "school_admin": {
+    "label": "School Admin",
+    "positions": {
+      "principal": {
+        "label": "Principal",
+        "terms": ["principal", "vice principal", "assistant principal", "associate principal"]
+      },
+      "dean": {
+        "label": "Dean",
+        "terms": ["dean of students", "dean of culture", "dean of instruction"]
+      },
+      "department_chair": {
+        "label": "Department Chair",
+        "terms": ["department chair", "division head"]
+      },
+      "campus_admin": {
+        "label": "Campus Admin",
+        "terms": ["campus administrator", "student support administrator"]
+      }
+    }
+  },
+  "instructional_coach": {
+    "label": "Instructional Coach",
+    "positions": {
+      "instructional_coach": {
+        "label": "Instructional Coach",
+        "terms": ["instructional coach", "instructional guide"]
+      }
+    }
+  },
+  "early_childhood": {
+    "label": "Early Childhood",
+    "positions": {
+      "early_childhood_teacher": {
+        "label": "Early Childhood Teacher",
+        "terms": ["early childhood", "preschool teacher", "pre-k teacher", "child development", "preschool site director", "facilitator, preschool", "preschool"]
+      }
+    }
+  },
+  "summer_school": {
+    "label": "Summer School",
+    "positions": {
+      "summer_school": {
+        "label": "Summer School",
+        "terms": ["summer school", "summer program", "saturday school"]
+      }
+    }
+  },
+  "sped_interventionist": {
+    "label": "SPED/Interventionist",
+    "positions": {
+      "special_education_teacher": {
+        "label": "Special Education Teacher",
+        "terms": ["special education", "specialist education", "center program"]
+      },
+      "intervention_teacher": {
+        "label": "Intervention Teacher",
+        "terms": ["intervention", "teacher - intermediate", "teacher-intermediate"]
+      },
+      "affective_behavioral": {
+        "label": "Affective/Behavioral Needs",
+        "terms": ["affective needs", "cross categorical", "life skills"]
+      },
+      "multi_intensive": {
+        "label": "Multi-Intensive",
+        "terms": ["multi intensive", "multi-intensive"]
+      }
+    }
+  },
+  "elementary": {
+    "label": "Elementary Teacher",
+    "positions": {
+      "elementary_general": {
+        "label": "Elementary Teacher (General)",
+        "terms": ["elementary", "dual language teacher"]
+      },
+      "kindergarten": {
+        "label": "Kindergarten",
+        "terms": ["kindergarten", "grade k", "gr. k"]
+      },
+      "primary_grades": {
+        "label": "Primary Grades (1-3)",
+        "terms": ["1st grade", "2nd grade", "3rd grade", "k-3"]
+      },
+      "upper_elementary": {
+        "label": "Upper Elementary (4-5)",
+        "terms": ["4th grade", "5th grade", "grade 5", "k-5", "3rd-5th"]
+      }
+    }
+  },
+  "secondary": {
+    "label": "Secondary Teacher",
+    "positions": {
+      "math_teacher": {
+        "label": "Math Teacher",
+        "terms": ["teacher, math", "teacher - math", "math teacher", "mathematics teacher"]
+      },
+      "english_ela_teacher": {
+        "label": "English/ELA Teacher",
+        "terms": ["teacher, english", "english teacher", "language arts teacher", "ela teacher"]
+      },
+      "science_teacher": {
+        "label": "Science Teacher",
+        "terms": ["teacher, science", "science teacher", "teacher, biology", "biology teacher", "teacher, chemistry", "chemistry teacher", "teacher, physics", "physics teacher"]
+      },
+      "social_studies_teacher": {
+        "label": "Social Studies Teacher",
+        "terms": ["teacher, social studies", "social studies teacher", "teacher, history", "history teacher", "history/social science"]
+      },
+      "world_language_teacher": {
+        "label": "World Language Teacher",
+        "terms": ["teacher, spanish", "spanish teacher", "american sign language", "clde"]
+      },
+      "cte_electives_teacher": {
+        "label": "CTE/Electives Teacher",
+        "terms": ["teacher, career and technical", "teacher - career and technical", "teacher, business", "teacher, family and consumer", "teacher, computer science", "film teacher", "visual arts teacher", "makerspace", "maker space"]
+      },
+      "pe_wellness_teacher": {
+        "label": "PE/Wellness Teacher",
+        "terms": ["kinetic wellness", "physical welfare teacher", "teacher, physical welfare", "physical education"]
+      },
+      "secondary_general": {
+        "label": "Secondary Teacher (General)",
+        "terms": ["middle school", "high school", "secondary", "multilingual learner", "6th grade", "7th grade", "8th grade", "9th grade", "10th grade", "11th grade", "12th grade", "6th-8th", "9th-12th", "6th - 8th", "9th - 12th"]
+      }
+    }
+  },
+  "student_support": {
+    "label": "Student Support",
+    "positions": {
+      "school_psychologist": {
+        "label": "School Psychologist",
+        "terms": ["school psychologist"]
+      },
+      "school_counselor": {
+        "label": "School Counselor",
+        "terms": ["counselor"]
+      },
+      "social_worker": {
+        "label": "Social Worker",
+        "terms": ["social worker"]
+      },
+      "therapist_slp": {
+        "label": "Therapist/SLP",
+        "terms": ["therapist", "speech language pathologist", "speech/language pathologist"]
+      },
+      "mental_health": {
+        "label": "Mental Health",
+        "terms": ["mental health"]
+      },
+      "restorative_practices": {
+        "label": "Restorative Practices",
+        "terms": ["restorative practice", "coordinator, restorative practices"]
+      },
+      "other_support": {
+        "label": "Other Support",
+        "terms": ["liaison, student support", "compliance coordinator"]
+      }
+    }
+  }
+}

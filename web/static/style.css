@@ -244,6 +244,38 @@ input, select, button {
   transform: translateY(-1px);
 }
 
+.job-card.category-admin {
+  border-left-color: #1e3a5f;
+}
+
+.job-card.category-coach {
+  border-left-color: #6b21a8;
+}
+
+.job-card.category-early-childhood {
+  border-left-color: #065f46;
+}
+
+.job-card.category-sped {
+  border-left-color: #5b21b6;
+}
+
+.job-card.category-elementary {
+  border-left-color: #92400e;
+}
+
+.job-card.category-secondary {
+  border-left-color: #1e40af;
+}
+
+.job-card.category-student-support {
+  border-left-color: #9d174d;
+}
+
+.job-card.category-summer-school {
+  border-left-color: #c2410c;
+}
+
 .job-card.category-teacher {
   border-left-color: #38a169;
 }
@@ -541,6 +573,96 @@ input, select, button {
 
 .chip-remove:hover {
   opacity: 1;
+}
+
+/* ===== Position Picker ===== */
+.position-group {
+  background: #fff;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  border: 2px solid #e0e4ea;
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+.position-group:has(.chip-selected) {
+  border-color: #4a90d9;
+}
+
+.position-group-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s;
+}
+
+.position-group-header:hover {
+  background: #f8f9fb;
+}
+
+.position-group-arrow {
+  font-size: 0.7rem;
+  color: #888;
+  width: 16px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.position-group-label {
+  font-weight: 600;
+  color: #1e3a5f;
+  font-size: 0.95rem;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.position-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #1e3a5f;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  padding: 0 6px;
+}
+
+.position-group-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.position-select-all,
+.position-deselect-all {
+  font-size: 0.78rem;
+  color: #4a90d9;
+  cursor: pointer;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: background 0.15s;
+}
+
+.position-select-all:hover,
+.position-deselect-all:hover {
+  background: #e8f0fe;
+}
+
+.position-group-body {
+  padding: 0 16px 14px;
+}
+
+.position-group-body .chips-container {
+  margin-top: 0;
 }
 
 /* ===== Detect Section ===== */

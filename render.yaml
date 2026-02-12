@@ -20,5 +20,5 @@ services:
         sync: false
       - key: RUN_SCRAPER
         value: "true"
-      - key: SCRAPE_TIME
-        value: "08:00"
+      - key: SCRAPE_TIMES
+        value: "08:00,16:00"
