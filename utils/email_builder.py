@@ -13,10 +13,19 @@ CATEGORY_LABELS = {
     "senior_admin": "Senior Administration",
     "school_admin": "School Administration",
     "district_admin": "District Administration",
+    "instructional_coach": "Instructional Coach",
+    "early_childhood": "Early Childhood",
+    "sped/interventionist": "SPED/Interventionist",
+    "elementary": "Elementary Teacher",
+    "secondary": "Secondary Teacher",
+    "student_support": "Student Support",
+    "teacher": "Teacher",
+    "summer_school": "Summer School",
+    "support": "Support",
     "uncategorized": "Other Administrative Roles",
 }
 
-CATEGORY_ORDER = ["executive", "senior_admin", "school_admin", "district_admin"]
+CATEGORY_ORDER = ["executive", "senior_admin", "school_admin", "district_admin", "instructional_coach", "early_childhood", "sped/interventionist", "elementary", "secondary", "student_support", "teacher", "summer_school", "support"]
 
 
 def build_email_html(jobs: list[JobListing], errors: list[str] | None = None) -> str:

@@ -8,6 +8,8 @@ deputy superintendent
 executive director
 senior director
 director of
+coordinator, alternative licensure
+assistant director for curriculum and instruction
 
 # School Admin
 principal
@@ -42,9 +44,12 @@ cross categorical
 multi intensive
 multi-intensive
 center program
+teacher - intermediate
+life skills
 
 # Elementary
 elementary
+dual language teacher
 kindergarten
 1st grade
 2nd grade
@@ -96,6 +101,9 @@ film teacher
 visual arts teacher
 kinetic wellness
 physical education
+mathematics teacher
+history/social science
+teacher, career and technical
 
 # Student Support
 school psychologist
@@ -106,6 +114,7 @@ speech language pathologist
 speech/language pathologist
 mental health
 restorative practice
+coordinator, restorative practices
 liaison, student support
 compliance coordinator
 
@@ -117,7 +126,6 @@ tosa
 occupational therapist
 facilitator
 clde teacher
-dual language teacher
 american sign language
 
 # Support
@@ -364,3 +372,6 @@ saturday school
 !district services coordinator
 !facility operations
 !homebound
+!acda travel chaperone
+!laredo cdc - summer
+!health aide
