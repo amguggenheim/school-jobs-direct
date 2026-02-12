@@ -118,7 +118,19 @@ class OracleHCMScraper(BaseScraper):
 
                 work_locs = req.get("workLocation", [])
                 loc_name = work_locs[0].get("LocationName", "") if work_locs else ""
-                location = loc_name or req.get("PrimaryLocation", "") or req.get("Department", "")
+                location = (
+                    loc_name
+                    or req.get("PrimaryLocation", "")
+                    or req.get("PrimaryWorkLocation", "")
+                    or req.get("OrganizationName", "")
+                    or req.get("Department", "")
+                    or req.get("BusinessUnit", "")
+                )
+                if not location:
+                    logger.debug(
+                        "[%s] No location for '%s' — available keys: %s",
+                        self.district_name, title, list(req.keys()),
+                    )
                 posted_date = req.get("PostedDate", "")
                 description = req.get("ShortDescriptionStr", "") or ""
 

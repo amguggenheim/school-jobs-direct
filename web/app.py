@@ -465,6 +465,68 @@ def _send_district_request_email(name: str, url: str, region: str, platform: str
         logger.error("Failed to send district request email: %s", exc)
 
 
+@app.get("/api/admin/scrape-test")
+async def scrape_test(
+    district: str = Query(..., description="District name to test-scrape"),
+    key: str = Query(..., description="Admin key (must match ADMIN_EMAIL env var)"),
+):
+    """Run a scraper for one district without upserting to DB. Returns raw listings."""
+    admin_email = os.environ.get("ADMIN_EMAIL", "")
+    if not admin_email or key != admin_email:
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+    try:
+        from scrapers.registry import get_scraper
+
+        # Find the district in DB
+        districts = db.get_districts(active_only=True)
+        dist = next((d for d in districts if d["name"] == district), None)
+        if not dist:
+            raise HTTPException(status_code=404, detail=f"District '{district}' not found.")
+
+        district_config = {
+            "name": dist["name"],
+            "url": dist["url"],
+            "scraper": dist["scraper"],
+        }
+        scraping_settings = {
+            "request_delay_seconds": 2,
+            "request_timeout_seconds": 30,
+            "user_agent": "SchoolJobsDirect/1.0",
+            "max_retries": 2,
+        }
+
+        scraper = get_scraper(district_config, scraping_settings)
+        raw_listings = scraper.fetch_listings()
+
+        results = []
+        empty_count = 0
+        for listing in raw_listings:
+            listing.title = _clean_title(listing.title)
+            has_location = bool(listing.location and listing.location.strip())
+            if not has_location:
+                empty_count += 1
+            results.append({
+                "title": listing.title,
+                "location": listing.location or "",
+                "url": listing.url,
+                "posted_date": listing.posted_date or "",
+                "location_missing": not has_location,
+            })
+
+        return JSONResponse(content={
+            "district": district,
+            "total": len(results),
+            "missing_location": empty_count,
+            "listings": results,
+        })
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Scrape test failed for %s: %s", district, exc)
+        raise HTTPException(status_code=500, detail=f"Scrape test failed: {exc}")
+
+
 @app.get("/api/stats")
 async def get_stats():
     """Return aggregate stats for the hero section."""
@@ -586,6 +648,7 @@ def run_scrape() -> None:
         districts = db.get_districts(active_only=True)
         total_new = 0
         excluded_jobs = []  # collect (title, district, exclusion_term) tuples
+        missing_location_jobs = []  # collect (title, district) tuples
 
         # Default scraping settings
         scraping_settings = {
@@ -613,6 +676,14 @@ def run_scrape() -> None:
                 scraper = get_scraper(district_config, scraping_settings)
                 raw_listings = scraper.fetch_listings()
                 matched = 0
+
+                # Track jobs with empty locations
+                empty_loc = sum(1 for l in raw_listings if not (l.location and l.location.strip()))
+                if empty_loc:
+                    logger.warning("%s: %d of %d jobs have no location", name, empty_loc, len(raw_listings))
+                    for l in raw_listings:
+                        if not (l.location and l.location.strip()):
+                            missing_location_jobs.append((_clean_title(l.title), name))
 
                 for listing in raw_listings:
                     # Clean up JavaScript artifacts in titles
@@ -664,7 +735,7 @@ def run_scrape() -> None:
 
     # Send exclusion audit email to admin
     try:
-        send_exclusion_audit(excluded_jobs)
+        send_exclusion_audit(excluded_jobs, missing_location_jobs)
     except Exception as exc:
         logger.error("Failed to send exclusion audit email: %s", exc)
 
@@ -673,13 +744,18 @@ def run_scrape() -> None:
 # Email notifications
 # ---------------------------------------------------------------------------
 
-def send_exclusion_audit(excluded_jobs: list[tuple[str, str, str]]) -> None:
-    """Email the admin a table of jobs that were excluded during the scrape.
+def send_exclusion_audit(
+    excluded_jobs: list[tuple[str, str, str]],
+    missing_location_jobs: list[tuple[str, str]] | None = None,
+) -> None:
+    """Email the admin a table of jobs that were excluded during the scrape,
+    plus a section listing jobs with missing locations.
 
-    Each entry is (title, district, exclusion_term).
-    Skips sending if the list is empty.
+    Each excluded entry is (title, district, exclusion_term).
+    Each missing-location entry is (title, district).
+    Skips sending if both lists are empty.
     """
-    if not excluded_jobs:
+    if not excluded_jobs and not missing_location_jobs:
         return
 
     import smtplib
@@ -704,25 +780,61 @@ def send_exclusion_audit(excluded_jobs: list[tuple[str, str, str]]) -> None:
             f"</tr>"
         )
 
+    # Build missing-locations section
+    missing_loc_html = ""
+    if missing_location_jobs:
+        missing_rows = ""
+        for title, district in sorted(missing_location_jobs, key=lambda x: x[1]):
+            missing_rows += (
+                f"<tr>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{title}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{district}</td>"
+                f"</tr>"
+            )
+        missing_loc_html = (
+            f"<h2 style='color:#1e3a5f;margin-top:32px;'>Missing Locations &mdash; {len(missing_location_jobs)} Jobs</h2>"
+            f"<p style='color:#666;'>These jobs had no location/school extracted from the source.</p>"
+            f"<table style='border-collapse:collapse;width:100%;'>"
+            f"<tr style='background:#f5f5f5;'>"
+            f"<th style='padding:8px;text-align:left;'>Title</th>"
+            f"<th style='padding:8px;text-align:left;'>District</th>"
+            f"</tr>"
+            f"{missing_rows}"
+            f"</table>"
+        )
+
+    # Build exclusion section (may be empty if only missing locations)
+    exclusion_html = ""
+    if excluded_jobs:
+        exclusion_html = (
+            f"<h2 style='color:#1e3a5f;'>Exclusion Audit &mdash; {len(excluded_jobs)} Jobs Excluded</h2>"
+            f"<p style='color:#666;'>The following jobs were excluded during the latest scrape. "
+            f"Review this list to catch any accidental exclusions.</p>"
+            f"<table style='border-collapse:collapse;width:100%;'>"
+            f"<tr style='background:#f5f5f5;'>"
+            f"<th style='padding:8px;text-align:left;'>Title</th>"
+            f"<th style='padding:8px;text-align:left;'>District</th>"
+            f"<th style='padding:8px;text-align:left;'>Excluded By</th>"
+            f"</tr>"
+            f"{rows_html}"
+            f"</table>"
+        )
+
     html_body = (
         f"<html><body style='font-family:Arial,sans-serif;color:#333;max-width:800px;margin:0 auto;'>"
-        f"<h2 style='color:#1e3a5f;'>Exclusion Audit &mdash; {len(excluded_jobs)} Jobs Excluded</h2>"
-        f"<p style='color:#666;'>The following jobs were excluded during the latest scrape. "
-        f"Review this list to catch any accidental exclusions.</p>"
-        f"<table style='border-collapse:collapse;width:100%;'>"
-        f"<tr style='background:#f5f5f5;'>"
-        f"<th style='padding:8px;text-align:left;'>Title</th>"
-        f"<th style='padding:8px;text-align:left;'>District</th>"
-        f"<th style='padding:8px;text-align:left;'>Excluded By</th>"
-        f"</tr>"
-        f"{rows_html}"
-        f"</table>"
+        f"{exclusion_html}"
+        f"{missing_loc_html}"
         f"</body></html>"
     )
 
     try:
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"OneBoard - Exclusion Audit ({len(excluded_jobs)} jobs excluded)"
+        subject_parts = []
+        if excluded_jobs:
+            subject_parts.append(f"{len(excluded_jobs)} excluded")
+        if missing_location_jobs:
+            subject_parts.append(f"{len(missing_location_jobs)} missing location")
+        msg["Subject"] = f"OneBoard - Scrape Audit ({', '.join(subject_parts)})"
         msg["From"] = gmail_address
         msg["To"] = admin_email
         msg.attach(MIMEText(html_body, "html"))

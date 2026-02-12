@@ -145,9 +145,7 @@ class AppliTrackScraper(BaseScraper):
 
     def _extract_location(self, html: str, job_id: str) -> str:
         """Try to extract location info for a specific job from the page."""
-        # Look for location in the detail section following this job's entry.
-        # AppliTrack HTML: <ul id='p{jobid}_'> ... <span class="label">Location:</span>
-        #                   <span class="normal">School Name</span>
+        # Pattern 1: <span class="label">Location:</span><span class="normal">VALUE</span>
         loc_pattern = re.compile(
             rf"id='p{job_id}_'.*?"
             r"""Location\s*:?\s*</span>\s*<span[^>]*class=["']normal["'][^>]*>\s*([^<]+)""",
@@ -155,17 +153,55 @@ class AppliTrackScraper(BaseScraper):
         )
         match = loc_pattern.search(html)
         if match:
-            loc = match.group(1).strip()
-            loc = loc.replace("&amp;", "&").replace("&nbsp;", " ").strip()
-            return loc
-        # Fallback: try the older format without span.normal wrapper
+            return self._clean_location(match.group(1))
+
+        # Pattern 2: older format without span.normal wrapper
         loc_fallback = re.compile(
             rf"id='p{job_id}_'.*?Location\s*:?\s*</[^>]+>\s*([^<]+)",
             re.DOTALL | re.IGNORECASE,
         )
         match = loc_fallback.search(html)
         if match:
-            loc = match.group(1).strip()
-            loc = loc.replace("&amp;", "&").replace("&nbsp;", " ").strip()
-            return loc
+            return self._clean_location(match.group(1))
+
+        # Pattern 3: <b>Location</b> or <b>Location:</b> followed by text
+        loc_bold = re.compile(
+            rf"id='p{job_id}_'.*?"
+            r"""<b>\s*Location\s*:?\s*</b>\s*:?\s*([^<]+)""",
+            re.DOTALL | re.IGNORECASE,
+        )
+        match = loc_bold.search(html)
+        if match:
+            return self._clean_location(match.group(1))
+
+        # Pattern 4: Location inside a <div> without class="normal"
+        loc_div = re.compile(
+            rf"id='p{job_id}_'.*?"
+            r"""Location\s*:?\s*</[^>]+>\s*<div[^>]*>\s*([^<]+)""",
+            re.DOTALL | re.IGNORECASE,
+        )
+        match = loc_div.search(html)
+        if match:
+            return self._clean_location(match.group(1))
+
+        # Pattern 5: broad catch — any "Location" label near this job section
+        loc_broad = re.compile(
+            rf"id='p{job_id}_'.*?Location\s*:?\s*([^<]{{2,80}})",
+            re.DOTALL | re.IGNORECASE,
+        )
+        match = loc_broad.search(html)
+        if match:
+            candidate = self._clean_location(match.group(1))
+            # Only accept if it looks like a real value (not another HTML tag start)
+            if candidate and not candidate.startswith("<"):
+                return candidate
+
+        logger.debug("[%s] No location found for job %s", self.district_name, job_id)
         return ""
+
+    @staticmethod
+    def _clean_location(raw: str) -> str:
+        """Normalize a raw location string extracted from HTML."""
+        loc = raw.strip()
+        loc = loc.replace("&amp;", "&").replace("&nbsp;", " ").strip()
+        return loc

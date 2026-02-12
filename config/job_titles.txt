@@ -8,8 +8,11 @@ deputy superintendent
 executive director
 senior director
 director of
+director,
 coordinator, alternative licensure
+coordinator - alternative licensure
 assistant director for curriculum and instruction
+curriculum specialist
 
 # School Admin
 principal
@@ -162,6 +165,12 @@ restorative practice
 coordinator, restorative practices
 liaison, student support
 compliance coordinator
+home and hospital
+visual impairment
+behavior analyst
+bcba
+community engagement specialist
+specialist, community engagement
 
 # Exclusions - these jobs are skipped entirely
 !coach
@@ -186,7 +195,6 @@ compliance coordinator
 !lifeguard
 !marching band
 !pool
-!horace mann
 !deanna
 !nadine
 !tutor
@@ -242,8 +250,6 @@ compliance coordinator
 !before & after school
 !sweeper
 !stadium
-!behavior analyst
-!bcba
 !esy
 !ambassador
 !assistive technology
@@ -255,8 +261,6 @@ compliance coordinator
 !deaf
 !foundation
 !construction
-!pickens technical
-!technical college
 !work study
 !nursing
 !event assistant
@@ -327,7 +331,6 @@ compliance coordinator
 !ns manager
 !base program site leader
 !network administrator
-!intern
 !outdoor lab
 !para educator
 !para professional
@@ -365,7 +368,6 @@ compliance coordinator
 !program leader
 !enterprise management
 !farm education
-!community engagement
 !lieutenant
 !accounts payable
 !pathology assistant
@@ -390,7 +392,6 @@ compliance coordinator
 !facilities trainer
 !cross country
 !classified staff
-!curriculum specialist, bilingual
 !tlc regional
 !social emotional learning specialist
 !district services coordinator
