@@ -188,7 +188,6 @@ function jobCardHTML(job) {
     'elementary': 'Elementary Teacher',
     'secondary': 'Secondary Teacher',
     'student_support': 'Student Support',
-    'teacher': 'Teacher',
     'summer_school': 'Summer School',
     'other': 'Other'
   };

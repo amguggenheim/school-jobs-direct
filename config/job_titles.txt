@@ -36,8 +36,14 @@ child development
 preschool site director
 facilitator, preschool
 
+# Summer School
+summer school
+summer program
+saturday school
+
 # SPED/Interventionist
 special education
+specialist education
 intervention
 affective needs
 cross categorical
@@ -45,6 +51,7 @@ multi intensive
 multi-intensive
 center program
 teacher - intermediate
+teacher-intermediate
 life skills
 
 # Elementary
@@ -56,6 +63,7 @@ kindergarten
 3rd grade
 4th grade
 5th grade
+grade 5
 grade k
 gr. k
 k-3
@@ -79,7 +87,9 @@ secondary
 9th - 12th
 multilingual learner
 makerspace
+maker space
 teacher, math
+teacher - math
 teacher, english
 teacher, science
 teacher, biology
@@ -92,18 +102,27 @@ teacher, family and consumer
 teacher, computer science
 teacher, physical welfare
 teacher, business
+teacher, career and technical
+teacher - career and technical
 language arts teacher
 math teacher
 science teacher
 english teacher
 social studies teacher
+biology teacher
+chemistry teacher
+spanish teacher
+physics teacher
+history teacher
 film teacher
 visual arts teacher
 kinetic wellness
+physical welfare teacher
 physical education
 mathematics teacher
 history/social science
-teacher, career and technical
+clde
+american sign language
 
 # Student Support
 school psychologist
@@ -117,21 +136,6 @@ restorative practice
 coordinator, restorative practices
 liaison, student support
 compliance coordinator
-
-# Teacher
-teacher
-media specialist
-librarian
-tosa
-occupational therapist
-facilitator
-clde teacher
-american sign language
-
-# Summer School
-summer school
-summer program
-saturday school
 
 # Exclusions - these jobs are skipped entirely
 !coach
