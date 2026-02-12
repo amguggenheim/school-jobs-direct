@@ -149,6 +149,12 @@ districts:
     scraper: applitrack
     notes: Frontline/AppliTrack on generalasp.com (slug D207)
 
+  Suburban Cook County:
+    region: Chicago Suburbs
+    url: https://phl.applitrack.com/scook/onlineapp/
+    scraper: applitrack
+    notes: Frontline/AppliTrack consortium (phl.applitrack.com, slug scook)
+
   Adams County 14:
     region: Denver Metro
     url: https://www.adams14.org/careers

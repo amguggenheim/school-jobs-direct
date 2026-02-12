@@ -21,6 +21,7 @@ APPLITRACK_URLS = {
     "Westminster Public Schools": "https://www.applitrack.com/adams50/onlineapp/",
     "Littleton Public Schools": "https://www.applitrack.com/littleton/onlineapp/",
     "Sheridan School District": "https://www.applitrack.com/sheridan/onlineapp/",
+    "Suburban Cook County": "https://phl.applitrack.com/scook/onlineapp/",
     "Township HSD 214": "https://www.applitrack.com/d214/onlineapp/",
     "Glenbrook HSD 225": "https://www.applitrack.com/d225/onlineapp/",
     "Evanston Township HSD 202": "https://www.applitrack.com/d202/onlineapp/",
@@ -148,7 +149,7 @@ class AppliTrackScraper(BaseScraper):
         # Pattern 1: <span class="label">Location:</span> ... <span class="normal">VALUE</span>
         # The gap may contain <br/>, &nbsp;, whitespace, or other inline HTML
         loc_pattern = re.compile(
-            rf"id='p{job_id}_'.*?"
+            rf"id='p{job_id}_[^']*'.*?"
             r"""Location\s*:?\s*</span>(?:\s|<br\s*/?>|&nbsp;)*<span[^>]*class=["']normal["'][^>]*>\s*([^<]+)""",
             re.DOTALL | re.IGNORECASE,
         )
@@ -158,7 +159,7 @@ class AppliTrackScraper(BaseScraper):
 
         # Pattern 2: older format without span.normal wrapper
         loc_fallback = re.compile(
-            rf"id='p{job_id}_'.*?Location\s*:?\s*</[^>]+>\s*([^<]+)",
+            rf"id='p{job_id}_[^']*'.*?Location\s*:?\s*</[^>]+>\s*([^<]+)",
             re.DOTALL | re.IGNORECASE,
         )
         match = loc_fallback.search(html)
@@ -167,7 +168,7 @@ class AppliTrackScraper(BaseScraper):
 
         # Pattern 3: <b>Location</b> or <b>Location:</b> followed by text
         loc_bold = re.compile(
-            rf"id='p{job_id}_'.*?"
+            rf"id='p{job_id}_[^']*'.*?"
             r"""<b>\s*Location\s*:?\s*</b>\s*:?\s*([^<]+)""",
             re.DOTALL | re.IGNORECASE,
         )
@@ -177,7 +178,7 @@ class AppliTrackScraper(BaseScraper):
 
         # Pattern 4: Location inside a <div> without class="normal"
         loc_div = re.compile(
-            rf"id='p{job_id}_'.*?"
+            rf"id='p{job_id}_[^']*'.*?"
             r"""Location\s*:?\s*</[^>]+>\s*<div[^>]*>\s*([^<]+)""",
             re.DOTALL | re.IGNORECASE,
         )
@@ -187,7 +188,7 @@ class AppliTrackScraper(BaseScraper):
 
         # Pattern 5: broad catch — any "Location" label near this job section
         loc_broad = re.compile(
-            rf"id='p{job_id}_'.*?Location\s*:?\s*([^<]{{2,80}})",
+            rf"id='p{job_id}_[^']*'.*?Location\s*:?\s*([^<]{{2,80}})",
             re.DOTALL | re.IGNORECASE,
         )
         match = loc_broad.search(html)
