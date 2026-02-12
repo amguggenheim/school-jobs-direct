@@ -39,6 +39,8 @@ facilitator, preschool
 # Summer School
 summer school
 summer program
+summer camp
+stem camp
 saturday school
 
 # SPED/Interventionist
@@ -63,6 +65,10 @@ kindergarten
 3rd grade
 4th grade
 5th grade
+grade 1
+grade 2
+grade 3
+grade 4
 grade 5
 grade k
 gr. k
@@ -81,6 +87,13 @@ secondary
 10th grade
 11th grade
 12th grade
+grade 6
+grade 7
+grade 8
+grade 9
+grade 10
+grade 11
+grade 12
 6th-8th
 9th-12th
 6th - 8th
@@ -104,6 +117,12 @@ teacher, physical welfare
 teacher, business
 teacher, career and technical
 teacher - career and technical
+teacher, art
+teacher - art
+teacher, music
+teacher - music
+teacher, automotive
+teacher - automotive
 language arts teacher
 ela teacher
 math teacher
@@ -117,6 +136,9 @@ physics teacher
 history teacher
 film teacher
 visual arts teacher
+art teacher
+music teacher
+automotive
 kinetic wellness
 physical welfare teacher
 physical education
@@ -382,3 +404,5 @@ compliance coordinator
 !media specialist
 !facilitator
 !director of musical
+!health office assistant
+!health aide

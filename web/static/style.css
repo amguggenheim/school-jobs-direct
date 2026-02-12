@@ -889,6 +889,79 @@ input, select, button {
   margin-right: 8px;
 }
 
+/* ===== Alert Form Actions ===== */
+.alert-form-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* ===== Preview Results ===== */
+#preview-results {
+  margin-top: 32px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+}
+
+.preview-results-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  background: #f8f9fb;
+  border-bottom: 1px solid #e0e4ea;
+}
+
+.preview-results-header h3 {
+  font-size: 1rem;
+  color: #1e3a5f;
+  margin: 0;
+}
+
+.preview-results-list {
+  max-height: 480px;
+  overflow-y: auto;
+}
+
+.preview-job {
+  padding: 12px 20px;
+  border-bottom: 1px solid #f0f0f0;
+  transition: background 0.15s;
+}
+
+.preview-job:hover {
+  background: #f8f9fb;
+}
+
+.preview-job:last-child {
+  border-bottom: none;
+}
+
+.preview-job-title {
+  font-weight: 600;
+  color: #1e3a5f;
+  margin-bottom: 4px;
+}
+
+.preview-job-title a {
+  color: #2b6cb0;
+  text-decoration: none;
+}
+
+.preview-job-title a:hover {
+  text-decoration: underline;
+}
+
+.preview-job-meta {
+  font-size: 0.85rem;
+  color: #888;
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
 /* ===== Loading Indicator ===== */
 .loading-indicator {
   text-align: center;

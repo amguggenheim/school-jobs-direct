@@ -207,6 +207,115 @@ async def create_subscriber(body: SubscriberCreate):
     )
 
 
+@app.post("/api/preview-alert")
+async def preview_alert(body: SubscriberCreate):
+    """Return matched jobs for the given alert criteria without saving or emailing."""
+    try:
+        fake_subscriber = {
+            "email": body.email or "preview@example.com",
+            "districts": body.districts,
+            "categories": body.categories,
+            "keywords": body.keywords,
+            "exclusions": body.exclusions,
+            "positions": body.positions,
+        }
+        matching_jobs = db.get_jobs_for_subscriber(fake_subscriber)
+        serialized = _serialize_rows(matching_jobs)
+        results = [
+            {
+                "title": j.get("title", "Untitled"),
+                "district": j.get("district", ""),
+                "url": j.get("url", ""),
+                "category": j.get("category", ""),
+                "posted_date": j.get("posted_date", ""),
+            }
+            for j in serialized
+        ]
+        return JSONResponse(content={"jobs": results, "count": len(results)})
+    except Exception as exc:
+        logger.error("Preview alert failed: %s", exc)
+        raise HTTPException(status_code=500, detail="Could not preview alert.")
+
+
+@app.post("/api/test-alert")
+async def test_alert(body: SubscriberCreate):
+    """Match jobs and send a real test email to the provided address."""
+    import smtplib
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+
+    gmail_address = os.environ.get("GMAIL_ADDRESS")
+    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
+
+    if not gmail_address or not gmail_password:
+        raise HTTPException(status_code=500, detail="Email credentials not configured on server.")
+
+    if not body.email:
+        raise HTTPException(status_code=400, detail="Email address is required.")
+
+    try:
+        fake_subscriber = {
+            "email": body.email,
+            "districts": body.districts,
+            "categories": body.categories,
+            "keywords": body.keywords,
+            "exclusions": body.exclusions,
+            "positions": body.positions,
+        }
+        matching_jobs = db.get_jobs_for_subscriber(fake_subscriber)
+
+        if not matching_jobs:
+            return JSONResponse(content={"message": "No matching jobs found. No email sent.", "count": 0})
+
+        # Build email HTML using the same format as send_subscriber_emails
+        job_rows = ""
+        for job in matching_jobs:
+            job_rows += (
+                f"<tr>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
+                f"<a href='{job.get('url', '#')}'>{job.get('title', 'Untitled')}</a></td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
+                f"{job.get('district', '')}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
+                f"{job.get('posted_date', '')}</td>"
+                f"</tr>"
+            )
+
+        html_body = (
+            f"<html><body>"
+            f"<h2>OneBoard - Test Alert</h2>"
+            f"<p style='color:#666;'>This is a test email with {len(matching_jobs)} matching job(s).</p>"
+            f"<table style='border-collapse:collapse;width:100%;'>"
+            f"<tr style='background:#f5f5f5;'>"
+            f"<th style='padding:8px;text-align:left;'>Title</th>"
+            f"<th style='padding:8px;text-align:left;'>District</th>"
+            f"<th style='padding:8px;text-align:left;'>Posted</th>"
+            f"</tr>"
+            f"{job_rows}"
+            f"</table>"
+            f"</body></html>"
+        )
+
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = f"OneBoard - Test Alert ({len(matching_jobs)} jobs)"
+        msg["From"] = gmail_address
+        msg["To"] = body.email
+        msg.attach(MIMEText(html_body, "html"))
+
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+            server.login(gmail_address, gmail_password)
+            server.sendmail(gmail_address, body.email, msg.as_string())
+
+        logger.info("Sent test alert email to %s (%d jobs).", body.email, len(matching_jobs))
+        return JSONResponse(content={"message": f"Test email sent to {body.email} with {len(matching_jobs)} jobs.", "count": len(matching_jobs)})
+    except smtplib.SMTPException as exc:
+        logger.error("Failed to send test alert email: %s", exc)
+        raise HTTPException(status_code=500, detail="Failed to send test email.")
+    except Exception as exc:
+        logger.error("Test alert failed: %s", exc)
+        raise HTTPException(status_code=500, detail="Could not send test alert.")
+
+
 @app.get("/api/unsubscribe", response_class=HTMLResponse)
 async def unsubscribe(
     email: str = Query(..., description="Subscriber email"),
@@ -468,7 +577,7 @@ def run_scrape() -> None:
     try:
         from scrapers.registry import get_scraper
         from utils.config_loader import load_job_titles, load_yaml
-        from utils.text_match import matches_any_title, is_excluded
+        from utils.text_match import matches_any_title, is_excluded, get_exclusion_reason
 
         config_dir = Path(_PROJECT_ROOT) / "config"
         title_patterns = load_job_titles(str(config_dir / "job_titles.txt"))
@@ -476,6 +585,7 @@ def run_scrape() -> None:
         # Get active districts from the database
         districts = db.get_districts(active_only=True)
         total_new = 0
+        excluded_jobs = []  # collect (title, district, exclusion_term) tuples
 
         # Default scraping settings
         scraping_settings = {
@@ -508,8 +618,10 @@ def run_scrape() -> None:
                     # Clean up JavaScript artifacts in titles
                     listing.title = _clean_title(listing.title)
 
-                    # Check exclusions first — always skip excluded jobs
-                    if is_excluded(listing.title, title_patterns, listing.location or ""):
+                    # Check exclusions first — capture the reason
+                    reason = get_exclusion_reason(listing.title, title_patterns, listing.location or "")
+                    if reason:
+                        excluded_jobs.append((listing.title, name, reason))
                         continue
 
                     # Categorize if possible, otherwise "other"
@@ -550,10 +662,79 @@ def run_scrape() -> None:
     except Exception as exc:
         logger.error("Failed to send subscriber emails: %s", exc)
 
+    # Send exclusion audit email to admin
+    try:
+        send_exclusion_audit(excluded_jobs)
+    except Exception as exc:
+        logger.error("Failed to send exclusion audit email: %s", exc)
+
 
 # ---------------------------------------------------------------------------
 # Email notifications
 # ---------------------------------------------------------------------------
+
+def send_exclusion_audit(excluded_jobs: list[tuple[str, str, str]]) -> None:
+    """Email the admin a table of jobs that were excluded during the scrape.
+
+    Each entry is (title, district, exclusion_term).
+    Skips sending if the list is empty.
+    """
+    if not excluded_jobs:
+        return
+
+    import smtplib
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+
+    gmail_address = os.environ.get("GMAIL_ADDRESS")
+    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
+    admin_email = os.environ.get("ADMIN_EMAIL", gmail_address)
+
+    if not gmail_address or not gmail_password:
+        logger.warning("Gmail credentials not configured; skipping exclusion audit email.")
+        return
+
+    rows_html = ""
+    for title, district, term in sorted(excluded_jobs, key=lambda x: x[1]):
+        rows_html += (
+            f"<tr>"
+            f"<td style='padding:8px;border-bottom:1px solid #eee;'>{title}</td>"
+            f"<td style='padding:8px;border-bottom:1px solid #eee;'>{district}</td>"
+            f"<td style='padding:8px;border-bottom:1px solid #eee;'><code>{term}</code></td>"
+            f"</tr>"
+        )
+
+    html_body = (
+        f"<html><body style='font-family:Arial,sans-serif;color:#333;max-width:800px;margin:0 auto;'>"
+        f"<h2 style='color:#1e3a5f;'>Exclusion Audit &mdash; {len(excluded_jobs)} Jobs Excluded</h2>"
+        f"<p style='color:#666;'>The following jobs were excluded during the latest scrape. "
+        f"Review this list to catch any accidental exclusions.</p>"
+        f"<table style='border-collapse:collapse;width:100%;'>"
+        f"<tr style='background:#f5f5f5;'>"
+        f"<th style='padding:8px;text-align:left;'>Title</th>"
+        f"<th style='padding:8px;text-align:left;'>District</th>"
+        f"<th style='padding:8px;text-align:left;'>Excluded By</th>"
+        f"</tr>"
+        f"{rows_html}"
+        f"</table>"
+        f"</body></html>"
+    )
+
+    try:
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = f"OneBoard - Exclusion Audit ({len(excluded_jobs)} jobs excluded)"
+        msg["From"] = gmail_address
+        msg["To"] = admin_email
+        msg.attach(MIMEText(html_body, "html"))
+
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+            server.login(gmail_address, gmail_password)
+            server.sendmail(gmail_address, admin_email, msg.as_string())
+
+        logger.info("Sent exclusion audit email to %s (%d jobs excluded).", admin_email, len(excluded_jobs))
+    except Exception as exc:
+        logger.error("Failed to send exclusion audit email: %s", exc)
+
 
 def send_subscriber_emails() -> None:
     """Send email notifications to active subscribers with matching jobs."""

@@ -134,9 +134,21 @@
           </select>
         </div>
 
-        <button type="submit" class="btn btn-primary btn-lg">Subscribe</button>
+        <div class="alert-form-actions">
+          <button type="submit" class="btn btn-primary btn-lg">Subscribe</button>
+          <button type="button" class="btn btn-outline btn-lg" onclick="previewAlert()">Preview</button>
+          <button type="button" class="btn btn-outline btn-lg" onclick="sendTestAlert()">Send Test</button>
+        </div>
         <div id="subscribe-status" class="form-status"></div>
       </form>
+
+      <div id="preview-results" style="display:none">
+        <div class="preview-results-header">
+          <h3>Preview: <span id="preview-count">0</span> matching jobs</h3>
+          <button class="btn btn-sm btn-outline" onclick="document.getElementById('preview-results').style.display='none'">Close</button>
+        </div>
+        <div class="preview-results-list" id="preview-results-list"></div>
+      </div>
     </div>
   </div>
 

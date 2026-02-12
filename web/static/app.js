@@ -442,25 +442,13 @@ async function subscribe(e) {
   statusEl.className = 'form-status';
   statusEl.style.display = 'none';
 
-  var email = document.getElementById('alert-email').value.trim();
-  if (!email) {
+  var payload = getAlertPayload();
+  if (!payload.email) {
     statusEl.textContent = 'Please enter your email address.';
     statusEl.className = 'form-status error';
     statusEl.style.display = 'block';
     return;
   }
-
-  var frequency = document.getElementById('alert-frequency').value;
-
-  var districts = selectedAlertDistricts.indexOf('all') !== -1 ? [] : selectedAlertDistricts;
-
-  var payload = {
-    email: email,
-    districts: districts,
-    positions: Array.from(selectedPositions),
-    exclusions: alertExclusions,
-    frequency: frequency
-  };
 
   try {
     var resp = await fetch('/api/subscribers', {
@@ -472,7 +460,7 @@ async function subscribe(e) {
       var errData = await resp.json().catch(function() { return {}; });
       throw new Error(errData.message || 'Subscription failed');
     }
-    statusEl.textContent = 'Subscribed successfully! You will receive job alerts at ' + email + '.';
+    statusEl.textContent = 'Subscribed successfully! You will receive job alerts at ' + payload.email + '.';
     statusEl.className = 'form-status success';
     statusEl.style.display = 'block';
 
@@ -487,6 +475,116 @@ async function subscribe(e) {
     renderPositionPicker();
   } catch (err) {
     console.error('Subscribe error:', err);
+    statusEl.textContent = 'Error: ' + err.message;
+    statusEl.className = 'form-status error';
+    statusEl.style.display = 'block';
+  }
+}
+
+// ===== Alert Preview & Test =====
+
+function getAlertPayload() {
+  var email = document.getElementById('alert-email').value.trim();
+  var frequency = document.getElementById('alert-frequency').value;
+  var districts = selectedAlertDistricts.indexOf('all') !== -1 ? [] : selectedAlertDistricts;
+  return {
+    email: email,
+    districts: districts,
+    positions: Array.from(selectedPositions),
+    exclusions: alertExclusions,
+    frequency: frequency
+  };
+}
+
+async function previewAlert() {
+  var statusEl = document.getElementById('subscribe-status');
+  var resultsEl = document.getElementById('preview-results');
+  var listEl = document.getElementById('preview-results-list');
+  var countEl = document.getElementById('preview-count');
+
+  statusEl.style.display = 'none';
+  resultsEl.style.display = 'none';
+  listEl.innerHTML = '<div class="loading-indicator">Loading preview...</div>';
+
+  var payload = getAlertPayload();
+
+  try {
+    var resp = await fetch('/api/preview-alert', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!resp.ok) {
+      var errData = await resp.json().catch(function() { return {}; });
+      throw new Error(errData.detail || 'Preview failed');
+    }
+    var data = await resp.json();
+    var jobs = data.jobs || [];
+    countEl.textContent = jobs.length;
+    resultsEl.style.display = 'block';
+
+    if (jobs.length === 0) {
+      listEl.innerHTML = '<div class="loading-indicator">No matching jobs found for your criteria.</div>';
+      return;
+    }
+
+    var html = '';
+    for (var i = 0; i < jobs.length; i++) {
+      var job = jobs[i];
+      var catLabel = job.category || 'other';
+      html += '<div class="preview-job">' +
+        '<div class="preview-job-title">' +
+          (job.url ? '<a href="' + escapeHTML(job.url) + '" target="_blank" rel="noopener">' + escapeHTML(job.title) + '</a>' : escapeHTML(job.title)) +
+        '</div>' +
+        '<div class="preview-job-meta">' +
+          '<span>' + escapeHTML(job.district) + '</span>' +
+          '<span>' + escapeHTML(catLabel) + '</span>' +
+          '<span>' + formatDate(job.posted_date) + '</span>' +
+        '</div>' +
+      '</div>';
+    }
+    listEl.innerHTML = html;
+  } catch (err) {
+    console.error('Preview error:', err);
+    statusEl.textContent = 'Error: ' + err.message;
+    statusEl.className = 'form-status error';
+    statusEl.style.display = 'block';
+    resultsEl.style.display = 'none';
+  }
+}
+
+async function sendTestAlert() {
+  var statusEl = document.getElementById('subscribe-status');
+  statusEl.className = 'form-status';
+  statusEl.style.display = 'none';
+
+  var payload = getAlertPayload();
+  if (!payload.email) {
+    statusEl.textContent = 'Please enter your email address to send a test.';
+    statusEl.className = 'form-status error';
+    statusEl.style.display = 'block';
+    return;
+  }
+
+  statusEl.textContent = 'Sending test email...';
+  statusEl.className = 'form-status';
+  statusEl.style.display = 'block';
+
+  try {
+    var resp = await fetch('/api/test-alert', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    var data = await resp.json();
+    if (!resp.ok) {
+      throw new Error(data.detail || 'Failed to send test email');
+    }
+    statusEl.textContent = data.message;
+    statusEl.className = 'form-status success';
+    statusEl.style.display = 'block';
+  } catch (err) {
+    console.error('Test alert error:', err);
     statusEl.textContent = 'Error: ' + err.message;
     statusEl.className = 'form-status error';
     statusEl.style.display = 'block';

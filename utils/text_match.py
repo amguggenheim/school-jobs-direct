@@ -14,19 +14,38 @@ def matches_any_title(
     Categories are checked in priority order so a job matching multiple
     categories gets the highest-priority one.
 
+    The combined title + location text is checked so that school-level
+    indicators in the location (e.g. "Niwot Elementary School") contribute
+    to categorization.  Elementary/secondary are checked before school_admin
+    so that when a school level is known it takes precedence over the
+    generic role category.
+
     Note: Exclusions are handled separately via is_excluded() so that
     specific category matches (e.g. 'instructional coach') can override
     broad exclusion terms (e.g. 'coach').
     """
-    job_lower = job_title.lower()
+    check_text = f"{job_title.lower()} {location.lower()}"
 
-    # Check in priority order (highest first)
-    priority = ["executive", "senior_admin", "instructional_coach", "school_admin", "early_childhood", "summer_school", "sped/interventionist", "elementary", "secondary", "student_support"]
+    # Priority order: school-level categories (elementary/secondary) come
+    # before generic role categories (school_admin) so that when the level
+    # is known — either from the title or the location — it wins.
+    priority = [
+        "executive",
+        "senior_admin",
+        "instructional_coach",
+        "early_childhood",
+        "summer_school",
+        "sped/interventionist",
+        "elementary",
+        "secondary",
+        "school_admin",
+        "student_support",
+    ]
 
     for category in priority:
         terms = title_categories.get(category, [])
         for term in terms:
-            if term in job_lower:
+            if term in check_text:
                 return category
 
     # Check any remaining categories not in the priority list
@@ -34,7 +53,7 @@ def matches_any_title(
         if category in priority or category == "_exclusions":
             continue
         for term in terms:
-            if term in job_lower:
+            if term in check_text:
                 return category
 
     return None
@@ -59,15 +78,28 @@ def is_excluded(
     Returns True if the job matches any exclusion term, unless the
     title matches an allowlisted phrase.
     """
+    return get_exclusion_reason(job_title, title_categories, location) is not None
+
+
+def get_exclusion_reason(
+    job_title: str,
+    title_categories: dict[str, list[str]],
+    location: str = "",
+) -> str | None:
+    """Return the exclusion term that matched, or None if not excluded.
+
+    Same logic as is_excluded() but returns the specific term that
+    triggered the exclusion so it can be reported in audit emails.
+    """
     job_lower = job_title.lower()
 
     # Allowlisted titles are never excluded
     for phrase in _ALLOWLIST:
         if phrase in job_lower:
-            return False
+            return None
 
     check_text = f"{job_lower} {location.lower()}"
     for term in title_categories.get("_exclusions", []):
         if term in check_text:
-            return True
-    return False
+            return term
+    return None
