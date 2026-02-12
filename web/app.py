@@ -98,6 +98,7 @@ def _serialize_rows(rows: list[dict]) -> list[dict]:
 class SubscriberCreate(BaseModel):
     email: str
     districts: List[str] = []
+    categories: List[str] = []
     keywords: List[str] = []
     exclusions: List[str] = []
     frequency: str = "daily"
@@ -177,6 +178,7 @@ async def create_subscriber(body: SubscriberCreate):
         db.add_subscriber(
             email=body.email,
             districts=body.districts,
+            categories=body.categories,
             keywords=body.keywords,
             exclusions=body.exclusions,
             frequency=body.frequency,

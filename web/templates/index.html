@@ -112,8 +112,25 @@
         </div>
 
         <div class="form-group">
-          <label for="keyword-input">Keywords</label>
-          <p class="form-hint">Keywords match against job titles. Type a keyword and press Enter, or click a suggestion below. Leave blank to get all jobs.</p>
+          <label>Categories</label>
+          <p class="form-hint">Select job categories you want alerts for. Leave blank for all categories.</p>
+          <div class="chips-container" id="category-chips">
+            <span class="chip" data-category="executive" onclick="toggleCategoryChip('executive')">Executive</span>
+            <span class="chip" data-category="senior_admin" onclick="toggleCategoryChip('senior_admin')">Senior Admin</span>
+            <span class="chip" data-category="school_admin" onclick="toggleCategoryChip('school_admin')">School Admin</span>
+            <span class="chip" data-category="instructional_coach" onclick="toggleCategoryChip('instructional_coach')">Instructional Coach</span>
+            <span class="chip" data-category="early_childhood" onclick="toggleCategoryChip('early_childhood')">Early Childhood</span>
+            <span class="chip" data-category="sped/interventionist" onclick="toggleCategoryChip('sped/interventionist')">SPED/Interventionist</span>
+            <span class="chip" data-category="elementary" onclick="toggleCategoryChip('elementary')">Elementary Teacher</span>
+            <span class="chip" data-category="secondary" onclick="toggleCategoryChip('secondary')">Secondary Teacher</span>
+            <span class="chip" data-category="student_support" onclick="toggleCategoryChip('student_support')">Student Support</span>
+            <span class="chip" data-category="summer_school" onclick="toggleCategoryChip('summer_school')">Summer School</span>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="keyword-input">Keywords (optional)</label>
+          <p class="form-hint">Further filter by keyword within your selected categories. Leave blank to get all jobs in selected categories.</p>
           <input type="text" id="keyword-input" placeholder="e.g. principal, math, science, IT..." onkeydown="handleKeywordKeydown(event)">
           <div class="chips-container" id="keyword-chips"></div>
           <p class="form-hint" style="margin-top:8px">Suggestions:</p>

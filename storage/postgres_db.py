@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS subscribers (
     id                SERIAL PRIMARY KEY,
     email             TEXT NOT NULL,
     districts         JSONB DEFAULT '[]',
+    categories        JSONB DEFAULT '[]',
     keywords          JSONB DEFAULT '[]',
     exclusions        JSONB DEFAULT '[]',
     frequency         TEXT DEFAULT 'daily',
@@ -126,6 +127,11 @@ class PostgresDB:
         """Ensure all required tables exist."""
         with self.conn.cursor() as cur:
             cur.execute(_SCHEMA_SQL)
+            # Migrations for existing tables
+            cur.execute("""
+                ALTER TABLE subscribers
+                ADD COLUMN IF NOT EXISTS categories JSONB DEFAULT '[]';
+            """)
         logger.info("Database tables verified / created.")
 
     def _fetchall_dicts(self, cur) -> List[Dict[str, Any]]:
@@ -243,6 +249,7 @@ class PostgresDB:
           term is dropped.
         """
         districts: List[str] = subscriber.get("districts") or []
+        categories: List[str] = subscriber.get("categories") or []
         keywords: List[str] = subscriber.get("keywords") or []
         exclusions: List[str] = subscriber.get("exclusions") or []
 
@@ -254,6 +261,12 @@ class PostgresDB:
             placeholders = ", ".join(["%s"] * len(districts))
             clauses.append(f"LOWER(district) IN ({placeholders})")
             params.extend([d.lower() for d in districts])
+
+        # Category filter
+        if categories:
+            placeholders = ", ".join(["%s"] * len(categories))
+            clauses.append(f"LOWER(category) IN ({placeholders})")
+            params.extend([c.lower() for c in categories])
 
         # Keyword filter (OR across keywords)
         if keywords:
@@ -387,6 +400,7 @@ class PostgresDB:
         self,
         email: str,
         districts: Optional[List[str]] = None,
+        categories: Optional[List[str]] = None,
         keywords: Optional[List[str]] = None,
         exclusions: Optional[List[str]] = None,
         frequency: str = "daily",
@@ -398,10 +412,11 @@ class PostgresDB:
         token = str(uuid.uuid4())
         sql = """
             INSERT INTO subscribers
-                (email, districts, keywords, exclusions, frequency, unsubscribe_token)
-            VALUES (%s, %s, %s, %s, %s, %s)
+                (email, districts, categories, keywords, exclusions, frequency, unsubscribe_token)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (email) DO UPDATE SET
                 districts = EXCLUDED.districts,
+                categories = EXCLUDED.categories,
                 keywords = EXCLUDED.keywords,
                 exclusions = EXCLUDED.exclusions,
                 frequency = EXCLUDED.frequency,
@@ -412,6 +427,7 @@ class PostgresDB:
             cur.execute(sql, (
                 email,
                 psycopg2.extras.Json(districts or []),
+                psycopg2.extras.Json(categories or []),
                 psycopg2.extras.Json(keywords or []),
                 psycopg2.extras.Json(exclusions or []),
                 frequency,

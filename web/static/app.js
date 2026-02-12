@@ -2,6 +2,7 @@
 let allJobs = [];
 let allDistricts = [];
 let selectedAlertDistricts = ['all'];
+let selectedAlertCategories = [];
 let alertKeywords = [];
 let alertExclusions = [];
 
@@ -300,6 +301,28 @@ function toggleDistrictChip(name) {
   renderDistrictChips();
 }
 
+function toggleCategoryChip(cat) {
+  var idx = selectedAlertCategories.indexOf(cat);
+  if (idx !== -1) {
+    selectedAlertCategories.splice(idx, 1);
+  } else {
+    selectedAlertCategories.push(cat);
+  }
+  renderCategoryChips();
+}
+
+function renderCategoryChips() {
+  var chips = document.querySelectorAll('#category-chips .chip');
+  for (var i = 0; i < chips.length; i++) {
+    var cat = chips[i].getAttribute('data-category');
+    if (selectedAlertCategories.indexOf(cat) !== -1) {
+      chips[i].classList.add('chip-selected');
+    } else {
+      chips[i].classList.remove('chip-selected');
+    }
+  }
+}
+
 function addKeyword(text) {
   text = text.trim();
   if (!text || alertKeywords.indexOf(text) !== -1) return;
@@ -387,6 +410,7 @@ async function subscribe(e) {
   var payload = {
     email: email,
     districts: districts,
+    categories: selectedAlertCategories,
     keywords: alertKeywords,
     exclusions: alertExclusions,
     frequency: frequency
@@ -411,9 +435,11 @@ async function subscribe(e) {
     alertKeywords = [];
     alertExclusions = [];
     selectedAlertDistricts = ['all'];
+    selectedAlertCategories = [];
     renderKeywordChips();
     renderExclusionChips();
     renderDistrictChips();
+    renderCategoryChips();
   } catch (err) {
     console.error('Subscribe error:', err);
     statusEl.textContent = 'Error: ' + err.message;
