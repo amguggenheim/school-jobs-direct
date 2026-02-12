@@ -150,6 +150,9 @@ function jobCardHTML(job) {
   } else if (cat === 'early_childhood') {
     tagClass = 'tag-early-childhood';
     categoryClass = 'category-early-childhood';
+  } else if (cat === 'sped/interventionist') {
+    tagClass = 'tag-sped';
+    categoryClass = 'category-sped';
   } else if (cat === 'elementary') {
     tagClass = 'tag-elementary';
     categoryClass = 'category-elementary';
@@ -179,6 +182,7 @@ function jobCardHTML(job) {
     'school_admin': 'School Admin',
     'instructional_coach': 'Instructional Coach',
     'early_childhood': 'Early Childhood',
+    'sped/interventionist': 'SPED/Interventionist',
     'elementary': 'Elementary',
     'secondary': 'Secondary',
     'student_support': 'Student Support',

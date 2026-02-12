@@ -34,6 +34,15 @@ child development
 preschool site director
 facilitator, preschool
 
+# SPED/Interventionist
+special education
+intervention
+affective needs
+cross categorical
+multi intensive
+multi-intensive
+center program
+
 # Elementary
 elementary
 kindergarten
@@ -64,8 +73,29 @@ secondary
 6th - 8th
 9th - 12th
 multilingual learner
-home and hospital
-homebound
+makerspace
+teacher, math
+teacher, english
+teacher, science
+teacher, biology
+teacher, chemistry
+teacher, physics
+teacher, social studies
+teacher, spanish
+teacher, history
+teacher, family and consumer
+teacher, computer science
+teacher, physical welfare
+teacher, business
+language arts teacher
+math teacher
+science teacher
+english teacher
+social studies teacher
+film teacher
+visual arts teacher
+kinetic wellness
+physical education
 
 # Student Support
 school psychologist
@@ -81,13 +111,14 @@ compliance coordinator
 
 # Teacher
 teacher
-interventionist
 media specialist
 librarian
 tosa
-special education
 occupational therapist
 facilitator
+clde teacher
+dual language teacher
+american sign language
 
 # Support
 registrar
@@ -331,3 +362,5 @@ saturday school
 !tlc regional
 !social emotional learning specialist
 !district services coordinator
+!facility operations
+!homebound
