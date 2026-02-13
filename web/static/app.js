@@ -43,6 +43,11 @@ function toggleMobileMenu() {
   var navLinks = document.querySelector('.nav-links');
   if (navLinks) {
     navLinks.classList.toggle('open');
+    // Hide Ko-fi widget when mobile menu is open
+    var kofi = document.querySelector('.floatingchat-container-wrap');
+    if (kofi) {
+      kofi.style.display = navLinks.classList.contains('open') ? 'none' : '';
+    }
   }
 }
 
@@ -82,6 +87,23 @@ async function loadStats() {
     document.getElementById('stat-districts').textContent = data.total_districts || 0;
     document.getElementById('stat-listings').textContent = data.total_jobs || 0;
     document.getElementById('stat-new').textContent = data.new_this_week || 0;
+
+    // Update footer with last scrape timestamp
+    var el = document.getElementById('last-updated');
+    if (el && data.last_updated) {
+      var d = new Date(data.last_updated);
+      var now = new Date();
+      var diffH = Math.round((now - d) / 3600000);
+      var timeStr;
+      if (diffH < 1) timeStr = 'less than an hour ago';
+      else if (diffH < 24) timeStr = diffH + ' hour' + (diffH !== 1 ? 's' : '') + ' ago';
+      else {
+        var diffD = Math.round(diffH / 24);
+        timeStr = diffD + ' day' + (diffD !== 1 ? 's' : '') + ' ago';
+      }
+      el.textContent = 'Last updated ' + timeStr;
+      el.title = d.toLocaleString();
+    }
   } catch (err) {
     console.error('Error loading stats:', err);
     document.getElementById('stat-districts').textContent = '--';
@@ -93,7 +115,7 @@ async function loadStats() {
 async function loadJobs() {
   var jobsList = document.getElementById('jobs-list');
   var jobsCount = document.getElementById('jobs-count');
-  jobsList.innerHTML = '<div class="loading-indicator">Loading...</div>';
+  jobsList.innerHTML = '<div class="skeleton-card"><div class="skeleton-line wide"></div><div class="skeleton-line medium"></div><div class="skeleton-line narrow"></div></div>'.repeat(3);
   jobsCount.textContent = 'Loading jobs...';
 
   var params = new URLSearchParams();

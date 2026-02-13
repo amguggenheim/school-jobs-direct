@@ -425,6 +425,18 @@ class PostgresDB:
                 new_jobs, errors, duration_seconds,
             ))
 
+    def get_last_scrape_time(self) -> Optional[datetime]:
+        """Return the most recent successful scrape run_time, or None."""
+        sql = """
+            SELECT run_time FROM scrape_runs
+            WHERE errors = '' OR errors IS NULL
+            ORDER BY run_time DESC LIMIT 1;
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql)
+            row = cur.fetchone()
+            return row[0] if row else None
+
     def get_previous_scrape_counts(self) -> Dict[str, int]:
         """Return the most recent jobs_found per district from scrape_runs.
 

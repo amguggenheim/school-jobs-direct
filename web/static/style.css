@@ -970,6 +970,33 @@ input, select, button {
   font-size: 0.95rem;
 }
 
+/* ===== Skeleton Loading Cards ===== */
+.skeleton-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 24px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.skeleton-line {
+  height: 14px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #eee 25%, #ddd 50%, #eee 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+  margin-bottom: 12px;
+}
+
+.skeleton-line.wide { width: 75%; height: 18px; }
+.skeleton-line.medium { width: 50%; }
+.skeleton-line.narrow { width: 30%; margin-bottom: 0; }
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
 /* ===== Footer ===== */
 .footer {
   background: #1a1a2e;

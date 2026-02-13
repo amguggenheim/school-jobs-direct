@@ -536,6 +536,8 @@ async def get_stats():
         total_districts = db.count_active_districts()
         one_week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
         new_this_week = db.count_jobs_since(one_week_ago)
+        last_scrape = db.get_last_scrape_time()
+        last_updated = last_scrape.isoformat() if last_scrape else None
     except Exception as exc:
         logger.error("Failed to compute stats: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve stats.")
@@ -544,6 +546,7 @@ async def get_stats():
             "total_jobs": total_jobs,
             "total_districts": total_districts,
             "new_this_week": new_this_week,
+            "last_updated": last_updated,
         }
     )
 

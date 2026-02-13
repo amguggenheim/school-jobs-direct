@@ -86,7 +86,9 @@
         <span id="jobs-count">Loading jobs...</span>
       </div>
       <div class="jobs-list" id="jobs-list">
-        <div class="loading-indicator">Loading...</div>
+        <div class="skeleton-card"><div class="skeleton-line wide"></div><div class="skeleton-line medium"></div><div class="skeleton-line narrow"></div></div>
+        <div class="skeleton-card"><div class="skeleton-line wide"></div><div class="skeleton-line medium"></div><div class="skeleton-line narrow"></div></div>
+        <div class="skeleton-card"><div class="skeleton-line wide"></div><div class="skeleton-line medium"></div><div class="skeleton-line narrow"></div></div>
       </div>
     </div>
   </div>
@@ -309,7 +311,7 @@
 
   <footer class="footer">
     <div class="footer-inner">
-      <p>OneBoard &mdash; Updated daily</p>
+      <p>OneBoard &mdash; <span id="last-updated">Updated daily</span></p>
       <p class="footer-links">
         <a href="#" onclick="showView('privacy'); return false;">Privacy &amp; Ethics</a>
       </p>
