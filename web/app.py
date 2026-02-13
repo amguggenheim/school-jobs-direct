@@ -635,8 +635,17 @@ def purge_excluded_jobs() -> None:
         logger.info("Purged %d jobs matching exclusion terms.", deleted)
 
 
+_scrape_running = False
+
+
 def run_scrape() -> None:
     """Execute a full scrape cycle across all active districts."""
+    global _scrape_running
+    if _scrape_running:
+        logger.info("Scrape already in progress — skipping.")
+        return
+    _scrape_running = True
+
     import time
 
     logger.info("Starting scheduled scrape run.")
@@ -812,6 +821,7 @@ def run_scrape() -> None:
                 _pw_context.stop()
         except Exception:
             pass
+        _scrape_running = False
 
     # After scraping, send email notifications.
     try:
