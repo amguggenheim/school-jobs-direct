@@ -100,6 +100,11 @@ CREATE TABLE IF NOT EXISTS district_requests (
     status            TEXT DEFAULT 'pending',
     submitted_at      TIMESTAMP DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS idx_jobs_district ON jobs (district);
+CREATE INDEX IF NOT EXISTS idx_jobs_category ON jobs (category);
+CREATE INDEX IF NOT EXISTS idx_jobs_last_seen ON jobs (last_seen);
+CREATE INDEX IF NOT EXISTS idx_scrape_runs_district_time ON scrape_runs (district, run_time DESC);
 """
 
 # ---------------------------------------------------------------------------

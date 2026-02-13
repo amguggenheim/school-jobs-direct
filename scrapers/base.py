@@ -24,7 +24,7 @@ class BaseScraper(ABC):
         self.delay = scraping_settings.get("request_delay_seconds", 2)
         self.timeout = scraping_settings.get("request_timeout_seconds", 30)
         self.user_agent = scraping_settings.get(
-            "user_agent", "DistrictJobScraper/1.0"
+            "user_agent", "Mozilla/5.0 (compatible; JobBoardBot/1.0)"
         )
         self.max_retries = scraping_settings.get("max_retries", 2)
         self.session = requests.Session()

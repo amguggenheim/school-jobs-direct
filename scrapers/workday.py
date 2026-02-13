@@ -10,6 +10,9 @@ from .base import BaseScraper
 logger = logging.getLogger(__name__)
 
 
+_MAX_PAGES = 100  # Safety cap to prevent runaway pagination
+
+
 class WorkdayScraper(BaseScraper):
     """Scraper for Workday-powered career sites.
 
@@ -64,8 +67,9 @@ class WorkdayScraper(BaseScraper):
         listings = []
         offset = 0
         limit = 20
+        pages_fetched = 0
 
-        while True:
+        while pages_fetched < _MAX_PAGES:
             try:
                 payload = {
                     "appliedFacets": {},
@@ -101,6 +105,7 @@ class WorkdayScraper(BaseScraper):
 
                 total = data.get("total", 0)
                 offset += limit
+                pages_fetched += 1
                 if offset >= total:
                     break
 

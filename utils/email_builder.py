@@ -143,7 +143,7 @@ def _email_footer() -> str:
     return """
     <hr style="border: 1px solid #e2e8f0; margin-top: 24px;">
     <p style="color: #a0aec0; font-size: 11px; text-align: center;">
-        Colorado School District Admin Job Scraper &bull;
+        OneBoard &bull;
         Edit config/job_titles.txt to change search terms &bull;
         Edit config/districts.txt to change districts
     </p>

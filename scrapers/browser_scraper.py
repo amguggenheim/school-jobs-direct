@@ -1,4 +1,4 @@
-"""Playwright-based browser scraper for PeopleSoft career sites (Jeffco)."""
+"""Playwright-based browser scraper for PeopleSoft career sites."""
 
 from __future__ import annotations
 
@@ -44,36 +44,37 @@ class BrowserScraper(BaseScraper):
         try:
             with sync_playwright() as p:
                 browser = p.chromium.launch(headless=True)
-                context = browser.new_context(
-                    user_agent=self.user_agent,
-                    viewport={"width": 1280, "height": 720},
-                )
-                page = context.new_page()
-
-                logger.info(f"[{self.district_name}] Loading {jobs_url}")
-                page.goto(jobs_url, wait_until="networkidle", timeout=60000)
-                page.wait_for_timeout(3000)
-
-                # Click "View All Jobs" to load the job search page
                 try:
-                    page.click("text=View All Jobs", timeout=10000)
-                    page.wait_for_timeout(5000)
-                except Exception:
-                    # May already be on the search page
-                    pass
+                    context = browser.new_context(
+                        user_agent=self.user_agent,
+                        viewport={"width": 1280, "height": 720},
+                    )
+                    page = context.new_page()
 
-                # Click "Search Jobs" to show all results
-                try:
-                    page.click("text=Search Jobs", timeout=5000)
-                    page.wait_for_timeout(5000)
-                except Exception:
-                    pass
+                    logger.info(f"[{self.district_name}] Loading {jobs_url}")
+                    page.goto(jobs_url, wait_until="networkidle", timeout=60000)
+                    page.wait_for_timeout(3000)
 
-                # Extract job data from PeopleSoft rendered page
-                page_text = page.inner_text("body")
-                listings = self._parse_peoplesoft_jobs(page_text, page.url)
+                    # Click "View All Jobs" to load the job search page
+                    try:
+                        page.click("text=View All Jobs", timeout=10000)
+                        page.wait_for_timeout(5000)
+                    except Exception:
+                        # May already be on the search page
+                        pass
 
-                browser.close()
+                    # Click "Search Jobs" to show all results
+                    try:
+                        page.click("text=Search Jobs", timeout=5000)
+                        page.wait_for_timeout(5000)
+                    except Exception:
+                        pass
+
+                    # Extract job data from PeopleSoft rendered page
+                    page_text = page.inner_text("body")
+                    listings = self._parse_peoplesoft_jobs(page_text, page.url)
+                finally:
+                    browser.close()
 
         except Exception as e:
             logger.error(f"[{self.district_name}] Browser scraper failed: {e}")

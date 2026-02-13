@@ -23,6 +23,9 @@ def _parse_dotnet_date(date_str: str) -> str:
         return ""
 
 
+_MAX_PAGES = 100  # Safety cap to prevent runaway pagination
+
+
 class EdJoinScraper(BaseScraper):
     """Scraper for EdJoin career pages.
 
@@ -53,7 +56,7 @@ class EdJoinScraper(BaseScraper):
         page = 1
         rows_per_page = 50
 
-        while True:
+        while page <= _MAX_PAGES:
             try:
                 resp = self.session.get(
                     "https://www.edjoin.org/Home/LoadJobs",

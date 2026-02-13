@@ -1,4 +1,4 @@
-"""Scraper for Oracle HCM Cloud career sites (DPS, Cherry Creek, Aurora).
+"""Scraper for Oracle HCM Cloud career sites.
 
 Uses the Oracle recruitingCEJobRequisitions REST API directly — no Playwright needed.
 Each district maps to an Oracle cloud host + site number.
@@ -14,9 +14,11 @@ from .base import BaseScraper
 
 logger = logging.getLogger(__name__)
 
+_MAX_PAGES = 100  # Safety cap to prevent runaway pagination
+
 # Map district career page URLs to their Oracle cloud API host and site number.
-# The career page URL (e.g. careers.dpsk12.org) often proxies to an Oracle cloud host
-# (e.g. esgj.fa.us2.oraclecloud.com). We hit the Oracle host directly.
+# The career page URL often proxies to an Oracle cloud host.
+# We hit the Oracle host directly.
 ORACLE_API_MAP = {
     "careers.dpsk12.org": {
         "api_host": "esgj.fa.us2.oraclecloud.com",
@@ -123,8 +125,9 @@ class OracleHCMScraper(BaseScraper):
         offset = 0
         limit = 25
         seen_ids: set[str] = set()
+        pages_fetched = 0
 
-        while True:
+        while pages_fetched < _MAX_PAGES:
             params = {
                 "onlyData": "true",
                 "expand": "requisitionList.workLocation",
@@ -191,6 +194,7 @@ class OracleHCMScraper(BaseScraper):
                 ))
 
             offset += limit
+            pages_fetched += 1
             if offset >= total:
                 break
 

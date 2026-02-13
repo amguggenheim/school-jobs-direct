@@ -22,6 +22,9 @@ JOBS_API = "https://api.schoolspring.com/api/Jobs/GetPagedJobsWithSearch"
 JOB_URL_TEMPLATE = "https://www.schoolspring.com/jobs?jobid={job_id}"
 
 
+_MAX_PAGES = 100  # Safety cap to prevent runaway pagination
+
+
 class SchoolSpringScraper(BaseScraper):
     """Scraper for SchoolSpring job boards.
 
@@ -40,7 +43,7 @@ class SchoolSpringScraper(BaseScraper):
         page_num = 1
         page_size = 100  # request a large page to minimize round-trips
 
-        while True:
+        while page_num <= _MAX_PAGES:
             params = {
                 "domainName": "",
                 "keyword": "",

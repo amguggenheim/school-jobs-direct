@@ -39,27 +39,29 @@ class RedRoverScraper(BaseScraper):
         try:
             with sync_playwright() as p:
                 browser = p.chromium.launch(headless=True)
-                context = browser.new_context(
-                    user_agent=self.user_agent,
-                    viewport={"width": 1280, "height": 720},
-                )
-                page = context.new_page()
-
-                logger.info(f"[{self.district_name}] Loading {self.base_url}")
-                page.goto(self.base_url, wait_until="networkidle", timeout=60000)
-                # Wait for job cards to actually render
                 try:
-                    page.wait_for_selector(
-                        '[aria-label="job opening"]', timeout=10000
+                    context = browser.new_context(
+                        user_agent=self.user_agent,
+                        viewport={"width": 1280, "height": 720},
                     )
-                except Exception:
-                    logger.warning(
-                        f"[{self.district_name}] No job cards found after waiting — "
-                        f"page may be empty or layout changed"
-                    )
+                    page = context.new_page()
 
-                listings = self._extract_listings(page)
-                browser.close()
+                    logger.info(f"[{self.district_name}] Loading {self.base_url}")
+                    page.goto(self.base_url, wait_until="networkidle", timeout=60000)
+                    # Wait for job cards to actually render
+                    try:
+                        page.wait_for_selector(
+                            '[aria-label="job opening"]', timeout=10000
+                        )
+                    except Exception:
+                        logger.warning(
+                            f"[{self.district_name}] No job cards found after waiting — "
+                            f"page may be empty or layout changed"
+                        )
+
+                    listings = self._extract_listings(page)
+                finally:
+                    browser.close()
 
         except Exception as e:
             logger.error(f"[{self.district_name}] RedRover scraper failed: {e}")

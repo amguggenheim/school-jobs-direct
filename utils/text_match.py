@@ -15,7 +15,7 @@ def matches_any_title(
     categories gets the highest-priority one.
 
     The combined title + location text is checked so that school-level
-    indicators in the location (e.g. "Niwot Elementary School") contribute
+    indicators in the location (e.g. "Maple Elementary School") contribute
     to categorization.  Elementary/secondary are checked before school_admin
     so that when a school level is known it takes precedence over the
     generic role category.

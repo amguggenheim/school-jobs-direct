@@ -493,7 +493,7 @@ async def scrape_test(
         scraping_settings = {
             "request_delay_seconds": 2,
             "request_timeout_seconds": 30,
-            "user_agent": "SchoolJobsDirect/1.0",
+            "user_agent": "Mozilla/5.0 (compatible; JobBoardBot/1.0)",
             "max_retries": 2,
         }
 
@@ -666,7 +666,7 @@ def run_scrape() -> None:
         scraping_settings = {
             "request_delay_seconds": 2,
             "request_timeout_seconds": 30,
-            "user_agent": "SchoolJobsDirect/1.0",
+            "user_agent": "Mozilla/5.0 (compatible; JobBoardBot/1.0)",
             "max_retries": 2,
         }
 

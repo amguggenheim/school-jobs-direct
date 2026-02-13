@@ -1,4 +1,4 @@
-"""Scraper for Infor/Paradox career sites (BVSD)."""
+"""Scraper for Infor/Paradox career sites."""
 
 from __future__ import annotations
 
@@ -10,6 +10,9 @@ from storage.models import JobListing
 from .base import BaseScraper
 
 logger = logging.getLogger(__name__)
+
+
+_MAX_PAGES = 100  # Safety cap to prevent runaway pagination
 
 
 class InforParadoxScraper(BaseScraper):
@@ -84,7 +87,7 @@ class InforParadoxScraper(BaseScraper):
         total_jobs = None
         cookie_retried = False
 
-        while True:
+        while page <= _MAX_PAGES:
             api_url = f"{base_api_url}?page_number={page}"
             try:
                 resp = self._post(api_url, json=post_body, headers=extra_headers)
@@ -248,38 +251,39 @@ class InforParadoxScraper(BaseScraper):
 
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
-            context = browser.new_context(user_agent=self.user_agent)
-            page = context.new_page()
+            try:
+                context = browser.new_context(user_agent=self.user_agent)
+                page = context.new_page()
 
-            page.goto(self.base_url, wait_until="networkidle", timeout=60000)
-            page.wait_for_timeout(5000)
+                page.goto(self.base_url, wait_until="networkidle", timeout=60000)
+                page.wait_for_timeout(5000)
 
-            # Try to extract job data from the rendered page
-            links = page.evaluate("""
-                () => {
-                    const results = [];
-                    document.querySelectorAll('a[href]').forEach(a => {
-                        const text = a.innerText.trim();
-                        const href = a.href;
-                        if (text && text.length > 5 && href) {
-                            results.push({title: text, url: href});
-                        }
-                    });
-                    return results;
-                }
-            """)
+                # Try to extract job data from the rendered page
+                links = page.evaluate("""
+                    () => {
+                        const results = [];
+                        document.querySelectorAll('a[href]').forEach(a => {
+                            const text = a.innerText.trim();
+                            const href = a.href;
+                            if (text && text.length > 5 && href) {
+                                results.push({title: text, url: href});
+                            }
+                        });
+                        return results;
+                    }
+                """)
 
-            seen = set()
-            for link in links:
-                if link["url"] not in seen:
-                    seen.add(link["url"])
-                    listings.append(JobListing(
-                        district=self.district_name,
-                        title=link["title"],
-                        url=link["url"],
-                    ))
-
-            browser.close()
+                seen = set()
+                for link in links:
+                    if link["url"] not in seen:
+                        seen.add(link["url"])
+                        listings.append(JobListing(
+                            district=self.district_name,
+                            title=link["title"],
+                            url=link["url"],
+                        ))
+            finally:
+                browser.close()
 
         logger.info(f"[{self.district_name}] Browser fallback found {len(listings)} links")
         return listings
