@@ -437,6 +437,31 @@ class PostgresDB:
             rows = self._fetchall_dicts(cur)
         return {r["district"]: r["jobs_found"] for r in rows}
 
+    def get_consecutive_zero_runs(self, district: str) -> int:
+        """Count consecutive most-recent runs where jobs_found = 0.
+
+        Only considers runs without errors (empty results, not failures).
+        Returns the streak length (0 if the most recent run found jobs).
+        """
+        sql = """
+            SELECT jobs_found
+            FROM scrape_runs
+            WHERE district = %s AND (errors = '' OR errors IS NULL)
+            ORDER BY run_time DESC
+            LIMIT 10;
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (district,))
+            rows = cur.fetchall()
+
+        count = 0
+        for (jobs_found,) in rows:
+            if jobs_found == 0:
+                count += 1
+            else:
+                break
+        return count
+
     # ------------------------------------------------------------------
     # Districts
     # ------------------------------------------------------------------
@@ -474,6 +499,12 @@ class PostgresDB:
         with self.conn.cursor() as cur:
             cur.execute(sql, (name, region, url, scraper, notes))
             return cur.rowcount > 0
+
+    def update_district_url(self, name: str, new_url: str) -> None:
+        """Update a district's URL (e.g. after detecting a redirect)."""
+        sql = "UPDATE districts SET url = %s WHERE name = %s;"
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (new_url, name))
 
     def set_district_active(self, name: str, active: bool) -> None:
         """Set a district's active status."""

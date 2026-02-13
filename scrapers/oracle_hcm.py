@@ -72,10 +72,57 @@ class OracleHCMScraper(BaseScraper):
         frontend_base = f"{parsed.scheme}://{parsed.netloc}"
         site_path = self._extract_site_path(parsed.path)
 
+        listings = self._fetch_from_api(api_base, site_number, frontend_base, site_path)
+
+        # Fallback: try alternate site numbers if primary returned 0 jobs
+        if not listings:
+            fallback_sites = ["CX_1", "CX_1001", "CX_2001"]
+            fallback_sites = [s for s in fallback_sites if s != site_number]
+
+            for alt_site in fallback_sites:
+                try:
+                    probe_params = {
+                        "onlyData": "true",
+                        "expand": "requisitionList.workLocation",
+                        "finder": f"findReqs;siteNumber={alt_site},limit=1,offset=0,sortBy=POSTING_DATES_DESC",
+                    }
+                    probe_resp = self._get(api_base, params=probe_params)
+                    probe_data = probe_resp.json()
+                    items = probe_data.get("items", [])
+                    if items and items[0].get("requisitionList"):
+                        logger.info(
+                            "[%s] Fallback site number '%s' has jobs — using it",
+                            self.district_name, alt_site,
+                        )
+                        # Rebuild site_path for the new site number
+                        alt_site_path = site_path.replace(site_number, alt_site) if site_path else ""
+                        listings = self._fetch_from_api(
+                            api_base, alt_site, frontend_base, alt_site_path,
+                        )
+                        if listings:
+                            # Update URL so run_scrape can persist the working site
+                            new_url = self.base_url.replace(site_number, alt_site)
+                            if new_url != self.base_url:
+                                self._redirected_url = new_url
+                            break
+                except Exception:
+                    continue
+
+        logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
+        return listings
+
+    def _fetch_from_api(
+        self,
+        api_base: str,
+        site_number: str,
+        frontend_base: str,
+        site_path: str,
+    ) -> list[JobListing]:
+        """Fetch all pages from an Oracle HCM API endpoint."""
         listings = []
         offset = 0
         limit = 25
-        seen_ids = set()
+        seen_ids: set[str] = set()
 
         while True:
             params = {
@@ -147,7 +194,6 @@ class OracleHCMScraper(BaseScraper):
             if offset >= total:
                 break
 
-        logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
         return listings
 
     @staticmethod

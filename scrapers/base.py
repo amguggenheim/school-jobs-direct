@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from abc import ABC, abstractmethod
+from urllib.parse import urlparse
 
 import requests
 
@@ -28,6 +29,7 @@ class BaseScraper(ABC):
         self.max_retries = scraping_settings.get("max_retries", 2)
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": self.user_agent})
+        self._redirected_url: str | None = None
 
     @abstractmethod
     def fetch_listings(self) -> list[JobListing]:
@@ -47,6 +49,7 @@ class BaseScraper(ABC):
                 time.sleep(self.delay)
                 resp = self.session.get(url, **kwargs)
                 resp.raise_for_status()
+                self._check_redirect(url, str(resp.url))
                 return resp
             except requests.RequestException as e:
                 last_error = e
@@ -54,6 +57,20 @@ class BaseScraper(ABC):
                     f"[{self.district_name}] Request attempt {attempt} failed: {e}"
                 )
         raise last_error
+
+    def _check_redirect(self, original_url: str, final_url: str) -> None:
+        """Detect meaningful redirects (not just http→https)."""
+        orig = urlparse(original_url)
+        final = urlparse(final_url)
+        # Ignore scheme-only changes (http→https)
+        if orig._replace(scheme=final.scheme) == final:
+            return
+        if orig.netloc != final.netloc or orig.path.rstrip("/") != final.path.rstrip("/"):
+            self._redirected_url = final_url
+            logger.info(
+                "[%s] Detected redirect: %s → %s",
+                self.district_name, original_url, final_url,
+            )
 
     def _post(self, url: str, **kwargs) -> requests.Response:
         """Make a POST request with retry logic and politeness delay."""

@@ -653,6 +653,8 @@ def run_scrape() -> None:
         zero_job_districts = []  # districts that returned 0 jobs
         district_job_counts = {}  # {district_name: jobs_found} for summary
         stale_districts = []  # (name, prev_count, curr_count) for >50% drops
+        auto_disabled_districts = []  # districts auto-disabled after 3 consecutive 0-job runs
+        url_updated_districts = []  # (name, old_url, new_url) for redirect updates
 
         # Get previous run counts for staleness detection
         try:
@@ -689,8 +691,31 @@ def run_scrape() -> None:
 
                 district_job_counts[name] = len(raw_listings)
 
+                # Check for URL redirect and persist if meaningful
+                if getattr(scraper, "_redirected_url", None):
+                    new_url = scraper._redirected_url
+                    if new_url != url:
+                        logger.info(
+                            "%s: URL updated %s → %s", name, url, new_url,
+                        )
+                        db.update_district_url(name, new_url)
+                        url_updated_districts.append((name, url, new_url))
+
                 if not raw_listings:
                     zero_job_districts.append(name)
+                    # Auto-disable after 3 consecutive 0-job runs
+                    try:
+                        consecutive_zeros = db.get_consecutive_zero_runs(name)
+                        # +1 because the current run hasn't been logged yet
+                        if consecutive_zeros + 1 >= 3:
+                            db.set_district_active(name, False)
+                            auto_disabled_districts.append(name)
+                            logger.warning(
+                                "%s: auto-disabled after %d consecutive 0-job runs",
+                                name, consecutive_zeros + 1,
+                            )
+                    except Exception as exc:
+                        logger.error("Failed to check consecutive zeros for %s: %s", name, exc)
 
                 # Staleness detection: flag >50% drop from previous run
                 prev = prev_counts.get(name)
@@ -773,6 +798,7 @@ def run_scrape() -> None:
         send_exclusion_audit(
             excluded_jobs, missing_location_jobs, zero_job_districts,
             district_job_counts, stale_districts,
+            auto_disabled_districts, url_updated_districts,
         )
     except Exception as exc:
         logger.error("Failed to send exclusion audit email: %s", exc)
@@ -788,10 +814,14 @@ def send_exclusion_audit(
     zero_job_districts: list[str] | None = None,
     district_job_counts: dict[str, int] | None = None,
     stale_districts: list[tuple[str, int, int]] | None = None,
+    auto_disabled_districts: list[str] | None = None,
+    url_updated_districts: list[tuple[str, str, str]] | None = None,
 ) -> None:
     """Email the admin a scrape audit report.
 
     Sections (in order, each optional):
+    - Auto-disabled districts (3 consecutive 0-job runs)
+    - URL redirects detected and updated
     - Scraper health: districts that returned 0 jobs
     - Staleness alerts: districts with >50% job count drop
     - Per-district job count summary table
@@ -800,7 +830,8 @@ def send_exclusion_audit(
     """
     if (not excluded_jobs and not missing_location_jobs
             and not zero_job_districts and not district_job_counts
-            and not stale_districts):
+            and not stale_districts and not auto_disabled_districts
+            and not url_updated_districts):
         return
 
     import smtplib
@@ -932,8 +963,50 @@ def send_exclusion_audit(
             f"</table>"
         )
 
+    # Build auto-disabled section
+    disabled_html = ""
+    if auto_disabled_districts:
+        disabled_items = "".join(f"<li>{d}</li>" for d in sorted(auto_disabled_districts))
+        disabled_html = (
+            f"<h2 style='color:#c0392b;margin-top:32px;'>Auto-Disabled &mdash; "
+            f"{len(auto_disabled_districts)} District(s)</h2>"
+            f"<p style='color:#666;'>These districts were automatically disabled after "
+            f"3 consecutive scrape runs that returned 0 jobs. "
+            f"To re-enable, set <code>active = TRUE</code> in the districts table.</p>"
+            f"<ul>{disabled_items}</ul>"
+        )
+
+    # Build URL-updated section
+    url_updated_html = ""
+    if url_updated_districts:
+        url_rows = ""
+        for name, old_url, new_url in sorted(url_updated_districts, key=lambda x: x[0]):
+            url_rows += (
+                f"<tr>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{name}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'><code>{old_url}</code></td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'><code>{new_url}</code></td>"
+                f"</tr>"
+            )
+        url_updated_html = (
+            f"<h2 style='color:#2980b9;margin-top:32px;'>URL Updates &mdash; "
+            f"{len(url_updated_districts)} Redirect(s) Detected</h2>"
+            f"<p style='color:#666;'>These district URLs were automatically updated after "
+            f"detecting a redirect or fallback endpoint.</p>"
+            f"<table style='border-collapse:collapse;width:100%;'>"
+            f"<tr style='background:#f5f5f5;'>"
+            f"<th style='padding:8px;text-align:left;'>District</th>"
+            f"<th style='padding:8px;text-align:left;'>Old URL</th>"
+            f"<th style='padding:8px;text-align:left;'>New URL</th>"
+            f"</tr>"
+            f"{url_rows}"
+            f"</table>"
+        )
+
     html_body = (
         f"<html><body style='font-family:Arial,sans-serif;color:#333;max-width:800px;margin:0 auto;'>"
+        f"{disabled_html}"
+        f"{url_updated_html}"
         f"{health_html}"
         f"{stale_html}"
         f"{summary_html}"
@@ -945,6 +1018,10 @@ def send_exclusion_audit(
     try:
         msg = MIMEMultipart("alternative")
         subject_parts = []
+        if auto_disabled_districts:
+            subject_parts.append(f"{len(auto_disabled_districts)} auto-disabled")
+        if url_updated_districts:
+            subject_parts.append(f"{len(url_updated_districts)} URL updated")
         if zero_job_districts:
             subject_parts.append(f"{len(zero_job_districts)} scrapers down")
         if stale_districts:

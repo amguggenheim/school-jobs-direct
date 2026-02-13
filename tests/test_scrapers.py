@@ -416,3 +416,127 @@ class TestTextMatch:
         from utils.text_match import matches_any_title
 
         assert matches_any_title("IT Systems Analyst", self.title_patterns) is None
+
+
+# ---------------------------------------------------------------------------
+# Self-healing scraper tests
+# ---------------------------------------------------------------------------
+
+
+class TestRedirectTracking:
+    def test_redirect_detected_on_different_host(self):
+        from scrapers.base import BaseScraper
+
+        class DummyScraper(BaseScraper):
+            def fetch_listings(self):
+                return []
+
+        config = _make_config("Test", "https://old.example.com/jobs", "test")
+        scraper = DummyScraper(config, SCRAPING_SETTINGS)
+
+        assert scraper._redirected_url is None
+        scraper._check_redirect(
+            "https://old.example.com/jobs",
+            "https://new.example.com/jobs",
+        )
+        assert scraper._redirected_url == "https://new.example.com/jobs"
+
+    def test_redirect_ignored_for_scheme_change(self):
+        from scrapers.base import BaseScraper
+
+        class DummyScraper(BaseScraper):
+            def fetch_listings(self):
+                return []
+
+        config = _make_config("Test", "http://example.com/jobs", "test")
+        scraper = DummyScraper(config, SCRAPING_SETTINGS)
+
+        scraper._check_redirect(
+            "http://example.com/jobs",
+            "https://example.com/jobs",
+        )
+        assert scraper._redirected_url is None
+
+    def test_redirect_detected_on_different_path(self):
+        from scrapers.base import BaseScraper
+
+        class DummyScraper(BaseScraper):
+            def fetch_listings(self):
+                return []
+
+        config = _make_config("Test", "https://example.com/old-path", "test")
+        scraper = DummyScraper(config, SCRAPING_SETTINGS)
+
+        scraper._check_redirect(
+            "https://example.com/old-path",
+            "https://example.com/new-path",
+        )
+        assert scraper._redirected_url == "https://example.com/new-path"
+
+
+class TestWorkdayFallback:
+    def test_fallback_tried_when_primary_empty(self):
+        from scrapers.workday import WorkdayScraper
+
+        config = _make_config("DCSD", "https://dcsd.wd5.myworkdayjobs.com/DCSD", "workday")
+        scraper = WorkdayScraper(config, SCRAPING_SETTINGS)
+
+        empty_resp = _mock_response(json_data={"total": 0, "jobPostings": []})
+        fallback_resp = _mock_response(json_data=WORKDAY_API_RESPONSE)
+
+        call_count = 0
+        def mock_post(url, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            payload = kwargs.get("json", {})
+            # Primary site returns empty; fallback returns jobs
+            if "/DCSD/jobs" in url:
+                return empty_resp
+            # Probe call (limit=1) and full fetch both return data
+            return fallback_resp
+
+        with patch.object(scraper, "_post", side_effect=mock_post):
+            listings = scraper.fetch_listings()
+
+        assert len(listings) == 2
+        assert scraper._redirected_url is not None
+
+    def test_no_fallback_when_primary_has_jobs(self):
+        from scrapers.workday import WorkdayScraper
+
+        config = _make_config("DCSD", "https://dcsd.wd5.myworkdayjobs.com/DCSD", "workday")
+        scraper = WorkdayScraper(config, SCRAPING_SETTINGS)
+
+        with patch.object(scraper, "_post", return_value=_mock_response(json_data=WORKDAY_API_RESPONSE)):
+            listings = scraper.fetch_listings()
+
+        assert len(listings) == 2
+        assert scraper._redirected_url is None
+
+
+class TestOracleHCMFallback:
+    def test_fallback_tried_when_primary_empty(self):
+        from scrapers.oracle_hcm import OracleHCMScraper
+
+        config = _make_config(
+            "Test DPS",
+            "https://esgj.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+            "oracle_hcm",
+        )
+        scraper = OracleHCMScraper(config, SCRAPING_SETTINGS)
+
+        empty_resp = _mock_response(json_data={"items": []})
+        fallback_resp = _mock_response(json_data=ORACLE_API_RESPONSE)
+
+        def mock_get(url, **kwargs):
+            params = kwargs.get("params", {})
+            finder = params.get("finder", "")
+            if "siteNumber=CX_1," in finder:
+                return empty_resp
+            return fallback_resp
+
+        with patch.object(scraper, "_get", side_effect=mock_get):
+            listings = scraper.fetch_listings()
+
+        assert len(listings) == 2
+        assert scraper._redirected_url is not None

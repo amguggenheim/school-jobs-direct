@@ -18,10 +18,6 @@ class WorkdayScraper(BaseScraper):
     """
 
     def fetch_listings(self) -> list[JobListing]:
-        listings = []
-        offset = 0
-        limit = 20
-
         # Parse the Workday tenant and site from the URL
         # URL format: https://dcsd.wd5.myworkdayjobs.com/DCSD
         parts = self.base_url.rstrip("/").split("/")
@@ -30,6 +26,44 @@ class WorkdayScraper(BaseScraper):
         tenant = host.split(".")[0]
 
         api_url = f"https://{host}/wday/cxs/{tenant}/{site}/jobs"
+        listings = self._fetch_from_api(api_url, host, site)
+
+        # Fallback: try alternate site paths if primary returned 0 jobs
+        if not listings:
+            fallback_sites = [f"{tenant}_Careers", f"{tenant}_External", "External"]
+            # Remove the original site from fallbacks
+            fallback_sites = [s for s in fallback_sites if s != site]
+
+            for alt_site in fallback_sites:
+                alt_api = f"https://{host}/wday/cxs/{tenant}/{alt_site}/jobs"
+                try:
+                    probe = self._post(alt_api, json={
+                        "appliedFacets": {}, "limit": 1, "offset": 0, "searchText": "",
+                    })
+                    probe_data = probe.json()
+                    if probe_data.get("jobPostings"):
+                        logger.info(
+                            "[%s] Fallback site '%s' has jobs — using it",
+                            self.district_name, alt_site,
+                        )
+                        listings = self._fetch_from_api(alt_api, host, alt_site)
+                        if listings:
+                            # Store the working URL so run_scrape can persist it
+                            self._redirected_url = f"https://{host}/{alt_site}"
+                            break
+                except Exception:
+                    continue
+
+        logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
+        return listings
+
+    def _fetch_from_api(
+        self, api_url: str, host: str, site: str,
+    ) -> list[JobListing]:
+        """Fetch all pages from a Workday jobs API endpoint."""
+        listings = []
+        offset = 0
+        limit = 20
 
         while True:
             try:
@@ -74,5 +108,4 @@ class WorkdayScraper(BaseScraper):
                 logger.error(f"[{self.district_name}] Workday API error at offset {offset}: {e}")
                 break
 
-        logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
         return listings
