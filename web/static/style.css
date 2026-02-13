@@ -48,7 +48,6 @@ input, select, button {
   flex: 1;
   display: flex;
   align-items: center;
-  justify-content: center;
 }
 .logo-img {
   height: 50px;
@@ -58,6 +57,19 @@ input, select, button {
 .nav-links {
   display: flex;
   gap: 8px;
+  justify-content: center;
+}
+
+.nav-support {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .nav-link {
@@ -1247,6 +1259,10 @@ input, select, button {
 
   .mobile-menu-btn {
     display: flex;
+  }
+
+  .nav-support {
+    display: none;
   }
 
   .hero {
