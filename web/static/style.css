@@ -1150,33 +1150,27 @@ input, select, button {
   }
 }
 
-/* ===== Ko-fi Floating Widget Override (top-right, compact) ===== */
+/* ===== Ko-fi Floating Widget Override (bottom-right) ===== */
 .floatingchat-container-wrap,
 .floatingchat-container {
-  bottom: auto !important;
-  top: 72px !important;
+  bottom: 20px !important;
+  top: auto !important;
   right: 20px !important;
   left: auto !important;
-  transform: scale(0.8) !important;
-  transform-origin: top right !important;
 }
 
 .floatingchat-container-wrap .floating-chat-kofi-popup-iframe {
-  bottom: auto !important;
-  top: 48px !important;
+  bottom: 48px !important;
+  top: auto !important;
 }
 
 @media (max-width: 768px) {
   .floatingchat-container-wrap,
   .floatingchat-container {
-    top: auto !important;
     bottom: 16px !important;
     right: 12px !important;
-    transform: scale(0.75) !important;
-    transform-origin: bottom right !important;
   }
   .floatingchat-container-wrap .floating-chat-kofi-popup-iframe {
-    top: auto !important;
     bottom: 48px !important;
   }
 }

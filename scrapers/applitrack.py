@@ -137,11 +137,13 @@ class AppliTrackScraper(BaseScraper):
                     continue
 
                 job_url = f"{base_url}default.aspx?AppliTrackJobId={job_code}"
+                location = self._extract_location(html, job_code)
 
                 listings.append(JobListing(
                     district=self.district_name,
                     title=title,
                     url=job_url,
+                    location=location,
                 ))
 
         return listings
@@ -149,9 +151,10 @@ class AppliTrackScraper(BaseScraper):
     def _extract_location(self, html: str, job_id: str) -> str:
         """Extract location info for a specific job using BeautifulSoup.
 
-        Looks for the detail section for this job (elements with
-        id starting with 'p{job_id}_') and finds the Location label,
-        then extracts the adjacent value text.
+        Tries multiple strategies in order:
+        1. Structured: find detail section by ID, then Location label
+        2. Broader: search any element near the job for Location text
+        3. Regex fallback: scan raw HTML around the job ID for location patterns
         """
         # Lazily parse the HTML once and cache on the instance
         if not hasattr(self, "_soup"):
@@ -159,43 +162,80 @@ class AppliTrackScraper(BaseScraper):
 
         soup = self._soup
 
-        # Find the detail section for this job — the <ul id="p{job_id}_">
-        # (not the header <p id="p{job_id}_h"> which comes first in the DOM)
-        section = soup.find(id=f"p{job_id}_")
-        if not section:
-            logger.debug("[%s] No detail section for job %s", self.district_name, job_id)
-            return ""
+        # Strategy 1: Find the detail section for this job — try multiple ID patterns
+        section = (
+            soup.find(id=f"p{job_id}_")
+            or soup.find(id=f"p{job_id}")
+            or soup.find(id=re.compile(rf"^p{job_id}[_\-]", re.IGNORECASE))
+        )
 
+        if section:
+            loc = self._extract_location_from_section(section, job_id)
+            if loc:
+                return loc
+
+        # Strategy 2: Search all postingsList/detail sections for one containing this job ID
+        for candidate in soup.find_all(class_=re.compile(r"postingsList|postingDetail|posting", re.IGNORECASE)):
+            text = candidate.get_text()
+            if job_id in text:
+                loc = self._extract_location_from_section(candidate, job_id)
+                if loc:
+                    return loc
+
+        # Strategy 3: Regex fallback — scan raw HTML near the job ID
+        loc = self._extract_location_regex(html, job_id)
+        if loc:
+            return loc
+
+        logger.warning("[%s] No location found for job %s", self.district_name, job_id)
+        return ""
+
+    def _extract_location_from_section(self, section, job_id: str) -> str:
+        """Try to extract location from a BeautifulSoup section element."""
         # Find element containing "Location" text (span.label, b, td, etc.)
         loc_label = section.find(
             string=re.compile(r"Location\s*:?", re.IGNORECASE)
         )
         if not loc_label:
-            logger.debug("[%s] No location label for job %s", self.district_name, job_id)
             return ""
 
         parent = loc_label.parent
 
-        # Strategy 1: sibling <span class="normal"> holds the value
+        # Try 1: sibling <span class="normal"> holds the value
         normal_span = parent.find_next("span", class_="normal")
         if normal_span and normal_span.get_text(strip=True):
             return self._clean_location(normal_span.get_text(strip=True))
 
-        # Strategy 2: next sibling text or <div> after the label's parent
+        # Try 2: next sibling text or element after the label's parent
         for sibling in parent.next_siblings:
             text = sibling.get_text(strip=True) if hasattr(sibling, "get_text") else str(sibling).strip()
             text = text.replace("\xa0", " ").strip()
             if text and text.lower() not in ("", ":", "location", "location:"):
                 return self._clean_location(text)
 
-        # Strategy 3: the parent element's full text minus the label
+        # Try 3: the parent element's full text minus the label
         full_text = parent.get_text(separator=" ", strip=True)
-        label_text = loc_label.strip() if isinstance(loc_label, str) else loc_label
         cleaned = re.sub(r"Location\s*:?\s*", "", full_text, flags=re.IGNORECASE).strip()
         if cleaned:
             return self._clean_location(cleaned)
 
-        logger.debug("[%s] No location found for job %s", self.district_name, job_id)
+        return ""
+
+    def _extract_location_regex(self, html: str, job_id: str) -> str:
+        """Last-resort regex scan of raw HTML near a job ID for location text."""
+        # Find the chunk of HTML around this job's detail section
+        pattern = re.compile(
+            rf"(?:p{job_id}|JobID[:\s]*{job_id})"
+            r".*?Location\s*:?\s*</?\w[^>]*>\s*(?:&nbsp;)?\s*"
+            r"([^<]+)",
+            re.IGNORECASE | re.DOTALL,
+        )
+        match = pattern.search(html)
+        if match:
+            candidate = match.group(1).strip()
+            candidate = candidate.replace("&amp;", "&").replace("&nbsp;", " ").strip()
+            if candidate and len(candidate) > 2 and candidate.lower() not in ("location", "location:"):
+                return self._clean_location(candidate)
         return ""
 
     @staticmethod
