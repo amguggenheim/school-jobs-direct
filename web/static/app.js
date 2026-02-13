@@ -57,11 +57,12 @@ function formatDate(dateStr) {
   return months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
 }
 
-function isNewJob(dateStr) {
-  if (!dateStr) return false;
-  var posted = new Date(dateStr);
+function isNewJob(firstSeen) {
+  if (!firstSeen) return false;
+  var seen = new Date(firstSeen);
+  if (isNaN(seen.getTime())) return false;
   var now = new Date();
-  var diffDays = (now - posted) / (1000 * 60 * 60 * 24);
+  var diffDays = (now - seen) / (1000 * 60 * 60 * 24);
   return diffDays <= 7;
 }
 
@@ -189,7 +190,7 @@ function jobCardHTML(job) {
   };
   var catLabel = catLabels[job.category] || job.category || 'Other';
   var newTag = '';
-  if (isNewJob(job.posted_date || job.first_seen)) {
+  if (isNewJob(job.first_seen)) {
     newTag = ' <span class="tag tag-new">NEW</span>';
   }
 
@@ -209,7 +210,7 @@ function jobCardHTML(job) {
         '<div class="job-card-meta">' +
           '<span>' + escapeHTML(job.district || '') + '</span>' +
           (job.location ? '<span>' + escapeHTML(job.location) + '</span>' : '') +
-          '<span>' + formatDate(job.posted_date || job.first_seen) + '</span>' +
+          '<span>' + formatDate(job.first_seen) + '</span>' +
         '</div>' +
       '</div>' +
       '<div class="job-card-actions">' + viewBtn + '</div>' +

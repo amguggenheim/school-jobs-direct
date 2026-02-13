@@ -148,15 +148,16 @@ async def get_jobs(
         raise HTTPException(status_code=500, detail="Could not retrieve jobs.")
 
     # -- Sorting --
+    _epoch = datetime(2000, 1, 1)
     if sort == "title":
         jobs.sort(key=lambda j: j.get("title", "").lower())
     elif sort == "district":
         jobs.sort(key=lambda j: j.get("district", "").lower())
     elif sort == "oldest":
-        jobs.sort(key=lambda j: j.get("first_seen") or "", reverse=False)
+        jobs.sort(key=lambda j: j.get("first_seen") or _epoch)
     else:
         # newest first
-        jobs.sort(key=lambda j: j.get("first_seen") or "", reverse=True)
+        jobs.sort(key=lambda j: j.get("first_seen") or _epoch, reverse=True)
 
     return JSONResponse(content=_serialize_rows(jobs))
 
