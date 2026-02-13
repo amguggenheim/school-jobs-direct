@@ -150,6 +150,8 @@ def _serialize_row(row: dict) -> dict:
             out[k] = v.isoformat()
         elif k == "title" and isinstance(v, str):
             out[k] = _clean_title(v)
+        elif k == "location" and isinstance(v, str) and v.isupper() and len(v) > 2:
+            out[k] = _title_case(v)
         elif k == "posted_date":
             out[k] = _validate_date(v) if isinstance(v, str) else v
         else:
@@ -255,15 +257,35 @@ async def get_jobs(
 
     # -- Sorting --
     _epoch = datetime(2000, 1, 1)
+
+    def _sort_date(j):
+        """Return best available date for sorting (posted_date > first_seen)."""
+        pd = j.get("posted_date")
+        if pd and isinstance(pd, str):
+            for fmt in _DATE_FORMATS:
+                try:
+                    return datetime.strptime(pd.strip().split("+")[0].split("Z")[0].strip(), fmt)
+                except ValueError:
+                    continue
+        fs = j.get("first_seen")
+        if isinstance(fs, datetime):
+            return fs
+        if isinstance(fs, str):
+            try:
+                return datetime.fromisoformat(fs)
+            except (ValueError, TypeError):
+                pass
+        return _epoch
+
     if sort == "title":
         jobs.sort(key=lambda j: j.get("title", "").lower())
     elif sort == "district":
         jobs.sort(key=lambda j: j.get("district", "").lower())
     elif sort == "oldest":
-        jobs.sort(key=lambda j: j.get("first_seen") or _epoch)
+        jobs.sort(key=_sort_date)
     else:
         # newest first
-        jobs.sort(key=lambda j: j.get("first_seen") or _epoch, reverse=True)
+        jobs.sort(key=_sort_date, reverse=True)
 
     return JSONResponse(content=_serialize_rows(jobs))
 
@@ -688,9 +710,10 @@ async def scrape_test(
 async def get_stats():
     """Return aggregate stats for the hero section."""
     try:
-        total_jobs = db.count_jobs()
-        total_districts = db.count_active_districts()
+        ninety_days_ago = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
         one_week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+        total_jobs = db.count_jobs_since(ninety_days_ago)
+        total_districts = db.count_active_districts()
         new_this_week = db.count_jobs_since(one_week_ago)
         last_scrape = db.get_last_scrape_time()
         last_updated = last_scrape.isoformat() if last_scrape else None

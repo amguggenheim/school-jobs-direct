@@ -144,8 +144,19 @@ physics teacher
 history teacher
 film teacher
 visual arts teacher
+visual arts
+performing arts
 art teacher
 music teacher
+theology teacher
+teacher, theology
+math teacher
+teacher, french
+french teacher
+teacher, chinese
+chinese teacher
+teacher, latin
+latin teacher
 automotive
 kinetic wellness
 physical welfare teacher
@@ -181,6 +192,7 @@ community engagement specialist
 specialist, community engagement
 family constituency
 instructional support coordinator
+social emotional learning specialist
 
 # Exclusions - these jobs are skipped entirely
 !coach
@@ -188,6 +200,7 @@ instructional support coordinator
 !athletic
 !athletics
 !maintenance
+!building engineer
 !technician
 !paraeducator
 !paraprofessional
@@ -406,7 +419,6 @@ instructional support coordinator
 !cross country
 !classified staff
 !tlc regional
-!social emotional learning specialist
 !district services coordinator
 !facility operations
 !homebound

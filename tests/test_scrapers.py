@@ -344,17 +344,18 @@ class TestTextMatch:
         assert matches_any_title("Assistant Superintendent of HR", self.title_patterns) == "executive"
         assert matches_any_title("PRESIDENT, EMILY GRIFFITH TECHNICAL COLLEGE", self.title_patterns) == "executive"
 
-    def test_elementary_by_location(self):
+    def test_principal_always_school_admin(self):
         from utils.text_match import matches_any_title
 
+        # Principals are always school_admin regardless of location
         result = matches_any_title("Principal", self.title_patterns, "Maple Elementary School")
-        assert result == "elementary"
+        assert result == "school_admin"
 
-    def test_secondary_by_location(self):
+    def test_assistant_principal_always_school_admin(self):
         from utils.text_match import matches_any_title
 
         result = matches_any_title("Assistant Principal", self.title_patterns, "Lincoln High School")
-        assert result == "secondary"
+        assert result == "school_admin"
 
     def test_school_admin_no_level(self):
         from utils.text_match import matches_any_title
@@ -384,6 +385,17 @@ class TestTextMatch:
 
         reason = get_exclusion_reason("Bus Driver", self.title_patterns)
         assert reason == "bus driver"
+
+    def test_sels_not_excluded(self):
+        from utils.text_match import is_excluded, matches_any_title
+
+        assert not is_excluded("Social Emotional Learning Specialist", self.title_patterns)
+        assert matches_any_title("Social Emotional Learning Specialist", self.title_patterns) == "student_support"
+
+    def test_building_engineer_excluded(self):
+        from utils.text_match import is_excluded
+
+        assert is_excluded("Building Engineer", self.title_patterns)
 
     def test_psychologist_intern_excluded(self):
         from utils.text_match import is_excluded

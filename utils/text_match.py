@@ -27,18 +27,12 @@ def matches_any_title(
     title_lower = job_title.lower()
     check_text = f"{title_lower} {location.lower()}"
 
-    # Generic admin titles where location SHOULD determine school level.
-    # e.g. "Principal" at "Maple Elementary School" → elementary, not school_admin.
-    _LOCATION_SENSITIVE_ADMIN = {
-        "principal", "vice principal", "assistant principal", "associate principal",
-    }
-
-    # Phase 1: Check title-only for role categories that should NOT be
-    # overridden by school-level indicators in the location.
-    # e.g. "Division Head" at "Wheeling High School" → school_admin, not secondary.
+    # Phase 1: Check title-only for role categories (highest priority first).
+    # Admin titles always win — "Principal, Elementary" → school_admin, not elementary.
     title_only_first = [
         "executive",
         "senior_admin",
+        "school_admin",
         "instructional_coach",
         "summer_school",
         "student_support",
@@ -49,15 +43,8 @@ def matches_any_title(
             if term in title_lower:
                 return category
 
-    # Phase 1b: Check school_admin title-only, but skip generic principal
-    # terms so location can contribute to elementary/secondary in Phase 2.
-    for term in title_categories.get("school_admin", []):
-        if term in title_lower and term not in _LOCATION_SENSITIVE_ADMIN:
-            return "school_admin"
-
     # Phase 2: Check combined title+location for school-level categories
     # so that location indicators (e.g. "Elementary School") contribute.
-    # Generic admin titles like "Principal" fall through here so the location wins.
     priority = [
         "early_childhood",
         "sped/interventionist",
@@ -72,11 +59,6 @@ def matches_any_title(
                 return category
 
     # Phase 3: Check combined text for remaining role categories.
-    # Generic admin titles that didn't match a school level land here as school_admin.
-    for term in title_categories.get("school_admin", []):
-        if term in check_text:
-            return "school_admin"
-
     for category in title_only_first:
         terms = title_categories.get(category, [])
         for term in terms:
@@ -101,6 +83,7 @@ _ALLOWLIST = [
     "speech language pathologist",
     "facilitator, preschool",
     "preschool facilitator",
+    "social emotional learning specialist",
 ]
 
 
