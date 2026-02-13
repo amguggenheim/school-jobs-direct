@@ -789,6 +789,7 @@ def run_scrape() -> None:
         missing_location_jobs = []  # collect (title, district) tuples
         zero_job_districts = []  # districts that returned 0 jobs
         district_job_counts = {}  # {district_name: jobs_found} for summary
+        district_scrapers = {}  # {district_name: scraper_type} for audit
         stale_districts = []  # (name, prev_count, curr_count) for >50% drops
         auto_disabled_districts = []  # districts auto-disabled after 3 consecutive 0-job runs
         url_updated_districts = []  # (name, old_url, new_url) for redirect updates
@@ -827,6 +828,7 @@ def run_scrape() -> None:
                 matched = 0
 
                 district_job_counts[name] = len(raw_listings)
+                district_scrapers[name] = scraper_type
 
                 # Check for URL redirect and persist if meaningful
                 if getattr(scraper, "_redirected_url", None):
@@ -947,6 +949,8 @@ def run_scrape() -> None:
             excluded_jobs, missing_location_jobs, zero_job_districts,
             district_job_counts, stale_districts,
             auto_disabled_districts, url_updated_districts,
+            district_scrapers=district_scrapers,
+            prev_counts=prev_counts,
         )
     except Exception as exc:
         logger.error("Failed to send exclusion audit email: %s", exc)
@@ -964,6 +968,8 @@ def send_exclusion_audit(
     stale_districts: list[tuple[str, int, int]] | None = None,
     auto_disabled_districts: list[str] | None = None,
     url_updated_districts: list[tuple[str, str, str]] | None = None,
+    district_scrapers: dict[str, str] | None = None,
+    prev_counts: dict[str, int] | None = None,
 ) -> None:
     """Email the admin a scrape audit report.
 
@@ -1086,26 +1092,77 @@ def send_exclusion_audit(
             f"</table>"
         )
 
-    # Build per-district summary table
+    # Build per-district health dashboard with color-coded status
     summary_html = ""
     if district_job_counts:
+        _prev = prev_counts or {}
+        _scrapers = district_scrapers or {}
+        _zero = set(zero_job_districts or [])
+        _stale_names = {s[0] for s in (stale_districts or [])}
+        _disabled = set(auto_disabled_districts or [])
         total = sum(district_job_counts.values())
+
+        green_count = 0
+        yellow_count = 0
+        red_count = 0
         summary_rows = ""
         for name in sorted(district_job_counts.keys()):
             count = district_job_counts[name]
-            style = " color:#c0392b;font-weight:bold;" if count == 0 else ""
+            scraper = _scrapers.get(name, "unknown")
+            prev = _prev.get(name)
+
+            # Determine health status
+            if name in _disabled:
+                flag = "\U0001F534"  # red circle
+                status = "Auto-disabled"
+                row_bg = "#fde8e8"
+                red_count += 1
+            elif count == 0:
+                flag = "\U0001F534"  # red circle
+                status = "0 jobs"
+                row_bg = "#fde8e8"
+                red_count += 1
+            elif name in _stale_names:
+                flag = "\U0001F7E1"  # yellow circle
+                pct = round((1 - count / prev) * 100) if prev else 0
+                status = f"{count} jobs (-{pct}%)"
+                row_bg = "#fef9e7"
+                yellow_count += 1
+            else:
+                flag = "\U0001F7E2"  # green circle
+                change = ""
+                if prev is not None and prev > 0:
+                    diff = count - prev
+                    if diff != 0:
+                        sign = "+" if diff > 0 else ""
+                        change = f" ({sign}{diff})"
+                status = f"{count} jobs{change}"
+                row_bg = "#e8f8e8"
+                green_count += 1
+
             summary_rows += (
-                f"<tr>"
-                f"<td style='padding:4px 8px;border-bottom:1px solid #eee;{style}'>{name}</td>"
-                f"<td style='padding:4px 8px;border-bottom:1px solid #eee;{style}'>{count}</td>"
+                f"<tr style='background:{row_bg};'>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #e0e0e0;font-size:16px;width:30px;'>{flag}</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #e0e0e0;font-weight:600;'>{name}</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #e0e0e0;color:#666;'>{scraper}</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #e0e0e0;'>{status}</td>"
                 f"</tr>"
             )
+
+        header_flags = (
+            f"\U0001F7E2 {green_count} healthy"
+            + (f" &nbsp; \U0001F7E1 {yellow_count} warning" if yellow_count else "")
+            + (f" &nbsp; \U0001F534 {red_count} down" if red_count else "")
+        )
         summary_html = (
-            f"<h2 style='color:#1e3a5f;margin-top:32px;'>District Summary &mdash; {total} Total Jobs</h2>"
+            f"<h2 style='color:#1e3a5f;margin-top:32px;'>Scraper Health &mdash; {total} Total Jobs</h2>"
+            f"<p style='color:#555;font-size:0.95rem;'>{header_flags}</p>"
             f"<table style='border-collapse:collapse;width:100%;'>"
             f"<tr style='background:#f5f5f5;'>"
+            f"<th style='padding:8px;text-align:left;width:30px;'></th>"
             f"<th style='padding:8px;text-align:left;'>District</th>"
-            f"<th style='padding:8px;text-align:left;'>Jobs Found</th>"
+            f"<th style='padding:8px;text-align:left;'>Platform</th>"
+            f"<th style='padding:8px;text-align:left;'>Status</th>"
             f"</tr>"
             f"{summary_rows}"
             f"</table>"
