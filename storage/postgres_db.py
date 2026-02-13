@@ -37,6 +37,25 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+# SQL fragment: best-available date (posted_date when parseable, else first_seen)
+_DATE_COALESCE_SQL = """
+    COALESCE(
+        CASE
+            WHEN posted_date IS NOT NULL AND posted_date != '' THEN
+                CASE
+                    WHEN posted_date ~ '^\\d{4}-\\d{2}-\\d{2}' THEN posted_date::date
+                    WHEN posted_date ~ '^\\d{2}/\\d{2}/\\d{4}' THEN TO_DATE(posted_date, 'MM/DD/YYYY')
+                    WHEN posted_date ~ '^[A-Z][a-z]+ \\d' THEN TO_DATE(
+                        SPLIT_PART(posted_date, '+', 1), 'Month DD, YYYY')
+                    ELSE NULL
+                END
+            ELSE NULL
+        END,
+        first_seen::date
+    )
+""".strip()
+
+
 # ---------------------------------------------------------------------------
 # Schema DDL
 # ---------------------------------------------------------------------------
@@ -251,9 +270,12 @@ class PostgresDB:
                 # No districts in this region — return nothing
                 clauses.append("FALSE")
 
-        # Exclude jobs older than 90 days
-        clauses.append("first_seen >= %s")
-        params.append(_now() - timedelta(days=90))
+        # Exclude jobs older than 90 days.
+        # Prefer posted_date (actual posting date) over first_seen (scrape date)
+        # so that jobs from a DB rebuild don't all appear as "new".
+        cutoff = (_now() - timedelta(days=90)).strftime("%Y-%m-%d")
+        clauses.append(f"{_DATE_COALESCE_SQL} >= %s::date")
+        params.append(cutoff)
 
         where = " WHERE " + " AND ".join(clauses)
         sql = f"SELECT * FROM jobs{where} ORDER BY last_seen DESC;"
@@ -393,39 +415,19 @@ class PostgresDB:
             return cur.fetchone()[0]
 
     def count_jobs_since(self, since: str) -> int:
-        """Return number of jobs first seen since a given ISO timestamp."""
+        """Return number of jobs posted since a given date.
+
+        Prefers posted_date over first_seen so counts stay accurate
+        even after a database rebuild.
+        """
         with self.conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) FROM jobs WHERE first_seen >= %s;", (since,))
+            cur.execute(f"SELECT COUNT(*) FROM jobs WHERE {_DATE_COALESCE_SQL} >= %s::date;", (since,))
             return cur.fetchone()[0]
 
     def count_new_jobs_since(self, since: str) -> int:
-        """Return jobs posted since *since*, preferring posted_date over first_seen.
-
-        Uses posted_date (TEXT) when it looks like a valid date, otherwise
-        falls back to first_seen (TIMESTAMP).
-        """
-        sql = """
-            SELECT COUNT(*) FROM jobs
-            WHERE COALESCE(
-                -- Try to parse posted_date as a date
-                CASE
-                    WHEN posted_date IS NOT NULL AND posted_date != '' THEN
-                        CASE
-                            WHEN posted_date ~ '^\\d{4}-\\d{2}-\\d{2}' THEN posted_date::date
-                            WHEN posted_date ~ '^\\d{2}/\\d{2}/\\d{4}' THEN TO_DATE(posted_date, 'MM/DD/YYYY')
-                            WHEN posted_date ~ '^[A-Z][a-z]+ \\d' THEN TO_DATE(
-                                SPLIT_PART(posted_date, '+', 1),
-                                'Month DD, YYYY'
-                            )
-                            ELSE NULL
-                        END
-                    ELSE NULL
-                END,
-                first_seen::date
-            ) >= %s::date;
-        """
+        """Return jobs posted since *since*, preferring posted_date over first_seen."""
         with self.conn.cursor() as cur:
-            cur.execute(sql, (since,))
+            cur.execute(f"SELECT COUNT(*) FROM jobs WHERE {_DATE_COALESCE_SQL} >= %s::date;", (since,))
             return cur.fetchone()[0]
 
     def count_active_districts(self) -> int:
