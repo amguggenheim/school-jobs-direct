@@ -42,6 +42,7 @@ input, select, button {
   align-items: center;
   justify-content: space-between;
   height: 60px;
+  position: relative;
 }
 
 .logo {
@@ -57,7 +58,9 @@ input, select, button {
 .nav-links {
   display: flex;
   gap: 8px;
-  justify-content: center;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
 }
 
 .nav-support {
