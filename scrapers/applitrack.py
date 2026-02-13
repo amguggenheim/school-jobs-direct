@@ -113,14 +113,16 @@ class AppliTrackScraper(BaseScraper):
 
             job_url = f"{base_url}default.aspx?AppliTrackJobId={job_id}"
 
-            # Try to extract location from the detail section that follows
+            # Try to extract location and date from the detail section
             location = self._extract_location(html, job_id)
+            posted_date = self._extract_date(html, job_id)
 
             listings.append(JobListing(
                 district=self.district_name,
                 title=title,
                 url=job_url,
                 location=location,
+                posted_date=posted_date,
             ))
 
         # If title pattern didn't find anything, fall back to applyFor
@@ -138,12 +140,14 @@ class AppliTrackScraper(BaseScraper):
 
                 job_url = f"{base_url}default.aspx?AppliTrackJobId={job_code}"
                 location = self._extract_location(html, job_code)
+                posted_date = self._extract_date(html, job_code)
 
                 listings.append(JobListing(
                     district=self.district_name,
                     title=title,
                     url=job_url,
                     location=location,
+                    posted_date=posted_date,
                 ))
 
         return listings
@@ -236,6 +240,81 @@ class AppliTrackScraper(BaseScraper):
             candidate = candidate.replace("&amp;", "&").replace("&nbsp;", " ").strip()
             if candidate and len(candidate) > 2 and candidate.lower() not in ("location", "location:"):
                 return self._clean_location(candidate)
+        return ""
+
+    def _extract_date(self, html: str, job_id: str) -> str:
+        """Extract posted date for a specific job from the detail section.
+
+        Looks for labels like 'Date Posted', 'Posted Date', 'Date' near the job.
+        """
+        if not hasattr(self, "_soup"):
+            self._soup = BeautifulSoup(html, "lxml")
+
+        soup = self._soup
+
+        # Find the detail section for this job
+        section = (
+            soup.find(id=f"p{job_id}_")
+            or soup.find(id=f"p{job_id}")
+            or soup.find(id=re.compile(rf"^p{job_id}[_\-]", re.IGNORECASE))
+        )
+
+        if section:
+            date = self._extract_date_from_section(section)
+            if date:
+                return date
+
+        # Search posting sections containing this job ID
+        for candidate in soup.find_all(class_=re.compile(r"postingsList|postingDetail|posting", re.IGNORECASE)):
+            text = candidate.get_text()
+            if job_id in text:
+                date = self._extract_date_from_section(candidate)
+                if date:
+                    return date
+
+        # Regex fallback
+        pattern = re.compile(
+            rf"(?:p{job_id}|JobID[:\s]*{job_id})"
+            r".*?(?:Date\s*Posted|Posted\s*Date|Posting\s*Date)\s*:?\s*</?\w[^>]*>\s*(?:&nbsp;)?\s*"
+            r"([^<]+)",
+            re.IGNORECASE | re.DOTALL,
+        )
+        match = pattern.search(html)
+        if match:
+            candidate = match.group(1).strip().replace("&nbsp;", " ").strip()
+            if candidate and len(candidate) >= 6:
+                return candidate
+
+        return ""
+
+    def _extract_date_from_section(self, section) -> str:
+        """Try to extract a date from a BeautifulSoup section element."""
+        date_label = section.find(
+            string=re.compile(r"(?:Date\s*Posted|Posted\s*Date|Posting\s*Date)\s*:?", re.IGNORECASE)
+        )
+        if not date_label:
+            return ""
+
+        parent = date_label.parent
+
+        # Try sibling <span class="normal">
+        normal_span = parent.find_next("span", class_="normal")
+        if normal_span and normal_span.get_text(strip=True):
+            return normal_span.get_text(strip=True)
+
+        # Try next sibling text
+        for sibling in parent.next_siblings:
+            text = sibling.get_text(strip=True) if hasattr(sibling, "get_text") else str(sibling).strip()
+            text = text.replace("\xa0", " ").strip()
+            if text and len(text) >= 6 and text.lower() not in ("", ":", "date posted", "date posted:"):
+                return text
+
+        # Parent text minus label
+        full_text = parent.get_text(separator=" ", strip=True)
+        cleaned = re.sub(r"(?:Date\s*Posted|Posted\s*Date|Posting\s*Date)\s*:?\s*", "", full_text, flags=re.IGNORECASE).strip()
+        if cleaned and len(cleaned) >= 6:
+            return cleaned
+
         return ""
 
     @staticmethod

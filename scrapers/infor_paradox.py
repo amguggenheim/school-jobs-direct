@@ -177,10 +177,12 @@ class InforParadoxScraper(BaseScraper):
         title_keys = ["title", "jobTitle", "job_title", "name", "positionTitle", "position_title"]
         url_keys = ["url", "applyUrl", "apply_url", "link", "detailUrl", "detail_url", "jobUrl"]
         location_keys = ["locations", "location", "locationText", "location_name", "locationName", "city", "site", "building", "school", "facility"]
+        date_keys = ["postedDate", "posted_date", "datePosted", "date_posted", "postingDate", "posting_date", "createdDate", "created_date", "publishDate", "publish_date", "created_at", "createdAt"]
 
         title = None
         url = None
         location = ""
+        posted_date = ""
 
         for key in title_keys:
             if key in d and d[key]:
@@ -202,12 +204,18 @@ class InforParadoxScraper(BaseScraper):
                     location = str(val).strip()
                 break
 
+        for key in date_keys:
+            if key in d and d[key]:
+                posted_date = str(d[key]).strip()
+                break
+
         if title and len(title) > 3:
             return JobListing(
                 district=self.district_name,
                 title=title,
                 url=url or self.base_url,
                 location=location,
+                posted_date=posted_date,
             )
         return None
 

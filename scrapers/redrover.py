@@ -87,6 +87,9 @@ class RedRoverScraper(BaseScraper):
             const results = [];
             const cards = document.querySelectorAll('[aria-label="job opening"]');
 
+            // Date-like pattern: M/D/YYYY, MM/DD/YYYY, Mon DD YYYY, YYYY-MM-DD
+            const dateRe = /\\b\\d{1,2}\\/\\d{1,2}\\/\\d{2,4}\\b|\\b[A-Z][a-z]{2,8}\\s+\\d{1,2},?\\s+\\d{4}\\b|\\b\\d{4}-\\d{2}-\\d{2}\\b/;
+
             for (const card of cards) {
                 // Title lives in an h3 with MuiTypography-h4
                 const titleEl = card.querySelector('.MuiTypography-h4');
@@ -105,7 +108,13 @@ class RedRoverScraper(BaseScraper):
                 // Typically: [category, location, ...]
                 const location = meta.length >= 2 ? meta[1] : '';
 
-                results.push({title, url, location});
+                // Look for a date in the card metadata
+                let postedDate = '';
+                const cardText = card.innerText;
+                const dateMatch = cardText.match(dateRe);
+                if (dateMatch) postedDate = dateMatch[0];
+
+                results.push({title, url, location, postedDate});
             }
             return results;
         }""")
@@ -125,6 +134,7 @@ class RedRoverScraper(BaseScraper):
                 title=title,
                 url=url,
                 location=job.get("location", ""),
+                posted_date=job.get("postedDate", ""),
             ))
 
         return listings
