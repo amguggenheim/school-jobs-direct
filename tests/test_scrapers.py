@@ -347,7 +347,7 @@ class TestTextMatch:
     def test_elementary_by_location(self):
         from utils.text_match import matches_any_title
 
-        result = matches_any_title("Principal", self.title_patterns, "Niwot Elementary School")
+        result = matches_any_title("Principal", self.title_patterns, "Maple Elementary School")
         assert result == "elementary"
 
     def test_secondary_by_location(self):
