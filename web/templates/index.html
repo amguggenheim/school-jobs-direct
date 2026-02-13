@@ -3,7 +3,38 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OneBoard</title>
+  <title>OneBoard — K-12 School District Job Board</title>
+  <meta name="description" content="Browse K-12 school district jobs in one place. Teaching, admin, and support positions from dozens of districts — updated daily.">
+  <link rel="canonical" href="{{ base_url }}/">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="OneBoard — K-12 School District Job Board">
+  <meta property="og:description" content="Browse K-12 school district jobs in one place. Teaching, admin, and support positions from dozens of districts — updated daily.">
+  <meta property="og:url" content="{{ base_url }}/">
+  <meta property="og:site_name" content="OneBoard">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="OneBoard — K-12 School District Job Board">
+  <meta name="twitter:description" content="Browse K-12 school district jobs in one place. Teaching, admin, and support positions from dozens of districts — updated daily.">
+
+  <!-- Structured Data -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "OneBoard",
+    "url": "{{ base_url }}/",
+    "description": "Browse K-12 school district jobs in one place. Teaching, admin, and support positions from dozens of districts — updated daily.",
+    "potentialAction": {
+      "@type": "SearchAction",
+      "target": "{{ base_url }}/?q={search_term_string}",
+      "query-input": "required name=search_term_string"
+    }
+  }
+  </script>
+
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>

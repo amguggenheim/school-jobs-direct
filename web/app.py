@@ -17,7 +17,7 @@ if _PROJECT_ROOT not in sys.path:
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -120,10 +120,41 @@ class DistrictRequestBody(BaseModel):
 # Routes
 # ---------------------------------------------------------------------------
 
+BASE_URL = os.environ.get("BASE_URL", "https://oneboard.app")
+
+
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     """Serve the single-page frontend."""
-    return templates.TemplateResponse("index.html", {"request": request})
+    return templates.TemplateResponse("index.html", {"request": request, "base_url": BASE_URL})
+
+
+@app.get("/robots.txt", response_class=PlainTextResponse)
+async def robots_txt():
+    """Serve robots.txt for search engine crawlers."""
+    return (
+        "User-agent: *\n"
+        "Allow: /\n"
+        f"Sitemap: {BASE_URL}/sitemap.xml\n"
+    )
+
+
+@app.get("/sitemap.xml")
+async def sitemap_xml():
+    """Serve a basic XML sitemap."""
+    last_scrape = db.get_last_scrape_time()
+    lastmod = last_scrape.strftime("%Y-%m-%d") if last_scrape else datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        "  <url>\n"
+        f"    <loc>{BASE_URL}/</loc>\n"
+        f"    <lastmod>{lastmod}</lastmod>\n"
+        "    <changefreq>daily</changefreq>\n"
+        "  </url>\n"
+        "</urlset>\n"
+    )
+    return Response(content=xml, media_type="application/xml")
 
 
 @app.get("/api/jobs")
@@ -1126,8 +1157,7 @@ def send_subscriber_emails() -> None:
 
             email_addr = sub["email"]
             token = sub.get("unsubscribe_token", "")
-            base_url = os.environ.get("BASE_URL", "http://localhost:8000")
-            unsub_link = f"{base_url}/api/unsubscribe?email={quote(email_addr)}&token={quote(token)}"
+            unsub_link = f"{BASE_URL}/api/unsubscribe?email={quote(email_addr)}&token={quote(token)}"
 
             html_body = (
                 f"<html><body>"
