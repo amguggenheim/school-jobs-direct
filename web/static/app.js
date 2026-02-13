@@ -116,6 +116,29 @@ async function loadStats() {
   }
 }
 
+function getJobDate(job) {
+  // Prefer posted_date (actual posting date) over first_seen (scrape date)
+  var dateStr = job.posted_date || job.first_seen;
+  if (!dateStr) return 0;
+  var d = new Date(dateStr);
+  return isNaN(d.getTime()) ? 0 : d.getTime();
+}
+
+function sortJobs(jobs, sort) {
+  var sorted = jobs.slice();
+  if (sort === 'oldest') {
+    sorted.sort(function(a, b) { return getJobDate(a) - getJobDate(b); });
+  } else if (sort === 'title') {
+    sorted.sort(function(a, b) { return (a.title || '').toLowerCase().localeCompare((b.title || '').toLowerCase()); });
+  } else if (sort === 'district') {
+    sorted.sort(function(a, b) { return (a.district || '').toLowerCase().localeCompare((b.district || '').toLowerCase()); });
+  } else {
+    // newest first (default)
+    sorted.sort(function(a, b) { return getJobDate(b) - getJobDate(a); });
+  }
+  return sorted;
+}
+
 async function loadJobs() {
   var jobsList = document.getElementById('jobs-list');
   var jobsCount = document.getElementById('jobs-count');
@@ -127,13 +150,11 @@ async function loadJobs() {
   var district = document.getElementById('filter-district').value;
   var region = document.getElementById('filter-region').value;
   var selectedCats = Array.from(document.querySelectorAll('#filter-category-dropdown input:checked')).map(function(cb) { return cb.value; });
-  var sort = document.getElementById('filter-sort').value;
 
   if (search) params.set('q', search);
   if (district) params.set('district', district);
   if (region) params.set('region', region);
   if (selectedCats.length) params.set('category', selectedCats.join(','));
-  if (sort) params.set('sort', sort);
 
   try {
     var url = '/api/jobs' + (params.toString() ? '?' + params.toString() : '');
@@ -141,7 +162,8 @@ async function loadJobs() {
     if (!resp.ok) throw new Error('Failed to load jobs');
     var data = await resp.json();
     allJobs = data.jobs || data || [];
-    renderJobs(allJobs);
+    var sort = document.getElementById('filter-sort').value;
+    renderJobs(sortJobs(allJobs, sort));
   } catch (err) {
     console.error('Error loading jobs:', err);
     jobsList.innerHTML = '<div class="loading-indicator">Unable to load jobs. Please try again later.</div>';
@@ -244,9 +266,15 @@ function jobCardHTML(job) {
   );
 }
 
-function applyFilters() {
+function applyFilters(sortOnly) {
   updateCategoryButtonLabel();
-  loadJobs();
+  if (sortOnly && allJobs && allJobs.length > 0) {
+    // Sort change only — no need to re-fetch from API
+    var sort = document.getElementById('filter-sort').value;
+    renderJobs(sortJobs(allJobs, sort));
+  } else {
+    loadJobs();
+  }
 }
 
 function toggleCategoryDropdown() {

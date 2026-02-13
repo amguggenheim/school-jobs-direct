@@ -245,9 +245,11 @@ async def get_jobs(
     district: Optional[str] = Query(None, description="Filter by district name"),
     region: Optional[str] = Query(None, description="Filter by region"),
     category: Optional[str] = Query(None, description="Filter by category (comma-separated for multiple)"),
-    sort: str = Query("newest", description="Sort order: newest or title"),
 ):
-    """Return a JSON list of jobs with optional filtering and sorting."""
+    """Return a JSON list of jobs with optional filtering.
+
+    Sorting is handled client-side for instant responsiveness.
+    """
     try:
         # If region filter is set, get districts in that region and filter
         region_districts = None
@@ -261,46 +263,6 @@ async def get_jobs(
     except Exception as exc:
         logger.error("Failed to fetch jobs: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve jobs.")
-
-    # -- Sorting --
-    _epoch = datetime(2000, 1, 1)
-
-    def _sort_date(j):
-        """Return best available date for sorting (posted_date > first_seen)."""
-        pd = j.get("posted_date")
-        if pd and isinstance(pd, str):
-            cleaned = pd.strip().split("+")[0].split("Z")[0].strip()
-            # Strip milliseconds (e.g. ".000" from "2026-01-15T08:00:00.000")
-            cleaned = re.sub(r'\.\d+$', '', cleaned)
-            # Try ISO format first (handles most machine-generated dates)
-            try:
-                return datetime.fromisoformat(cleaned)
-            except (ValueError, TypeError):
-                pass
-            for fmt in _DATE_FORMATS:
-                try:
-                    return datetime.strptime(cleaned, fmt)
-                except ValueError:
-                    continue
-        fs = j.get("first_seen")
-        if isinstance(fs, datetime):
-            return fs
-        if isinstance(fs, str):
-            try:
-                return datetime.fromisoformat(fs)
-            except (ValueError, TypeError):
-                pass
-        return _epoch
-
-    if sort == "title":
-        jobs.sort(key=lambda j: j.get("title", "").lower())
-    elif sort == "district":
-        jobs.sort(key=lambda j: j.get("district", "").lower())
-    elif sort == "oldest":
-        jobs.sort(key=_sort_date)
-    else:
-        # newest first
-        jobs.sort(key=_sort_date, reverse=True)
 
     return JSONResponse(content=_serialize_rows(jobs))
 
