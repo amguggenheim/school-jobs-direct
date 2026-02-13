@@ -47,8 +47,8 @@
         <a href="#" class="nav-link active" data-view="jobs" onclick="showView('jobs'); return false;">Browse Jobs</a>
         <a href="#" class="nav-link" data-view="alerts" onclick="showView('alerts'); return false;">Email Alerts</a>
         <a href="#" class="nav-link" data-view="add-district" onclick="showView('add-district'); return false;">Add District</a>
-        <a href="#" class="nav-link" data-view="faq" onclick="showView('faq'); return false;">FAQ</a>
-        <a href="#" class="nav-link" data-view="support" onclick="showView('support'); return false;">Support OneBoard</a>
+        <a href="#" class="nav-link" data-view="faq" onclick="showView('faq'); return false;">FAQ & Contact</a>
+        <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener" class="nav-link nav-support-link">&#9749; Support OneBoard</a>
       </div>
       <button class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle menu">
         <span></span><span></span><span></span>
@@ -117,6 +117,7 @@
     </div>
 
     <div class="jobs-container">
+      <div class="jobs-updated" id="jobs-updated"></div>
       <div class="jobs-header">
         <span id="jobs-count">Loading jobs...</span>
       </div>
@@ -378,7 +379,7 @@
     try {
       kofiWidgetOverlay.draw('oneboard', {
         'type': 'floating-chat',
-        'floating-chat.donateButton.text': 'Support OneBoard',
+        'floating-chat.donateButton.text': 'Support\nOneBoard',
         'floating-chat.donateButton.background-color': '#1e3a5f',
         'floating-chat.donateButton.text-color': '#fff'
       });

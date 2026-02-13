@@ -88,9 +88,10 @@ async function loadStats() {
     document.getElementById('stat-listings').textContent = data.total_jobs || 0;
     document.getElementById('stat-new').textContent = data.new_this_week || 0;
 
-    // Update footer with last scrape timestamp
-    var el = document.getElementById('last-updated');
-    if (el && data.last_updated) {
+    // Update last-updated timestamps (top of board + footer)
+    var footerEl = document.getElementById('last-updated');
+    var boardEl = document.getElementById('jobs-updated');
+    if (data.last_updated) {
       var d = new Date(data.last_updated);
       var now = new Date();
       var diffH = Math.round((now - d) / 3600000);
@@ -101,8 +102,9 @@ async function loadStats() {
         var diffD = Math.round(diffH / 24);
         timeStr = diffD + ' day' + (diffD !== 1 ? 's' : '') + ' ago';
       }
-      el.textContent = 'Last updated ' + timeStr;
-      el.title = d.toLocaleString();
+      var text = 'Last updated ' + timeStr;
+      if (footerEl) { footerEl.textContent = text; footerEl.title = d.toLocaleString(); }
+      if (boardEl) { boardEl.textContent = text; boardEl.title = d.toLocaleString(); }
     }
   } catch (err) {
     console.error('Error loading stats:', err);
