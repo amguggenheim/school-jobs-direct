@@ -120,15 +120,22 @@ def _validate_date(date_str: str | None) -> str | None:
     """
     if not date_str:
         return None
-    # Strip timezone suffixes and extra whitespace
+    # Strip timezone suffixes, milliseconds, and extra whitespace
     cleaned = date_str.strip().split("+")[0].split("Z")[0].strip()
+    cleaned = re.sub(r'\.\d+$', '', cleaned)
     dt = None
-    for fmt in _DATE_FORMATS:
-        try:
-            dt = datetime.strptime(cleaned, fmt)
-            break
-        except ValueError:
-            continue
+    # Try ISO format first
+    try:
+        dt = datetime.fromisoformat(cleaned)
+    except (ValueError, TypeError):
+        pass
+    if dt is None:
+        for fmt in _DATE_FORMATS:
+            try:
+                dt = datetime.strptime(cleaned, fmt)
+                break
+            except ValueError:
+                continue
     if dt is None:
         return None
     now = datetime.now(timezone.utc)
@@ -262,9 +269,17 @@ async def get_jobs(
         """Return best available date for sorting (posted_date > first_seen)."""
         pd = j.get("posted_date")
         if pd and isinstance(pd, str):
+            cleaned = pd.strip().split("+")[0].split("Z")[0].strip()
+            # Strip milliseconds (e.g. ".000" from "2026-01-15T08:00:00.000")
+            cleaned = re.sub(r'\.\d+$', '', cleaned)
+            # Try ISO format first (handles most machine-generated dates)
+            try:
+                return datetime.fromisoformat(cleaned)
+            except (ValueError, TypeError):
+                pass
             for fmt in _DATE_FORMATS:
                 try:
-                    return datetime.strptime(pd.strip().split("+")[0].split("Z")[0].strip(), fmt)
+                    return datetime.strptime(cleaned, fmt)
                 except ValueError:
                     continue
         fs = j.get("first_seen")
