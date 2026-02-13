@@ -35,39 +35,51 @@ class RedRoverScraper(BaseScraper):
             return []
 
         listings = []
+        shared = self._get_browser()
 
-        try:
-            with sync_playwright() as p:
-                browser = p.chromium.launch(headless=True)
-                try:
-                    context = browser.new_context(
-                        user_agent=self.user_agent,
-                        viewport={"width": 1280, "height": 720},
-                    )
-                    page = context.new_page()
-
-                    logger.info(f"[{self.district_name}] Loading {self.base_url}")
-                    page.goto(self.base_url, wait_until="networkidle", timeout=60000)
-                    # Wait for job cards to actually render
+        if shared:
+            try:
+                listings = self._scrape_with_browser(shared)
+            except Exception as e:
+                logger.error(f"[{self.district_name}] RedRover scraper failed: {e}")
+        else:
+            try:
+                with sync_playwright() as p:
+                    browser = p.chromium.launch(headless=True)
                     try:
-                        page.wait_for_selector(
-                            '[aria-label="job opening"]', timeout=10000
-                        )
-                    except Exception:
-                        logger.warning(
-                            f"[{self.district_name}] No job cards found after waiting — "
-                            f"page may be empty or layout changed"
-                        )
-
-                    listings = self._extract_listings(page)
-                finally:
-                    browser.close()
-
-        except Exception as e:
-            logger.error(f"[{self.district_name}] RedRover scraper failed: {e}")
+                        listings = self._scrape_with_browser(browser)
+                    finally:
+                        browser.close()
+            except Exception as e:
+                logger.error(f"[{self.district_name}] RedRover scraper failed: {e}")
 
         logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
         return listings
+
+    def _scrape_with_browser(self, browser) -> list[JobListing]:
+        """Run the RedRover scraping logic using an existing browser instance."""
+        context = browser.new_context(
+            user_agent=self.user_agent,
+            viewport={"width": 1280, "height": 720},
+        )
+        try:
+            page = context.new_page()
+
+            logger.info(f"[{self.district_name}] Loading {self.base_url}")
+            page.goto(self.base_url, wait_until="networkidle", timeout=60000)
+            try:
+                page.wait_for_selector(
+                    '[aria-label="job opening"]', timeout=10000
+                )
+            except Exception:
+                logger.warning(
+                    f"[{self.district_name}] No job cards found after waiting — "
+                    f"page may be empty or layout changed"
+                )
+
+            return self._extract_listings(page)
+        finally:
+            context.close()
 
     def _extract_listings(self, page) -> list[JobListing]:
         """Extract job listings from rendered MUI job cards."""

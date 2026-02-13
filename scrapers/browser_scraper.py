@@ -40,47 +40,56 @@ class BrowserScraper(BaseScraper):
         jobs_url = config.get("jobs_url", self.base_url)
 
         listings = []
+        shared = self._get_browser()
 
-        try:
-            with sync_playwright() as p:
-                browser = p.chromium.launch(headless=True)
-                try:
-                    context = browser.new_context(
-                        user_agent=self.user_agent,
-                        viewport={"width": 1280, "height": 720},
-                    )
-                    page = context.new_page()
-
-                    logger.info(f"[{self.district_name}] Loading {jobs_url}")
-                    page.goto(jobs_url, wait_until="networkidle", timeout=60000)
-                    page.wait_for_timeout(3000)
-
-                    # Click "View All Jobs" to load the job search page
+        if shared:
+            try:
+                listings = self._scrape_with_browser(shared, jobs_url)
+            except Exception as e:
+                logger.error(f"[{self.district_name}] Browser scraper failed: {e}")
+        else:
+            try:
+                with sync_playwright() as p:
+                    browser = p.chromium.launch(headless=True)
                     try:
-                        page.click("text=View All Jobs", timeout=10000)
-                        page.wait_for_timeout(5000)
-                    except Exception:
-                        # May already be on the search page
-                        pass
-
-                    # Click "Search Jobs" to show all results
-                    try:
-                        page.click("text=Search Jobs", timeout=5000)
-                        page.wait_for_timeout(5000)
-                    except Exception:
-                        pass
-
-                    # Extract job data from PeopleSoft rendered page
-                    page_text = page.inner_text("body")
-                    listings = self._parse_peoplesoft_jobs(page_text, page.url)
-                finally:
-                    browser.close()
-
-        except Exception as e:
-            logger.error(f"[{self.district_name}] Browser scraper failed: {e}")
+                        listings = self._scrape_with_browser(browser, jobs_url)
+                    finally:
+                        browser.close()
+            except Exception as e:
+                logger.error(f"[{self.district_name}] Browser scraper failed: {e}")
 
         logger.info(f"[{self.district_name}] Found {len(listings)} listings")
         return listings
+
+    def _scrape_with_browser(self, browser, jobs_url: str) -> list[JobListing]:
+        """Run the PeopleSoft scraping logic using an existing browser instance."""
+        context = browser.new_context(
+            user_agent=self.user_agent,
+            viewport={"width": 1280, "height": 720},
+        )
+        try:
+            page = context.new_page()
+
+            logger.info(f"[{self.district_name}] Loading {jobs_url}")
+            page.goto(jobs_url, wait_until="networkidle", timeout=60000)
+            page.wait_for_timeout(3000)
+
+            try:
+                page.click("text=View All Jobs", timeout=10000)
+                page.wait_for_timeout(5000)
+            except Exception:
+                pass
+
+            try:
+                page.click("text=Search Jobs", timeout=5000)
+                page.wait_for_timeout(5000)
+            except Exception:
+                pass
+
+            page_text = page.inner_text("body")
+            return self._parse_peoplesoft_jobs(page_text, page.url)
+        finally:
+            context.close()
 
     def _parse_peoplesoft_jobs(self, text: str, page_url: str) -> list[JobListing]:
         """Parse job listings from PeopleSoft rendered text.

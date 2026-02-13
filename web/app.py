@@ -641,12 +641,25 @@ def run_scrape() -> None:
 
     logger.info("Starting scheduled scrape run.")
     try:
+        from scrapers.base import BaseScraper
         from scrapers.registry import get_scraper
         from utils.config_loader import load_job_titles, load_yaml
         from utils.text_match import matches_any_title, is_excluded, get_exclusion_reason
 
         config_dir = Path(_PROJECT_ROOT) / "config"
         title_patterns = load_job_titles(str(config_dir / "job_titles.txt"))
+
+        # Launch a shared Playwright browser for all browser-based scrapers
+        # so we don't spin up 4 separate Chromium processes on Render.
+        _pw_context = None
+        try:
+            from playwright.sync_api import sync_playwright
+            _pw_context = sync_playwright().start()
+            BaseScraper._shared_browser = _pw_context.chromium.launch(headless=True)
+            logger.info("Shared Playwright browser launched for scrape run.")
+        except Exception as exc:
+            logger.info("Playwright not available — browser scrapers will self-manage: %s", exc)
+            _pw_context = None
 
         # Get active districts from the database
         districts = db.get_districts(active_only=True)
@@ -789,6 +802,16 @@ def run_scrape() -> None:
         zero_job_districts = []
         district_job_counts = {}
         stale_districts = []
+    finally:
+        # Clean up shared Playwright browser
+        try:
+            if BaseScraper._shared_browser:
+                BaseScraper._shared_browser.close()
+                BaseScraper._shared_browser = None
+            if _pw_context:
+                _pw_context.stop()
+        except Exception:
+            pass
 
     # After scraping, send email notifications.
     try:

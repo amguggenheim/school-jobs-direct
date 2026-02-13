@@ -17,6 +17,11 @@ logger = logging.getLogger(__name__)
 class BaseScraper(ABC):
     """Base class for district career page scrapers."""
 
+    # Shared Playwright browser instance — set by run_scrape() so that
+    # multiple browser-based scrapers reuse one Chromium process instead
+    # of launching a new one per district.
+    _shared_browser = None
+
     def __init__(self, district_config: dict, scraping_settings: dict):
         self.district_name = district_config["name"]
         self.base_url = district_config["url"]
@@ -30,6 +35,12 @@ class BaseScraper(ABC):
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": self.user_agent})
         self._redirected_url: str | None = None
+
+    def _get_browser(self):
+        """Return the shared Playwright browser, or launch a new one."""
+        if BaseScraper._shared_browser and BaseScraper._shared_browser.is_connected():
+            return BaseScraper._shared_browser
+        return None
 
     @abstractmethod
     def fetch_listings(self) -> list[JobListing]:

@@ -247,43 +247,52 @@ class InforParadoxScraper(BaseScraper):
             )
             return []
 
-        listings = []
+        shared = self._get_browser()
+
+        if shared:
+            return self._scrape_links_with_browser(shared)
 
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             try:
-                context = browser.new_context(user_agent=self.user_agent)
-                page = context.new_page()
-
-                page.goto(self.base_url, wait_until="networkidle", timeout=60000)
-                page.wait_for_timeout(5000)
-
-                # Try to extract job data from the rendered page
-                links = page.evaluate("""
-                    () => {
-                        const results = [];
-                        document.querySelectorAll('a[href]').forEach(a => {
-                            const text = a.innerText.trim();
-                            const href = a.href;
-                            if (text && text.length > 5 && href) {
-                                results.push({title: text, url: href});
-                            }
-                        });
-                        return results;
-                    }
-                """)
-
-                seen = set()
-                for link in links:
-                    if link["url"] not in seen:
-                        seen.add(link["url"])
-                        listings.append(JobListing(
-                            district=self.district_name,
-                            title=link["title"],
-                            url=link["url"],
-                        ))
+                return self._scrape_links_with_browser(browser)
             finally:
                 browser.close()
 
-        logger.info(f"[{self.district_name}] Browser fallback found {len(listings)} links")
-        return listings
+    def _scrape_links_with_browser(self, browser) -> list[JobListing]:
+        """Extract job links from a rendered page using an existing browser."""
+        context = browser.new_context(user_agent=self.user_agent)
+        try:
+            page = context.new_page()
+            page.goto(self.base_url, wait_until="networkidle", timeout=60000)
+            page.wait_for_timeout(5000)
+
+            links = page.evaluate("""
+                () => {
+                    const results = [];
+                    document.querySelectorAll('a[href]').forEach(a => {
+                        const text = a.innerText.trim();
+                        const href = a.href;
+                        if (text && text.length > 5 && href) {
+                            results.push({title: text, url: href});
+                        }
+                    });
+                    return results;
+                }
+            """)
+
+            listings = []
+            seen = set()
+            for link in links:
+                if link["url"] not in seen:
+                    seen.add(link["url"])
+                    listings.append(JobListing(
+                        district=self.district_name,
+                        title=link["title"],
+                        url=link["url"],
+                    ))
+
+            logger.info(f"[{self.district_name}] Browser fallback found {len(listings)} links")
+            return listings
+        finally:
+            context.close()
