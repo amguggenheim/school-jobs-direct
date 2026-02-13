@@ -100,6 +100,48 @@ def _clean_title(title: str) -> str:
         cleaned = _title_case(cleaned)
     return cleaned
 
+_DATE_FORMATS = [
+    "%Y-%m-%d",             # 2026-01-15
+    "%Y-%m-%dT%H:%M:%S",   # 2026-01-15T08:00:00
+    "%m/%d/%Y",             # 01/15/2026
+    "%m/%d/%y",             # 01/15/26
+    "%B %d, %Y",            # January 15, 2026
+    "%b %d, %Y",            # Jan 15, 2026
+    "%B %d %Y",             # January 15 2026
+    "%b %d %Y",             # Jan 15 2026
+    "%d-%b-%Y",             # 15-Jan-2026
+]
+
+
+def _validate_date(date_str: str | None) -> str | None:
+    """Return date_str if it's a plausible job posting date, else None.
+
+    Rejects dates older than 1 year or in the future (> 7 days).
+    """
+    if not date_str:
+        return None
+    # Strip timezone suffixes and extra whitespace
+    cleaned = date_str.strip().split("+")[0].split("Z")[0].strip()
+    dt = None
+    for fmt in _DATE_FORMATS:
+        try:
+            dt = datetime.strptime(cleaned, fmt)
+            break
+        except ValueError:
+            continue
+    if dt is None:
+        return None
+    now = datetime.now(timezone.utc)
+    dt_aware = dt.replace(tzinfo=timezone.utc)
+    # Reject dates older than 1 year
+    if dt_aware < now - timedelta(days=365):
+        return None
+    # Reject dates more than 7 days in the future
+    if dt_aware > now + timedelta(days=7):
+        return None
+    return date_str
+
+
 def _serialize_row(row: dict) -> dict:
     """Convert datetime objects to ISO strings for JSON serialization."""
     out = {}
@@ -108,6 +150,8 @@ def _serialize_row(row: dict) -> dict:
             out[k] = v.isoformat()
         elif k == "title" and isinstance(v, str):
             out[k] = _clean_title(v)
+        elif k == "posted_date":
+            out[k] = _validate_date(v) if isinstance(v, str) else v
         else:
             out[k] = v
     return out

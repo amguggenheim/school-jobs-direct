@@ -232,7 +232,7 @@ function jobCardHTML(job) {
         '<div class="job-card-meta">' +
           '<span>' + escapeHTML(job.district || '') + '</span>' +
           (job.location ? '<span>' + escapeHTML(job.location) + '</span>' : '') +
-          (job.posted_date ? '<span>' + formatDate(job.posted_date) + '</span>' : '') +
+          '<span>' + formatDate(job.posted_date || job.first_seen) + '</span>' +
         '</div>' +
       '</div>' +
       '<div class="job-card-actions">' + viewBtn + '</div>' +

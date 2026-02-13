@@ -177,7 +177,7 @@ class InforParadoxScraper(BaseScraper):
         title_keys = ["title", "jobTitle", "job_title", "name", "positionTitle", "position_title"]
         url_keys = ["url", "applyUrl", "apply_url", "link", "detailUrl", "detail_url", "jobUrl"]
         location_keys = ["locations", "location", "locationText", "location_name", "locationName", "city", "site", "building", "school", "facility"]
-        date_keys = ["postedDate", "posted_date", "datePosted", "date_posted", "postingDate", "posting_date", "createdDate", "created_date", "publishDate", "publish_date", "created_at", "createdAt"]
+        date_keys = ["originalPostingDate", "postedDate", "posted_date", "datePosted", "date_posted", "postingDate", "posting_date", "createdDate", "created_date", "publishDate", "publish_date", "created_at", "createdAt", "updatedDate"]
 
         title = None
         url = None

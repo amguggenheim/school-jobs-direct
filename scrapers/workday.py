@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import re
+from datetime import datetime, timedelta, timezone
 
 from storage.models import JobListing
 from .base import BaseScraper
@@ -89,6 +91,22 @@ class WorkdayScraper(BaseScraper):
                     external_path = posting.get("externalPath", "")
                     posted_on = posting.get("postedOn", "")
                     location = posting.get("locationsText", "")
+
+                    # Fallback: parse "Posted X Days Ago" from bulletFields
+                    if not posted_on:
+                        for field in posting.get("bulletFields", []):
+                            m = re.match(r"[Pp]osted\s+(\d+)\+?\s+[Dd]ays?\s+[Aa]go", field)
+                            if m:
+                                days_ago = int(m.group(1))
+                                dt = datetime.now(timezone.utc) - timedelta(days=days_ago)
+                                posted_on = dt.strftime("%Y-%m-%d")
+                                break
+                            if re.match(r"[Pp]osted\s+[Tt]oday", field):
+                                posted_on = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                                break
+                            if re.match(r"[Pp]osted\s+[Yy]esterday", field):
+                                posted_on = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
+                                break
 
                     if external_path:
                         job_url = f"https://{host}/en-US/{site}{external_path}"
