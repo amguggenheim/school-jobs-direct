@@ -69,10 +69,14 @@ input, select, button {
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
-  color: #fff;
+  color: #b0c4de;
   font-size: 0.9rem;
   font-weight: 500;
   white-space: nowrap;
+  transition: color 0.2s;
+}
+.nav-support:hover {
+  color: #fff;
 }
 
 .nav-link {
@@ -342,8 +346,8 @@ input, select, button {
 }
 
 .job-card:hover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  transform: translateY(-2px);
 }
 
 .job-card.category-admin {
@@ -540,11 +544,13 @@ input, select, button {
   background: transparent;
   color: #1e3a5f;
   border: 2px solid #1e3a5f;
+  transition: all 0.2s;
 }
 
 .btn-outline:hover {
   background: #1e3a5f;
   color: #fff;
+  box-shadow: 0 2px 8px rgba(30, 58, 95, 0.25);
 }
 
 /* ===== Page Section (Alerts, Add District) ===== */
@@ -558,6 +564,7 @@ input, select, button {
   font-size: 1.75rem;
   color: #1e3a5f;
   margin-bottom: 8px;
+  letter-spacing: 0.3px;
 }
 
 .section-subtitle {
@@ -601,7 +608,7 @@ input, select, button {
 .form-group input:focus,
 .form-group select:focus {
   border-color: #4a90d9;
-  box-shadow: 0 0 0 3px rgba(74, 144, 217, 0.15);
+  box-shadow: 0 0 0 4px rgba(74, 144, 217, 0.12);
   outline: none;
 }
 
