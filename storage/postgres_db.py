@@ -143,6 +143,16 @@ class PostgresDB:
                 ALTER TABLE subscribers
                 ADD COLUMN IF NOT EXISTS positions JSONB DEFAULT '[]';
             """)
+            # Clean up empty-string dates so COALESCE(NULLIF(...)) can
+            # populate them on the next scrape run.
+            cur.execute("""
+                UPDATE jobs SET posted_date = NULL
+                WHERE posted_date = '';
+            """)
+            cur.execute("""
+                UPDATE jobs SET closing_date = NULL
+                WHERE closing_date = '';
+            """)
         logger.info("Database tables verified / created.")
 
     def _fetchall_dicts(self, cur) -> List[Dict[str, Any]]:
@@ -176,8 +186,8 @@ class PostgresDB:
                 SET last_seen          = EXCLUDED.last_seen,
                     category           = COALESCE(NULLIF(EXCLUDED.category, ''), jobs.category),
                     location           = COALESCE(NULLIF(EXCLUDED.location, ''), jobs.location),
-                    posted_date        = COALESCE(EXCLUDED.posted_date, jobs.posted_date),
-                    closing_date       = COALESCE(EXCLUDED.closing_date, jobs.closing_date),
+                    posted_date        = COALESCE(NULLIF(EXCLUDED.posted_date, ''), jobs.posted_date),
+                    closing_date       = COALESCE(NULLIF(EXCLUDED.closing_date, ''), jobs.closing_date),
                     description_snippet = COALESCE(NULLIF(EXCLUDED.description_snippet, ''), jobs.description_snippet)
             RETURNING (xmax = 0) AS is_new;
         """
@@ -190,8 +200,8 @@ class PostgresDB:
                 job.url,
                 job.category or "",
                 job.location or "",
-                job.posted_date,
-                job.closing_date,
+                job.posted_date or None,
+                job.closing_date or None,
                 job.description_snippet or "",
                 now,
                 now,
