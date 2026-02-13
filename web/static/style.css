@@ -45,13 +45,10 @@ input, select, button {
 }
 
 .logo {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: #fff;
-  letter-spacing: -0.02em;
+  flex: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
 }
 .logo-img {
   height: 50px;
