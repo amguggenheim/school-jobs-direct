@@ -1182,8 +1182,19 @@ input, select, button {
 .floatingchat-container {
   bottom: 20px !important;
   top: auto !important;
-  right: 20px !important;
+  right: 0px !important;
   left: auto !important;
+  overflow: visible !important;
+}
+
+.floatingchat-container-wrap *,
+.floatingchat-container * {
+  overflow: visible !important;
+}
+
+.floating-chat-kofi-text {
+  white-space: nowrap !important;
+  overflow: visible !important;
 }
 
 .floatingchat-container-wrap .floating-chat-kofi-popup-iframe {
@@ -1195,7 +1206,7 @@ input, select, button {
   .floatingchat-container-wrap,
   .floatingchat-container {
     bottom: 16px !important;
-    right: 12px !important;
+    right: 0px !important;
   }
   .floatingchat-container-wrap .floating-chat-kofi-popup-iframe {
     bottom: 48px !important;
