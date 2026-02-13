@@ -21,6 +21,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from storage.postgres_db import PostgresDB, _generate_job_id
 from storage.models import JobListing
@@ -53,6 +54,16 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Add security headers to every response."""
+    response = await call_next(request)
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
 # Static files & templates
 _WEB_DIR = Path(__file__).resolve().parent
 app.mount("/static", StaticFiles(directory=str(_WEB_DIR / "static")), name="static")
@@ -74,16 +85,33 @@ _TITLE_SMALL_WORDS = {
 
 
 def _title_case(text: str) -> str:
-    """Convert text to proper title case, keeping small words lowercase."""
+    """Convert text to proper title case, keeping small words lowercase.
+
+    Handles parenthetical text like ``(K-5)`` by preserving uppercase after
+    an opening parenthesis, and strips the leading ``(`` when checking the
+    small-words set so ``(the`` is still lowercased.
+    """
     words = text.split()
     result = []
     for i, word in enumerate(words):
-        lower = word.lower()
-        if i == 0 or i == len(words) - 1 or lower not in _TITLE_SMALL_WORDS:
-            # Capitalize first letter, lowercase the rest
-            result.append(word[0].upper() + word[1:].lower() if len(word) > 1 else word.upper())
+        # For small-word check, strip a leading paren
+        check = word.lstrip("(").lower()
+        if i == 0 or i == len(words) - 1 or check not in _TITLE_SMALL_WORDS:
+            # If word starts with '(' keep the paren and capitalize the rest
+            if word.startswith("("):
+                inner = word[1:]
+                # Keep fully-uppercase parenthetical tokens like K-5, II, etc.
+                if inner.isupper() or re.match(r'^[A-Z0-9][-A-Z0-9]*\)?$', inner):
+                    result.append(word.upper())
+                else:
+                    result.append("(" + inner.capitalize())
+            else:
+                result.append(word.capitalize())
         else:
-            result.append(lower)
+            if word.startswith("("):
+                result.append("(" + check)
+            else:
+                result.append(check)
     return " ".join(result)
 
 
@@ -147,6 +175,11 @@ def _validate_date(date_str: str | None) -> str | None:
     if dt_aware > now + timedelta(days=7):
         return None
     return date_str
+
+
+def _email_from(address: str) -> str:
+    """Format a display-name From header for outbound emails."""
+    return f"OneBoard Alerts <{address}>"
 
 
 def _serialize_row(row: dict) -> dict:
@@ -265,12 +298,12 @@ async def get_jobs(
         # If region filter is set, get districts in that region and filter
         region_districts = None
         if region:
-            all_districts = db.get_districts(active_only=True)
+            all_districts = await run_in_threadpool(db.get_districts, active_only=True)
             region_districts = [d["name"] for d in all_districts if d.get("region", "").lower() == region.lower()]
 
         # Support comma-separated categories for multi-select
         categories = [c.strip() for c in category.split(",") if c.strip()] if category else None
-        jobs = db.get_all_jobs(district=district, search=q, categories=categories, region_districts=region_districts)
+        jobs = await run_in_threadpool(db.get_all_jobs, district=district, search=q, categories=categories, region_districts=region_districts)
     except Exception as exc:
         logger.error("Failed to fetch jobs: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve jobs.")
@@ -282,7 +315,7 @@ async def get_jobs(
 async def get_districts():
     """Return all active districts with name, region, scraper type, and URL."""
     try:
-        districts = db.get_districts(active_only=True)
+        districts = await run_in_threadpool(db.get_districts, active_only=True)
     except Exception as exc:
         logger.error("Failed to fetch districts: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve districts.")
@@ -306,7 +339,8 @@ async def get_positions():
 async def create_subscriber(body: SubscriberCreate):
     """Create a new email subscription."""
     try:
-        db.add_subscriber(
+        await run_in_threadpool(
+            db.add_subscriber,
             email=body.email,
             districts=body.districts,
             categories=body.categories,
@@ -336,7 +370,7 @@ async def preview_alert(body: SubscriberCreate):
             "exclusions": body.exclusions,
             "positions": body.positions,
         }
-        matching_jobs = db.get_jobs_for_subscriber(fake_subscriber)
+        matching_jobs = await run_in_threadpool(db.get_jobs_for_subscriber, fake_subscriber)
         serialized = _serialize_rows(matching_jobs)
         results = [
             {
@@ -379,7 +413,7 @@ async def test_alert(body: SubscriberCreate):
             "exclusions": body.exclusions,
             "positions": body.positions,
         }
-        matching_jobs = db.get_jobs_for_subscriber(fake_subscriber)
+        matching_jobs = await run_in_threadpool(db.get_jobs_for_subscriber, fake_subscriber)
 
         if not matching_jobs:
             return JSONResponse(content={"message": "No matching jobs found. No email sent.", "count": 0})
@@ -415,7 +449,7 @@ async def test_alert(body: SubscriberCreate):
 
         msg = MIMEMultipart("alternative")
         msg["Subject"] = f"OneBoard - Test Alert ({len(matching_jobs)} jobs)"
-        msg["From"] = gmail_address
+        msg["From"] = _email_from(gmail_address)
         msg["To"] = body.email
         msg.attach(MIMEText(html_body, "html"))
 
@@ -440,7 +474,7 @@ async def unsubscribe(
 ):
     """Deactivate a subscriber if email + token match. Returns simple HTML page."""
     try:
-        success = db.deactivate_subscriber(email=email, token=token)
+        success = await run_in_threadpool(db.deactivate_subscriber, email=email, token=token)
     except Exception as exc:
         logger.error("Unsubscribe error: %s", exc)
         return HTMLResponse(
@@ -569,7 +603,7 @@ async def submit_contact(body: ContactMessage):
     try:
         msg = MIMEMultipart("alternative")
         msg["Subject"] = f"OneBoard Feedback{' from ' + body.email if body.email else ''}"
-        msg["From"] = gmail_address
+        msg["From"] = _email_from(gmail_address)
         msg["To"] = admin_email
         if body.email:
             msg["Reply-To"] = body.email
@@ -619,7 +653,7 @@ def _send_district_request_email(name: str, url: str, region: str, platform: str
     try:
         msg = MIMEMultipart("alternative")
         msg["Subject"] = f"OneBoard - District Request: {name}"
-        msg["From"] = gmail_address
+        msg["From"] = _email_from(gmail_address)
         msg["To"] = admin_email
         msg.attach(MIMEText(html_body, "html"))
 
@@ -635,21 +669,23 @@ def _send_district_request_email(name: str, url: str, region: str, platform: str
 @app.get("/api/admin/scrape-test")
 async def scrape_test(
     district: str = Query(..., description="District name to test-scrape"),
-    key: str = Query(..., description="Admin key (must match ADMIN_EMAIL env var)"),
+    key: str = Query(..., description="Admin API key"),
 ):
     """Run a scraper for one district without upserting to DB. Returns raw listings."""
-    admin_email = os.environ.get("ADMIN_EMAIL", "")
-    if not admin_email or key != admin_email:
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or key != admin_api_key:
         raise HTTPException(status_code=403, detail="Invalid admin key.")
 
     try:
         from scrapers.registry import get_scraper
 
         # Find the district in DB
-        districts = db.get_districts(active_only=True)
+        districts = await run_in_threadpool(db.get_districts, active_only=True)
         dist = next((d for d in districts if d["name"] == district), None)
         if not dist:
             raise HTTPException(status_code=404, detail=f"District '{district}' not found.")
+
+        from scrapers.base import _random_ua
 
         district_config = {
             "name": dist["name"],
@@ -659,7 +695,7 @@ async def scrape_test(
         scraping_settings = {
             "request_delay_seconds": 2,
             "request_timeout_seconds": 30,
-            "user_agent": "Mozilla/5.0 (compatible; JobBoardBot/1.0)",
+            "user_agent": _random_ua(),
             "max_retries": 2,
         }
 
@@ -700,10 +736,10 @@ async def get_stats():
     try:
         ninety_days_ago = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
         one_week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
-        total_jobs = db.count_jobs_since(ninety_days_ago)
-        total_districts = db.count_active_districts()
-        new_this_week = db.count_new_jobs_since(one_week_ago)
-        last_scrape = db.get_last_scrape_time()
+        total_jobs = await run_in_threadpool(db.count_jobs_since, ninety_days_ago)
+        total_districts = await run_in_threadpool(db.count_active_districts)
+        new_this_week = await run_in_threadpool(db.count_new_jobs_since, one_week_ago)
+        last_scrape = await run_in_threadpool(db.get_last_scrape_time)
         last_updated = last_scrape.isoformat() if last_scrape else None
     except Exception as exc:
         logger.error("Failed to compute stats: %s", exc)
@@ -1400,7 +1436,7 @@ def send_exclusion_audit(
         if aged_out_jobs:
             subject_parts.append(f"{len(aged_out_jobs)} aged out")
         msg["Subject"] = f"OneBoard - Scrape Audit ({', '.join(subject_parts)})"
-        msg["From"] = gmail_address
+        msg["From"] = _email_from(gmail_address)
         msg["To"] = admin_email
         msg.attach(MIMEText(html_body, "html"))
 
@@ -1479,7 +1515,7 @@ def send_subscriber_emails() -> None:
 
             msg = MIMEMultipart("alternative")
             msg["Subject"] = "OneBoard - Job Listings"
-            msg["From"] = gmail_address
+            msg["From"] = _email_from(gmail_address)
             msg["To"] = email_addr
             msg.attach(MIMEText(html_body, "html"))
 

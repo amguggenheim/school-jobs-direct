@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import random
+import threading
 import time
 from abc import ABC, abstractmethod
 from urllib.parse import urlparse
@@ -23,7 +24,17 @@ except ImportError:
 
 
 class ScraperBlocked(Exception):
-    """Raised when a district returns 403 or 429."""
+    """Raised when a district returns 403 or 429.
+
+    Attributes:
+        status_code: The HTTP status code that triggered the block.
+        permanent: True for 403 (likely IP ban), False for 429 (throttle).
+    """
+
+    def __init__(self, message: str, status_code: int = 403):
+        super().__init__(message)
+        self.status_code = status_code
+        self.permanent = status_code == 403
 
 
 def _random_ua() -> str:
@@ -40,6 +51,7 @@ class BaseScraper(ABC):
     # multiple browser-based scrapers reuse one Chromium process instead
     # of launching a new one per district.
     _shared_browser = None
+    _browser_lock = threading.Lock()
 
     def __init__(self, district_config: dict, scraping_settings: dict):
         self.district_name = district_config["name"]
@@ -49,6 +61,7 @@ class BaseScraper(ABC):
         self.timeout = scraping_settings.get("request_timeout_seconds", 30)
         self.user_agent = scraping_settings.get("user_agent", _random_ua())
         self.max_retries = scraping_settings.get("max_retries", 2)
+        self._base_delay = 1.0  # seconds — increases on 429
         self.session = requests.Session()
         self.session.headers.update({
             "User-Agent": self.user_agent,
@@ -59,14 +72,64 @@ class BaseScraper(ABC):
         self._redirected_url: str | None = None
 
     def _jitter_delay(self) -> None:
-        """Sleep for a random interval to avoid metronome timing."""
-        time.sleep(random.uniform(3.0, 7.0))
+        """Sleep for base_delay ± jitter. Backs off automatically on 429."""
+        lo = self._base_delay * 0.75
+        hi = self._base_delay * 1.5
+        time.sleep(random.uniform(lo, hi))
+
+    def _backoff(self) -> None:
+        """Double the base delay (capped at 30s) after a 429."""
+        self._base_delay = min(self._base_delay * 2, 30.0)
+        logger.info(
+            "[%s] Backing off — base delay now %.1fs",
+            self.district_name, self._base_delay,
+        )
 
     def _get_browser(self):
-        """Return the shared Playwright browser, or launch a new one."""
+        """Return the shared Playwright browser, or None if disconnected."""
         if BaseScraper._shared_browser and BaseScraper._shared_browser.is_connected():
             return BaseScraper._shared_browser
         return None
+
+    def _get_new_page(self):
+        """Create a new Playwright browser page with the scraper's user agent.
+
+        Returns a (context, page) tuple. Caller must close the context when
+        done.  Raises ``ScraperBlocked`` if the shared browser is unavailable.
+        """
+        browser = self._get_browser()
+        if browser is None:
+            # Lock prevents two threads from launching separate browsers
+            with BaseScraper._browser_lock:
+                # Double-check after acquiring the lock
+                browser = self._get_browser()
+                if browser is None:
+                    try:
+                        from playwright.sync_api import sync_playwright
+                        pw = sync_playwright().start()
+                        BaseScraper._shared_browser = pw.chromium.launch(headless=True)
+                        browser = BaseScraper._shared_browser
+                        logger.info("[%s] Re-launched shared Playwright browser.", self.district_name)
+                    except Exception as exc:
+                        raise ScraperBlocked(
+                            f"Shared browser disconnected and relaunch failed for {self.district_name}: {exc}",
+                            status_code=503,
+                        )
+
+        context = browser.new_context(user_agent=self.user_agent)
+        page = context.new_page()
+        # Block images/CSS/fonts to save RAM
+        page.route(
+            "**/*.{png,jpg,jpeg,gif,svg,css,woff,woff2,ttf,eot}",
+            lambda route: route.abort(),
+        )
+        return context, page
+
+    @staticmethod
+    def _parse_html(html: str):
+        """Parse HTML with BeautifulSoup using the fast lxml parser."""
+        from bs4 import BeautifulSoup
+        return BeautifulSoup(html, "lxml")
 
     @abstractmethod
     def fetch_listings(self) -> list[JobListing]:
@@ -85,9 +148,14 @@ class BaseScraper(ABC):
             try:
                 self._jitter_delay()
                 resp = self.session.get(url, **kwargs)
-                if resp.status_code in (403, 429):
+                if resp.status_code == 429:
+                    self._backoff()
                     raise ScraperBlocked(
-                        f"{resp.status_code} from {self.district_name}"
+                        f"429 from {self.district_name}", status_code=429
+                    )
+                if resp.status_code == 403:
+                    raise ScraperBlocked(
+                        f"403 from {self.district_name}", status_code=403
                     )
                 resp.raise_for_status()
                 self._check_redirect(url, str(resp.url))
@@ -123,9 +191,14 @@ class BaseScraper(ABC):
             try:
                 self._jitter_delay()
                 resp = self.session.post(url, **kwargs)
-                if resp.status_code in (403, 429):
+                if resp.status_code == 429:
+                    self._backoff()
                     raise ScraperBlocked(
-                        f"{resp.status_code} from {self.district_name}"
+                        f"429 from {self.district_name}", status_code=429
+                    )
+                if resp.status_code == 403:
+                    raise ScraperBlocked(
+                        f"403 from {self.district_name}", status_code=403
                     )
                 resp.raise_for_status()
                 return resp

@@ -54,6 +54,15 @@ function toggleMobileMenu() {
 
 // ===== Utility =====
 
+var _debounceTimer = null;
+function debounce(fn, delay) {
+  return function() {
+    clearTimeout(_debounceTimer);
+    _debounceTimer = setTimeout(fn, delay);
+  };
+}
+var debouncedApplyFilters = debounce(function() { applyFilters(); }, 250);
+
 function formatDate(dateStr) {
   if (!dateStr) return '';
   var d = new Date(dateStr);
@@ -995,12 +1004,14 @@ document.addEventListener('DOMContentLoaded', function() {
   loadDistrictGrid();
   loadPositions();
 
-  // Search on Enter key
+  // Search with debounce on typing, immediate on Enter
   var searchInput = document.getElementById('search-input');
   if (searchInput) {
+    searchInput.addEventListener('input', debouncedApplyFilters);
     searchInput.addEventListener('keydown', function(e) {
       if (e.key === 'Enter') {
         e.preventDefault();
+        clearTimeout(_debounceTimer);
         applyFilters();
       }
     });

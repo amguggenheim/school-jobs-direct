@@ -9,6 +9,7 @@ services:
     name: school-jobs-direct
     runtime: docker
     plan: starter
+    healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
         fromDatabase:
@@ -17,6 +18,12 @@ services:
       - key: GMAIL_ADDRESS
         sync: false
       - key: GMAIL_APP_PASSWORD
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_API_KEY
+        sync: false
+      - key: KOFI_PAGE_ID
         sync: false
       - key: RUN_SCRAPER
         value: "true"

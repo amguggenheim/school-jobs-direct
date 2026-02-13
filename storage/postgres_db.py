@@ -289,10 +289,10 @@ class PostgresDB:
             params.extend(categories)
         if search:
             clauses.append(
-                "(LOWER(title) LIKE %s OR LOWER(description_snippet) LIKE %s)"
+                "(LOWER(title) LIKE %s OR LOWER(district) LIKE %s OR LOWER(description_snippet) LIKE %s)"
             )
             like = f"%{search.lower()}%"
-            params.extend([like, like])
+            params.extend([like, like, like])
         if region_districts is not None:
             if region_districts:
                 placeholders = ", ".join(["%s"] * len(region_districts))

@@ -22,8 +22,17 @@ Go to [render.com](https://render.com) and sign up (free).
    - A web service (with Docker)
    - A Postgres database
 4. Set these environment variables in the Render dashboard:
-   - `GMAIL_ADDRESS` — your Gmail address (for sending alerts)
-   - `GMAIL_APP_PASSWORD` — Gmail App Password ([get one here](https://support.google.com/accounts/answer/185833))
+
+   | Variable | Required | Description |
+   |----------|----------|-------------|
+   | `DATABASE_URL` | Auto | Set automatically by Render blueprint |
+   | `GMAIL_ADDRESS` | Yes | Gmail address for sending alerts |
+   | `GMAIL_APP_PASSWORD` | Yes | Gmail App Password ([get one here](https://support.google.com/accounts/answer/185833)) |
+   | `ADMIN_EMAIL` | Yes | Email address to receive admin notifications (scrape audits, district requests) |
+   | `ADMIN_API_KEY` | Yes | Secret key for the `/api/admin/scrape-test` endpoint |
+   | `KOFI_PAGE_ID` | Optional | Ko-fi page slug for the "Support the Board" overlay |
+   | `RUN_SCRAPER` | Auto | Set to `"true"` by blueprint — enables background scraping |
+   | `SCRAPE_TIMES` | Auto | Set to `"08:00,16:00"` by blueprint — comma-separated UTC times |
 
 ### 4. Done
 Your site will be live at `https://school-jobs-direct.onrender.com` (or similar).
