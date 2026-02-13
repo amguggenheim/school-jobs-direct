@@ -13,14 +13,8 @@ logger = logging.getLogger(__name__)
 class RedRoverScraper(BaseScraper):
     """Scraper for RedRover K12 job listing pages.
 
-    RedRover sites are Next.js SPAs using Material UI components.
-    Job cards are MuiPaper elements with aria-label="job opening".
-    Each card contains:
-    - Title in an h3 with MuiTypography-h4 class
-    - Link (<a>) pointing to /org/{slug}/opening/{id}
-    - Category and location in MuiTypography-tiny spans
-
-    We use Playwright to render the SPA and extract from the DOM.
+    RedRover sites are Next.js SPAs.  Job cards live inside a responsive
+    grid.  We use Playwright to render the SPA and extract from the DOM.
     All postings are displayed on a single page (no pagination).
     """
 
@@ -64,14 +58,31 @@ class RedRoverScraper(BaseScraper):
         )
         try:
             page = context.new_page()
+            # Block media to save RAM
+            page.route(
+                "**/*.{png,jpg,jpeg,gif,svg,css,woff,woff2,ttf,eot}",
+                lambda route: route.abort(),
+            )
 
             logger.info(f"[{self.district_name}] Loading {self.base_url}")
             page.goto(self.base_url, wait_until="networkidle", timeout=60000)
-            try:
-                page.wait_for_selector(
-                    '[aria-label="job opening"]', timeout=10000
-                )
-            except Exception:
+
+            # Wait for job content to render — try multiple selectors
+            # to handle both old and new RedRover layouts
+            selectors = [
+                '[aria-label="job opening"]',        # Legacy MUI layout
+                'a[href*="/opening/"]',              # Links to individual postings
+            ]
+            found = False
+            for sel in selectors:
+                try:
+                    page.wait_for_selector(sel, timeout=10000)
+                    found = True
+                    break
+                except Exception:
+                    continue
+
+            if not found:
                 logger.warning(
                     f"[{self.district_name}] No job cards found after waiting — "
                     f"page may be empty or layout changed"
@@ -82,49 +93,105 @@ class RedRoverScraper(BaseScraper):
             context.close()
 
     def _extract_listings(self, page) -> list[JobListing]:
-        """Extract job listings from rendered MUI job cards."""
+        """Extract job listings from rendered job cards.
+
+        Handles both legacy MUI layout (aria-label cards) and the newer
+        grid layout where each job is a grid item containing a link to
+        /org/{slug}/opening/{id}.
+        """
         raw_jobs = page.evaluate("""() => {
             const results = [];
-            const cards = document.querySelectorAll('[aria-label="job opening"]');
+            const seen = new Set();
 
-            // Date patterns: M/D/YYYY, Mon DD YYYY, YYYY-MM-DD
+            // Date patterns
             const dateRe = /\\b\\d{1,2}\\/\\d{1,2}\\/\\d{2,4}\\b|\\b[A-Z][a-z]{2,8}\\s+\\d{1,2},?\\s+\\d{4}\\b|\\b\\d{4}-\\d{2}-\\d{2}\\b/;
-            // Pattern specifically for "Posted: date" or "Posted on date"
             const postedRe = /[Pp]osted[:\\s]+(?:on\\s+)?([\\w\\s,\\/]+\\d{4})/;
 
-            for (const card of cards) {
-                // Title lives in an h3 with MuiTypography-h4
-                const titleEl = card.querySelector('.MuiTypography-h4');
+            // Strategy 1: Legacy MUI cards with aria-label="job opening"
+            const legacyCards = document.querySelectorAll('[aria-label="job opening"]');
+            for (const card of legacyCards) {
+                const titleEl = card.querySelector('.MuiTypography-h4, h3, h4');
                 const title = titleEl ? titleEl.innerText.trim() : '';
                 if (!title) continue;
 
-                // Link to individual posting
-                const linkEl = card.querySelector('a[href]');
+                const linkEl = card.querySelector('a[href*="/opening/"]');
                 const url = linkEl ? linkEl.href : '';
+                if (seen.has(url)) continue;
+                seen.add(url);
 
-                // Category and location are in MuiTypography-tiny spans
                 const tinyEls = card.querySelectorAll('.MuiTypography-tiny');
-                const meta = Array.from(tinyEls)
-                    .map(e => e.innerText.trim())
-                    .filter(t => t.length > 0);
-                // Typically: [category, location, ...]
+                const meta = Array.from(tinyEls).map(e => e.innerText.trim()).filter(t => t.length > 0);
                 const location = meta.length >= 2 ? meta[1] : '';
 
-                // Look for a posted date in the card metadata
                 let postedDate = '';
                 const cardText = card.innerText;
-                // First try "Posted: <date>" pattern
                 const postedMatch = cardText.match(postedRe);
-                if (postedMatch) {
-                    postedDate = postedMatch[1].trim();
-                } else {
-                    // Fallback: look for any date that isn't a start/end date
-                    const dateMatch = cardText.match(dateRe);
-                    if (dateMatch) postedDate = dateMatch[0];
-                }
+                if (postedMatch) postedDate = postedMatch[1].trim();
+                else { const dm = cardText.match(dateRe); if (dm) postedDate = dm[0]; }
 
                 results.push({title, url, location, postedDate});
             }
+
+            // Strategy 2: New grid layout — find all links to /opening/ pages
+            if (results.length === 0) {
+                const links = document.querySelectorAll('a[href*="/opening/"]');
+                for (const link of links) {
+                    const url = link.href;
+                    if (seen.has(url)) continue;
+                    seen.add(url);
+
+                    // Walk up to the grid item container (the card wrapper)
+                    let card = link.closest('[class*="css-"]');
+                    // Try to find a reasonable parent that contains the full card
+                    // by walking up until we find a sibling with another opening link
+                    let container = link.parentElement;
+                    for (let i = 0; i < 8 && container; i++) {
+                        if (container.parentElement &&
+                            container.parentElement.querySelectorAll('a[href*="/opening/"]').length > 1) {
+                            break;
+                        }
+                        container = container.parentElement;
+                    }
+                    if (!container) container = link.parentElement;
+
+                    // Title: the link text itself, or the first bold/heading text
+                    let title = link.innerText.trim();
+                    if (!title && container) {
+                        const headingEl = container.querySelector('h1, h2, h3, h4, h5, strong, .lexical__textBold');
+                        title = headingEl ? headingEl.innerText.trim() : '';
+                    }
+                    if (!title) continue;
+
+                    // Location: look for text containing school/district/building names
+                    let location = '';
+                    if (container) {
+                        const allText = container.innerText;
+                        // Look for lines mentioning "school", "building", or common location patterns
+                        const lines = allText.split('\\n').map(l => l.trim()).filter(l => l.length > 0);
+                        for (const line of lines) {
+                            if (line !== title && (
+                                /school|building|campus|center|academy/i.test(line) ||
+                                /\\b(elementary|middle|high|jr|sr|primary)\\b/i.test(line)
+                            )) {
+                                location = line.substring(0, 100);
+                                break;
+                            }
+                        }
+                    }
+
+                    // Posted date
+                    let postedDate = '';
+                    if (container) {
+                        const cardText = container.innerText;
+                        const postedMatch = cardText.match(postedRe);
+                        if (postedMatch) postedDate = postedMatch[1].trim();
+                        else { const dm = cardText.match(dateRe); if (dm) postedDate = dm[0]; }
+                    }
+
+                    results.push({title, url, location, postedDate});
+                }
+            }
+
             return results;
         }""")
 
