@@ -394,6 +394,8 @@ input, select, button {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .job-card-meta {
@@ -1270,6 +1272,11 @@ input, select, button {
     padding: 14px 16px;
   }
 
+  .search-bar .btn {
+    width: 100%;
+    padding: 14px;
+  }
+
   .filters {
     flex-direction: column;
   }
@@ -1278,13 +1285,64 @@ input, select, button {
     min-width: unset;
   }
 
+  .multi-select {
+    min-width: unset;
+  }
+
+  .multi-select-dropdown {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    top: auto;
+    max-height: 60vh;
+  }
+
+  .multi-select-dropdown label {
+    padding: 12px 16px;
+    font-size: 1rem;
+  }
+
+  .multi-select-dropdown input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+  }
+
   .job-card {
     flex-direction: column;
     gap: 12px;
+    padding: 16px;
+  }
+
+  .job-card-title {
+    font-size: 0.95rem;
+    overflow-wrap: break-word;
+    word-break: break-word;
+  }
+
+  .job-card-meta {
+    gap: 8px;
   }
 
   .job-card-actions {
     align-self: flex-start;
+  }
+
+  .chip {
+    padding: 8px 14px;
+    min-height: 44px;
+  }
+
+  .position-group-header {
+    padding: 14px 16px;
+    min-height: 48px;
+  }
+
+  .contact-box {
+    padding: 20px;
+  }
+
+  .contact-box textarea {
+    min-height: 100px;
   }
 
   .detect-row {
@@ -1320,6 +1378,45 @@ input, select, button {
 
   .page-section {
     padding: 0 16px;
+  }
+
+  .job-card {
+    padding: 14px 12px;
+    border-left-width: 3px;
+  }
+
+  .job-card-title {
+    font-size: 0.9rem;
+  }
+
+  .job-card-meta {
+    font-size: 0.8rem;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .tag {
+    font-size: 0.7rem;
+    padding: 2px 8px;
+  }
+
+  .faq-item summary {
+    padding: 14px 16px;
+    font-size: 0.95rem;
+  }
+
+  .faq-item p,
+  .faq-item ul {
+    padding: 0 16px 14px;
+    font-size: 0.9rem;
+  }
+
+  .faq-item ul {
+    padding-left: 32px;
+  }
+
+  .support-card {
+    padding: 32px 20px;
   }
 }
 
