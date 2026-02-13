@@ -42,25 +42,13 @@
         "terms": ["principal", "assistant principal", "vice principal", "associate principal", "dean of students", "dean of culture", "dean of instruction"],
         "location_terms": ["middle school", "high school", "secondary"]
       },
-      "principal": {
-        "label": "Principal",
-        "terms": ["principal"]
-      },
-      "assistant_principal": {
-        "label": "Assistant/Vice Principal",
-        "terms": ["assistant principal", "vice principal", "associate principal"]
-      },
-      "dean": {
-        "label": "Dean",
-        "terms": ["dean of students", "dean of culture", "dean of instruction"]
+      "any_school_admin": {
+        "label": "School Admin (Any Level)",
+        "terms": ["principal", "assistant principal", "vice principal", "associate principal", "dean of students", "dean of culture", "dean of instruction", "campus administrator", "student support administrator"]
       },
       "department_chair": {
         "label": "Department Chair",
         "terms": ["department chair", "division head"]
-      },
-      "campus_admin": {
-        "label": "Campus Admin",
-        "terms": ["campus administrator", "student support administrator"]
       }
     }
   },
