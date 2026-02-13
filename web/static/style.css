@@ -1626,7 +1626,7 @@ input, select, button {
 .floating-support-btn {
   position: fixed;
   bottom: 20px;
-  right: 20px;
+  left: calc((100vw - 960px) / 4);
   z-index: 90;
   display: flex;
   align-items: center;
@@ -1669,7 +1669,8 @@ input, select, button {
 @media (max-width: 768px) {
   .floating-support-btn {
     bottom: 16px;
-    right: 12px;
+    left: 50%;
+    transform: translateX(-50%);
     padding: 8px 14px;
     font-size: 0.8rem;
     gap: 6px;

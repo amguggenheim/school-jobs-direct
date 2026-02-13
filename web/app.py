@@ -211,6 +211,17 @@ async def index(request: Request):
     return templates.TemplateResponse("index.html", {"request": request, "base_url": BASE_URL})
 
 
+@app.get("/health")
+async def health_check():
+    """Health check endpoint for Render probes."""
+    try:
+        with db._cursor() as cur:
+            cur.execute("SELECT 1")
+        return {"status": "ok"}
+    except Exception:
+        return JSONResponse({"status": "error"}, status_code=503)
+
+
 @app.get("/robots.txt", response_class=PlainTextResponse)
 async def robots_txt():
     """Serve robots.txt for search engine crawlers."""
@@ -803,6 +814,9 @@ def run_scrape() -> None:
     _scrape_running = True
 
     import time
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+
+    _DISTRICT_TIMEOUT = 120  # seconds per district
 
     logger.info("Starting scheduled scrape run.")
     try:
@@ -844,11 +858,13 @@ def run_scrape() -> None:
         except Exception:
             prev_counts = {}
 
+        from scrapers.base import _random_ua, ScraperBlocked
+
         # Default scraping settings
         scraping_settings = {
             "request_delay_seconds": 2,
             "request_timeout_seconds": 30,
-            "user_agent": "Mozilla/5.0 (compatible; JobBoardBot/1.0)",
+            "user_agent": _random_ua(),
             "max_retries": 2,
         }
 
@@ -867,8 +883,13 @@ def run_scrape() -> None:
             logger.info("Scraping %s (%s)...", name, scraper_type)
             start_time = time.time()
             try:
-                scraper = get_scraper(district_config, scraping_settings)
-                raw_listings = scraper.fetch_listings()
+                def _scrape_district():
+                    s = get_scraper(district_config, scraping_settings)
+                    return s, s.fetch_listings()
+
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    future = executor.submit(_scrape_district)
+                    scraper, raw_listings = future.result(timeout=_DISTRICT_TIMEOUT)
                 matched = 0
 
                 district_job_counts[name] = len(raw_listings)
@@ -946,6 +967,22 @@ def run_scrape() -> None:
                     new_jobs=total_new,
                     duration_seconds=duration,
                 )
+            except FuturesTimeoutError:
+                duration = time.time() - start_time
+                logger.error("Scrape timed out for %s after %ds", name, _DISTRICT_TIMEOUT)
+                db.log_scrape_run(
+                    district=name,
+                    errors=f"Timed out after {_DISTRICT_TIMEOUT}s",
+                    duration_seconds=duration,
+                )
+            except ScraperBlocked as exc:
+                duration = time.time() - start_time
+                logger.warning("Scraper blocked for %s: %s — skipping", name, exc)
+                db.log_scrape_run(
+                    district=name,
+                    errors=f"Blocked: {exc}",
+                    duration_seconds=duration,
+                )
             except Exception as exc:
                 duration = time.time() - start_time
                 logger.error("Scrape failed for %s: %s", name, exc)
@@ -994,6 +1031,13 @@ def run_scrape() -> None:
     except Exception as exc:
         logger.error("Failed to query aged-out jobs: %s", exc)
 
+    # Query subscriber snapshot for audit
+    subscribers_snapshot: list[dict] = []
+    try:
+        subscribers_snapshot = db.get_all_subscribers()
+    except Exception as exc:
+        logger.error("Failed to query subscribers for audit: %s", exc)
+
     # Send exclusion audit email to admin
     try:
         send_exclusion_audit(
@@ -1003,6 +1047,7 @@ def run_scrape() -> None:
             district_scrapers=district_scrapers,
             prev_counts=prev_counts,
             aged_out_jobs=aged_out_jobs,
+            subscribers=subscribers_snapshot,
         )
     except Exception as exc:
         logger.error("Failed to send exclusion audit email: %s", exc)
@@ -1023,6 +1068,7 @@ def send_exclusion_audit(
     district_scrapers: dict[str, str] | None = None,
     prev_counts: dict[str, int] | None = None,
     aged_out_jobs: list[dict] | None = None,
+    subscribers: list[dict] | None = None,
 ) -> None:
     """Email the admin a scrape audit report.
 
@@ -1294,6 +1340,34 @@ def send_exclusion_audit(
             f"</table>"
         )
 
+    # Build subscriber snapshot section
+    subscribers_html = ""
+    if subscribers:
+        sub_rows = ""
+        for s in subscribers:
+            email = s.get("email", "")
+            freq = s.get("frequency", "daily")
+            created = str(s.get("created_at", ""))[:10]
+            sub_rows += (
+                f"<tr>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{email}</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{freq}</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{created}</td>"
+                f"</tr>"
+            )
+        subscribers_html = (
+            f"<h2 style='color:#2c3e50;margin-top:32px;'>Subscriber Snapshot &mdash; "
+            f"{len(subscribers)} Active</h2>"
+            f"<table style='border-collapse:collapse;width:100%;'>"
+            f"<tr style='background:#f5f5f5;'>"
+            f"<th style='padding:8px;text-align:left;'>Email</th>"
+            f"<th style='padding:8px;text-align:left;'>Frequency</th>"
+            f"<th style='padding:8px;text-align:left;'>Since</th>"
+            f"</tr>"
+            f"{sub_rows}"
+            f"</table>"
+        )
+
     html_body = (
         f"<html><body style='font-family:Arial,sans-serif;color:#333;max-width:800px;margin:0 auto;'>"
         f"{disabled_html}"
@@ -1304,6 +1378,7 @@ def send_exclusion_audit(
         f"{exclusion_html}"
         f"{missing_loc_html}"
         f"{aged_out_html}"
+        f"{subscribers_html}"
         f"</body></html>"
     )
 

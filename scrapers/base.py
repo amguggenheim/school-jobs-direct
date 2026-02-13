@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import random
 import time
 from abc import ABC, abstractmethod
 from urllib.parse import urlparse
@@ -12,6 +13,24 @@ import requests
 from storage.models import JobListing
 
 logger = logging.getLogger(__name__)
+
+# Try to import fake-useragent; fall back gracefully
+try:
+    from fake_useragent import UserAgent as _FakeUA
+    _ua_provider = _FakeUA(fallback="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+except ImportError:
+    _ua_provider = None
+
+
+class ScraperBlocked(Exception):
+    """Raised when a district returns 403 or 429."""
+
+
+def _random_ua() -> str:
+    """Return a random realistic browser User-Agent string."""
+    if _ua_provider:
+        return _ua_provider.random
+    return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
 
 class BaseScraper(ABC):
@@ -28,13 +47,20 @@ class BaseScraper(ABC):
         self.config = district_config
         self.delay = scraping_settings.get("request_delay_seconds", 2)
         self.timeout = scraping_settings.get("request_timeout_seconds", 30)
-        self.user_agent = scraping_settings.get(
-            "user_agent", "Mozilla/5.0 (compatible; JobBoardBot/1.0)"
-        )
+        self.user_agent = scraping_settings.get("user_agent", _random_ua())
         self.max_retries = scraping_settings.get("max_retries", 2)
         self.session = requests.Session()
-        self.session.headers.update({"User-Agent": self.user_agent})
+        self.session.headers.update({
+            "User-Agent": self.user_agent,
+            "Referer": self.base_url,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+        })
         self._redirected_url: str | None = None
+
+    def _jitter_delay(self) -> None:
+        """Sleep for a random interval to avoid metronome timing."""
+        time.sleep(random.uniform(3.0, 7.0))
 
     def _get_browser(self):
         """Return the shared Playwright browser, or launch a new one."""
@@ -57,11 +83,17 @@ class BaseScraper(ABC):
         last_error = None
         for attempt in range(1, self.max_retries + 1):
             try:
-                time.sleep(self.delay)
+                self._jitter_delay()
                 resp = self.session.get(url, **kwargs)
+                if resp.status_code in (403, 429):
+                    raise ScraperBlocked(
+                        f"{resp.status_code} from {self.district_name}"
+                    )
                 resp.raise_for_status()
                 self._check_redirect(url, str(resp.url))
                 return resp
+            except ScraperBlocked:
+                raise
             except requests.RequestException as e:
                 last_error = e
                 logger.warning(
@@ -89,10 +121,16 @@ class BaseScraper(ABC):
         last_error = None
         for attempt in range(1, self.max_retries + 1):
             try:
-                time.sleep(self.delay)
+                self._jitter_delay()
                 resp = self.session.post(url, **kwargs)
+                if resp.status_code in (403, 429):
+                    raise ScraperBlocked(
+                        f"{resp.status_code} from {self.district_name}"
+                    )
                 resp.raise_for_status()
                 return resp
+            except ScraperBlocked:
+                raise
             except requests.RequestException as e:
                 last_error = e
                 logger.warning(

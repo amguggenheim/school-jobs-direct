@@ -15,6 +15,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import time
+
 import psycopg2
 import psycopg2.extras
 
@@ -44,9 +46,9 @@ _DATE_COALESCE_SQL = """
             WHEN posted_date IS NOT NULL AND posted_date != '' THEN
                 CASE
                     WHEN posted_date ~ '^\\d{4}-\\d{2}-\\d{2}' THEN posted_date::date
-                    WHEN posted_date ~ '^\\d{2}/\\d{2}/\\d{4}' THEN TO_DATE(posted_date, 'MM/DD/YYYY')
+                    WHEN posted_date ~ '^\\d{1,2}/\\d{1,2}/\\d{4}' THEN TO_DATE(posted_date, 'FMMM/FMDD/YYYY')
                     WHEN posted_date ~ '^[A-Z][a-z]+ \\d' THEN TO_DATE(
-                        SPLIT_PART(posted_date, '+', 1), 'Month DD, YYYY')
+                        SPLIT_PART(posted_date, '+', 1), 'FMMonth FMDD, YYYY')
                     ELSE NULL
                 END
             ELSE NULL
@@ -134,6 +136,9 @@ class PostgresDB:
     """Thin Postgres wrapper that owns one connection and exposes
     domain-specific helper methods for the job-scraper application."""
 
+    _CONNECT_RETRIES = 3
+    _CONNECT_BACKOFF = 2  # seconds
+
     def __init__(self, database_url: Optional[str] = None) -> None:
         self.database_url = database_url or os.environ.get("DATABASE_URL", "")
         if not self.database_url:
@@ -141,9 +146,35 @@ class PostgresDB:
                 "No database URL provided. Pass one explicitly or set the "
                 "DATABASE_URL environment variable."
             )
-        self.conn = psycopg2.connect(self.database_url)
-        self.conn.autocommit = True
+        self._connect()
         self._create_tables()
+
+    def _connect(self) -> None:
+        """Connect to the database with retries."""
+        for attempt in range(1, self._CONNECT_RETRIES + 1):
+            try:
+                self.conn = psycopg2.connect(self.database_url)
+                self.conn.autocommit = True
+                return
+            except psycopg2.OperationalError:
+                if attempt == self._CONNECT_RETRIES:
+                    raise
+                logger.warning(
+                    "DB connection attempt %d/%d failed, retrying in %ds...",
+                    attempt, self._CONNECT_RETRIES, self._CONNECT_BACKOFF,
+                )
+                time.sleep(self._CONNECT_BACKOFF)
+
+    def _ensure_connection(self) -> None:
+        """Reconnect if the connection was lost."""
+        if self.conn.closed:
+            logger.warning("DB connection lost, reconnecting...")
+            self._connect()
+
+    def _cursor(self):
+        """Return a cursor, reconnecting first if needed."""
+        self._ensure_connection()
+        return self.conn.cursor()
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -151,7 +182,8 @@ class PostgresDB:
 
     def _create_tables(self) -> None:
         """Ensure all required tables exist."""
-        with self.conn.cursor() as cur:
+        self._ensure_connection()
+        with self._cursor() as cur:
             cur.execute(_SCHEMA_SQL)
             # Migrations for existing tables
             cur.execute("""
@@ -211,7 +243,7 @@ class PostgresDB:
             RETURNING (xmax = 0) AS is_new;
         """
 
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql, (
                 job_id,
                 job.district,
@@ -280,7 +312,7 @@ class PostgresDB:
         where = " WHERE " + " AND ".join(clauses)
         sql = f"SELECT * FROM jobs{where} ORDER BY last_seen DESC;"
 
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql, params)
             return self._fetchall_dicts(cur)
 
@@ -404,13 +436,13 @@ class PostgresDB:
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         sql = f"SELECT * FROM jobs{where} ORDER BY last_seen DESC;"
 
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql, params)
             return self._fetchall_dicts(cur)
 
     def count_jobs(self) -> int:
         """Return total number of jobs."""
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute("SELECT COUNT(*) FROM jobs;")
             return cur.fetchone()[0]
 
@@ -420,19 +452,19 @@ class PostgresDB:
         Prefers posted_date over first_seen so counts stay accurate
         even after a database rebuild.
         """
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(f"SELECT COUNT(*) FROM jobs WHERE {_DATE_COALESCE_SQL} >= %s::date;", (since,))
             return cur.fetchone()[0]
 
     def count_new_jobs_since(self, since: str) -> int:
         """Return jobs posted since *since*, preferring posted_date over first_seen."""
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(f"SELECT COUNT(*) FROM jobs WHERE {_DATE_COALESCE_SQL} >= %s::date;", (since,))
             return cur.fetchone()[0]
 
     def count_active_districts(self) -> int:
         """Return number of active districts."""
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute("SELECT COUNT(*) FROM districts WHERE active = TRUE;")
             return cur.fetchone()[0]
 
@@ -449,7 +481,7 @@ class PostgresDB:
             WHERE {_DATE_COALESCE_SQL} < %s::date
             ORDER BY district, title;
         """
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql, (cutoff,))
             rows = cur.fetchall()
         return [
@@ -468,7 +500,7 @@ class PostgresDB:
         """
         cutoff = _now() - timedelta(days=days)
         sql = "DELETE FROM jobs WHERE last_seen < %s;"
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql, (cutoff,))
             return cur.rowcount
 
@@ -491,7 +523,7 @@ class PostgresDB:
                 (run_time, district, jobs_found, jobs_matched, new_jobs, errors, duration_seconds)
             VALUES (%s, %s, %s, %s, %s, %s, %s);
         """
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql, (
                 _now(), district, jobs_found, jobs_matched,
                 new_jobs, errors, duration_seconds,
@@ -504,7 +536,7 @@ class PostgresDB:
             WHERE errors = '' OR errors IS NULL
             ORDER BY run_time DESC LIMIT 1;
         """
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql)
             row = cur.fetchone()
             return row[0] if row else None
@@ -521,7 +553,7 @@ class PostgresDB:
             WHERE errors = '' OR errors IS NULL
             ORDER BY district, run_time DESC;
         """
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql)
             rows = self._fetchall_dicts(cur)
         return {r["district"]: r["jobs_found"] for r in rows}
@@ -539,7 +571,7 @@ class PostgresDB:
             ORDER BY run_time DESC
             LIMIT 10;
         """
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql, (district,))
             rows = cur.fetchall()
 
@@ -562,7 +594,7 @@ class PostgresDB:
         if active_only:
             sql += " WHERE active = TRUE"
         sql += " ORDER BY name;"
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql, params)
             return self._fetchall_dicts(cur)
 
@@ -585,20 +617,20 @@ class PostgresDB:
                 scraper = EXCLUDED.scraper,
                 notes = EXCLUDED.notes;
         """
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql, (name, region, url, scraper, notes))
             return cur.rowcount > 0
 
     def update_district_url(self, name: str, new_url: str) -> None:
         """Update a district's URL (e.g. after detecting a redirect)."""
         sql = "UPDATE districts SET url = %s WHERE name = %s;"
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql, (new_url, name))
 
     def set_district_active(self, name: str, active: bool) -> None:
         """Set a district's active status."""
         sql = "UPDATE districts SET active = %s WHERE name = %s;"
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql, (active, name))
 
     # ------------------------------------------------------------------
@@ -634,7 +666,7 @@ class PostgresDB:
                 active = TRUE
             RETURNING *;
         """
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql, (
                 email,
                 psycopg2.extras.Json(districts or []),
@@ -652,7 +684,7 @@ class PostgresDB:
     def get_subscriber_by_email(self, email: str) -> Optional[Dict[str, Any]]:
         """Look up a subscriber by email. Returns ``None`` if not found."""
         sql = "SELECT * FROM subscribers WHERE email = %s;"
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql, (email,))
             row = cur.fetchone()
             if not row:
@@ -668,14 +700,21 @@ class PostgresDB:
                SET active = FALSE
              WHERE email = %s AND unsubscribe_token = %s AND active = TRUE;
         """
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql, (email, token))
             return cur.rowcount > 0
 
     def get_active_subscribers(self) -> List[Dict[str, Any]]:
         """Return all active subscribers."""
         sql = "SELECT * FROM subscribers WHERE active = TRUE ORDER BY created_at;"
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
+            cur.execute(sql)
+            return self._fetchall_dicts(cur)
+
+    def get_all_subscribers(self) -> List[Dict[str, Any]]:
+        """Return all active subscribers for backup/audit purposes."""
+        sql = "SELECT email, districts, positions, frequency, created_at FROM subscribers WHERE active = TRUE ORDER BY created_at;"
+        with self._cursor() as cur:
             cur.execute(sql)
             return self._fetchall_dicts(cur)
 
@@ -695,7 +734,7 @@ class PostgresDB:
             VALUES (%s, %s, %s)
             RETURNING *;
         """
-        with self.conn.cursor() as cur:
+        with self._cursor() as cur:
             cur.execute(sql, (url, name, detected_platform))
             columns = [desc[0] for desc in cur.description]
             return dict(zip(columns, cur.fetchone()))

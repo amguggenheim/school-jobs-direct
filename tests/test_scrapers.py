@@ -428,6 +428,61 @@ class TestTextMatch:
         from utils.text_match import matches_any_title
 
         assert matches_any_title("IT Systems Analyst", self.title_patterns) is None
+        assert matches_any_title("Plumber III", self.title_patterns) is None
+        assert matches_any_title("zzz_nonexistent_role_zzz", self.title_patterns) is None
+
+    def test_location_based_elementary(self):
+        from utils.text_match import matches_any_title
+
+        result = matches_any_title("Teacher", self.title_patterns, "Maple Elementary School")
+        assert result == "elementary"
+
+    def test_location_based_secondary(self):
+        from utils.text_match import matches_any_title
+
+        result = matches_any_title("Teacher", self.title_patterns, "Lincoln High School")
+        assert result == "secondary"
+
+    def test_principal_wins_over_elementary_location(self):
+        """Phase 1 title-only check (school_admin) should beat Phase 2 location."""
+        from utils.text_match import matches_any_title
+
+        result = matches_any_title("Principal", self.title_patterns, "Maple Elementary School")
+        assert result == "school_admin"
+
+    def test_executive_wins_over_everything(self):
+        from utils.text_match import matches_any_title
+
+        result = matches_any_title("Superintendent", self.title_patterns, "Elementary High School")
+        assert result == "executive"
+
+    def test_exclusion_via_location_text(self):
+        from utils.text_match import is_excluded
+
+        assert is_excluded("Worker", self.title_patterns, "Bus Driver Office")
+
+    def test_allowlist_speech_language_pathologist(self):
+        from utils.text_match import is_excluded
+
+        assert not is_excluded("Speech Language Pathologist", self.title_patterns)
+
+    def test_allowlist_preschool_facilitator(self):
+        from utils.text_match import is_excluded
+
+        assert not is_excluded("Facilitator, Preschool", self.title_patterns)
+        assert not is_excluded("Preschool Facilitator", self.title_patterns)
+
+    def test_early_childhood_match(self):
+        from utils.text_match import matches_any_title
+
+        assert matches_any_title("Pre-K Teacher", self.title_patterns) == "early_childhood"
+
+    def test_exclusion_reason_returns_term(self):
+        from utils.text_match import get_exclusion_reason
+
+        reason = get_exclusion_reason("Varsity Basketball Coach", self.title_patterns)
+        assert reason is not None
+        assert "coach" in reason
 
 
 # ---------------------------------------------------------------------------

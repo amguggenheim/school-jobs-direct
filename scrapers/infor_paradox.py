@@ -129,7 +129,12 @@ class InforParadoxScraper(BaseScraper):
         return listings
 
     def _extract_from_preload(self, html: str) -> list[JobListing]:
-        """Try to extract job data from embedded JavaScript state."""
+        """Try to extract job data from embedded JavaScript state.
+
+        Returns listings only if ALL jobs are present in the preload.
+        If totalJob > extracted count (paginated site), returns [] so
+        the caller falls through to browser-based pagination.
+        """
         patterns = [
             r"window\.__PRELOAD_STATE__\s*=\s*({.*?});",
             r"window\.__INITIAL_STATE__\s*=\s*({.*?});",
@@ -142,11 +147,32 @@ class InforParadoxScraper(BaseScraper):
             if match:
                 try:
                     data = json.loads(match.group(1))
-                    return self._parse_json_state(data)
+                    total_jobs = self._find_total_jobs(data)
+                    listings = self._parse_json_state(data)
+                    if listings and total_jobs and len(listings) < total_jobs:
+                        logger.info(
+                            f"[{self.district_name}] Preload has {len(listings)} of "
+                            f"{total_jobs} jobs — will use browser pagination"
+                        )
+                        return []
+                    return listings
                 except json.JSONDecodeError:
                     continue
 
         return []
+
+    def _find_total_jobs(self, data: dict | list) -> int | None:
+        """Walk a preload state dict looking for a totalJob/total count."""
+        if isinstance(data, dict):
+            for key in ("totalJob", "total", "totalJobs", "totalCount"):
+                if key in data and isinstance(data[key], int):
+                    return data[key]
+            for value in data.values():
+                if isinstance(value, dict):
+                    result = self._find_total_jobs(value)
+                    if result:
+                        return result
+        return None
 
     def _parse_json_state(self, data: dict | list) -> list[JobListing]:
         """Parse a preload state object to extract job listings."""
@@ -268,39 +294,66 @@ class InforParadoxScraper(BaseScraper):
                 browser.close()
 
     def _scrape_links_with_browser(self, browser) -> list[JobListing]:
-        """Extract job links from a rendered page using an existing browser."""
+        """Extract job links from a rendered page using an existing browser.
+
+        Paginates through all pages by clicking "Next" until no more pages.
+        """
         context = browser.new_context(user_agent=self.user_agent)
         try:
             page = context.new_page()
             page.goto(self.base_url, wait_until="networkidle", timeout=60000)
             page.wait_for_timeout(5000)
 
-            links = page.evaluate("""
-                () => {
-                    const results = [];
-                    document.querySelectorAll('a[href]').forEach(a => {
-                        const text = a.innerText.trim();
-                        const href = a.href;
-                        if (text && text.length > 5 && href) {
-                            results.push({title: text, url: href});
-                        }
-                    });
-                    return results;
-                }
-            """)
-
             listings = []
             seen = set()
-            for link in links:
-                if link["url"] not in seen:
-                    seen.add(link["url"])
-                    listings.append(JobListing(
-                        district=self.district_name,
-                        title=link["title"],
-                        url=link["url"],
-                    ))
+            pages_scraped = 0
 
-            logger.info(f"[{self.district_name}] Browser fallback found {len(listings)} links")
+            while pages_scraped < _MAX_PAGES:
+                links = page.evaluate("""
+                    () => {
+                        const results = [];
+                        document.querySelectorAll('a[href]').forEach(a => {
+                            const text = a.innerText.trim();
+                            const href = a.href;
+                            if (text && text.length > 5 && href &&
+                                href.includes('/job/')) {
+                                results.push({title: text, url: href});
+                            }
+                        });
+                        return results;
+                    }
+                """)
+
+                for link in links:
+                    if link["url"] not in seen:
+                        seen.add(link["url"])
+                        listings.append(JobListing(
+                            district=self.district_name,
+                            title=link["title"],
+                            url=link["url"],
+                        ))
+
+                pages_scraped += 1
+
+                # Try clicking "Next" button for pagination
+                next_btn = page.query_selector(
+                    'button[aria-label*="Next"], '
+                    'a[aria-label*="Next"], '
+                    'button[aria-label*="next"], '
+                    'a[aria-label*="next"], '
+                    '[class*="next"]:not([disabled]), '
+                    '[class*="Next"]:not([disabled])'
+                )
+                if next_btn and next_btn.is_enabled():
+                    next_btn.click()
+                    page.wait_for_timeout(3000)
+                else:
+                    break
+
+            logger.info(
+                f"[{self.district_name}] Browser fallback found {len(listings)} "
+                f"links across {pages_scraped} page(s)"
+            )
             return listings
         finally:
             context.close()
