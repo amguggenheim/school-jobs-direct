@@ -57,18 +57,20 @@ APPLITRACK_HTML = """
   <td id='wrapword'>Math Teacher - High School</td>
   <td>JobID: 12345 <input onclick="applyFor('12345','Teaching','Math Teacher')"/></td>
 </tr></table>
-<div id='p12345_details'>
-  <span class='label'>Location:</span><br/>&nbsp;&nbsp;
-  <span class='normal'>Lincoln High School</span>
-</div>
+<p id='p12345_h' class='noprint'>Openings as of 2/12/2026</p>
+<ul id='p12345_' class='postingsList'>
+  <li><span class='label'>Location:</span><br/>&nbsp;&nbsp;
+  <span class='normal'>Lincoln High School</span></li>
+</ul>
 
 <table class='title'><tr>
   <td id='wrapword'>Principal</td>
   <td>JobID: 67890 <input onclick="applyFor('67890','Admin','Principal')"/></td>
 </tr></table>
-<div id='p67890_details'>
-  <b>Location:</b> Oak Elementary School
-</div>
+<p id='p67890_h' class='noprint'>Openings as of 2/12/2026</p>
+<ul id='p67890_' class='postingsList'>
+  <li><b>Location:</b> Oak Elementary School</li>
+</ul>
 </body></html>
 """
 

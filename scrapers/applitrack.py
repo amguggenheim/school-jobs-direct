@@ -159,8 +159,9 @@ class AppliTrackScraper(BaseScraper):
 
         soup = self._soup
 
-        # Find the detail section for this job (id like 'p12345_...')
-        section = soup.find(id=re.compile(rf"^p{job_id}_"))
+        # Find the detail section for this job — the <ul id="p{job_id}_">
+        # (not the header <p id="p{job_id}_h"> which comes first in the DOM)
+        section = soup.find(id=f"p{job_id}_")
         if not section:
             logger.debug("[%s] No detail section for job %s", self.district_name, job_id)
             return ""
