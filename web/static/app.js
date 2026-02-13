@@ -232,7 +232,7 @@ function jobCardHTML(job) {
         '<div class="job-card-meta">' +
           '<span>' + escapeHTML(job.district || '') + '</span>' +
           (job.location ? '<span>' + escapeHTML(job.location) + '</span>' : '') +
-          '<span>' + formatDate(job.posted_date || job.first_seen) + '</span>' +
+          (job.posted_date ? '<span>' + formatDate(job.posted_date) + '</span>' : '') +
         '</div>' +
       '</div>' +
       '<div class="job-card-actions">' + viewBtn + '</div>' +
@@ -844,6 +844,36 @@ function renderDistrictGrid() {
     '</div>';
   }
   grid.innerHTML = html;
+}
+
+// ===== Contact Form =====
+
+async function submitContactForm(e) {
+  e.preventDefault();
+  var btn = document.getElementById('contact-submit-btn');
+  var email = document.getElementById('contact-email').value.trim();
+  var message = document.getElementById('contact-message').value.trim();
+
+  if (!message) return;
+
+  btn.disabled = true;
+  btn.textContent = 'Sending...';
+
+  try {
+    var resp = await fetch('/api/contact', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({email: email, message: message})
+    });
+    if (!resp.ok) throw new Error('Failed to send');
+    document.getElementById('contact-form').style.display = 'none';
+    document.getElementById('contact-success').style.display = 'block';
+  } catch (err) {
+    console.error('Contact form error:', err);
+    btn.disabled = false;
+    btn.textContent = 'Send';
+    alert('Something went wrong. Please try again.');
+  }
 }
 
 // ===== Gratitude Modal =====

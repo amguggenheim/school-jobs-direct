@@ -129,6 +129,11 @@ class SubscriberCreate(BaseModel):
     frequency: str = "daily"
 
 
+class ContactMessage(BaseModel):
+    email: str = ""
+    message: str
+
+
 class DistrictDetectRequest(BaseModel):
     url: str
 
@@ -475,6 +480,56 @@ async def request_district(body: DistrictRequestBody):
         content={"message": "District request submitted for review. We'll add it after verifying jobs import correctly."},
         status_code=201,
     )
+
+
+@app.post("/api/contact")
+async def submit_contact(body: ContactMessage):
+    """Receive feedback/feature request and email it to admin."""
+    if not body.message.strip():
+        raise HTTPException(status_code=400, detail="Message is required.")
+
+    import smtplib
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+
+    gmail_address = os.environ.get("GMAIL_ADDRESS")
+    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
+    admin_email = os.environ.get("ADMIN_EMAIL", gmail_address)
+
+    if not gmail_address or not gmail_password:
+        logger.warning("Gmail credentials not configured; cannot send contact email.")
+        # Still accept the message — just log it
+        logger.info("Contact message from %s: %s", body.email or "(anonymous)", body.message)
+        return JSONResponse(content={"message": "Thanks for your feedback!"}, status_code=201)
+
+    from_label = body.email or "Anonymous"
+    html_body = (
+        f"<html><body>"
+        f"<h2>OneBoard Feedback</h2>"
+        f"<p><strong>From:</strong> {from_label}</p>"
+        f"<p><strong>Message:</strong></p>"
+        f"<p style='white-space:pre-wrap;'>{body.message}</p>"
+        f"</body></html>"
+    )
+
+    try:
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = f"OneBoard Feedback{' from ' + body.email if body.email else ''}"
+        msg["From"] = gmail_address
+        msg["To"] = admin_email
+        if body.email:
+            msg["Reply-To"] = body.email
+        msg.attach(MIMEText(html_body, "html"))
+
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+            server.login(gmail_address, gmail_password)
+            server.sendmail(gmail_address, admin_email, msg.as_string())
+
+        logger.info("Sent contact email from %s.", from_label)
+    except Exception as exc:
+        logger.error("Failed to send contact email: %s", exc)
+
+    return JSONResponse(content={"message": "Thanks for your feedback!"}, status_code=201)
 
 
 def _send_district_request_email(name: str, url: str, region: str, platform: str) -> None:

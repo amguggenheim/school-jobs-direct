@@ -899,6 +899,60 @@ input, select, button {
   text-decoration: underline;
 }
 
+/* ===== Contact Box ===== */
+.contact-box {
+  margin-top: 40px;
+  padding: 32px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+}
+
+.contact-box h3 {
+  font-size: 1.2rem;
+  color: #1e3a5f;
+  margin-bottom: 8px;
+}
+
+.contact-box > p {
+  color: #666;
+  margin-bottom: 20px;
+  font-size: 0.95rem;
+}
+
+.contact-box .form-group {
+  margin-bottom: 12px;
+}
+
+.contact-box input,
+.contact-box textarea {
+  width: 100%;
+  padding: 10px 14px;
+  border: 2px solid #e0e4ea;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  font-family: inherit;
+  transition: border-color 0.2s;
+  background: #fff;
+}
+
+.contact-box input:focus,
+.contact-box textarea:focus {
+  border-color: #4a90d9;
+  outline: none;
+}
+
+.contact-box textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+
+.contact-success p {
+  color: #38a169;
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
 /* ===== Support Page ===== */
 .support-section {
   text-align: center;
