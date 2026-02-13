@@ -6,6 +6,7 @@ let selectedPositions = new Set();
 let alertExclusions = [];
 let positionsConfig = {};
 let expandedGroups = new Set();
+let openAlertRegions = new Set();
 
 // ===== Navigation =====
 
@@ -343,12 +344,57 @@ function renderDistrictChips() {
   var container = document.getElementById('district-chips');
   var html = '<span class="chip ' + (selectedAlertDistricts.indexOf('all') !== -1 ? 'chip-selected' : '') + '" data-district="all" onclick="toggleDistrictChip(\'all\')">All Districts</span>';
 
+  // Group districts by region
+  var regionMap = {};
   for (var i = 0; i < allDistricts.length; i++) {
-    var name = allDistricts[i].name || '';
-    var isSelected = selectedAlertDistricts.indexOf(name) !== -1;
-    html += '<span class="chip ' + (isSelected ? 'chip-selected' : '') + '" data-district="' + escapeHTML(name) + '" onclick="toggleDistrictChip(\'' + escapeHTML(name).replace(/'/g, "\\'") + '\')">' + escapeHTML(name) + '</span>';
+    var d = allDistricts[i];
+    var region = d.region || 'Other';
+    if (!regionMap[region]) regionMap[region] = [];
+    regionMap[region].push(d);
   }
+
+  var regionNames = Object.keys(regionMap).sort();
+  for (var r = 0; r < regionNames.length; r++) {
+    var region = regionNames[r];
+    var districts = regionMap[region];
+    var isOpen = openAlertRegions.has(region);
+
+    // Count selected districts in this region
+    var selectedCount = 0;
+    for (var j = 0; j < districts.length; j++) {
+      if (selectedAlertDistricts.indexOf(districts[j].name || '') !== -1) {
+        selectedCount++;
+      }
+    }
+    var countBadge = selectedCount > 0 ? ' <span class="position-count">' + selectedCount + '</span>' : '';
+
+    html += '<div class="alert-region-group">';
+    html += '<div class="alert-region-header" onclick="toggleAlertRegion(\'' + escapeHTML(region).replace(/'/g, "\\'") + '\')">';
+    html += '<span class="position-group-arrow">' + (isOpen ? '&#9660;' : '&#9654;') + '</span>';
+    html += '<span class="position-group-label">' + escapeHTML(region) + ' (' + districts.length + ')' + countBadge + '</span>';
+    html += '</div>';
+    html += '<div class="alert-region-body" style="' + (isOpen ? '' : 'display:none') + '">';
+    html += '<div class="chips-container">';
+
+    for (var j = 0; j < districts.length; j++) {
+      var name = districts[j].name || '';
+      var isSelected = selectedAlertDistricts.indexOf(name) !== -1;
+      html += '<span class="chip ' + (isSelected ? 'chip-selected' : '') + '" data-district="' + escapeHTML(name) + '" onclick="toggleDistrictChip(\'' + escapeHTML(name).replace(/'/g, "\\'") + '\')">' + escapeHTML(name) + '</span>';
+    }
+
+    html += '</div></div></div>';
+  }
+
   container.innerHTML = html;
+}
+
+function toggleAlertRegion(region) {
+  if (openAlertRegions.has(region)) {
+    openAlertRegions.delete(region);
+  } else {
+    openAlertRegions.add(region);
+  }
+  renderDistrictChips();
 }
 
 // ===== Email Alerts View =====
@@ -554,6 +600,7 @@ async function subscribe(e) {
     selectedAlertDistricts = ['all'];
     selectedPositions = new Set();
     expandedGroups = new Set();
+    openAlertRegions = new Set();
     renderExclusionChips();
     renderDistrictChips();
     renderPositionPicker();
