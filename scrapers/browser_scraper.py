@@ -11,6 +11,8 @@ from .base import BaseScraper
 
 logger = logging.getLogger(__name__)
 
+_MAX_PAGES = 100  # Safety cap to prevent runaway pagination
+
 # PeopleSoft career site URLs
 PEOPLESOFT_CONFIGS = {
     "Jefferson County Public Schools": {
@@ -86,8 +88,45 @@ class BrowserScraper(BaseScraper):
             except Exception:
                 pass
 
-            page_text = page.inner_text("body")
-            return self._parse_peoplesoft_jobs(page_text, page.url)
+            all_listings: list[JobListing] = []
+            for page_num in range(1, _MAX_PAGES + 1):
+                page_text = page.inner_text("body")
+                batch = self._parse_peoplesoft_jobs(page_text, page.url)
+                all_listings.extend(batch)
+
+                if page_num >= _MAX_PAGES:
+                    break
+
+                # Try to click "Next" or ">" for the next page
+                next_clicked = False
+                for selector in [
+                    'a:has-text("Next")',
+                    'a:has-text(">")',
+                    'a[title="Next"]',
+                    'button:has-text("Next")',
+                ]:
+                    try:
+                        btn = page.locator(selector).first
+                        if btn.is_visible(timeout=2000):
+                            btn.click()
+                            page.wait_for_timeout(4000)
+                            next_clicked = True
+                            break
+                    except Exception:
+                        continue
+
+                if not next_clicked:
+                    break
+
+            # Deduplicate by URL
+            seen: set[str] = set()
+            unique: list[JobListing] = []
+            for listing in all_listings:
+                if listing.url not in seen:
+                    seen.add(listing.url)
+                    unique.append(listing)
+
+            return unique
         finally:
             context.close()
 

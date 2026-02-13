@@ -102,6 +102,10 @@ class SchoolSpringScraper(BaseScraper):
                 ))
 
             # Check if there are more pages
+            total_records = value.get("totalRecords", None)
+            fetched_so_far = (page_num - 1) * page_size + len(jobs_list)
+            if total_records is not None and fetched_so_far >= total_records:
+                break
             if len(jobs_list) < page_size:
                 break
             page_num += 1
