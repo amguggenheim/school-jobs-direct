@@ -62,12 +62,14 @@ function formatDate(dateStr) {
   return months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
 }
 
-function isNewJob(firstSeen) {
-  if (!firstSeen) return false;
-  var seen = new Date(firstSeen);
-  if (isNaN(seen.getTime())) return false;
+function isNewJob(job) {
+  // Prefer posted_date (actual posting date) over first_seen (scrape date)
+  var dateStr = job.posted_date || job.first_seen;
+  if (!dateStr) return false;
+  var d = new Date(dateStr);
+  if (isNaN(d.getTime())) return false;
   var now = new Date();
-  var diffDays = (now - seen) / (1000 * 60 * 60 * 24);
+  var diffDays = (now - d) / (1000 * 60 * 60 * 24);
   return diffDays <= 7;
 }
 
@@ -214,7 +216,7 @@ function jobCardHTML(job) {
   };
   var catLabel = catLabels[job.category] || job.category || 'Other';
   var newTag = '';
-  if (isNewJob(job.first_seen)) {
+  if (isNewJob(job)) {
     newTag = ' <span class="tag tag-new">NEW</span>';
   }
 

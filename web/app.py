@@ -714,7 +714,7 @@ async def get_stats():
         one_week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
         total_jobs = db.count_jobs_since(ninety_days_ago)
         total_districts = db.count_active_districts()
-        new_this_week = db.count_jobs_since(one_week_ago)
+        new_this_week = db.count_new_jobs_since(one_week_ago)
         last_scrape = db.get_last_scrape_time()
         last_updated = last_scrape.isoformat() if last_scrape else None
     except Exception as exc:

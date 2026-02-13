@@ -388,6 +388,36 @@ class PostgresDB:
             cur.execute("SELECT COUNT(*) FROM jobs WHERE first_seen >= %s;", (since,))
             return cur.fetchone()[0]
 
+    def count_new_jobs_since(self, since: str) -> int:
+        """Return jobs posted since *since*, preferring posted_date over first_seen.
+
+        Uses posted_date (TEXT) when it looks like a valid date, otherwise
+        falls back to first_seen (TIMESTAMP).
+        """
+        sql = """
+            SELECT COUNT(*) FROM jobs
+            WHERE COALESCE(
+                -- Try to parse posted_date as a date
+                CASE
+                    WHEN posted_date IS NOT NULL AND posted_date != '' THEN
+                        CASE
+                            WHEN posted_date ~ '^\\d{4}-\\d{2}-\\d{2}' THEN posted_date::date
+                            WHEN posted_date ~ '^\\d{2}/\\d{2}/\\d{4}' THEN TO_DATE(posted_date, 'MM/DD/YYYY')
+                            WHEN posted_date ~ '^[A-Z][a-z]+ \\d' THEN TO_DATE(
+                                SPLIT_PART(posted_date, '+', 1),
+                                'Month DD, YYYY'
+                            )
+                            ELSE NULL
+                        END
+                    ELSE NULL
+                END,
+                first_seen::date
+            ) >= %s::date;
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (since,))
+            return cur.fetchone()[0]
+
     def count_active_districts(self) -> int:
         """Return number of active districts."""
         with self.conn.cursor() as cur:
