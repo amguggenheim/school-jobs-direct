@@ -122,13 +122,13 @@ async function loadJobs() {
   var search = document.getElementById('search-input').value.trim();
   var district = document.getElementById('filter-district').value;
   var region = document.getElementById('filter-region').value;
-  var category = document.getElementById('filter-category').value;
+  var selectedCats = Array.from(document.querySelectorAll('#filter-category-dropdown input:checked')).map(function(cb) { return cb.value; });
   var sort = document.getElementById('filter-sort').value;
 
   if (search) params.set('q', search);
   if (district) params.set('district', district);
   if (region) params.set('region', region);
-  if (category) params.set('category', category);
+  if (selectedCats.length) params.set('category', selectedCats.join(','));
   if (sort) params.set('sort', sort);
 
   try {
@@ -232,7 +232,7 @@ function jobCardHTML(job) {
         '<div class="job-card-meta">' +
           '<span>' + escapeHTML(job.district || '') + '</span>' +
           (job.location ? '<span>' + escapeHTML(job.location) + '</span>' : '') +
-          '<span>' + formatDate(job.first_seen) + '</span>' +
+          '<span>' + formatDate(job.posted_date || job.first_seen) + '</span>' +
         '</div>' +
       '</div>' +
       '<div class="job-card-actions">' + viewBtn + '</div>' +
@@ -241,8 +241,34 @@ function jobCardHTML(job) {
 }
 
 function applyFilters() {
+  updateCategoryButtonLabel();
   loadJobs();
 }
+
+function toggleCategoryDropdown() {
+  var dd = document.getElementById('filter-category-dropdown');
+  dd.classList.toggle('open');
+}
+
+function updateCategoryButtonLabel() {
+  var checked = document.querySelectorAll('#filter-category-dropdown input:checked');
+  var btn = document.getElementById('filter-category-btn');
+  if (checked.length === 0) {
+    btn.firstChild.textContent = 'All Categories ';
+  } else if (checked.length === 1) {
+    btn.firstChild.textContent = checked[0].parentElement.textContent.trim() + ' ';
+  } else {
+    btn.firstChild.textContent = checked.length + ' Categories ';
+  }
+}
+
+// Close category dropdown when clicking outside
+document.addEventListener('click', function(e) {
+  var wrap = document.getElementById('filter-category-wrap');
+  if (wrap && !wrap.contains(e.target)) {
+    document.getElementById('filter-category-dropdown').classList.remove('open');
+  }
+});
 
 // ===== Populate Dropdowns =====
 

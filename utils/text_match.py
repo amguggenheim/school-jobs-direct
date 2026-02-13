@@ -24,22 +24,33 @@ def matches_any_title(
     specific category matches (e.g. 'instructional coach') can override
     broad exclusion terms (e.g. 'coach').
     """
-    check_text = f"{job_title.lower()} {location.lower()}"
+    title_lower = job_title.lower()
+    check_text = f"{title_lower} {location.lower()}"
 
-    # Priority order: school-level categories (elementary/secondary) come
-    # before generic role categories (school_admin) so that when the level
-    # is known — either from the title or the location — it wins.
-    priority = [
+    # Phase 1: Check title-only for role categories that should NOT be
+    # overridden by school-level indicators in the location.
+    # e.g. "Division Head" at "Wheeling High School" → school_admin, not secondary.
+    title_only_first = [
         "executive",
         "senior_admin",
         "instructional_coach",
-        "early_childhood",
         "summer_school",
+        "school_admin",
+        "student_support",
+    ]
+    for category in title_only_first:
+        terms = title_categories.get(category, [])
+        for term in terms:
+            if term in title_lower:
+                return category
+
+    # Phase 2: Check combined title+location for school-level categories
+    # so that location indicators (e.g. "Elementary School") contribute.
+    priority = [
+        "early_childhood",
         "sped/interventionist",
         "elementary",
         "secondary",
-        "school_admin",
-        "student_support",
     ]
 
     for category in priority:
@@ -48,9 +59,18 @@ def matches_any_title(
             if term in check_text:
                 return category
 
-    # Check any remaining categories not in the priority list
+    # Phase 3: Check combined text for any role categories not yet matched
+    # (catches cases where location helps identify the role).
+    for category in title_only_first:
+        terms = title_categories.get(category, [])
+        for term in terms:
+            if term in check_text:
+                return category
+
+    # Check any remaining categories not already checked
+    checked = set(title_only_first) | set(priority)
     for category, terms in title_categories.items():
-        if category in priority or category == "_exclusions":
+        if category in checked or category == "_exclusions":
             continue
         for term in terms:
             if term in check_text:

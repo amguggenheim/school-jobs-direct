@@ -66,14 +66,38 @@ import re
 
 _JS_JUNK_RE = re.compile(r"'\);\s*document\.write\('", re.IGNORECASE)
 
+# Small words that stay lowercase in title case (unless first/last word)
+_TITLE_SMALL_WORDS = {
+    "a", "an", "the", "and", "but", "or", "nor", "for", "in", "on",
+    "at", "to", "of", "by", "as", "is", "if", "vs",
+}
+
+
+def _title_case(text: str) -> str:
+    """Convert text to proper title case, keeping small words lowercase."""
+    words = text.split()
+    result = []
+    for i, word in enumerate(words):
+        lower = word.lower()
+        if i == 0 or i == len(words) - 1 or lower not in _TITLE_SMALL_WORDS:
+            # Capitalize first letter, lowercase the rest
+            result.append(word[0].upper() + word[1:].lower() if len(word) > 1 else word.upper())
+        else:
+            result.append(lower)
+    return " ".join(result)
+
+
 def _clean_title(title: str) -> str:
-    """Strip JavaScript document.write() artifacts from scraped titles."""
+    """Strip JavaScript document.write() artifacts and normalize casing."""
     if not title:
         return title
     cleaned = _JS_JUNK_RE.sub(" ", title)
     # Also strip HTML entity leftovers and control chars
     cleaned = cleaned.replace("\r", "").replace("\n", " ")
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+    # Normalize ALL CAPS titles to title case
+    if cleaned.isupper():
+        cleaned = _title_case(cleaned)
     return cleaned
 
 def _serialize_row(row: dict) -> dict:
@@ -162,7 +186,7 @@ async def get_jobs(
     q: Optional[str] = Query(None, description="Search query (substring match on title)"),
     district: Optional[str] = Query(None, description="Filter by district name"),
     region: Optional[str] = Query(None, description="Filter by region"),
-    category: Optional[str] = Query(None, description="Filter by category"),
+    category: Optional[str] = Query(None, description="Filter by category (comma-separated for multiple)"),
     sort: str = Query("newest", description="Sort order: newest or title"),
 ):
     """Return a JSON list of jobs with optional filtering and sorting."""
@@ -173,7 +197,9 @@ async def get_jobs(
             all_districts = db.get_districts(active_only=True)
             region_districts = [d["name"] for d in all_districts if d.get("region", "").lower() == region.lower()]
 
-        jobs = db.get_all_jobs(district=district, search=q, category=category, region_districts=region_districts)
+        # Support comma-separated categories for multi-select
+        categories = [c.strip() for c in category.split(",") if c.strip()] if category else None
+        jobs = db.get_all_jobs(district=district, search=q, categories=categories, region_districts=region_districts)
     except Exception as exc:
         logger.error("Failed to fetch jobs: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve jobs.")
@@ -1225,6 +1251,14 @@ async def startup_event() -> None:
         purge_excluded_jobs()
     except Exception as exc:
         logger.error("Failed to purge excluded jobs: %s", exc)
+
+    # Purge jobs older than 90 days
+    try:
+        deleted = db.purge_old_records(days=90)
+        if deleted:
+            logger.info("Purged %d jobs older than 90 days.", deleted)
+    except Exception as exc:
+        logger.error("Failed to purge old records: %s", exc)
 
     if os.environ.get("RUN_SCRAPER", "").lower() != "true":
         logger.info("RUN_SCRAPER is not enabled; background scraper will not run.")

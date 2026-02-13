@@ -203,7 +203,7 @@ class PostgresDB:
     def get_all_jobs(
         self,
         district: Optional[str] = None,
-        category: Optional[str] = None,
+        categories: Optional[List[str]] = None,
         search: Optional[str] = None,
         region_districts: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
@@ -211,10 +211,10 @@ class PostgresDB:
 
         Parameters
         ----------
-        district : filter by exact district name (case-insensitive).
-        category : filter by exact category (case-insensitive).
-        search   : case-insensitive substring match on title or
-                   description_snippet.
+        district   : filter by exact district name (case-insensitive).
+        categories : filter by one or more categories (case-insensitive).
+        search     : case-insensitive substring match on title or
+                     description_snippet.
         """
         clauses: List[str] = []
         params: List[Any] = []
@@ -222,9 +222,10 @@ class PostgresDB:
         if district:
             clauses.append("LOWER(district) = LOWER(%s)")
             params.append(district)
-        if category:
-            clauses.append("LOWER(category) = LOWER(%s)")
-            params.append(category)
+        if categories:
+            placeholders = ", ".join(["LOWER(%s)"] * len(categories))
+            clauses.append(f"LOWER(category) IN ({placeholders})")
+            params.extend(categories)
         if search:
             clauses.append(
                 "(LOWER(title) LIKE %s OR LOWER(description_snippet) LIKE %s)"
@@ -240,7 +241,11 @@ class PostgresDB:
                 # No districts in this region — return nothing
                 clauses.append("FALSE")
 
-        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        # Exclude jobs older than 90 days
+        clauses.append("first_seen >= %s")
+        params.append(_now() - timedelta(days=90))
+
+        where = " WHERE " + " AND ".join(clauses)
         sql = f"SELECT * FROM jobs{where} ORDER BY last_seen DESC;"
 
         with self.conn.cursor() as cur:

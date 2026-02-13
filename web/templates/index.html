@@ -91,19 +91,23 @@
         <select id="filter-region" onchange="applyFilters()" aria-label="Filter by region">
           <option value="">All Regions</option>
         </select>
-        <select id="filter-category" onchange="applyFilters()" aria-label="Filter by category">
-          <option value="">All Categories</option>
-          <option value="executive">Executive</option>
-          <option value="senior_admin">Senior Admin</option>
-          <option value="school_admin">School Admin</option>
-          <option value="instructional_coach">Instructional Coach</option>
-          <option value="early_childhood">Early Childhood</option>
-          <option value="sped/interventionist">SPED/Interventionist</option>
-          <option value="elementary">Elementary Teacher</option>
-          <option value="secondary">Secondary Teacher</option>
-          <option value="student_support">Student Support</option>
-          <option value="summer_school">Summer School</option>
-        </select>
+        <div class="multi-select" id="filter-category-wrap">
+          <button type="button" class="multi-select-btn" id="filter-category-btn" onclick="toggleCategoryDropdown()" aria-label="Filter by category">
+            All Categories <span class="multi-select-arrow">&#9662;</span>
+          </button>
+          <div class="multi-select-dropdown" id="filter-category-dropdown">
+            <label><input type="checkbox" value="executive" onchange="applyFilters()"> Executive</label>
+            <label><input type="checkbox" value="senior_admin" onchange="applyFilters()"> Senior Admin</label>
+            <label><input type="checkbox" value="school_admin" onchange="applyFilters()"> School Admin</label>
+            <label><input type="checkbox" value="instructional_coach" onchange="applyFilters()"> Instructional Coach</label>
+            <label><input type="checkbox" value="early_childhood" onchange="applyFilters()"> Early Childhood</label>
+            <label><input type="checkbox" value="sped/interventionist" onchange="applyFilters()"> SPED/Interventionist</label>
+            <label><input type="checkbox" value="elementary" onchange="applyFilters()"> Elementary Teacher</label>
+            <label><input type="checkbox" value="secondary" onchange="applyFilters()"> Secondary Teacher</label>
+            <label><input type="checkbox" value="student_support" onchange="applyFilters()"> Student Support</label>
+            <label><input type="checkbox" value="summer_school" onchange="applyFilters()"> Summer School</label>
+          </div>
+        </div>
         <select id="filter-sort" onchange="applyFilters()" aria-label="Sort results">
           <option value="newest">Newest First</option>
           <option value="oldest">Oldest First</option>
@@ -357,7 +361,7 @@
     try {
       kofiWidgetOverlay.draw('oneboard', {
         'type': 'floating-chat',
-        'floating-chat.donateButton.text': 'Support\\nOneBoard',
+        'floating-chat.donateButton.text': 'Support OneBoard',
         'floating-chat.donateButton.background-color': '#1e3a5f',
         'floating-chat.donateButton.text-color': '#fff'
       });

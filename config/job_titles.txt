@@ -449,4 +449,5 @@ instructional support coordinator
 !psychologist intern
 !counselor intern
 !social work intern
+!social worker intern
 !writing intern
