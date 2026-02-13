@@ -374,16 +374,10 @@
 
   <script src="/static/app.js"></script>
 
-  <!-- Ko-fi floating widget (non-blocking) -->
-  <script src="https://storage.ko-fi.com/cdn/scripts/overlay-widget.js" async onload="
-    try {
-      kofiWidgetOverlay.draw('oneboard', {
-        'type': 'floating-chat',
-        'floating-chat.donateButton.text': 'Support\nOneBoard',
-        'floating-chat.donateButton.background-color': '#1e3a5f',
-        'floating-chat.donateButton.text-color': '#fff'
-      });
-    } catch(e) { console.warn('Ko-fi widget failed to load:', e); }
-  "></script>
+  <!-- Floating support button (own markup — no third-party widget) -->
+  <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener" class="floating-support-btn" aria-label="Support OneBoard on Ko-fi">
+    <span class="floating-support-icon">&#9749;</span>
+    <span class="floating-support-text">Support<br>OneBoard</span>
+  </a>
 </body>
 </html>

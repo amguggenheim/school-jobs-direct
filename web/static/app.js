@@ -43,10 +43,10 @@ function toggleMobileMenu() {
   var navLinks = document.querySelector('.nav-links');
   if (navLinks) {
     navLinks.classList.toggle('open');
-    // Hide Ko-fi widget when mobile menu is open
-    var kofi = document.querySelector('.floatingchat-container-wrap');
-    if (kofi) {
-      kofi.style.display = navLinks.classList.contains('open') ? 'none' : '';
+    // Hide floating support button when mobile menu is open
+    var supportBtn = document.querySelector('.floating-support-btn');
+    if (supportBtn) {
+      supportBtn.style.display = navLinks.classList.contains('open') ? 'none' : '';
     }
   }
 }
