@@ -987,6 +987,13 @@ def run_scrape() -> None:
     except Exception as exc:
         logger.error("Failed to send subscriber emails: %s", exc)
 
+    # Query aged-out jobs (hidden from site but still in DB)
+    aged_out_jobs: list[dict] = []
+    try:
+        aged_out_jobs = db.get_aged_out_jobs()
+    except Exception as exc:
+        logger.error("Failed to query aged-out jobs: %s", exc)
+
     # Send exclusion audit email to admin
     try:
         send_exclusion_audit(
@@ -995,6 +1002,7 @@ def run_scrape() -> None:
             auto_disabled_districts, url_updated_districts,
             district_scrapers=district_scrapers,
             prev_counts=prev_counts,
+            aged_out_jobs=aged_out_jobs,
         )
     except Exception as exc:
         logger.error("Failed to send exclusion audit email: %s", exc)
@@ -1014,6 +1022,7 @@ def send_exclusion_audit(
     url_updated_districts: list[tuple[str, str, str]] | None = None,
     district_scrapers: dict[str, str] | None = None,
     prev_counts: dict[str, int] | None = None,
+    aged_out_jobs: list[dict] | None = None,
 ) -> None:
     """Email the admin a scrape audit report.
 
@@ -1029,7 +1038,7 @@ def send_exclusion_audit(
     if (not excluded_jobs and not missing_location_jobs
             and not zero_job_districts and not district_job_counts
             and not stale_districts and not auto_disabled_districts
-            and not url_updated_districts):
+            and not url_updated_districts and not aged_out_jobs):
         return
 
     import smtplib
@@ -1252,6 +1261,39 @@ def send_exclusion_audit(
             f"</table>"
         )
 
+    # Build aged-out jobs section
+    aged_out_html = ""
+    if aged_out_jobs:
+        # Group by district for readability
+        by_district: dict[str, list[dict]] = {}
+        for j in aged_out_jobs:
+            by_district.setdefault(j["district"], []).append(j)
+
+        aged_rows = ""
+        for district in sorted(by_district.keys()):
+            for j in by_district[district]:
+                aged_rows += (
+                    f"<tr>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{j['title']}</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{district}</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{j['date']}</td>"
+                    f"</tr>"
+                )
+        aged_out_html = (
+            f"<h2 style='color:#7f8c8d;margin-top:32px;'>Aged Out &mdash; "
+            f"{len(aged_out_jobs)} Job(s) Hidden (>90 Days)</h2>"
+            f"<p style='color:#666;'>These jobs are older than 90 days and no longer visible on the site. "
+            f"They remain in the database and will reappear if reposted.</p>"
+            f"<table style='border-collapse:collapse;width:100%;'>"
+            f"<tr style='background:#f5f5f5;'>"
+            f"<th style='padding:8px;text-align:left;'>Title</th>"
+            f"<th style='padding:8px;text-align:left;'>District</th>"
+            f"<th style='padding:8px;text-align:left;'>Posted</th>"
+            f"</tr>"
+            f"{aged_rows}"
+            f"</table>"
+        )
+
     html_body = (
         f"<html><body style='font-family:Arial,sans-serif;color:#333;max-width:800px;margin:0 auto;'>"
         f"{disabled_html}"
@@ -1261,6 +1303,7 @@ def send_exclusion_audit(
         f"{summary_html}"
         f"{exclusion_html}"
         f"{missing_loc_html}"
+        f"{aged_out_html}"
         f"</body></html>"
     )
 
@@ -1279,6 +1322,8 @@ def send_exclusion_audit(
             subject_parts.append(f"{len(excluded_jobs)} excluded")
         if missing_location_jobs:
             subject_parts.append(f"{len(missing_location_jobs)} missing location")
+        if aged_out_jobs:
+            subject_parts.append(f"{len(aged_out_jobs)} aged out")
         msg["Subject"] = f"OneBoard - Scrape Audit ({', '.join(subject_parts)})"
         msg["From"] = gmail_address
         msg["To"] = admin_email

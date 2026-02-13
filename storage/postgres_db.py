@@ -436,6 +436,31 @@ class PostgresDB:
             cur.execute("SELECT COUNT(*) FROM districts WHERE active = TRUE;")
             return cur.fetchone()[0]
 
+    def get_aged_out_jobs(self, days: int = 90) -> list[dict]:
+        """Return jobs older than *days* by posted_date (or first_seen fallback).
+
+        These are jobs still in the DB but hidden from the site by the 90-day
+        display filter.  Returns list of dicts with title, district, posted_date.
+        """
+        cutoff = (_now() - timedelta(days=days)).strftime("%Y-%m-%d")
+        sql = f"""
+            SELECT title, district, posted_date, first_seen
+            FROM jobs
+            WHERE {_DATE_COALESCE_SQL} < %s::date
+            ORDER BY district, title;
+        """
+        with self.conn.cursor() as cur:
+            cur.execute(sql, (cutoff,))
+            rows = cur.fetchall()
+        return [
+            {
+                "title": r[0],
+                "district": r[1],
+                "date": r[2] or (r[3].strftime("%Y-%m-%d") if r[3] else "unknown"),
+            }
+            for r in rows
+        ]
+
     def purge_old_records(self, days: int = 90) -> int:
         """Delete jobs whose *last_seen* is older than *days* ago.
 
