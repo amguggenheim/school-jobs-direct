@@ -985,6 +985,56 @@ input, select, button {
   margin: 0 auto;
 }
 
+.footer-links {
+  margin-top: 8px;
+}
+
+.footer-links a {
+  color: #b0c4de;
+  text-decoration: underline;
+  font-size: 0.85rem;
+}
+
+.footer-links a:hover {
+  color: #fff;
+}
+
+.footer-disclaimer {
+  margin-top: 12px;
+  font-size: 0.78rem;
+  color: #666;
+  max-width: 640px;
+  margin-left: auto;
+  margin-right: auto;
+  line-height: 1.5;
+}
+
+/* ===== Privacy Page ===== */
+.privacy-items {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.privacy-item {
+  background: #fff;
+  border-radius: 10px;
+  padding: 24px 28px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+
+.privacy-item h3 {
+  font-size: 1.05rem;
+  color: #1e3a5f;
+  margin-bottom: 6px;
+}
+
+.privacy-item p {
+  color: #555;
+  line-height: 1.7;
+  margin: 0;
+}
+
 /* ===== View Transitions ===== */
 .view {
   animation: viewFadeIn 0.25s ease;
@@ -1100,30 +1150,34 @@ input, select, button {
   }
 }
 
-/* ===== Ko-fi Floating Widget Override (top-right) ===== */
+/* ===== Ko-fi Floating Widget Override (top-right, compact) ===== */
 .floatingchat-container-wrap,
 .floatingchat-container {
   bottom: auto !important;
   top: 72px !important;
   right: 20px !important;
   left: auto !important;
+  transform: scale(0.8) !important;
+  transform-origin: top right !important;
 }
 
 .floatingchat-container-wrap .floating-chat-kofi-popup-iframe {
   bottom: auto !important;
-  top: 56px !important;
+  top: 48px !important;
 }
 
 @media (max-width: 768px) {
   .floatingchat-container-wrap,
   .floatingchat-container {
     top: auto !important;
-    bottom: 20px !important;
-    right: 16px !important;
+    bottom: 16px !important;
+    right: 12px !important;
+    transform: scale(0.75) !important;
+    transform-origin: bottom right !important;
   }
   .floatingchat-container-wrap .floating-chat-kofi-popup-iframe {
     top: auto !important;
-    bottom: 56px !important;
+    bottom: 48px !important;
   }
 }
 
