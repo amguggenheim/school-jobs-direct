@@ -464,6 +464,9 @@ async function subscribe(e) {
     statusEl.className = 'form-status success';
     statusEl.style.display = 'block';
 
+    // Show gratitude modal (peak gratitude moment)
+    showGratitudeModal();
+
     // Reset form
     document.getElementById('alert-email').value = '';
     alertExclusions = [];
@@ -792,6 +795,37 @@ function renderDistrictGrid() {
     '</div>';
   }
   grid.innerHTML = html;
+}
+
+// ===== Gratitude Modal =====
+
+function showGratitudeModal() {
+  // Check if user dismissed within the last 7 days
+  var dismissed = localStorage.getItem('gratitude_dismissed');
+  if (dismissed) {
+    var dismissedAt = parseInt(dismissed, 10);
+    var sevenDays = 7 * 24 * 60 * 60 * 1000;
+    if (Date.now() - dismissedAt < sevenDays) {
+      return; // Still within cooldown
+    }
+  }
+
+  var modal = document.getElementById('gratitude-modal');
+  if (modal) {
+    modal.style.display = 'flex';
+  }
+}
+
+function closeGratitudeModal() {
+  var modal = document.getElementById('gratitude-modal');
+  if (modal) {
+    modal.style.display = 'none';
+  }
+}
+
+function dismissGratitudeModal() {
+  localStorage.setItem('gratitude_dismissed', String(Date.now()));
+  closeGratitudeModal();
 }
 
 // ===== Init =====

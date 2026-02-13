@@ -17,7 +17,7 @@
         <a href="#" class="nav-link" data-view="alerts" onclick="showView('alerts'); return false;">Email Alerts</a>
         <a href="#" class="nav-link" data-view="add-district" onclick="showView('add-district'); return false;">Add District</a>
         <a href="#" class="nav-link" data-view="faq" onclick="showView('faq'); return false;">FAQ</a>
-        <a href="#" class="nav-link" data-view="support" onclick="showView('support'); return false;">Support Us</a>
+        <a href="#" class="nav-link" data-view="support" onclick="showView('support'); return false;">Support the Board</a>
       </div>
       <button class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle menu">
         <span></span><span></span><span></span>
@@ -244,14 +244,14 @@
   <!-- View 5: Support Us -->
   <div id="view-support" class="view" style="display:none">
     <div class="page-section support-section">
-      <h2>Support OneBoard</h2>
-      <p class="section-subtitle">This site is free to use and run by volunteers. If it helped you find a job or saved you time, consider buying us a coffee.</p>
+      <h2>Support the Board</h2>
+      <p class="section-subtitle">OneBoard is free and built by an educator. If it saved you time this week, consider helping keep the scrapers running.</p>
 
       <div class="support-card">
-        <div class="support-icon">&#9749;</div>
-        <p>Every donation helps cover hosting costs and keeps this site running for educators across the country.</p>
-        <a href="https://buymeacoffee.com/YOUR_USERNAME_HERE" target="_blank" rel="noopener" class="btn btn-primary btn-lg">Buy Me a Coffee</a>
-        <p class="support-note">No account needed. All donations are anonymous.</p>
+        <div class="support-icon">&#9889;</div>
+        <p>Every contribution goes directly to hosting, database costs, and adding new districts.</p>
+        <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener" class="btn btn-primary btn-lg">Support the Board</a>
+        <p class="support-note">No account needed. Apple Pay &amp; Google Pay accepted.</p>
       </div>
 
       <div class="support-details">
@@ -265,6 +265,18 @@
     </div>
   </div>
 
+  <!-- Gratitude Modal (post-subscribe) -->
+  <div id="gratitude-modal" class="modal-overlay" style="display:none">
+    <div class="modal-card">
+      <h2>Alerts are active! &#x1F514;</h2>
+      <p>I'm a high school English teacher who built this because I found district job boards to be a total pain in the neck. This tool is free, but if it saves you a headache this week, would you consider supporting the job board to keep the scrapers running?</p>
+      <div class="modal-actions">
+        <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener" class="btn btn-primary btn-lg" onclick="closeGratitudeModal()">Support the Board</a>
+        <button type="button" class="btn btn-outline btn-lg" onclick="dismissGratitudeModal()">Maybe later</button>
+      </div>
+    </div>
+  </div>
+
   <footer class="footer">
     <div class="footer-inner">
       <p>OneBoard &mdash; Updated daily</p>
@@ -272,5 +284,17 @@
   </footer>
 
   <script src="/static/app.js"></script>
+
+  <!-- Ko-fi floating widget (non-blocking) -->
+  <script src="https://storage.ko-fi.com/cdn/scripts/overlay-widget.js" async onload="
+    try {
+      kofiWidgetOverlay.draw('oneboard', {
+        'type': 'floating-chat',
+        'floating-chat.donateButton.text': 'Support the Board',
+        'floating-chat.donateButton.background-color': '#1e3a5f',
+        'floating-chat.donateButton.text-color': '#fff'
+      });
+    } catch(e) { console.warn('Ko-fi widget failed to load:', e); }
+  "></script>
 </body>
 </html>
