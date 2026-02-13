@@ -49,6 +49,13 @@ input, select, button {
   font-weight: 700;
   color: #fff;
   letter-spacing: -0.02em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.logo-img {
+  height: 32px;
+  width: auto;
 }
 
 .nav-links {
