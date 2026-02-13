@@ -1244,8 +1244,18 @@ input, select, button {
     display: flex;
   }
 
+  .nav-link {
+    padding: 12px 16px;
+    font-size: 1rem;
+    border-radius: 8px;
+  }
+
   .mobile-menu-btn {
     display: flex;
+  }
+
+  .hero {
+    padding: 48px 20px 64px;
   }
 
   .hero h1 {
@@ -1254,6 +1264,7 @@ input, select, button {
 
   .hero-subtitle {
     font-size: 1rem;
+    margin-bottom: 28px;
   }
 
   .hero-stats {
@@ -1270,6 +1281,7 @@ input, select, button {
 
   .search-bar input {
     padding: 14px 16px;
+    font-size: 16px; /* Prevents iOS zoom on focus */
   }
 
   .search-bar .btn {
@@ -1283,10 +1295,15 @@ input, select, button {
 
   .filters select {
     min-width: unset;
+    font-size: 16px; /* Prevents iOS zoom on focus */
   }
 
   .multi-select {
     min-width: unset;
+  }
+
+  .multi-select-btn {
+    font-size: 16px; /* Prevents iOS zoom on focus */
   }
 
   .multi-select-dropdown {
@@ -1295,6 +1312,7 @@ input, select, button {
     right: 16px;
     top: auto;
     max-height: 60vh;
+    -webkit-overflow-scrolling: touch;
   }
 
   .multi-select-dropdown label {
@@ -1313,6 +1331,10 @@ input, select, button {
     padding: 16px;
   }
 
+  .job-card:hover {
+    transform: none; /* Disable hover lift on touch */
+  }
+
   .job-card-title {
     font-size: 0.95rem;
     overflow-wrap: break-word;
@@ -1327,6 +1349,11 @@ input, select, button {
     align-self: flex-start;
   }
 
+  .btn-sm {
+    padding: 10px 20px;
+    min-height: 44px;
+  }
+
   .chip {
     padding: 8px 14px;
     min-height: 44px;
@@ -1337,6 +1364,14 @@ input, select, button {
     min-height: 48px;
   }
 
+  .alert-form-actions {
+    flex-direction: column;
+  }
+
+  .alert-form-actions .btn {
+    width: 100%;
+  }
+
   .contact-box {
     padding: 20px;
   }
@@ -1345,22 +1380,80 @@ input, select, button {
     min-height: 100px;
   }
 
+  .contact-box input,
+  .contact-box textarea {
+    font-size: 16px; /* Prevents iOS zoom on focus */
+  }
+
+  .form-group input[type="text"],
+  .form-group input[type="email"],
+  .form-group input[type="url"],
+  .form-group select {
+    font-size: 16px; /* Prevents iOS zoom on focus */
+  }
+
   .detect-row {
     flex-direction: column;
+  }
+
+  .detect-row .btn {
+    width: 100%;
+    padding: 14px;
+  }
+
+  .detect-row input {
+    font-size: 16px; /* Prevents iOS zoom on focus */
   }
 
   .district-grid {
     grid-template-columns: 1fr;
   }
 
+  .page-section {
+    margin: 32px auto;
+  }
+
   .page-section h2 {
     font-size: 1.4rem;
+  }
+
+  .section-subtitle {
+    font-size: 0.95rem;
+    margin-bottom: 24px;
+  }
+
+  .privacy-item {
+    padding: 18px 20px;
+  }
+
+  .preview-results-list {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .preview-job {
+    padding: 12px 16px;
+  }
+
+  .preview-job-meta {
+    gap: 8px;
+  }
+
+  .footer {
+    padding: 24px 16px;
+  }
+
+  .footer-disclaimer {
+    font-size: 0.72rem;
   }
 }
 
 @media (max-width: 480px) {
   .hero {
-    padding: 40px 16px 60px;
+    padding: 36px 16px 52px;
+  }
+
+  .hero h1 {
+    font-size: 1.5rem;
   }
 
   .hero-stats {
@@ -1369,20 +1462,27 @@ input, select, button {
   }
 
   .search-section {
-    padding: 0 16px;
+    padding: 0 12px;
+  }
+
+  .search-bar {
+    padding: 6px;
   }
 
   .jobs-container {
-    padding: 0 16px;
+    padding: 0 12px;
+    margin-top: 24px;
   }
 
   .page-section {
-    padding: 0 16px;
+    padding: 0 12px;
+    margin: 24px auto;
   }
 
   .job-card {
     padding: 14px 12px;
     border-left-width: 3px;
+    border-radius: 8px;
   }
 
   .job-card-title {
@@ -1416,7 +1516,42 @@ input, select, button {
   }
 
   .support-card {
-    padding: 32px 20px;
+    padding: 28px 16px;
+  }
+
+  .support-card p {
+    font-size: 0.95rem;
+  }
+
+  .modal-overlay {
+    padding: 16px;
+  }
+
+  .modal-card {
+    padding: 28px 16px;
+  }
+
+  .modal-card h2 {
+    font-size: 1.2rem;
+  }
+
+  .modal-card p {
+    font-size: 0.88rem;
+    margin-bottom: 20px;
+  }
+
+  .modal-actions .btn {
+    max-width: 100%;
+  }
+
+  .chips-container {
+    gap: 6px;
+  }
+
+  .chip {
+    font-size: 0.8rem;
+    padding: 6px 12px;
+    min-height: 40px;
   }
 }
 
@@ -1448,9 +1583,16 @@ input, select, button {
   color: #fff;
 }
 
-.floating-support-icon {
-  font-size: 1.3rem;
-  line-height: 1;
+.kofi-icon {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.1em;
+  flex-shrink: 0;
+}
+
+.kofi-icon-float {
+  width: 1.3rem;
+  height: 1.3rem;
 }
 
 .floating-support-text {
@@ -1463,6 +1605,12 @@ input, select, button {
     right: 12px;
     padding: 8px 14px;
     font-size: 0.8rem;
+    gap: 6px;
+  }
+
+  .kofi-icon-float {
+    width: 1.1rem;
+    height: 1.1rem;
   }
 }
 
