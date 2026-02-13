@@ -181,20 +181,29 @@ class PostgresDB:
     # ------------------------------------------------------------------
 
     def _create_tables(self) -> None:
-        """Ensure all required tables exist."""
+        """Ensure all required tables and columns exist.
+
+        Runs on every startup so the DB schema stays in sync with the code
+        regardless of when the instance was first deployed.
+        """
         self._ensure_connection()
         with self._cursor() as cur:
+            # 1. Create all tables (idempotent)
             cur.execute(_SCHEMA_SQL)
-            # Migrations for existing tables
-            cur.execute("""
-                ALTER TABLE subscribers
-                ADD COLUMN IF NOT EXISTS categories JSONB DEFAULT '[]';
-            """)
-            cur.execute("""
-                ALTER TABLE subscribers
-                ADD COLUMN IF NOT EXISTS positions JSONB DEFAULT '[]';
-            """)
-            # Clean up empty-string dates so COALESCE(NULLIF(...)) can
+
+            # 2. Column migrations — safe to re-run on every deploy
+            for col, default in [
+                ("categories", "'[]'"),
+                ("keywords", "'[]'"),
+                ("exclusions", "'[]'"),
+                ("positions", "'[]'"),
+            ]:
+                cur.execute(f"""
+                    ALTER TABLE subscribers
+                    ADD COLUMN IF NOT EXISTS {col} JSONB DEFAULT {default};
+                """)
+
+            # 3. Clean up empty-string dates so COALESCE(NULLIF(...)) can
             # populate them on the next scrape run.
             cur.execute("""
                 UPDATE jobs SET posted_date = NULL
