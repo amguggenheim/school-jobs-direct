@@ -23,7 +23,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel
+from pydantic import BaseModel, validator
 from starlette.concurrency import run_in_threadpool
 
 from storage.postgres_db import PostgresDB, _generate_job_id
@@ -69,7 +69,8 @@ _RATE_LIMIT = 10          # max requests per window
 _RATE_WINDOW = 60         # seconds
 _rate_buckets: dict[str, collections.deque] = {}
 _RATE_LIMITED_PREFIXES = ("/api/jobs", "/api/subscribers", "/api/preview-alert",
-                          "/api/test-alert", "/api/contact")
+                          "/api/test-alert", "/api/contact", "/api/districts/detect",
+                          "/api/districts/request", "/api/unsubscribe")
 
 
 @app.middleware("http")
@@ -292,6 +293,11 @@ def _serialize_rows(rows: list[dict]) -> list[dict]:
 # Pydantic request/response models
 # ---------------------------------------------------------------------------
 
+def _sanitize_email(v: str) -> str:
+    """Strip newlines and whitespace from email to prevent header injection."""
+    return v.replace("\r", "").replace("\n", "").strip()
+
+
 class SubscriberCreate(BaseModel):
     email: str
     districts: List[str] = []
@@ -301,14 +307,53 @@ class SubscriberCreate(BaseModel):
     positions: List[str] = []
     frequency: str = "daily"
 
+    @validator("email")
+    def validate_email(cls, v):
+        v = _sanitize_email(v)
+        if not v or "@" not in v or len(v) > 254:
+            raise ValueError("Invalid email address")
+        return v
+
+    @validator("frequency")
+    def validate_frequency(cls, v):
+        if v not in ("daily", "weekly"):
+            raise ValueError("Frequency must be daily or weekly")
+        return v
+
+    @validator("districts", "categories", "keywords", "exclusions", "positions")
+    def limit_list_size(cls, v):
+        if len(v) > 200:
+            raise ValueError("Too many items")
+        return v
+
 
 class ContactMessage(BaseModel):
     email: str = ""
     message: str
 
+    @validator("email")
+    def validate_email(cls, v):
+        if v:
+            v = _sanitize_email(v)
+            if "@" not in v or len(v) > 254:
+                raise ValueError("Invalid email address")
+        return v
+
+    @validator("message")
+    def limit_message(cls, v):
+        if len(v) > 5000:
+            raise ValueError("Message too long (max 5000 characters)")
+        return v
+
 
 class DistrictDetectRequest(BaseModel):
     url: str
+
+    @validator("url")
+    def validate_url(cls, v):
+        if len(v) > 2000:
+            raise ValueError("URL too long")
+        return v
 
 
 class DistrictRequestBody(BaseModel):
@@ -316,6 +361,12 @@ class DistrictRequestBody(BaseModel):
     name: str = ""
     detected_platform: str = ""
     region: str = ""
+
+    @validator("url")
+    def validate_url(cls, v):
+        if len(v) > 2000:
+            raise ValueError("URL too long")
+        return v
 
 
 # ---------------------------------------------------------------------------
@@ -780,8 +831,9 @@ async def scrape_test(
     key: str = Query(..., description="Admin API key"),
 ):
     """Run a scraper for one district without upserting to DB. Returns raw listings."""
+    import secrets as _secrets
     admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or key != admin_api_key:
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
         raise HTTPException(status_code=403, detail="Invalid admin key.")
 
     try:
@@ -942,7 +994,7 @@ def purge_excluded_jobs() -> None:
 
     sql = f"DELETE FROM jobs WHERE {where};"
 
-    with db.conn.cursor() as cur:
+    with db._cursor() as cur:
         cur.execute(sql, params)
         deleted = cur.rowcount
 
@@ -1776,7 +1828,7 @@ async def startup_event() -> None:
 
     # Clean corrupted job titles (JavaScript document.write artifacts)
     try:
-        with db.conn.cursor() as cur:
+        with db._cursor() as cur:
             cur.execute(
                 "UPDATE jobs SET title = regexp_replace(title, E'\\'\\);\\s*document\\.write\\(\\'', ' ', 'gi') "
                 "WHERE title LIKE '%document.write%';"
