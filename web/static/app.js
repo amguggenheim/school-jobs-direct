@@ -1117,6 +1117,16 @@ function initStickySearch() {
   var isSticky = false;
 
   function update() {
+    // Disable sticky on mobile
+    if (window.innerWidth <= 768) {
+      if (isSticky) {
+        spacer.classList.remove('visible');
+        spacer.style.height = '';
+        section.classList.remove('sticky');
+        isSticky = false;
+      }
+      return;
+    }
     if (!stickyThreshold) {
       stickyThreshold = section.offsetTop;
     }

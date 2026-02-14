@@ -1417,7 +1417,7 @@ input, select, button {
     top: 60px;
     left: 0;
     right: 0;
-    background: #1e3a5f;
+    background: #fff;
     flex-direction: column;
     padding: 8px 16px 16px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
@@ -1431,10 +1431,16 @@ input, select, button {
     padding: 14px 16px;
     font-size: 1rem;
     border-radius: 8px;
-    color: #fff;
+    color: #1e3a5f;
     min-height: 48px;
     display: flex;
     align-items: center;
+  }
+
+  .nav-link:hover,
+  .nav-link.active {
+    color: #1e3a5f;
+    background: rgba(30, 58, 95, 0.08);
   }
 
   .mobile-menu-btn {
@@ -1515,8 +1521,10 @@ input, select, button {
     position: fixed;
     left: 16px;
     right: 16px;
-    top: auto;
+    top: 50%;
+    transform: translateY(-50%);
     max-height: 60vh;
+    z-index: 1000;
     -webkit-overflow-scrolling: touch;
   }
 
