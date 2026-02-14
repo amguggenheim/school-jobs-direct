@@ -988,14 +988,21 @@ def run_scrape() -> None:
                     s = get_scraper(district_config, scraping_settings)
                     return s, s.fetch_listings()
 
-                # Retry on TimeoutError up to _MAX_RETRIES times
+                # Browser-based scrapers must run in the same thread as the
+                # shared Playwright browser — run them directly with no executor.
+                # Non-browser scrapers use a ThreadPoolExecutor for timeout safety.
+                uses_browser = scraper_type in ("browser", "redrover")
+
                 scraper = None
                 raw_listings = []
                 for attempt in range(1, _MAX_RETRIES + 1):
                     try:
-                        with ThreadPoolExecutor(max_workers=1) as executor:
-                            future = executor.submit(_scrape_district)
-                            scraper, raw_listings = future.result(timeout=_DISTRICT_TIMEOUT)
+                        if uses_browser:
+                            scraper, raw_listings = _scrape_district()
+                        else:
+                            with ThreadPoolExecutor(max_workers=1) as executor:
+                                future = executor.submit(_scrape_district)
+                                scraper, raw_listings = future.result(timeout=_DISTRICT_TIMEOUT)
                         break  # success
                     except FuturesTimeoutError:
                         if attempt < _MAX_RETRIES:
