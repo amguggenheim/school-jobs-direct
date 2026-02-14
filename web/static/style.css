@@ -1711,8 +1711,15 @@ input, select, button {
   }
 
   .hero-stats {
-    flex-direction: column;
-    gap: 16px;
+    gap: 12px;
+  }
+
+  .stat-number {
+    font-size: 1.25rem;
+  }
+
+  .stat-label {
+    font-size: 0.75rem;
   }
 
   .search-section {
