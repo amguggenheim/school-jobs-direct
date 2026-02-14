@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from storage.models import JobListing
 from .base import BaseScraper
@@ -67,192 +68,185 @@ class RedRoverScraper(BaseScraper):
             logger.info(f"[{self.district_name}] Loading {self.base_url}")
             page.goto(self.base_url, wait_until="networkidle", timeout=60000)
 
-            # Wait for job content to render — try multiple selectors
-            # to handle legacy, mid-era, and modern RSC RedRover layouts
-            selectors = [
-                '[aria-label="job opening"]',        # Legacy MUI layout
-                'a[href*="/opening/"]',              # Mid-era links to individual postings
-                'strong',                            # Modern RSC layout uses <strong> for titles
-            ]
-            found = False
-            for sel in selectors:
-                try:
-                    page.wait_for_selector(sel, timeout=10000)
-                    found = True
-                    break
-                except Exception:
-                    continue
-
-            if not found:
-                logger.warning(
-                    f"[{self.district_name}] No job cards found after waiting — "
-                    f"page may be empty or layout changed"
-                )
-
-            return self._extract_listings(page)
+            # Try DOM-based extraction first (legacy/mid-era layouts),
+            # then fall back to RSC script parsing (modern layout)
+            listings = self._extract_from_dom(page)
+            if not listings:
+                listings = self._extract_from_rsc(page)
+            return listings
         finally:
             context.close()
 
-    def _extract_listings(self, page) -> list[JobListing]:
-        """Extract job listings from rendered job cards.
+    def _extract_from_dom(self, page) -> list[JobListing]:
+        """Extract from rendered DOM — works for legacy and mid-era layouts."""
+        # Wait briefly for legacy selectors
+        for sel in ['[aria-label="job opening"]', 'a[href*="/opening/"]']:
+            try:
+                page.wait_for_selector(sel, timeout=5000)
+                break
+            except Exception:
+                continue
+        else:
+            return []  # No legacy selectors found — skip to RSC
 
-        Handles both legacy MUI layout (aria-label cards) and the newer
-        grid layout where each job is a grid item containing a link to
-        /org/{slug}/opening/{id}.
-        """
         raw_jobs = page.evaluate("""() => {
             const results = [];
             const seen = new Set();
-
-            // Date patterns
             const dateRe = /\\b\\d{1,2}\\/\\d{1,2}\\/\\d{2,4}\\b|\\b[A-Z][a-z]{2,8}\\s+\\d{1,2},?\\s+\\d{4}\\b|\\b\\d{4}-\\d{2}-\\d{2}\\b/;
             const postedRe = /[Pp]osted[:\\s]+(?:on\\s+)?([\\w\\s,\\/]+\\d{4})/;
 
-            // Strategy 1: Legacy MUI cards with aria-label="job opening"
+            // Legacy MUI cards
             const legacyCards = document.querySelectorAll('[aria-label="job opening"]');
             for (const card of legacyCards) {
                 const titleEl = card.querySelector('.MuiTypography-h4, h3, h4');
                 const title = titleEl ? titleEl.innerText.trim() : '';
                 if (!title) continue;
-
                 const linkEl = card.querySelector('a[href*="/opening/"]');
                 const url = linkEl ? linkEl.href : '';
                 if (seen.has(url)) continue;
                 seen.add(url);
-
                 const tinyEls = card.querySelectorAll('.MuiTypography-tiny');
                 const meta = Array.from(tinyEls).map(e => e.innerText.trim()).filter(t => t.length > 0);
                 const location = meta.length >= 2 ? meta[1] : '';
-
                 let postedDate = '';
                 const cardText = card.innerText;
                 const postedMatch = cardText.match(postedRe);
                 if (postedMatch) postedDate = postedMatch[1].trim();
                 else { const dm = cardText.match(dateRe); if (dm) postedDate = dm[0]; }
-
                 results.push({title, url, location, postedDate});
             }
 
-            // Strategy 2: Mid-era grid layout — find links to /opening/ pages
+            // Mid-era: links to /opening/ pages
             if (results.length === 0) {
                 const links = document.querySelectorAll('a[href*="/opening/"]');
                 for (const link of links) {
                     const url = link.href;
                     if (seen.has(url)) continue;
                     seen.add(url);
-
                     let container = link.parentElement;
                     for (let i = 0; i < 8 && container; i++) {
                         if (container.parentElement &&
-                            container.parentElement.querySelectorAll('a[href*="/opening/"]').length > 1) {
-                            break;
-                        }
+                            container.parentElement.querySelectorAll('a[href*="/opening/"]').length > 1) break;
                         container = container.parentElement;
                     }
                     if (!container) container = link.parentElement;
-
                     let title = link.innerText.trim();
                     if (!title && container) {
-                        const headingEl = container.querySelector('h1, h2, h3, h4, h5, strong');
-                        title = headingEl ? headingEl.innerText.trim() : '';
+                        const h = container.querySelector('h1,h2,h3,h4,h5,strong');
+                        title = h ? h.innerText.trim() : '';
                     }
                     if (!title) continue;
-
                     let location = '';
                     if (container) {
-                        const lines = container.innerText.split('\\n').map(l => l.trim()).filter(l => l.length > 0);
+                        const lines = container.innerText.split('\\n').map(l => l.trim()).filter(Boolean);
                         for (const line of lines) {
-                            if (line !== title && (
-                                /school|building|campus|center|academy/i.test(line) ||
-                                /\\b(elementary|middle|high|jr|sr|primary)\\b/i.test(line)
-                            )) {
+                            if (line !== title && /school|building|campus|center|academy|elementary|middle|high/i.test(line)) {
                                 location = line.substring(0, 100);
                                 break;
                             }
                         }
                     }
-
-                    let postedDate = '';
-                    if (container) {
-                        const cardText = container.innerText;
-                        const postedMatch = cardText.match(postedRe);
-                        if (postedMatch) postedDate = postedMatch[1].trim();
-                        else { const dm = cardText.match(dateRe); if (dm) postedDate = dm[0]; }
-                    }
-
-                    results.push({title, url, location, postedDate});
+                    results.push({title, url, location, postedDate: ''});
                 }
             }
-
-            // Strategy 3: Modern RSC layout — no /opening/ links, jobs rendered
-            // inline with titles in <strong> tags within a grid
-            if (results.length === 0) {
-                const skipPatterns = /^(job openings?|about us|contact|benefits|our |join |application|learn more|apply now|view all|search|home|menu|close|sign in|log in|back to|copyright|©)/i;
-                const mainEl = document.querySelector('main') || document.body;
-                const strongs = mainEl.querySelectorAll('strong');
-
-                for (const el of strongs) {
-                    // Skip nav/header/footer elements
-                    if (el.closest('nav, header, footer')) continue;
-
-                    const title = el.innerText.trim();
-                    if (!title || title.length < 3 || title.length > 200) continue;
-                    if (skipPatterns.test(title)) continue;
-                    if (seen.has(title)) continue;
-
-                    // Walk up to find the card container: stop when parent has
-                    // multiple children (likely the grid wrapper)
-                    let card = el.parentElement;
-                    for (let i = 0; i < 10 && card && card.parentElement; i++) {
-                        if (card.parentElement.children.length > 2) break;
-                        card = card.parentElement;
-                    }
-
-                    // Require that the card has substantial text (not just a heading)
-                    const cardText = card ? card.innerText : '';
-                    if (cardText.length < 20) continue;
-
-                    // If several strong elements share the same container,
-                    // it's likely a description block, not a card grid — skip
-                    if (card) {
-                        const strongsInCard = card.querySelectorAll('strong');
-                        if (strongsInCard.length > 3) continue;
-                    }
-
-                    seen.add(title);
-
-                    // Extract location from card text
-                    let location = '';
-                    if (card) {
-                        const lines = cardText.split('\\n').map(l => l.trim()).filter(l => l.length > 0);
-                        for (const line of lines) {
-                            if (line !== title && (
-                                /school|building|campus|center|academy/i.test(line) ||
-                                /\\b(elementary|middle|high|jr|sr|primary)\\b/i.test(line)
-                            )) {
-                                location = line.substring(0, 100);
-                                break;
-                            }
-                        }
-                    }
-
-                    // Posted date
-                    let postedDate = '';
-                    if (card) {
-                        const postedMatch = cardText.match(postedRe);
-                        if (postedMatch) postedDate = postedMatch[1].trim();
-                        else { const dm = cardText.match(dateRe); if (dm) postedDate = dm[0]; }
-                    }
-
-                    // No individual job URLs in RSC layout — use empty string
-                    // (Python code will fall back to base_url)
-                    results.push({title, url: '', location, postedDate});
-                }
-            }
-
             return results;
         }""")
 
+        return self._to_listings(raw_jobs)
+
+    def _extract_from_rsc(self, page) -> list[JobListing]:
+        """Extract job titles from Next.js RSC script data.
+
+        Modern RedRover uses React Server Components where job data is
+        streamed via self.__next_f.push() calls.  Job titles appear as
+        "Title: ..." or "Job Title: ..." inside escaped HTML in the
+        script payload.
+        """
+        logger.info(f"[{self.district_name}] Trying RSC script extraction")
+
+        # Collect all script content containing RSC data
+        rsc_text = page.evaluate("""() => {
+            const scripts = document.querySelectorAll('script');
+            const chunks = [];
+            for (const s of scripts) {
+                const t = s.textContent || '';
+                if (t.includes('__next_f')) chunks.push(t);
+            }
+            return chunks.join('\\n');
+        }""")
+
+        if not rsc_text:
+            logger.warning(f"[{self.district_name}] No RSC script data found")
+            return []
+
+        # Decode unicode escapes so we can regex the HTML content
+        try:
+            decoded = rsc_text.encode("utf-8").decode("unicode_escape")
+        except Exception:
+            decoded = rsc_text
+
+        # Strategy A: "Title: X" or "Job Title: X" inside bold/strong tags
+        # These appear as:  <strong ...>Title: Some Job</strong>
+        # or:  <strong ...>Job Title:</strong></b>...<span ...> Some Job </span>
+        titles = set()
+
+        # Pattern 1: Title embedded in the strong tag text
+        for m in re.finditer(
+            r'(?:Job\s+)?Title:\s*([^<]+?)(?:</strong|</span)',
+            decoded, re.IGNORECASE
+        ):
+            title = m.group(1).strip()
+            if title and 3 < len(title) < 200:
+                titles.add(title)
+
+        # Pattern 2: Title after the strong tag, in next span
+        for m in re.finditer(
+            r'(?:Job\s+)?Title:</strong>.*?<span[^>]*>\s*([^<]+?)\s*</span',
+            decoded, re.IGNORECASE | re.DOTALL
+        ):
+            title = m.group(1).strip()
+            if title and 3 < len(title) < 200:
+                titles.add(title)
+
+        # Strategy B: Also look for "Position:" pattern
+        for m in re.finditer(
+            r'Position:\s*([^<]+?)(?:</strong|</span)',
+            decoded, re.IGNORECASE
+        ):
+            title = m.group(1).strip()
+            if title and 3 < len(title) < 200:
+                titles.add(title)
+
+        if not titles:
+            # Strategy C: Fall back to visible page text — look for bold text
+            # that appears on the rendered page
+            logger.info(f"[{self.district_name}] RSC regex found nothing, trying page text")
+            raw_jobs = page.evaluate("""() => {
+                const results = [];
+                const seen = new Set();
+                // Get all bold/strong text visible on page
+                const bolds = document.querySelectorAll('strong, b, [class*="Bold"]');
+                for (const el of bolds) {
+                    if (el.closest('nav, header, footer, script')) continue;
+                    const text = el.innerText.trim();
+                    if (!text || text.length < 3 || text.length > 200) continue;
+                    if (seen.has(text)) continue;
+                    // Skip common UI text
+                    if (/^(job opening|about|contact|benefit|our |join |apply|view|search|home|menu|sign|log|back|©|http)/i.test(text)) continue;
+                    seen.add(text);
+                    results.push({title: text, url: '', location: '', postedDate: ''});
+                }
+                return results;
+            }""")
+            return self._to_listings(raw_jobs)
+
+        logger.info(f"[{self.district_name}] RSC extraction found {len(titles)} titles")
+
+        raw_jobs = [{"title": t, "url": "", "location": "", "postedDate": ""} for t in titles]
+        return self._to_listings(raw_jobs)
+
+    def _to_listings(self, raw_jobs: list[dict]) -> list[JobListing]:
+        """Convert raw job dicts to JobListing objects with dedup."""
         seen = set()
         listings = []
 
