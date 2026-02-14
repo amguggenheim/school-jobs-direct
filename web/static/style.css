@@ -1351,6 +1351,12 @@ input, select, button {
   color: #666;
 }
 
+.footer-kofi {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .footer-disclaimer {
   margin-top: 12px;
   font-size: 0.78rem;
