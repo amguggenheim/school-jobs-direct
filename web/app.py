@@ -19,7 +19,7 @@ if _PROJECT_ROOT not in sys.path:
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -287,10 +287,15 @@ class DistrictRequestBody(BaseModel):
 BASE_URL = os.environ.get("BASE_URL", "https://oneboardk12.com")
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def index(request: Request):
     """Serve the single-page frontend."""
     return templates.TemplateResponse("index.html", {"request": request, "base_url": BASE_URL})
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    return FileResponse(str(_WEB_DIR / "static" / "favicon.ico"), media_type="image/x-icon")
 
 
 @app.get("/health")
@@ -1031,11 +1036,11 @@ def run_scrape() -> None:
 
                 if not raw_listings:
                     zero_job_districts.append(name)
-                    # Auto-disable after 3 consecutive 0-job runs
+                    # Auto-disable after 5 consecutive 0-job runs
                     try:
                         consecutive_zeros = db.get_consecutive_zero_runs(name)
                         # +1 because the current run hasn't been logged yet
-                        if consecutive_zeros + 1 >= 3:
+                        if consecutive_zeros + 1 >= 5:
                             db.set_district_active(name, False)
                             auto_disabled_districts.append(name)
                             logger.warning(
@@ -1197,7 +1202,7 @@ def send_exclusion_audit(
     """Email the admin a scrape audit report.
 
     Sections (in order, each optional):
-    - Auto-disabled districts (3 consecutive 0-job runs)
+    - Auto-disabled districts (5 consecutive 0-job runs)
     - URL redirects detected and updated
     - Scraper health: districts that returned 0 jobs
     - Staleness alerts: districts with >50% job count drop
@@ -1399,7 +1404,7 @@ def send_exclusion_audit(
             f"<h2 style='color:#c0392b;margin-top:32px;'>Auto-Disabled &mdash; "
             f"{len(auto_disabled_districts)} District(s)</h2>"
             f"<p style='color:#666;'>These districts were automatically disabled after "
-            f"3 consecutive scrape runs that returned 0 jobs. "
+            f"5 consecutive scrape runs that returned 0 jobs. "
             f"To re-enable, set <code>active = TRUE</code> in the districts table.</p>"
             f"<ul>{disabled_items}</ul>"
         )
