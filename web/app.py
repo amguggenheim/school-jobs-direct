@@ -270,6 +270,91 @@ def _email_from(address: str) -> str:
     return f"OneBoard Alerts <{address}>"
 
 
+def _build_email_html(
+    title: str,
+    intro: str,
+    jobs: list,
+    unsub_link: str,
+    *,
+    max_rows: int = 50,
+) -> str:
+    """Return a branded HTML email string with an optional job table."""
+    from html import escape
+
+    # Job table rows
+    if jobs:
+        displayed = jobs[:max_rows]
+        rows_html = ""
+        for idx, job in enumerate(displayed):
+            bg = "#f9f9f9" if idx % 2 else "#ffffff"
+            url = escape(job.get("url", "#"), quote=True)
+            job_title = escape(job.get("title", "Untitled"))
+            district = escape(job.get("district", ""))
+            rows_html += (
+                f'<tr style="background:{bg};">'
+                f'<td style="padding:10px 14px;border-bottom:1px solid #eee;">'
+                f'<a href="{url}" style="color:#1e3a5f;text-decoration:none;">{job_title}</a></td>'
+                f'<td style="padding:10px 14px;border-bottom:1px solid #eee;color:#555;">'
+                f"{district}</td></tr>"
+            )
+        truncated_note = ""
+        if len(jobs) > max_rows:
+            truncated_note = (
+                f'<p style="font-size:13px;color:#888;margin:8px 0 0;">Showing {max_rows} of '
+                f"{len(jobs)} matches.</p>"
+            )
+        table_html = (
+            '<table width="100%" cellpadding="0" cellspacing="0" '
+            'style="border-collapse:collapse;margin-top:10px;">'
+            '<tr style="background:#f0f0f0;">'
+            '<th style="padding:10px 14px;text-align:left;font-size:13px;'
+            'color:#555;text-transform:uppercase;letter-spacing:0.5px;">Title</th>'
+            '<th style="padding:10px 14px;text-align:left;font-size:13px;'
+            'color:#555;text-transform:uppercase;letter-spacing:0.5px;">District</th>'
+            f"</tr>{rows_html}</table>{truncated_note}"
+        )
+    else:
+        table_html = (
+            '<p style="color:#555;font-size:15px;">No matching jobs right now &mdash; '
+            "we'll email you as soon as something comes up.</p>"
+        )
+
+    return (
+        '<!DOCTYPE html><html><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1.0">'
+        "</head><body style=\"margin:0;padding:0;background:#f4f4f4;"
+        "font-family:Arial,Helvetica,sans-serif;\">"
+        '<table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;">'
+        "<tr><td align=\"center\" style=\"padding:20px 10px;\">"
+        # Container
+        '<table width="600" cellpadding="0" cellspacing="0" '
+        'style="max-width:600px;width:100%;background:#ffffff;border-radius:8px;'
+        'overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">'
+        # Header bar
+        "<tr><td style=\"background:#1e3a5f;padding:20px 24px;\">"
+        '<span style="color:#ffffff;font-size:22px;font-weight:bold;'
+        'letter-spacing:0.5px;">OneBoard</span></td></tr>'
+        # Title + intro
+        f"<tr><td style=\"padding:28px 24px 10px;\">"
+        f'<h2 style="margin:0 0 10px;color:#1e3a5f;font-size:20px;">{escape(title)}</h2>'
+        f'<p style="margin:0 0 16px;color:#555;font-size:15px;line-height:1.5;">'
+        f"{intro}</p></td></tr>"
+        # Job table
+        f'<tr><td style="padding:0 24px 20px;">{table_html}</td></tr>'
+        # CTA button
+        '<tr><td align="center" style="padding:10px 24px 28px;">'
+        f'<a href="{BASE_URL}" style="display:inline-block;background:#1e3a5f;color:#ffffff;'
+        "padding:12px 28px;border-radius:6px;text-decoration:none;font-size:15px;"
+        'font-weight:bold;">View all jobs &rarr;</a></td></tr>'
+        # Footer
+        '<tr><td style="padding:18px 24px;border-top:1px solid #eee;text-align:center;">'
+        f'<span style="font-size:12px;color:#999;">'
+        f'<a href="{unsub_link}" style="color:#999;text-decoration:underline;">Unsubscribe</a>'
+        f" &middot; OneBoard</span></td></tr>"
+        "</table></td></tr></table></body></html>"
+    )
+
+
 def _serialize_row(row: dict) -> dict:
     """Convert datetime objects to ISO strings for JSON serialization."""
     out = {}
@@ -517,45 +602,19 @@ def _send_welcome_email(subscriber: dict) -> None:
         frequency = subscriber.get("frequency", "daily")
         schedule_note = "every morning" if frequency == "daily" else "once a week"
 
-        if matching_jobs:
-            job_rows = ""
-            for job in matching_jobs[:50]:  # Cap at 50 for welcome email
-                job_rows += (
-                    f"<tr>"
-                    f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
-                    f"<a href='{job.get('url', '#')}'>{job.get('title', 'Untitled')}</a></td>"
-                    f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
-                    f"{job.get('district', '')}</td>"
-                    f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
-                    f"{job.get('posted_date', '')}</td>"
-                    f"</tr>"
-                )
-            jobs_section = (
-                f"<h3>Here are your current matches ({len(matching_jobs)} jobs):</h3>"
-                f"<table style='border-collapse:collapse;width:100%;'>"
-                f"<tr style='background:#f5f5f5;'>"
-                f"<th style='padding:8px;text-align:left;'>Title</th>"
-                f"<th style='padding:8px;text-align:left;'>District</th>"
-                f"<th style='padding:8px;text-align:left;'>Posted</th>"
-                f"</tr>"
-                f"{job_rows}"
-                f"</table>"
-            )
-        else:
-            jobs_section = "<p>No matching jobs right now, but I'll email you as soon as something comes up.</p>"
-
-        html_body = (
-            f"<html><body>"
-            f"<h2>Welcome to OneBoard!</h2>"
-            f"<p>You're all set. Expect an email {schedule_note} with new job postings that match your preferences.</p>"
-            f"{jobs_section}"
-            f"<p style='margin-top:20px;font-size:12px;color:#888;'>"
-            f"<a href='{unsub_link}'>Unsubscribe</a></p>"
-            f"</body></html>"
+        intro = (
+            f"You're all set. Expect an email {schedule_note} with new job "
+            "postings that match your preferences."
+        )
+        html_body = _build_email_html(
+            title="Welcome to OneBoard!",
+            intro=intro,
+            jobs=matching_jobs,
+            unsub_link=unsub_link,
         )
 
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"Welcome to OneBoard — {len(matching_jobs)} jobs match your alert"
+        msg["Subject"] = f"Welcome to OneBoard \u2014 {len(matching_jobs)} jobs match your alert"
         msg["From"] = _email_from(gmail_address)
         msg["To"] = email_addr
         msg.attach(MIMEText(html_body, "html"))
@@ -656,33 +715,11 @@ async def test_alert(body: SubscriberCreate):
         if not matching_jobs:
             return JSONResponse(content={"message": "No matching jobs found. No email sent.", "count": 0})
 
-        # Build email HTML using the same format as send_subscriber_emails
-        job_rows = ""
-        for job in matching_jobs:
-            job_rows += (
-                f"<tr>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
-                f"<a href='{job.get('url', '#')}'>{job.get('title', 'Untitled')}</a></td>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
-                f"{job.get('district', '')}</td>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
-                f"{job.get('posted_date', '')}</td>"
-                f"</tr>"
-            )
-
-        html_body = (
-            f"<html><body>"
-            f"<h2>OneBoard - Test Alert</h2>"
-            f"<p style='color:#666;'>This is a test email with {len(matching_jobs)} matching job(s).</p>"
-            f"<table style='border-collapse:collapse;width:100%;'>"
-            f"<tr style='background:#f5f5f5;'>"
-            f"<th style='padding:8px;text-align:left;'>Title</th>"
-            f"<th style='padding:8px;text-align:left;'>District</th>"
-            f"<th style='padding:8px;text-align:left;'>Posted</th>"
-            f"</tr>"
-            f"{job_rows}"
-            f"</table>"
-            f"</body></html>"
+        html_body = _build_email_html(
+            title="Test Alert",
+            intro=f"This is a test email with {len(matching_jobs)} matching job(s).",
+            jobs=matching_jobs,
+            unsub_link="#",
         )
 
         msg = MIMEMultipart("alternative")
@@ -1756,42 +1793,19 @@ def send_subscriber_emails() -> None:
             if not matching_jobs:
                 continue
 
-            # Build HTML email body
-            job_rows = ""
-            for job in matching_jobs:
-                job_rows += (
-                    f"<tr>"
-                    f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
-                    f"<a href='{job.get('url', '#')}'>{job.get('title', 'Untitled')}</a></td>"
-                    f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
-                    f"{job.get('district', '')}</td>"
-                    f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
-                    f"{job.get('posted_date', '')}</td>"
-                    f"</tr>"
-                )
-
             email_addr = sub["email"]
             token = sub.get("unsubscribe_token", "")
             unsub_link = f"{BASE_URL}/api/unsubscribe?email={quote(email_addr)}&token={quote(token)}"
 
-            html_body = (
-                f"<html><body>"
-                f"<h2>OneBoard - Job Listings</h2>"
-                f"<table style='border-collapse:collapse;width:100%;'>"
-                f"<tr style='background:#f5f5f5;'>"
-                f"<th style='padding:8px;text-align:left;'>Title</th>"
-                f"<th style='padding:8px;text-align:left;'>District</th>"
-                f"<th style='padding:8px;text-align:left;'>Posted</th>"
-                f"</tr>"
-                f"{job_rows}"
-                f"</table>"
-                f"<p style='margin-top:20px;font-size:12px;color:#888;'>"
-                f"<a href='{unsub_link}'>Unsubscribe</a></p>"
-                f"</body></html>"
+            html_body = _build_email_html(
+                title="Your Job Listings",
+                intro="Here are today's job listings matching your alert.",
+                jobs=matching_jobs,
+                unsub_link=unsub_link,
             )
 
             msg = MIMEMultipart("alternative")
-            msg["Subject"] = "OneBoard - Job Listings"
+            msg["Subject"] = f"OneBoard \u2014 {len(matching_jobs)} new job listings"
             msg["From"] = _email_from(gmail_address)
             msg["To"] = email_addr
             msg.attach(MIMEText(html_body, "html"))
