@@ -19,6 +19,7 @@ import time
 
 import psycopg2
 import psycopg2.extras
+import psycopg2.pool
 
 from storage.models import JobListing
 
@@ -132,12 +133,39 @@ CREATE INDEX IF NOT EXISTS idx_scrape_runs_district_time ON scrape_runs (distric
 # Database class
 # ---------------------------------------------------------------------------
 
+class _PooledCursor:
+    """Context manager that borrows a connection from the pool, yields a
+    cursor, and returns the connection when done."""
+
+    def __init__(self, db: "PostgresDB") -> None:
+        self._db = db
+        self._conn = None
+        self._cur = None
+
+    def __enter__(self):
+        self._conn = self._db._getconn()
+        self._cur = self._conn.cursor()
+        return self._cur
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if self._cur:
+            self._cur.close()
+        if self._conn:
+            self._db._putconn(self._conn)
+        return False
+
+
 class PostgresDB:
-    """Thin Postgres wrapper that owns one connection and exposes
-    domain-specific helper methods for the job-scraper application."""
+    """Thin Postgres wrapper with connection pooling.
+
+    Uses ``psycopg2.pool.ThreadedConnectionPool`` so multiple threads
+    (FastAPI thread-pool, background scraper) can safely share connections.
+    """
 
     _CONNECT_RETRIES = 3
     _CONNECT_BACKOFF = 2  # seconds
+    _POOL_MIN = 2
+    _POOL_MAX = 10
 
     def __init__(self, database_url: Optional[str] = None) -> None:
         self.database_url = database_url or os.environ.get("DATABASE_URL", "")
@@ -146,35 +174,44 @@ class PostgresDB:
                 "No database URL provided. Pass one explicitly or set the "
                 "DATABASE_URL environment variable."
             )
+        self._pool: Optional[psycopg2.pool.ThreadedConnectionPool] = None
         self._connect()
         self._create_tables()
 
     def _connect(self) -> None:
-        """Connect to the database with retries."""
+        """Create the connection pool with retries."""
         for attempt in range(1, self._CONNECT_RETRIES + 1):
             try:
-                self.conn = psycopg2.connect(self.database_url)
-                self.conn.autocommit = True
+                self._pool = psycopg2.pool.ThreadedConnectionPool(
+                    self._POOL_MIN, self._POOL_MAX, self.database_url,
+                )
                 return
             except psycopg2.OperationalError:
                 if attempt == self._CONNECT_RETRIES:
                     raise
                 logger.warning(
-                    "DB connection attempt %d/%d failed, retrying in %ds...",
+                    "DB pool creation attempt %d/%d failed, retrying in %ds...",
                     attempt, self._CONNECT_RETRIES, self._CONNECT_BACKOFF,
                 )
                 time.sleep(self._CONNECT_BACKOFF)
 
-    def _ensure_connection(self) -> None:
-        """Reconnect if the connection was lost."""
-        if self.conn.closed:
-            logger.warning("DB connection lost, reconnecting...")
+    def _getconn(self):
+        """Get a connection from the pool, recreating pool if closed."""
+        if self._pool is None or self._pool.closed:
+            logger.warning("DB pool lost, recreating...")
             self._connect()
+        conn = self._pool.getconn()
+        conn.autocommit = True
+        return conn
+
+    def _putconn(self, conn) -> None:
+        """Return a connection to the pool."""
+        if self._pool and not self._pool.closed:
+            self._pool.putconn(conn)
 
     def _cursor(self):
-        """Return a cursor, reconnecting first if needed."""
-        self._ensure_connection()
-        return self.conn.cursor()
+        """Return a context-managed cursor that auto-returns the connection."""
+        return _PooledCursor(self)
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -768,7 +805,7 @@ class PostgresDB:
     # ------------------------------------------------------------------
 
     def close(self) -> None:
-        """Close the underlying database connection."""
-        if self.conn and not self.conn.closed:
-            self.conn.close()
-            logger.info("Database connection closed.")
+        """Close all connections in the pool."""
+        if self._pool and not self._pool.closed:
+            self._pool.closeall()
+            logger.info("Database connection pool closed.")

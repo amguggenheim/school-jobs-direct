@@ -9,7 +9,7 @@ import sys
 import time as _time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import List, Optional
+from typing import Any, List, Optional
 from urllib.parse import quote
 
 # Ensure project root is on sys.path so we can import sibling packages.
@@ -19,6 +19,7 @@ if _PROJECT_ROOT not in sys.path:
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -48,9 +49,13 @@ db = PostgresDB(DATABASE_URL)
 # ---------------------------------------------------------------------------
 app = FastAPI(title="OneBoard", version="1.0.0")
 
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "https://oneboardk12.com",
+        "https://www.oneboardk12.com",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -79,11 +84,15 @@ async def https_redirect(request: Request, call_next):
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    """Add security headers to every response."""
+    """Add security headers and cache-control for static assets."""
     response = await call_next(request)
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    # Cache static assets (CSS, JS, images) for 1 day
+    if request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "public, max-age=86400"
     return response
 
 
@@ -111,6 +120,35 @@ async def rate_limit(request: Request, call_next):
         bucket.append(now)
 
     return await call_next(request)
+
+
+# ---------------------------------------------------------------------------
+# Global exception handler
+# ---------------------------------------------------------------------------
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.error("Unhandled exception on %s: %s", request.url.path, exc, exc_info=True)
+    return JSONResponse({"detail": "Internal server error."}, status_code=500)
+
+
+# ---------------------------------------------------------------------------
+# In-memory response cache (invalidated after each scrape)
+# ---------------------------------------------------------------------------
+_response_cache: dict[str, tuple[float, Any]] = {}
+_CACHE_TTL = 300  # 5 minutes
+
+def _cache_get(key: str):
+    """Return cached value if still valid, else None."""
+    entry = _response_cache.get(key)
+    if entry and (_time.monotonic() - entry[0]) < _CACHE_TTL:
+        return entry[1]
+    return None
+
+def _cache_set(key: str, value: Any) -> None:
+    _response_cache[key] = (_time.monotonic(), value)
+
+def _cache_clear() -> None:
+    _response_cache.clear()
 
 
 # Static files & templates
@@ -339,15 +377,17 @@ async def sitemap_xml():
 
 @app.get("/api/jobs")
 async def get_jobs(
+    request: Request,
     q: Optional[str] = Query(None, description="Search query (substring match on title)"),
     district: Optional[str] = Query(None, description="Filter by district name"),
     region: Optional[str] = Query(None, description="Filter by region"),
     category: Optional[str] = Query(None, description="Filter by category (comma-separated for multiple)"),
 ):
-    """Return a JSON list of jobs with optional filtering.
-
-    Sorting is handled client-side for instant responsiveness.
-    """
+    """Return a JSON list of jobs with optional filtering (cached 5 min per query)."""
+    cache_key = f"jobs:{request.url.query or ''}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return JSONResponse(content=cached)
     try:
         # Always load districts for region filter and city_state lookup
         all_districts = await run_in_threadpool(db.get_districts, active_only=True)
@@ -369,18 +409,25 @@ async def get_jobs(
         logger.error("Failed to fetch jobs: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve jobs.")
 
-    return JSONResponse(content=_serialize_rows(jobs))
+    result = _serialize_rows(jobs)
+    _cache_set(cache_key, result)
+    return JSONResponse(content=result)
 
 
 @app.get("/api/districts")
 async def get_districts():
-    """Return all active districts with name, region, scraper type, and URL."""
+    """Return all active districts (cached 5 min)."""
+    cached = _cache_get("districts")
+    if cached is not None:
+        return JSONResponse(content=cached)
     try:
         districts = await run_in_threadpool(db.get_districts, active_only=True)
     except Exception as exc:
         logger.error("Failed to fetch districts: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve districts.")
-    return JSONResponse(content=_serialize_rows(districts))
+    result = _serialize_rows(districts)
+    _cache_set("districts", result)
+    return JSONResponse(content=result)
 
 
 @app.get("/api/positions")
@@ -793,7 +840,10 @@ async def scrape_test(
 
 @app.get("/api/stats")
 async def get_stats():
-    """Return aggregate stats for the hero section."""
+    """Return aggregate stats for the hero section (cached 5 min)."""
+    cached = _cache_get("stats")
+    if cached is not None:
+        return JSONResponse(content=cached)
     try:
         ninety_days_ago = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
         one_week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
@@ -805,14 +855,14 @@ async def get_stats():
     except Exception as exc:
         logger.error("Failed to compute stats: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve stats.")
-    return JSONResponse(
-        content={
-            "total_jobs": total_jobs,
-            "total_districts": total_districts,
-            "new_this_week": new_this_week,
-            "last_updated": last_updated,
-        }
-    )
+    result = {
+        "total_jobs": total_jobs,
+        "total_districts": total_districts,
+        "new_this_week": new_this_week,
+        "last_updated": last_updated,
+    }
+    _cache_set("stats", result)
+    return JSONResponse(content=result)
 
 
 # ---------------------------------------------------------------------------
@@ -1146,6 +1196,9 @@ def run_scrape() -> None:
         except Exception:
             pass
         _scrape_running = False
+
+    # Invalidate response cache so fresh data is served immediately.
+    _cache_clear()
 
     # After scraping, send email notifications.
     try:
