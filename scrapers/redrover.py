@@ -55,7 +55,7 @@ class RedRoverScraper(BaseScraper):
         return self._parse_rsc(html)
 
     def _parse_rsc(self, html: str) -> list[JobListing]:
-        """Extract job titles from SimpleJobPosting objects in RSC stream."""
+        """Extract job titles and locations from SimpleJobPosting in RSC stream."""
         chunks = re.findall(
             r'self\.__next_f\.push\(\[(.*?)\]\)', html, re.DOTALL
         )
@@ -65,24 +65,60 @@ class RedRoverScraper(BaseScraper):
 
         joined = "\n".join(chunks)
 
-        # SimpleJobPosting objects contain the card-level job name
+        # Build reference map for SimpleLocation objects.
+        # RSC references look like: XX:{"__typename":"SimpleLocation","id":"...","name":"..."}
+        # and are referenced in postings as "location":"$XX"
+        loc_refs: dict[str, str] = {}
+        for m in re.finditer(
+            r'([0-9a-f]+):\{\\\"__typename\\\":\\\"SimpleLocation\\\",\\\"id\\\":\\\"(\d+)\\\",\\\"name\\\":\\\"(.*?)\\\"',
+            joined,
+        ):
+            loc_refs[f"${m.group(1)}"] = m.group(3)
+
+        # Extract each SimpleJobPosting with name + location
         seen = set()
         listings = []
 
         for m in re.finditer(
-            r'\\\"__typename\\\":\\\"SimpleJobPosting\\\".*?\\\"name\\\":\\\"(.*?)\\\"',
+            r'\\\"__typename\\\":\\\"SimpleJobPosting\\\"'
+            r',\\\"id\\\":\\\"(\d+)\\\"'
+            r',\\\"name\\\":\\\"(.*?)\\\"'
+            r'(.*?)(?=\\\"__typename\\\":\\\"SimpleJobPosting\\\"|$)',
             joined,
         ):
-            title = m.group(1).strip()
+            title = m.group(2).strip()
             if not title or title in seen:
                 continue
             seen.add(title)
+
+            # Resolve location: inline object, $ref, or null
+            location = ""
+            rest = m.group(3)
+            loc_match = re.search(
+                r'\\\"location\\\":(.*?)(?:,\\\"active)', rest
+            )
+            if loc_match:
+                loc_raw = loc_match.group(1)
+                if "SimpleLocation" in loc_raw:
+                    name_m = re.search(r'\\\"name\\\":\\\"(.*?)\\\"', loc_raw)
+                    if name_m:
+                        location = name_m.group(1)
+                elif loc_raw.startswith('\\"$'):
+                    ref = loc_raw.strip('\\"')
+                    location = loc_refs.get(ref, "")
+
+            # Decode unicode escapes (e.g. \u0026 -> &)
+            if "\\u" in title:
+                try:
+                    title = title.encode().decode("unicode_escape")
+                except Exception:
+                    pass
 
             listings.append(JobListing(
                 district=self.district_name,
                 title=title,
                 url=self.base_url,
-                location="",
+                location=location,
                 posted_date="",
             ))
 
