@@ -26,14 +26,20 @@ class RedRoverScraper(BaseScraper):
     """
 
     def fetch_listings(self) -> list[JobListing]:
-        # Primary: plain HTTP — fast, no browser needed
-        listings = self._extract_from_rsc_http()
-        if listings:
-            return listings
+        try:
+            listings = self._extract_from_rsc_http()
+            if listings:
+                return listings
+            logger.warning(f"[{self.district_name}] RSC extraction returned 0")
+        except Exception as e:
+            logger.error(f"[{self.district_name}] RSC extraction failed: {e}")
 
         # Fallback: Playwright for legacy layouts that need JS rendering
-        logger.info(f"[{self.district_name}] RSC extraction returned 0, trying Playwright")
-        return self._extract_with_playwright()
+        try:
+            return self._extract_with_playwright()
+        except Exception as e:
+            logger.error(f"[{self.district_name}] Playwright fallback failed: {e}")
+            return []
 
     # ------------------------------------------------------------------
     # Primary: HTTP + RSC parsing
@@ -41,13 +47,11 @@ class RedRoverScraper(BaseScraper):
 
     def _extract_from_rsc_http(self) -> list[JobListing]:
         """Fetch page with requests and parse SimpleJobPosting from RSC data."""
-        try:
-            resp = self._get(self.base_url)
-            html = resp.text
-        except Exception as e:
-            logger.error(f"[{self.district_name}] HTTP fetch failed: {e}")
-            return []
-
+        resp = self._get(self.base_url)
+        html = resp.text
+        logger.info(
+            f"[{self.district_name}] Fetched {len(html)} bytes from {self.base_url}"
+        )
         return self._parse_rsc(html)
 
     def _parse_rsc(self, html: str) -> list[JobListing]:
