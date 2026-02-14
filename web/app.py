@@ -1,10 +1,12 @@
 """OneBoard - FastAPI web application for K-12 school district job board."""
 from __future__ import annotations
 
+import collections
 import json
 import logging
 import os
 import sys
+import time as _time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Optional
@@ -17,7 +19,7 @@ if _PROJECT_ROOT not in sys.path:
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -55,13 +57,60 @@ app.add_middleware(
 )
 
 
+# ---------------------------------------------------------------------------
+# Rate limiter — simple sliding-window counter per IP
+# ---------------------------------------------------------------------------
+_RATE_LIMIT = 10          # max requests per window
+_RATE_WINDOW = 60         # seconds
+_rate_buckets: dict[str, collections.deque] = {}
+_RATE_LIMITED_PREFIXES = ("/api/jobs", "/api/subscribers", "/api/preview-alert",
+                          "/api/test-alert", "/api/contact")
+
+
+@app.middleware("http")
+async def https_redirect(request: Request, call_next):
+    """Redirect HTTP → HTTPS on Render (detected via X-Forwarded-Proto)."""
+    proto = request.headers.get("x-forwarded-proto", "https")
+    if proto == "http" and request.url.path != "/health":
+        url = request.url.replace(scheme="https")
+        return RedirectResponse(url=str(url), status_code=301)
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     """Add security headers to every response."""
     response = await call_next(request)
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
+
+
+@app.middleware("http")
+async def rate_limit(request: Request, call_next):
+    """Leaky-bucket rate limiter for search/subscribe endpoints."""
+    path = request.url.path
+    if any(path.startswith(p) for p in _RATE_LIMITED_PREFIXES):
+        ip = request.headers.get("x-forwarded-for", request.client.host or "unknown").split(",")[0].strip()
+        now = _time.monotonic()
+
+        if ip not in _rate_buckets:
+            _rate_buckets[ip] = collections.deque()
+        bucket = _rate_buckets[ip]
+
+        # Expire old entries
+        while bucket and bucket[0] < now - _RATE_WINDOW:
+            bucket.popleft()
+
+        if len(bucket) >= _RATE_LIMIT:
+            return JSONResponse(
+                {"detail": "Too many requests. Please try again in a minute."},
+                status_code=429,
+            )
+        bucket.append(now)
+
+    return await call_next(request)
 
 
 # Static files & templates
