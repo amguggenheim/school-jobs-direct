@@ -849,10 +849,12 @@ def run_scrape() -> None:
         return
     _scrape_running = True
 
+    import random
     import time
     from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 
     _DISTRICT_TIMEOUT = 120  # seconds per district
+    _MAX_RETRIES = 3         # retries on TimeoutError before giving up
 
     logger.info("Starting scheduled scrape run.")
     try:
@@ -916,6 +918,12 @@ def run_scrape() -> None:
                 "scraper": scraper_type,
             }
 
+            # Inter-district jitter to avoid platform-wide bot detection
+            if dist is not districts[0]:
+                jitter = random.uniform(5, 15)
+                logger.info("Waiting %.1fs before next district...", jitter)
+                time.sleep(jitter)
+
             logger.info("Scraping %s (%s)...", name, scraper_type)
             start_time = time.time()
             try:
@@ -923,9 +931,25 @@ def run_scrape() -> None:
                     s = get_scraper(district_config, scraping_settings)
                     return s, s.fetch_listings()
 
-                with ThreadPoolExecutor(max_workers=1) as executor:
-                    future = executor.submit(_scrape_district)
-                    scraper, raw_listings = future.result(timeout=_DISTRICT_TIMEOUT)
+                # Retry on TimeoutError up to _MAX_RETRIES times
+                scraper = None
+                raw_listings = []
+                for attempt in range(1, _MAX_RETRIES + 1):
+                    try:
+                        with ThreadPoolExecutor(max_workers=1) as executor:
+                            future = executor.submit(_scrape_district)
+                            scraper, raw_listings = future.result(timeout=_DISTRICT_TIMEOUT)
+                        break  # success
+                    except FuturesTimeoutError:
+                        if attempt < _MAX_RETRIES:
+                            logger.warning(
+                                "Scrape attempt %d/%d timed out for %s — retrying",
+                                attempt, _MAX_RETRIES, name,
+                            )
+                            time.sleep(random.uniform(3, 8))
+                        else:
+                            raise  # final attempt — propagate to outer handler
+
                 matched = 0
 
                 district_job_counts[name] = len(raw_listings)
