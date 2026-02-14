@@ -76,6 +76,19 @@ class BrowserScraper(BaseScraper):
             page.goto(jobs_url, wait_until="networkidle", timeout=60000)
             page.wait_for_timeout(3000)
 
+            # PeopleSoft sometimes shows "cookies required" on first visit.
+            # If so, click the return link and reload — cookies are set now.
+            body_text = page.inner_text("body")
+            if "cookies enabled" in body_text.lower():
+                logger.info(f"[{self.district_name}] Cookie gate detected, retrying")
+                try:
+                    page.click("text=Return to Sign In", timeout=5000)
+                    page.wait_for_timeout(3000)
+                except Exception:
+                    pass
+                page.goto(jobs_url, wait_until="networkidle", timeout=60000)
+                page.wait_for_timeout(3000)
+
             try:
                 page.click("text=View All Jobs", timeout=10000)
                 page.wait_for_timeout(5000)

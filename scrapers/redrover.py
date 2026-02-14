@@ -68,10 +68,11 @@ class RedRoverScraper(BaseScraper):
             page.goto(self.base_url, wait_until="networkidle", timeout=60000)
 
             # Wait for job content to render — try multiple selectors
-            # to handle both old and new RedRover layouts
+            # to handle legacy, mid-era, and modern RSC RedRover layouts
             selectors = [
                 '[aria-label="job opening"]',        # Legacy MUI layout
-                'a[href*="/opening/"]',              # Links to individual postings
+                'a[href*="/opening/"]',              # Mid-era links to individual postings
+                'strong',                            # Modern RSC layout uses <strong> for titles
             ]
             found = False
             for sel in selectors:
@@ -132,7 +133,7 @@ class RedRoverScraper(BaseScraper):
                 results.push({title, url, location, postedDate});
             }
 
-            // Strategy 2: New grid layout — find all links to /opening/ pages
+            // Strategy 2: Mid-era grid layout — find links to /opening/ pages
             if (results.length === 0) {
                 const links = document.querySelectorAll('a[href*="/opening/"]');
                 for (const link of links) {
@@ -140,10 +141,6 @@ class RedRoverScraper(BaseScraper):
                     if (seen.has(url)) continue;
                     seen.add(url);
 
-                    // Walk up to the grid item container (the card wrapper)
-                    let card = link.closest('[class*="css-"]');
-                    // Try to find a reasonable parent that contains the full card
-                    // by walking up until we find a sibling with another opening link
                     let container = link.parentElement;
                     for (let i = 0; i < 8 && container; i++) {
                         if (container.parentElement &&
@@ -154,20 +151,80 @@ class RedRoverScraper(BaseScraper):
                     }
                     if (!container) container = link.parentElement;
 
-                    // Title: the link text itself, or the first bold/heading text
                     let title = link.innerText.trim();
                     if (!title && container) {
-                        const headingEl = container.querySelector('h1, h2, h3, h4, h5, strong, .lexical__textBold');
+                        const headingEl = container.querySelector('h1, h2, h3, h4, h5, strong');
                         title = headingEl ? headingEl.innerText.trim() : '';
                     }
                     if (!title) continue;
 
-                    // Location: look for text containing school/district/building names
                     let location = '';
                     if (container) {
-                        const allText = container.innerText;
-                        // Look for lines mentioning "school", "building", or common location patterns
-                        const lines = allText.split('\\n').map(l => l.trim()).filter(l => l.length > 0);
+                        const lines = container.innerText.split('\\n').map(l => l.trim()).filter(l => l.length > 0);
+                        for (const line of lines) {
+                            if (line !== title && (
+                                /school|building|campus|center|academy/i.test(line) ||
+                                /\\b(elementary|middle|high|jr|sr|primary)\\b/i.test(line)
+                            )) {
+                                location = line.substring(0, 100);
+                                break;
+                            }
+                        }
+                    }
+
+                    let postedDate = '';
+                    if (container) {
+                        const cardText = container.innerText;
+                        const postedMatch = cardText.match(postedRe);
+                        if (postedMatch) postedDate = postedMatch[1].trim();
+                        else { const dm = cardText.match(dateRe); if (dm) postedDate = dm[0]; }
+                    }
+
+                    results.push({title, url, location, postedDate});
+                }
+            }
+
+            // Strategy 3: Modern RSC layout — no /opening/ links, jobs rendered
+            // inline with titles in <strong> tags within a grid
+            if (results.length === 0) {
+                const skipPatterns = /^(job openings?|about us|contact|benefits|our |join |application|learn more|apply now|view all|search|home|menu|close|sign in|log in|back to|copyright|©)/i;
+                const mainEl = document.querySelector('main') || document.body;
+                const strongs = mainEl.querySelectorAll('strong');
+
+                for (const el of strongs) {
+                    // Skip nav/header/footer elements
+                    if (el.closest('nav, header, footer')) continue;
+
+                    const title = el.innerText.trim();
+                    if (!title || title.length < 3 || title.length > 200) continue;
+                    if (skipPatterns.test(title)) continue;
+                    if (seen.has(title)) continue;
+
+                    // Walk up to find the card container: stop when parent has
+                    // multiple children (likely the grid wrapper)
+                    let card = el.parentElement;
+                    for (let i = 0; i < 10 && card && card.parentElement; i++) {
+                        if (card.parentElement.children.length > 2) break;
+                        card = card.parentElement;
+                    }
+
+                    // Require that the card has substantial text (not just a heading)
+                    const cardText = card ? card.innerText : '';
+                    if (cardText.length < 20) continue;
+
+                    // If several strong elements share the same container,
+                    // it's likely a description block, not a card grid — skip
+                    if (card) {
+                        const strongsInCard = card.querySelectorAll('strong');
+                        if (strongsInCard.length > 3) continue;
+                    }
+
+                    seen.add(title);
+
+                    // Extract location from card text
+                    let location = '';
+                    if (card) {
+                        const lines = cardText.split('\\n').map(l => l.trim()).filter(l => l.length > 0);
                         for (const line of lines) {
                             if (line !== title && (
                                 /school|building|campus|center|academy/i.test(line) ||
@@ -181,29 +238,34 @@ class RedRoverScraper(BaseScraper):
 
                     // Posted date
                     let postedDate = '';
-                    if (container) {
-                        const cardText = container.innerText;
+                    if (card) {
                         const postedMatch = cardText.match(postedRe);
                         if (postedMatch) postedDate = postedMatch[1].trim();
                         else { const dm = cardText.match(dateRe); if (dm) postedDate = dm[0]; }
                     }
 
-                    results.push({title, url, location, postedDate});
+                    // No individual job URLs in RSC layout — use empty string
+                    // (Python code will fall back to base_url)
+                    results.push({title, url: '', location, postedDate});
                 }
             }
 
             return results;
         }""")
 
-        seen_urls = set()
+        seen = set()
         listings = []
 
         for job in raw_jobs:
             title = job.get("title", "").strip()
             url = job.get("url", "") or self.base_url
-            if not title or url in seen_urls:
+            if not title:
                 continue
-            seen_urls.add(url)
+            # Dedup by URL when available, otherwise by title
+            key = url if url != self.base_url else title
+            if key in seen:
+                continue
+            seen.add(key)
 
             listings.append(JobListing(
                 district=self.district_name,
