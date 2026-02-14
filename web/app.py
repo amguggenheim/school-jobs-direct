@@ -344,15 +344,22 @@ async def get_jobs(
     Sorting is handled client-side for instant responsiveness.
     """
     try:
+        # Always load districts for region filter and city_state lookup
+        all_districts = await run_in_threadpool(db.get_districts, active_only=True)
+        city_state_map = {d["name"]: d.get("city_state", "") for d in all_districts}
+
         # If region filter is set, get districts in that region and filter
         region_districts = None
         if region:
-            all_districts = await run_in_threadpool(db.get_districts, active_only=True)
             region_districts = [d["name"] for d in all_districts if d.get("region", "").lower() == region.lower()]
 
         # Support comma-separated categories for multi-select
         categories = [c.strip() for c in category.split(",") if c.strip()] if category else None
         jobs = await run_in_threadpool(db.get_all_jobs, district=district, search=q, categories=categories, region_districts=region_districts)
+
+        # Enrich jobs with city_state from district lookup
+        for job in jobs:
+            job["city_state"] = city_state_map.get(job.get("district", ""), "")
     except Exception as exc:
         logger.error("Failed to fetch jobs: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve jobs.")
@@ -829,6 +836,7 @@ def seed_districts_from_yaml() -> None:
             url=info.get("url", ""),
             scraper=info.get("scraper", "generic_html"),
             notes=info.get("notes", ""),
+            city_state=info.get("city_state", ""),
         )
         if added:
             count += 1

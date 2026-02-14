@@ -356,6 +356,7 @@ function jobCardHTML(job) {
         '</div>' +
         '<div class="job-card-meta">' +
           '<span>' + escapeHTML(job.district || '') + '</span>' +
+          (job.city_state ? '<span>' + escapeHTML(job.city_state) + '</span>' : '') +
           (job.location ? '<span>' + escapeHTML(job.location) + '</span>' : '') +
           '<span>' + formatDate(job.posted_date || job.first_seen) + '</span>' +
         '</div>' +

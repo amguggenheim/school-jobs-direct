@@ -4,12 +4,14 @@
 districts:
   Denver Public Schools:
     region: Denver Metro
+    city_state: Denver, CO
     url: https://esgj.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1
     scraper: oracle_hcm
     notes: Oracle HCM Cloud - uses API host directly for working job links
 
   Denver Public Schools Job Board:
     region: Denver Metro
+    city_state: Denver, CO
     url: https://dpsjobboard.dpsk12.org
     scraper: oracle_hcm
     active: false
@@ -17,48 +19,56 @@ districts:
 
   Jefferson County Public Schools:
     region: Denver Metro
+    city_state: Golden, CO
     url: https://careers.jeffco.k12.co.us/psc/careers/EMPLOYEE/APPLICANT/c/HRS_HRAM_FL.HRS_CG_SEARCH_FL.GBL?FOCUS=Applicant&SiteId=3
     scraper: browser
     notes: PeopleSoft-based, requires Playwright browser
 
   Cherry Creek School District:
     region: Denver Metro
+    city_state: Greenwood Village, CO
     url: https://enmv.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2001
     scraper: oracle_hcm
     notes: Oracle HCM Cloud (external applicant site)
 
   Adams 12 Five Star Schools:
     region: Denver Metro
+    city_state: Thornton, CO
     url: https://www.adams12.org/our-district/careers
     scraper: applitrack
     notes: Frontline/AppliTrack
 
   Aurora Public Schools:
     region: Denver Metro
+    city_state: Aurora, CO
     url: https://fa-epop-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1
     scraper: oracle_hcm
     notes: Oracle HCM Cloud
 
   Douglas County School District:
     region: Denver Metro
+    city_state: Castle Rock, CO
     url: https://dcsd.wd5.myworkdayjobs.com/DCSD
     scraper: workday
     notes: Workday JSON API
 
   Brighton 27J School District:
     region: Denver Metro
+    city_state: Brighton, CO
     url: https://work.sd27j.org
     scraper: applitrack
     notes: Frontline/AppliTrack
 
   Boulder Valley School District:
     region: Denver Metro
+    city_state: Boulder, CO
     url: https://jobs.bvsd.org
     scraper: infor_paradox
     notes: Infor/Paradox - extract preload state JSON
 
   St Vrain Valley Schools:
     region: Denver Metro
+    city_state: Longmont, CO
     url: https://www.svvsd.org/departments/human-resources
     scraper: applitrack
     active: false
@@ -66,30 +76,35 @@ districts:
 
   Mapleton Public Schools:
     region: Denver Metro
+    city_state: Denver, CO
     url: https://www.applitrack.com/mapleton/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug mapleton)
 
   Westminster Public Schools:
     region: Denver Metro
+    city_state: Westminster, CO
     url: https://www.applitrack.com/adams50/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug adams50, formally Adams County District 50)
 
   Englewood Schools:
     region: Denver Metro
+    city_state: Englewood, CO
     url: https://www.applitrack.com/englewoodk12/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug englewoodk12, NOT englewood which is NJ)
 
   Littleton Public Schools:
     region: Denver Metro
+    city_state: Littleton, CO
     url: https://www.applitrack.com/littleton/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug littleton)
 
   Sheridan School District:
     region: Denver Metro
+    city_state: Sheridan, CO
     url: https://www.applitrack.com/sheridan/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug sheridan)
@@ -97,66 +112,77 @@ districts:
   # --- Illinois ---
   New Trier HSD 203:
     region: Chicago Suburbs
+    city_state: Winnetka, IL
     url: https://jobs.redroverk12.com/org/newtrierjobs
     scraper: redrover
     notes: RedRover K12 SPA - requires Playwright
 
   Township HSD 113:
     region: Chicago Suburbs
+    city_state: Highland Park, IL
     url: https://jobs.redroverk12.com/org/3181
     scraper: redrover
     notes: RedRover K12 SPA - requires Playwright
 
   Township HSD 214:
     region: Chicago Suburbs
+    city_state: Arlington Heights, IL
     url: https://www.applitrack.com/d214/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug d214)
 
   Community HSD 128:
     region: Chicago Suburbs
+    city_state: Libertyville, IL
     url: https://d128.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
 
   Glenbrook HSD 225:
     region: Chicago Suburbs
+    city_state: Glenview, IL
     url: https://www.applitrack.com/d225/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug d225)
 
   Evanston Township HSD 202:
     region: Chicago Suburbs
+    city_state: Evanston, IL
     url: https://www.applitrack.com/d202/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug d202)
 
   Stevenson HSD 125:
     region: Chicago Suburbs
+    city_state: Lincolnshire, IL
     url: https://jobs.redroverk12.com/org/2408
     scraper: redrover
     notes: RedRover K12 SPA - requires Playwright
 
   Niles Township HSD 219:
     region: Chicago Suburbs
+    city_state: Skokie, IL
     url: https://www.applitrack.com/d219/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug d219)
 
   Maine Township HSD 207:
     region: Chicago Suburbs
+    city_state: Park Ridge, IL
     url: https://www.generalasp.com/D207/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack on generalasp.com (slug D207)
 
   Suburban Cook County:
     region: Chicago Suburbs
+    city_state: Chicago Suburbs, IL
     url: https://phl.applitrack.com/scook/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack consortium (phl.applitrack.com, slug scook)
 
   Adams County 14:
     region: Denver Metro
+    city_state: Commerce City, CO
     url: https://www.adams14.org/careers
     scraper: generic_html
     active: false

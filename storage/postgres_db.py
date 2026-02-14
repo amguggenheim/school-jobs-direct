@@ -203,6 +203,12 @@ class PostgresDB:
                     ADD COLUMN IF NOT EXISTS {col} JSONB DEFAULT {default};
                 """)
 
+            # Districts column migrations
+            cur.execute("""
+                ALTER TABLE districts
+                ADD COLUMN IF NOT EXISTS city_state TEXT DEFAULT '';
+            """)
+
             # 3. Clean up empty-string dates so COALESCE(NULLIF(...)) can
             # populate them on the next scrape run.
             cur.execute("""
@@ -614,20 +620,22 @@ class PostgresDB:
         url: str,
         scraper: str,
         notes: str = "",
+        city_state: str = "",
     ) -> bool:
         """Add a new district. Returns ``True`` on success, ``False`` if the
         district already exists."""
         sql = """
-            INSERT INTO districts (name, region, url, scraper, notes)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO districts (name, region, url, scraper, notes, city_state)
+            VALUES (%s, %s, %s, %s, %s, %s)
             ON CONFLICT (name) DO UPDATE SET
                 region = EXCLUDED.region,
                 url = EXCLUDED.url,
                 scraper = EXCLUDED.scraper,
-                notes = EXCLUDED.notes;
+                notes = EXCLUDED.notes,
+                city_state = EXCLUDED.city_state;
         """
         with self._cursor() as cur:
-            cur.execute(sql, (name, region, url, scraper, notes))
+            cur.execute(sql, (name, region, url, scraper, notes, city_state))
             return cur.rowcount > 0
 
     def update_district_url(self, name: str, new_url: str) -> None:
