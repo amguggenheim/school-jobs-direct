@@ -79,6 +79,13 @@ input, select, button {
   color: #fff;
 }
 
+.kofi-icon {
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.1em;
+  flex-shrink: 0;
+}
+
 .nav-link {
   color: #b0c4de;
   padding: 8px 16px;
@@ -336,6 +343,7 @@ input, select, button {
   font-size: 0.85rem;
   color: #888;
   margin-bottom: 8px;
+  text-align: center;
 }
 
 .jobs-header {
@@ -1427,8 +1435,13 @@ input, select, button {
     display: flex;
   }
 
-  .nav-support {
+  .nav-support-text {
     display: none;
+  }
+
+  .nav-support {
+    flex: 0;
+    font-size: 1.1rem;
   }
 
   .hero {
