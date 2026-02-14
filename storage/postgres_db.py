@@ -223,7 +223,6 @@ class PostgresDB:
         Runs on every startup so the DB schema stays in sync with the code
         regardless of when the instance was first deployed.
         """
-        self._ensure_connection()
         with self._cursor() as cur:
             # 1. Create all tables (idempotent)
             cur.execute(_SCHEMA_SQL)

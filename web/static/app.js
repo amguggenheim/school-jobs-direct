@@ -1109,47 +1109,7 @@ function dismissGratitudeModal() {
 // ===== Sticky Search Bar =====
 
 function initStickySearch() {
-  var section = document.getElementById('search-section');
-  var spacer = document.getElementById('search-spacer');
-  if (!section || !spacer) return;
-
-  var stickyThreshold = 0;
-  var isSticky = false;
-
-  function update() {
-    // Disable sticky on mobile
-    if (window.innerWidth <= 768) {
-      if (isSticky) {
-        spacer.classList.remove('visible');
-        spacer.style.height = '';
-        section.classList.remove('sticky');
-        isSticky = false;
-      }
-      return;
-    }
-    if (!stickyThreshold) {
-      stickyThreshold = section.offsetTop;
-    }
-    var scrollY = window.scrollY || window.pageYOffset;
-    var shouldStick = scrollY > stickyThreshold;
-
-    if (shouldStick && !isSticky) {
-      var h = section.offsetHeight;
-      spacer.style.height = h + 'px';
-      spacer.classList.add('visible');
-      section.classList.add('sticky');
-      isSticky = true;
-    } else if (!shouldStick && isSticky) {
-      spacer.classList.remove('visible');
-      spacer.style.height = '';
-      section.classList.remove('sticky');
-      isSticky = false;
-      stickyThreshold = section.offsetTop;
-    }
-  }
-
-  window.addEventListener('scroll', update, { passive: true });
-  window.addEventListener('resize', function() { stickyThreshold = 0; update(); });
+  // Sticky search disabled — search bar stays in place.
 }
 
 // ===== Init =====

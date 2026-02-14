@@ -1566,11 +1566,14 @@ input, select, button {
     max-height: 60vh;
     z-index: 1000;
     -webkit-overflow-scrolling: touch;
+    background: #fff;
+    color: #333;
   }
 
   .multi-select-dropdown label {
     padding: 12px 16px;
     font-size: 1rem;
+    color: #333;
   }
 
   .multi-select-dropdown input[type="checkbox"] {

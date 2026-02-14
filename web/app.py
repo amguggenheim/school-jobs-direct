@@ -17,7 +17,7 @@ _PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
@@ -494,11 +494,86 @@ async def get_positions():
         raise HTTPException(status_code=500, detail="Could not load positions.")
 
 
-@app.post("/api/subscribers")
-async def create_subscriber(body: SubscriberCreate):
-    """Create a new email subscription."""
+def _send_welcome_email(subscriber: dict) -> None:
+    """Send a welcome email with current matching jobs to a new subscriber."""
+    import smtplib
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+
+    gmail_address = os.environ.get("GMAIL_ADDRESS")
+    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
+    if not gmail_address or not gmail_password:
+        return
+
+    email_addr = subscriber.get("email", "")
+    if not email_addr:
+        return
+
     try:
-        await run_in_threadpool(
+        matching_jobs = db.get_jobs_for_subscriber(subscriber)
+        token = subscriber.get("unsubscribe_token", "")
+        unsub_link = f"{BASE_URL}/api/unsubscribe?email={quote(email_addr)}&token={quote(token)}"
+
+        frequency = subscriber.get("frequency", "daily")
+        schedule_note = "every morning" if frequency == "daily" else "once a week"
+
+        if matching_jobs:
+            job_rows = ""
+            for job in matching_jobs[:50]:  # Cap at 50 for welcome email
+                job_rows += (
+                    f"<tr>"
+                    f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
+                    f"<a href='{job.get('url', '#')}'>{job.get('title', 'Untitled')}</a></td>"
+                    f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
+                    f"{job.get('district', '')}</td>"
+                    f"<td style='padding:8px;border-bottom:1px solid #eee;'>"
+                    f"{job.get('posted_date', '')}</td>"
+                    f"</tr>"
+                )
+            jobs_section = (
+                f"<h3>Here are your current matches ({len(matching_jobs)} jobs):</h3>"
+                f"<table style='border-collapse:collapse;width:100%;'>"
+                f"<tr style='background:#f5f5f5;'>"
+                f"<th style='padding:8px;text-align:left;'>Title</th>"
+                f"<th style='padding:8px;text-align:left;'>District</th>"
+                f"<th style='padding:8px;text-align:left;'>Posted</th>"
+                f"</tr>"
+                f"{job_rows}"
+                f"</table>"
+            )
+        else:
+            jobs_section = "<p>No matching jobs right now, but I'll email you as soon as something comes up.</p>"
+
+        html_body = (
+            f"<html><body>"
+            f"<h2>Welcome to OneBoard!</h2>"
+            f"<p>You're all set. Expect an email {schedule_note} with new job postings that match your preferences.</p>"
+            f"{jobs_section}"
+            f"<p style='margin-top:20px;font-size:12px;color:#888;'>"
+            f"<a href='{unsub_link}'>Unsubscribe</a></p>"
+            f"</body></html>"
+        )
+
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = f"Welcome to OneBoard — {len(matching_jobs)} jobs match your alert"
+        msg["From"] = _email_from(gmail_address)
+        msg["To"] = email_addr
+        msg.attach(MIMEText(html_body, "html"))
+
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+            server.login(gmail_address, gmail_password)
+            server.sendmail(gmail_address, email_addr, msg.as_string())
+
+        logger.info("Sent welcome email to %s (%d jobs).", email_addr, len(matching_jobs))
+    except Exception as exc:
+        logger.error("Failed to send welcome email to %s: %s", email_addr, exc)
+
+
+@app.post("/api/subscribers")
+async def create_subscriber(body: SubscriberCreate, background_tasks: BackgroundTasks):
+    """Create a new email subscription and send a welcome email."""
+    try:
+        subscriber = await run_in_threadpool(
             db.add_subscriber,
             email=body.email,
             districts=body.districts,
@@ -511,6 +586,10 @@ async def create_subscriber(body: SubscriberCreate):
     except Exception as exc:
         logger.error("Failed to create subscriber: %s", exc)
         raise HTTPException(status_code=500, detail="Could not create subscription.")
+
+    # Send welcome email with current matching jobs in the background
+    background_tasks.add_task(_send_welcome_email, subscriber)
+
     return JSONResponse(
         content={"message": "Subscription created successfully."},
         status_code=201,
