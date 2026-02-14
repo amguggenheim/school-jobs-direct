@@ -1457,10 +1457,12 @@ input, select, button {
     top: 60px;
     left: 0;
     right: 0;
+    transform: none;
     background: #1e3a5f;
     flex-direction: column;
     padding: 8px 16px 16px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    z-index: 200;
   }
 
   .nav-links.open {
