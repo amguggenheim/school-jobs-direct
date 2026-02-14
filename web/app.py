@@ -235,7 +235,7 @@ class DistrictRequestBody(BaseModel):
 # Routes
 # ---------------------------------------------------------------------------
 
-BASE_URL = os.environ.get("BASE_URL", "https://oneboard.app")
+BASE_URL = os.environ.get("BASE_URL", "https://oneboardk12.com")
 
 
 @app.get("/", response_class=HTMLResponse)
