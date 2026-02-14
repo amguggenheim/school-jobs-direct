@@ -1602,6 +1602,93 @@ def send_subscriber_emails() -> None:
 
 
 # ---------------------------------------------------------------------------
+# Daily stats email (admin-only)
+# ---------------------------------------------------------------------------
+
+def send_daily_stats_email() -> None:
+    """Send a daily summary email to the admin with key metrics."""
+    import smtplib
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+
+    gmail_address = os.environ.get("GMAIL_ADDRESS")
+    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
+    admin_email = os.environ.get("ADMIN_EMAIL", gmail_address)
+
+    if not gmail_address or not gmail_password or not admin_email:
+        logger.warning("Gmail/admin credentials not configured; skipping daily stats email.")
+        return
+
+    try:
+        ninety_days_ago = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
+        one_week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+        one_day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+
+        total_jobs = db.count_jobs_since(ninety_days_ago)
+        new_this_week = db.count_new_jobs_since(one_week_ago)
+        new_today = db.count_new_jobs_since(one_day_ago)
+        total_districts = db.count_active_districts()
+        total_subscribers = db.count_subscribers()
+
+        # Per-district breakdown
+        districts = db.get_districts()
+        district_rows = ""
+        for d in sorted(districts, key=lambda x: x.get("name", "")):
+            name = d.get("name", "Unknown")
+            scraper = d.get("scraper", "?")
+            active = "Active" if d.get("active", True) else "Disabled"
+            district_rows += (
+                f"<tr>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{name}</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{scraper}</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{active}</td>"
+                f"</tr>"
+            )
+
+        today_str = datetime.now(timezone.utc).strftime("%B %d, %Y")
+        html_body = (
+            f"<html><body style='font-family:sans-serif;color:#333;'>"
+            f"<h2 style='color:#1e3a5f;'>OneBoard Daily Stats &mdash; {today_str}</h2>"
+            f"<table style='border-collapse:collapse;margin-bottom:24px;'>"
+            f"<tr><td style='padding:8px 16px;font-weight:600;'>Total Jobs (90d)</td>"
+            f"<td style='padding:8px 16px;'>{total_jobs}</td></tr>"
+            f"<tr><td style='padding:8px 16px;font-weight:600;'>New Today</td>"
+            f"<td style='padding:8px 16px;'>{new_today}</td></tr>"
+            f"<tr><td style='padding:8px 16px;font-weight:600;'>New This Week</td>"
+            f"<td style='padding:8px 16px;'>{new_this_week}</td></tr>"
+            f"<tr><td style='padding:8px 16px;font-weight:600;'>Active Districts</td>"
+            f"<td style='padding:8px 16px;'>{total_districts}</td></tr>"
+            f"<tr><td style='padding:8px 16px;font-weight:600;'>Active Subscribers</td>"
+            f"<td style='padding:8px 16px;'>{total_subscribers}</td></tr>"
+            f"</table>"
+            f"<h3 style='color:#1e3a5f;'>Districts ({len(districts)})</h3>"
+            f"<table style='border-collapse:collapse;width:100%;'>"
+            f"<tr style='background:#f5f5f5;'>"
+            f"<th style='padding:6px 10px;text-align:left;'>District</th>"
+            f"<th style='padding:6px 10px;text-align:left;'>Platform</th>"
+            f"<th style='padding:6px 10px;text-align:left;'>Status</th>"
+            f"</tr>"
+            f"{district_rows}"
+            f"</table>"
+            f"</body></html>"
+        )
+
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = f"OneBoard Daily Stats - {today_str}"
+        msg["From"] = _email_from(gmail_address)
+        msg["To"] = admin_email
+        msg.attach(MIMEText(html_body, "html"))
+
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+            server.login(gmail_address, gmail_password)
+            server.sendmail(gmail_address, admin_email, msg.as_string())
+
+        logger.info("Sent daily stats email to %s.", admin_email)
+    except Exception as exc:
+        logger.error("Failed to send daily stats email: %s", exc)
+
+
+# ---------------------------------------------------------------------------
 # APScheduler startup
 # ---------------------------------------------------------------------------
 
@@ -1666,6 +1753,10 @@ async def startup_event() -> None:
             continue
         scheduler.add_job(run_scrape, "cron", hour=hour, minute=minute, id=f"scrape_{idx}")
         logger.info("Scheduled scrape at %02d:%02d UTC.", hour, minute)
+
+    # Daily stats email at 07:00 UTC (before most US users wake up)
+    scheduler.add_job(send_daily_stats_email, "cron", hour=7, minute=0, id="daily_stats")
+    logger.info("Scheduled daily stats email at 07:00 UTC.")
 
     # Also run once at startup after a 30-second delay.
     scheduler.add_job(

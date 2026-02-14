@@ -39,6 +39,9 @@
 </head>
 <body>
 
+  <!-- Toast container -->
+  <div id="toast-container" class="toast-container"></div>
+
   <!-- Navbar -->
   <nav class="navbar">
     <div class="nav-inner">
@@ -49,6 +52,7 @@
         <a href="#" class="nav-link" data-view="add-district" onclick="showView('add-district'); return false;">Add District</a>
         <a href="#" class="nav-link" data-view="faq" onclick="showView('faq'); return false;">FAQ & Contact</a>
       </div>
+      <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener" class="nav-support">Support the Board</a>
       <button class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle menu">
         <span></span><span></span><span></span>
       </button>
@@ -78,7 +82,7 @@
       </div>
     </div>
 
-    <div class="search-section">
+    <div class="search-section" id="search-section">
       <div class="search-bar">
         <input type="text" id="search-input" placeholder="Search job titles, keywords, districts..." aria-label="Search jobs">
         <button class="btn btn-primary" onclick="applyFilters()">Search</button>
@@ -114,6 +118,7 @@
         </select>
       </div>
     </div>
+    <div class="search-section-spacer" id="search-spacer"></div>
 
     <div class="jobs-container">
       <div class="jobs-updated" id="jobs-updated"></div>
@@ -138,7 +143,7 @@
         <div class="form-group">
           <label for="alert-email">Email Address</label>
           <input type="email" id="alert-email" placeholder="you@example.com" required>
-          <small style="color:#888;display:block;margin-top:4px;">Using a school email? Check your spam folder or use a personal Gmail to ensure you get the alert.</small>
+          <div class="email-hint">Using a school email? Check your spam folder or use a personal Gmail to ensure you get the alert.</div>
         </div>
 
         <div class="form-group">
@@ -213,11 +218,11 @@
           <input type="text" id="district-region" placeholder="e.g. Illinois, Midwest" required>
         </div>
         <button type="submit" class="btn btn-primary btn-lg">Submit District</button>
-        <div id="add-district-status" class="form-status"></div>
       </form>
 
       <div class="tracked-districts">
         <h3>Currently Tracked Districts</h3>
+        <input type="text" id="district-search" class="district-search-input" placeholder="Search districts..." oninput="filterDistrictGrid()" aria-label="Search districts">
         <div class="chips-container" id="region-chips" style="margin-bottom:16px"></div>
         <div class="district-grid" id="district-grid">
           <div class="loading-indicator">Loading districts...</div>
@@ -233,16 +238,21 @@
 
       <details class="faq-item">
         <summary>What is this site?</summary>
+        <div class="faq-item-body"><div>
         <p>OneBoard aggregates job postings from school district career pages into one searchable site. Instead of checking 20+ district websites every day, you can search them all here.</p>
+        </div></div>
       </details>
 
       <details class="faq-item">
         <summary>What types of jobs are listed?</summary>
+        <div class="faq-item-body"><div>
         <p>I focus on professional roles in K-12 education: administrators (superintendents, principals, deans), instructional coaches, teachers, counselors, psychologists, and support staff. Jobs are automatically categorized so you can find what you're looking for.</p>
+        </div></div>
       </details>
 
       <details class="faq-item">
         <summary>What types of jobs are NOT included?</summary>
+        <div class="faq-item-body"><div>
         <p>I filter out positions that aren't core professional roles, including:</p>
         <ul>
           <li><strong>Athletics and extracurriculars:</strong> coaches, athletic directors, club sponsors, gameworkers</li>
@@ -254,31 +264,42 @@
           <li><strong>Other:</strong> security personnel, crossing guards, lifeguards, student workers, playground monitors, babysitters</li>
         </ul>
         <p>If you think a job type is being filtered incorrectly, let us know.</p>
+        </div></div>
       </details>
 
       <details class="faq-item">
         <summary>How often is the site updated?</summary>
+        <div class="faq-item-body"><div>
         <p>Job listings are refreshed daily. New postings typically appear within 24 hours of being published on the district's career page.</p>
+        </div></div>
       </details>
 
       <details class="faq-item">
         <summary>Can I add a district that isn't listed?</summary>
+        <div class="faq-item-body"><div>
         <p>Yes! Go to the <a href="#" onclick="showView('add-district'); return false;">Add District</a> page, paste the district's careers page URL, and I'll detect the platform. If it's a supported platform, the district will be added immediately.</p>
+        </div></div>
       </details>
 
       <details class="faq-item">
         <summary>What platforms are supported?</summary>
+        <div class="faq-item-body"><div>
         <p>I currently support: AppliTrack/Frontline, RedRover K12, SchoolSpring, Oracle HCM, Workday, and EdJoin. More platforms are added over time.</p>
+        </div></div>
       </details>
 
       <details class="faq-item">
         <summary>How do email alerts work?</summary>
+        <div class="faq-item-body"><div>
         <p>Choose your districts and keywords on the <a href="#" onclick="showView('alerts'); return false;">Email Alerts</a> page. I'll email you matching job postings daily or weekly. You can unsubscribe at any time using the link in each email.</p>
+        </div></div>
       </details>
 
       <details class="faq-item">
         <summary>Why don't I see older job postings?</summary>
+        <div class="faq-item-body"><div>
         <p>OneBoard shows jobs posted within the last 90 days. Older listings are hidden from the board but never deleted — if a district reposts a position, it will reappear automatically.</p>
+        </div></div>
       </details>
 
       <div class="contact-box" id="contact-box">
@@ -293,9 +314,6 @@
           </div>
           <button type="submit" class="btn btn-primary" id="contact-submit-btn">Send</button>
         </form>
-        <div id="contact-success" style="display:none" class="contact-success">
-          <p>Thanks for the feedback! I'll take a look.</p>
-        </div>
       </div>
     </div>
   </div>
@@ -372,17 +390,13 @@
       <p>OneBoard &mdash; <span id="last-updated">Updated daily</span></p>
       <p class="footer-links">
         <a href="#" onclick="showView('privacy'); return false;">Privacy &amp; Ethics</a>
+        <span class="footer-sep">&middot;</span>
+        <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener">Support the Board</a>
       </p>
       <p class="footer-disclaimer">This board is an independent resource and is not affiliated with or endorsed by any school district. While I strive for accuracy, please verify all postings on the official district website before applying.</p>
     </div>
   </footer>
 
   <script src="/static/app.js"></script>
-
-  <!-- Floating support button (own markup — no third-party widget) -->
-  <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener" class="floating-support-btn" aria-label="Support OneBoard on Ko-fi">
-    <svg class="kofi-icon kofi-icon-float" viewBox="0 0 24 24"><path fill="currentColor" d="M23.881 8.948c-.773-4.085-4.859-4.593-4.859-4.593H.723c-.604 0-.679.798-.679.798s-.082 7.324-.022 11.822c.164 2.424 2.586 2.672 2.586 2.672s8.267-.023 11.966-.049c2.438-.426 2.683-2.566 2.658-3.734 4.352.24 7.422-2.831 6.649-6.916z"/><path fill="#e74c3c" d="M12.819 12.459c-1.246 1.453-4.011 3.976-4.011 3.976s-2.866-2.596-3.935-4.032C3.2 10.253 4.81 7.46 6.834 7.46c2.024 0 3.03 1.987 3.03 1.987s.962-1.987 2.985-1.987c2.025 0 3.633 2.793 1.97 4.999z"/><path fill="currentColor" d="M19.124 11.111c-.652-.033-1.273-.032-1.273-.032s.009-3.481 0-4.533c-.01-1.052.947-1.18.947-1.18s2.162-.315 2.741 1.488c.578 1.803-.764 4.29-2.415 4.257z"/></svg>
-    <span class="floating-support-text">Support<br>OneBoard</span>
-  </a>
 </body>
 </html>

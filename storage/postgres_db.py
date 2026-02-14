@@ -713,6 +713,13 @@ class PostgresDB:
             cur.execute(sql, (email, token))
             return cur.rowcount > 0
 
+    def count_subscribers(self) -> int:
+        """Return the number of active subscribers."""
+        with self._cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM subscribers WHERE active = TRUE;")
+            row = cur.fetchone()
+            return row[0] if row else 0
+
     def get_active_subscribers(self) -> List[Dict[str, Any]]:
         """Return all active subscribers."""
         sql = "SELECT * FROM subscribers WHERE active = TRUE ORDER BY created_at;"

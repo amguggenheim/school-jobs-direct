@@ -7,8 +7,14 @@ let alertExclusions = [];
 let positionsConfig = {};
 let expandedGroups = new Set();
 let openAlertRegions = new Set();
+var PAGE_SIZE = 25;
+var displayedCount = 0;
+var currentSortedJobs = [];
 
 // ===== Navigation =====
+
+var _validViews = ['jobs', 'alerts', 'add-district', 'faq', 'support', 'privacy'];
+var _suppressHashChange = false;
 
 function showView(viewName) {
   var views = document.querySelectorAll('.view');
@@ -38,17 +44,28 @@ function showView(viewName) {
   if (navLinks) {
     navLinks.classList.remove('open');
   }
+
+  // Update URL hash without triggering hashchange handler
+  _suppressHashChange = true;
+  window.location.hash = viewName === 'jobs' ? '' : viewName;
+  _suppressHashChange = false;
 }
+
+function getViewFromHash() {
+  var hash = window.location.hash.replace('#', '');
+  if (hash && _validViews.indexOf(hash) !== -1) return hash;
+  return 'jobs';
+}
+
+window.addEventListener('hashchange', function() {
+  if (_suppressHashChange) return;
+  showView(getViewFromHash());
+});
 
 function toggleMobileMenu() {
   var navLinks = document.querySelector('.nav-links');
   if (navLinks) {
     navLinks.classList.toggle('open');
-    // Hide floating support button when mobile menu is open
-    var supportBtn = document.querySelector('.floating-support-btn');
-    if (supportBtn) {
-      supportBtn.style.display = navLinks.classList.contains('open') ? 'none' : '';
-    }
   }
 }
 
@@ -72,15 +89,51 @@ function formatDate(dateStr) {
   return months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
 }
 
+function getLastVisit() {
+  var stored = localStorage.getItem('oneboard_last_visit');
+  if (stored) {
+    var ts = parseInt(stored, 10);
+    if (!isNaN(ts)) return ts;
+  }
+  // First visit: default to 7 days ago so they see some NEW badges
+  return Date.now() - (7 * 24 * 60 * 60 * 1000);
+}
+
+var _lastVisitTs = getLastVisit();
+
+function saveLastVisit() {
+  localStorage.setItem('oneboard_last_visit', String(Date.now()));
+}
+
 function isNewJob(job) {
-  // Prefer posted_date (actual posting date) over first_seen (scrape date)
   var dateStr = job.posted_date || job.first_seen;
   if (!dateStr) return false;
   var d = new Date(dateStr);
   if (isNaN(d.getTime())) return false;
-  var now = new Date();
-  var diffDays = (now - d) / (1000 * 60 * 60 * 24);
-  return diffDays <= 7;
+  return d.getTime() > _lastVisitTs;
+}
+
+function showToast(message, type) {
+  type = type || 'success';
+  var container = document.getElementById('toast-container');
+  if (!container) return;
+
+  var toast = document.createElement('div');
+  toast.className = 'toast toast-' + type;
+  toast.innerHTML = '<span>' + escapeHTML(message) + '</span><button class="toast-close" onclick="dismissToast(this)">&times;</button>';
+  container.appendChild(toast);
+
+  // Auto-dismiss after 4 seconds
+  setTimeout(function() {
+    dismissToast(toast.querySelector('.toast-close'));
+  }, 4000);
+}
+
+function dismissToast(closeBtn) {
+  var toast = closeBtn.parentElement;
+  if (!toast || toast.classList.contains('toast-out')) return;
+  toast.classList.add('toast-out');
+  setTimeout(function() { toast.remove(); }, 250);
 }
 
 function escapeHTML(str) {
@@ -172,6 +225,7 @@ async function loadJobs() {
     if (!resp.ok) throw new Error('Failed to load jobs');
     var data = await resp.json();
     allJobs = data.jobs || data || [];
+    updateDistrictCounts(allJobs);
     var sort = document.getElementById('filter-sort').value;
     renderJobs(sortJobs(allJobs, sort));
   } catch (err) {
@@ -186,17 +240,52 @@ function renderJobs(jobs) {
   var jobsCount = document.getElementById('jobs-count');
 
   if (!jobs || jobs.length === 0) {
-    jobsList.innerHTML = '<div class="loading-indicator">No jobs found matching your criteria.</div>';
+    currentSortedJobs = [];
+    displayedCount = 0;
+    jobsList.innerHTML =
+      '<div class="empty-state">' +
+        '<div class="empty-state-icon">&#128270;</div>' +
+        '<h3>No jobs found</h3>' +
+        '<p>Try broadening your search or adjusting filters.</p>' +
+        '<div class="empty-state-actions">' +
+          '<button class="btn btn-outline" onclick="resetFilters()">Reset Filters</button>' +
+          '<button class="btn btn-primary" onclick="showView(\'alerts\')">Set Up an Alert</button>' +
+        '</div>' +
+      '</div>';
     jobsCount.textContent = '0 jobs found';
     return;
   }
 
+  currentSortedJobs = jobs;
+  displayedCount = 0;
   jobsCount.textContent = jobs.length + ' job' + (jobs.length !== 1 ? 's' : '') + ' found';
+  jobsList.innerHTML = '';
+  loadMoreJobs();
+}
+
+function loadMoreJobs() {
+  var jobsList = document.getElementById('jobs-list');
+  // Remove existing load-more button
+  var existing = document.getElementById('load-more-btn');
+  if (existing) existing.remove();
+
+  var end = Math.min(displayedCount + PAGE_SIZE, currentSortedJobs.length);
   var html = '';
-  for (var i = 0; i < jobs.length; i++) {
-    html += jobCardHTML(jobs[i]);
+  for (var i = displayedCount; i < end; i++) {
+    html += jobCardHTML(currentSortedJobs[i]);
   }
-  jobsList.innerHTML = html;
+  jobsList.insertAdjacentHTML('beforeend', html);
+  displayedCount = end;
+
+  if (displayedCount < currentSortedJobs.length) {
+    var remaining = currentSortedJobs.length - displayedCount;
+    var btn = document.createElement('button');
+    btn.id = 'load-more-btn';
+    btn.className = 'btn btn-outline load-more-btn';
+    btn.textContent = 'Load More (' + remaining + ' remaining)';
+    btn.onclick = loadMoreJobs;
+    jobsList.appendChild(btn);
+  }
 }
 
 function jobCardHTML(job) {
@@ -276,6 +365,17 @@ function jobCardHTML(job) {
   );
 }
 
+function resetFilters() {
+  document.getElementById('search-input').value = '';
+  document.getElementById('filter-district').value = '';
+  document.getElementById('filter-region').value = '';
+  document.getElementById('filter-sort').value = 'newest';
+  var checks = document.querySelectorAll('#filter-category-dropdown input:checked');
+  for (var i = 0; i < checks.length; i++) checks[i].checked = false;
+  updateCategoryButtonLabel();
+  loadJobs();
+}
+
 function applyFilters(sortOnly) {
   updateCategoryButtonLabel();
   if (sortOnly && allJobs && allJobs.length > 0) {
@@ -311,6 +411,21 @@ document.addEventListener('click', function(e) {
     document.getElementById('filter-category-dropdown').classList.remove('open');
   }
 });
+
+function updateDistrictCounts(jobs) {
+  var counts = {};
+  for (var i = 0; i < jobs.length; i++) {
+    var d = jobs[i].district || '';
+    if (d) counts[d] = (counts[d] || 0) + 1;
+  }
+  var select = document.getElementById('filter-district');
+  var opts = select.options;
+  for (var i = 1; i < opts.length; i++) { // skip "All Districts"
+    var name = opts[i].value;
+    var count = counts[name] || 0;
+    opts[i].textContent = name + ' (' + count + ')';
+  }
+}
 
 // ===== Populate Dropdowns =====
 
@@ -574,15 +689,10 @@ function handleExclusionKeydown(e) {
 
 async function subscribe(e) {
   if (e) e.preventDefault();
-  var statusEl = document.getElementById('subscribe-status');
-  statusEl.className = 'form-status';
-  statusEl.style.display = 'none';
 
   var payload = getAlertPayload();
   if (!payload.email) {
-    statusEl.textContent = 'Please enter your email address.';
-    statusEl.className = 'form-status error';
-    statusEl.style.display = 'block';
+    showToast('Please enter your email address.', 'error');
     return;
   }
 
@@ -596,9 +706,7 @@ async function subscribe(e) {
       var errData = await resp.json().catch(function() { return {}; });
       throw new Error(errData.message || 'Subscription failed');
     }
-    statusEl.textContent = 'Subscribed successfully! You will receive job alerts at ' + payload.email + '.';
-    statusEl.className = 'form-status success';
-    statusEl.style.display = 'block';
+    showToast('Subscribed! You\'ll receive job alerts at ' + payload.email + '.');
 
     // Show gratitude modal (peak gratitude moment)
     showGratitudeModal();
@@ -615,9 +723,7 @@ async function subscribe(e) {
     renderPositionPicker();
   } catch (err) {
     console.error('Subscribe error:', err);
-    statusEl.textContent = 'Error: ' + err.message;
-    statusEl.className = 'form-status error';
-    statusEl.style.display = 'block';
+    showToast('Error: ' + err.message, 'error');
   }
 }
 
@@ -787,18 +893,13 @@ async function detectPlatform() {
 
 async function submitDistrict(e) {
   if (e) e.preventDefault();
-  var statusEl = document.getElementById('add-district-status');
-  statusEl.className = 'form-status';
-  statusEl.style.display = 'none';
 
   var url = document.getElementById('detect-url').value.trim();
   var name = document.getElementById('district-name').value.trim();
   var region = document.getElementById('district-region').value.trim();
 
   if (!name || !region) {
-    statusEl.textContent = 'Please fill in all fields.';
-    statusEl.className = 'form-status error';
-    statusEl.style.display = 'block';
+    showToast('Please fill in all fields.', 'error');
     return;
   }
 
@@ -836,9 +937,7 @@ async function submitDistrict(e) {
       var errData = await resp.json().catch(function() { return {}; });
       throw new Error(errData.message || 'Submission failed');
     }
-    statusEl.textContent = 'District request submitted! We\'ll review it and add it after verifying jobs import correctly.';
-    statusEl.className = 'form-status success';
-    statusEl.style.display = 'block';
+    showToast('District request submitted! We\'ll review and add it soon.');
 
     // Reset form
     document.getElementById('detect-url').value = '';
@@ -851,9 +950,7 @@ async function submitDistrict(e) {
     loadDistrictGrid();
   } catch (err) {
     console.error('Submit district error:', err);
-    statusEl.textContent = 'Error: ' + err.message;
-    statusEl.className = 'form-status error';
-    statusEl.style.display = 'block';
+    showToast('Error: ' + err.message, 'error');
   }
 }
 
@@ -908,12 +1005,23 @@ function filterByRegion(region) {
   renderDistrictGrid();
 }
 
+function filterDistrictGrid() {
+  renderDistrictGrid();
+}
+
 function renderDistrictGrid() {
   var grid = document.getElementById('district-grid');
   var filtered = gridDistricts;
   if (selectedRegion !== 'all') {
     filtered = gridDistricts.filter(function(d) {
       return (d.region || 'Other') === selectedRegion;
+    });
+  }
+  var searchVal = (document.getElementById('district-search') || {}).value;
+  if (searchVal) {
+    var q = searchVal.toLowerCase().trim();
+    filtered = filtered.filter(function(d) {
+      return (d.name || '').toLowerCase().indexOf(q) !== -1;
     });
   }
 
@@ -954,13 +1062,15 @@ async function submitContactForm(e) {
       body: JSON.stringify({email: email, message: message})
     });
     if (!resp.ok) throw new Error('Failed to send');
-    document.getElementById('contact-form').style.display = 'none';
-    document.getElementById('contact-success').style.display = 'block';
+    document.getElementById('contact-form').reset();
+    btn.disabled = false;
+    btn.textContent = 'Send';
+    showToast('Thanks for the feedback! I\'ll take a look.');
   } catch (err) {
     console.error('Contact form error:', err);
     btn.disabled = false;
     btn.textContent = 'Send';
-    alert('Something went wrong. Please try again.');
+    showToast('Something went wrong. Please try again.', 'error');
   }
 }
 
@@ -995,14 +1105,55 @@ function dismissGratitudeModal() {
   closeGratitudeModal();
 }
 
+// ===== Sticky Search Bar =====
+
+function initStickySearch() {
+  var section = document.getElementById('search-section');
+  var spacer = document.getElementById('search-spacer');
+  if (!section || !spacer) return;
+
+  var stickyThreshold = 0;
+  var isSticky = false;
+
+  function update() {
+    if (!stickyThreshold) {
+      stickyThreshold = section.offsetTop;
+    }
+    var scrollY = window.scrollY || window.pageYOffset;
+    var shouldStick = scrollY > stickyThreshold;
+
+    if (shouldStick && !isSticky) {
+      var h = section.offsetHeight;
+      spacer.style.height = h + 'px';
+      spacer.classList.add('visible');
+      section.classList.add('sticky');
+      isSticky = true;
+    } else if (!shouldStick && isSticky) {
+      spacer.classList.remove('visible');
+      spacer.style.height = '';
+      section.classList.remove('sticky');
+      isSticky = false;
+      stickyThreshold = section.offsetTop;
+    }
+  }
+
+  window.addEventListener('scroll', update, { passive: true });
+  window.addEventListener('resize', function() { stickyThreshold = 0; update(); });
+}
+
 // ===== Init =====
 
 document.addEventListener('DOMContentLoaded', function() {
+  // Route to correct view from URL hash
+  var initialView = getViewFromHash();
+  if (initialView !== 'jobs') showView(initialView);
+
   loadStats();
   loadJobs();
   loadDistricts();
   loadDistrictGrid();
   loadPositions();
+  initStickySearch();
 
   // Search with debounce on typing, immediate on Enter
   var searchInput = document.getElementById('search-input');
@@ -1027,4 +1178,7 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     });
   }
+
+  // Save last visit timestamp after a short delay (so NEW badges render first)
+  setTimeout(saveLastVisit, 3000);
 });
