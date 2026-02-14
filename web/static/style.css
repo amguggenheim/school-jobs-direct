@@ -1446,8 +1446,17 @@ input, select, button {
   }
 
   .nav-support {
-    flex: 0;
-    font-size: 1.1rem;
+    flex: 1;
+    justify-content: center;
+    font-size: 1.2rem;
+  }
+
+  .search-section.sticky {
+    position: relative;
+    top: auto;
+    box-shadow: none;
+    padding: 0 24px;
+    background: transparent;
   }
 
   .hero {
