@@ -225,7 +225,10 @@ async function loadJobs() {
     if (!resp.ok) throw new Error('Failed to load jobs');
     var data = await resp.json();
     allJobs = data.jobs || data || [];
-    updateDistrictCounts(allJobs);
+
+    // Update district counts with ALL jobs (unfiltered) for accurate counts
+    await updateDistrictCounts();
+
     var sort = document.getElementById('filter-sort').value;
     renderJobs(sortJobs(allJobs, sort));
   } catch (err) {
@@ -413,18 +416,29 @@ document.addEventListener('click', function(e) {
   }
 });
 
-function updateDistrictCounts(jobs) {
-  var counts = {};
-  for (var i = 0; i < jobs.length; i++) {
-    var d = jobs[i].district || '';
-    if (d) counts[d] = (counts[d] || 0) + 1;
-  }
-  var select = document.getElementById('filter-district');
-  var opts = select.options;
-  for (var i = 1; i < opts.length; i++) { // skip "All Districts"
-    var name = opts[i].value;
-    var count = counts[name] || 0;
-    opts[i].textContent = name + ' (' + count + ')';
+async function updateDistrictCounts() {
+  try {
+    // Fetch ALL jobs (unfiltered) to get accurate counts
+    var resp = await fetch('/api/jobs');
+    if (!resp.ok) return;
+    var data = await resp.json();
+    var allUnfilteredJobs = data.jobs || data || [];
+
+    var counts = {};
+    for (var i = 0; i < allUnfilteredJobs.length; i++) {
+      var d = allUnfilteredJobs[i].district || '';
+      if (d) counts[d] = (counts[d] || 0) + 1;
+    }
+
+    var select = document.getElementById('filter-district');
+    var opts = select.options;
+    for (var i = 1; i < opts.length; i++) { // skip "All Districts"
+      var name = opts[i].value;
+      var count = counts[name] || 0;
+      opts[i].textContent = name + ' (' + count + ')';
+    }
+  } catch (err) {
+    console.error('Error updating district counts:', err);
   }
 }
 
