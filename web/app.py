@@ -1106,6 +1106,40 @@ async def admin_send_stats_email(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.post("/api/admin/import-salary-data")
+async def admin_import_salary_data(
+    key: str = Query(..., description="Admin API key"),
+):
+    """Admin-only endpoint to import salary data from CSV files."""
+    import secrets as _secrets
+    import sys
+    from pathlib import Path
+
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+    try:
+        # Import the script functions
+        sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
+        from import_salary_data import import_salary_schedules, import_salary_rules
+
+        data_dir = Path(__file__).parent.parent / "data"
+
+        # Import all salary schedules
+        await run_in_threadpool(import_salary_schedules, str(data_dir / "bvsd_salary_schedule.csv"), db)
+        await run_in_threadpool(import_salary_schedules, str(data_dir / "ccsd_salary_schedule.csv"), db)
+        await run_in_threadpool(import_salary_schedules, str(data_dir / "dps_salary_schedule.csv"), db)
+
+        # Import rules
+        await run_in_threadpool(import_salary_rules, str(data_dir / "salary_rules.csv"), db)
+
+        return {"message": "Salary data imported successfully! Calculator is now live."}
+    except Exception as e:
+        logger.error(f"Failed to import salary data: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.get("/api/admin/scrape-test")
 async def scrape_test(
     district: str = Query(..., description="District name to test-scrape"),
