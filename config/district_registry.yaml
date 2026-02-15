@@ -206,9 +206,9 @@ districts:
   Somerville Public Schools:
     region: Boston Metro
     city_state: Somerville, MA
-    url: https://somerville.tedk12.com/hire/index.aspx
-    scraper: browser
-    notes: TED12 system - requires Playwright
+    url: https://somerville.schoolspring.com/
+    scraper: schoolspring
+    notes: SchoolSpring (PowerSchool) - REST API
 
   Newton Public Schools:
     region: Boston Metro
@@ -222,7 +222,8 @@ districts:
     city_state: Quincy, MA
     url: https://www.quincypublicschools.com/our_district/careers/human_resources_department/current_employment_opportunities
     scraper: generic_html
-    notes: Custom career page - generic HTML parser
+    active: false
+    notes: Generic scraper returning malformed data - disabled until fixed
 
   Arlington Public Schools:
     region: Boston Metro
@@ -234,16 +235,16 @@ districts:
   Chelsea Public Schools:
     region: Boston Metro
     city_state: Chelsea, MA
-    url: https://chelseaschools.tedk12.com/hire/Index.aspx
-    scraper: browser
-    notes: TED12 system - requires Playwright
+    url: https://chelseaschools.schoolspring.com/
+    scraper: schoolspring
+    notes: SchoolSpring (PowerSchool) - REST API
 
   Everett Public Schools:
     region: Boston Metro
     city_state: Everett, MA
-    url: https://everett.k12.ma.us/apps/pages/EAP
-    scraper: generic_html
-    notes: Custom career page - generic HTML parser
+    url: https://everett.schoolspring.com/
+    scraper: schoolspring
+    notes: SchoolSpring (PowerSchool) - REST API
 
   Malden Public Schools:
     region: Boston Metro
@@ -255,14 +256,14 @@ districts:
   Medford Public Schools:
     region: Boston Metro
     city_state: Medford, MA
-    url: https://www.applitrack.com/MedfordPS/onlineapp/default.aspx?all=1
+    url: https://www.applitrack.com/MedfordPS/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug MedfordPS)
 
   Revere Public Schools:
     region: Boston Metro
     city_state: Revere, MA
-    url: https://www.applitrack.com/revere/onlineapp/default.aspx?all=1
+    url: https://www.applitrack.com/revere/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug revere)
 

@@ -982,12 +982,38 @@ async def calculate_salary(body: dict):
             # Apply max experience rule
             credited_exp = min(experience, max_exp) if max_exp else experience
 
-            # Get base salary
+            # Get base salary with fallback for unavailable lanes
+            # If PhD not available, try MA+60, then MA+45, etc.
+            lane_fallbacks = {
+                "PhD": ["MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+                "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
+                "MA+45": ["MA+30", "MA+15", "MA"],
+                "MA+30": ["MA+15", "MA"],
+                "MA+15": ["MA"],
+            }
+
+            attempted_lane = lane
+            salary_row = None
+
+            # Try requested lane first
             cur.execute(
                 "SELECT salary_amount FROM salary_schedules WHERE district_name = %s AND school_year = %s AND experience_years = %s AND education_lane = %s",
                 (district, school_year, credited_exp, lane)
             )
             salary_row = cur.fetchone()
+
+            # If not found and fallbacks available, try fallback lanes
+            if not salary_row and lane in lane_fallbacks:
+                for fallback_lane in lane_fallbacks[lane]:
+                    cur.execute(
+                        "SELECT salary_amount FROM salary_schedules WHERE district_name = %s AND school_year = %s AND experience_years = %s AND education_lane = %s",
+                        (district, school_year, credited_exp, fallback_lane)
+                    )
+                    salary_row = cur.fetchone()
+                    if salary_row:
+                        attempted_lane = fallback_lane
+                        break
+
             if not salary_row:
                 raise HTTPException(status_code=404, detail="Salary data not available for this combination")
 
@@ -1006,12 +1032,17 @@ async def calculate_salary(body: dict):
             if experience > credited_exp:
                 notes = f"Experience capped at {max_exp} years for new hires. Your {experience} years of experience will be credited as {credited_exp} years."
 
+            # Add note if lane was adjusted
+            if attempted_lane != lane:
+                lane_note = f" This district's highest education lane is {attempted_lane}."
+                notes = notes + lane_note if notes else lane_note.strip()
+
             return {
                 "district": district,
                 "school_year": school_year,
                 "base_salary": base_salary,
                 "credited_experience": credited_exp,
-                "lane": lane,
+                "lane": attempted_lane,
                 "stipends": applied_stipends,
                 "total_salary": total_salary,
                 "notes": notes

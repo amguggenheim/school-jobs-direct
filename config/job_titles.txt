@@ -10,6 +10,7 @@ executive director
 senior director
 director of
 director,
+program director
 coordinator, alternative licensure
 coordinator - alternative licensure
 assistant director for curriculum and instruction
@@ -32,6 +33,7 @@ student support administrator
 instructional coach
 instructional coaching
 instructional guide
+instructional support staff-middle school
 
 # Early Childhood
 early childhood
@@ -49,6 +51,11 @@ summer camp
 stem camp
 teacher-summer
 -summer-
+summer enrichment
+summer bridge
+credit recovery
+esy
+extended school year
 
 # SPED/Interventionist
 special education
@@ -62,6 +69,14 @@ center program
 teacher - intermediate
 teacher-intermediate
 life skills
+moderate disabilities
+applied behavior analysis
+aba
+learning specialist
+inclusive practices support
+inclusion specialist
+head teacher
+csd program
 
 # Elementary
 elementary
@@ -69,6 +84,8 @@ dual language teacher
 bilingual education teacher
 bilingual el teacher
 kindergarten
+k-8 theatre arts
+k-4 sel specialist
 1st grade
 2nd grade
 3rd grade
@@ -89,6 +106,8 @@ k-5
 middle school
 high school
 secondary
+world languages teachers k-12
+world languages k-12
 6th grade
 7th grade
 8th grade
@@ -194,6 +213,20 @@ specialist, community engagement
 family constituency
 instructional support coordinator
 social emotional learning specialist
+school librarian
+librarian
+library teacher
+aba specialist
+slife
+students with limited or interrupted formal education
+teacher - student support
+bilingual family liaison
+family liaison
+language assessment specialist
+therapeutic learning program
+social emotional learning specialist
+sel specialist
+haitian creole family liaison
 
 # Exclusions - these jobs are skipped entirely
 !coach
@@ -497,3 +530,86 @@ social emotional learning specialist
 !fellowship
 !actt program
 !part-time
+!recruitment event
+!bus attendant
+!health services
+!afterschool
+!after-school
+!unified track
+!library support
+!driver education
+!certificate program
+!preview program
+!instructional support staff
+!music lesson
+!choreographer
+!theatre director
+!lts
+!long term sub
+!long-term sub
+!math assistant
+!turnaround
+!be/actt
+!bilingual educators program
+!accelerated community to teacher
+!ets
+!acting instructional aide
+!hourly instructional aide
+!technical assistant
+!legal counsel
+!fencing aide
+!cafeteria help
+!mentor teacher
+!club coordinator
+!lunch club
+!all city choir
+!all city band
+!all city orchestra
+!before school gym
+!ost club
+!after school coordinator
+!after school assistant
+!early am arrival
+!math olympiad advisor
+!detention supervision
+!breakfast supervision
+!counseling support title i
+!flagways
+!board games club
+!home visitor aide
+!climate and connection team
+!leadership team member
+!equity advocate
+!chamber music
+!theater technical specialist
+!aspen project work
+!jazz ensemble
+!spring play
+!falcon band
+!latin jazz band
+!out of school time
+!library utility aide
+!el sistema
+!head girls field hockey
+!special education aide reflections
+!grade 1 long term
+!stipend
+!twilight school
+!middle school acceleration academy
+!musical producer
+!musical director
+!music director
+!props designer
+!costume designer
+!sound designer
+!light designer
+!set designer
+!neasc
+!club and class advisor
+!pit musician
+!day 6 program
+!director of capital planning
+!ccsr program coordinator
+!vocational electricity instructor
+!teaching artist
+!vocational instructor

@@ -316,13 +316,11 @@ def _generate_email_report(district_results, total_jobs, total_included, total_e
             for category in sorted(by_category.keys()):
                 jobs = by_category[category]
                 html += f"<h5 style='margin-top: 16px; color: #4a5568;'>{category.replace('_', ' ').title()} ({len(jobs)} jobs)</h5>"
-                for job in jobs[:10]:  # Show first 10 per category
+                for job in jobs:  # Show ALL jobs
                     html += f"<div class='job job-included'>"
                     html += f"<div class='job-title'>{job['title']}</div>"
                     html += f"<div class='job-meta'>{job['location']}</div>"
                     html += "</div>"
-                if len(jobs) > 10:
-                    html += f"<div style='font-size: 13px; color: #666; margin: 8px 0;'>...and {len(jobs) - 10} more {category} jobs</div>"
 
             html += "</div>"
 
@@ -339,13 +337,11 @@ def _generate_email_report(district_results, total_jobs, total_included, total_e
             for reason in sorted(by_reason.keys()):
                 jobs = by_reason[reason]
                 html += f"<h5 style='margin-top: 16px; color: #4a5568;'>Reason: '{reason}' ({len(jobs)} jobs)</h5>"
-                for job in jobs[:5]:  # Show first 5 per reason
+                for job in jobs:  # Show ALL jobs
                     html += f"<div class='job job-excluded'>"
                     html += f"<div class='job-title'>{job['title']}</div>"
                     html += f"<div class='job-meta'>{job['location']}</div>"
                     html += "</div>"
-                if len(jobs) > 5:
-                    html += f"<div style='font-size: 13px; color: #666; margin: 8px 0;'>...and {len(jobs) - 5} more excluded for '{reason}'</div>"
 
             html += "</div>"
 
