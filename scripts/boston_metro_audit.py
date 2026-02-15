@@ -23,7 +23,9 @@ from scrapers.registry import get_scraper
 from scrapers.base import BaseScraper, _random_ua
 from utils.config_loader import load_job_titles, load_yaml
 from utils.text_match import matches_any_title, get_exclusion_reason
-from utils.sender import send_email
+import smtplib
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 
 def _clean_title(title: str) -> str:
     """Remove JavaScript artifacts from job titles."""
@@ -196,15 +198,30 @@ def main():
     email_html = _generate_email_report(district_results, total_jobs, total_included, total_excluded)
 
     # Send email
-    recipient = os.environ.get("ADMIN_EMAIL", "aaron.guggenheim@gmail.com")
-    print(f"Sending audit report to {recipient}...")
+    gmail_address = os.environ.get("GMAIL_ADDRESS")
+    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
+    admin_email = os.environ.get("ADMIN_EMAIL", gmail_address)
+
+    if not gmail_address or not gmail_password:
+        print("✗ Gmail credentials not configured")
+        print("Email HTML saved to boston_audit_report.html")
+        with open("boston_audit_report.html", "w") as f:
+            f.write(email_html)
+        return
+
+    print(f"Sending audit report to {admin_email}...")
 
     try:
-        send_email(
-            to_email=recipient,
-            subject="Boston Metro Districts - Audit Report",
-            html_body=email_html,
-        )
+        msg = MIMEMultipart("alternative")
+        msg["From"] = gmail_address
+        msg["To"] = admin_email
+        msg["Subject"] = "Boston Metro Districts - Audit Report"
+        msg.attach(MIMEText(email_html, "html"))
+
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+            server.login(gmail_address, gmail_password)
+            server.sendmail(gmail_address, admin_email, msg.as_string())
+
         print("✓ Audit report sent!")
     except Exception as exc:
         print(f"✗ Failed to send email: {exc}")
