@@ -23,6 +23,7 @@ from pathlib import Path
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+import psycopg2.extras
 from storage.postgres_db import PostgresDB
 
 def import_salary_schedules(csv_file: str, db: PostgresDB):
@@ -66,7 +67,7 @@ def import_salary_rules(csv_file: str, db: PostgresDB):
                 cur.execute(
                     """INSERT INTO salary_rules
                        (district_name, school_year, max_entry_experience, stipends, lane_definitions, notes)
-                       VALUES (%s, %s, %s, %s::jsonb, %s::jsonb, %s)
+                       VALUES (%s, %s, %s, %s, %s, %s)
                        ON CONFLICT (district_name)
                        DO UPDATE SET
                          school_year = EXCLUDED.school_year,
@@ -77,8 +78,8 @@ def import_salary_rules(csv_file: str, db: PostgresDB):
                         row['district_name'],
                         row['school_year'],
                         int(row.get('max_entry_experience', 0)) if row.get('max_entry_experience') else None,
-                        json.dumps(stipends),
-                        json.dumps(lane_defs),
+                        psycopg2.extras.Json(stipends),
+                        psycopg2.extras.Json(lane_defs),
                         row.get('notes', '')
                     )
                 )
