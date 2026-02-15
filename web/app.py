@@ -1892,6 +1892,18 @@ def send_daily_stats_email() -> None:
         total_districts = db.count_active_districts()
         total_subscribers = db.count_subscribers()
 
+        # Analytics stats
+        analytics = db.get_pageview_stats(days=30)
+        total_pageviews = analytics.get('total_pageviews', 0)
+        unique_visitors = analytics.get('unique_visitors', 0)
+
+        # New signups in last 24 hours
+        with db._cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) FROM subscribers WHERE created_at >= NOW() - INTERVAL '1 day'"
+            )
+            new_signups_today = cur.fetchone()[0]
+
         # Per-district breakdown
         districts = db.get_districts()
         district_rows = ""
@@ -1911,6 +1923,18 @@ def send_daily_stats_email() -> None:
         html_body = (
             f"<html><body style='font-family:sans-serif;color:#333;'>"
             f"<h2 style='color:#1e3a5f;'>OneBoard Daily Stats &mdash; {today_str}</h2>"
+            f"<h3 style='color:#2c5282;margin-top:20px;'>Site Analytics (30 days)</h3>"
+            f"<table style='border-collapse:collapse;margin-bottom:24px;'>"
+            f"<tr><td style='padding:8px 16px;font-weight:600;'>Total Pageviews</td>"
+            f"<td style='padding:8px 16px;'>{total_pageviews}</td></tr>"
+            f"<tr><td style='padding:8px 16px;font-weight:600;'>Unique Visitors</td>"
+            f"<td style='padding:8px 16px;'>{unique_visitors}</td></tr>"
+            f"<tr><td style='padding:8px 16px;font-weight:600;'>New Signups Today</td>"
+            f"<td style='padding:8px 16px;'>{new_signups_today}</td></tr>"
+            f"<tr><td style='padding:8px 16px;font-weight:600;'>Total Subscribers</td>"
+            f"<td style='padding:8px 16px;'>{total_subscribers}</td></tr>"
+            f"</table>"
+            f"<h3 style='color:#2c5282;margin-top:20px;'>Job Listings</h3>"
             f"<table style='border-collapse:collapse;margin-bottom:24px;'>"
             f"<tr><td style='padding:8px 16px;font-weight:600;'>Total Jobs (90d)</td>"
             f"<td style='padding:8px 16px;'>{total_jobs}</td></tr>"
@@ -1920,8 +1944,6 @@ def send_daily_stats_email() -> None:
             f"<td style='padding:8px 16px;'>{new_this_week}</td></tr>"
             f"<tr><td style='padding:8px 16px;font-weight:600;'>Active Districts</td>"
             f"<td style='padding:8px 16px;'>{total_districts}</td></tr>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>Active Subscribers</td>"
-            f"<td style='padding:8px 16px;'>{total_subscribers}</td></tr>"
             f"</table>"
             f"<h3 style='color:#1e3a5f;'>Districts ({len(districts)})</h3>"
             f"<table style='border-collapse:collapse;width:100%;'>"
