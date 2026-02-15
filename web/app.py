@@ -330,10 +330,11 @@ def _build_email_html(
         '<table width="600" cellpadding="0" cellspacing="0" '
         'style="max-width:600px;width:100%;background:#ffffff;border-radius:8px;'
         'overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">'
-        # Header bar
-        "<tr><td style=\"background:#1e3a5f;padding:20px 24px;\">"
-        '<span style="color:#ffffff;font-size:22px;font-weight:bold;'
-        'letter-spacing:0.5px;">OneBoard</span></td></tr>'
+        # Header bar with logo
+        "<tr><td style=\"background:#1e3a5f;padding:20px 24px;text-align:center;\">"
+        f'<img src="{BASE_URL}/static/logo.png" alt="OneBoard - K-12 Job Board" '
+        'width="180" height="48" border="0" style="display:block;margin:0 auto;">'
+        "</td></tr>"
         # Title + intro
         f"<tr><td style=\"padding:28px 24px 10px;\">"
         f'<h2 style="margin:0 0 10px;color:#1e3a5f;font-size:20px;">{escape(title)}</h2>'
