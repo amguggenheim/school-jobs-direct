@@ -896,7 +896,13 @@ class PostgresDB:
                    ORDER BY date DESC""",
                 (days,)
             )
-            daily_stats = [dict(zip(['date', 'views', 'unique_visitors'], row)) for row in cur.fetchall()]
+            daily_stats = []
+            for row in cur.fetchall():
+                daily_stats.append({
+                    'date': row[0].isoformat() if row[0] else None,
+                    'views': row[1],
+                    'unique_visitors': row[2]
+                })
 
             return {
                 'total_pageviews': total_views,
