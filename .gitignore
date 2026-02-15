@@ -9,7 +9,6 @@ build/
 .env.*
 .env.local
 
-data/
 *.db
 *.log
 

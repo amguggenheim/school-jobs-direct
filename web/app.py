@@ -1130,6 +1130,7 @@ async def admin_import_salary_data(
         await run_in_threadpool(import_salary_schedules, str(data_dir / "bvsd_salary_schedule.csv"), db)
         await run_in_threadpool(import_salary_schedules, str(data_dir / "ccsd_salary_schedule.csv"), db)
         await run_in_threadpool(import_salary_schedules, str(data_dir / "dps_salary_schedule.csv"), db)
+        await run_in_threadpool(import_salary_schedules, str(data_dir / "niles_salary_schedule.csv"), db)
 
         # Import rules
         await run_in_threadpool(import_salary_rules, str(data_dir / "salary_rules.csv"), db)
