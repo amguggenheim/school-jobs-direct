@@ -129,10 +129,20 @@ CREATE TABLE IF NOT EXISTS district_requests (
     submitted_at      TIMESTAMP DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS pageviews (
+    id              SERIAL PRIMARY KEY,
+    visited_at      TIMESTAMP DEFAULT NOW(),
+    path            TEXT DEFAULT '/',
+    ip_hash         TEXT,
+    user_agent      TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_jobs_district ON jobs (district);
 CREATE INDEX IF NOT EXISTS idx_jobs_category ON jobs (category);
 CREATE INDEX IF NOT EXISTS idx_jobs_last_seen ON jobs (last_seen);
 CREATE INDEX IF NOT EXISTS idx_scrape_runs_district_time ON scrape_runs (district, run_time DESC);
+CREATE INDEX IF NOT EXISTS idx_pageviews_date ON pageviews(visited_at);
+CREATE INDEX IF NOT EXISTS idx_pageviews_ip ON pageviews(ip_hash);
 """
 
 # ---------------------------------------------------------------------------
@@ -825,6 +835,52 @@ class PostgresDB:
             cur.execute(sql, (url, name, detected_platform))
             columns = [desc[0] for desc in cur.description]
             return dict(zip(columns, cur.fetchone()))
+
+    # ------------------------------------------------------------------
+    # Analytics / Page Views
+    # ------------------------------------------------------------------
+
+    def log_pageview(self, path: str, ip_hash: str, user_agent: str = "") -> None:
+        """Log a page view."""
+        with self._cursor() as cur:
+            cur.execute(
+                "INSERT INTO pageviews (path, ip_hash, user_agent) VALUES (%s, %s, %s)",
+                (path, ip_hash, user_agent[:500])  # Truncate user agent
+            )
+
+    def get_pageview_stats(self, days: int = 30) -> Dict[str, Any]:
+        """Get page view statistics for the last N days."""
+        with self._cursor() as cur:
+            # Total pageviews
+            cur.execute(
+                "SELECT COUNT(*) FROM pageviews WHERE visited_at >= NOW() - INTERVAL '%s days'",
+                (days,)
+            )
+            total_views = cur.fetchone()[0]
+
+            # Unique visitors (by IP hash)
+            cur.execute(
+                "SELECT COUNT(DISTINCT ip_hash) FROM pageviews WHERE visited_at >= NOW() - INTERVAL '%s days'",
+                (days,)
+            )
+            unique_visitors = cur.fetchone()[0]
+
+            # Views by day
+            cur.execute(
+                """SELECT DATE(visited_at) as date, COUNT(*) as views, COUNT(DISTINCT ip_hash) as unique_visitors
+                   FROM pageviews
+                   WHERE visited_at >= NOW() - INTERVAL '%s days'
+                   GROUP BY DATE(visited_at)
+                   ORDER BY date DESC""",
+                (days,)
+            )
+            daily_stats = [dict(zip(['date', 'views', 'unique_visitors'], row)) for row in cur.fetchall()]
+
+            return {
+                'total_pageviews': total_views,
+                'unique_visitors': unique_visitors,
+                'daily_stats': daily_stats
+            }
 
     # ------------------------------------------------------------------
     # Lifecycle

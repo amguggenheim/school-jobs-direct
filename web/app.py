@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import collections
+import hashlib
 import json
 import logging
 import os
@@ -81,6 +82,29 @@ async def https_redirect(request: Request, call_next):
         url = request.url.replace(scheme="https")
         return RedirectResponse(url=str(url), status_code=301)
     return await call_next(request)
+
+
+@app.middleware("http")
+async def log_pageviews(request: Request, call_next):
+    """Log page views for analytics."""
+    response = await call_next(request)
+
+    # Only log successful HTML page loads (not API calls, static files, or errors)
+    if (response.status_code == 200 and
+        request.url.path in ["/", "/index.html"] and
+        request.method == "GET"):
+        try:
+            # Hash IP for privacy
+            client_ip = request.client.host if request.client else "unknown"
+            ip_hash = hashlib.sha256(client_ip.encode()).hexdigest()[:16]
+            user_agent = request.headers.get("user-agent", "")[:500]
+
+            # Log asynchronously to avoid blocking
+            await run_in_threadpool(db.log_pageview, request.url.path, ip_hash, user_agent)
+        except Exception as e:
+            logger.error(f"Failed to log pageview: {e}")
+
+    return response
 
 
 @app.middleware("http")
@@ -940,6 +964,25 @@ def _send_district_request_email(name: str, url: str, region: str, platform: str
         logger.info("Sent district request email for %s to %s.", name, admin_email)
     except Exception as exc:
         logger.error("Failed to send district request email: %s", exc)
+
+
+@app.get("/api/admin/analytics")
+async def admin_analytics(
+    key: str = Query(..., description="Admin API key"),
+    days: int = Query(30, description="Number of days to analyze"),
+):
+    """Admin-only endpoint to view site analytics."""
+    import secrets as _secrets
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+    try:
+        stats = await run_in_threadpool(db.get_pageview_stats, days)
+        return JSONResponse(stats)
+    except Exception as e:
+        logger.error(f"Failed to get analytics: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.get("/api/admin/scrape-test")
