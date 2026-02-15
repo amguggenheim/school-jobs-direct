@@ -15,6 +15,7 @@ Boulder Valley School District,2024-2026,15,2000,"Graduate credits must be from 
 """
 
 import csv
+import json
 import os
 import sys
 from pathlib import Path
@@ -65,7 +66,7 @@ def import_salary_rules(csv_file: str, db: PostgresDB):
                 cur.execute(
                     """INSERT INTO salary_rules
                        (district_name, school_year, max_entry_experience, stipends, lane_definitions, notes)
-                       VALUES (%s, %s, %s, %s, %s, %s)
+                       VALUES (%s, %s, %s, %s::jsonb, %s::jsonb, %s)
                        ON CONFLICT (district_name)
                        DO UPDATE SET
                          school_year = EXCLUDED.school_year,
@@ -76,8 +77,8 @@ def import_salary_rules(csv_file: str, db: PostgresDB):
                         row['district_name'],
                         row['school_year'],
                         int(row.get('max_entry_experience', 0)) if row.get('max_entry_experience') else None,
-                        stipends,
-                        lane_defs,
+                        json.dumps(stipends),
+                        json.dumps(lane_defs),
                         row.get('notes', '')
                     )
                 )
