@@ -29,9 +29,15 @@ logger = logging.getLogger(__name__)
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _generate_job_id(district: str, title: str, url: str) -> str:
-    """Create a deterministic SHA-256 job ID from district + title + url."""
-    raw = f"{district.strip().lower()}|{title.strip().lower()}|{url.strip().lower()}"
+def _generate_job_id(district: str, title: str, url: str = "") -> str:
+    """Create a deterministic SHA-256 job ID from district + title.
+
+    The *url* parameter is accepted for backwards compatibility but is
+    intentionally excluded from the hash so that the same posting at a
+    different URL (common with Applitrack / Workday redirects) resolves
+    to the same job_id.
+    """
+    raw = f"{district.strip().lower()}|{title.strip().lower()}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
@@ -245,7 +251,27 @@ class PostgresDB:
                 ADD COLUMN IF NOT EXISTS city_state TEXT DEFAULT '';
             """)
 
-            # 3. Clean up empty-string dates so COALESCE(NULLIF(...)) can
+            # 3. Deduplicate jobs that share the same district+title but
+            # have different URLs (legacy IDs included the URL).  Keep the
+            # row with the most recent last_seen.
+            cur.execute("""
+                DELETE FROM jobs
+                WHERE job_id IN (
+                    SELECT job_id FROM (
+                        SELECT job_id,
+                               ROW_NUMBER() OVER (
+                                   PARTITION BY LOWER(TRIM(district)), LOWER(TRIM(title))
+                                   ORDER BY last_seen DESC
+                               ) AS rn
+                        FROM jobs
+                    ) ranked
+                    WHERE rn > 1
+                );
+            """)
+            if cur.rowcount:
+                logger.info("Dedup: removed %d duplicate job rows.", cur.rowcount)
+
+            # 4. Clean up empty-string dates so COALESCE(NULLIF(...)) can
             # populate them on the next scrape run.
             cur.execute("""
                 UPDATE jobs SET posted_date = NULL
@@ -286,6 +312,7 @@ class PostgresDB:
             )
             ON CONFLICT (job_id) DO UPDATE
                 SET last_seen          = EXCLUDED.last_seen,
+                    url                = EXCLUDED.url,
                     category           = COALESCE(NULLIF(EXCLUDED.category, ''), jobs.category),
                     location           = COALESCE(NULLIF(EXCLUDED.location, ''), jobs.location),
                     posted_date        = COALESCE(NULLIF(EXCLUDED.posted_date, ''), jobs.posted_date),

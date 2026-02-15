@@ -201,7 +201,7 @@ class InforParadoxScraper(BaseScraper):
         """Try to extract a job listing from a dictionary."""
         # Look for common field names
         title_keys = ["title", "jobTitle", "job_title", "name", "positionTitle", "position_title"]
-        url_keys = ["url", "applyUrl", "apply_url", "link", "detailUrl", "detail_url", "jobUrl"]
+        url_keys = ["url", "originalURL", "applyUrl", "apply_url", "link", "detailUrl", "detail_url", "jobUrl"]
         location_keys = ["locations", "location", "locationText", "location_name", "locationName", "city", "site", "building", "school", "facility"]
         date_keys = ["originalPostingDate", "postedDate", "posted_date", "datePosted", "date_posted", "postingDate", "posting_date", "createdDate", "created_date", "publishDate", "publish_date", "created_at", "createdAt", "updatedDate"]
 
@@ -217,7 +217,11 @@ class InforParadoxScraper(BaseScraper):
 
         for key in url_keys:
             if key in d and d[key]:
-                url = str(d[key]).strip()
+                raw_url = str(d[key]).strip()
+                # originalURL is often a relative slug — make it absolute
+                if raw_url and not raw_url.startswith(("http://", "https://")):
+                    raw_url = self.base_url.rstrip("/") + "/" + raw_url.lstrip("/")
+                url = raw_url
                 break
 
         for key in location_keys:

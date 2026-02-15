@@ -276,6 +276,21 @@ class TestInforParadox:
         assert listing is not None
         assert listing.location == "Creekside Middle School"
 
+    def test_relative_url_resolved(self):
+        from scrapers.infor_paradox import InforParadoxScraper
+
+        config = _make_config("BVSD", "https://jobs.bvsd.org", "infor_paradox")
+        scraper = InforParadoxScraper(config, SCRAPING_SETTINGS)
+
+        job_dict = {
+            "title": "Custodian",
+            "originalURL": "custodian/job/ABC123",
+            "locations": [{"locationName": "Education Center"}],
+        }
+        listing = scraper._extract_job_from_dict(job_dict)
+        assert listing is not None
+        assert listing.url == "https://jobs.bvsd.org/custodian/job/ABC123"
+
 
 # ---------------------------------------------------------------------------
 # SchoolSpring tests
