@@ -82,7 +82,7 @@ def _build_no_jobs_email() -> str:
     return f"""
     <html><body style="font-family: Arial, sans-serif; color: #333; max-width: 700px; margin: 0 auto;">
     <div style="text-align: center; padding: 20px 0 10px;">
-        <img src="{BASE_URL}/static/logo.png" alt="OneBoard" style="max-width: 220px; height: auto;">
+        <img src="{BASE_URL}/static/logo.png" alt="OneBoard - K-12 Job Board" width="220" height="59" border="0" style="display: block; margin: 0 auto; max-width: 220px; height: auto;">
     </div>
     <h3 style="color: #2c5282; text-align: center; font-weight: 600; margin: 16px 0 8px;">No New Job Postings</h3>
     <p style="text-align: center; color: #666;">No new job postings were found in today's scan.</p>
@@ -98,7 +98,7 @@ def _email_header(count: int) -> str:
     return f"""
     <html><body style="font-family: Arial, sans-serif; color: #333; max-width: 700px; margin: 0 auto;">
     <div style="text-align: center; padding: 20px 0 10px;">
-        <img src="{BASE_URL}/static/logo.png" alt="OneBoard" style="max-width: 220px; height: auto;">
+        <img src="{BASE_URL}/static/logo.png" alt="OneBoard - K-12 Job Board" width="220" height="59" border="0" style="display: block; margin: 0 auto; max-width: 220px; height: auto;">
     </div>
     <h3 style="color: #2c5282; text-align: center; font-weight: 600; margin: 16px 0 8px;">{count} New Job Posting{s}</h3>
     <p style="color: #666; text-align: center; font-size: 14px; margin: 0 0 20px;">
