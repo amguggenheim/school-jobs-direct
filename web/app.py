@@ -985,6 +985,24 @@ async def admin_analytics(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.post("/api/admin/send-stats-email")
+async def admin_send_stats_email(
+    key: str = Query(..., description="Admin API key"),
+):
+    """Admin-only endpoint to trigger daily stats email immediately."""
+    import secrets as _secrets
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+    try:
+        await run_in_threadpool(send_daily_stats_email)
+        return {"message": "Stats email sent successfully"}
+    except Exception as e:
+        logger.error(f"Failed to send stats email: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.get("/api/admin/scrape-test")
 async def scrape_test(
     district: str = Query(..., description="District name to test-scrape"),
