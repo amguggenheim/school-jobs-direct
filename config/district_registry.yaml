@@ -189,10 +189,10 @@ districts:
   Quincy Public Schools:
     region: Boston Metro
     city_state: Quincy, MA
-    url: https://www.quincypublicschools.com/our_district/careers/human_resources_department/current_employment_opportunities
-    scraper: generic_html
+    url: https://www.applitrack.com/qps/onlineapp/
+    scraper: applitrack
     active: false
-    notes: Generic scraper returning malformed data - disabled until fixed
+    notes: Frontline/AppliTrack (slug qps)
   Arlington Public Schools:
     region: Boston Metro
     city_state: Arlington, MA

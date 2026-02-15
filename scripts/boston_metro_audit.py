@@ -51,23 +51,17 @@ def main():
     registry_path = config_dir / "district_registry.yaml"
 
     registry = load_yaml(str(registry_path))
-    boston_districts = [
-        dist for name, dist in registry.get("districts", {}).items()
-        if dist.get("region") == "Boston Metro" and dist.get("active", True)
-    ]
+    boston_districts = []
+
+    # Add district names
+    for name, dist in registry.get("districts", {}).items():
+        if dist.get("region") == "Boston Metro":
+            dist["name"] = name
+            boston_districts.append(dist)
 
     if not boston_districts:
         print("ERROR: No Boston Metro districts found in registry")
         sys.exit(1)
-
-    # Add district names
-    for name, dist in registry.get("districts", {}).items():
-        if dist.get("region") == "Boston Metro" and dist.get("active", True):
-            dist["name"] = name
-            boston_districts.append(dist)
-
-    # Remove duplicates
-    boston_districts = list({d["name"]: d for d in boston_districts}.values())
 
     print(f"Found {len(boston_districts)} Boston Metro districts to audit:")
     for dist in boston_districts:

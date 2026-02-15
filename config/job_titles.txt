@@ -43,6 +43,8 @@ child development
 preschool site director
 facilitator, preschool
 preschool enrichment
+special education prek aim
+special education aim teacher
 
 # Summer School
 summer school
@@ -227,6 +229,9 @@ therapeutic learning program
 social emotional learning specialist
 sel specialist
 haitian creole family liaison
+k-4 social emotional learning
+k-5 social emotional learning
+5-8 social emotional learning
 
 # Exclusions - these jobs are skipped entirely
 !coach
@@ -328,6 +333,7 @@ haitian creole family liaison
 !enterprise systems
 !teaching assistant
 !instructional assistant
+!instructional aide
 !licensed retiree
 !retiree
 !bus-
@@ -563,8 +569,11 @@ haitian creole family liaison
 !club coordinator
 !lunch club
 !all city choir
+!all city - choir
 !all city band
+!all city - band
 !all city orchestra
+!all city - orchestra
 !before school gym
 !ost club
 !after school coordinator
@@ -613,3 +622,24 @@ haitian creole family liaison
 !vocational electricity instructor
 !teaching artist
 !vocational instructor
+!acting kindergarten instructional aide
+!instructional aide, grade
+!teacher special educator, elt
+!acting slc instructional aide
+!instructional aide scale
+!cps civics showcase
+!dvus after school
+!counseling support, title i
+!paus leadership
+!before school supervision
+!vlus: orchestra
+!crls: chorus
+!csus: jazz
+!spring girls crew
+!pt contextualized esol
+!pt ell level
+!pt spanish hs
+!adult instructor
+!intergenerational literacy
+!level up february academy
+!teacher - chs level up
