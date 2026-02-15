@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Licensed Salary Calculator | OneBoard</title>
+  <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <div class="nav-inner">
+      <a href="/" class="logo"><img src="/static/logo.png" alt="OneBoard" class="logo-img"></a>
+      <div class="nav-links">
+        <a href="/" class="nav-link">Browse Jobs</a>
+        <a href="/#alerts" class="nav-link">Email Alerts</a>
+        <a href="/salary-calculator" class="nav-link active">Salary Calculator <span style="font-size:0.75em;opacity:0.8;">*BETA*</span></a>
+        <a href="/#add-district" class="nav-link">Add District</a>
+        <a href="/#faq" class="nav-link">FAQ & Contact</a>
+      </div>
+      <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener" class="nav-support">
+        <svg class="kofi-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M23.881 8.948c-.773-4.085-4.859-4.593-4.859-4.593H.723c-.604 0-.679.798-.679.798s-.082 7.324-.022 11.822c.164 2.424 2.586 2.672 2.586 2.672s8.267-.023 11.966-.049c2.438-.426 2.683-2.566 2.658-3.734 4.352.24 7.422-2.831 6.649-6.916z"/><path fill="#e74c3c" d="M12.819 12.459c-1.246 1.453-4.011 3.976-4.011 3.976s-2.866-2.596-3.935-4.032C3.2 10.253 4.81 7.46 6.834 7.46c2.024 0 3.03 1.987 3.03 1.987s.962-1.987 2.985-1.987c2.025 0 3.633 2.793 1.97 4.999z"/><path fill="currentColor" d="M19.124 11.111c-.652-.033-1.273-.032-1.273-.032s.009-3.481 0-4.533c-.01-1.052.947-1.18.947-1.18s2.162-.315 2.741 1.488c.578 1.803-.764 4.29-2.415 4.257z"/></svg>
+        <span class="nav-support-text">Support OneBoard</span>
+      </a>
+      <button class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle menu">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Salary Calculator Page -->
+  <div class="page-section" style="max-width: 800px; margin: 40px auto; padding: 0 24px;">
+    <h1 style="color: #1e3a5f; margin-bottom: 8px;">Licensed Salary Calculator <span style="font-size:0.6em; color:#666;">*BETA*</span></h1>
+
+    <!-- Explainer -->
+    <div style="background: #f7fafc; border-left: 4px solid #4299e1; padding: 20px; margin-bottom: 32px; border-radius: 4px;">
+      <p style="margin: 0 0 12px; color: #333; line-height: 1.6;">
+        Welcome to the Licensed Salary Calculator! This tool helps you estimate your potential salary as a licensed teacher at Colorado school districts.
+      </p>
+      <p style="margin: 0 0 12px; color: #333; line-height: 1.6;"><strong>How it works:</strong><br>
+        Enter your years of experience, education level, and certifications, and we'll calculate your estimated salary based on each district's official salary schedule.
+      </p>
+      <p style="margin: 0 0 12px; color: #333; line-height: 1.6;"><strong>Important notes:</strong></p>
+      <ul style="margin: 0 0 12px 20px; color: #333; line-height: 1.6;">
+        <li><strong>New hire rules apply</strong>: Most districts limit how many years of experience you can transfer in (typically 10-15 years max). We factor this into your estimate.</li>
+        <li><strong>Lane placement matters</strong>: Your degree and graduate credits determine which "lane" you're placed in (BA, BA+15, MA, etc.). Make sure you meet the district's requirements.</li>
+        <li><strong>Stipends included</strong>: We add bonuses for National Board Certification (NBCT), doctoral degrees, and other qualifying credentials.</li>
+        <li><strong>Teachers only (for now)</strong>: This calculator currently works with licensed teacher salaries. We'll add administrator salary ranges in future updates.</li>
+      </ul>
+      <p style="margin: 0; color: #666; font-size: 13px; font-style: italic;">
+        <strong>Beta disclaimer:</strong> Salary schedules are updated annually and rules can vary. Always verify final salary details with the district's HR department before accepting a position.
+      </p>
+    </div>
+
+    <!-- Wizard -->
+    <div class="salary-wizard">
+      <!-- Step 1: District -->
+      <div class="wizard-step" id="step-1">
+        <h3 style="color: #2c5282; margin-bottom: 16px;">Step 1: Select District</h3>
+        <div class="form-group">
+          <label for="calc-district">Which district are you considering?</label>
+          <select id="calc-district" class="form-control">
+            <option value="">-- Select a district --</option>
+            <option value="Cherry Creek School District">Cherry Creek School District</option>
+            <option value="Boulder Valley School District">Boulder Valley School District</option>
+            <option value="Denver Public Schools">Denver Public Schools</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" onclick="nextStep(2)" id="step1-next" disabled>Next</button>
+      </div>
+
+      <!-- Step 2: Experience -->
+      <div class="wizard-step" id="step-2" style="display:none;">
+        <h3 style="color: #2c5282; margin-bottom: 16px;">Step 2: Years of Experience</h3>
+        <div class="form-group">
+          <label for="calc-experience">How many years of teaching experience do you have?</label>
+          <input type="number" id="calc-experience" min="0" max="35" placeholder="e.g., 10" class="form-control">
+          <p class="form-hint" id="experience-hint" style="display:none; color: #c53030; margin-top: 8px;"></p>
+        </div>
+        <div style="display: flex; gap: 12px;">
+          <button class="btn btn-outline" onclick="prevStep(1)">Back</button>
+          <button class="btn btn-primary" onclick="nextStep(3)" id="step2-next" disabled>Next</button>
+        </div>
+      </div>
+
+      <!-- Step 3: Education -->
+      <div class="wizard-step" id="step-3" style="display:none;">
+        <h3 style="color: #2c5282; margin-bottom: 16px;">Step 3: Education Level</h3>
+        <div class="form-group">
+          <label>What is your highest education level?</label>
+          <div class="chips-container" style="flex-direction: column; align-items: stretch;">
+            <span class="chip chip-option" data-value="BA" onclick="selectLane('BA')">Bachelor's Degree (BA/BS)</span>
+            <span class="chip chip-option" data-value="BA+15" onclick="selectLane('BA+15')">BA + 15 Graduate Credits</span>
+            <span class="chip chip-option" data-value="MA" onclick="selectLane('MA')">Master's Degree (MA/MS)</span>
+            <span class="chip chip-option" data-value="MA+15" onclick="selectLane('MA+15')">MA + 15 Credits</span>
+            <span class="chip chip-option" data-value="MA+30" onclick="selectLane('MA+30')">MA + 30 Credits</span>
+            <span class="chip chip-option" data-value="PhD" onclick="selectLane('PhD')">Doctoral Degree (PhD/EdD)</span>
+          </div>
+          <input type="hidden" id="calc-lane" value="">
+        </div>
+        <div style="display: flex; gap: 12px;">
+          <button class="btn btn-outline" onclick="prevStep(2)">Back</button>
+          <button class="btn btn-primary" onclick="nextStep(4)" id="step3-next" disabled>Next</button>
+        </div>
+      </div>
+
+      <!-- Step 4: Certifications -->
+      <div class="wizard-step" id="step-4" style="display:none;">
+        <h3 style="color: #2c5282; margin-bottom: 16px;">Step 4: Certifications & Bonuses</h3>
+        <div class="form-group">
+          <label>Do you have any of these certifications?</label>
+          <div style="display: flex; flex-direction: column; gap: 12px;">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="cert-nbct" value="nbct" style="width: 18px; height: 18px;">
+              <span>National Board Certification (NBCT)</span>
+            </label>
+          </div>
+        </div>
+        <div style="display: flex; gap: 12px;">
+          <button class="btn btn-outline" onclick="prevStep(3)">Back</button>
+          <button class="btn btn-primary btn-lg" onclick="calculateSalary()">Calculate My Salary</button>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div class="wizard-step" id="step-results" style="display:none;">
+        <h3 style="color: #2c5282; margin-bottom: 16px;">Your Estimated Salary</h3>
+        <div id="salary-results"></div>
+        <button class="btn btn-outline" onclick="resetCalculator()">Start Over</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <p>OneBoard &mdash; <span id="last-updated">Updated daily</span></p>
+      <p class="footer-links">
+        <a href="/#privacy">Privacy & Ethics</a>
+        <span class="footer-sep">|</span>
+        <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener" class="footer-kofi">
+          <svg class="kofi-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M23.881 8.948c-.773-4.085-4.859-4.593-4.859-4.593H.723c-.604 0-.679.798-.679.798s-.082 7.324-.022 11.822c.164 2.424 2.586 2.672 2.586 2.672s8.267-.023 11.966-.049c2.438-.426 2.683-2.566 2.658-3.734 4.352.24 7.422-2.831 6.649-6.916z"/><path fill="#e74c3c" d="M12.819 12.459c-1.246 1.453-4.011 3.976-4.011 3.976s-2.866-2.596-3.935-4.032C3.2 10.253 4.81 7.46 6.834 7.46c2.024 0 3.03 1.987 3.03 1.987s.962-1.987 2.985-1.987c2.025 0 3.633 2.793 1.97 4.999z"/><path fill="currentColor" d="M19.124 11.111c-.652-.033-1.273-.032-1.273-.032s.009-3.481 0-4.533c-.01-1.052.947-1.18.947-1.18s2.162-.315 2.741 1.488c.578 1.803-.764 4.29-2.415 4.257z"/></svg>
+          Support OneBoard
+        </a>
+      </p>
+    </div>
+  </footer>
+
+  <script src="/static/salary_calculator.js"></script>
+  <script>
+    function toggleMobileMenu() {
+      document.querySelector('.nav-links').classList.toggle('open');
+    }
+  </script>
+</body>
+</html>

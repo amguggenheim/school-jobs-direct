@@ -920,6 +920,109 @@ async def submit_contact(body: ContactMessage):
     return JSONResponse(content={"message": "Thanks for your feedback!"}, status_code=201)
 
 
+# ---------------------------------------------------------------------------
+# Salary Calculator
+# ---------------------------------------------------------------------------
+
+@app.get("/salary-calculator")
+async def salary_calculator_page(request: Request):
+    """Serve the salary calculator page."""
+    return templates.TemplateResponse("salary_calculator.html", {"request": request})
+
+
+@app.get("/api/salary-rules/{district}")
+async def get_salary_rules(district: str):
+    """Get salary rules for a specific district."""
+    try:
+        with db._cursor() as cur:
+            cur.execute(
+                "SELECT max_entry_experience, lane_definitions, stipends, school_year FROM salary_rules WHERE district_name = %s",
+                (district,)
+            )
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="District not found")
+
+            return {
+                "max_entry_experience": row[0],
+                "lane_definitions": row[1] or {},
+                "stipends": row[2] or {},
+                "school_year": row[3]
+            }
+    except Exception as e:
+        logger.error(f"Failed to get salary rules: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/calculate-salary")
+async def calculate_salary(body: dict):
+    """Calculate salary based on user inputs."""
+    district = body.get("district")
+    experience = int(body.get("experience", 0))
+    lane = body.get("lane")
+    nbct = body.get("nbct", False)
+
+    if not district or not lane:
+        raise HTTPException(status_code=400, detail="District and lane are required")
+
+    try:
+        # Get rules
+        with db._cursor() as cur:
+            cur.execute(
+                "SELECT max_entry_experience, stipends, school_year FROM salary_rules WHERE district_name = %s",
+                (district,)
+            )
+            rules = cur.fetchone()
+            if not rules:
+                raise HTTPException(status_code=404, detail="District salary data not found")
+
+            max_exp, stipends_json, school_year = rules
+            stipends = stipends_json or {}
+
+            # Apply max experience rule
+            credited_exp = min(experience, max_exp) if max_exp else experience
+
+            # Get base salary
+            cur.execute(
+                "SELECT salary_amount FROM salary_schedules WHERE district_name = %s AND school_year = %s AND experience_years = %s AND education_lane = %s",
+                (district, school_year, credited_exp, lane)
+            )
+            salary_row = cur.fetchone()
+            if not salary_row:
+                raise HTTPException(status_code=404, detail="Salary data not available for this combination")
+
+            base_salary = salary_row[0]
+            total_salary = base_salary
+            applied_stipends = []
+
+            # Add stipends
+            if nbct and "nbct" in stipends:
+                nbct_amount = stipends["nbct"]
+                total_salary += nbct_amount
+                applied_stipends.append({"name": "NBCT Certification", "amount": nbct_amount})
+
+            # Build notes
+            notes = ""
+            if experience > credited_exp:
+                notes = f"Experience capped at {max_exp} years for new hires. Your {experience} years of experience will be credited as {credited_exp} years."
+
+            return {
+                "district": district,
+                "school_year": school_year,
+                "base_salary": base_salary,
+                "credited_experience": credited_exp,
+                "lane": lane,
+                "stipends": applied_stipends,
+                "total_salary": total_salary,
+                "notes": notes
+            }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to calculate salary: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 def _send_district_request_email(name: str, url: str, region: str, platform: str) -> None:
     """Send an email to the admin with a district addition request."""
     import smtplib
