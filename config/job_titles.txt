@@ -467,3 +467,33 @@ social emotional learning specialist
 !social work intern
 !social worker intern
 !writing intern
+!cafeteria manager
+!cafeteria attendant
+!cafeteria worker
+!investigator
+!cybersecurity
+!club advisor
+!club sponsor
+!ultimate frisbee
+!theatrical
+!s.p.a.c.e.
+!network support
+!media support specialist
+!nce support
+!nce community
+!nce instructor
+!early morning program
+!metco
+!accompanist
+!junior counselor
+!senior counselor
+!after school program
+!extended school year
+!education support professional
+!team chair
+!auditorium
+!light & sound
+!chaperone
+!fellowship
+!actt program
+!part-time
