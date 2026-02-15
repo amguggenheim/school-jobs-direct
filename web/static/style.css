@@ -1473,15 +1473,16 @@ input, select, button {
     padding: 14px 16px;
     font-size: 1rem;
     border-radius: 8px;
-    color: #fff;
+    color: #fff !important;
     min-height: 48px;
     display: flex;
     align-items: center;
+    background: transparent;
   }
 
   .nav-link:hover,
   .nav-link.active {
-    color: #fff;
+    color: #fff !important;
     background: rgba(255, 255, 255, 0.1);
   }
 
