@@ -187,3 +187,88 @@ districts:
     scraper: generic_html
     active: false
     notes: Career page is down (404)
+
+  # --- Massachusetts ---
+  Boston Public Schools:
+    region: Boston Metro
+    city_state: Boston, MA
+    url: https://bostonpublicschools.schoolspring.com/
+    scraper: schoolspring
+    notes: SchoolSpring (PowerSchool) - REST API
+
+  Cambridge Public Schools:
+    region: Boston Metro
+    city_state: Cambridge, MA
+    url: https://cpsd.schoolspring.com/
+    scraper: schoolspring
+    notes: SchoolSpring (PowerSchool) - REST API
+
+  Somerville Public Schools:
+    region: Boston Metro
+    city_state: Somerville, MA
+    url: https://somerville.tedk12.com/hire/index.aspx
+    scraper: browser
+    notes: TED12 system - requires Playwright
+
+  Newton Public Schools:
+    region: Boston Metro
+    city_state: Newton, MA
+    url: https://newtonma.schoolspring.com/
+    scraper: schoolspring
+    notes: SchoolSpring (PowerSchool) - REST API
+
+  Quincy Public Schools:
+    region: Boston Metro
+    city_state: Quincy, MA
+    url: https://www.quincypublicschools.com/our_district/careers/human_resources_department/current_employment_opportunities
+    scraper: generic_html
+    notes: Custom career page - generic HTML parser
+
+  Arlington Public Schools:
+    region: Boston Metro
+    city_state: Arlington, MA
+    url: https://arlington.schoolspring.com/
+    scraper: schoolspring
+    notes: SchoolSpring (PowerSchool) - REST API
+
+  Chelsea Public Schools:
+    region: Boston Metro
+    city_state: Chelsea, MA
+    url: https://chelseaschools.tedk12.com/hire/Index.aspx
+    scraper: browser
+    notes: TED12 system - requires Playwright
+
+  Everett Public Schools:
+    region: Boston Metro
+    city_state: Everett, MA
+    url: https://everett.k12.ma.us/apps/pages/EAP
+    scraper: generic_html
+    notes: Custom career page - generic HTML parser
+
+  Malden Public Schools:
+    region: Boston Metro
+    city_state: Malden, MA
+    url: https://maldenps.schoolspring.com/
+    scraper: schoolspring
+    notes: SchoolSpring (PowerSchool) - REST API
+
+  Medford Public Schools:
+    region: Boston Metro
+    city_state: Medford, MA
+    url: https://www.applitrack.com/MedfordPS/onlineapp/default.aspx?all=1
+    scraper: applitrack
+    notes: Frontline/AppliTrack (slug MedfordPS)
+
+  Revere Public Schools:
+    region: Boston Metro
+    city_state: Revere, MA
+    url: https://www.applitrack.com/revere/onlineapp/default.aspx?all=1
+    scraper: applitrack
+    notes: Frontline/AppliTrack (slug revere)
+
+  Winthrop Public Schools:
+    region: Boston Metro
+    city_state: Winthrop, MA
+    url: https://winthropk12.schoolspring.com/
+    scraper: schoolspring
+    notes: SchoolSpring (PowerSchool) - REST API
