@@ -1172,6 +1172,27 @@ async def admin_import_salary_data(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.post("/api/admin/trigger-scrape")
+async def trigger_scrape(
+    background_tasks: BackgroundTasks,
+    key: str = Query(..., description="Admin API key"),
+):
+    """Admin-only endpoint to manually trigger a full scrape run."""
+    import secrets as _secrets
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+    # Check if scrape is already running
+    global _scrape_running
+    if _scrape_running:
+        return {"message": "Scrape already in progress. Please wait for it to complete."}
+
+    # Trigger scrape in background
+    background_tasks.add_task(run_scrape)
+    return {"message": "Scrape triggered successfully. This will take several minutes to complete."}
+
+
 @app.get("/api/admin/scrape-test")
 async def scrape_test(
     district: str = Query(..., description="District name to test-scrape"),
