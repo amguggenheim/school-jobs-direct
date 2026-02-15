@@ -164,28 +164,24 @@ districts:
     url: https://bostonpublicschools.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
-    active: false
   Cambridge Public Schools:
     region: Boston Metro
     city_state: Cambridge, MA
     url: https://cpsd.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
-    active: false
   Somerville Public Schools:
     region: Boston Metro
     city_state: Somerville, MA
     url: https://somerville.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
-    active: false
   Newton Public Schools:
     region: Boston Metro
     city_state: Newton, MA
     url: https://newtonma.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
-    active: false
   Quincy Public Schools:
     region: Boston Metro
     city_state: Quincy, MA
@@ -199,46 +195,39 @@ districts:
     url: https://arlington.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
-    active: false
   Chelsea Public Schools:
     region: Boston Metro
     city_state: Chelsea, MA
     url: https://chelseaschools.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
-    active: false
   Everett Public Schools:
     region: Boston Metro
     city_state: Everett, MA
     url: https://everett.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
-    active: false
   Malden Public Schools:
     region: Boston Metro
     city_state: Malden, MA
     url: https://maldenps.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
-    active: false
   Medford Public Schools:
     region: Boston Metro
     city_state: Medford, MA
     url: https://www.applitrack.com/MedfordPS/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug MedfordPS)
-    active: false
   Revere Public Schools:
     region: Boston Metro
     city_state: Revere, MA
     url: https://www.applitrack.com/revere/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug revere)
-    active: false
   Winthrop Public Schools:
     region: Boston Metro
     city_state: Winthrop, MA
     url: https://winthropk12.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
-    active: false
