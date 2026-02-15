@@ -168,6 +168,13 @@
         </div>
 
         <div class="form-group">
+          <label for="exclusion-input">Exclude Keywords (Optional)</label>
+          <p class="form-hint">Add keywords to exclude from alerts (e.g. "substitute", "coach"). Press Enter to add.</p>
+          <input type="text" id="exclusion-input" placeholder="Add keyword to exclude..." onkeydown="handleExclusionKeydown(event)">
+          <div id="exclusion-chips" style="margin-top: 8px;"></div>
+        </div>
+
+        <div class="form-group">
           <label for="alert-frequency">Frequency</label>
           <select id="alert-frequency">
             <option value="daily">Daily</option>

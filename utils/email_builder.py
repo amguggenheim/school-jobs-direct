@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import os
 from collections import defaultdict
 from datetime import datetime
 
 from storage.models import JobListing
+
+BASE_URL = os.environ.get("BASE_URL", "https://oneboardk12.com")
 
 # Display names for categories
 CATEGORY_LABELS = {
@@ -78,9 +81,12 @@ def build_email_subject(job_count: int, prefix: str = "[Job Alert]") -> str:
 def _build_no_jobs_email() -> str:
     return f"""
     <html><body style="font-family: Arial, sans-serif; color: #333; max-width: 700px; margin: 0 auto;">
-    <h2 style="color: #2c5282;">No New Admin Job Postings</h2>
-    <p>No new administrative job postings were found in today's scan.</p>
-    <p style="color: #666; font-size: 12px;">
+    <div style="text-align: center; padding: 20px 0;">
+        <img src="{BASE_URL}/static/logo.png" alt="OneBoard" style="max-width: 200px; height: auto;">
+    </div>
+    <h2 style="color: #2c5282; text-align: center;">No New Admin Job Postings</h2>
+    <p style="text-align: center;">No new administrative job postings were found in today's scan.</p>
+    <p style="color: #666; font-size: 12px; text-align: center;">
         Scan completed {datetime.now().strftime("%B %d, %Y at %I:%M %p")}
     </p>
     </body></html>
@@ -91,8 +97,11 @@ def _email_header(count: int) -> str:
     s = "s" if count != 1 else ""
     return f"""
     <html><body style="font-family: Arial, sans-serif; color: #333; max-width: 700px; margin: 0 auto;">
-    <h2 style="color: #2c5282;">{count} New Admin Job Posting{s}</h2>
-    <p style="color: #666;">
+    <div style="text-align: center; padding: 20px 0;">
+        <img src="{BASE_URL}/static/logo.png" alt="OneBoard" style="max-width: 200px; height: auto;">
+    </div>
+    <h2 style="color: #2c5282; text-align: center;">{count} New Admin Job Posting{s}</h2>
+    <p style="color: #666; text-align: center;">
         Found on {datetime.now().strftime("%B %d, %Y at %I:%M %p")}
     </p>
     <hr style="border: 1px solid #e2e8f0;">
