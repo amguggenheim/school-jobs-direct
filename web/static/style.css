@@ -92,22 +92,25 @@ input, select, button {
 }
 
 .nav-link {
-  color: #b0c4de;
+  color: #ffffff;
   padding: 8px 16px;
   border-radius: 6px;
   font-size: 0.9rem;
   font-weight: 500;
   transition: color 0.2s, background 0.2s;
+  opacity: 0.8;
 }
 
 .nav-link:hover {
-  color: #fff;
+  color: #ffffff;
   background: rgba(255, 255, 255, 0.1);
+  opacity: 1;
 }
 
 .nav-link.active {
-  color: #fff;
+  color: #ffffff;
   background: rgba(255, 255, 255, 0.15);
+  opacity: 1;
 }
 
 .mobile-menu-btn {
@@ -1470,20 +1473,22 @@ input, select, button {
   }
 
   .nav-link {
-    padding: 14px 16px;
-    font-size: 1rem;
-    border-radius: 8px;
-    color: #fff !important;
-    min-height: 48px;
-    display: flex;
-    align-items: center;
-    background: transparent;
+    padding: 14px 16px !important;
+    font-size: 1rem !important;
+    border-radius: 8px !important;
+    color: #ffffff !important;
+    min-height: 48px !important;
+    display: flex !important;
+    align-items: center !important;
+    background: transparent !important;
+    opacity: 1 !important;
   }
 
   .nav-link:hover,
   .nav-link.active {
-    color: #fff !important;
-    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff !important;
+    background: rgba(255, 255, 255, 0.15) !important;
+    opacity: 1 !important;
   }
 
   .mobile-menu-btn {
