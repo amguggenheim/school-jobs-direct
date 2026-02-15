@@ -137,12 +137,34 @@ CREATE TABLE IF NOT EXISTS pageviews (
     user_agent      TEXT
 );
 
+CREATE TABLE IF NOT EXISTS salary_schedules (
+    id              SERIAL PRIMARY KEY,
+    district_name   TEXT NOT NULL,
+    school_year     TEXT NOT NULL,
+    experience_years INTEGER NOT NULL,
+    education_lane  TEXT NOT NULL,
+    salary_amount   INTEGER NOT NULL,
+    UNIQUE(district_name, school_year, experience_years, education_lane)
+);
+
+CREATE TABLE IF NOT EXISTS salary_rules (
+    id                    SERIAL PRIMARY KEY,
+    district_name         TEXT NOT NULL UNIQUE,
+    school_year           TEXT NOT NULL,
+    max_entry_experience  INTEGER,
+    lane_definitions      JSONB DEFAULT '{}',
+    stipends              JSONB DEFAULT '{}',
+    notes                 TEXT DEFAULT '',
+    updated_at            TIMESTAMP DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_jobs_district ON jobs (district);
 CREATE INDEX IF NOT EXISTS idx_jobs_category ON jobs (category);
 CREATE INDEX IF NOT EXISTS idx_jobs_last_seen ON jobs (last_seen);
 CREATE INDEX IF NOT EXISTS idx_scrape_runs_district_time ON scrape_runs (district, run_time DESC);
 CREATE INDEX IF NOT EXISTS idx_pageviews_date ON pageviews(visited_at);
 CREATE INDEX IF NOT EXISTS idx_pageviews_ip ON pageviews(ip_hash);
+CREATE INDEX IF NOT EXISTS idx_salary_schedules_district ON salary_schedules(district_name, school_year);
 """
 
 # ---------------------------------------------------------------------------
