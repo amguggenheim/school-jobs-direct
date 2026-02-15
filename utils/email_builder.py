@@ -81,13 +81,13 @@ def build_email_subject(job_count: int, prefix: str = "[Job Alert]") -> str:
 def _build_no_jobs_email() -> str:
     return f"""
     <html><body style="font-family: Arial, sans-serif; color: #333; max-width: 700px; margin: 0 auto;">
-    <div style="text-align: center; padding: 20px 0;">
-        <img src="{BASE_URL}/static/logo.png" alt="OneBoard" style="max-width: 200px; height: auto;">
+    <div style="text-align: center; padding: 20px 0 10px;">
+        <img src="{BASE_URL}/static/logo.png" alt="OneBoard" style="max-width: 220px; height: auto;">
     </div>
-    <h2 style="color: #2c5282; text-align: center;">No New Admin Job Postings</h2>
-    <p style="text-align: center;">No new administrative job postings were found in today's scan.</p>
-    <p style="color: #666; font-size: 12px; text-align: center;">
-        Scan completed {datetime.now().strftime("%B %d, %Y at %I:%M %p")}
+    <h3 style="color: #2c5282; text-align: center; font-weight: 600; margin: 16px 0 8px;">No New Job Postings</h3>
+    <p style="text-align: center; color: #666;">No new job postings were found in today's scan.</p>
+    <p style="color: #999; font-size: 12px; text-align: center; margin-top: 20px;">
+        {datetime.now().strftime("%B %d, %Y")}
     </p>
     </body></html>
     """
@@ -97,12 +97,12 @@ def _email_header(count: int) -> str:
     s = "s" if count != 1 else ""
     return f"""
     <html><body style="font-family: Arial, sans-serif; color: #333; max-width: 700px; margin: 0 auto;">
-    <div style="text-align: center; padding: 20px 0;">
-        <img src="{BASE_URL}/static/logo.png" alt="OneBoard" style="max-width: 200px; height: auto;">
+    <div style="text-align: center; padding: 20px 0 10px;">
+        <img src="{BASE_URL}/static/logo.png" alt="OneBoard" style="max-width: 220px; height: auto;">
     </div>
-    <h2 style="color: #2c5282; text-align: center;">{count} New Admin Job Posting{s}</h2>
-    <p style="color: #666; text-align: center;">
-        Found on {datetime.now().strftime("%B %d, %Y at %I:%M %p")}
+    <h3 style="color: #2c5282; text-align: center; font-weight: 600; margin: 16px 0 8px;">{count} New Job Posting{s}</h3>
+    <p style="color: #666; text-align: center; font-size: 14px; margin: 0 0 20px;">
+        {datetime.now().strftime("%B %d, %Y")}
     </p>
     <hr style="border: 1px solid #e2e8f0;">
     """
