@@ -86,10 +86,14 @@ class RedRoverScraper(BaseScraper):
             r'(.*?)(?=\\\"__typename\\\":\\\"SimpleJobPosting\\\"|$)',
             joined,
         ):
+            job_id = m.group(1)
             title = m.group(2).strip()
             if not title or title in seen:
                 continue
             seen.add(title)
+
+            # Build per-job URL from the posting ID
+            job_url = self.base_url.rstrip("/") + "/opening/" + job_id
 
             # Resolve location: inline object, $ref, or null
             location = ""
@@ -117,7 +121,7 @@ class RedRoverScraper(BaseScraper):
             listings.append(JobListing(
                 district=self.district_name,
                 title=title,
-                url=self.base_url,
+                url=job_url,
                 location=location,
                 posted_date="",
             ))
