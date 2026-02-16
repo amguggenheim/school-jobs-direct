@@ -343,9 +343,9 @@ async function displayComparisonResults(results) {
             <div style="font-size: 13px; opacity: 0.9; word-wrap: break-word;">${results[results.length - 1].district}</div>
           </div>
           <div style="background: rgba(255,255,255,0.15); padding: clamp(12px, 3vw, 20px); border-radius: 8px; border: 2px solid rgba(255,255,255,0.3); backdrop-filter: blur(10px);">
-            <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Annual Difference</div>
+            <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Highest vs Lowest</div>
             <div style="font-size: clamp(24px, 5vw, 32px); font-weight: 700; margin-bottom: 4px;">$${(highest - lowest).toLocaleString()}</div>
-            <div style="font-size: 13px; opacity: 0.9;">${((highest - lowest) / lowest * 100).toFixed(1)}% higher</div>
+            <div style="font-size: 13px; opacity: 0.9;">${((highest - lowest) / lowest * 100).toFixed(1)}% difference</div>
           </div>
         </div>
       </div>
