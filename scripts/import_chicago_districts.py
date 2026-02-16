@@ -213,6 +213,67 @@ chicago_districts = {
                 10: 109500, 22: 158000
             }
         }
+    },
+    "Township HSD 113": {
+        "school_year": "2025-2026",
+        "max_entry_experience": 10,
+        "notes": "1:1 credit for first 10 years of verified public school teaching. Years 11-15 granted at 1:2 ratio. 12-month probationary period with high-intensity evaluation on District Performance Standards including DEI and SEL frameworks. Graduate credits for lane advancement must be earned after degree conferred and pre-approved.",
+        "schedules": {
+            # BA lane - caps at Step 10
+            "BA": {
+                1: 70851, 2: 72268, 3: 73713, 4: 75187, 5: 76691,
+                10: 84685
+            },
+            # BA+15 - caps at Step 15
+            "BA+15": {
+                1: 73200, 2: 74664, 3: 76157, 4: 77680, 5: 79234,
+                10: 87492, 15: 96612
+            },
+            "MA": {
+                1: 77500, 2: 79050, 3: 80631, 4: 82244, 5: 83889,
+                10: 92631, 15: 102286, 20: 112948, 22: 117510
+            },
+            "MA+15": {
+                1: 80148, 2: 81751, 3: 83386, 4: 85054, 5: 86755,
+                10: 95798, 15: 105785, 20: 116810, 22: 121529
+            },
+            "MA+30": {
+                1: 83400, 2: 85068, 3: 86769, 4: 88504, 5: 90274,
+                10: 99684, 15: 110075, 20: 121549, 22: 126460
+            },
+            "PhD": {
+                1: 89200, 2: 90984, 3: 92804, 4: 94660, 5: 96553,
+                10: 106618, 15: 117730, 20: 130001, 22: 135254
+            }
+        }
+    },
+    "Niles Township HSD 219": {
+        "school_year": "2025-2026",
+        "max_entry_experience": 10,
+        "notes": "Highly competitive Total Compensation package. TRS pick-up (district pays portion of teacher TRS contribution). 1:1 credit for first 10 years, beyond that requires Board approval for critical shortage areas. PAR program (Peer Assistance and Review). Equity requirement: 6 clock hours every 3 years. Local credits system for lane movement.",
+        "schedules": {
+            # BA lane - caps at Step 10
+            "BA": {
+                1: 66920, 2: 68400, 3: 69900, 4: 71400, 5: 73000,
+                10: 81600
+            },
+            "MA": {
+                1: 74800, 2: 76500, 3: 78200, 4: 79900, 5: 81700,
+                10: 91200, 15: 101900, 20: 113900, 25: 130500
+            },
+            "MA+15": {
+                1: 77400, 2: 79200, 3: 81000, 4: 82800, 5: 84600,
+                10: 94500, 15: 105600, 20: 118000, 25: 135200
+            },
+            "MA+30": {
+                1: 80100, 2: 81900, 3: 83700, 4: 85600, 5: 87500,
+                10: 97800, 15: 109300, 20: 122200, 25: 140000
+            },
+            "MA+60": {
+                1: 85800, 2: 87800, 3: 89800, 4: 91900, 5: 94000,
+                10: 105100, 15: 117500, 20: 131300, 25: 154500
+            }
+        }
     }
 }
 
