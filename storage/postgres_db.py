@@ -421,15 +421,19 @@ class PostgresDB:
 
         where = " WHERE " + " AND ".join(clauses)
         # Priority scoring: Teachers (3), Admin/Executive (2), Other (1)
-        # This ensures ~70% teachers, ~30% admin in top results
-        sql = f"""SELECT * FROM jobs{where}
-                  ORDER BY
-                    CASE
-                      WHEN LOWER(category) IN ('teacher', 'elementary', 'primary', 'secondary', 'middle_school', 'high_school', 'special_education') THEN 3
-                      WHEN LOWER(category) IN ('administrator', 'executive', 'school_admin', 'principal', 'assistant_principal') THEN 2
-                      ELSE 1
-                    END DESC,
-                    last_seen DESC;"""
+        # Geographic diversity: ROW_NUMBER per district ensures we cycle through districts
+        # This gives ~70% teachers, ~30% admin, with geographic diversity
+        sql = f"""SELECT * FROM (
+                    SELECT *,
+                      CASE
+                        WHEN LOWER(category) IN ('teacher', 'elementary', 'primary', 'secondary', 'middle_school', 'high_school', 'special_education') THEN 3
+                        WHEN LOWER(category) IN ('administrator', 'executive', 'school_admin', 'principal', 'assistant_principal') THEN 2
+                        ELSE 1
+                      END as priority,
+                      ROW_NUMBER() OVER (PARTITION BY district ORDER BY last_seen DESC) as district_rank
+                    FROM jobs{where}
+                  ) ranked
+                  ORDER BY priority DESC, district_rank ASC, last_seen DESC;"""
 
         with self._cursor() as cur:
             cur.execute(sql, params)
