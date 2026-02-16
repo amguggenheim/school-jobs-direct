@@ -930,6 +930,13 @@ async def salary_calculator_page(request: Request):
     return templates.TemplateResponse("salary_calculator.html", {"request": request})
 
 
+@app.get("/ethics")
+@app.get("/privacy")
+async def ethics_page(request: Request):
+    """Serve the data ethics and privacy page."""
+    return templates.TemplateResponse("ethics.html", {"request": request})
+
+
 @app.get("/api/salary-rules/{district}")
 async def get_salary_rules(district: str):
     """Get salary rules for a specific district."""
