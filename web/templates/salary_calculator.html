@@ -65,10 +65,22 @@
           <label for="calc-district">Which district are you considering?</label>
           <select id="calc-district" class="form-control">
             <option value="">-- Select a district --</option>
-            <option value="Cherry Creek School District">Cherry Creek School District</option>
-            <option value="Boulder Valley School District">Boulder Valley School District</option>
-            <option value="Denver Public Schools">Denver Public Schools</option>
-            <option value="Niles Township HSD 219">Niles Township HSD 219</option>
+            <optgroup label="Denver Metro">
+              <option value="Adams 12 Five Star Schools">Adams 12 Five Star Schools</option>
+              <option value="Boulder Valley School District">Boulder Valley School District</option>
+              <option value="Brighton 27J School District">Brighton 27J School District</option>
+              <option value="Cherry Creek School District">Cherry Creek School District</option>
+              <option value="Denver Public Schools">Denver Public Schools</option>
+              <option value="Douglas County School District">Douglas County School District</option>
+              <option value="Englewood Schools">Englewood Schools</option>
+              <option value="Jefferson County Public Schools">Jefferson County Public Schools</option>
+              <option value="Littleton Public Schools">Littleton Public Schools</option>
+              <option value="Mapleton Public Schools">Mapleton Public Schools</option>
+              <option value="Westminster Public Schools">Westminster Public Schools</option>
+            </optgroup>
+            <optgroup label="Chicago Suburbs">
+              <option value="Niles Township HSD 219">Niles Township HSD 219</option>
+            </optgroup>
           </select>
         </div>
         <button class="btn btn-primary" onclick="nextStep(2)" id="step1-next" disabled>Next</button>
