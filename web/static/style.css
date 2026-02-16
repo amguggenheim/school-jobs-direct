@@ -2539,3 +2539,14 @@ body:has(.modal-overlay:not([style*="display: none"])) > *:not(.modal-overlay) {
     font-size: 1.1rem;
   }
 }
+
+/* Mobile-specific styles for comparison card */
+.mobile-break {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .mobile-break {
+    display: block;
+  }
+}

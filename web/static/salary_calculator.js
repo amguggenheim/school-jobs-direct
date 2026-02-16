@@ -321,35 +321,35 @@ async function displayComparisonResults(results) {
     <!-- Screenshot-worthy comparison card -->
     <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.1); margin-bottom: 24px;">
       <!-- OneBoard branded header -->
-      <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: 32px; text-align: center;">
+      <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: clamp(16px, 5vw, 32px); text-align: center;">
         <div style="font-size: 14px; opacity: 0.9; margin-bottom: 8px; letter-spacing: 0.5px;">SALARY COMPARISON</div>
-        <div style="font-size: 20px; font-weight: 600; opacity: 0.95; margin-bottom: 24px;">${wizardData.experience} Years Experience • ${laneDisplay[wizardData.lane] || wizardData.lane}</div>
+        <div style="font-size: clamp(16px, 4vw, 20px); font-weight: 600; opacity: 0.95; margin-bottom: 24px; line-height: 1.4;">${wizardData.experience} Years Experience<br class="mobile-break"><span style="display: inline-block; margin: 0 8px;">•</span>${laneDisplay[wizardData.lane] || wizardData.lane}</div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 24px; margin-top: 24px;">
-          <div style="background: rgba(255,255,255,0.1); padding: 20px; border-radius: 8px; backdrop-filter: blur(10px);">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: clamp(12px, 3vw, 24px); margin-top: 24px;">
+          <div style="background: rgba(255,255,255,0.1); padding: clamp(12px, 3vw, 20px); border-radius: 8px; backdrop-filter: blur(10px);">
             <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Highest</div>
-            <div style="font-size: 32px; font-weight: 700; margin-bottom: 4px;">$${highest.toLocaleString()}</div>
-            <div style="font-size: 13px; opacity: 0.9;">${results[0].district}</div>
+            <div style="font-size: clamp(24px, 5vw, 32px); font-weight: 700; margin-bottom: 4px;">$${highest.toLocaleString()}</div>
+            <div style="font-size: 13px; opacity: 0.9; word-wrap: break-word;">${results[0].district}</div>
           </div>
-          <div style="background: rgba(255,255,255,0.1); padding: 20px; border-radius: 8px; backdrop-filter: blur(10px);">
+          <div style="background: rgba(255,255,255,0.1); padding: clamp(12px, 3vw, 20px); border-radius: 8px; backdrop-filter: blur(10px);">
             <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Lowest</div>
-            <div style="font-size: 32px; font-weight: 700; margin-bottom: 4px;">$${lowest.toLocaleString()}</div>
-            <div style="font-size: 13px; opacity: 0.9;">${results[results.length - 1].district}</div>
+            <div style="font-size: clamp(24px, 5vw, 32px); font-weight: 700; margin-bottom: 4px;">$${lowest.toLocaleString()}</div>
+            <div style="font-size: 13px; opacity: 0.9; word-wrap: break-word;">${results[results.length - 1].district}</div>
           </div>
-          <div style="background: rgba(255,255,255,0.15); padding: 20px; border-radius: 8px; border: 2px solid rgba(255,255,255,0.3); backdrop-filter: blur(10px);">
+          <div style="background: rgba(255,255,255,0.15); padding: clamp(12px, 3vw, 20px); border-radius: 8px; border: 2px solid rgba(255,255,255,0.3); backdrop-filter: blur(10px);">
             <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Annual Difference</div>
-            <div style="font-size: 32px; font-weight: 700; margin-bottom: 4px;">$${(highest - lowest).toLocaleString()}</div>
+            <div style="font-size: clamp(24px, 5vw, 32px); font-weight: 700; margin-bottom: 4px;">$${(highest - lowest).toLocaleString()}</div>
             <div style="font-size: 13px; opacity: 0.9;">${((highest - lowest) / lowest * 100).toFixed(1)}% higher</div>
           </div>
         </div>
       </div>
 
-    <div style="overflow-x: auto;">
-      <table style="width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+    <div style="overflow-x: auto; -webkit-overflow-scrolling: touch;">
+      <table style="width: 100%; min-width: 600px; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
         <thead>
           <tr style="background: #2c5282; color: white;">
-            <th style="padding: 12px; text-align: left; font-weight: 600;">District</th>
-            <th style="padding: 12px; text-align: right; font-weight: 600;">Total Salary</th>
+            <th style="padding: 12px; text-align: left; font-weight: 600; min-width: 150px;">District</th>
+            <th style="padding: 12px; text-align: right; font-weight: 600; white-space: nowrap;">Total Salary</th>
             <th style="padding: 12px; text-align: right; font-weight: 600;">Base Salary</th>
             <th style="padding: 12px; text-align: center; font-weight: 600;">Experience</th>
             <th style="padding: 12px; text-align: center; font-weight: 600;">Lane</th>
