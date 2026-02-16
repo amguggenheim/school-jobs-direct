@@ -61,7 +61,9 @@ function updateSingleDistrictButton() {
 // District selection
 document.getElementById('calc-district').addEventListener('change', function(e) {
   wizardData.district = e.target.value;
-  document.getElementById('step1-next').disabled = !e.target.value;
+  if (calculatorMode === 'single') {
+    document.getElementById('step1-next').disabled = !e.target.value;
+  }
 });
 
 // Experience input
