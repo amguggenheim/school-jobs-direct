@@ -34,27 +34,37 @@
 
   <!-- Salary Calculator Page -->
   <div class="page-section" style="max-width: 800px; margin: 40px auto; padding: 0 24px;">
-    <h1 style="color: #1e3a5f; margin-bottom: 8px;">Licensed Salary Calculator <span style="font-size:0.6em; color:#666;">*BETA*</span></h1>
-
-    <!-- Explainer -->
-    <div style="background: #f7fafc; border-left: 4px solid #4299e1; padding: 20px; margin-bottom: 32px; border-radius: 4px;">
-      <p style="margin: 0 0 12px; color: #333; line-height: 1.6;">
-        Welcome to the Licensed Salary Calculator! This tool helps you estimate your potential salary as a licensed teacher at Colorado school districts.
-      </p>
-      <p style="margin: 0 0 12px; color: #333; line-height: 1.6;"><strong>How it works:</strong><br>
-        Enter your years of experience, education level, and certifications, and I'll calculate your estimated salary based on each district's official salary schedule.
-      </p>
-      <p style="margin: 0 0 12px; color: #333; line-height: 1.6;"><strong>Important notes:</strong></p>
-      <ul style="margin: 0 0 12px 20px; color: #333; line-height: 1.6;">
-        <li><strong>New hire rules apply</strong>: Most districts limit how many years of experience you can transfer in (typically 10-15 years max). I factor this into your estimate.</li>
-        <li><strong>Lane placement matters</strong>: Your degree and graduate credits determine which "lane" you're placed in (BA, BA+15, MA, etc.). Make sure you meet the district's requirements.</li>
-        <li><strong>Stipends included</strong>: I add bonuses for National Board Certification (NBCT), doctoral degrees, and other qualifying credentials.</li>
-        <li><strong>Teachers only (for now)</strong>: This calculator currently works with licensed teacher salaries. I'll add administrator salary ranges in future updates.</li>
-      </ul>
-      <p style="margin: 0; color: #666; font-size: 13px; font-style: italic;">
-        <strong>Beta disclaimer:</strong> Salary schedules are updated annually and rules can vary. Always verify final salary details with the district's HR department before accepting a position.
-      </p>
+    <!-- Tool Selector -->
+    <div style="margin-bottom: 24px; text-align: center;">
+      <div style="display: inline-flex; background: #f7fafc; border-radius: 8px; padding: 4px; gap: 4px;">
+        <button id="tool-salary" class="tool-btn tool-active" onclick="switchTool('salary')" style="padding: 10px 28px; border: none; background: white; border-radius: 6px; cursor: pointer; font-weight: 600; color: #2c5282; box-shadow: 0 1px 3px rgba(0,0,0,0.1); transition: all 0.2s;">💰 Salary Calculator</button>
+        <button id="tool-roi" class="tool-btn" onclick="switchTool('roi')" style="padding: 10px 28px; border: none; background: transparent; border-radius: 6px; cursor: pointer; font-weight: 600; color: #666; transition: all 0.2s;">📊 Lane ROI Calculator</button>
+      </div>
     </div>
+
+    <!-- Salary Calculator Section -->
+    <div id="salary-calculator-section">
+      <h1 style="color: #1e3a5f; margin-bottom: 8px;">Licensed Salary Calculator <span style="font-size:0.6em; color:#666;">*BETA*</span></h1>
+
+      <!-- Explainer -->
+      <div style="background: #f7fafc; border-left: 4px solid #4299e1; padding: 20px; margin-bottom: 32px; border-radius: 4px;">
+        <p style="margin: 0 0 12px; color: #333; line-height: 1.6;">
+          Welcome to the Licensed Salary Calculator! This tool helps you estimate your potential salary as a licensed teacher at Colorado school districts.
+        </p>
+        <p style="margin: 0 0 12px; color: #333; line-height: 1.6;"><strong>How it works:</strong><br>
+          Enter your years of experience, education level, and certifications, and I'll calculate your estimated salary based on each district's official salary schedule.
+        </p>
+        <p style="margin: 0 0 12px; color: #333; line-height: 1.6;"><strong>Important notes:</strong></p>
+        <ul style="margin: 0 0 12px 20px; color: #333; line-height: 1.6;">
+          <li><strong>New hire rules apply</strong>: Most districts limit how many years of experience you can transfer in (typically 10-15 years max). I factor this into your estimate.</li>
+          <li><strong>Lane placement matters</strong>: Your degree and graduate credits determine which "lane" you're placed in (BA, BA+15, MA, etc.). Make sure you meet the district's requirements.</li>
+          <li><strong>Stipends included</strong>: I add bonuses for National Board Certification (NBCT), doctoral degrees, and other qualifying credentials.</li>
+          <li><strong>Teachers only (for now)</strong>: This calculator currently works with licensed teacher salaries. I'll add administrator salary ranges in future updates.</li>
+        </ul>
+        <p style="margin: 0; color: #666; font-size: 13px; font-style: italic;">
+          <strong>Beta disclaimer:</strong> Salary schedules are updated annually and rules can vary. Always verify final salary details with the district's HR department before accepting a position.
+        </p>
+      </div>
 
     <!-- Mode Toggle -->
     <div style="margin-bottom: 24px; text-align: center;">
@@ -288,6 +298,132 @@
         <button class="btn btn-outline" onclick="resetCalculator()" style="margin-top: 24px;">Start Over</button>
       </div>
     </div>
+    </div>
+    <!-- End Salary Calculator Section -->
+
+    <!-- Lane ROI Calculator Section -->
+    <div id="lane-roi-section" style="display: none;">
+      <h1 style="color: #1e3a5f; margin-bottom: 8px;">Lane ROI Calculator <span style="font-size:0.6em; color:#666;">*BETA*</span></h1>
+
+      <!-- Explainer -->
+      <div style="background: #f0fdf4; border-left: 4px solid #48bb78; padding: 20px; margin-bottom: 32px; border-radius: 4px;">
+        <p style="margin: 0 0 12px; color: #333; line-height: 1.6;">
+          <strong>Should you get another degree?</strong> This calculator helps you understand the financial return on investment (ROI) of pursuing additional education.
+        </p>
+        <p style="margin: 0 0 12px; color: #333; line-height: 1.6;"><strong>How it works:</strong><br>
+          Enter your current education level, target education level, experience, and estimated degree cost. I'll calculate how long it takes to break even and your lifetime earnings gain across multiple districts.
+        </p>
+        <p style="margin: 0; color: #666; font-size: 13px; font-style: italic;">
+          <strong>Example:</strong> If you're a BA teacher with 5 years experience considering a Master's degree ($35,000 cost), I'll show you which districts pay it back fastest and which ones are worth it over your career.
+        </p>
+      </div>
+
+      <!-- ROI Wizard -->
+      <div class="salary-wizard">
+        <!-- ROI Step 1: Current & Target Lane -->
+        <div class="wizard-step" id="roi-step-1">
+          <h3 style="color: #2c5282; margin-bottom: 16px;">Step 1: Education Path</h3>
+
+          <div class="form-group">
+            <label for="roi-current-lane">Current Education Level:</label>
+            <select id="roi-current-lane" class="form-control" onchange="updateDegreePathOptions()">
+              <option value="">-- Select your current level --</option>
+              <option value="BA">Bachelor's Degree (BA/BS)</option>
+              <option value="BA+15">BA + 15 Graduate Credits</option>
+              <option value="MA">Master's Degree (MA/MS)</option>
+              <option value="MA+15">MA + 15 Credits</option>
+              <option value="MA+30">MA + 30 Credits</option>
+              <option value="MA+45">MA + 45 Credits</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="roi-target-lane">Target Education Level:</label>
+            <select id="roi-target-lane" class="form-control" onchange="updateDegreeCostEstimate()" disabled>
+              <option value="">-- First select current level --</option>
+            </select>
+          </div>
+
+          <button class="btn btn-primary" onclick="roiNextStep(2)" id="roi-step1-next" disabled>Next</button>
+        </div>
+
+        <!-- ROI Step 2: Experience & Cost -->
+        <div class="wizard-step" id="roi-step-2" style="display:none;">
+          <h3 style="color: #2c5282; margin-bottom: 16px;">Step 2: Experience & Investment</h3>
+
+          <div class="form-group">
+            <label for="roi-experience">Years of Teaching Experience:</label>
+            <input type="number" id="roi-experience" min="0" max="35" placeholder="e.g., 10" class="form-control">
+          </div>
+
+          <div class="form-group">
+            <label for="roi-degree-cost">Estimated Degree Cost:</label>
+            <input type="number" id="roi-degree-cost" min="0" step="1000" placeholder="e.g., 35000" class="form-control">
+            <p class="form-hint" id="degree-cost-hint" style="margin-top: 8px; color: #666; font-size: 13px;"></p>
+          </div>
+
+          <div class="form-group">
+            <label for="roi-years-remaining">Years Until Retirement:</label>
+            <input type="number" id="roi-years-remaining" min="1" max="40" placeholder="e.g., 25" class="form-control" value="25">
+            <p class="form-hint" style="margin-top: 8px; color: #666; font-size: 13px;">How many more years do you plan to teach?</p>
+          </div>
+
+          <div style="display: flex; gap: 12px;">
+            <button class="btn btn-outline" onclick="roiPrevStep(1)">Back</button>
+            <button class="btn btn-primary" onclick="roiNextStep(3)" id="roi-step2-next" disabled>Next</button>
+          </div>
+        </div>
+
+        <!-- ROI Step 3: Select Districts -->
+        <div class="wizard-step" id="roi-step-3" style="display:none;">
+          <h3 style="color: #2c5282; margin-bottom: 16px;">Step 3: Compare Districts</h3>
+
+          <div class="form-group">
+            <label>Select 2-4 districts to compare:</label>
+            <div style="max-height: 300px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 4px; padding: 12px;">
+              <div style="margin-bottom: 12px;">
+                <strong style="color: #2c5282; font-size: 14px;">Denver Metro</strong>
+                <div style="margin-top: 8px;">
+                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Adams 12 Five Star Schools" onchange="updateROICalculateButton()"> Adams 12 Five Star Schools</label>
+                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Aurora Public Schools" onchange="updateROICalculateButton()"> Aurora Public Schools</label>
+                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Boulder Valley School District" onchange="updateROICalculateButton()"> Boulder Valley School District</label>
+                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Brighton 27J School District" onchange="updateROICalculateButton()"> Brighton 27J School District</label>
+                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Cherry Creek School District" onchange="updateROICalculateButton()"> Cherry Creek School District</label>
+                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Denver Public Schools" onchange="updateROICalculateButton()"> Denver Public Schools</label>
+                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Douglas County School District" onchange="updateROICalculateButton()"> Douglas County School District</label>
+                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Englewood Schools" onchange="updateROICalculateButton()"> Englewood Schools</label>
+                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Jefferson County Public Schools" onchange="updateROICalculateButton()"> Jefferson County Public Schools</label>
+                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Littleton Public Schools" onchange="updateROICalculateButton()"> Littleton Public Schools</label>
+                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Mapleton Public Schools" onchange="updateROICalculateButton()"> Mapleton Public Schools</label>
+                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Westminster Public Schools" onchange="updateROICalculateButton()"> Westminster Public Schools</label>
+                </div>
+              </div>
+              <div>
+                <strong style="color: #2c5282; font-size: 14px;">Chicago Suburbs</strong>
+                <div style="margin-top: 8px;">
+                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Community HSD 128" onchange="updateROICalculateButton()"> Community HSD 128</label>
+                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Evanston Township HSD 202" onchange="updateROICalculateButton()"> Evanston Township HSD 202</label>
+                </div>
+              </div>
+            </div>
+            <p style="margin-top: 8px; font-size: 13px; color: #666;" id="roi-district-count">Select at least 2 districts</p>
+          </div>
+
+          <div style="display: flex; gap: 12px;">
+            <button class="btn btn-outline" onclick="roiPrevStep(2)">Back</button>
+            <button class="btn btn-primary btn-lg" onclick="calculateROI()" id="roi-calculate-btn" disabled>Calculate ROI</button>
+          </div>
+        </div>
+
+        <!-- ROI Results -->
+        <div class="wizard-step" id="roi-results" style="display:none;">
+          <div id="lane-roi-results"></div>
+          <button class="btn btn-outline" onclick="resetROICalculator()" style="margin-top: 24px;">Calculate Another</button>
+        </div>
+      </div>
+    </div>
+    <!-- End Lane ROI Section -->
+
   </div>
 
   <!-- Mobile Share Sticky Button (shown when share section is visible) -->
@@ -316,6 +452,7 @@
 
   <script src="/static/comparison_card.js"></script>
   <script src="/static/salary_calculator.js"></script>
+  <script src="/static/lane_roi_calculator.js"></script>
   <script>
     function toggleMobileMenu() {
       document.querySelector('.nav-links').classList.toggle('open');
@@ -335,6 +472,233 @@
       if (shareCardData) {
         copyShareText(shareCardData);
       }
+    }
+
+    // Tool Switcher
+    function switchTool(tool) {
+      const salaryBtn = document.getElementById('tool-salary');
+      const roiBtn = document.getElementById('tool-roi');
+      const salarySection = document.getElementById('salary-calculator-section');
+      const roiSection = document.getElementById('lane-roi-section');
+
+      if (tool === 'salary') {
+        salaryBtn.classList.add('tool-active');
+        roiBtn.classList.remove('tool-active');
+        salaryBtn.style.background = 'white';
+        salaryBtn.style.color = '#2c5282';
+        salaryBtn.style.boxShadow = '0 1px 3px rgba(0,0,0,0.1)';
+        roiBtn.style.background = 'transparent';
+        roiBtn.style.color = '#666';
+        roiBtn.style.boxShadow = 'none';
+        salarySection.style.display = 'block';
+        roiSection.style.display = 'none';
+      } else {
+        roiBtn.classList.add('tool-active');
+        salaryBtn.classList.remove('tool-active');
+        roiBtn.style.background = 'white';
+        roiBtn.style.color = '#2c5282';
+        roiBtn.style.boxShadow = '0 1px 3px rgba(0,0,0,0.1)';
+        salaryBtn.style.background = 'transparent';
+        salaryBtn.style.color = '#666';
+        salaryBtn.style.boxShadow = 'none';
+        salarySection.style.display = 'none';
+        roiSection.style.display = 'block';
+      }
+    }
+
+    // Lane ROI Calculator Functions
+    const LANE_PATHS = {
+      'BA': ['BA+15', 'MA'],
+      'BA+15': ['MA'],
+      'MA': ['MA+15', 'MA+30'],
+      'MA+15': ['MA+30'],
+      'MA+30': ['MA+45', 'PhD'],
+      'MA+45': ['PhD']
+    };
+
+    function updateDegreePathOptions() {
+      const currentLane = document.getElementById('roi-current-lane').value;
+      const targetSelect = document.getElementById('roi-target-lane');
+      const nextBtn = document.getElementById('roi-step1-next');
+
+      targetSelect.innerHTML = '<option value="">-- Select target level --</option>';
+      targetSelect.disabled = !currentLane;
+
+      if (currentLane && LANE_PATHS[currentLane]) {
+        LANE_PATHS[currentLane].forEach(lane => {
+          const option = document.createElement('option');
+          option.value = lane;
+          option.textContent = getLaneLabel(lane);
+          targetSelect.appendChild(option);
+        });
+      }
+
+      updateROIStep1Button();
+    }
+
+    function getLaneLabel(lane) {
+      const labels = {
+        'BA': "Bachelor's Degree (BA/BS)",
+        'BA+15': "BA + 15 Graduate Credits",
+        'MA': "Master's Degree (MA/MS)",
+        'MA+15': "MA + 15 Credits",
+        'MA+30': "MA + 30 Credits",
+        'MA+45': "MA + 45 Credits",
+        'PhD': "Doctoral Degree (PhD/EdD)"
+      };
+      return labels[lane] || lane;
+    }
+
+    function updateDegreeCostEstimate() {
+      const currentLane = document.getElementById('roi-current-lane').value;
+      const targetLane = document.getElementById('roi-target-lane').value;
+      const degreeCostInput = document.getElementById('roi-degree-cost');
+      const hint = document.getElementById('degree-cost-hint');
+
+      if (currentLane && targetLane) {
+        const pathKey = `${currentLane}→${targetLane}`;
+        const cost = window.DEGREE_COSTS[pathKey];
+
+        if (cost) {
+          degreeCostInput.value = cost.default;
+          hint.textContent = `Typical range: $${cost.typical_low.toLocaleString()} - $${cost.typical_high.toLocaleString()} (${cost.duration} years)`;
+        } else {
+          degreeCostInput.value = 15000;
+          hint.textContent = 'Enter your estimated total cost';
+        }
+      }
+
+      updateROIStep1Button();
+    }
+
+    function updateROIStep1Button() {
+      const currentLane = document.getElementById('roi-current-lane').value;
+      const targetLane = document.getElementById('roi-target-lane').value;
+      const nextBtn = document.getElementById('roi-step1-next');
+      nextBtn.disabled = !currentLane || !targetLane;
+    }
+
+    function roiNextStep(step) {
+      // Hide all steps
+      for (let i = 1; i <= 3; i++) {
+        document.getElementById(`roi-step-${i}`).style.display = 'none';
+      }
+      document.getElementById('roi-results').style.display = 'none';
+
+      // Show target step
+      document.getElementById(`roi-step-${step}`).style.display = 'block';
+
+      // Validate inputs for step 2
+      if (step === 2) {
+        const experienceInput = document.getElementById('roi-experience');
+        const costInput = document.getElementById('roi-degree-cost');
+        const yearsInput = document.getElementById('roi-years-remaining');
+
+        const validateROIStep2 = () => {
+          const exp = parseInt(experienceInput.value);
+          const cost = parseInt(costInput.value);
+          const years = parseInt(yearsInput.value);
+          document.getElementById('roi-step2-next').disabled = !(exp >= 0 && cost > 0 && years > 0);
+        };
+
+        experienceInput.addEventListener('input', validateROIStep2);
+        costInput.addEventListener('input', validateROIStep2);
+        yearsInput.addEventListener('input', validateROIStep2);
+      }
+    }
+
+    function roiPrevStep(step) {
+      for (let i = 1; i <= 3; i++) {
+        document.getElementById(`roi-step-${i}`).style.display = 'none';
+      }
+      document.getElementById(`roi-step-${step}`).style.display = 'block';
+    }
+
+    function updateROICalculateButton() {
+      const selected = document.querySelectorAll('input[name="roi-district"]:checked');
+      const btn = document.getElementById('roi-calculate-btn');
+      const count = document.getElementById('roi-district-count');
+
+      if (selected.length >= 2 && selected.length <= 4) {
+        btn.disabled = false;
+        count.textContent = `${selected.length} districts selected`;
+        count.style.color = '#48bb78';
+      } else if (selected.length > 4) {
+        btn.disabled = true;
+        count.textContent = 'Maximum 4 districts';
+        count.style.color = '#c53030';
+      } else {
+        btn.disabled = true;
+        count.textContent = `Select at least ${2 - selected.length} more district${2 - selected.length === 1 ? '' : 's'}`;
+        count.style.color = '#666';
+      }
+    }
+
+    async function calculateROI() {
+      const currentLane = document.getElementById('roi-current-lane').value;
+      const targetLane = document.getElementById('roi-target-lane').value;
+      const experience = parseInt(document.getElementById('roi-experience').value);
+      const degreeCost = parseInt(document.getElementById('roi-degree-cost').value);
+      const yearsRemaining = parseInt(document.getElementById('roi-years-remaining').value);
+
+      const selectedDistricts = Array.from(document.querySelectorAll('input[name="roi-district"]:checked'))
+        .map(cb => cb.value);
+
+      if (selectedDistricts.length < 2 || selectedDistricts.length > 4) {
+        alert('Please select 2-4 districts to compare');
+        return;
+      }
+
+      // Show loading state
+      document.getElementById('roi-calculate-btn').disabled = true;
+      document.getElementById('roi-calculate-btn').textContent = 'Calculating...';
+
+      try {
+        const results = await calculateMultiDistrictROI(
+          selectedDistricts,
+          currentLane,
+          targetLane,
+          experience,
+          degreeCost,
+          yearsRemaining
+        );
+
+        // Hide step 3, show results
+        document.getElementById('roi-step-3').style.display = 'none';
+        document.getElementById('roi-results').style.display = 'block';
+
+        // Display results
+        displayLaneROIResults(results);
+      } catch (error) {
+        alert('Error calculating ROI. Please try again.');
+        console.error(error);
+      } finally {
+        document.getElementById('roi-calculate-btn').disabled = false;
+        document.getElementById('roi-calculate-btn').textContent = 'Calculate ROI';
+      }
+    }
+
+    function resetROICalculator() {
+      // Reset all inputs
+      document.getElementById('roi-current-lane').value = '';
+      document.getElementById('roi-target-lane').value = '';
+      document.getElementById('roi-target-lane').disabled = true;
+      document.getElementById('roi-experience').value = '';
+      document.getElementById('roi-degree-cost').value = '';
+      document.getElementById('roi-years-remaining').value = '25';
+
+      // Uncheck all districts
+      document.querySelectorAll('input[name="roi-district"]').forEach(cb => cb.checked = false);
+
+      // Hide all steps except first
+      for (let i = 2; i <= 3; i++) {
+        document.getElementById(`roi-step-${i}`).style.display = 'none';
+      }
+      document.getElementById('roi-results').style.display = 'none';
+      document.getElementById('roi-step-1').style.display = 'block';
+
+      // Scroll to top
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   </script>
 </body>
