@@ -44,6 +44,7 @@ const THEMES = {
 
 let currentTheme = 'ocean';
 let currentYears = 20;
+window.currentYears = 20; // Initialize global value
 
 /**
  * Generate comparison card as PNG image
@@ -76,7 +77,6 @@ async function generateComparisonCard(data) {
     ">
       <!-- Header -->
       <div style="text-align: center;">
-        <div style="font-size: 64px; margin-bottom: 16px;">💰</div>
         <h1 style="font-size: 48px; font-weight: 700; margin: 0 0 16px; line-height: 1.2;">
           ${data.region} Teacher Salary
         </h1>
@@ -89,7 +89,7 @@ async function generateComparisonCard(data) {
       <div style="background: rgba(255,255,255,0.1); border-radius: 24px; padding: 48px; margin: 40px 0;">
         <!-- Highest -->
         <div style="margin-bottom: 48px;">
-          <div style="font-size: 28px; opacity: 0.8; margin-bottom: 12px;">🏆 Highest Paying</div>
+          <div style="font-size: 22px; opacity: 0.75; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 2px; font-weight: 600;">Highest Paying</div>
           <div style="font-size: 40px; font-weight: 700; margin-bottom: 8px;">
             ${data.highest.district}
           </div>
@@ -103,7 +103,7 @@ async function generateComparisonCard(data) {
 
         <!-- Lowest -->
         <div>
-          <div style="font-size: 28px; opacity: 0.8; margin-bottom: 12px;">❌ Lowest Paying</div>
+          <div style="font-size: 22px; opacity: 0.75; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 2px; font-weight: 600;">Lowest Paying</div>
           <div style="font-size: 40px; font-weight: 700; margin-bottom: 8px;">
             ${data.lowest.district}
           </div>
@@ -307,6 +307,7 @@ function updateTheme(themeName) {
  */
 function updateYearsSlider(years) {
   currentYears = years;
+  window.currentYears = years; // Ensure global scope for recalculation
   document.getElementById('years-value').textContent = `${years} years`;
 
   // Recalculate totals

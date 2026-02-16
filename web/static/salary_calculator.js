@@ -189,19 +189,32 @@ async function calculateComparison() {
 
   try {
     // Calculate for each selected district
-    const promises = compareDistricts.map(district =>
-      fetch('/api/calculate-salary', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ district, experience, lane, nbct })
-      }).then(r => r.ok ? r.json() : null)
-    );
+    const promises = compareDistricts.map(async district => {
+      try {
+        const response = await fetch('/api/calculate-salary', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ district, experience, lane, nbct })
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error(`Failed to calculate for ${district}:`, response.status, errorText);
+          return null;
+        }
+
+        return await response.json();
+      } catch (err) {
+        console.error(`Error calculating for ${district}:`, err);
+        return null;
+      }
+    });
 
     const results = await Promise.all(promises);
     const validResults = results.filter(r => r !== null);
 
     if (validResults.length === 0) {
-      throw new Error('No valid results');
+      throw new Error('No valid results - all district calculations failed');
     }
 
     displayComparisonResults(validResults);
@@ -290,6 +303,18 @@ function displayComparisonResults(results) {
 
   const highest = results[0].total_salary;
   const lowest = results[results.length - 1].total_salary;
+
+  // Lane display mapping
+  const laneDisplay = {
+    'BA': 'Bachelor\'s',
+    'BA+15': 'BA + 15 credits',
+    'MA': 'Master\'s',
+    'MA+15': 'MA + 15 credits',
+    'MA+30': 'MA + 30 credits',
+    'MA+45': 'MA + 45 credits',
+    'MA+60': 'MA + 60 credits',
+    'PhD': 'Doctorate'
+  };
 
   let html = `
     <!-- Screenshot-worthy comparison card -->
