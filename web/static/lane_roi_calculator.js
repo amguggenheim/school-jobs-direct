@@ -88,6 +88,7 @@ async function calculateLaneROI(district, currentLane, targetLane, experience, d
       district,
       currentLane,
       targetLane,
+      actualLane: targetSalary.lane || targetLane, // What lane district actually uses
       experience,
       currentSalary: currentSalary.total_salary,
       targetSalary: targetSalary.total_salary,
@@ -198,11 +199,17 @@ function displayLaneROIResults(results) {
         <td style="padding: 14px; font-weight: 600; color: #2d3748;">
           ${result.district}
           ${isBest ? '<span style="color: #48bb78; font-size: 11px; margin-left: 6px;">⚡ BEST</span>' : ''}
+          ${result.actualLane !== result.targetLane && !result.notRecognized
+            ? `<div style="font-size: 0.75rem; color: #666; font-weight: 400; margin-top: 4px;">Max: ${result.actualLane}</div>`
+            : ''
+          }
         </td>
         <td style="padding: 14px; text-align: right; font-weight: 600; color: ${result.annualIncrease > 0 ? '#48bb78' : '#c53030'};">
           ${result.notRecognized
             ? '<span style="color: #c53030;">No increase</span><div style="font-size: 0.8rem; color: #c53030; font-weight: 400;">Lane not recognized</div>'
-            : `+$${result.annualIncrease.toLocaleString()}/year<div style="font-size: 0.8rem; color: #666; font-weight: 400;">+${result.percentIncrease.toFixed(1)}%</div>`
+            : result.actualLane !== result.targetLane
+              ? `+$${result.annualIncrease.toLocaleString()}/year<div style="font-size: 0.8rem; color: #e67e22; font-weight: 400;">To ${result.actualLane} (+${result.percentIncrease.toFixed(1)}%)</div>`
+              : `+$${result.annualIncrease.toLocaleString()}/year<div style="font-size: 0.8rem; color: #666; font-weight: 400;">+${result.percentIncrease.toFixed(1)}%</div>`
           }
         </td>
         <td style="padding: 14px; text-align: center; font-weight: 600; font-size: 1.1rem; color: ${result.notRecognized ? '#999' : result.breakEvenYears < 5 ? '#48bb78' : result.breakEvenYears < 10 ? '#666' : '#c53030'};">
@@ -234,6 +241,22 @@ function displayLaneROIResults(results) {
     <div style="background: #f7fafc; padding: 20px; border-radius: 10px; margin-top: 24px;">
       <h4 style="color: #1e3a5f; margin: 0 0 12px;">💡 Key Insights</h4>
       <ul style="margin: 0; padding-left: 20px; color: #555; line-height: 1.8;">
+        ${(() => {
+          // Check if any districts cap at a different lane than requested
+          const cappedDistricts = results.filter(r => r.actualLane !== r.targetLane && !r.notRecognized);
+          if (cappedDistricts.length > 0) {
+            const uniqueLanes = [...new Set(cappedDistricts.map(r => r.actualLane))];
+            if (uniqueLanes.length === 1) {
+              // All districts cap at the same lane
+              return `<li><strong>🎓 Lane Recognition:</strong> These districts recognize ${results[0].currentLane} → ${uniqueLanes[0]} (not ${results[0].targetLane}). Calculations show increase to their highest lane.</li>`;
+            } else {
+              // Districts cap at different lanes
+              const laneInfo = cappedDistricts.map(r => `${r.district} (max: ${r.actualLane})`).join(', ');
+              return `<li><strong>🎓 Lane Recognition:</strong> Some districts cap below ${results[0].targetLane}. See "Max:" labels for each district's highest recognized lane.</li>`;
+            }
+          }
+          return '';
+        })()}
         ${!worst.notRecognized && best.breakEvenYears < 100
           ? `<li><strong>Best ROI:</strong> ${best.district} pays for your degree ${Math.round(worst.breakEvenYears / best.breakEvenYears)}x faster than ${worst.district}</li>`
           : `<li><strong>Best ROI:</strong> ${best.district} offers the fastest payback at ${best.breakEvenYears.toFixed(1)} years</li>`
