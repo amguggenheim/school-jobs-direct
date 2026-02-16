@@ -78,7 +78,11 @@ async function calculateLaneROI(district, currentLane, targetLane, experience, d
     const annualIncrease = targetSalary.total_salary - currentSalary.total_salary;
     const breakEvenYears = annualIncrease > 0 ? (degreeCost / annualIncrease) : 999;
     const lifetimeGain = (annualIncrease * yearsRemaining) - degreeCost;
-    const percentIncrease = ((annualIncrease / currentSalary.total_salary) * 100);
+    const percentIncrease = annualIncrease > 0 ? ((annualIncrease / currentSalary.total_salary) * 100) : 0;
+
+    // Determine if degree is not recognized (no salary increase)
+    const notRecognized = annualIncrease <= 0;
+    const worthIt = !notRecognized && breakEvenYears < yearsRemaining && lifetimeGain > 0;
 
     return {
       district,
@@ -93,7 +97,8 @@ async function calculateLaneROI(district, currentLane, targetLane, experience, d
       percentIncrease,
       degreeCost,
       yearsRemaining,
-      worthIt: breakEvenYears < yearsRemaining && lifetimeGain > 0
+      notRecognized,
+      worthIt
     };
   } catch (error) {
     console.error('Lane ROI calculation error:', error);
@@ -158,9 +163,11 @@ function displayLaneROIResults(results) {
         <div style="font-size: 0.85rem; color: ${worst.worthIt ? '#856404' : '#c53030'}; margin-bottom: 4px;">${worst.worthIt ? 'Slowest' : 'Not Worth It'}</div>
         <div style="font-size: 1.25rem; font-weight: 700; color: #1e3a5f; margin-bottom: 4px;">${worst.district}</div>
         <div style="font-size: 0.9rem; color: #666;">
-          ${worst.worthIt
-            ? `Takes <strong>${worst.breakEvenYears.toFixed(1)} years</strong> to break even`
-            : `Won't pay for itself (${worst.breakEvenYears.toFixed(1)} years)`
+          ${worst.notRecognized
+            ? 'Lane not recognized by district'
+            : worst.worthIt
+              ? `Takes <strong>${worst.breakEvenYears.toFixed(1)} years</strong> to break even`
+              : `Won't pay for itself before retirement`
           }
         </div>
       </div>
@@ -192,17 +199,25 @@ function displayLaneROIResults(results) {
           ${result.district}
           ${isBest ? '<span style="color: #48bb78; font-size: 11px; margin-left: 6px;">⚡ BEST</span>' : ''}
         </td>
-        <td style="padding: 14px; text-align: right; font-weight: 600; color: ${result.annualIncrease > 0 ? '#48bb78' : '#666'};">
-          +$${result.annualIncrease.toLocaleString()}/year
-          <div style="font-size: 0.8rem; color: #666; font-weight: 400;">+${result.percentIncrease.toFixed(1)}%</div>
+        <td style="padding: 14px; text-align: right; font-weight: 600; color: ${result.annualIncrease > 0 ? '#48bb78' : '#c53030'};">
+          ${result.notRecognized
+            ? '<span style="color: #c53030;">No increase</span><div style="font-size: 0.8rem; color: #c53030; font-weight: 400;">Lane not recognized</div>'
+            : `+$${result.annualIncrease.toLocaleString()}/year<div style="font-size: 0.8rem; color: #666; font-weight: 400;">+${result.percentIncrease.toFixed(1)}%</div>`
+          }
         </td>
-        <td style="padding: 14px; text-align: center; font-weight: 600; font-size: 1.1rem; color: ${result.breakEvenYears < 5 ? '#48bb78' : result.breakEvenYears < 10 ? '#666' : '#c53030'};">
-          ${result.breakEvenYears < 100 ? result.breakEvenYears.toFixed(1) : '—'}
-          <div style="font-size: 0.75rem; font-weight: 400; color: #666;">years</div>
+        <td style="padding: 14px; text-align: center; font-weight: 600; font-size: 1.1rem; color: ${result.notRecognized ? '#999' : result.breakEvenYears < 5 ? '#48bb78' : result.breakEvenYears < 10 ? '#666' : '#c53030'};">
+          ${result.notRecognized
+            ? '<span style="color: #999;">N/A</span><div style="font-size: 0.75rem; font-weight: 400; color: #999;">No payback</div>'
+            : result.breakEvenYears > result.yearsRemaining
+              ? '<span style="color: #c53030;">Never</span><div style="font-size: 0.75rem; font-weight: 400; color: #c53030;">Before retirement</div>'
+              : `${result.breakEvenYears.toFixed(1)}<div style="font-size: 0.75rem; font-weight: 400; color: #666;">years</div>`
+          }
         </td>
         <td style="padding: 14px; text-align: right; font-weight: 600; color: ${result.lifetimeGain > 0 ? '#1e3a5f' : '#c53030'};">
-          ${result.lifetimeGain > 0 ? '+' : ''}$${result.lifetimeGain.toLocaleString()}
-          <div style="font-size: 0.8rem; color: #666; font-weight: 400;">over ${result.yearsRemaining} years</div>
+          ${result.notRecognized
+            ? '<span style="color: #c53030;">$0</span><div style="font-size: 0.8rem; color: #c53030; font-weight: 400;">Not worth it</div>'
+            : `${result.lifetimeGain > 0 ? '+' : ''}$${result.lifetimeGain.toLocaleString()}<div style="font-size: 0.8rem; color: #666; font-weight: 400;">over ${result.yearsRemaining} years</div>`
+          }
         </td>
         <td style="padding: 14px; text-align: center; font-size: 1.5rem;">
           ${result.worthIt ? '✅' : '❌'}
@@ -219,10 +234,18 @@ function displayLaneROIResults(results) {
     <div style="background: #f7fafc; padding: 20px; border-radius: 10px; margin-top: 24px;">
       <h4 style="color: #1e3a5f; margin: 0 0 12px;">💡 Key Insights</h4>
       <ul style="margin: 0; padding-left: 20px; color: #555; line-height: 1.8;">
-        <li><strong>Best ROI:</strong> ${best.district} pays for your degree ${Math.round(worst.breakEvenYears / best.breakEvenYears)}x faster than ${worst.district}</li>
+        ${!worst.notRecognized && best.breakEvenYears < 100
+          ? `<li><strong>Best ROI:</strong> ${best.district} pays for your degree ${Math.round(worst.breakEvenYears / best.breakEvenYears)}x faster than ${worst.district}</li>`
+          : `<li><strong>Best ROI:</strong> ${best.district} offers the fastest payback at ${best.breakEvenYears.toFixed(1)} years</li>`
+        }
         <li><strong>Annual Difference:</strong> ${best.district} pays $${(best.annualIncrease - worst.annualIncrease).toLocaleString()} more per year for your education</li>
         <li><strong>Career Impact:</strong> Over ${results[0].yearsRemaining} years, choosing the right district is worth $${(best.lifetimeGain - worst.lifetimeGain).toLocaleString()}</li>
-        ${!worst.worthIt ? `<li><strong>⚠️ Warning:</strong> In ${worst.district}, this degree won't pay for itself before you retire</li>` : ''}
+        ${worst.notRecognized
+          ? `<li><strong>⚠️ Warning:</strong> ${worst.district} doesn't recognize the ${results[0].targetLane} lane - no salary increase</li>`
+          : !worst.worthIt
+            ? `<li><strong>⚠️ Warning:</strong> In ${worst.district}, this degree won't pay for itself before you retire</li>`
+            : ''
+        }
       </ul>
     </div>
 
