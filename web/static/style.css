@@ -10,8 +10,8 @@ button {
   font-family: inherit;
   font-size: inherit;
   line-height: inherit;
-  color: inherit;
-  text-align: inherit;
+  cursor: pointer;
+  /* Don't inherit color/text-align as it can break button styling */
 }
 
 html {
