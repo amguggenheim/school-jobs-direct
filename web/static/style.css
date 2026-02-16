@@ -11,6 +11,18 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Respect user's motion preferences (WCAG 2.3.3) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* ===== Accessibility: Focus Visible ===== */
 /* Remove default outline for mouse users, keep for keyboard users */
 *:focus {
@@ -101,6 +113,10 @@ input, select, button {
   flex: 1;
   display: flex;
   align-items: center;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
 }
 .logo-img {
   height: 50px;
@@ -146,6 +162,9 @@ input, select, button {
   font-weight: 500;
   transition: color 0.2s, background 0.2s;
   opacity: 0.8;
+  background: none;
+  border: none;
+  cursor: pointer;
 }
 
 .nav-link:hover {
@@ -2133,6 +2152,12 @@ input, select, button {
   justify-content: center;
   padding: 24px;
   animation: modalFadeIn 0.25s ease;
+}
+
+/* When modal is open, mark background as inert for a11y */
+body:has(.modal-overlay:not([style*="display: none"])) > *:not(.modal-overlay) {
+  pointer-events: none;
+  user-select: none;
 }
 
 @keyframes modalFadeIn {

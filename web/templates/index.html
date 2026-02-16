@@ -53,12 +53,12 @@
   <!-- Navbar -->
   <nav class="navbar">
     <div class="nav-inner">
-      <a href="#" class="logo" onclick="showView('jobs'); return false;"><img src="/static/logo.png" alt="OneBoard" class="logo-img"></a>
+      <button type="button" class="logo" onclick="showView('jobs')" aria-label="OneBoard - Go to Browse Jobs"><img src="/static/logo.png" alt="OneBoard" class="logo-img"></button>
       <div class="nav-links">
-        <a href="#" class="nav-link active" data-view="jobs" onclick="showView('jobs'); return false;">Browse Jobs</a>
-        <a href="#" class="nav-link" data-view="alerts" onclick="showView('alerts'); return false;">Email Alerts</a>
-        <a href="#" class="nav-link" data-view="add-district" onclick="showView('add-district'); return false;">Add District</a>
-        <a href="#" class="nav-link" data-view="faq" onclick="showView('faq'); return false;">FAQ & Contact</a>
+        <button type="button" class="nav-link active" data-view="jobs" onclick="showView('jobs')">Browse Jobs</button>
+        <button type="button" class="nav-link" data-view="alerts" onclick="showView('alerts')">Email Alerts</button>
+        <button type="button" class="nav-link" data-view="add-district" onclick="showView('add-district')">Add District</button>
+        <button type="button" class="nav-link" data-view="faq" onclick="showView('faq')">FAQ & Contact</button>
         <a href="/salary-calculator" class="nav-link">Salary Calculator <span style="font-size:0.75em;opacity:0.8;">*BETA*</span></a>
       </div>
       <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener" class="nav-support">
@@ -157,7 +157,7 @@
       <form id="alert-form" class="alert-form" onsubmit="subscribe(event)">
         <div class="form-group">
           <label for="alert-email">Email Address</label>
-          <input type="email" id="alert-email" placeholder="you@example.com" required>
+          <input type="email" id="alert-email" placeholder="you@example.com" autocomplete="email" required>
           <div class="email-hint">Using a school email? Check your spam folder or use a personal Gmail to ensure you get the alert.</div>
         </div>
 
@@ -292,7 +292,7 @@
       <details class="faq-item">
         <summary>Can I add a district that isn't listed?</summary>
         <div class="faq-item-body"><div>
-        <p>Yes! Go to the <a href="#" onclick="showView('add-district'); return false;">Add District</a> page and submit the district's careers page URL. If it's a supported platform, I'll add it as soon as possible. If you're feeling ambitious (and kind), feel free to drop links to all the job sites in the metro area you want added in the <a href="#" onclick="showView('contact'); return false;">Contact</a> section. All I need is the link to the front page of each job board and boom — well, not exactly that fast, but you get the idea — I can get a new metro up pretty quick.</p>
+        <p>Yes! Go to the <a href="javascript:void(0)" onclick="showView('add-district')" role="button">Add District</a> page and submit the district's careers page URL. If it's a supported platform, I'll add it as soon as possible. If you're feeling ambitious (and kind), feel free to drop links to all the job sites in the metro area you want added in the <a href="javascript:void(0)" onclick="showView('faq')" role="button">Contact</a> section. All I need is the link to the front page of each job board and boom — well, not exactly that fast, but you get the idea — I can get a new metro up pretty quick.</p>
         </div></div>
       </details>
 
@@ -306,7 +306,7 @@
       <details class="faq-item">
         <summary>How do email alerts work?</summary>
         <div class="faq-item-body"><div>
-        <p>Choose your districts and keywords on the <a href="#" onclick="showView('alerts'); return false;">Email Alerts</a> page. I'll email you matching job postings daily or weekly. You can unsubscribe at any time using the link in each email.</p>
+        <p>Choose your districts and keywords on the <a href="javascript:void(0)" onclick="showView('alerts')" role="button">Email Alerts</a> page. I'll email you matching job postings daily or weekly. You can unsubscribe at any time using the link in each email.</p>
         </div></div>
       </details>
 
@@ -322,7 +322,7 @@
         <p>Found a bug? Want a new feature? Think a job is categorized wrong? Drop me a note and I'll take a look.</p>
         <form id="contact-form" onsubmit="submitContactForm(event)">
           <div class="form-group">
-            <input type="email" id="contact-email" placeholder="Your email (optional)" aria-label="Your email">
+            <input type="email" id="contact-email" placeholder="Your email (optional)" aria-label="Your email" autocomplete="email">
           </div>
           <div class="form-group">
             <textarea id="contact-message" placeholder="What's on your mind?" rows="4" required aria-label="Your message"></textarea>
@@ -358,9 +358,9 @@
   </div>
 
   <!-- Gratitude Modal (post-subscribe) -->
-  <div id="gratitude-modal" class="modal-overlay" style="display:none">
+  <div id="gratitude-modal" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-card">
-      <h2>Alerts are active! &#x1F514;</h2>
+      <h2 id="modal-title">Alerts are active! &#x1F514;</h2>
       <p>This was built by a fellow high school English teacher because district job boards are a total pain in the neck. This tool is free, but if it saves you a headache this week, would you consider supporting the job board to keep the scrapers running?</p>
       <div class="modal-actions">
         <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener" class="btn btn-primary btn-lg" onclick="closeGratitudeModal()">Support OneBoard</a>
@@ -412,7 +412,7 @@
         </div>
         <div class="privacy-item">
           <h3>District Requests</h3>
-          <p>If a school district would like its listings removed from OneBoard, please reach out through the <a href="#" onclick="showView('contact'); return false;">Contact</a> page and I'll take care of it promptly.</p>
+          <p>If a school district would like its listings removed from OneBoard, please reach out through the <a href="javascript:void(0)" onclick="showView('faq')" role="button">Contact</a> page and I'll take care of it promptly.</p>
         </div>
         <div class="privacy-item">
           <h3>No Warranty</h3>
