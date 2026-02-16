@@ -336,7 +336,7 @@ function displayComparisonResults(results) {
             <div style="font-size: 13px; opacity: 0.9;">${results[results.length - 1].district}</div>
           </div>
           <div style="background: rgba(255,255,255,0.15); padding: 20px; border-radius: 8px; border: 2px solid rgba(255,255,255,0.3); backdrop-filter: blur(10px);">
-            <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Difference</div>
+            <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Annual Difference</div>
             <div style="font-size: 32px; font-weight: 700; margin-bottom: 4px;">$${(highest - lowest).toLocaleString()}</div>
             <div style="font-size: 13px; opacity: 0.9;">${((highest - lowest) / lowest * 100).toFixed(1)}% higher</div>
           </div>
@@ -468,6 +468,16 @@ function populateShareCardData(results) {
     annualDifference: annualDiff
   };
 
+  // Initialize lifetime difference display
+  const lifetimeAmountEl = document.getElementById('lifetime-diff-amount');
+  const lifetimeContextEl = document.getElementById('lifetime-diff-context');
+  if (lifetimeAmountEl) {
+    lifetimeAmountEl.textContent = `$${lifetimeDiff.toLocaleString()}`;
+  }
+  if (lifetimeContextEl) {
+    lifetimeContextEl.textContent = `over ${years} years`;
+  }
+
   // Show share section and mobile button
   document.getElementById('share-section').style.display = 'block';
 
@@ -486,17 +496,15 @@ function recalculateComparison() {
     const newDifference = window.shareCardData.annualDifference * years;
     window.shareCardData.difference = newDifference;
 
-    // Update the displayed difference in the comparison summary
-    const summarySection = document.querySelector('.comparison-summary');
-    if (summarySection) {
-      const diffElement = summarySection.querySelector('.summary-diff-amount');
-      if (diffElement) {
-        diffElement.textContent = `$${newDifference.toLocaleString()}`;
-      }
-      const yearElement = summarySection.querySelector('.summary-years');
-      if (yearElement) {
-        yearElement.textContent = `over ${years} years`;
-      }
+    // Update the lifetime difference display
+    const lifetimeAmountEl = document.getElementById('lifetime-diff-amount');
+    const lifetimeContextEl = document.getElementById('lifetime-diff-context');
+
+    if (lifetimeAmountEl) {
+      lifetimeAmountEl.textContent = `$${newDifference.toLocaleString()}`;
+    }
+    if (lifetimeContextEl) {
+      lifetimeContextEl.textContent = `over ${years} years`;
     }
   }
 }
