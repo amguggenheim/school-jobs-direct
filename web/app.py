@@ -1037,6 +1037,11 @@ async def calculate_salary(body: dict):
                 lane_note = f" This district's highest education lane is {attempted_lane}."
                 notes = notes + lane_note if notes else lane_note.strip()
 
+            # Add CCSD hard-to-hire note
+            if district == "Cherry Creek School District":
+                ccsd_note = " If you are in a hard-to-hire position, you may be granted additional years of experience beyond the standard cap."
+                notes = notes + ccsd_note if notes else ccsd_note.strip()
+
             return {
                 "district": district,
                 "school_year": school_year,
