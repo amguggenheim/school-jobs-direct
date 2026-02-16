@@ -188,9 +188,113 @@
       <div class="wizard-step" id="step-results" style="display:none;">
         <h3 style="color: #2c5282; margin-bottom: 16px;">Your Estimated Salary</h3>
         <div id="salary-results"></div>
-        <button class="btn btn-outline" onclick="resetCalculator()">Start Over</button>
+
+        <!-- Share Section (only for compare mode) -->
+        <div class="share-section" id="share-section" style="display:none;">
+          <h4 style="color: #1e3a5f; margin-bottom: 20px; font-size: 1.25rem;">📤 Share Your Results</h4>
+
+          <div class="share-controls">
+            <!-- Timeline Slider -->
+            <div class="share-control">
+              <label for="years-slider">Calculate Over:</label>
+              <input
+                type="range"
+                id="years-slider"
+                class="timeline-slider"
+                min="5"
+                max="30"
+                step="5"
+                value="20"
+                oninput="updateYearsSlider(this.value)"
+              >
+              <div class="timeline-marks">
+                <span>5yr</span>
+                <span>10yr</span>
+                <span>15yr</span>
+                <span>20yr</span>
+                <span>25yr</span>
+                <span>30yr</span>
+              </div>
+              <div class="years-display" id="years-value">20 years</div>
+            </div>
+
+            <!-- Theme Selector -->
+            <div class="share-control">
+              <label>Card Theme:</label>
+              <div class="theme-options">
+                <div
+                  class="theme-option theme-selected"
+                  data-theme="ocean"
+                  onclick="updateTheme('ocean')"
+                  style="background: linear-gradient(135deg, #1e3a5f 0%, #4a90d9 100%);"
+                  title="Ocean Blue"
+                ></div>
+                <div
+                  class="theme-option"
+                  data-theme="forest"
+                  onclick="updateTheme('forest')"
+                  style="background: linear-gradient(135deg, #064e3b 0%, #10b981 100%);"
+                  title="Forest Green"
+                ></div>
+                <div
+                  class="theme-option"
+                  data-theme="sunset"
+                  onclick="updateTheme('sunset')"
+                  style="background: linear-gradient(135deg, #7c2d12 0%, #f97316 100%);"
+                  title="Sunset Orange"
+                ></div>
+                <div
+                  class="theme-option"
+                  data-theme="midnight"
+                  onclick="updateTheme('midnight')"
+                  style="background: linear-gradient(135deg, #4c1d95 0%, #8b5cf6 100%);"
+                  title="Midnight Purple"
+                ></div>
+                <div
+                  class="theme-option"
+                  data-theme="crimson"
+                  onclick="updateTheme('crimson')"
+                  style="background: linear-gradient(135deg, #7f1d1d 0%, #ef4444 100%);"
+                  title="Crimson Red"
+                ></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Share Buttons -->
+          <div class="share-buttons">
+            <button class="share-btn" id="share-btn" onclick="shareCard()">
+              📱 Share Image
+            </button>
+            <button class="share-btn share-btn-secondary" onclick="copyText()">
+              📋 Copy Text
+            </button>
+          </div>
+
+          <!-- Platform Share Buttons -->
+          <div class="platform-buttons">
+            <button class="platform-btn platform-btn-reddit" onclick="shareToReddit()">
+              📘 Reddit
+            </button>
+            <button class="platform-btn platform-btn-twitter" onclick="shareToTwitter()">
+              🐦 Twitter
+            </button>
+            <button class="platform-btn platform-btn-facebook" onclick="shareToFacebook()">
+              👍 Facebook
+            </button>
+          </div>
+        </div>
+
+        <button class="btn btn-outline" onclick="resetCalculator()" style="margin-top: 24px;">Start Over</button>
       </div>
     </div>
+  </div>
+
+  <!-- Mobile Share Sticky Button (shown when share section is visible) -->
+  <div class="mobile-share-sticky" id="mobile-share-sticky" style="display:none;">
+    <button class="share-btn" onclick="shareCard()">
+      📤 Share My Results
+    </button>
   </div>
 
   <footer class="footer">
@@ -207,10 +311,30 @@
     </div>
   </footer>
 
+  <!-- html2canvas library for generating share cards -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+  <script src="/static/comparison_card.js"></script>
   <script src="/static/salary_calculator.js"></script>
   <script>
     function toggleMobileMenu() {
       document.querySelector('.nav-links').classList.toggle('open');
+    }
+
+    // Global share card data
+    let shareCardData = null;
+
+    // Wrapper functions for share buttons
+    function shareCard() {
+      if (shareCardData) {
+        shareComparisonCard(shareCardData);
+      }
+    }
+
+    function copyText() {
+      if (shareCardData) {
+        copyShareText(shareCardData);
+      }
     }
   </script>
 </body>
