@@ -135,6 +135,9 @@ function displayLaneROIResults(results) {
 
   let html = `
     <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: 32px; border-radius: 12px; margin-bottom: 24px; text-align: center;">
+      <div style="margin-bottom: 16px;">
+        <img src="/static/logo.png" alt="OneBoard" style="height: 32px; opacity: 0.95;">
+      </div>
       <h3 style="margin: 0 0 16px; font-size: 1.5rem;">Lane ROI Analysis</h3>
       <div style="font-size: 1.1rem; opacity: 0.95;">
         ${results[0].currentLane} → ${results[0].targetLane}
@@ -221,6 +224,15 @@ function displayLaneROIResults(results) {
         <li><strong>Career Impact:</strong> Over ${results[0].yearsRemaining} years, choosing the right district is worth $${(best.lifetimeGain - worst.lifetimeGain).toLocaleString()}</li>
         ${!worst.worthIt ? `<li><strong>⚠️ Warning:</strong> In ${worst.district}, this degree won't pay for itself before you retire</li>` : ''}
       </ul>
+    </div>
+
+    <div style="padding: 20px; background: #f7fafc; text-align: center; border-radius: 10px; margin-top: 16px; border-top: 1px solid #e2e8f0;">
+      <div style="font-size: 13px; color: #666; margin-bottom: 8px; font-style: italic;">
+        All calculations based on 2025-2026 salary schedules. Always verify with district HR.
+      </div>
+      <div style="font-size: 14px; color: #2c5282; font-weight: 600;">
+        oneboardk12.com
+      </div>
     </div>
   `;
 

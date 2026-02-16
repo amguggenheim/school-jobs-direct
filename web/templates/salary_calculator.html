@@ -477,6 +477,11 @@
         roiBtn.style.boxShadow = 'none';
         salarySection.style.display = 'block';
         roiSection.style.display = 'none';
+
+        // Reset ROI calculator to step 1
+        if (typeof resetROICalculator === 'function') {
+          resetROICalculator();
+        }
       } else {
         roiBtn.classList.add('tool-active');
         salaryBtn.classList.remove('tool-active');
@@ -488,6 +493,11 @@
         salaryBtn.style.boxShadow = 'none';
         salarySection.style.display = 'none';
         roiSection.style.display = 'block';
+
+        // Reset salary calculator to step 1
+        if (typeof resetCalculator === 'function') {
+          resetCalculator();
+        }
       }
     }
 
@@ -634,25 +644,21 @@
     async function calculateROI() {
       const currentLane = document.getElementById('roi-current-lane').value;
       const targetLane = document.getElementById('roi-target-lane').value;
-      const experience = parseInt(document.getElementById('roi-experience').value) || 0;
-      const degreeCost = parseInt(document.getElementById('roi-degree-cost').value) || 0;
+      const experience = parseInt(document.getElementById('roi-experience').value);
+      const degreeCost = parseInt(document.getElementById('roi-degree-cost').value);
       const yearsRemaining = parseInt(document.getElementById('roi-years-remaining').value) || 25;
 
       const selectedDistricts = Array.from(document.querySelectorAll('input[name="roi-district"]:checked'))
         .map(cb => cb.value);
 
+      // Basic validation - step validations should prevent these, but just in case
+      if (!currentLane || !targetLane) {
+        alert('Please select both current and target education levels');
+        return;
+      }
+
       if (selectedDistricts.length < 2 || selectedDistricts.length > 4) {
         alert('Please select 2-4 districts to compare');
-        return;
-      }
-
-      if (isNaN(experience) || experience < 0) {
-        alert('Please enter valid years of experience');
-        return;
-      }
-
-      if (isNaN(degreeCost) || degreeCost <= 0) {
-        alert('Please enter a valid degree cost');
         return;
       }
 
@@ -670,6 +676,11 @@
           yearsRemaining
         );
 
+        if (!results || results.length === 0) {
+          alert('Unable to calculate ROI for the selected districts. Please check if salary data is available for this education path.');
+          return;
+        }
+
         // Hide step 3, show results
         document.getElementById('roi-step-3').style.display = 'none';
         document.getElementById('roi-results').style.display = 'block';
@@ -677,8 +688,8 @@
         // Display results
         displayLaneROIResults(results);
       } catch (error) {
-        alert('Error calculating ROI. Please try again.');
-        console.error(error);
+        console.error('ROI calculation error:', error);
+        alert('Error calculating ROI: ' + error.message);
       } finally {
         document.getElementById('roi-calculate-btn').disabled = false;
         document.getElementById('roi-calculate-btn').textContent = 'Calculate ROI';
