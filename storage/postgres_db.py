@@ -664,6 +664,68 @@ class PostgresDB:
             row = cur.fetchone()
             return row[0] if row else None
 
+    def log_scraper_failure(
+        self,
+        district_name: str,
+        scraper_type: str,
+        error_message: str,
+        error_type: str = "unknown"
+    ) -> None:
+        """
+        Log a scraper failure to the database for historical tracking.
+
+        Args:
+            district_name: Name of the district that failed
+            scraper_type: Type of scraper (applitrack, redrover, etc.)
+            error_message: The error message or exception string
+            error_type: Category of error (timeout, blocked, parse_error, unknown)
+        """
+        with self._cursor() as cur:
+            cur.execute(
+                """INSERT INTO scraper_failures
+                   (district_name, scraper_type, error_message, error_type)
+                   VALUES (%s, %s, %s, %s)""",
+                (district_name, scraper_type, error_message, error_type)
+            )
+
+    def get_recent_scraper_failures(
+        self,
+        district_name: Optional[str] = None,
+        days: int = 30
+    ) -> List[Dict[str, Any]]:
+        """
+        Get recent scraper failures, optionally filtered by district.
+
+        Args:
+            district_name: Optional district to filter by
+            days: Number of days to look back (default: 30)
+
+        Returns:
+            List of failure records with timestamps
+        """
+        with self._cursor() as cur:
+            if district_name:
+                cur.execute(
+                    """SELECT district_name, scraper_type, error_message,
+                              error_type, failed_at
+                       FROM scraper_failures
+                       WHERE district_name = %s
+                         AND failed_at >= NOW() - INTERVAL '%s days'
+                       ORDER BY failed_at DESC""",
+                    (district_name, days)
+                )
+            else:
+                cur.execute(
+                    """SELECT district_name, scraper_type, error_message,
+                              error_type, failed_at
+                       FROM scraper_failures
+                       WHERE failed_at >= NOW() - INTERVAL '%s days'
+                       ORDER BY failed_at DESC
+                       LIMIT 100""",
+                    (days,)
+                )
+            return self._fetchall_dicts(cur)
+
     def get_previous_scrape_counts(self) -> Dict[str, int]:
         """Return the most recent jobs_found per district from scrape_runs.
 
