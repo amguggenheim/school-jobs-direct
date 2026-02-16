@@ -1,11 +1,62 @@
 // Salary Calculator Wizard Logic
 
+let calculatorMode = 'single'; // 'single' or 'compare'
 let wizardData = {
   district: '',
   experience: 0,
   lane: '',
   nbct: false
 };
+let compareDistricts = [];
+
+// Mode switching
+function switchMode(mode) {
+  calculatorMode = mode;
+
+  // Update button styles
+  document.getElementById('mode-single').classList.toggle('mode-active', mode === 'single');
+  document.getElementById('mode-compare').classList.toggle('mode-active', mode === 'compare');
+  document.getElementById('mode-single').style.background = mode === 'single' ? 'white' : 'transparent';
+  document.getElementById('mode-single').style.boxShadow = mode === 'single' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none';
+  document.getElementById('mode-compare').style.background = mode === 'compare' ? 'white' : 'transparent';
+  document.getElementById('mode-compare').style.boxShadow = mode === 'compare' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none';
+
+  // Toggle district selection UI
+  document.getElementById('single-district-select').style.display = mode === 'single' ? 'block' : 'none';
+  document.getElementById('compare-district-select').style.display = mode === 'compare' ? 'block' : 'none';
+
+  // Update step title
+  document.getElementById('step1-title').textContent = mode === 'single'
+    ? 'Step 1: Select District'
+    : 'Step 1: Select Districts to Compare';
+
+  // Reset and update button state
+  if (mode === 'single') {
+    updateSingleDistrictButton();
+  } else {
+    updateCompareButton();
+  }
+}
+
+// Update compare button based on selections
+function updateCompareButton() {
+  const checkboxes = document.querySelectorAll('input[name="compare-district"]:checked');
+  compareDistricts = Array.from(checkboxes).map(cb => cb.value);
+  const count = compareDistricts.length;
+
+  document.getElementById('compare-district-count').textContent =
+    count === 0 ? 'Select at least 2 districts' :
+    count === 1 ? 'Select at least 1 more district' :
+    count > 4 ? `Too many selected (${count}/4) - uncheck some` :
+    `${count} districts selected`;
+
+  document.getElementById('step1-next').disabled = count < 2 || count > 4;
+}
+
+function updateSingleDistrictButton() {
+  const selected = document.getElementById('calc-district').value;
+  document.getElementById('step1-next').disabled = !selected;
+}
 
 // District selection
 document.getElementById('calc-district').addEventListener('change', function(e) {
@@ -85,6 +136,11 @@ async function fetchMaxExperience(district) {
 async function calculateSalary() {
   wizardData.nbct = document.getElementById('cert-nbct').checked;
 
+  if (calculatorMode === 'compare') {
+    await calculateComparison();
+    return;
+  }
+
   try {
     const resp = await fetch('/api/calculate-salary', {
       method: 'POST',
@@ -101,6 +157,35 @@ async function calculateSalary() {
   } catch (err) {
     console.error('Calculate error:', err);
     alert('Unable to calculate salary. Please try again.');
+  }
+}
+
+async function calculateComparison() {
+  const nbct = document.getElementById('cert-nbct').checked;
+  const experience = wizardData.experience;
+  const lane = wizardData.lane;
+
+  try {
+    // Calculate for each selected district
+    const promises = compareDistricts.map(district =>
+      fetch('/api/calculate-salary', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ district, experience, lane, nbct })
+      }).then(r => r.ok ? r.json() : null)
+    );
+
+    const results = await Promise.all(promises);
+    const validResults = results.filter(r => r !== null);
+
+    if (validResults.length === 0) {
+      throw new Error('No valid results');
+    }
+
+    displayComparisonResults(validResults);
+  } catch (err) {
+    console.error('Comparison error:', err);
+    alert('Unable to calculate comparison. Please try again.');
   }
 }
 
@@ -158,6 +243,107 @@ function displayResults(result) {
   html += `
     <div style="font-size: 13px; color: #666; font-style: italic;">
       Based on the ${result.school_year} salary schedule. Always verify with the district's HR department.
+    </div>
+  `;
+
+  resultsDiv.innerHTML = html;
+  nextStep('results');
+}
+
+function displayComparisonResults(results) {
+  const resultsDiv = document.getElementById('salary-results');
+
+  // Sort by total salary descending
+  results.sort((a, b) => b.total_salary - a.total_salary);
+
+  const highest = results[0].total_salary;
+  const lowest = results[results.length - 1].total_salary;
+
+  let html = `
+    <div style="margin-bottom: 24px;">
+      <h3 style="color: #2c5282; margin-bottom: 16px;">Salary Comparison</h3>
+      <div style="background: #f7fafc; padding: 16px; border-radius: 8px; margin-bottom: 16px;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
+          <div>
+            <div style="font-size: 13px; color: #666;">Highest Offer</div>
+            <div style="font-size: 24px; font-weight: 700; color: #48bb78;">$${highest.toLocaleString()}</div>
+            <div style="font-size: 13px; color: #666;">${results[0].district}</div>
+          </div>
+          <div>
+            <div style="font-size: 13px; color: #666;">Lowest Offer</div>
+            <div style="font-size: 24px; font-weight: 700; color: #666;">$${lowest.toLocaleString()}</div>
+            <div style="font-size: 13px; color: #666;">${results[results.length - 1].district}</div>
+          </div>
+          <div>
+            <div style="font-size: 13px; color: #666;">Difference</div>
+            <div style="font-size: 24px; font-weight: 700; color: #2c5282;">$${(highest - lowest).toLocaleString()}</div>
+            <div style="font-size: 13px; color: #666;">${((highest - lowest) / lowest * 100).toFixed(1)}% higher</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="overflow-x: auto;">
+      <table style="width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+        <thead>
+          <tr style="background: #2c5282; color: white;">
+            <th style="padding: 12px; text-align: left; font-weight: 600;">District</th>
+            <th style="padding: 12px; text-align: right; font-weight: 600;">Total Salary</th>
+            <th style="padding: 12px; text-align: right; font-weight: 600;">Base Salary</th>
+            <th style="padding: 12px; text-align: center; font-weight: 600;">Experience</th>
+            <th style="padding: 12px; text-align: center; font-weight: 600;">Lane</th>
+          </tr>
+        </thead>
+        <tbody>
+  `;
+
+  results.forEach((result, index) => {
+    const isHighest = result.total_salary === highest;
+    const isLowest = result.total_salary === lowest;
+    const bgColor = isHighest ? '#f0fdf4' : isLowest ? '#fef2f2' : index % 2 === 0 ? '#f9fafb' : 'white';
+    const borderLeft = isHighest ? '4px solid #48bb78' : isLowest ? '4px solid #f56565' : 'none';
+
+    html += `
+      <tr style="background: ${bgColor}; border-left: ${borderLeft};">
+        <td style="padding: 12px; font-weight: 600; color: #2d3748;">
+          ${result.district}
+          ${isHighest ? '<span style="color: #48bb78; font-size: 12px; margin-left: 8px;">HIGHEST</span>' : ''}
+          ${isLowest && results.length > 2 ? '<span style="color: #f56565; font-size: 12px; margin-left: 8px;">LOWEST</span>' : ''}
+        </td>
+        <td style="padding: 12px; text-align: right; font-weight: 700; font-size: 18px; color: #2d3748;">
+          $${result.total_salary.toLocaleString()}
+        </td>
+        <td style="padding: 12px; text-align: right; color: #666;">
+          $${result.base_salary.toLocaleString()}
+        </td>
+        <td style="padding: 12px; text-align: center; color: #666;">
+          ${result.credited_experience} years
+        </td>
+        <td style="padding: 12px; text-align: center; color: #666;">
+          ${result.lane}
+        </td>
+      </tr>
+    `;
+
+    // Show notes if any
+    if (result.notes) {
+      html += `
+        <tr style="background: ${bgColor};">
+          <td colspan="5" style="padding: 8px 12px; font-size: 13px; color: #666; border-top: 1px solid #e2e8f0;">
+            <strong>Note:</strong> ${result.notes}
+          </td>
+        </tr>
+      `;
+    }
+  });
+
+  html += `
+        </tbody>
+      </table>
+    </div>
+
+    <div style="margin-top: 16px; font-size: 13px; color: #666; font-style: italic;">
+      All salaries based on 2025-2026 salary schedules. Always verify with district HR.
     </div>
   `;
 

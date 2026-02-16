@@ -56,12 +56,22 @@
       </p>
     </div>
 
+    <!-- Mode Toggle -->
+    <div style="margin-bottom: 24px; text-align: center;">
+      <div style="display: inline-flex; background: #f7fafc; border-radius: 8px; padding: 4px;">
+        <button id="mode-single" class="mode-btn mode-active" onclick="switchMode('single')" style="padding: 8px 24px; border: none; background: white; border-radius: 6px; cursor: pointer; font-weight: 600; color: #2c5282; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">Single District</button>
+        <button id="mode-compare" class="mode-btn" onclick="switchMode('compare')" style="padding: 8px 24px; border: none; background: transparent; border-radius: 6px; cursor: pointer; font-weight: 600; color: #666;">Compare Districts</button>
+      </div>
+    </div>
+
     <!-- Wizard -->
     <div class="salary-wizard">
       <!-- Step 1: District -->
       <div class="wizard-step" id="step-1">
-        <h3 style="color: #2c5282; margin-bottom: 16px;">Step 1: Select District</h3>
-        <div class="form-group">
+        <h3 style="color: #2c5282; margin-bottom: 16px;" id="step1-title">Step 1: Select District</h3>
+
+        <!-- Single District Mode -->
+        <div class="form-group" id="single-district-select">
           <label for="calc-district">Which district are you considering?</label>
           <select id="calc-district" class="form-control">
             <option value="">-- Select a district --</option>
@@ -83,6 +93,37 @@
             </optgroup>
           </select>
         </div>
+
+        <!-- Compare Districts Mode -->
+        <div class="form-group" id="compare-district-select" style="display:none;">
+          <label>Select 2-4 districts to compare:</label>
+          <div style="max-height: 300px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 4px; padding: 12px;">
+            <div style="margin-bottom: 12px;">
+              <strong style="color: #2c5282; font-size: 14px;">Denver Metro</strong>
+              <div style="margin-top: 8px;">
+                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Adams 12 Five Star Schools" onchange="updateCompareButton()"> Adams 12 Five Star Schools</label>
+                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Boulder Valley School District" onchange="updateCompareButton()"> Boulder Valley School District</label>
+                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Brighton 27J School District" onchange="updateCompareButton()"> Brighton 27J School District</label>
+                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Cherry Creek School District" onchange="updateCompareButton()"> Cherry Creek School District</label>
+                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Denver Public Schools" onchange="updateCompareButton()"> Denver Public Schools</label>
+                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Douglas County School District" onchange="updateCompareButton()"> Douglas County School District</label>
+                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Englewood Schools" onchange="updateCompareButton()"> Englewood Schools</label>
+                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Jefferson County Public Schools" onchange="updateCompareButton()"> Jefferson County Public Schools</label>
+                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Littleton Public Schools" onchange="updateCompareButton()"> Littleton Public Schools</label>
+                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Mapleton Public Schools" onchange="updateCompareButton()"> Mapleton Public Schools</label>
+                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Westminster Public Schools" onchange="updateCompareButton()"> Westminster Public Schools</label>
+              </div>
+            </div>
+            <div>
+              <strong style="color: #2c5282; font-size: 14px;">Chicago Suburbs</strong>
+              <div style="margin-top: 8px;">
+                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Niles Township HSD 219" onchange="updateCompareButton()"> Niles Township HSD 219</label>
+              </div>
+            </div>
+          </div>
+          <p style="margin-top: 8px; font-size: 13px; color: #666;" id="compare-district-count">Select at least 2 districts</p>
+        </div>
+
         <button class="btn btn-primary" onclick="nextStep(2)" id="step1-next" disabled>Next</button>
       </div>
 
