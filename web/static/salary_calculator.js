@@ -331,7 +331,7 @@ async function displayComparisonResults(results) {
         </div>
         <div style="font-size: clamp(16px, 4vw, 20px); font-weight: 600; opacity: 0.95; margin-bottom: 24px; line-height: 1.4;">${wizardData.experience} Years Experience<br class="mobile-break"><span style="display: inline-block; margin: 0 8px;">•</span>${laneDisplay[wizardData.lane] || wizardData.lane}</div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: clamp(12px, 3vw, 24px); margin-top: 24px;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: clamp(12px, 3vw, 24px); margin-top: 24px;">
           <div style="background: rgba(255,255,255,0.1); padding: clamp(12px, 3vw, 20px); border-radius: 8px; backdrop-filter: blur(10px);">
             <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Highest</div>
             <div style="font-size: clamp(24px, 5vw, 32px); font-weight: 700; margin-bottom: 4px;">$${highest.toLocaleString()}</div>
@@ -341,16 +341,6 @@ async function displayComparisonResults(results) {
             <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Lowest</div>
             <div style="font-size: clamp(24px, 5vw, 32px); font-weight: 700; margin-bottom: 4px;">$${lowest.toLocaleString()}</div>
             <div style="font-size: 13px; opacity: 0.9; word-wrap: break-word;">${results[results.length - 1].district}</div>
-          </div>
-          <div style="background: rgba(255,255,255,0.15); padding: clamp(12px, 3vw, 20px); border-radius: 8px; border: 2px solid rgba(255,255,255,0.3); backdrop-filter: blur(10px);">
-            <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Annual Difference</div>
-            <div style="font-size: clamp(24px, 5vw, 32px); font-weight: 700; margin-bottom: 4px;">$${results.length === 2 ? (highest - lowest).toLocaleString() : (results[0].total_salary - results[1].total_salary).toLocaleString()}</div>
-            <div style="font-size: 13px; opacity: 0.9; line-height: 1.4; word-wrap: break-word;">
-              ${results.length === 2
-                ? `${results[0].district} pays ${((highest - lowest) / lowest * 100).toFixed(1)}% more annually`
-                : `${results[0].district} pays $${(results[0].total_salary - results[1].total_salary).toLocaleString()} more annually than ${results[1].district}`
-              }
-            </div>
           </div>
         </div>
       </div>
@@ -605,7 +595,7 @@ async function recalculateComparison() {
 
       const lifetimeDistrictsEl = document.getElementById('lifetime-diff-districts');
       if (lifetimeDistrictsEl) {
-        lifetimeDistrictsEl.textContent = `${higherDistrict} pays more in lifetime earnings than ${lowerDistrict}`;
+        lifetimeDistrictsEl.textContent = `${higherDistrict} pays more in lifetime earnings than ${lowerDistrict} by:`;
       }
       if (lifetimeAmountEl) {
         lifetimeAmountEl.textContent = `$${absNewDiff.toLocaleString()}`;
@@ -625,7 +615,7 @@ async function recalculateComparison() {
 
       const lifetimeDistrictsEl = document.getElementById('lifetime-diff-districts');
       if (lifetimeDistrictsEl) {
-        lifetimeDistrictsEl.textContent = `${higherDistrict} pays more in lifetime earnings than ${lowerDistrict}`;
+        lifetimeDistrictsEl.textContent = `${higherDistrict} pays more in lifetime earnings than ${lowerDistrict} by:`;
       }
       if (lifetimeAmountEl) {
         lifetimeAmountEl.textContent = `$${absNewDiff.toLocaleString()}`;
