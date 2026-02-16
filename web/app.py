@@ -1105,6 +1105,12 @@ def _send_district_request_email(name: str, url: str, region: str, platform: str
         logger.error("Failed to send district request email: %s", exc)
 
 
+@app.get("/admin/analytics")
+async def admin_analytics_page(request: Request):
+    """Serve the admin analytics dashboard page."""
+    return templates.TemplateResponse("admin_analytics.html", {"request": request})
+
+
 @app.get("/api/admin/analytics")
 async def admin_analytics(
     key: str = Query(..., description="Admin API key"),
