@@ -1,71 +1,419 @@
-# School Jobs Direct
+# OneBoard K12
 
-A public K-12 school district job board. Aggregates job postings across multiple ATS platforms (Applitrack, RedRover, SchoolSpring, Oracle HCM, Workday, PeopleSoft) into one searchable site with daily email alerts.
+A comprehensive K-12 teacher job board aggregator that scrapes, normalizes, and displays teaching positions across multiple school districts. Features include salary comparison tools, email alerts, and multi-platform ATS integration.
 
-## Deploy to Render
+**Production**: [oneboardk12.com](https://oneboardk12.com)
 
-### 1. Push to GitHub
-```bash
-git init
-git add .
-git commit -m "Initial commit"
-gh repo create school-jobs-direct --public --push
+---
+
+## 📐 Architecture Overview
+
+```
+┌─────────────┐
+│   Browser   │
+└──────┬──────┘
+       │ HTTPS
+       ▼
+┌─────────────────────────────────────────────────┐
+│           FastAPI Web Server (app.py)           │
+│  ┌──────────┬──────────┬──────────┬──────────┐ │
+│  │  Jobs    │Subscribers│ Salary  │  Admin  │ │
+│  │  API     │   API    │Calculator│  Panel  │ │
+│  └──────────┴──────────┴──────────┴──────────┘ │
+└────────────┬────────────────────────┬───────────┘
+             │                        │
+             ▼                        ▼
+    ┌────────────────┐      ┌────────────────┐
+    │   PostgreSQL   │      │    Scrapers    │
+    │   Database     │◄─────│   (Playwright  │
+    │                │      │    + Requests) │
+    └────────────────┘      └────────────────┘
+             │                        │
+             ▼                        ▼
+    ┌────────────────┐      ┌────────────────┐
+    │  Email Service │      │  ATS Platforms │
+    │  (Gmail SMTP)  │      │   (8+ systems) │
+    └────────────────┘      └────────────────┘
 ```
 
-### 2. Create Render Account
-Go to [render.com](https://render.com) and sign up (free).
+---
 
-### 3. Deploy via Blueprint
-1. Click **New** > **Blueprint**
-2. Connect your GitHub repo
-3. Render will detect `render.yaml` and create:
-   - A web service (with Docker)
-   - A Postgres database
-4. Set these environment variables in the Render dashboard:
+## 🗂️ Project Structure
 
-   | Variable | Required | Description |
-   |----------|----------|-------------|
-   | `DATABASE_URL` | Auto | Set automatically by Render blueprint |
-   | `GMAIL_ADDRESS` | Yes | Gmail address for sending alerts |
-   | `GMAIL_APP_PASSWORD` | Yes | Gmail App Password ([get one here](https://support.google.com/accounts/answer/185833)) |
-   | `ADMIN_EMAIL` | Yes | Email address to receive admin notifications (scrape audits, district requests) |
-   | `ADMIN_API_KEY` | Yes | Secret key for the `/api/admin/scrape-test` endpoint |
-   | `KOFI_PAGE_ID` | Optional | Ko-fi page slug for the "Support the Board" overlay |
-   | `RUN_SCRAPER` | Auto | Set to `"true"` by blueprint — enables background scraping |
-   | `SCRAPE_TIMES` | Auto | Set to `"08:00,16:00"` by blueprint — comma-separated UTC times |
+```
+school-jobs-direct/
+├── config/
+│   ├── district_registry.yaml    # District definitions
+│   ├── job_titles.txt             # Title matching patterns
+│   ├── exclusions.txt             # Excluded job keywords
+│   ├── positions.json             # Subscription categories
+│   └── scraper_config.yaml        # Scraper timeouts/thresholds
+│
+├── data/
+│   ├── *_salary_schedule.csv      # District salary grids
+│   └── salary_rules.csv           # Experience caps, stipends
+│
+├── scrapers/
+│   ├── base.py                    # Base scraper class
+│   ├── registry.py                # Scraper factory
+│   ├── applitrack.py              # Frontline/Applitrack
+│   ├── redrover.py                # RedRover K12 (Playwright)
+│   ├── schoolspring.py            # PowerSchool SchoolSpring
+│   ├── oracle_hcm.py              # Oracle HCM (Playwright)
+│   ├── workday.py                 # Workday ATS
+│   ├── peoplesoft.py              # PeopleSoft (Playwright)
+│   └── ...
+│
+├── scripts/
+│   ├── import_salary_data.py      # CSV → PostgreSQL import
+│   └── import_all_salaries.py     # Batch import script
+│
+├── storage/
+│   └── postgres_db.py             # Database layer
+│
+├── utils/
+│   ├── config_loader.py           # YAML config parser
+│   ├── scraper_config_loader.py   # Scraper config (NEW)
+│   ├── text_match.py              # Job title categorization
+│   └── email_builder.py           # HTML email templates
+│
+├── web/
+│   ├── app.py                     # FastAPI main application
+│   ├── services/                  # Business logic (NEW)
+│   │   ├── salary_validator.py   # Salary sanity checks
+│   │   └── __init__.py
+│   ├── static/
+│   │   ├── app.js                 # Frontend logic
+│   │   ├── styles.css             # Global styles
+│   │   └── salary_calculator.js   # Calculator UI
+│   └── templates/
+│       ├── index.html             # Main job board
+│       ├── salary_calculator.html # Salary comparison
+│       ├── ethics.html            # Data ethics page
+│       └── admin_analytics.html   # Admin dashboard
+│
+├── Dockerfile                     # Production container
+├── render.yaml                    # Render.com deployment
+├── requirements.txt               # Python dependencies
+└── .env.example                   # Environment variables template
+```
 
-### 4. Done
-Your site will be live at `https://school-jobs-direct.onrender.com` (or similar).
+---
 
-The scraper runs automatically every day at 8:00 AM UTC.
+## 🔄 Data Flow
 
-## Local Development
+### 1. Job Scraping Pipeline
+
+```
+District Registry (YAML)
+    ↓
+Scraper Factory (registry.py)
+    ↓
+Platform-Specific Scraper (applitrack, redrover, etc.)
+    ↓
+Raw Job Listings (JobListing objects)
+    ↓
+Title Matching & Categorization (text_match.py)
+    ↓
+Exclusion Filtering (exclusions.txt)
+    ↓
+Database Upsert (postgres_db.py)
+    ↓
+Job Deduplication (by job_id hash)
+```
+
+### 2. Salary Calculator Pipeline
+
+```
+User Input (district, experience, education lane)
+    ↓
+Validation (salary_validator.py)
+    ↓
+Experience Cap Application (salary_rules table)
+    ↓
+Lane Fallback Logic (PhD → MA+60 → MA+45 ...)
+    ↓
+Base Salary Lookup (salary_schedules table)
+    ↓
+Stipend Addition (NBCT, etc.)
+    ↓
+Final Validation (sanity bounds)
+    ↓
+Return to User
+```
+
+### 3. Email Alert Pipeline
+
+```
+Daily Scrape Completion
+    ↓
+New Jobs Detected (via last_seen timestamp)
+    ↓
+Subscriber Query (active subscribers only)
+    ↓
+Job-to-Subscriber Matching (positions, districts, categories)
+    ↓
+HTML Email Generation (email_builder.py)
+    ↓
+Gmail SMTP Send
+    ↓
+Mark Jobs as Notified (notified = true)
+```
+
+---
+
+## 🚀 Quick Start
+
+### Prerequisites
+- Python 3.11+
+- PostgreSQL 14+
+- Playwright (for browser-based scrapers)
+
+### 1. Clone & Install
 
 ```bash
-# Install dependencies
+git clone https://github.com/yourusername/school-jobs-direct
+cd school-jobs-direct
+
+# Install Python dependencies
 pip install -r requirements.txt
+
+# Install Playwright browsers
 playwright install chromium
-
-# Set environment variables
-export DATABASE_URL="postgresql://user:pass@localhost/schooljobs"
-export GMAIL_ADDRESS="you@gmail.com"
-export GMAIL_APP_PASSWORD="your-app-password"
-export RUN_SCRAPER="true"
-
-# Run
-uvicorn web.app:app --reload
 ```
 
-## Adding Districts
+### 2. Database Setup
 
-Districts can be added through the website's "Add District" page, or by editing `config/district_registry.yaml`.
+```sql
+-- Create database
+CREATE DATABASE schooljobs;
 
-## Supported ATS Platforms
-- **Applitrack/Frontline** — most common in K-12
-- **RedRover K12** — growing platform, requires Playwright
-- **SchoolSpring/PowerSchool** — REST API
-- **Oracle HCM Cloud** — large urban districts, requires Playwright
-- **Workday** — JSON API
-- **PeopleSoft** — requires Playwright
-- **EdJoin** — REST API (California districts)
-- **Infor/Paradox** — preloaded JSON
+-- Run migrations (tables created on first startup)
+```
+
+### 3. Environment Configuration
+
+```bash
+# Copy environment template
+cp .env.example .env
+
+# Edit .env with your values
+nano .env
+```
+
+Required variables:
+- `DATABASE_URL` - PostgreSQL connection string
+- `GMAIL_ADDRESS` - Gmail for sending alerts
+- `GMAIL_APP_PASSWORD` - Gmail app password ([get one](https://myaccount.google.com/apppasswords))
+- `ADMIN_API_KEY` - Secure random key for admin endpoints
+
+### 4. Import Salary Data
+
+```bash
+# Import all district salary schedules
+DATABASE_URL="your-db-url" python3 scripts/import_all_salaries.py
+```
+
+### 5. Run Locally
+
+```bash
+# Start server
+uvicorn web.app:app --reload --host 0.0.0.0 --port 8000
+
+# Visit http://localhost:8000
+```
+
+---
+
+## 📊 Database Schema
+
+### Core Tables
+
+```sql
+-- Job listings (scraped data)
+CREATE TABLE jobs (
+    job_id TEXT PRIMARY KEY,
+    district TEXT NOT NULL,
+    title TEXT NOT NULL,
+    url TEXT NOT NULL,
+    category TEXT,
+    location TEXT,
+    posted_date TEXT,
+    closing_date TEXT,
+    description_snippet TEXT,
+    first_seen TIMESTAMP DEFAULT NOW(),
+    last_seen TIMESTAMP DEFAULT NOW(),
+    notified BOOLEAN DEFAULT FALSE
+);
+
+-- Salary schedules (CSV imports)
+CREATE TABLE salary_schedules (
+    id SERIAL PRIMARY KEY,
+    district_name TEXT NOT NULL,
+    school_year TEXT NOT NULL,
+    experience_years INTEGER NOT NULL,
+    education_lane TEXT NOT NULL,
+    salary_amount INTEGER NOT NULL,
+    UNIQUE(district_name, school_year, experience_years, education_lane)
+);
+
+-- Salary rules (experience caps, stipends)
+CREATE TABLE salary_rules (
+    district_name TEXT PRIMARY KEY,
+    school_year TEXT NOT NULL,
+    max_entry_experience INTEGER,
+    stipends JSONB,  -- {"nbct": 3000, "bilingual": 1500}
+    notes TEXT
+);
+
+-- Email subscribers
+CREATE TABLE subscribers (
+    id SERIAL PRIMARY KEY,
+    email TEXT UNIQUE NOT NULL,
+    positions JSONB NOT NULL,  -- ["elementary", "math"]
+    districts JSONB,            -- ["Denver", "Aurora"]
+    categories JSONB,           -- ["teacher", "principal"]
+    created_at TIMESTAMP DEFAULT NOW(),
+    is_active BOOLEAN DEFAULT TRUE
+);
+
+-- Page views (analytics)
+CREATE TABLE pageviews (
+    id SERIAL PRIMARY KEY,
+    ip_hash TEXT NOT NULL,
+    visited_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Districts (configuration)
+CREATE TABLE districts (
+    name TEXT PRIMARY KEY,
+    url TEXT NOT NULL,
+    scraper TEXT NOT NULL,
+    region TEXT,
+    city_state TEXT,
+    is_active BOOLEAN DEFAULT TRUE
+);
+```
+
+---
+
+## 🧪 Testing
+
+```bash
+# Run test scraper for single district
+curl "http://localhost:8000/api/admin/scrape-test?district=Denver+Public+Schools&key=YOUR_ADMIN_KEY"
+
+# Test salary calculator
+curl -X POST http://localhost:8000/api/calculate-salary \
+  -H "Content-Type: application/json" \
+  -d '{"district":"Denver Public Schools","experience":5,"lane":"MA","nbct":false}'
+```
+
+---
+
+## 🔐 Security
+
+- **API Keys**: Admin endpoints require `ADMIN_API_KEY`
+- **Rate Limiting**: 10 requests/minute on public APIs
+- **HTTPS Enforced**: Automatic redirect in production
+- **SQL Injection**: All queries use parameterized statements
+- **Email Validation**: RFC 5322 compliant validation
+- **Input Sanitization**: All user inputs sanitized before processing
+
+---
+
+## 📈 Monitoring
+
+### Admin Dashboard
+- **URL**: `/admin/analytics?key=YOUR_KEY`
+- **Metrics**: Page views, unique visitors, subscribers, active jobs
+
+### Daily Audit Emails
+Sent to `ADMIN_EMAIL` daily with:
+- Scrape success/failure counts
+- New jobs found per district
+- Excluded jobs report
+- Staleness alerts (>50% job drop)
+- Auto-disabled districts
+
+---
+
+## 🛠️ Supported ATS Platforms
+
+| Platform | Type | Districts | Notes |
+|----------|------|-----------|-------|
+| Applitrack/Frontline | REST API | 70%+ | Most common K-12 system |
+| RedRover K12 | SPA (Playwright) | 10% | React-based, requires browser |
+| SchoolSpring | REST API | 8% | PowerSchool acquisition |
+| Oracle HCM | SPA (Playwright) | 5% | Large urban districts |
+| Workday | JSON API | 3% | Fortune 500 districts |
+| PeopleSoft | SPA (Playwright) | 2% | Legacy Oracle system |
+| EdJoin | REST API | 1% | California-specific |
+| Infor/Paradox | Preloaded JSON | 1% | Modern ATS |
+
+---
+
+## 🚢 Deployment (Render.com)
+
+1. Push to GitHub
+2. Connect to Render via Blueprint (`render.yaml`)
+3. Set environment variables in dashboard
+4. Deploys automatically on git push
+
+**Render Resources**:
+- Web Service: Starter ($7/mo)
+- PostgreSQL: Free tier (1GB)
+- Docker runtime
+
+---
+
+## 🤝 Contributing
+
+### Adding a New District
+
+1. Edit `config/district_registry.yaml`:
+   ```yaml
+   New District Name:
+     region: Denver Metro
+     city_state: "Denver, CO"
+     url: https://jobs.example.com
+     scraper: applitrack
+   ```
+
+2. Deploy (auto-scraped on next run)
+
+### Adding a New ATS Platform
+
+1. Create `scrapers/platform_name.py` extending `BaseScraper`
+2. Implement `fetch_listings() -> List[JobListing]`
+3. Register in `scrapers/registry.py`
+4. Test with `scrape-test` endpoint
+
+---
+
+## 📝 License
+
+Proprietary - All Rights Reserved
+
+---
+
+## 📞 Support
+
+- **Issues**: GitHub Issues
+- **Email**: support@oneboardk12.com
+- **Documentation**: This README + inline code comments
+
+---
+
+## 🔄 Recent Updates
+
+- **Feb 2026**: Added salary validation layer
+- **Feb 2026**: Geographic diversity in job prioritization
+- **Feb 2026**: Admin analytics dashboard
+- **Feb 2026**: Multi-district salary comparison
+- **Feb 2026**: Aurora Public Schools added
+
+---
+
+**Last Updated**: February 2026
+**Version**: 1.4.0

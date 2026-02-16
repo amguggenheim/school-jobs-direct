@@ -1,0 +1,50 @@
+# Scraper Configuration
+# All timeout and threshold values for the job scraping system
+
+scraper:
+  # Timeout for each district scrape (seconds)
+  district_timeout_seconds: 120
+
+  # Number of retry attempts before giving up on a district
+  max_retries: 3
+
+  # Jitter between districts to avoid bot detection (seconds)
+  inter_district_jitter:
+    min: 5
+    max: 15
+
+  # Retry delay range after timeout (seconds)
+  retry_delay:
+    min: 3
+    max: 8
+
+  # Request settings for individual HTTP calls
+  request:
+    delay_seconds: 2
+    timeout_seconds: 30
+    max_retries: 2
+
+  # Auto-disable district after N consecutive 0-job runs
+  auto_disable_threshold: 5
+
+  # Staleness detection: flag if job count drops by this percentage
+  staleness_threshold_percent: 50
+
+  # Minimum previous count to trigger staleness alert
+  staleness_min_previous_count: 10
+
+# Cache TTL (seconds)
+cache:
+  jobs_ttl: 300  # 5 minutes
+  districts_ttl: 300  # 5 minutes
+  stats_ttl: 300  # 5 minutes
+
+# Rate limiting
+rate_limit:
+  max_requests: 10
+  window_seconds: 60
+
+# Logging
+logging:
+  level: INFO
+  format: json

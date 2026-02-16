@@ -27,28 +27,60 @@ import psycopg2.extras
 from storage.postgres_db import PostgresDB
 
 def import_salary_schedules(csv_file: str, db: PostgresDB):
-    """Import salary grid from CSV."""
+    """Import salary grid from CSV with validation."""
+    # Validation bounds
+    SALARY_MIN = 25_000
+    SALARY_MAX = 250_000
+    EXPERIENCE_MAX = 50
+
     with open(csv_file, 'r') as f:
         reader = csv.DictReader(f)
         count = 0
-        for row in reader:
-            with db._cursor() as cur:
-                cur.execute(
-                    """INSERT INTO salary_schedules
-                       (district_name, school_year, experience_years, education_lane, salary_amount)
-                       VALUES (%s, %s, %s, %s, %s)
-                       ON CONFLICT (district_name, school_year, experience_years, education_lane)
-                       DO UPDATE SET salary_amount = EXCLUDED.salary_amount""",
-                    (
-                        row['district_name'],
-                        row['school_year'],
-                        int(row['experience_years']),
-                        row['education_lane'],
-                        int(row['salary_amount'])
+        skipped = 0
+        for row_num, row in enumerate(reader, start=2):  # Start at 2 (1 is header)
+            try:
+                experience = int(row['experience_years'])
+                salary = int(row['salary_amount'])
+
+                # Validate experience
+                if experience < 0 or experience > EXPERIENCE_MAX:
+                    print(f"⚠️  Row {row_num}: Invalid experience {experience}, skipping")
+                    skipped += 1
+                    continue
+
+                # Validate salary
+                if salary < SALARY_MIN or salary > SALARY_MAX:
+                    print(
+                        f"⚠️  Row {row_num}: Invalid salary ${salary:,} for "
+                        f"{row['district_name']}, skipping"
                     )
-                )
-            count += 1
+                    skipped += 1
+                    continue
+
+                with db._cursor() as cur:
+                    cur.execute(
+                        """INSERT INTO salary_schedules
+                           (district_name, school_year, experience_years, education_lane, salary_amount)
+                           VALUES (%s, %s, %s, %s, %s)
+                           ON CONFLICT (district_name, school_year, experience_years, education_lane)
+                           DO UPDATE SET salary_amount = EXCLUDED.salary_amount""",
+                        (
+                            row['district_name'],
+                            row['school_year'],
+                            experience,
+                            row['education_lane'],
+                            salary
+                        )
+                    )
+                count += 1
+            except (ValueError, KeyError) as e:
+                print(f"⚠️  Row {row_num}: Parse error - {e}, skipping")
+                skipped += 1
+                continue
+
         print(f"✓ Imported {count} salary schedule entries")
+        if skipped > 0:
+            print(f"⚠️  Skipped {skipped} invalid rows")
 
 def import_salary_rules(csv_file: str, db: PostgresDB):
     """Import salary rules from CSV."""

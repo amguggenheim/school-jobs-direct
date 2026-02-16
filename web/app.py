@@ -964,6 +964,12 @@ async def get_salary_rules(district: str):
 @app.post("/api/calculate-salary")
 async def calculate_salary(body: dict):
     """Calculate salary based on user inputs."""
+    from services.salary_validator import (
+        validate_experience_years,
+        validate_salary_calculation_result,
+        SalaryValidationError
+    )
+
     district = body.get("district")
     experience = int(body.get("experience", 0))
     lane = body.get("lane")
@@ -971,6 +977,12 @@ async def calculate_salary(body: dict):
 
     if not district or not lane:
         raise HTTPException(status_code=400, detail="District and lane are required")
+
+    # Validate input experience before processing
+    try:
+        validate_experience_years(experience)
+    except SalaryValidationError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
     try:
         # Get rules
@@ -1049,7 +1061,7 @@ async def calculate_salary(body: dict):
                 ccsd_note = " If you are in a hard-to-hire position, you may be granted additional years of experience beyond the standard cap."
                 notes = notes + ccsd_note if notes else ccsd_note.strip()
 
-            return {
+            result = {
                 "district": district,
                 "school_year": school_year,
                 "base_salary": base_salary,
@@ -1059,6 +1071,18 @@ async def calculate_salary(body: dict):
                 "total_salary": total_salary,
                 "notes": notes
             }
+
+            # Validate result before returning to user
+            try:
+                validate_salary_calculation_result(result)
+            except SalaryValidationError as e:
+                logger.error(f"Salary validation failed: {e}")
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Data integrity error: {str(e)}"
+                )
+
+            return result
     except HTTPException:
         raise
     except Exception as e:
