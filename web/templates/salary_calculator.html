@@ -195,6 +195,7 @@
             <span class="chip chip-option" data-value="MA+30" onclick="selectLane('MA+30')">MA + 30 Credits</span>
             <span class="chip chip-option" data-value="MA+45" onclick="selectLane('MA+45')">MA + 45 Credits</span>
             <span class="chip chip-option" data-value="MA+60" onclick="selectLane('MA+60')">MA + 60 Credits</span>
+            <span class="chip chip-option" data-value="MA+90" onclick="selectLane('MA+90')">MA + 90 Credits</span>
             <span class="chip chip-option" data-value="PhD" onclick="selectLane('PhD')">Doctoral Degree (PhD/EdD)</span>
           </div>
           <input type="hidden" id="calc-lane" value="">
@@ -258,6 +259,7 @@
             <!-- Lifetime difference display -->
             <div id="lifetime-difference-display" style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: 24px; border-radius: 8px; margin-top: 24px; text-align: center;">
               <div style="font-size: 14px; opacity: 0.9; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Lifetime Earnings Difference</div>
+              <div id="lifetime-diff-districts" style="font-size: 18px; opacity: 0.95; margin-bottom: 12px; font-weight: 500;"></div>
               <div id="lifetime-diff-amount" style="font-size: 48px; font-weight: 700; margin-bottom: 8px;">$0</div>
               <div id="lifetime-diff-context" style="font-size: 16px; opacity: 0.9;">over 20 years</div>
             </div>
@@ -303,6 +305,8 @@
               <option value="MA+15">MA + 15 Credits</option>
               <option value="MA+30">MA + 30 Credits</option>
               <option value="MA+45">MA + 45 Credits</option>
+              <option value="MA+60">MA + 60 Credits</option>
+              <option value="MA+90">MA + 90 Credits</option>
             </select>
           </div>
 
@@ -326,7 +330,7 @@
           </div>
 
           <div class="form-group">
-            <label for="roi-degree-cost">Estimated Degree Cost:</label>
+            <label for="roi-degree-cost">Estimated Degree or Credit Cost:</label>
             <input type="number" id="roi-degree-cost" min="0" step="1000" placeholder="e.g., 35000" class="form-control">
             <p class="form-hint" id="degree-cost-hint" style="margin-top: 8px; color: #666; font-size: 13px;"></p>
           </div>
@@ -483,12 +487,13 @@
 
     // Lane ROI Calculator Functions
     const LANE_PATHS = {
-      'BA': ['BA+15', 'MA'],
-      'BA+15': ['MA'],
-      'MA': ['MA+15', 'MA+30'],
-      'MA+15': ['MA+30'],
-      'MA+30': ['MA+45', 'PhD'],
-      'MA+45': ['PhD']
+      'BA': ['BA+15', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'BA+15': ['MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'MA': ['MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'MA+15': ['MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'MA+30': ['MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'MA+45': ['MA+60', 'MA+90', 'PhD'],
+      'MA+60': ['MA+90', 'PhD']
     };
 
     function updateDegreePathOptions() {
@@ -519,6 +524,8 @@
         'MA+15': "MA + 15 Credits",
         'MA+30': "MA + 30 Credits",
         'MA+45': "MA + 45 Credits",
+        'MA+60': "MA + 60 Credits",
+        'MA+90': "MA + 90 Credits",
         'PhD': "Doctoral Degree (PhD/EdD)"
       };
       return labels[lane] || lane;

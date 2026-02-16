@@ -313,6 +313,7 @@ function displayComparisonResults(results) {
     'MA+30': 'MA + 30 credits',
     'MA+45': 'MA + 45 credits',
     'MA+60': 'MA + 60 credits',
+    'MA+90': 'MA + 90 credits',
     'PhD': 'Doctorate'
   };
 
@@ -437,6 +438,7 @@ function populateShareCardData(results) {
     'MA+30': 'MA + 30 credits',
     'MA+45': 'MA + 45 credits',
     'MA+60': 'MA + 60 credits',
+    'MA+90': 'MA + 90 credits',
     'PhD': 'Doctorate'
   };
 
@@ -471,6 +473,11 @@ function populateShareCardData(results) {
   // Initialize lifetime difference display
   const lifetimeAmountEl = document.getElementById('lifetime-diff-amount');
   const lifetimeContextEl = document.getElementById('lifetime-diff-context');
+  const lifetimeDistrictsEl = document.getElementById('lifetime-diff-districts');
+
+  if (lifetimeDistrictsEl) {
+    lifetimeDistrictsEl.textContent = `${highest.district} pays more than ${lowest.district}`;
+  }
   if (lifetimeAmountEl) {
     lifetimeAmountEl.textContent = `$${lifetimeDiff.toLocaleString()}`;
   }
