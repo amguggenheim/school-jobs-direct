@@ -1,0 +1,239 @@
+/**
+ * Lane ROI Calculator
+ * Calculate return on investment for pursuing additional education
+ */
+
+const DEGREE_COSTS = {
+  'BA→MA': {
+    label: "Bachelor's → Master's",
+    typical_low: 25000,
+    typical_high: 45000,
+    default: 35000,
+    duration: 2
+  },
+  'MA→MA+15': {
+    label: "Master's → MA+15",
+    typical_low: 5000,
+    typical_high: 12000,
+    default: 8000,
+    duration: 0.75
+  },
+  'MA→MA+30': {
+    label: "Master's → MA+30",
+    typical_low: 10000,
+    typical_high: 20000,
+    default: 15000,
+    duration: 1.5
+  },
+  'MA+30→MA+45': {
+    label: "MA+30 → MA+45",
+    typical_low: 8000,
+    typical_high: 15000,
+    default: 12000,
+    duration: 1
+  },
+  'MA+30→PhD': {
+    label: "MA+30 → Doctorate",
+    typical_low: 40000,
+    typical_high: 80000,
+    default: 60000,
+    duration: 4
+  }
+};
+
+/**
+ * Calculate Lane ROI for a specific district
+ */
+async function calculateLaneROI(district, currentLane, targetLane, experience, degreeCost, yearsRemaining) {
+  try {
+    // Fetch salaries for both lanes
+    const [currentSalary, targetSalary] = await Promise.all([
+      fetch('/api/calculate-salary', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          district,
+          experience,
+          lane: currentLane,
+          nbct: false
+        })
+      }).then(r => r.ok ? r.json() : null),
+
+      fetch('/api/calculate-salary', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          district,
+          experience,
+          lane: targetLane,
+          nbct: false
+        })
+      }).then(r => r.ok ? r.json() : null)
+    ]);
+
+    if (!currentSalary || !targetSalary) {
+      return null;
+    }
+
+    const annualIncrease = targetSalary.total_salary - currentSalary.total_salary;
+    const breakEvenYears = annualIncrease > 0 ? (degreeCost / annualIncrease) : 999;
+    const lifetimeGain = (annualIncrease * yearsRemaining) - degreeCost;
+    const percentIncrease = ((annualIncrease / currentSalary.total_salary) * 100);
+
+    return {
+      district,
+      currentLane,
+      targetLane,
+      currentSalary: currentSalary.total_salary,
+      targetSalary: targetSalary.total_salary,
+      annualIncrease,
+      breakEvenYears,
+      lifetimeGain,
+      percentIncrease,
+      degreeCost,
+      yearsRemaining,
+      worthIt: breakEvenYears < yearsRemaining && lifetimeGain > 0
+    };
+  } catch (error) {
+    console.error('Lane ROI calculation error:', error);
+    return null;
+  }
+}
+
+/**
+ * Calculate ROI across multiple districts
+ */
+async function calculateMultiDistrictROI(districts, currentLane, targetLane, experience, degreeCost, yearsRemaining) {
+  const promises = districts.map(district =>
+    calculateLaneROI(district, currentLane, targetLane, experience, degreeCost, yearsRemaining)
+  );
+
+  const results = await Promise.all(promises);
+  return results.filter(r => r !== null);
+}
+
+/**
+ * Display Lane ROI results
+ */
+function displayLaneROIResults(results) {
+  const container = document.getElementById('lane-roi-results');
+
+  if (results.length === 0) {
+    container.innerHTML = '<p style="color: #666;">No results found. Please check your inputs.</p>';
+    return;
+  }
+
+  // Sort by break-even time (fastest first)
+  results.sort((a, b) => a.breakEvenYears - b.breakEvenYears);
+
+  const best = results[0];
+  const worst = results[results.length - 1];
+
+  let html = `
+    <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: 32px; border-radius: 12px; margin-bottom: 24px; text-align: center;">
+      <h3 style="margin: 0 0 16px; font-size: 1.5rem;">📊 Lane ROI Analysis</h3>
+      <div style="font-size: 1.1rem; opacity: 0.95;">
+        ${results[0].currentLane} → ${results[0].targetLane}
+      </div>
+      <div style="font-size: 0.9rem; opacity: 0.85; margin-top: 8px;">
+        ${results[0].experience} years experience • $${results[0].degreeCost.toLocaleString()} investment
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; margin-bottom: 32px;">
+      <div style="background: #e6f7ed; padding: 20px; border-radius: 10px; border-left: 4px solid #48bb78;">
+        <div style="font-size: 0.85rem; color: #276749; margin-bottom: 4px;">Best District</div>
+        <div style="font-size: 1.25rem; font-weight: 700; color: #1e3a5f; margin-bottom: 4px;">${best.district}</div>
+        <div style="font-size: 0.9rem; color: #666;">Pays for itself in <strong>${best.breakEvenYears.toFixed(1)} years</strong></div>
+      </div>
+
+      <div style="background: ${worst.worthIt ? '#fff3cd' : '#fee'}; padding: 20px; border-radius: 10px; border-left: 4px solid ${worst.worthIt ? '#ffc107' : '#f56565'};">
+        <div style="font-size: 0.85rem; color: ${worst.worthIt ? '#856404' : '#c53030'}; margin-bottom: 4px;">${worst.worthIt ? 'Slowest' : 'Not Worth It'}</div>
+        <div style="font-size: 1.25rem; font-weight: 700; color: #1e3a5f; margin-bottom: 4px;">${worst.district}</div>
+        <div style="font-size: 0.9rem; color: #666;">
+          ${worst.worthIt
+            ? `Takes <strong>${worst.breakEvenYears.toFixed(1)} years</strong> to break even`
+            : `Won't pay for itself (${worst.breakEvenYears.toFixed(1)} years)`
+          }
+        </div>
+      </div>
+
+      <div style="background: #e8f0fe; padding: 20px; border-radius: 10px; border-left: 4px solid #4a90d9;">
+        <div style="font-size: 0.85rem; color: #2c5282; margin-bottom: 4px;">Time Difference</div>
+        <div style="font-size: 1.5rem; font-weight: 700; color: #1e3a5f; margin-bottom: 4px;">${(worst.breakEvenYears - best.breakEvenYears).toFixed(1)}x</div>
+        <div style="font-size: 0.9rem; color: #666;">District choice matters!</div>
+      </div>
+    </div>
+
+    <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
+      <table style="width: 100%; border-collapse: collapse;">
+        <thead>
+          <tr style="background: #1e3a5f; color: white;">
+            <th style="padding: 14px; text-align: left; font-weight: 600;">District</th>
+            <th style="padding: 14px; text-align: right; font-weight: 600;">Annual Increase</th>
+            <th style="padding: 14px; text-align: center; font-weight: 600;">Break-Even</th>
+            <th style="padding: 14px; text-align: right; font-weight: 600;">Lifetime Gain</th>
+            <th style="padding: 14px; text-align: center; font-weight: 600;">Worth It?</th>
+          </tr>
+        </thead>
+        <tbody>
+  `;
+
+  results.forEach((result, index) => {
+    const isBest = result === best;
+    const isWorst = result === worst;
+    const bgColor = isBest ? '#f0fdf4' : isWorst && !result.worthIt ? '#fef2f2' : index % 2 === 0 ? '#f9fafb' : 'white';
+    const borderLeft = isBest ? '4px solid #48bb78' : isWorst && !result.worthIt ? '4px solid #f56565' : 'none';
+
+    html += `
+      <tr style="background: ${bgColor}; border-left: ${borderLeft};">
+        <td style="padding: 14px; font-weight: 600; color: #2d3748;">
+          ${result.district}
+          ${isBest ? '<span style="color: #48bb78; font-size: 11px; margin-left: 6px;">⚡ BEST</span>' : ''}
+        </td>
+        <td style="padding: 14px; text-align: right; font-weight: 600; color: ${result.annualIncrease > 0 ? '#48bb78' : '#666'};">
+          +$${result.annualIncrease.toLocaleString()}/year
+          <div style="font-size: 0.8rem; color: #666; font-weight: 400;">+${result.percentIncrease.toFixed(1)}%</div>
+        </td>
+        <td style="padding: 14px; text-align: center; font-weight: 600; font-size: 1.1rem; color: ${result.breakEvenYears < 5 ? '#48bb78' : result.breakEvenYears < 10 ? '#666' : '#c53030'};">
+          ${result.breakEvenYears < 100 ? result.breakEvenYears.toFixed(1) : '—'}
+          <div style="font-size: 0.75rem; font-weight: 400; color: #666;">years</div>
+        </td>
+        <td style="padding: 14px; text-align: right; font-weight: 600; color: ${result.lifetimeGain > 0 ? '#1e3a5f' : '#c53030'};">
+          ${result.lifetimeGain > 0 ? '+' : ''}$${result.lifetimeGain.toLocaleString()}
+          <div style="font-size: 0.8rem; color: #666; font-weight: 400;">over ${result.yearsRemaining} years</div>
+        </td>
+        <td style="padding: 14px; text-align: center; font-size: 1.5rem;">
+          ${result.worthIt ? '✅' : '❌'}
+        </td>
+      </tr>
+    `;
+  });
+
+  html += `
+        </tbody>
+      </table>
+    </div>
+
+    <div style="background: #f7fafc; padding: 20px; border-radius: 10px; margin-top: 24px;">
+      <h4 style="color: #1e3a5f; margin: 0 0 12px;">💡 Key Insights</h4>
+      <ul style="margin: 0; padding-left: 20px; color: #555; line-height: 1.8;">
+        <li><strong>Best ROI:</strong> ${best.district} pays for your degree ${(worst.breakEvenYears / best.breakEvenYears).toFixed(1)}x faster than ${worst.district}</li>
+        <li><strong>Annual Difference:</strong> ${best.district} pays $${(best.annualIncrease - worst.annualIncrease).toLocaleString()} more per year for your education</li>
+        <li><strong>Career Impact:</strong> Over ${results[0].yearsRemaining} years, choosing the right district is worth $${(best.lifetimeGain - worst.lifetimeGain).toLocaleString()}</li>
+        ${!worst.worthIt ? `<li><strong>⚠️ Warning:</strong> In ${worst.district}, this degree won't pay for itself before you retire</li>` : ''}
+      </ul>
+    </div>
+  `;
+
+  container.innerHTML = html;
+  document.getElementById('lane-roi-results-container').style.display = 'block';
+}
+
+// Global exports
+if (typeof window !== 'undefined') {
+  window.calculateLaneROI = calculateLaneROI;
+  window.calculateMultiDistrictROI = calculateMultiDistrictROI;
+  window.displayLaneROIResults = displayLaneROIResults;
+  window.DEGREE_COSTS = DEGREE_COSTS;
+}
