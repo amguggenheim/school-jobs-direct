@@ -686,7 +686,11 @@
         document.getElementById('roi-results').style.display = 'block';
 
         // Display results
+        console.log('ROI calculation successful, displaying results:', results);
         displayLaneROIResults(results);
+
+        // Scroll to results
+        document.getElementById('roi-results').scrollIntoView({ behavior: 'smooth', block: 'start' });
       } catch (error) {
         console.error('ROI calculation error:', error);
         alert('Error calculating ROI: ' + error.message);
