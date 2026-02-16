@@ -1019,9 +1019,10 @@ async def calculate_salary(body: dict):
             credited_exp = min(experience, max_exp) if max_exp else experience
 
             # Get base salary with fallback for unavailable lanes
-            # If PhD not available, try MA+60, then MA+45, etc.
+            # If PhD not available, try MA+90, then MA+60, etc.
             lane_fallbacks = {
-                "PhD": ["MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+                "PhD": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+                "MA+90": ["MA+60", "MA+45", "MA+30", "MA+15", "MA"],
                 "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
                 "MA+45": ["MA+30", "MA+15", "MA"],
                 "MA+30": ["MA+15", "MA"],
@@ -1104,6 +1105,86 @@ async def calculate_salary(body: dict):
         raise
     except Exception as e:
         logger.error(f"Failed to calculate salary: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/calculate-lifetime-earnings")
+async def calculate_lifetime_earnings(body: dict):
+    """Calculate lifetime earnings with step increases over time."""
+    district = body.get("district")
+    current_experience = int(body.get("experience", 0))
+    lane = body.get("lane")
+    years_remaining = int(body.get("years_remaining", 20))
+    nbct = body.get("nbct", False)
+
+    if not district or not lane:
+        raise HTTPException(status_code=400, detail="District and lane are required")
+
+    try:
+        with db._cursor() as cur:
+            # Get rules
+            cur.execute(
+                "SELECT max_entry_experience, stipends, school_year FROM salary_rules WHERE district_name = %s",
+                (district,)
+            )
+            rules = cur.fetchone()
+            if not rules:
+                raise HTTPException(status_code=404, detail="District salary data not found")
+
+            max_exp, stipends_json, school_year = rules
+            stipends = stipends_json or {}
+
+            # Get all salary data for this district and lane
+            cur.execute(
+                "SELECT experience_years, salary_amount FROM salary_schedules WHERE district_name = %s AND school_year = %s AND education_lane = %s ORDER BY experience_years",
+                (district, school_year, lane)
+            )
+            salary_schedule = {row[0]: row[1] for row in cur.fetchall()}
+
+            if not salary_schedule:
+                raise HTTPException(status_code=404, detail="Salary schedule not available for this lane")
+
+            # Calculate lifetime earnings year by year
+            total_lifetime = 0
+            max_schedule_exp = max(salary_schedule.keys())
+
+            for year in range(years_remaining):
+                # Experience for this year
+                exp_this_year = current_experience + year
+
+                # Use salary for this experience level, or max if beyond schedule
+                if exp_this_year in salary_schedule:
+                    annual_salary = salary_schedule[exp_this_year]
+                elif exp_this_year > max_schedule_exp:
+                    # Once you hit the top of the scale, stay there
+                    annual_salary = salary_schedule[max_schedule_exp]
+                else:
+                    # Shouldn't happen, but fallback to closest lower step
+                    available_steps = [e for e in salary_schedule.keys() if e <= exp_this_year]
+                    if available_steps:
+                        annual_salary = salary_schedule[max(available_steps)]
+                    else:
+                        annual_salary = salary_schedule[min(salary_schedule.keys())]
+
+                # Add NBCT stipend if applicable
+                if nbct and "nbct" in stipends:
+                    annual_salary += stipends["nbct"]
+
+                total_lifetime += annual_salary
+
+            return {
+                "district": district,
+                "lane": lane,
+                "current_experience": current_experience,
+                "years_remaining": years_remaining,
+                "lifetime_earnings": total_lifetime,
+                "school_year": school_year
+            }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to calculate lifetime earnings: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

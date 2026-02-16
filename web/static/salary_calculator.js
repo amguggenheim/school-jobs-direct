@@ -217,7 +217,7 @@ async function calculateComparison() {
       throw new Error('No valid results - all district calculations failed');
     }
 
-    displayComparisonResults(validResults);
+    await displayComparisonResults(validResults);
   } catch (err) {
     console.error('Comparison error:', err);
     alert('Unable to calculate comparison. Please try again.');
@@ -292,7 +292,7 @@ function displayResults(result) {
 // Store comparison results globally for recalculation
 let comparisonResults = [];
 
-function displayComparisonResults(results) {
+async function displayComparisonResults(results) {
   // Store for recalculation
   comparisonResults = results;
 
@@ -417,7 +417,7 @@ function displayComparisonResults(results) {
   resultsDiv.innerHTML = html;
 
   // Populate share card data and show share section
-  populateShareCardData(results);
+  await populateShareCardData(results);
 
   nextStep('results');
 }
@@ -425,7 +425,7 @@ function displayComparisonResults(results) {
 /**
  * Populate share card data and show share UI
  */
-function populateShareCardData(results) {
+async function populateShareCardData(results) {
   const highest = results[0];
   const lowest = results[results.length - 1];
 
@@ -449,10 +449,45 @@ function populateShareCardData(results) {
     ? 'Chicago Metro'
     : 'Colorado';
 
-  // Calculate lifetime difference (default 20 years, updated by slider)
+  // Calculate lifetime earnings with step increases (default 20 years, updated by slider)
   const years = window.currentYears || 20;
   const annualDiff = highest.total_salary - lowest.total_salary;
-  const lifetimeDiff = annualDiff * years;
+
+  // Fetch actual lifetime earnings for both districts
+  let lifetimeDiff = annualDiff * years; // Fallback to simple calculation
+  try {
+    const [highestLifetime, lowestLifetime] = await Promise.all([
+      fetch('/api/calculate-lifetime-earnings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          district: highest.district,
+          experience: wizardData.experience,
+          lane: wizardData.lane,
+          years_remaining: years,
+          nbct: wizardData.nbct || false
+        })
+      }).then(r => r.ok ? r.json() : null),
+
+      fetch('/api/calculate-lifetime-earnings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          district: lowest.district,
+          experience: wizardData.experience,
+          lane: wizardData.lane,
+          years_remaining: years,
+          nbct: wizardData.nbct || false
+        })
+      }).then(r => r.ok ? r.json() : null)
+    ]);
+
+    if (highestLifetime && lowestLifetime) {
+      lifetimeDiff = highestLifetime.lifetime_earnings - lowestLifetime.lifetime_earnings;
+    }
+  } catch (err) {
+    console.error('Failed to fetch lifetime earnings, using simple calculation:', err);
+  }
 
   // Set global share data
   window.shareCardData = {
@@ -497,21 +532,74 @@ function populateShareCardData(results) {
 /**
  * Recalculate comparison when slider changes
  */
-function recalculateComparison() {
+async function recalculateComparison() {
   if (comparisonResults.length > 0 && window.shareCardData) {
     const years = window.currentYears || 20;
-    const newDifference = window.shareCardData.annualDifference * years;
-    window.shareCardData.difference = newDifference;
 
-    // Update the lifetime difference display
+    // Recalculate with proper step increases
     const lifetimeAmountEl = document.getElementById('lifetime-diff-amount');
     const lifetimeContextEl = document.getElementById('lifetime-diff-context');
 
+    // Show loading state
     if (lifetimeAmountEl) {
-      lifetimeAmountEl.textContent = `$${newDifference.toLocaleString()}`;
+      lifetimeAmountEl.textContent = 'Calculating...';
     }
-    if (lifetimeContextEl) {
-      lifetimeContextEl.textContent = `over ${years} years`;
+
+    try {
+      const [highestLifetime, lowestLifetime] = await Promise.all([
+        fetch('/api/calculate-lifetime-earnings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            district: window.shareCardData.highest.district,
+            experience: wizardData.experience,
+            lane: wizardData.lane,
+            years_remaining: years,
+            nbct: wizardData.nbct || false
+          })
+        }).then(r => r.ok ? r.json() : null),
+
+        fetch('/api/calculate-lifetime-earnings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            district: window.shareCardData.lowest.district,
+            experience: wizardData.experience,
+            lane: wizardData.lane,
+            years_remaining: years,
+            nbct: wizardData.nbct || false
+          })
+        }).then(r => r.ok ? r.json() : null)
+      ]);
+
+      let newDifference;
+      if (highestLifetime && lowestLifetime) {
+        newDifference = highestLifetime.lifetime_earnings - lowestLifetime.lifetime_earnings;
+      } else {
+        // Fallback to simple calculation
+        newDifference = window.shareCardData.annualDifference * years;
+      }
+
+      window.shareCardData.difference = newDifference;
+
+      if (lifetimeAmountEl) {
+        lifetimeAmountEl.textContent = `$${newDifference.toLocaleString()}`;
+      }
+      if (lifetimeContextEl) {
+        lifetimeContextEl.textContent = `over ${years} years`;
+      }
+    } catch (err) {
+      console.error('Failed to recalculate lifetime earnings:', err);
+      // Fallback to simple calculation
+      const newDifference = window.shareCardData.annualDifference * years;
+      window.shareCardData.difference = newDifference;
+
+      if (lifetimeAmountEl) {
+        lifetimeAmountEl.textContent = `$${newDifference.toLocaleString()}`;
+      }
+      if (lifetimeContextEl) {
+        lifetimeContextEl.textContent = `over ${years} years`;
+      }
     }
   }
 }
