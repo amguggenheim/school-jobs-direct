@@ -517,7 +517,7 @@ async function populateShareCardData(results) {
   const lowerDistrict = lifetimeDiff >= 0 ? lowest.district : highest.district;
 
   if (lifetimeDistrictsEl) {
-    lifetimeDistrictsEl.textContent = `${higherDistrict} pays more in lifetime earnings than ${lowerDistrict}`;
+    lifetimeDistrictsEl.textContent = `${higherDistrict} pays more in lifetime earnings than ${lowerDistrict} by:`;
   }
   if (lifetimeAmountEl) {
     lifetimeAmountEl.textContent = `$${absLifetimeDiff.toLocaleString()}`;
