@@ -322,10 +322,13 @@ async function displayComparisonResults(results) {
     <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.1); margin-bottom: 24px;">
       <!-- OneBoard branded header -->
       <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: clamp(16px, 5vw, 32px); text-align: center;">
-        <div style="margin-bottom: 12px;">
-          <img src="/static/logo.png" alt="OneBoard" style="height: 28px; opacity: 0.95;">
+        <div style="margin-bottom: 16px;">
+          <img src="/static/logo.png" alt="OneBoard" style="height: 32px; opacity: 0.95;">
         </div>
         <div style="font-size: 14px; opacity: 0.9; margin-bottom: 8px; letter-spacing: 0.5px;">SALARY COMPARISON</div>
+        <div style="font-size: 15px; opacity: 0.85; margin-bottom: 12px; line-height: 1.5;">
+          Comparing ${results.length} Districts: ${results.map(r => r.district).join(', ')}
+        </div>
         <div style="font-size: clamp(16px, 4vw, 20px); font-weight: 600; opacity: 0.95; margin-bottom: 24px; line-height: 1.4;">${wizardData.experience} Years Experience<br class="mobile-break"><span style="display: inline-block; margin: 0 8px;">•</span>${laneDisplay[wizardData.lane] || wizardData.lane}</div>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: clamp(12px, 3vw, 24px); margin-top: 24px;">
