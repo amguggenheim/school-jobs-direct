@@ -1376,6 +1376,7 @@ def purge_excluded_jobs() -> None:
 
 
 _scrape_running = False
+_scheduler = None
 
 
 def run_scrape() -> None:
@@ -2235,13 +2236,15 @@ async def startup_event() -> None:
 
     from apscheduler.schedulers.background import BackgroundScheduler
 
+    global _scheduler
     # Support multiple scrape times via SCRAPE_TIMES (comma-separated) or legacy SCRAPE_TIME
     scrape_times_raw = os.environ.get("SCRAPE_TIMES", "") or os.environ.get("SCRAPE_TIME", "08:00")
     scrape_entries = [t.strip() for t in scrape_times_raw.split(",") if t.strip()]
     if not scrape_entries:
         scrape_entries = ["08:00"]
 
-    scheduler = BackgroundScheduler()
+    _scheduler = BackgroundScheduler()
+    scheduler = _scheduler
     for idx, entry in enumerate(scrape_entries):
         try:
             hour, minute = (int(part) for part in entry.split(":"))
@@ -2267,3 +2270,13 @@ async def startup_event() -> None:
         "Background scraper scheduled: %d daily runs, initial run in 30 seconds.",
         len(scrape_entries),
     )
+
+
+@app.on_event("shutdown")
+async def shutdown_event() -> None:
+    """Gracefully shutdown the background scraper."""
+    global _scheduler
+    if _scheduler:
+        logger.info("Shutting down background scraper...")
+        _scheduler.shutdown(wait=False)  # Don't wait for running jobs
+        logger.info("Background scraper stopped.")

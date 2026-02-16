@@ -30,6 +30,10 @@ function switchMode(mode) {
     ? 'Step 1: Select District'
     : 'Step 1: Select Districts to Compare';
 
+  // Reset wizard to step 1
+  document.querySelectorAll('.wizard-step').forEach(step => step.style.display = 'none');
+  document.getElementById('step-1').style.display = 'block';
+
   // Reset and update button state
   if (mode === 'single') {
     updateSingleDistrictButton();
