@@ -33,11 +33,13 @@ pytest -v
 
 ```
 tests/
-├── test_salary_validator.py   # Salary validation unit tests
-├── test_salary_calculator.py  # (TODO) Salary calculation integration tests
-├── test_scrapers.py            # (TODO) Scraper unit tests
-├── test_database.py            # (TODO) Database layer tests
-└── fixtures/                   # (TODO) Test data fixtures
+├── test_salary_validator.py     # Salary validation unit tests
+├── test_scrape_orchestrator.py  # Scrape orchestration service tests
+├── test_email_services.py       # Email report builder and service tests
+├── test_salary_calculator.py    # (TODO) Salary calculation integration tests
+├── test_scrapers.py              # (TODO) Scraper unit tests
+├── test_database.py              # (TODO) Database layer tests
+└── fixtures/                     # (TODO) Test data fixtures
 ```
 
 ## Writing Tests
@@ -105,11 +107,19 @@ jobs:
 ## Current Status
 
 ✅ **Implemented**:
-- Salary validator unit tests
+- Salary validator unit tests (18 test cases)
+- Scrape orchestrator unit tests (9 test cases)
+  - ScrapeResult data container
+  - PlaywrightContext lifecycle management
+  - DistrictScraper retry logic
+  - ScrapeOrchestrator integration
+- Email services unit tests (23 test cases)
+  - EmailReportBuilder HTML section builders
+  - EmailConfig environment loading
+  - EmailService SMTP integration
 
 ⏳ **TODO**:
 - Salary calculator integration tests
 - Scraper unit tests (mocked HTTP responses)
 - Database layer tests (use test database)
-- Email service tests (mocked SMTP)
 - API endpoint tests (use FastAPI TestClient)

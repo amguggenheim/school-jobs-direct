@@ -46,6 +46,15 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "")
 db = PostgresDB(DATABASE_URL)
 
 # ---------------------------------------------------------------------------
+# Scrape Orchestration & Email Services
+# ---------------------------------------------------------------------------
+from services.scrape_orchestrator import ScrapeOrchestrator, ScrapeResult
+from services.email_service import EmailService
+
+_scrape_orchestrator = ScrapeOrchestrator(db, Path(_PROJECT_ROOT))
+_email_service = EmailService()
+
+# ---------------------------------------------------------------------------
 # FastAPI application
 # ---------------------------------------------------------------------------
 app = FastAPI(title="OneBoard", version="1.0.0")
@@ -1417,253 +1426,32 @@ _scheduler = None
 
 
 def run_scrape() -> None:
-    """Execute a full scrape cycle across all active districts."""
+    """
+    Execute a full scrape cycle across all active districts.
+
+    REFACTORED: This function now delegates to ScrapeOrchestrator service.
+    The original 286-line God function has been decomposed into:
+    - ScrapeOrchestrator: Manages scrape lifecycle
+    - DistrictScraper: Handles individual district scraping with retry logic
+    - PlaywrightContext: Manages browser lifecycle
+    - ScrapeResult: Encapsulates scrape metrics
+    """
     global _scrape_running
     if _scrape_running:
         logger.info("Scrape already in progress — skipping.")
         return
     _scrape_running = True
 
-    import random
-    import time
-    from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
-
-    _DISTRICT_TIMEOUT = 120  # seconds per district
-    _MAX_RETRIES = 3         # retries on TimeoutError before giving up
-
-    logger.info("Starting scheduled scrape run.")
     try:
-        from scrapers.base import BaseScraper
-        from scrapers.registry import get_scraper
-        from utils.config_loader import load_job_titles, load_yaml
-        from utils.text_match import matches_any_title, is_excluded, get_exclusion_reason
-
-        config_dir = Path(_PROJECT_ROOT) / "config"
-        title_patterns = load_job_titles(str(config_dir / "job_titles.txt"))
-
-        # Launch a shared Playwright browser for all browser-based scrapers
-        # so we don't spin up 4 separate Chromium processes on Render.
-        _pw_context = None
-        try:
-            from playwright.sync_api import sync_playwright
-            _pw_context = sync_playwright().start()
-            BaseScraper._shared_browser = _pw_context.chromium.launch(headless=True)
-            logger.info("Shared Playwright browser launched for scrape run.")
-        except Exception as exc:
-            logger.info("Playwright not available — browser scrapers will self-manage: %s", exc)
-            _pw_context = None
-
-        # Get active districts from the database
-        districts = db.get_districts(active_only=True)
-        total_new = 0
-        excluded_jobs = []  # collect (title, district, exclusion_term) tuples
-        missing_location_jobs = []  # collect (title, district) tuples
-        zero_job_districts = []  # districts that returned 0 jobs
-        district_job_counts = {}  # {district_name: jobs_found} for summary
-        district_scrapers = {}  # {district_name: scraper_type} for audit
-        stale_districts = []  # (name, prev_count, curr_count) for >50% drops
-        auto_disabled_districts = []  # districts auto-disabled after 3 consecutive 0-job runs
-        url_updated_districts = []  # (name, old_url, new_url) for redirect updates
-
-        # Get previous run counts for staleness detection
-        try:
-            prev_counts = db.get_previous_scrape_counts()
-        except Exception:
-            prev_counts = {}
-
-        from scrapers.base import _random_ua, ScraperBlocked
-
-        # Default scraping settings
-        scraping_settings = {
-            "request_delay_seconds": 2,
-            "request_timeout_seconds": 30,
-            "user_agent": _random_ua(),
-            "max_retries": 2,
-        }
-
-        for dist in districts:
-            name = dist["name"]
-            scraper_type = dist["scraper"]
-            url = dist["url"]
-
-            # Build a district_config dict matching what get_scraper expects
-            district_config = {
-                "name": name,
-                "url": url,
-                "scraper": scraper_type,
-            }
-
-            # Inter-district jitter to avoid platform-wide bot detection
-            if dist is not districts[0]:
-                jitter = random.uniform(5, 15)
-                logger.info("Waiting %.1fs before next district...", jitter)
-                time.sleep(jitter)
-
-            logger.info("Scraping %s (%s)...", name, scraper_type)
-            start_time = time.time()
-            try:
-                def _scrape_district():
-                    s = get_scraper(district_config, scraping_settings)
-                    return s, s.fetch_listings()
-
-                # Browser-based scrapers must run in the same thread as the
-                # shared Playwright browser — run them directly with no executor.
-                # Non-browser scrapers use a ThreadPoolExecutor for timeout safety.
-                uses_browser = scraper_type in ("browser", "redrover")
-
-                scraper = None
-                raw_listings = []
-                for attempt in range(1, _MAX_RETRIES + 1):
-                    try:
-                        if uses_browser:
-                            scraper, raw_listings = _scrape_district()
-                        else:
-                            with ThreadPoolExecutor(max_workers=1) as executor:
-                                future = executor.submit(_scrape_district)
-                                scraper, raw_listings = future.result(timeout=_DISTRICT_TIMEOUT)
-                        break  # success
-                    except FuturesTimeoutError:
-                        if attempt < _MAX_RETRIES:
-                            logger.warning(
-                                "Scrape attempt %d/%d timed out for %s — retrying",
-                                attempt, _MAX_RETRIES, name,
-                            )
-                            time.sleep(random.uniform(3, 8))
-                        else:
-                            raise  # final attempt — propagate to outer handler
-
-                matched = 0
-
-                district_job_counts[name] = len(raw_listings)
-                district_scrapers[name] = scraper_type
-
-                # Check for URL redirect and persist if meaningful
-                if getattr(scraper, "_redirected_url", None):
-                    new_url = scraper._redirected_url
-                    if new_url != url:
-                        logger.info(
-                            "%s: URL updated %s → %s", name, url, new_url,
-                        )
-                        db.update_district_url(name, new_url)
-                        url_updated_districts.append((name, url, new_url))
-
-                if not raw_listings:
-                    zero_job_districts.append(name)
-                    # Auto-disable after 5 consecutive 0-job runs
-                    try:
-                        consecutive_zeros = db.get_consecutive_zero_runs(name)
-                        # +1 because the current run hasn't been logged yet
-                        if consecutive_zeros + 1 >= 5:
-                            db.set_district_active(name, False)
-                            auto_disabled_districts.append(name)
-                            logger.warning(
-                                "%s: auto-disabled after %d consecutive 0-job runs",
-                                name, consecutive_zeros + 1,
-                            )
-                    except Exception as exc:
-                        logger.error("Failed to check consecutive zeros for %s: %s", name, exc)
-
-                # Staleness detection: flag >50% drop from previous run
-                prev = prev_counts.get(name)
-                if prev and prev >= 10 and len(raw_listings) < prev * 0.5:
-                    stale_districts.append((name, prev, len(raw_listings)))
-                    logger.warning(
-                        "%s: job count dropped %d → %d (>50%% decrease)",
-                        name, prev, len(raw_listings),
-                    )
-
-                # Track jobs with empty locations
-                empty_loc = sum(1 for l in raw_listings if not (l.location and l.location.strip()))
-                if empty_loc:
-                    logger.warning("%s: %d of %d jobs have no location", name, empty_loc, len(raw_listings))
-                    for l in raw_listings:
-                        if not (l.location and l.location.strip()):
-                            missing_location_jobs.append((_clean_title(l.title), name))
-
-                for listing in raw_listings:
-                    # Clean up JavaScript artifacts in titles
-                    listing.title = _clean_title(listing.title)
-
-                    # Check exclusions first — capture the reason
-                    reason = get_exclusion_reason(listing.title, title_patterns, listing.location or "")
-                    if reason:
-                        excluded_jobs.append((listing.title, name, reason))
-                        continue
-
-                    # Categorize if possible, otherwise "other"
-                    cat = matches_any_title(
-                        listing.title, title_patterns, listing.location or ""
-                    )
-                    listing.category = cat if cat else "other"
-                    matched += 1
-
-                    inserted = db.upsert_job(listing)
-                    if inserted:
-                        total_new += 1
-
-                duration = time.time() - start_time
-                db.log_scrape_run(
-                    district=name,
-                    jobs_found=len(raw_listings),
-                    jobs_matched=matched,
-                    new_jobs=total_new,
-                    duration_seconds=duration,
-                )
-            except FuturesTimeoutError:
-                duration = time.time() - start_time
-                logger.error("Scrape timed out for %s after %ds", name, _DISTRICT_TIMEOUT)
-                db.log_scrape_run(
-                    district=name,
-                    errors=f"Timed out after {_DISTRICT_TIMEOUT}s",
-                    duration_seconds=duration,
-                )
-            except ScraperBlocked as exc:
-                duration = time.time() - start_time
-                logger.warning("Scraper blocked for %s: %s — skipping", name, exc)
-                db.log_scrape_run(
-                    district=name,
-                    errors=f"Blocked: {exc}",
-                    duration_seconds=duration,
-                )
-            except Exception as exc:
-                duration = time.time() - start_time
-                logger.error("Scrape failed for %s: %s", name, exc)
-                db.log_scrape_run(
-                    district=name,
-                    errors=str(exc),
-                    duration_seconds=duration,
-                )
-
-        ok_count = len(districts) - len(zero_job_districts)
-        logger.info(
-            "Scrape complete. %d new jobs upserted. "
-            "Scrape health: %d districts OK, %d returned 0 jobs%s",
-            total_new,
-            ok_count,
-            len(zero_job_districts),
-            f": {zero_job_districts}" if zero_job_districts else "",
-        )
-    except Exception as exc:
-        logger.error("Fatal error during scrape run: %s", exc)
-        zero_job_districts = []
-        district_job_counts = {}
-        stale_districts = []
+        # Execute scraping via orchestrator
+        result = _scrape_orchestrator.run_scrape()
     finally:
-        # Clean up shared Playwright browser
-        try:
-            if BaseScraper._shared_browser:
-                BaseScraper._shared_browser.close()
-                BaseScraper._shared_browser = None
-            if _pw_context:
-                _pw_context.stop()
-        except Exception:
-            pass
         _scrape_running = False
 
-    # Invalidate response cache so fresh data is served immediately.
+    # Invalidate response cache so fresh data is served immediately
     _cache_clear()
 
-    # After scraping, send email notifications.
+    # After scraping, send email notifications to subscribers
     try:
         send_subscriber_emails()
     except Exception as exc:
@@ -1683,14 +1471,18 @@ def run_scrape() -> None:
     except Exception as exc:
         logger.error("Failed to query subscribers for audit: %s", exc)
 
-    # Send exclusion audit email to admin
+    # Send comprehensive audit email to admin using EmailService
     try:
-        send_exclusion_audit(
-            excluded_jobs, missing_location_jobs, zero_job_districts,
-            district_job_counts, stale_districts,
-            auto_disabled_districts, url_updated_districts,
-            district_scrapers=district_scrapers,
-            prev_counts=prev_counts,
+        _email_service.send_scrape_audit_email(
+            excluded_jobs=result.excluded_jobs,
+            missing_location_jobs=result.missing_location_jobs,
+            zero_job_districts=result.zero_job_districts,
+            district_job_counts=result.district_job_counts,
+            stale_districts=result.stale_districts,
+            auto_disabled_districts=result.auto_disabled_districts,
+            url_updated_districts=result.url_updated_districts,
+            district_scrapers=result.district_scrapers,
+            prev_counts=result.prev_counts,
             aged_out_jobs=aged_out_jobs,
             subscribers=subscribers_snapshot,
         )
@@ -1715,7 +1507,14 @@ def send_exclusion_audit(
     aged_out_jobs: list[dict] | None = None,
     subscribers: list[dict] | None = None,
 ) -> None:
-    """Email the admin a scrape audit report.
+    """
+    Email the admin a scrape audit report.
+
+    REFACTORED: This function now delegates to EmailService.
+    The original 354-line God function has been decomposed into:
+    - EmailReportBuilder: Composable HTML section builders
+    - EmailService: SMTP communication and email sending
+    - EmailConfig: Environment variable configuration
 
     Sections (in order, each optional):
     - Auto-disabled districts (5 consecutive 0-job runs)
@@ -1725,337 +1524,22 @@ def send_exclusion_audit(
     - Per-district job count summary table
     - Exclusion audit: jobs excluded and the matching term
     - Missing locations: jobs with no location extracted
+    - Aged-out jobs (>90 days old)
+    - Subscriber snapshot
     """
-    if (not excluded_jobs and not missing_location_jobs
-            and not zero_job_districts and not district_job_counts
-            and not stale_districts and not auto_disabled_districts
-            and not url_updated_districts and not aged_out_jobs):
-        return
-
-    import smtplib
-    from email.mime.multipart import MIMEMultipart
-    from email.mime.text import MIMEText
-
-    gmail_address = os.environ.get("GMAIL_ADDRESS")
-    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
-    admin_email = os.environ.get("ADMIN_EMAIL", gmail_address)
-
-    if not gmail_address or not gmail_password:
-        logger.warning("Gmail credentials not configured; skipping exclusion audit email.")
-        return
-
-    rows_html = ""
-    for title, district, term in sorted(excluded_jobs, key=lambda x: x[1]):
-        rows_html += (
-            f"<tr>"
-            f"<td style='padding:8px;border-bottom:1px solid #eee;'>{title}</td>"
-            f"<td style='padding:8px;border-bottom:1px solid #eee;'>{district}</td>"
-            f"<td style='padding:8px;border-bottom:1px solid #eee;'><code>{term}</code></td>"
-            f"</tr>"
-        )
-
-    # Build missing-locations section
-    missing_loc_html = ""
-    if missing_location_jobs:
-        missing_rows = ""
-        for title, district in sorted(missing_location_jobs, key=lambda x: x[1]):
-            missing_rows += (
-                f"<tr>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{title}</td>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{district}</td>"
-                f"</tr>"
-            )
-        missing_loc_html = (
-            f"<h2 style='color:#1e3a5f;margin-top:32px;'>Missing Locations &mdash; {len(missing_location_jobs)} Jobs</h2>"
-            f"<p style='color:#666;'>These jobs had no location/school extracted from the source.</p>"
-            f"<table style='border-collapse:collapse;width:100%;'>"
-            f"<tr style='background:#f5f5f5;'>"
-            f"<th style='padding:8px;text-align:left;'>Title</th>"
-            f"<th style='padding:8px;text-align:left;'>District</th>"
-            f"</tr>"
-            f"{missing_rows}"
-            f"</table>"
-        )
-
-    # Build exclusion section (may be empty if only missing locations)
-    exclusion_html = ""
-    if excluded_jobs:
-        exclusion_html = (
-            f"<h2 style='color:#1e3a5f;'>Exclusion Audit &mdash; {len(excluded_jobs)} Jobs Excluded</h2>"
-            f"<p style='color:#666;'>The following jobs were excluded during the latest scrape. "
-            f"Review this list to catch any accidental exclusions.</p>"
-            f"<table style='border-collapse:collapse;width:100%;'>"
-            f"<tr style='background:#f5f5f5;'>"
-            f"<th style='padding:8px;text-align:left;'>Title</th>"
-            f"<th style='padding:8px;text-align:left;'>District</th>"
-            f"<th style='padding:8px;text-align:left;'>Excluded By</th>"
-            f"</tr>"
-            f"{rows_html}"
-            f"</table>"
-        )
-
-    # Build scraper health section
-    health_html = ""
-    if zero_job_districts:
-        district_items = "".join(f"<li>{d}</li>" for d in sorted(zero_job_districts))
-        health_html = (
-            f"<h2 style='color:#c0392b;margin-top:32px;'>Scraper Health &mdash; "
-            f"{len(zero_job_districts)} Districts Returned 0 Jobs</h2>"
-            f"<p style='color:#666;'>These districts returned zero job listings. "
-            f"The scraper URL may have changed or the site may be down.</p>"
-            f"<ul>{district_items}</ul>"
-        )
-
-    # Build staleness alert section
-    stale_html = ""
-    if stale_districts:
-        stale_rows = ""
-        for name, prev, curr in sorted(stale_districts, key=lambda x: x[0]):
-            pct = round((1 - curr / prev) * 100) if prev else 0
-            stale_rows += (
-                f"<tr>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{name}</td>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{prev}</td>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{curr}</td>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;color:#c0392b;'>-{pct}%</td>"
-                f"</tr>"
-            )
-        stale_html = (
-            f"<h2 style='color:#e67e22;margin-top:32px;'>Staleness Alert &mdash; "
-            f"{len(stale_districts)} Districts With Large Drop</h2>"
-            f"<p style='color:#666;'>These districts returned significantly fewer jobs than "
-            f"the previous run (&gt;50% decrease). Pagination may be broken or the site may have changed.</p>"
-            f"<table style='border-collapse:collapse;width:100%;'>"
-            f"<tr style='background:#f5f5f5;'>"
-            f"<th style='padding:8px;text-align:left;'>District</th>"
-            f"<th style='padding:8px;text-align:left;'>Previous</th>"
-            f"<th style='padding:8px;text-align:left;'>Current</th>"
-            f"<th style='padding:8px;text-align:left;'>Change</th>"
-            f"</tr>"
-            f"{stale_rows}"
-            f"</table>"
-        )
-
-    # Build per-district health dashboard with color-coded status
-    summary_html = ""
-    if district_job_counts:
-        _prev = prev_counts or {}
-        _scrapers = district_scrapers or {}
-        _zero = set(zero_job_districts or [])
-        _stale_names = {s[0] for s in (stale_districts or [])}
-        _disabled = set(auto_disabled_districts or [])
-        total = sum(district_job_counts.values())
-
-        green_count = 0
-        yellow_count = 0
-        red_count = 0
-        summary_rows = ""
-        for name in sorted(district_job_counts.keys()):
-            count = district_job_counts[name]
-            scraper = _scrapers.get(name, "unknown")
-            prev = _prev.get(name)
-
-            # Determine health status
-            if name in _disabled:
-                flag = "\U0001F534"  # red circle
-                status = "Auto-disabled"
-                row_bg = "#fde8e8"
-                red_count += 1
-            elif count == 0:
-                flag = "\U0001F534"  # red circle
-                status = "0 jobs"
-                row_bg = "#fde8e8"
-                red_count += 1
-            elif name in _stale_names:
-                flag = "\U0001F7E1"  # yellow circle
-                pct = round((1 - count / prev) * 100) if prev else 0
-                status = f"{count} jobs (-{pct}%)"
-                row_bg = "#fef9e7"
-                yellow_count += 1
-            else:
-                flag = "\U0001F7E2"  # green circle
-                change = ""
-                if prev is not None and prev > 0:
-                    diff = count - prev
-                    if diff != 0:
-                        sign = "+" if diff > 0 else ""
-                        change = f" ({sign}{diff})"
-                status = f"{count} jobs{change}"
-                row_bg = "#e8f8e8"
-                green_count += 1
-
-            summary_rows += (
-                f"<tr style='background:{row_bg};'>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #e0e0e0;font-size:16px;width:30px;'>{flag}</td>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #e0e0e0;font-weight:600;'>{name}</td>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #e0e0e0;color:#666;'>{scraper}</td>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #e0e0e0;'>{status}</td>"
-                f"</tr>"
-            )
-
-        header_flags = (
-            f"\U0001F7E2 {green_count} healthy"
-            + (f" &nbsp; \U0001F7E1 {yellow_count} warning" if yellow_count else "")
-            + (f" &nbsp; \U0001F534 {red_count} down" if red_count else "")
-        )
-        summary_html = (
-            f"<h2 style='color:#1e3a5f;margin-top:32px;'>Scraper Health &mdash; {total} Total Jobs</h2>"
-            f"<p style='color:#555;font-size:0.95rem;'>{header_flags}</p>"
-            f"<table style='border-collapse:collapse;width:100%;'>"
-            f"<tr style='background:#f5f5f5;'>"
-            f"<th style='padding:8px;text-align:left;width:30px;'></th>"
-            f"<th style='padding:8px;text-align:left;'>District</th>"
-            f"<th style='padding:8px;text-align:left;'>Platform</th>"
-            f"<th style='padding:8px;text-align:left;'>Status</th>"
-            f"</tr>"
-            f"{summary_rows}"
-            f"</table>"
-        )
-
-    # Build auto-disabled section
-    disabled_html = ""
-    if auto_disabled_districts:
-        disabled_items = "".join(f"<li>{d}</li>" for d in sorted(auto_disabled_districts))
-        disabled_html = (
-            f"<h2 style='color:#c0392b;margin-top:32px;'>Auto-Disabled &mdash; "
-            f"{len(auto_disabled_districts)} District(s)</h2>"
-            f"<p style='color:#666;'>These districts were automatically disabled after "
-            f"5 consecutive scrape runs that returned 0 jobs. "
-            f"To re-enable, set <code>active = TRUE</code> in the districts table.</p>"
-            f"<ul>{disabled_items}</ul>"
-        )
-
-    # Build URL-updated section
-    url_updated_html = ""
-    if url_updated_districts:
-        url_rows = ""
-        for name, old_url, new_url in sorted(url_updated_districts, key=lambda x: x[0]):
-            url_rows += (
-                f"<tr>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{name}</td>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'><code>{old_url}</code></td>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'><code>{new_url}</code></td>"
-                f"</tr>"
-            )
-        url_updated_html = (
-            f"<h2 style='color:#2980b9;margin-top:32px;'>URL Updates &mdash; "
-            f"{len(url_updated_districts)} Redirect(s) Detected</h2>"
-            f"<p style='color:#666;'>These district URLs were automatically updated after "
-            f"detecting a redirect or fallback endpoint.</p>"
-            f"<table style='border-collapse:collapse;width:100%;'>"
-            f"<tr style='background:#f5f5f5;'>"
-            f"<th style='padding:8px;text-align:left;'>District</th>"
-            f"<th style='padding:8px;text-align:left;'>Old URL</th>"
-            f"<th style='padding:8px;text-align:left;'>New URL</th>"
-            f"</tr>"
-            f"{url_rows}"
-            f"</table>"
-        )
-
-    # Build aged-out jobs section
-    aged_out_html = ""
-    if aged_out_jobs:
-        # Group by district for readability
-        by_district: dict[str, list[dict]] = {}
-        for j in aged_out_jobs:
-            by_district.setdefault(j["district"], []).append(j)
-
-        aged_rows = ""
-        for district in sorted(by_district.keys()):
-            for j in by_district[district]:
-                aged_rows += (
-                    f"<tr>"
-                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{j['title']}</td>"
-                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{district}</td>"
-                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{j['date']}</td>"
-                    f"</tr>"
-                )
-        aged_out_html = (
-            f"<h2 style='color:#7f8c8d;margin-top:32px;'>Aged Out &mdash; "
-            f"{len(aged_out_jobs)} Job(s) Hidden (>90 Days)</h2>"
-            f"<p style='color:#666;'>These jobs are older than 90 days and no longer visible on the site. "
-            f"They remain in the database and will reappear if reposted.</p>"
-            f"<table style='border-collapse:collapse;width:100%;'>"
-            f"<tr style='background:#f5f5f5;'>"
-            f"<th style='padding:8px;text-align:left;'>Title</th>"
-            f"<th style='padding:8px;text-align:left;'>District</th>"
-            f"<th style='padding:8px;text-align:left;'>Posted</th>"
-            f"</tr>"
-            f"{aged_rows}"
-            f"</table>"
-        )
-
-    # Build subscriber snapshot section
-    subscribers_html = ""
-    if subscribers:
-        sub_rows = ""
-        for s in subscribers:
-            email = s.get("email", "")
-            freq = s.get("frequency", "daily")
-            created = str(s.get("created_at", ""))[:10]
-            sub_rows += (
-                f"<tr>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{email}</td>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{freq}</td>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{created}</td>"
-                f"</tr>"
-            )
-        subscribers_html = (
-            f"<h2 style='color:#2c3e50;margin-top:32px;'>Subscriber Snapshot &mdash; "
-            f"{len(subscribers)} Active</h2>"
-            f"<table style='border-collapse:collapse;width:100%;'>"
-            f"<tr style='background:#f5f5f5;'>"
-            f"<th style='padding:8px;text-align:left;'>Email</th>"
-            f"<th style='padding:8px;text-align:left;'>Frequency</th>"
-            f"<th style='padding:8px;text-align:left;'>Since</th>"
-            f"</tr>"
-            f"{sub_rows}"
-            f"</table>"
-        )
-
-    html_body = (
-        f"<html><body style='font-family:Arial,sans-serif;color:#333;max-width:800px;margin:0 auto;'>"
-        f"{disabled_html}"
-        f"{url_updated_html}"
-        f"{health_html}"
-        f"{stale_html}"
-        f"{summary_html}"
-        f"{exclusion_html}"
-        f"{missing_loc_html}"
-        f"{aged_out_html}"
-        f"{subscribers_html}"
-        f"</body></html>"
+    _email_service.send_scrape_audit_email(
+        excluded_jobs=excluded_jobs,
+        missing_location_jobs=missing_location_jobs,
+        zero_job_districts=zero_job_districts,
+        district_job_counts=district_job_counts,
+        stale_districts=stale_districts,
+        auto_disabled_districts=auto_disabled_districts,
+        url_updated_districts=url_updated_districts,
+        district_scrapers=district_scrapers,
+        prev_counts=prev_counts,
+        aged_out_jobs=aged_out_jobs,
+        subscribers=subscribers,
     )
-
-    try:
-        msg = MIMEMultipart("alternative")
-        subject_parts = []
-        if auto_disabled_districts:
-            subject_parts.append(f"{len(auto_disabled_districts)} auto-disabled")
-        if url_updated_districts:
-            subject_parts.append(f"{len(url_updated_districts)} URL updated")
-        if zero_job_districts:
-            subject_parts.append(f"{len(zero_job_districts)} scrapers down")
-        if stale_districts:
-            subject_parts.append(f"{len(stale_districts)} stale")
-        if excluded_jobs:
-            subject_parts.append(f"{len(excluded_jobs)} excluded")
-        if missing_location_jobs:
-            subject_parts.append(f"{len(missing_location_jobs)} missing location")
-        if aged_out_jobs:
-            subject_parts.append(f"{len(aged_out_jobs)} aged out")
-        msg["Subject"] = f"OneBoard - Scrape Audit ({', '.join(subject_parts)})"
-        msg["From"] = _email_from(gmail_address)
-        msg["To"] = admin_email
-        msg.attach(MIMEText(html_body, "html"))
-
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-            server.login(gmail_address, gmail_password)
-            server.sendmail(gmail_address, admin_email, msg.as_string())
-
-        logger.info("Sent exclusion audit email to %s (%d jobs excluded).", admin_email, len(excluded_jobs))
-    except Exception as exc:
-        logger.error("Failed to send exclusion audit email: %s", exc)
 
 
 def send_subscriber_emails() -> None:

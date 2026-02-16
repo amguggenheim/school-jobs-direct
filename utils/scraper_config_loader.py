@@ -66,10 +66,17 @@ def get_config_value(path: str, default: Any = None) -> Any:
 # Convenience constants for commonly used values
 DISTRICT_TIMEOUT = lambda: get_config_value("scraper.district_timeout_seconds", 120)
 MAX_RETRIES = lambda: get_config_value("scraper.max_retries", 3)
-JITTER_MIN = lambda: get_config_value("scraper.inter_district_jitter.min", 5)
-JITTER_MAX = lambda: get_config_value("scraper.inter_district_jitter.max", 15)
+INTER_DISTRICT_JITTER_MIN = lambda: get_config_value("scraper.inter_district_jitter.min", 5)
+INTER_DISTRICT_JITTER_MAX = lambda: get_config_value("scraper.inter_district_jitter.max", 15)
+RETRY_DELAY_MIN = lambda: get_config_value("scraper.retry_delay.min", 3)
+RETRY_DELAY_MAX = lambda: get_config_value("scraper.retry_delay.max", 8)
 REQUEST_DELAY = lambda: get_config_value("scraper.request.delay_seconds", 2)
 REQUEST_TIMEOUT = lambda: get_config_value("scraper.request.timeout_seconds", 30)
 AUTO_DISABLE_THRESHOLD = lambda: get_config_value("scraper.auto_disable_threshold", 5)
-STALENESS_THRESHOLD = lambda: get_config_value("scraper.staleness_threshold_percent", 50)
+STALENESS_THRESHOLD_PERCENT = lambda: get_config_value("scraper.staleness_threshold_percent", 50)
 CACHE_TTL = lambda: get_config_value("cache.jobs_ttl", 300)
+
+# Legacy aliases for backward compatibility
+JITTER_MIN = INTER_DISTRICT_JITTER_MIN
+JITTER_MAX = INTER_DISTRICT_JITTER_MAX
+STALENESS_THRESHOLD = STALENESS_THRESHOLD_PERCENT
