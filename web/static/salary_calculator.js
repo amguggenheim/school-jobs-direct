@@ -72,7 +72,16 @@ document.getElementById('calc-district').addEventListener('change', function(e) 
 
 // Experience input
 document.getElementById('calc-experience').addEventListener('input', function(e) {
-  wizardData.experience = parseInt(e.target.value) || 0;
+  let experience = parseInt(e.target.value) || 0;
+
+  // Cap at 35 years
+  if (experience > 35) {
+    e.target.value = 35;
+    experience = 35;
+    showToast('Experience capped at 35 years', 'warning');
+  }
+
+  wizardData.experience = experience;
   document.getElementById('step2-next').disabled = !e.target.value || e.target.value < 0;
 });
 
@@ -440,7 +449,21 @@ function populateShareCardData(results) {
 function recalculateComparison() {
   if (comparisonResults.length > 0 && window.shareCardData) {
     const years = window.currentYears || 20;
-    window.shareCardData.difference = window.shareCardData.annualDifference * years;
+    const newDifference = window.shareCardData.annualDifference * years;
+    window.shareCardData.difference = newDifference;
+
+    // Update the displayed difference in the comparison summary
+    const summarySection = document.querySelector('.comparison-summary');
+    if (summarySection) {
+      const diffElement = summarySection.querySelector('.summary-diff-amount');
+      if (diffElement) {
+        diffElement.textContent = `$${newDifference.toLocaleString()}`;
+      }
+      const yearElement = summarySection.querySelector('.summary-years');
+      if (yearElement) {
+        yearElement.textContent = `over ${years} years`;
+      }
+    }
   }
 }
 
