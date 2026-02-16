@@ -130,6 +130,9 @@ function displayLaneROIResults(results) {
   const best = results[0];
   const worst = results[results.length - 1];
 
+  const experience = results[0].experience || 0;
+  const degreeCost = results[0].degreeCost || 0;
+
   let html = `
     <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: 32px; border-radius: 12px; margin-bottom: 24px; text-align: center;">
       <h3 style="margin: 0 0 16px; font-size: 1.5rem;">Lane ROI Analysis</h3>
@@ -137,7 +140,7 @@ function displayLaneROIResults(results) {
         ${results[0].currentLane} → ${results[0].targetLane}
       </div>
       <div style="font-size: 0.9rem; opacity: 0.85; margin-top: 8px;">
-        ${results[0].experience} years experience • $${results[0].degreeCost.toLocaleString()} investment
+        ${experience} years experience • $${degreeCost.toLocaleString()} investment
       </div>
     </div>
 
@@ -157,12 +160,6 @@ function displayLaneROIResults(results) {
             : `Won't pay for itself (${worst.breakEvenYears.toFixed(1)} years)`
           }
         </div>
-      </div>
-
-      <div style="background: #e8f0fe; padding: 20px; border-radius: 10px; border-left: 4px solid #4a90d9;">
-        <div style="font-size: 0.85rem; color: #2c5282; margin-bottom: 4px;">Break-Even Time Difference</div>
-        <div style="font-size: 1.5rem; font-weight: 700; color: #1e3a5f; margin-bottom: 4px;">${(worst.breakEvenYears - best.breakEvenYears).toFixed(1)} years</div>
-        <div style="font-size: 0.9rem; color: #666;">District choice matters!</div>
       </div>
     </div>
 

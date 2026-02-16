@@ -628,15 +628,25 @@
     async function calculateROI() {
       const currentLane = document.getElementById('roi-current-lane').value;
       const targetLane = document.getElementById('roi-target-lane').value;
-      const experience = parseInt(document.getElementById('roi-experience').value);
-      const degreeCost = parseInt(document.getElementById('roi-degree-cost').value);
-      const yearsRemaining = parseInt(document.getElementById('roi-years-remaining').value);
+      const experience = parseInt(document.getElementById('roi-experience').value) || 0;
+      const degreeCost = parseInt(document.getElementById('roi-degree-cost').value) || 0;
+      const yearsRemaining = parseInt(document.getElementById('roi-years-remaining').value) || 25;
 
       const selectedDistricts = Array.from(document.querySelectorAll('input[name="roi-district"]:checked'))
         .map(cb => cb.value);
 
       if (selectedDistricts.length < 2 || selectedDistricts.length > 4) {
         alert('Please select 2-4 districts to compare');
+        return;
+      }
+
+      if (!experience || experience < 0) {
+        alert('Please enter years of experience');
+        return;
+      }
+
+      if (!degreeCost || degreeCost <= 0) {
+        alert('Please enter degree cost');
         return;
       }
 
