@@ -118,6 +118,10 @@ class RedRoverScraper(BaseScraper):
                 except Exception:
                     pass
 
+            # Fallback to district city if no location found
+            if not location and "city_state" in self.config:
+                location = self.config["city_state"]
+
             listings.append(JobListing(
                 district=self.district_name,
                 title=title,
@@ -225,11 +229,17 @@ class RedRoverScraper(BaseScraper):
                 if not title or key in seen:
                     continue
                 seen.add(key)
+
+                # Fallback to district city if no location found
+                location = job.get("location", "")
+                if not location and "city_state" in self.config:
+                    location = self.config["city_state"]
+
                 listings.append(JobListing(
                     district=self.district_name,
                     title=title,
                     url=url,
-                    location=job.get("location", ""),
+                    location=location,
                     posted_date=job.get("postedDate", ""),
                 ))
             return listings
