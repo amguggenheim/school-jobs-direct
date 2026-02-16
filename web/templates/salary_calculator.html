@@ -525,7 +525,7 @@
 
       if (currentLane && targetLane) {
         const pathKey = `${currentLane}→${targetLane}`;
-        const cost = window.DEGREE_COSTS[pathKey];
+        const cost = window.DEGREE_COSTS ? window.DEGREE_COSTS[pathKey] : null;
 
         if (cost) {
           degreeCostInput.value = cost.default;
@@ -536,6 +536,7 @@
         }
       }
 
+      // Always update button state when target changes
       updateROIStep1Button();
     }
 
@@ -543,7 +544,11 @@
       const currentLane = document.getElementById('roi-current-lane').value;
       const targetLane = document.getElementById('roi-target-lane').value;
       const nextBtn = document.getElementById('roi-step1-next');
-      nextBtn.disabled = !currentLane || !targetLane;
+
+      const shouldEnable = currentLane && targetLane;
+      nextBtn.disabled = !shouldEnable;
+
+      console.log('ROI Step 1 validation:', { currentLane, targetLane, shouldEnable });
     }
 
     function roiNextStep(step) {
