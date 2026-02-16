@@ -117,9 +117,16 @@ class DistrictScraper:
                     scraper, raw_listings = self._scrape_district()
                 else:
                     # Non-browser scrapers use ThreadPoolExecutor for timeout safety
-                    with ThreadPoolExecutor(max_workers=1) as executor:
-                        future = executor.submit(self._scrape_district)
-                        scraper, raw_listings = future.result(timeout=DISTRICT_TIMEOUT())
+                    try:
+                        with ThreadPoolExecutor(max_workers=1) as executor:
+                            future = executor.submit(self._scrape_district)
+                            scraper, raw_listings = future.result(timeout=DISTRICT_TIMEOUT())
+                    except RuntimeError as e:
+                        if "cannot schedule new futures after" in str(e):
+                            # Graceful shutdown - interpreter is closing
+                            logger.info("Scrape interrupted by shutdown for %s", self.name)
+                            return []
+                        raise
                 break  # Success
             except FuturesTimeoutError:
                 if attempt < MAX_RETRIES():
