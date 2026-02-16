@@ -111,6 +111,8 @@ function prevStep(stepNum) {
 
 function resetCalculator() {
   wizardData = { district: '', experience: 0, lane: '', nbct: false };
+  comparisonResults = [];
+  window.shareCardData = null;
   document.getElementById('calc-district').value = '';
   document.getElementById('calc-experience').value = '';
   document.getElementById('calc-lane').value = '';
@@ -119,6 +121,11 @@ function resetCalculator() {
   document.getElementById('step1-next').disabled = true;
   document.getElementById('step2-next').disabled = true;
   document.getElementById('step3-next').disabled = true;
+
+  // Hide share section
+  document.getElementById('share-section').style.display = 'none';
+  document.getElementById('mobile-share-sticky').style.display = 'none';
+
   nextStep(1);
 }
 
@@ -196,6 +203,10 @@ async function calculateComparison() {
 }
 
 function displayResults(result) {
+  // Hide share section for single district mode
+  document.getElementById('share-section').style.display = 'none';
+  document.getElementById('mobile-share-sticky').style.display = 'none';
+
   const resultsDiv = document.getElementById('salary-results');
 
   let html = `
@@ -256,7 +267,13 @@ function displayResults(result) {
   nextStep('results');
 }
 
+// Store comparison results globally for recalculation
+let comparisonResults = [];
+
 function displayComparisonResults(results) {
+  // Store for recalculation
+  comparisonResults = results;
+
   const resultsDiv = document.getElementById('salary-results');
 
   // Sort by total salary descending
@@ -354,5 +371,89 @@ function displayComparisonResults(results) {
   `;
 
   resultsDiv.innerHTML = html;
+
+  // Populate share card data and show share section
+  populateShareCardData(results);
+
   nextStep('results');
 }
+
+/**
+ * Populate share card data and show share UI
+ */
+function populateShareCardData(results) {
+  const highest = results[0];
+  const lowest = results[results.length - 1];
+
+  // Get credentials for display
+  const laneDisplay = {
+    'BA': 'Bachelor\'s',
+    'BA+15': 'BA + 15 credits',
+    'MA': 'Master\'s',
+    'MA+15': 'MA + 15 credits',
+    'MA+30': 'MA + 30 credits',
+    'MA+45': 'MA + 45 credits',
+    'MA+60': 'MA + 60 credits',
+    'PhD': 'Doctorate'
+  };
+
+  const credentials = `${laneDisplay[wizardData.lane] || wizardData.lane}, ${wizardData.experience} years${wizardData.nbct ? ', NBCT' : ''}`;
+
+  // Determine region (Colorado or Chicago)
+  const region = results[0].district.includes('Township') || results[0].district.includes('HSD')
+    ? 'Chicago Metro'
+    : 'Colorado';
+
+  // Calculate lifetime difference (default 20 years, updated by slider)
+  const years = window.currentYears || 20;
+  const annualDiff = highest.total_salary - lowest.total_salary;
+  const lifetimeDiff = annualDiff * years;
+
+  // Set global share data
+  window.shareCardData = {
+    region: region,
+    credentials: credentials,
+    highest: {
+      district: highest.district,
+      annual: highest.total_salary
+    },
+    lowest: {
+      district: lowest.district,
+      annual: lowest.total_salary
+    },
+    difference: lifetimeDiff,
+    annualDifference: annualDiff
+  };
+
+  // Show share section and mobile button
+  document.getElementById('share-section').style.display = 'block';
+
+  // Show mobile sticky button on mobile
+  if (window.innerWidth <= 768) {
+    document.getElementById('mobile-share-sticky').style.display = 'block';
+  }
+}
+
+/**
+ * Recalculate comparison when slider changes
+ */
+function recalculateComparison() {
+  if (comparisonResults.length > 0 && window.shareCardData) {
+    const years = window.currentYears || 20;
+    window.shareCardData.difference = window.shareCardData.annualDifference * years;
+  }
+}
+
+// Hide/show mobile share button on resize
+window.addEventListener('resize', () => {
+  const shareSection = document.getElementById('share-section');
+  const mobileBtn = document.getElementById('mobile-share-sticky');
+
+  if (shareSection && shareSection.style.display !== 'none') {
+    if (window.innerWidth <= 768) {
+      mobileBtn.style.display = 'block';
+    } else {
+      mobileBtn.style.display = 'none';
+    }
+  }
+});
