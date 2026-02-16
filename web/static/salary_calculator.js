@@ -404,11 +404,14 @@ async function displayComparisonResults(results) {
 
       <!-- OneBoard footer -->
       <div style="padding: 24px; background: #f7fafc; text-align: center; border-top: 1px solid #e2e8f0;">
+        <div style="margin-bottom: 16px;">
+          <img src="/static/logo.png" alt="OneBoard" style="height: 32px; opacity: 0.9;">
+        </div>
         <div style="font-size: 13px; color: #666; margin-bottom: 8px; font-style: italic;">
           All salaries based on 2025-2026 salary schedules. Always verify with district HR.
         </div>
         <div style="font-size: 14px; color: #2c5282; font-weight: 600;">
-          OneBoard • oneboardk12.com
+          oneboardk12.com
         </div>
       </div>
     </div>
