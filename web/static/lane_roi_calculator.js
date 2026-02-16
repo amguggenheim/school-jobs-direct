@@ -237,7 +237,6 @@ function displayLaneROIResults(results) {
   `;
 
   container.innerHTML = html;
-  document.getElementById('lane-roi-results-container').style.display = 'block';
 }
 
 // Global exports
