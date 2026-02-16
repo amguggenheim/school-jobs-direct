@@ -425,8 +425,8 @@ class PostgresDB:
         sql = f"""SELECT * FROM jobs{where}
                   ORDER BY
                     CASE
-                      WHEN LOWER(category) = 'teacher' THEN 3
-                      WHEN LOWER(category) IN ('administrator', 'executive') THEN 2
+                      WHEN LOWER(category) IN ('teacher', 'elementary', 'primary', 'secondary', 'middle_school', 'high_school', 'special_education') THEN 3
+                      WHEN LOWER(category) IN ('administrator', 'executive', 'school_admin', 'principal', 'assistant_principal') THEN 2
                       ELSE 1
                     END DESC,
                     last_seen DESC;"""
