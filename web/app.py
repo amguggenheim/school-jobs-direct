@@ -48,8 +48,8 @@ db = PostgresDB(DATABASE_URL)
 # ---------------------------------------------------------------------------
 # Scrape Orchestration & Email Services
 # ---------------------------------------------------------------------------
-from services.scrape_orchestrator import ScrapeOrchestrator, ScrapeResult
-from services.email_service import EmailService
+from web.services.scrape_orchestrator import ScrapeOrchestrator, ScrapeResult
+from web.services.email_service import EmailService
 
 _scrape_orchestrator = ScrapeOrchestrator(db, Path(_PROJECT_ROOT))
 _email_service = EmailService()
@@ -973,7 +973,7 @@ async def get_salary_rules(district: str):
 @app.post("/api/calculate-salary")
 async def calculate_salary(body: dict):
     """Calculate salary based on user inputs."""
-    from services.salary_validator import (
+    from web.services.salary_validator import (
         validate_experience_years,
         validate_salary_calculation_result,
         SalaryValidationError
