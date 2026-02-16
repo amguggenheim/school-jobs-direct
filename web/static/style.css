@@ -2167,11 +2167,13 @@ input, select, button {
   animation: modalFadeIn 0.25s ease;
 }
 
-/* When modal is open, mark background as inert for a11y */
+/* Modal accessibility - disabled due to :has() selector causing site-wide click blocking
+   TODO: Re-implement modal inert behavior with proper JS-based approach
 body:has(.modal-overlay:not([style*="display: none"])) > *:not(.modal-overlay) {
   pointer-events: none;
   user-select: none;
 }
+*/
 
 @keyframes modalFadeIn {
   from { opacity: 0; }
