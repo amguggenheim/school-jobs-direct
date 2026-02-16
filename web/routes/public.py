@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
@@ -89,7 +89,7 @@ async def favicon():
 
 
 @router.get("/health")
-async def health_check(db: PostgresDB = get_db()):
+async def health_check(db: PostgresDB = Depends(get_db)):
     """Health check endpoint for Render probes."""
     try:
         with db._cursor() as cur:
@@ -114,7 +114,7 @@ async def robots_txt():
 
 
 @router.get("/sitemap.xml")
-async def sitemap_xml(db: PostgresDB = get_db()):
+async def sitemap_xml(db: PostgresDB = Depends(get_db)):
     """Serve a basic XML sitemap."""
     last_scrape = db.get_last_scrape_time()
     lastmod = last_scrape.strftime("%Y-%m-%d") if last_scrape else datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -142,7 +142,7 @@ async def get_jobs(
     district: Optional[str] = Query(None, description="Filter by district name"),
     region: Optional[str] = Query(None, description="Filter by region"),
     category: Optional[str] = Query(None, description="Filter by category (comma-separated for multiple)"),
-    db: PostgresDB = get_db(),
+    db: PostgresDB = Depends(get_db),
 ):
     """Return a JSON list of jobs with optional filtering (cached 5 min per query)."""
     cache_key = f"jobs:{request.url.query or ''}"
@@ -177,7 +177,7 @@ async def get_jobs(
 
 
 @router.get("/api/districts")
-async def get_districts(db: PostgresDB = get_db()):
+async def get_districts(db: PostgresDB = Depends(get_db)):
     """Return all active districts (cached 5 min)."""
     cached = _cache_get("districts")
     if cached is not None:
@@ -195,7 +195,7 @@ async def get_districts(db: PostgresDB = get_db()):
 
 
 @router.get("/api/positions")
-async def get_positions(db: PostgresDB = get_db()):
+async def get_positions(db: PostgresDB = Depends(get_db)):
     """Return all unique job categories."""
     cached = _cache_get("positions")
     if cached is not None:
@@ -213,7 +213,7 @@ async def get_positions(db: PostgresDB = get_db()):
 
 
 @router.get("/api/stats")
-async def get_stats(db: PostgresDB = get_db()):
+async def get_stats(db: PostgresDB = Depends(get_db)):
     """Return aggregate statistics."""
     cached = _cache_get("stats")
     if cached is not None:

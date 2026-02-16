@@ -8,7 +8,7 @@ Handles:
 """
 import logging
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, EmailStr, Field
 from starlette.concurrency import run_in_threadpool
@@ -54,7 +54,7 @@ class AlertTestRequest(BaseModel):
 @router.post("/subscribers")
 async def create_subscriber(
     body: SubscriberRequest,
-    db: PostgresDB = get_db(),
+    db: PostgresDB = Depends(get_db),
 ):
     """
     Subscribe to email job alerts.
@@ -87,7 +87,7 @@ async def create_subscriber(
 @router.get("/unsubscribe", response_class=HTMLResponse)
 async def unsubscribe_page(
     token: str = Query(..., description="Unsubscribe token"),
-    db: PostgresDB = get_db(),
+    db: PostgresDB = Depends(get_db),
 ):
     """
     Unsubscribe from email alerts using token from email link.
@@ -150,7 +150,7 @@ async def unsubscribe_page(
 @router.post("/preview-alert")
 async def preview_alert(
     body: AlertPreviewRequest,
-    db: PostgresDB = get_db(),
+    db: PostgresDB = Depends(get_db),
 ):
     """
     Preview what the email alert will look like for a given email.
@@ -183,8 +183,8 @@ async def preview_alert(
 @router.post("/test-alert")
 async def test_alert(
     body: AlertTestRequest,
-    db: PostgresDB = get_db(),
-    email_service: EmailService = get_email_service(),
+    db: PostgresDB = Depends(get_db),
+    email_service: EmailService = Depends(get_email_service),
 ):
     """
     Send a test email alert to a subscriber.

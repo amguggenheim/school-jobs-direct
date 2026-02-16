@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Generator
 
 from storage.postgres_db import PostgresDB
-from services.scrape_orchestrator import ScrapeOrchestrator
-from services.email_service import EmailService
+from web.services.scrape_orchestrator import ScrapeOrchestrator
+from web.services.email_service import EmailService
 
 # ---------------------------------------------------------------------------
 # Singletons initialized at module load

@@ -13,7 +13,7 @@ import logging
 import sys
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Header
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Header
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
@@ -61,7 +61,7 @@ async def admin_analytics_page(request: Request):
 async def admin_analytics(
     days: int = Query(30, description="Number of days to analyze"),
     x_admin_key: str = Header(None),
-    db: PostgresDB = get_db(),
+    db: PostgresDB = Depends(get_db),
 ):
     """
     Admin-only endpoint to view site analytics.
@@ -120,7 +120,7 @@ async def admin_send_stats_email(
 @router.post("/api/import-salary-data")
 async def admin_import_salary_data(
     x_admin_key: str = Header(None),
-    db: PostgresDB = get_db(),
+    db: PostgresDB = Depends(get_db),
 ):
     """
     Admin-only endpoint to import salary data from CSV files.
@@ -194,7 +194,7 @@ async def trigger_scrape(
 async def scrape_test(
     district: str = Query(..., description="District name to test-scrape"),
     x_admin_key: str = Header(None),
-    db: PostgresDB = get_db(),
+    db: PostgresDB = Depends(get_db),
 ):
     """
     Admin-only endpoint to test-scrape a single district.

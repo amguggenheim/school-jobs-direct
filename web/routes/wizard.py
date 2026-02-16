@@ -22,7 +22,7 @@ Example:
 import logging
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
@@ -61,7 +61,7 @@ async def salary_calculator_page(request: Request):
 # ---------------------------------------------------------------------------
 
 @router.get("/api/salary-rules/{district}")
-async def get_salary_rules(district: str, db: PostgresDB = get_db()):
+async def get_salary_rules(district: str, db: PostgresDB = Depends(get_db)):
     """
     Get salary rules for a specific district.
 
@@ -111,7 +111,7 @@ _LANE_FALLBACKS = {
 
 
 @router.post("/api/calculate-salary")
-async def calculate_salary(body: dict, db: PostgresDB = get_db()):
+async def calculate_salary(body: dict, db: PostgresDB = Depends(get_db)):
     """
     Calculate salary based on user inputs.
 

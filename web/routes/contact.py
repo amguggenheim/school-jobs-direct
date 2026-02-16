@@ -12,7 +12,7 @@ import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr, Field, HttpUrl
 
 from web.dependencies import get_email_service
@@ -58,7 +58,7 @@ class DistrictAdditionRequest(BaseModel):
 @router.post("/contact")
 async def submit_contact_form(
     body: ContactRequest,
-    email_service: EmailService = get_email_service(),
+    email_service: EmailService = Depends(get_email_service),
 ):
     """
     Submit general contact form.
@@ -148,7 +148,7 @@ async def detect_district_platform(body: DistrictDetectionRequest):
 @router.post("/districts/request")
 async def request_district_addition(
     body: DistrictAdditionRequest,
-    email_service: EmailService = get_email_service(),
+    email_service: EmailService = Depends(get_email_service),
 ):
     """
     Request a new district to be added to OneBoard.
