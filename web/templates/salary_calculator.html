@@ -477,11 +477,6 @@
         roiBtn.style.boxShadow = 'none';
         salarySection.style.display = 'block';
         roiSection.style.display = 'none';
-
-        // Reset ROI calculator to step 1
-        if (typeof resetROICalculator === 'function') {
-          resetROICalculator();
-        }
       } else {
         roiBtn.classList.add('tool-active');
         salaryBtn.classList.remove('tool-active');
@@ -493,11 +488,6 @@
         salaryBtn.style.boxShadow = 'none';
         salarySection.style.display = 'none';
         roiSection.style.display = 'block';
-
-        // Reset salary calculator to step 1
-        if (typeof resetCalculator === 'function') {
-          resetCalculator();
-        }
       }
     }
 
