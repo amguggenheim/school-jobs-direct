@@ -510,11 +510,16 @@ async function populateShareCardData(results) {
   const lifetimeContextEl = document.getElementById('lifetime-diff-context');
   const lifetimeDistrictsEl = document.getElementById('lifetime-diff-districts');
 
+  // Handle negative differences (when "lowest" current salary ends up paying more lifetime)
+  const absLifetimeDiff = Math.abs(lifetimeDiff);
+  const higherDistrict = lifetimeDiff >= 0 ? highest.district : lowest.district;
+  const lowerDistrict = lifetimeDiff >= 0 ? lowest.district : highest.district;
+
   if (lifetimeDistrictsEl) {
-    lifetimeDistrictsEl.textContent = `${highest.district} pays more than ${lowest.district}`;
+    lifetimeDistrictsEl.textContent = `${higherDistrict} pays more than ${lowerDistrict}`;
   }
   if (lifetimeAmountEl) {
-    lifetimeAmountEl.textContent = `$${lifetimeDiff.toLocaleString()}`;
+    lifetimeAmountEl.textContent = `$${absLifetimeDiff.toLocaleString()}`;
   }
   if (lifetimeContextEl) {
     lifetimeContextEl.textContent = `over ${years} years`;
@@ -582,8 +587,17 @@ async function recalculateComparison() {
 
       window.shareCardData.difference = newDifference;
 
+      // Handle negative differences
+      const absNewDiff = Math.abs(newDifference);
+      const higherDistrict = newDifference >= 0 ? window.shareCardData.highest.district : window.shareCardData.lowest.district;
+      const lowerDistrict = newDifference >= 0 ? window.shareCardData.lowest.district : window.shareCardData.highest.district;
+
+      const lifetimeDistrictsEl = document.getElementById('lifetime-diff-districts');
+      if (lifetimeDistrictsEl) {
+        lifetimeDistrictsEl.textContent = `${higherDistrict} pays more than ${lowerDistrict}`;
+      }
       if (lifetimeAmountEl) {
-        lifetimeAmountEl.textContent = `$${newDifference.toLocaleString()}`;
+        lifetimeAmountEl.textContent = `$${absNewDiff.toLocaleString()}`;
       }
       if (lifetimeContextEl) {
         lifetimeContextEl.textContent = `over ${years} years`;
@@ -594,8 +608,16 @@ async function recalculateComparison() {
       const newDifference = window.shareCardData.annualDifference * years;
       window.shareCardData.difference = newDifference;
 
+      const absNewDiff = Math.abs(newDifference);
+      const higherDistrict = newDifference >= 0 ? window.shareCardData.highest.district : window.shareCardData.lowest.district;
+      const lowerDistrict = newDifference >= 0 ? window.shareCardData.lowest.district : window.shareCardData.highest.district;
+
+      const lifetimeDistrictsEl = document.getElementById('lifetime-diff-districts');
+      if (lifetimeDistrictsEl) {
+        lifetimeDistrictsEl.textContent = `${higherDistrict} pays more than ${lowerDistrict}`;
+      }
       if (lifetimeAmountEl) {
-        lifetimeAmountEl.textContent = `$${newDifference.toLocaleString()}`;
+        lifetimeAmountEl.textContent = `$${absNewDiff.toLocaleString()}`;
       }
       if (lifetimeContextEl) {
         lifetimeContextEl.textContent = `over ${years} years`;
