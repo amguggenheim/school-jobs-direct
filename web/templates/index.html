@@ -41,8 +41,14 @@
 </head>
 <body>
 
+  <!-- Skip to main content link for keyboard navigation -->
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- Screen reader announcements -->
+  <div aria-live="polite" aria-atomic="true" class="sr-only" id="sr-announcements"></div>
+
   <!-- Toast container -->
-  <div id="toast-container" class="toast-container"></div>
+  <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
 
   <!-- Navbar -->
   <nav class="navbar">
@@ -64,6 +70,9 @@
       </button>
     </div>
   </nav>
+
+  <!-- Main Content Area -->
+  <main id="main-content">
 
   <!-- View 1: Browse Jobs -->
   <div id="view-jobs" class="view">
@@ -129,7 +138,7 @@
     <div class="jobs-container">
       <div class="jobs-updated" id="jobs-updated"></div>
       <div class="jobs-header">
-        <span id="jobs-count">Loading jobs...</span>
+        <span id="jobs-count" role="status" aria-live="polite">Loading jobs...</span>
       </div>
       <div class="jobs-list" id="jobs-list">
         <div class="skeleton-card"><div class="skeleton-line wide"></div><div class="skeleton-line medium"></div><div class="skeleton-line narrow"></div></div>
@@ -413,7 +422,9 @@
     </div>
   </div>
 
-  <footer class="footer">
+  </main>
+
+  <footer class="footer" role="contentinfo">
     <div class="footer-inner">
       <p>OneBoard &mdash; <span id="last-updated">Updated daily</span></p>
       <p class="footer-links">
