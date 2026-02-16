@@ -7,6 +7,8 @@
 
 html {
   overflow-x: hidden;
+  -webkit-tap-highlight-color: rgba(30, 58, 95, 0.1);
+  scroll-behavior: smooth;
 }
 
 body {
@@ -1452,6 +1454,39 @@ input, select, button {
   }
 }
 
+/* ===== Mobile Touch Improvements ===== */
+@media (hover: none) and (pointer: coarse) {
+  /* Mobile-only: Better touch feedback */
+  .job-card {
+    -webkit-tap-highlight-color: rgba(74, 144, 217, 0.1);
+  }
+
+  .btn,
+  .nav-link,
+  .chip {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .btn:active {
+    transform: scale(0.97);
+  }
+
+  /* Prevent text selection on buttons */
+  .btn,
+  .chip,
+  .nav-link {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* Smooth scrolling for mobile */
+  .jobs-list,
+  .multi-select-dropdown,
+  .preview-results-list {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
 /* ===== Responsive ===== */
 @media (max-width: 768px) {
   .nav-links {
@@ -1463,13 +1498,25 @@ input, select, button {
     transform: none;
     background: #1e3a5f;
     flex-direction: column;
-    padding: 8px 16px 16px;
+    padding: 8px 12px 12px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
     z-index: 200;
+    animation: slideDown 0.2s ease;
   }
 
   .nav-links.open {
     display: flex;
+  }
+
+  @keyframes slideDown {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 
   .nav-link {
@@ -1506,55 +1553,71 @@ input, select, button {
   }
 
   .search-section.sticky {
-    position: relative;
-    top: auto;
-    box-shadow: none;
-    padding: 0 24px;
-    background: transparent;
+    position: fixed;
+    top: 60px;
+    left: 0;
+    right: 0;
+    margin: 0 auto;
+    padding: 8px 12px 6px;
+    background: #f5f6f8;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    z-index: 50;
   }
 
   .hero {
-    padding: 48px 20px 64px;
+    padding: 32px 20px 48px;
   }
 
   .hero h1 {
-    font-size: 1.75rem;
+    font-size: 1.6rem;
+    margin-bottom: 8px;
   }
 
   .hero-subtitle {
-    font-size: 1rem;
-    margin-bottom: 28px;
+    font-size: 0.9rem;
+    margin-bottom: 20px;
+    line-height: 1.5;
   }
 
   .hero-stats {
-    gap: 24px;
+    gap: 20px;
   }
 
   .stat-number {
-    font-size: 1.5rem;
+    font-size: 1.4rem;
+  }
+
+  .stat-label {
+    font-size: 0.75rem;
   }
 
   .search-bar {
-    flex-direction: column;
+    flex-direction: row;
+    padding: 6px;
   }
 
   .search-bar input {
-    padding: 14px 16px;
+    padding: 12px 14px;
     font-size: 16px; /* Prevents iOS zoom on focus */
   }
 
   .search-bar .btn {
-    width: 100%;
-    padding: 14px;
+    padding: 12px 20px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .filters {
     flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
   }
 
   .filters select {
     min-width: unset;
     font-size: 16px; /* Prevents iOS zoom on focus */
+    padding: 12px 14px;
+    min-height: 48px;
   }
 
   .multi-select {
@@ -1563,6 +1626,8 @@ input, select, button {
 
   .multi-select-btn {
     font-size: 16px; /* Prevents iOS zoom on focus */
+    padding: 12px 14px;
+    min-height: 48px;
   }
 
   .multi-select-dropdown {
@@ -1590,27 +1655,49 @@ input, select, button {
   }
 
   .job-card {
-    flex-direction: column;
+    flex-direction: row;
+    align-items: center;
     gap: 12px;
-    padding: 16px;
+    padding: 14px 16px;
   }
 
   .job-card:hover {
     transform: none; /* Disable hover lift on touch */
   }
 
+  .job-card:active {
+    background: #f8f9fb;
+  }
+
+  .job-card-body {
+    flex: 1;
+    min-width: 0;
+  }
+
   .job-card-title {
     font-size: 0.95rem;
     overflow-wrap: break-word;
     word-break: break-word;
+    margin-bottom: 4px;
   }
 
   .job-card-meta {
-    gap: 8px;
+    gap: 10px;
+    font-size: 0.8rem;
+  }
+
+  .job-card-meta span {
+    white-space: nowrap;
   }
 
   .job-card-actions {
-    align-self: flex-start;
+    flex-shrink: 0;
+  }
+
+  .job-card .btn-sm {
+    padding: 8px 16px;
+    font-size: 0.85rem;
+    white-space: nowrap;
   }
 
   .btn-sm {
@@ -1714,36 +1801,77 @@ input, select, button {
 
 @media (max-width: 480px) {
   .hero {
-    padding: 36px 16px 52px;
+    padding: 24px 16px 40px;
   }
 
   .hero h1 {
-    font-size: 1.5rem;
+    font-size: 1.4rem;
+    margin-bottom: 6px;
+  }
+
+  .hero-subtitle {
+    font-size: 0.85rem;
+    margin-bottom: 16px;
   }
 
   .hero-stats {
-    gap: 12px;
+    gap: 16px;
+    flex-wrap: wrap;
+    justify-content: space-around;
+  }
+
+  .stat {
+    min-width: 80px;
   }
 
   .stat-number {
-    font-size: 1.25rem;
+    font-size: 1.2rem;
   }
 
   .stat-label {
-    font-size: 0.75rem;
+    font-size: 0.7rem;
   }
 
   .search-section {
     padding: 0 12px;
   }
 
+  .search-section.sticky {
+    padding: 6px 12px;
+  }
+
   .search-bar {
-    padding: 6px;
+    padding: 5px;
+    border-radius: 10px;
+  }
+
+  .search-bar input {
+    padding: 10px 12px;
+  }
+
+  .search-bar .btn {
+    padding: 10px 16px;
+    font-size: 0.85rem;
+  }
+
+  .filters {
+    margin-top: 8px;
+    gap: 8px;
+  }
+
+  .filters select,
+  .multi-select-btn {
+    padding: 10px 12px;
+    min-height: 44px;
   }
 
   .jobs-container {
     padding: 0 12px;
-    margin-top: 24px;
+    margin-top: 20px;
+  }
+
+  .jobs-list {
+    gap: 10px;
   }
 
   .page-section {
@@ -1752,24 +1880,38 @@ input, select, button {
   }
 
   .job-card {
-    padding: 14px 12px;
+    padding: 12px;
     border-left-width: 3px;
     border-radius: 8px;
+    gap: 10px;
   }
 
   .job-card-title {
     font-size: 0.9rem;
+    line-height: 1.4;
   }
 
   .job-card-meta {
-    font-size: 0.8rem;
-    flex-direction: column;
-    gap: 4px;
+    font-size: 0.75rem;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .job-card-meta span {
+    display: inline-flex;
+    align-items: center;
   }
 
   .tag {
     font-size: 0.7rem;
     padding: 2px 8px;
+    line-height: 1.5;
+  }
+
+  .job-card .btn-sm {
+    padding: 8px 14px;
+    font-size: 0.8rem;
+    min-height: 40px;
   }
 
   .faq-item summary {
@@ -1975,5 +2117,40 @@ input, select, button {
   }
   .modal-card p {
     font-size: 0.9rem;
+  }
+
+  /* Optimize navbar for small screens */
+  .nav-inner {
+    height: 56px;
+    padding: 0 12px;
+  }
+
+  .logo-img {
+    height: 42px;
+  }
+
+  .nav-links {
+    top: 56px;
+  }
+
+  /* Better mobile skeleton loading */
+  .skeleton-card {
+    padding: 16px 12px;
+    margin-bottom: 10px;
+  }
+
+  .skeleton-line.wide {
+    width: 85%;
+  }
+
+  /* Improve jobs header spacing */
+  .jobs-header {
+    font-size: 0.85rem;
+    margin-bottom: 12px;
+  }
+
+  .jobs-updated {
+    font-size: 0.75rem;
+    margin-bottom: 6px;
   }
 }
