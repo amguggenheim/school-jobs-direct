@@ -50,6 +50,7 @@ db = PostgresDB(DATABASE_URL)
 # ---------------------------------------------------------------------------
 from web.services.scrape_orchestrator import ScrapeOrchestrator, ScrapeResult
 from web.services.email_service import EmailService
+from web.services.job_ranking import rank_jobs
 
 _scrape_orchestrator = ScrapeOrchestrator(db, Path(_PROJECT_ROOT))
 _email_service = EmailService()
@@ -575,6 +576,13 @@ async def get_jobs(
         # Enrich jobs with city_state from district lookup
         for job in jobs:
             job["city_state"] = city_state_map.get(job.get("district", ""), "")
+
+        # Apply 70/30 ranking rule for front page (no filters)
+        # When filters are present, skip ranking to show all relevant results
+        is_front_page = not any([q, district, region, category])
+        if is_front_page and jobs:
+            jobs = rank_jobs(jobs, target_count=100)
+
     except Exception as exc:
         logger.error("Failed to fetch jobs: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve jobs.")
