@@ -292,28 +292,31 @@ function displayComparisonResults(results) {
   const lowest = results[results.length - 1].total_salary;
 
   let html = `
-    <div style="margin-bottom: 24px;">
-      <h3 style="color: #2c5282; margin-bottom: 16px;">Salary Comparison</h3>
-      <div style="background: #f7fafc; padding: 16px; border-radius: 8px; margin-bottom: 16px;">
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
-          <div>
-            <div style="font-size: 13px; color: #666;">Highest Offer</div>
-            <div style="font-size: 24px; font-weight: 700; color: #48bb78;">$${highest.toLocaleString()}</div>
-            <div style="font-size: 13px; color: #666;">${results[0].district}</div>
+    <!-- Screenshot-worthy comparison card -->
+    <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.1); margin-bottom: 24px;">
+      <!-- OneBoard branded header -->
+      <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: 32px; text-align: center;">
+        <div style="font-size: 14px; opacity: 0.9; margin-bottom: 8px; letter-spacing: 0.5px;">SALARY COMPARISON</div>
+        <div style="font-size: 20px; font-weight: 600; opacity: 0.95; margin-bottom: 24px;">${wizardData.experience} Years Experience • ${laneDisplay[wizardData.lane] || wizardData.lane}</div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 24px; margin-top: 24px;">
+          <div style="background: rgba(255,255,255,0.1); padding: 20px; border-radius: 8px; backdrop-filter: blur(10px);">
+            <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Highest</div>
+            <div style="font-size: 32px; font-weight: 700; margin-bottom: 4px;">$${highest.toLocaleString()}</div>
+            <div style="font-size: 13px; opacity: 0.9;">${results[0].district}</div>
           </div>
-          <div>
-            <div style="font-size: 13px; color: #666;">Lowest Offer</div>
-            <div style="font-size: 24px; font-weight: 700; color: #666;">$${lowest.toLocaleString()}</div>
-            <div style="font-size: 13px; color: #666;">${results[results.length - 1].district}</div>
+          <div style="background: rgba(255,255,255,0.1); padding: 20px; border-radius: 8px; backdrop-filter: blur(10px);">
+            <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Lowest</div>
+            <div style="font-size: 32px; font-weight: 700; margin-bottom: 4px;">$${lowest.toLocaleString()}</div>
+            <div style="font-size: 13px; opacity: 0.9;">${results[results.length - 1].district}</div>
           </div>
-          <div>
-            <div style="font-size: 13px; color: #666;">Difference</div>
-            <div style="font-size: 24px; font-weight: 700; color: #2c5282;">$${(highest - lowest).toLocaleString()}</div>
-            <div style="font-size: 13px; color: #666;">${((highest - lowest) / lowest * 100).toFixed(1)}% higher</div>
+          <div style="background: rgba(255,255,255,0.15); padding: 20px; border-radius: 8px; border: 2px solid rgba(255,255,255,0.3); backdrop-filter: blur(10px);">
+            <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Difference</div>
+            <div style="font-size: 32px; font-weight: 700; margin-bottom: 4px;">$${(highest - lowest).toLocaleString()}</div>
+            <div style="font-size: 13px; opacity: 0.9;">${((highest - lowest) / lowest * 100).toFixed(1)}% higher</div>
           </div>
         </div>
       </div>
-    </div>
 
     <div style="overflow-x: auto;">
       <table style="width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
@@ -372,10 +375,16 @@ function displayComparisonResults(results) {
   html += `
         </tbody>
       </table>
-    </div>
 
-    <div style="margin-top: 16px; font-size: 13px; color: #666; font-style: italic;">
-      All salaries based on 2025-2026 salary schedules. Always verify with district HR.
+      <!-- OneBoard footer -->
+      <div style="padding: 24px; background: #f7fafc; text-align: center; border-top: 1px solid #e2e8f0;">
+        <div style="font-size: 13px; color: #666; margin-bottom: 8px; font-style: italic;">
+          All salaries based on 2025-2026 salary schedules. Always verify with district HR.
+        </div>
+        <div style="font-size: 14px; color: #2c5282; font-weight: 600;">
+          OneBoard • oneboardk12.com
+        </div>
+      </div>
     </div>
   `;
 
