@@ -640,13 +640,13 @@
         return;
       }
 
-      if (!experience || experience < 0) {
-        alert('Please enter years of experience');
+      if (isNaN(experience) || experience < 0) {
+        alert('Please enter valid years of experience');
         return;
       }
 
-      if (!degreeCost || degreeCost <= 0) {
-        alert('Please enter degree cost');
+      if (isNaN(degreeCost) || degreeCost <= 0) {
+        alert('Please enter a valid degree cost');
         return;
       }
 

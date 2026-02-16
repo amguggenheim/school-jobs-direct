@@ -216,7 +216,7 @@ function displayLaneROIResults(results) {
     <div style="background: #f7fafc; padding: 20px; border-radius: 10px; margin-top: 24px;">
       <h4 style="color: #1e3a5f; margin: 0 0 12px;">💡 Key Insights</h4>
       <ul style="margin: 0; padding-left: 20px; color: #555; line-height: 1.8;">
-        <li><strong>Best ROI:</strong> ${best.district} pays for your degree ${(worst.breakEvenYears / best.breakEvenYears).toFixed(1)}x faster than ${worst.district}</li>
+        <li><strong>Best ROI:</strong> ${best.district} pays for your degree ${Math.round(worst.breakEvenYears / best.breakEvenYears)}x faster than ${worst.district}</li>
         <li><strong>Annual Difference:</strong> ${best.district} pays $${(best.annualIncrease - worst.annualIncrease).toLocaleString()} more per year for your education</li>
         <li><strong>Career Impact:</strong> Over ${results[0].yearsRemaining} years, choosing the right district is worth $${(best.lifetimeGain - worst.lifetimeGain).toLocaleString()}</li>
         ${!worst.worthIt ? `<li><strong>⚠️ Warning:</strong> In ${worst.district}, this degree won't pay for itself before you retire</li>` : ''}
