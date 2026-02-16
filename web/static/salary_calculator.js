@@ -19,6 +19,14 @@ document.getElementById('calc-experience').addEventListener('input', function(e)
   document.getElementById('step2-next').disabled = !e.target.value || e.target.value < 0;
 });
 
+// Enter key handling
+document.getElementById('calc-experience').addEventListener('keypress', function(e) {
+  if (e.key === 'Enter' && !document.getElementById('step2-next').disabled) {
+    e.preventDefault();
+    nextStep(3);
+  }
+});
+
 // Education lane selection
 function selectLane(lane) {
   wizardData.lane = lane;
