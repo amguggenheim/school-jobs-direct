@@ -257,10 +257,10 @@ function displayLaneROIResults(results) {
           }
           <div class="mobile-roi-details" style="display: none; font-size: 11px; font-weight: 400; margin-top: 6px; color: #666;">
             ${result.notRecognized
-              ? 'N/A • $0 gain'
+              ? 'N/A • $0 lifetime gain'
               : result.breakEvenYears > result.yearsRemaining
                 ? 'Never breaks even'
-                : `${result.breakEvenYears.toFixed(1)} yr payback • ${result.lifetimeGain > 0 ? '+' : ''}$${Math.round(result.lifetimeGain/1000)}k gain`
+                : `${result.breakEvenYears.toFixed(1)} yr payback • ${result.lifetimeGain > 0 ? '+' : ''}$${Math.round(result.lifetimeGain/1000)}k lifetime gain`
             }
           </div>
         </td>
