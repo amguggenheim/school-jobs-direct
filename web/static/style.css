@@ -2169,15 +2169,13 @@ input, select, button {
     table-layout: fixed;
   }
 
-  /* Only limit table body height, not the whole card */
+  /* Allow full table to display without scroll on mobile */
   .salary-results-table tbody {
-    max-height: 50vh;
-    display: block;
-    overflow-y: auto;
+    display: table-row-group;
   }
 
   .salary-results-table thead {
-    display: table;
+    display: table-header-group;
     width: 100%;
   }
 
@@ -2239,15 +2237,13 @@ input, select, button {
     table-layout: fixed;
   }
 
-  /* Only limit table body height, not the whole card */
+  /* Allow full ROI table to display without scroll on mobile */
   .roi-results-table tbody {
-    max-height: 45vh;
-    display: block;
-    overflow-y: auto;
+    display: table-row-group;
   }
 
   .roi-results-table thead {
-    display: table;
+    display: table-header-group;
     width: 100%;
   }
 
