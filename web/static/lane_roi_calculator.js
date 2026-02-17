@@ -149,7 +149,7 @@ function displayLaneROIResults(results) {
         ${results[0].currentLane} → ${results[0].targetLane}
       </div>
       <div style="font-size: 0.9rem; opacity: 0.85; margin-top: 8px;">
-        ${experience} years experience • $${degreeCost.toLocaleString()} investment
+        ${experience} years of teaching experience • $${degreeCost.toLocaleString()} investment
       </div>
     </div>
 
