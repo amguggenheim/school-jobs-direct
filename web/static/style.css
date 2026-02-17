@@ -281,33 +281,33 @@ input, select, button {
   align-items: center;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 32px 24px 28px;
-  box-shadow: 0 2px 15px -3px rgba(0,0,0,0.07), 0 10px 20px -2px rgba(0,0,0,0.04);
+  border-radius: 12px;
+  padding: 20px 20px 18px;
+  box-shadow: 0 2px 12px -2px rgba(0,0,0,0.08), 0 6px 16px -2px rgba(0,0,0,0.04);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
   cursor: default;
 }
 
 .stat:hover {
-  transform: translateY(-5px);
-  box-shadow: 0 8px 25px -5px rgba(0,0,0,0.1), 0 15px 30px -3px rgba(0,0,0,0.06);
+  transform: translateY(-4px);
+  box-shadow: 0 6px 20px -4px rgba(0,0,0,0.12), 0 12px 24px -3px rgba(0,0,0,0.06);
 }
 
 .stat-number {
-  font-size: 3.25rem;
-  font-weight: 900;
+  font-size: 2.25rem;
+  font-weight: 800;
   line-height: 1.1;
   color: #1E293B;
   letter-spacing: -0.03em;
 }
 
 .stat-label {
-  font-size: 0.72rem;
-  font-weight: 700;
+  font-size: 0.7rem;
+  font-weight: 600;
   color: #94a3b8;
-  margin-top: 10px;
+  margin-top: 6px;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
 }
 
 /* ===== Search Section ===== */
@@ -1825,11 +1825,11 @@ input, select, button {
   }
 
   .stat {
-    padding: 22px 24px 20px;
+    padding: 16px 20px 14px;
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
-    border-radius: 12px;
+    border-radius: 10px;
   }
 
   .stat:hover {
@@ -1837,7 +1837,7 @@ input, select, button {
   }
 
   .stat-number {
-    font-size: 2.25rem;
+    font-size: 1.9rem;
     order: 2;
     color: #1e3a5f;
   }
