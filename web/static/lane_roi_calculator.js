@@ -175,13 +175,13 @@ function displayLaneROIResults(results) {
     </div>
 
     <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
-      <table style="width: 100%; border-collapse: collapse;">
+      <table class="roi-results-table" style="width: 100%; border-collapse: collapse;">
         <thead>
           <tr style="background: #1e3a5f; color: white;">
             <th style="padding: 14px; text-align: left; font-weight: 600;">District</th>
             <th style="padding: 14px; text-align: right; font-weight: 600;">Annual Increase</th>
-            <th style="padding: 14px; text-align: center; font-weight: 600;">Break-Even</th>
-            <th style="padding: 14px; text-align: right; font-weight: 600;">Lifetime Gain</th>
+            <th style="padding: 14px; text-align: center; font-weight: 600;" class="hide-mobile-roi">Break-Even</th>
+            <th style="padding: 14px; text-align: right; font-weight: 600;" class="hide-mobile-roi">Lifetime Gain</th>
             <th style="padding: 14px; text-align: center; font-weight: 600;">Worth It?</th>
           </tr>
         </thead>
@@ -211,8 +211,16 @@ function displayLaneROIResults(results) {
               ? `+$${result.annualIncrease.toLocaleString()}/year<div style="font-size: 0.8rem; color: #e67e22; font-weight: 400;">To ${result.actualLane} (+${result.percentIncrease.toFixed(1)}%)</div>`
               : `+$${result.annualIncrease.toLocaleString()}/year<div style="font-size: 0.8rem; color: #666; font-weight: 400;">+${result.percentIncrease.toFixed(1)}%</div>`
           }
+          <div class="mobile-roi-details" style="display: none; font-size: 11px; font-weight: 400; margin-top: 6px; color: #666;">
+            ${result.notRecognized
+              ? 'N/A • $0 gain'
+              : result.breakEvenYears > result.yearsRemaining
+                ? 'Never breaks even'
+                : `${result.breakEvenYears.toFixed(1)} yr payback • ${result.lifetimeGain > 0 ? '+' : ''}$${Math.round(result.lifetimeGain/1000)}k gain`
+            }
+          </div>
         </td>
-        <td style="padding: 14px; text-align: center; font-weight: 600; font-size: 1.1rem; color: ${result.notRecognized ? '#999' : result.breakEvenYears < 5 ? '#48bb78' : result.breakEvenYears < 10 ? '#666' : '#c53030'};">
+        <td style="padding: 14px; text-align: center; font-weight: 600; font-size: 1.1rem; color: ${result.notRecognized ? '#999' : result.breakEvenYears < 5 ? '#48bb78' : result.breakEvenYears < 10 ? '#666' : '#c53030'};" class="hide-mobile-roi">
           ${result.notRecognized
             ? '<span style="color: #999;">N/A</span><div style="font-size: 0.75rem; font-weight: 400; color: #999;">No payback</div>'
             : result.breakEvenYears > result.yearsRemaining
@@ -220,7 +228,7 @@ function displayLaneROIResults(results) {
               : `${result.breakEvenYears.toFixed(1)}<div style="font-size: 0.75rem; font-weight: 400; color: #666;">years</div>`
           }
         </td>
-        <td style="padding: 14px; text-align: right; font-weight: 600; color: ${result.lifetimeGain > 0 ? '#1e3a5f' : '#c53030'};">
+        <td style="padding: 14px; text-align: right; font-weight: 600; color: ${result.lifetimeGain > 0 ? '#1e3a5f' : '#c53030'};" class="hide-mobile-roi">
           ${result.notRecognized
             ? '<span style="color: #c53030;">$0</span><div style="font-size: 0.8rem; color: #c53030; font-weight: 400;">Not worth it</div>'
             : `${result.lifetimeGain > 0 ? '+' : ''}$${result.lifetimeGain.toLocaleString()}<div style="font-size: 0.8rem; color: #666; font-weight: 400;">over ${result.yearsRemaining} years</div>`

@@ -346,14 +346,14 @@ async function displayComparisonResults(results) {
       </div>
 
     <div style="overflow-x: auto; -webkit-overflow-scrolling: touch;">
-      <table style="width: 100%; min-width: 600px; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+      <table class="salary-results-table" style="width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
         <thead>
           <tr style="background: #2c5282; color: white;">
-            <th style="padding: 12px; text-align: left; font-weight: 600; min-width: 150px;">District</th>
+            <th style="padding: 12px; text-align: left; font-weight: 600;">District</th>
             <th style="padding: 12px; text-align: right; font-weight: 600; white-space: nowrap;">Total Salary</th>
-            <th style="padding: 12px; text-align: right; font-weight: 600;">Base Salary</th>
-            <th style="padding: 12px; text-align: center; font-weight: 600;">Experience</th>
-            <th style="padding: 12px; text-align: center; font-weight: 600;">Lane</th>
+            <th style="padding: 12px; text-align: right; font-weight: 600;" class="hide-mobile">Base Salary</th>
+            <th style="padding: 12px; text-align: center; font-weight: 600;" class="hide-mobile">Experience</th>
+            <th style="padding: 12px; text-align: center; font-weight: 600;" class="hide-mobile">Lane</th>
           </tr>
         </thead>
         <tbody>
@@ -371,17 +371,23 @@ async function displayComparisonResults(results) {
           ${result.district}
           ${isHighest ? '<span style="color: #48bb78; font-size: 12px; margin-left: 8px;">HIGHEST</span>' : ''}
           ${isLowest && results.length > 2 ? '<span style="color: #f56565; font-size: 12px; margin-left: 8px;">LOWEST</span>' : ''}
+          <div class="mobile-details" style="display: none; font-size: 12px; font-weight: 400; margin-top: 6px; color: #666;">
+            ${result.credited_experience} yrs • ${result.lane}
+          </div>
         </td>
         <td style="padding: 12px; text-align: right; font-weight: 700; font-size: 18px; color: #2d3748;">
           $${result.total_salary.toLocaleString()}
+          <div class="mobile-details" style="display: none; font-size: 12px; font-weight: 400; margin-top: 4px; color: #666;">
+            Base: $${result.base_salary.toLocaleString()}
+          </div>
         </td>
-        <td style="padding: 12px; text-align: right; color: #666;">
+        <td style="padding: 12px; text-align: right; color: #666;" class="hide-mobile">
           $${result.base_salary.toLocaleString()}
         </td>
-        <td style="padding: 12px; text-align: center; color: #666;">
+        <td style="padding: 12px; text-align: center; color: #666;" class="hide-mobile">
           ${result.credited_experience} years
         </td>
-        <td style="padding: 12px; text-align: center; color: #666;">
+        <td style="padding: 12px; text-align: center; color: #666;" class="hide-mobile">
           ${result.lane}
         </td>
       </tr>
