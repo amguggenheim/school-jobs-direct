@@ -1,5 +1,5 @@
 /**
- * Lane ROI Calculator
+ * Degree ROI Calculator
  * Calculate return on investment for pursuing additional education
  */
 
@@ -42,7 +42,7 @@ const DEGREE_COSTS = {
 };
 
 /**
- * Calculate Lane ROI for a specific district
+ * Calculate Degree ROI for a specific district
  */
 async function calculateLaneROI(district, currentLane, targetLane, experience, degreeCost, yearsRemaining) {
   try {
@@ -102,7 +102,7 @@ async function calculateLaneROI(district, currentLane, targetLane, experience, d
       worthIt
     };
   } catch (error) {
-    console.error('Lane ROI calculation error:', error);
+    console.error('Degree ROI calculation error:', error);
     return null;
   }
 }
@@ -120,7 +120,7 @@ async function calculateMultiDistrictROI(districts, currentLane, targetLane, exp
 }
 
 /**
- * Display Lane ROI results
+ * Display Degree ROI results
  */
 function displayLaneROIResults(results) {
   const container = document.getElementById('lane-roi-results');
@@ -144,7 +144,7 @@ function displayLaneROIResults(results) {
       <div style="margin-bottom: 16px;">
         <img src="/static/logo.png" alt="OneBoard" style="height: 32px; opacity: 0.95;">
       </div>
-      <h3 style="margin: 0 0 16px; font-size: 1.5rem;">Lane ROI Analysis</h3>
+      <h3 style="margin: 0 0 16px; font-size: 1.5rem;">Degree ROI Analysis</h3>
       <div style="font-size: 1.1rem; opacity: 0.95;">
         ${results[0].currentLane} → ${results[0].targetLane}
       </div>
