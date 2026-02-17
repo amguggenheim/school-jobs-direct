@@ -202,11 +202,7 @@
         <h3 style="color: #2c5282; margin-bottom: 16px;">Step 2: Years of Experience</h3>
         <div class="form-group">
           <label for="calc-experience">How many years of teaching experience do you have?</label>
-          <div style="display: flex; gap: 8px; align-items: center;">
-            <button type="button" onclick="adjustExperience(-1)" style="padding: 12px 20px; font-size: 1.5rem; background: #f7fafc; border: 2px solid #e2e8f0; border-radius: 8px; cursor: pointer; font-weight: 600; color: #2c5282;">−</button>
-            <input type="number" id="calc-experience" min="0" max="35" placeholder="10" class="form-control" style="text-align: center; font-size: 1.2rem; flex: 1;">
-            <button type="button" onclick="adjustExperience(1)" style="padding: 12px 20px; font-size: 1.5rem; background: #f7fafc; border: 2px solid #e2e8f0; border-radius: 8px; cursor: pointer; font-weight: 600; color: #2c5282;">+</button>
-          </div>
+          <input type="number" id="calc-experience" min="0" max="35" placeholder="10" class="form-control">
           <p class="form-hint" id="experience-hint" style="display:none; color: #c53030; margin-top: 8px;"></p>
         </div>
         <div style="display: flex; gap: 12px;">
@@ -365,11 +361,7 @@
 
           <div class="form-group">
             <label for="roi-experience">Years of Teaching Experience:</label>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <button type="button" onclick="adjustROIExperience(-1)" style="padding: 12px 20px; font-size: 1.5rem; background: #f7fafc; border: 2px solid #e2e8f0; border-radius: 8px; cursor: pointer; font-weight: 600; color: #2c5282;">−</button>
-              <input type="number" id="roi-experience" min="0" max="35" placeholder="10" class="form-control" style="text-align: center; font-size: 1.2rem; flex: 1;">
-              <button type="button" onclick="adjustROIExperience(1)" style="padding: 12px 20px; font-size: 1.5rem; background: #f7fafc; border: 2px solid #e2e8f0; border-radius: 8px; cursor: pointer; font-weight: 600; color: #2c5282;">+</button>
-            </div>
+            <input type="number" id="roi-experience" min="0" max="35" placeholder="10" class="form-control">
           </div>
 
           <div class="form-group">
@@ -840,27 +832,6 @@
 
       // Scroll to top
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-
-    // Experience increment/decrement functions
-    function adjustExperience(delta) {
-      const input = document.getElementById('calc-experience');
-      const currentValue = parseInt(input.value) || 0;
-      const newValue = Math.max(0, Math.min(35, currentValue + delta));
-      input.value = newValue;
-
-      // Trigger input event to enable next button
-      input.dispatchEvent(new Event('input'));
-    }
-
-    function adjustROIExperience(delta) {
-      const input = document.getElementById('roi-experience');
-      const currentValue = parseInt(input.value) || 0;
-      const newValue = Math.max(0, Math.min(35, currentValue + delta));
-      input.value = newValue;
-
-      // Trigger input event to enable next button
-      input.dispatchEvent(new Event('input'));
     }
   </script>
 </body>
