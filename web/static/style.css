@@ -2226,9 +2226,8 @@ input, select, button {
     margin-top: 3px !important;
   }
 
-  /* Limit ROI table height */
+  /* Make ROI table scrollable if needed, but don't limit header */
   .roi-results-table {
-    max-height: 35vh;
     display: block;
     overflow-y: auto;
   }
@@ -2238,6 +2237,18 @@ input, select, button {
     display: table;
     width: 100%;
     table-layout: fixed;
+  }
+
+  /* Only limit table body height, not the whole card */
+  .roi-results-table tbody {
+    max-height: 45vh;
+    display: block;
+    overflow-y: auto;
+  }
+
+  .roi-results-table thead {
+    display: table;
+    width: 100%;
   }
 
   /* Compact Key Insights */
