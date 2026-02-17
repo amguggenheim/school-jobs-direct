@@ -2156,9 +2156,8 @@ input, select, button {
     margin-top: 3px !important;
   }
 
-  /* Limit table height and make scrollable if needed */
+  /* Make table scrollable if needed, but don't limit comparison card header */
   .salary-results-table {
-    max-height: 40vh;
     display: block;
     overflow-y: auto;
   }
@@ -2168,6 +2167,18 @@ input, select, button {
     display: table;
     width: 100%;
     table-layout: fixed;
+  }
+
+  /* Only limit table body height, not the whole card */
+  .salary-results-table tbody {
+    max-height: 50vh;
+    display: block;
+    overflow-y: auto;
+  }
+
+  .salary-results-table thead {
+    display: table;
+    width: 100%;
   }
 
   /* Hide footer text to save space */
