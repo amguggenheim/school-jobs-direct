@@ -243,60 +243,83 @@ input, select, button {
 
 /* ===== Hero ===== */
 .hero {
-  background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%);
-  color: #fff;
-  padding: 64px 24px 80px;
+  background: #F8FAFC;
+  color: #1E293B;
+  padding: 64px 24px 56px;
   text-align: center;
+  border-bottom: 1px solid #e8edf3;
 }
 
 .hero-inner {
-  max-width: 800px;
+  max-width: 960px;
   margin: 0 auto;
 }
 
 .hero h1 {
-  font-size: 2.5rem;
-  font-weight: 700;
-  margin-bottom: 12px;
+  font-size: 2.75rem;
+  font-weight: 800;
+  margin-bottom: 14px;
   letter-spacing: -0.03em;
+  color: #1E293B;
 }
 
 .hero-subtitle {
-  font-size: 1.15rem;
-  color: rgba(255, 255, 255, 0.85);
-  margin-bottom: 40px;
+  font-size: 1.1rem;
+  color: #475569;
+  margin-bottom: 52px;
+  line-height: 1.7;
+  max-width: 600px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .hero-stats {
-  display: flex;
-  justify-content: center;
-  gap: 48px;
-  border-top: 1px solid rgba(255, 255, 255, 0.18);
-  padding-top: 28px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  max-width: 800px;
+  margin: 0 auto;
 }
 
 .stat {
   display: flex;
   flex-direction: column;
   align-items: center;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 32px 24px 28px;
+  box-shadow: 0 2px 15px -3px rgba(0,0,0,0.07), 0 10px 20px -2px rgba(0,0,0,0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  cursor: default;
+}
+
+.stat:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 8px 25px -5px rgba(0,0,0,0.1), 0 15px 30px -3px rgba(0,0,0,0.06);
 }
 
 .stat-number {
-  font-size: 2rem;
-  font-weight: 700;
-  line-height: 1.2;
+  font-size: 3.25rem;
+  font-weight: 900;
+  line-height: 1.1;
+  color: #1E293B;
+  letter-spacing: -0.03em;
 }
 
 .stat-label {
-  font-size: 0.85rem;
-  color: rgba(255, 255, 255, 0.7);
-  margin-top: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #94a3b8;
+  margin-top: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
 }
 
 /* ===== Search Section ===== */
 .search-section {
   max-width: 960px;
-  margin: -28px auto 0;
+  margin: 32px auto 0;
   padding: 0 24px;
   position: relative;
   z-index: 10;
@@ -1787,30 +1810,50 @@ input, select, button {
   }
 
   .hero {
-    padding: 32px 20px 48px;
+    padding: 36px 16px 40px;
   }
 
   .hero h1 {
-    font-size: 1.6rem;
-    margin-bottom: 8px;
+    font-size: 1.75rem;
+    margin-bottom: 10px;
   }
 
   .hero-subtitle {
-    font-size: 0.9rem;
-    margin-bottom: 20px;
-    line-height: 1.5;
+    font-size: 0.95rem;
+    margin-bottom: 32px;
+    line-height: 1.6;
   }
 
   .hero-stats {
-    gap: 20px;
+    grid-template-columns: 1fr;
+    gap: 12px;
+    max-width: 420px;
+  }
+
+  .stat {
+    padding: 22px 24px 20px;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    border-radius: 12px;
+  }
+
+  .stat:hover {
+    transform: none;
   }
 
   .stat-number {
-    font-size: 1.4rem;
+    font-size: 2.25rem;
+    order: 2;
+    color: #1e3a5f;
   }
 
   .stat-label {
-    font-size: 0.75rem;
+    font-size: 0.7rem;
+    margin-top: 0;
+    text-align: left;
+    order: 1;
+    max-width: 100px;
   }
 
   .search-bar {
@@ -2447,35 +2490,29 @@ input, select, button {
 
 @media (max-width: 480px) {
   .hero {
-    padding: 24px 16px 40px;
+    padding: 28px 16px 36px;
   }
 
   .hero h1 {
-    font-size: 1.4rem;
-    margin-bottom: 6px;
+    font-size: 1.5rem;
+    margin-bottom: 8px;
   }
 
   .hero-subtitle {
-    font-size: 0.85rem;
-    margin-bottom: 16px;
+    font-size: 0.88rem;
+    margin-bottom: 28px;
   }
 
   .hero-stats {
-    gap: 16px;
-    flex-wrap: wrap;
-    justify-content: space-around;
-  }
-
-  .stat {
-    min-width: 80px;
+    gap: 10px;
   }
 
   .stat-number {
-    font-size: 1.2rem;
+    font-size: 1.9rem;
   }
 
   .stat-label {
-    font-size: 0.7rem;
+    font-size: 0.67rem;
   }
 
   .search-section {
