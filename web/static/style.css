@@ -243,34 +243,28 @@ input, select, button {
 
 /* ===== Hero ===== */
 .hero {
-  background: #F8FAFC;
-  color: #1E293B;
-  padding: 64px 24px 56px;
+  background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%);
+  color: #fff;
+  padding: 64px 24px 80px;
   text-align: center;
-  border-bottom: 1px solid #e8edf3;
 }
 
 .hero-inner {
-  max-width: 960px;
+  max-width: 800px;
   margin: 0 auto;
 }
 
 .hero h1 {
-  font-size: 2.75rem;
-  font-weight: 800;
-  margin-bottom: 14px;
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin-bottom: 12px;
   letter-spacing: -0.03em;
-  color: #1E293B;
 }
 
 .hero-subtitle {
-  font-size: 1.1rem;
-  color: #475569;
-  margin-bottom: 52px;
-  line-height: 1.7;
-  max-width: 600px;
-  margin-left: auto;
-  margin-right: auto;
+  font-size: 1.15rem;
+  color: rgba(255, 255, 255, 0.85);
+  margin-bottom: 40px;
 }
 
 .hero-stats {
@@ -319,7 +313,7 @@ input, select, button {
 /* ===== Search Section ===== */
 .search-section {
   max-width: 960px;
-  margin: 32px auto 0;
+  margin: -28px auto 0;
   padding: 0 24px;
   position: relative;
   z-index: 10;
@@ -1810,18 +1804,18 @@ input, select, button {
   }
 
   .hero {
-    padding: 36px 16px 40px;
+    padding: 32px 20px 48px;
   }
 
   .hero h1 {
-    font-size: 1.75rem;
-    margin-bottom: 10px;
+    font-size: 1.6rem;
+    margin-bottom: 8px;
   }
 
   .hero-subtitle {
-    font-size: 0.95rem;
-    margin-bottom: 32px;
-    line-height: 1.6;
+    font-size: 0.9rem;
+    margin-bottom: 20px;
+    line-height: 1.5;
   }
 
   .hero-stats {
@@ -2490,17 +2484,17 @@ input, select, button {
 
 @media (max-width: 480px) {
   .hero {
-    padding: 28px 16px 36px;
+    padding: 24px 16px 40px;
   }
 
   .hero h1 {
-    font-size: 1.5rem;
-    margin-bottom: 8px;
+    font-size: 1.4rem;
+    margin-bottom: 6px;
   }
 
   .hero-subtitle {
-    font-size: 0.88rem;
-    margin-bottom: 28px;
+    font-size: 0.85rem;
+    margin-bottom: 16px;
   }
 
   .hero-stats {
