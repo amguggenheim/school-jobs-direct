@@ -147,7 +147,13 @@ function escapeHTML(str) {
 async function loadStats() {
   try {
     var resp = await fetch('/api/stats');
-    if (!resp.ok) throw new Error('Failed to load stats');
+    if (!resp.ok) {
+      // Silently fail for stats - not critical
+      if (resp.status === 429) {
+        console.warn('Rate limited on stats endpoint');
+      }
+      throw new Error('Failed to load stats');
+    }
     var data = await resp.json();
     document.getElementById('stat-districts').textContent = data.total_districts || 0;
     document.getElementById('stat-listings').textContent = data.total_jobs || 0;
@@ -222,18 +228,35 @@ async function loadJobs() {
   try {
     var url = '/api/jobs' + (params.toString() ? '?' + params.toString() : '');
     var resp = await fetch(url);
-    if (!resp.ok) throw new Error('Failed to load jobs');
+
+    if (!resp.ok) {
+      var errorMsg = 'Unable to load jobs. Please try again later.';
+
+      if (resp.status === 429) {
+        // Rate limit exceeded
+        errorMsg = 'Too many requests. Please wait a minute and try again.';
+      } else if (resp.status === 500) {
+        // Server error
+        errorMsg = 'Server error. Our team has been notified. Please try again in a few minutes.';
+      } else if (resp.status === 503) {
+        // Service unavailable
+        errorMsg = 'Service temporarily unavailable. Please try again in a few minutes.';
+      }
+
+      throw new Error(errorMsg);
+    }
+
     var data = await resp.json();
     allJobs = data.jobs || data || [];
 
-    // Update district counts with ALL jobs (unfiltered) for accurate counts
-    await updateDistrictCounts();
+    // Update district counts based on current filtered results
+    updateDistrictCounts(allJobs);
 
     var sort = document.getElementById('filter-sort').value;
     renderJobs(sortJobs(allJobs, sort));
   } catch (err) {
     console.error('Error loading jobs:', err);
-    jobsList.innerHTML = '<div class="loading-indicator">Unable to load jobs. Please try again later.</div>';
+    jobsList.innerHTML = '<div class="loading-indicator">' + escapeHTML(err.message) + '</div>';
     jobsCount.textContent = '';
   }
 }
@@ -416,17 +439,12 @@ document.addEventListener('click', function(e) {
   }
 });
 
-async function updateDistrictCounts() {
+function updateDistrictCounts(jobs) {
   try {
-    // Fetch ALL jobs (unfiltered) to get accurate counts
-    var resp = await fetch('/api/jobs');
-    if (!resp.ok) return;
-    var data = await resp.json();
-    var allUnfilteredJobs = data.jobs || data || [];
-
+    // Count jobs from the currently filtered results
     var counts = {};
-    for (var i = 0; i < allUnfilteredJobs.length; i++) {
-      var d = allUnfilteredJobs[i].district || '';
+    for (var i = 0; i < jobs.length; i++) {
+      var d = jobs[i].district || '';
       if (d) counts[d] = (counts[d] || 0) + 1;
     }
 
@@ -719,7 +737,14 @@ async function subscribe(e) {
     });
     if (!resp.ok) {
       var errData = await resp.json().catch(function() { return {}; });
-      throw new Error(errData.message || 'Subscription failed');
+      var errorMsg = errData.message || errData.detail || 'Subscription failed';
+
+      // Provide clearer messaging for rate limiting
+      if (resp.status === 429) {
+        errorMsg = 'Too many requests. Please wait a minute and try again.';
+      }
+
+      throw new Error(errorMsg);
     }
     showToast('Subscribed! You\'ll receive job alerts at ' + payload.email + '.');
 
@@ -777,7 +802,14 @@ async function previewAlert() {
     });
     if (!resp.ok) {
       var errData = await resp.json().catch(function() { return {}; });
-      throw new Error(errData.detail || 'Preview failed');
+      var errorMsg = errData.detail || 'Preview failed';
+
+      // Better rate limit messaging
+      if (resp.status === 429) {
+        errorMsg = 'Too many preview requests. Please wait a minute and try again.';
+      }
+
+      throw new Error(errorMsg);
     }
     var data = await resp.json();
     var jobs = data.jobs || [];

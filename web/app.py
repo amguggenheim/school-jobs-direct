@@ -74,14 +74,39 @@ app.add_middleware(
 
 
 # ---------------------------------------------------------------------------
-# Rate limiter — simple sliding-window counter per IP
+# Rate limiter — tiered sliding-window counter per IP
 # ---------------------------------------------------------------------------
-_RATE_LIMIT = 10          # max requests per window
-_RATE_WINDOW = 60         # seconds
-_rate_buckets: dict[str, collections.deque] = {}
-_RATE_LIMITED_PREFIXES = ("/api/jobs", "/api/subscribers", "/api/preview-alert",
-                          "/api/test-alert", "/api/contact", "/api/districts/detect",
-                          "/api/districts/request", "/api/unsubscribe")
+_RATE_WINDOW = 60  # seconds
+
+# Tiered rate limits: endpoint prefix -> (limit per window, descriptive tier name)
+_RATE_LIMITS = {
+    # Read-only endpoints (high traffic, safe to be generous)
+    "read": {
+        "limit": 60,
+        "endpoints": ("/api/jobs", "/api/districts", "/api/stats", "/api/positions"),
+    },
+    # Write endpoints (user actions, moderate limits)
+    "write": {
+        "limit": 15,
+        "endpoints": ("/api/subscribers", "/api/contact", "/api/districts/detect",
+                     "/api/districts/request", "/api/unsubscribe"),
+    },
+    # Sensitive endpoints (email sending, strict limits)
+    "sensitive": {
+        "limit": 5,
+        "endpoints": ("/api/preview-alert", "/api/test-alert"),
+    },
+}
+
+_rate_buckets: dict[str, dict[str, collections.deque]] = {}
+
+
+def _get_rate_limit_tier(path: str) -> tuple[int, str] | None:
+    """Return (limit, tier_name) for a given path, or None if not rate-limited."""
+    for tier_name, config in _RATE_LIMITS.items():
+        if any(path.startswith(endpoint) for endpoint in config["endpoints"]):
+            return (config["limit"], tier_name)
+    return None
 
 
 @app.middleware("http")
@@ -133,23 +158,31 @@ async def security_headers(request: Request, call_next):
 
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
-    """Leaky-bucket rate limiter for search/subscribe endpoints."""
+    """Tiered rate limiter with separate limits for read/write/sensitive endpoints."""
     path = request.url.path
-    if any(path.startswith(p) for p in _RATE_LIMITED_PREFIXES):
+    tier_info = _get_rate_limit_tier(path)
+
+    if tier_info:
+        limit, tier_name = tier_info
         ip = request.headers.get("x-forwarded-for", request.client.host or "unknown").split(",")[0].strip()
         now = _time.monotonic()
 
+        # Initialize per-IP, per-tier buckets
         if ip not in _rate_buckets:
-            _rate_buckets[ip] = collections.deque()
-        bucket = _rate_buckets[ip]
+            _rate_buckets[ip] = {}
+        if tier_name not in _rate_buckets[ip]:
+            _rate_buckets[ip][tier_name] = collections.deque()
+
+        bucket = _rate_buckets[ip][tier_name]
 
         # Expire old entries
         while bucket and bucket[0] < now - _RATE_WINDOW:
             bucket.popleft()
 
-        if len(bucket) >= _RATE_LIMIT:
+        if len(bucket) >= limit:
+            logger.warning(f"Rate limit exceeded for IP {ip} on {tier_name} tier ({path})")
             return JSONResponse(
-                {"detail": "Too many requests. Please try again in a minute."},
+                {"detail": f"Too many requests. Please wait a minute and try again."},
                 status_code=429,
             )
         bucket.append(now)

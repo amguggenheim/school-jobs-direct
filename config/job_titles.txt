@@ -62,6 +62,7 @@ teacher-summer
 -summer-
 summer enrichment
 summer bridge
+summer learning
 credit recovery
 esy
 extended school year
