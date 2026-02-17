@@ -452,8 +452,7 @@ function updateDistrictCounts(jobs) {
     var opts = select.options;
     for (var i = 1; i < opts.length; i++) { // skip "All Districts"
       var name = opts[i].value;
-      var count = counts[name] || 0;
-      opts[i].textContent = name + ' (' + count + ')';
+      opts[i].textContent = name;
     }
   } catch (err) {
     console.error('Error updating district counts:', err);
