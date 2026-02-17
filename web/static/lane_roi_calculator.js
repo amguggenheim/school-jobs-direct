@@ -46,33 +46,77 @@ const DEGREE_COSTS = {
  */
 async function calculateLaneROI(district, currentLane, targetLane, experience, degreeCost, yearsRemaining) {
   try {
-    // Fetch salaries for both lanes
-    const [currentSalary, targetSalary] = await Promise.all([
-      fetch('/api/calculate-salary', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          district,
-          experience,
-          lane: currentLane,
-          nbct: false
-        })
-      }).then(r => r.ok ? r.json() : null),
+    // Fetch current lane salary
+    const currentSalary = await fetch('/api/calculate-salary', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        district,
+        experience,
+        lane: currentLane,
+        nbct: false
+      })
+    }).then(r => r.ok ? r.json() : null);
 
-      fetch('/api/calculate-salary', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          district,
-          experience,
-          lane: targetLane,
-          nbct: false
-        })
-      }).then(r => r.ok ? r.json() : null)
-    ]);
-
-    if (!currentSalary || !targetSalary) {
+    if (!currentSalary) {
       return null;
+    }
+
+    // Try to fetch target lane, with fallback to lower lanes if not available
+    const laneFallbacks = {
+      'PhD': ['MA+90', 'MA+60', 'MA+45', 'MA+30', 'MA+15', 'MA'],
+      'MA+90': ['MA+60', 'MA+45', 'MA+30', 'MA+15', 'MA'],
+      'MA+60': ['MA+45', 'MA+30', 'MA+15', 'MA'],
+      'MA+45': ['MA+30', 'MA+15', 'MA'],
+      'MA+30': ['MA+15', 'MA'],
+      'MA+15': ['MA'],
+      'MA': [],
+      'BA+15': ['BA'],
+      'BA': []
+    };
+
+    let targetSalary = null;
+    let actualLane = targetLane;
+    const fallbacks = [targetLane, ...(laneFallbacks[targetLane] || [])];
+
+    for (const lane of fallbacks) {
+      const result = await fetch('/api/calculate-salary', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          district,
+          experience,
+          lane: lane,
+          nbct: false
+        })
+      }).then(r => r.ok ? r.json() : null);
+
+      if (result && result.total_salary > currentSalary.total_salary) {
+        targetSalary = result;
+        actualLane = lane;
+        break;
+      }
+    }
+
+    if (!targetSalary) {
+      // No higher lane available - district doesn't recognize any upgrade
+      return {
+        district,
+        currentLane,
+        targetLane,
+        actualLane: currentLane,
+        experience,
+        currentSalary: currentSalary.total_salary,
+        targetSalary: currentSalary.total_salary,
+        annualIncrease: 0,
+        breakEvenYears: 999,
+        lifetimeGain: -degreeCost,
+        percentIncrease: 0,
+        degreeCost,
+        yearsRemaining,
+        notRecognized: true,
+        worthIt: false
+      };
     }
 
     const annualIncrease = targetSalary.total_salary - currentSalary.total_salary;
@@ -88,7 +132,7 @@ async function calculateLaneROI(district, currentLane, targetLane, experience, d
       district,
       currentLane,
       targetLane,
-      actualLane: targetSalary.lane || targetLane, // What lane district actually uses
+      actualLane: actualLane, // What lane district actually uses
       experience,
       currentSalary: currentSalary.total_salary,
       targetSalary: targetSalary.total_salary,
