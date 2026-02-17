@@ -2096,7 +2096,10 @@ input, select, button {
   }
 
   #salary-results img[src*="logo"] {
-    height: 24px !important;
+    max-width: 160px !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: 32px !important;
     margin-bottom: 8px !important;
   }
 

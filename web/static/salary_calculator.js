@@ -323,7 +323,7 @@ async function displayComparisonResults(results) {
       <!-- OneBoard branded header -->
       <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: clamp(16px, 5vw, 32px); text-align: center;">
         <div style="margin-bottom: 16px;">
-          <img src="/static/logo.png" alt="OneBoard" style="height: 32px; opacity: 0.95;">
+          <img src="/static/logo.png" alt="OneBoard" style="height: auto; max-width: 200px; width: 100%; max-height: 40px; opacity: 0.95;">
         </div>
         <div style="font-size: 14px; opacity: 0.9; margin-bottom: 8px; letter-spacing: 0.5px;">SALARY COMPARISON</div>
         <div style="font-size: 15px; opacity: 0.85; margin-bottom: 12px; line-height: 1.5;">
