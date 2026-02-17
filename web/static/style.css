@@ -2277,6 +2277,119 @@ input, select, button {
     display: none !important;
   }
 
+  /* Modal improvements on mobile */
+  .modal-card {
+    padding: 24px 20px !important;
+    max-width: calc(100vw - 32px) !important;
+    margin: 0 16px;
+  }
+
+  .modal-card h2 {
+    font-size: 1.3rem !important;
+  }
+
+  .modal-card p {
+    font-size: 0.95rem !important;
+  }
+
+  /* Toast notifications mobile */
+  .toast-container {
+    top: 68px !important;
+    right: 12px !important;
+    left: 12px !important;
+  }
+
+  .toast {
+    min-width: unset !important;
+    width: 100% !important;
+  }
+
+  /* Form validation messages */
+  .form-hint {
+    font-size: 13px !important;
+    line-height: 1.4 !important;
+  }
+
+  /* Ensure wizard steps are readable */
+  .wizard-step h3 {
+    font-size: 1.2rem !important;
+  }
+
+  .wizard-step label {
+    font-size: 15px !important;
+  }
+
+  /* Job card improvements */
+  .job-card-title a {
+    word-break: break-word !important;
+    overflow-wrap: break-word !important;
+    hyphens: auto !important;
+  }
+
+  /* Prevent any rogue fixed widths */
+  img {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
+  /* Email alert form specific */
+  .alert-box {
+    padding: 16px !important;
+  }
+
+  .alert-box h3 {
+    font-size: 1.2rem !important;
+  }
+
+  /* Privacy policy readability */
+  .privacy-item h3 {
+    font-size: 1.1rem !important;
+  }
+
+  .privacy-item p {
+    font-size: 14px !important;
+    line-height: 1.6 !important;
+  }
+
+  /* Break long URLs/links */
+  a {
+    word-break: break-word !important;
+    overflow-wrap: break-word !important;
+  }
+
+  /* Ensure buttons text wraps if needed */
+  .btn {
+    white-space: normal !important;
+    text-align: center !important;
+    line-height: 1.3 !important;
+  }
+
+  /* Hero section responsive text */
+  .hero h1 {
+    word-break: break-word !important;
+    line-height: 1.2 !important;
+  }
+
+  /* Job card meta spacing */
+  .job-card-meta span {
+    display: inline-block !important;
+  }
+
+  /* Ensure no element extends beyond viewport */
+  body, html {
+    overflow-x: hidden !important;
+  }
+
+  .page-section {
+    padding: 0 16px !important;
+  }
+
+  /* Fix any tables that might overflow */
+  table {
+    table-layout: fixed !important;
+    word-break: break-word !important;
+  }
+
   .footer {
     padding: 24px 16px;
   }
