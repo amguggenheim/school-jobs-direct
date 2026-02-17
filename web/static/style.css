@@ -1950,6 +1950,28 @@ input, select, button {
     padding: 12px 8px !important;
   }
 
+  /* Single district results mobile responsive */
+  #salary-results table td {
+    word-break: break-word;
+    max-width: 50vw;
+  }
+
+  #salary-results table {
+    table-layout: fixed;
+  }
+
+  /* Prevent comparison card text overflow */
+  #salary-results div {
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+  }
+
+  /* Ensure large numbers don't overflow */
+  #salary-results [style*="font-size: 48px"],
+  #salary-results [style*="font-size: clamp"] {
+    font-size: clamp(28px, 8vw, 48px) !important;
+  }
+
   .footer {
     padding: 24px 16px;
   }
@@ -2577,21 +2599,13 @@ body:has(.modal-overlay:not([style*="display: none"])) > *:not(.modal-overlay) {
     grid-template-columns: 1fr 1fr;
   }
 
-  /* Sticky mobile share button */
+  /* Hide share button on mobile */
   .mobile-share-sticky {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    background: white;
-    padding: 12px 16px;
-    box-shadow: 0 -2px 12px rgba(0,0,0,0.15);
-    z-index: 100;
+    display: none !important;
   }
 
-  .mobile-share-sticky .share-btn {
-    width: 100%;
-    font-size: 1.1rem;
+  .share-section {
+    display: none !important;
   }
 }
 
