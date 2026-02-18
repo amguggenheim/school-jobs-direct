@@ -117,9 +117,15 @@ class BaseScraper(ABC):
             user_agent=_random_ua(),
             viewport={"width": 1280, "height": 720},
         )
-        context.add_init_script(
-            "Object.defineProperty(navigator, 'webdriver', {get: () => undefined})"
-        )
+        context.add_init_script("""
+            Object.defineProperty(navigator, 'webdriver', {get: () => undefined});
+            const getParameter = WebGLRenderingContext.prototype.getParameter;
+            WebGLRenderingContext.prototype.getParameter = function(parameter) {
+                if (parameter === 37445) return 'Intel Inc.';
+                if (parameter === 37446) return 'Intel(R) Iris(TM) Plus Graphics 640';
+                return getParameter.call(this, parameter);
+            };
+        """)
         return context
 
     def _setup_page_routing(self, page) -> None:
