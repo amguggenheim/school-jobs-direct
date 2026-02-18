@@ -107,6 +107,10 @@ class EmailService:
         Uses EmailReportBuilder to construct HTML sections,
         then sends via SMTP.
         """
+        # Audit emails temporarily disabled
+        logger.info("Audit emails disabled — skipping.")
+        return False
+
         # Normalize None to empty collections
         missing_location_jobs = missing_location_jobs or []
         zero_job_districts = zero_job_districts or []
