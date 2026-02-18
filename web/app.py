@@ -1490,8 +1490,11 @@ async def trigger_scrape(
     if _scrape_running:
         return {"message": "Scrape already in progress. Please wait for it to complete."}
 
-    # Trigger scrape in background
-    background_tasks.add_task(run_scrape)
+    # run_scrape is synchronous/blocking — must run in a thread to avoid blocking the event loop
+    async def _run_scrape_in_thread():
+        await run_in_threadpool(run_scrape)
+
+    background_tasks.add_task(_run_scrape_in_thread)
     return {"message": "Scrape triggered successfully. This will take several minutes to complete."}
 
 
