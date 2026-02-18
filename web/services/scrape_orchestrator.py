@@ -175,6 +175,8 @@ class ScrapeOrchestrator:
         self.db = db
         self.project_root = project_root
 
+    MAX_TOTAL_RUN_TIME = 90 * 60  # 90 minutes — prevents hung processes on Render
+
     def run_scrape(self) -> ScrapeResult:
         """
         Execute a full scrape cycle across all active districts.
@@ -185,6 +187,7 @@ class ScrapeOrchestrator:
         Note: Lock management is handled by the caller (run_scrape() in app.py)
         """
         result = ScrapeResult()
+        run_start = time.time()
 
         try:
             logger.info("Starting scheduled scrape run.")
@@ -214,6 +217,17 @@ class ScrapeOrchestrator:
                 districts = self.db.get_districts(active_only=True)
 
                 for idx, dist in enumerate(districts):
+                    # Watchdog: abort if the session has run too long
+                    elapsed = time.time() - run_start
+                    if elapsed > self.MAX_TOTAL_RUN_TIME:
+                        msg = (
+                            f"Global session timeout after {elapsed / 60:.0f}m "
+                            f"({idx}/{len(districts)} districts completed)"
+                        )
+                        logger.warning("⏱ %s — breaking scrape loop.", msg)
+                        result.district_errors["__watchdog__"] = msg
+                        break
+
                     # Inter-district jitter to avoid platform-wide bot detection
                     if idx > 0:
                         jitter = random.uniform(
@@ -235,15 +249,20 @@ class ScrapeOrchestrator:
 
                     self._scrape_district(scraper_instance, result)
 
-            # Log summary
-            ok_count = len(districts) - len(result.zero_job_districts)
+            # Post-game summary report
+            total_time = time.time() - run_start
+            h, rem = divmod(int(total_time), 3600)
+            m, s = divmod(rem, 60)
+            real_errors = {k: v for k, v in result.district_errors.items() if not k.startswith("__")}
+            successful = len(result.district_job_counts) - len(real_errors)
             logger.info(
-                "Scrape complete. %d new jobs upserted. "
-                "Scrape health: %d districts OK, %d returned 0 jobs%s",
+                "═══ Scrape Summary ═══  Districts: %d | Successful: %d | "
+                "Failed/Blocked: %d | New Jobs: %d | Time: %02d:%02d:%02d",
+                len(result.district_job_counts),
+                successful,
+                len(real_errors),
                 result.total_new_jobs,
-                ok_count,
-                len(result.zero_job_districts),
-                f": {result.zero_job_districts}" if result.zero_job_districts else "",
+                h, m, s,
             )
 
         except Exception as exc:
@@ -297,17 +316,26 @@ class ScrapeOrchestrator:
             # Track missing locations
             self._check_missing_locations(name, raw_listings, result)
 
-            # Process and categorize jobs
-            matched = self._process_jobs(name, raw_listings, scraper.title_patterns, result)
+            # Categorize jobs in memory (no DB writes yet)
+            matched_listings = self._categorize_jobs(name, raw_listings, scraper.title_patterns, result)
 
-            # Log to database
-            self.db.log_scrape_run(
-                district=name,
-                jobs_found=len(raw_listings),
-                jobs_matched=matched,
-                new_jobs=result.total_new_jobs,
-                duration_seconds=duration,
-            )
+            # Atomically commit all jobs + scrape log for this district.
+            # If any DB write fails the whole district is rolled back — no
+            # half-committed district data.
+            new_this_district = 0
+            with self.db.transaction() as cur:
+                for listing in matched_listings:
+                    if self.db.upsert_job_cur(listing, cur):
+                        new_this_district += 1
+                self.db.log_scrape_run_cur(
+                    cur,
+                    district=name,
+                    jobs_found=len(raw_listings),
+                    jobs_matched=len(matched_listings),
+                    new_jobs=new_this_district,
+                    duration_seconds=duration,
+                )
+            result.total_new_jobs += new_this_district
 
         except FuturesTimeoutError:
             duration = time.time() - time.time()
@@ -394,49 +422,41 @@ class ScrapeOrchestrator:
                         district_name
                     ))
 
-    def _process_jobs(
+    def _categorize_jobs(
         self,
         district_name: str,
         listings: List[Any],
         title_patterns: List[Dict],
-        result: ScrapeResult
-    ) -> int:
-        """
-        Filter, categorize, and insert jobs into database.
+        result: ScrapeResult,
+    ) -> List[Any]:
+        """Filter and categorize listings in memory — no DB writes.
 
-        Returns:
-            Number of jobs matched and inserted
+        Returns the list of categorized JobListing objects ready for
+        atomic insertion by the caller.  Updates result.excluded_jobs
+        as a side effect.
         """
         from utils.text_match import matches_any_title, get_exclusion_reason
 
-        matched = 0
-
+        matched = []
         for listing in listings:
-            # Clean up JavaScript artifacts in titles
             listing.title = self._clean_title(listing.title)
 
-            # Check exclusions first
             reason = get_exclusion_reason(
                 listing.title,
                 title_patterns,
-                listing.location or ""
+                listing.location or "",
             )
             if reason:
                 result.excluded_jobs.append((listing.title, district_name, reason))
                 continue
 
-            # Categorize if possible, otherwise "other"
             cat = matches_any_title(
                 listing.title,
                 title_patterns,
-                listing.location or ""
+                listing.location or "",
             )
             listing.category = cat if cat else "other"
-            matched += 1
-
-            inserted = self.db.upsert_job(listing)
-            if inserted:
-                result.total_new_jobs += 1
+            matched.append(listing)
 
         return matched
 

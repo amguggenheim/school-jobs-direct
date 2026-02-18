@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -251,6 +252,35 @@ class PostgresDB:
         """Return a context-managed cursor that auto-returns the connection."""
         return _PooledCursor(self)
 
+    @contextmanager
+    def transaction(self):
+        """Context manager for explicit transactions.
+
+        Yields a psycopg2 cursor with autocommit disabled.  Commits on clean
+        exit; rolls back and re-raises on any exception.  Always resets the
+        connection to autocommit=True before returning it to the pool so that
+        other callers are not affected.
+
+        Usage::
+
+            with self.db.transaction() as cur:
+                self.db.upsert_job_cur(job, cur)
+                self.db.log_scrape_run_cur(cur, district=name, ...)
+        """
+        conn = self._getconn()
+        conn.autocommit = False
+        cur = conn.cursor()
+        try:
+            yield cur
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            cur.close()
+            conn.autocommit = True  # Reset before returning to pool
+            self._putconn(conn)
+
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
@@ -370,6 +400,45 @@ class PostgresDB:
             ))
             row = cur.fetchone()
             return bool(row and row[0])
+
+    def upsert_job_cur(self, job: JobListing, cur) -> bool:
+        """Upsert a job using an externally provided cursor.
+
+        Identical to ``upsert_job`` but uses the caller's cursor so the
+        operation participates in an existing transaction.  Returns ``True``
+        when the row is brand-new.
+        """
+        now = _now()
+        job_id = job.job_id or _generate_job_id(job.district, job.title, job.url)
+        sql = """
+            INSERT INTO jobs (
+                job_id, district, title, url, category, location,
+                posted_date, closing_date, description_snippet,
+                first_seen, last_seen, notified
+            ) VALUES (
+                %s, %s, %s, %s, %s, %s,
+                %s, %s, %s,
+                %s, %s, %s
+            )
+            ON CONFLICT (job_id) DO UPDATE
+                SET last_seen           = EXCLUDED.last_seen,
+                    url                 = EXCLUDED.url,
+                    category            = COALESCE(NULLIF(EXCLUDED.category, ''), jobs.category),
+                    location            = COALESCE(NULLIF(EXCLUDED.location, ''), jobs.location),
+                    posted_date         = COALESCE(NULLIF(EXCLUDED.posted_date, ''), jobs.posted_date),
+                    closing_date        = COALESCE(NULLIF(EXCLUDED.closing_date, ''), jobs.closing_date),
+                    description_snippet = COALESCE(NULLIF(EXCLUDED.description_snippet, ''), jobs.description_snippet)
+            RETURNING (xmax = 0) AS is_new;
+        """
+        cur.execute(sql, (
+            job_id, job.district, job.title, job.url,
+            job.category or "", job.location or "",
+            job.posted_date or None, job.closing_date or None,
+            job.description_snippet or "",
+            now, now, job.notified,
+        ))
+        row = cur.fetchone()
+        return bool(row and row[0])
 
     def get_all_jobs(
         self,
@@ -651,6 +720,27 @@ class PostgresDB:
                 _now(), district, jobs_found, jobs_matched,
                 new_jobs, errors, duration_seconds,
             ))
+
+    def log_scrape_run_cur(
+        self,
+        cur,
+        district: str,
+        jobs_found: int = 0,
+        jobs_matched: int = 0,
+        new_jobs: int = 0,
+        errors: str = "",
+        duration_seconds: float = 0.0,
+    ) -> None:
+        """Log a scrape run using an externally provided cursor (for transactions)."""
+        sql = """
+            INSERT INTO scrape_runs
+                (run_time, district, jobs_found, jobs_matched, new_jobs, errors, duration_seconds)
+            VALUES (%s, %s, %s, %s, %s, %s, %s);
+        """
+        cur.execute(sql, (
+            _now(), district, jobs_found, jobs_matched,
+            new_jobs, errors, duration_seconds,
+        ))
 
     def get_last_scrape_time(self) -> Optional[datetime]:
         """Return the most recent successful scrape run_time, or None."""
