@@ -57,7 +57,15 @@ class PlaywrightContext:
         try:
             from playwright.sync_api import sync_playwright
             self._pw_context = sync_playwright().start()
-            self._browser = self._pw_context.chromium.launch(headless=True)
+            self._browser = self._pw_context.chromium.launch(
+                headless=True,
+                args=[
+                    "--no-sandbox",
+                    "--disable-setuid-sandbox",
+                    "--disable-dev-shm-usage",
+                    "--disable-blink-features=AutomationControlled",
+                ],
+            )
             BaseScraper._shared_browser = self._browser
             logger.info("Shared Playwright browser launched for scrape run.")
         except Exception as exc:
@@ -261,13 +269,14 @@ class ScrapeOrchestrator:
         from utils.text_match import matches_any_title, get_exclusion_reason
 
         name = scraper.name
-        logger.info("Scraping %s (%s)...", name, scraper.scraper_type)
+        logger.info("── Starting %s [%s]", name, scraper.scraper_type)
 
         try:
             scraper_obj, raw_listings, duration = scraper.scrape_with_retry()
 
             result.district_job_counts[name] = len(raw_listings)
             result.district_scrapers[name] = scraper.scraper_type
+            logger.info("✓ %s — %d listings (%.1fs)", name, len(raw_listings), duration)
 
             # Check for URL redirect and persist if meaningful
             if getattr(scraper_obj, "_redirected_url", None):
@@ -301,9 +310,9 @@ class ScrapeOrchestrator:
             )
 
         except FuturesTimeoutError:
-            duration = time.time() - time.time()  # Approximation
+            duration = time.time() - time.time()
             error_msg = f"Timed out after {DISTRICT_TIMEOUT()}s"
-            logger.error("Scrape timed out for %s after %ds", name, DISTRICT_TIMEOUT())
+            logger.error("✗ %s — timed out after %ds", name, DISTRICT_TIMEOUT())
             result.district_errors[name] = error_msg
             self.db.log_scrape_run(
                 district=name,
@@ -314,7 +323,7 @@ class ScrapeOrchestrator:
         except ScraperBlocked as exc:
             duration = time.time() - time.time()
             error_msg = f"Blocked: {exc}"
-            logger.warning("Scraper blocked for %s: %s — skipping", name, exc)
+            logger.warning("✗ %s — blocked: %s", name, exc)
             result.district_errors[name] = error_msg
             self.db.log_scrape_run(
                 district=name,
@@ -325,7 +334,7 @@ class ScrapeOrchestrator:
         except Exception as exc:
             duration = time.time() - time.time()
             error_msg = str(exc)
-            logger.error("Scrape failed for %s: %s", name, exc)
+            logger.error("✗ %s — error: %s", name, exc)
             result.district_errors[name] = error_msg
             self.db.log_scrape_run(
                 district=name,

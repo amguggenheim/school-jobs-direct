@@ -65,15 +65,15 @@ class BrowserScraper(BaseScraper):
 
     def _scrape_with_browser(self, browser, jobs_url: str) -> list[JobListing]:
         """Run the PeopleSoft scraping logic using an existing browser instance."""
-        context = browser.new_context(
-            user_agent=self.user_agent,
-            viewport={"width": 1280, "height": 720},
-        )
+        context = self._new_context(browser)
         try:
             page = context.new_page()
+            page.set_default_navigation_timeout(45000)
+            page.set_default_timeout(35000)
+            self._setup_page_routing(page)
 
             logger.info(f"[{self.district_name}] Loading {jobs_url}")
-            page.goto(jobs_url, wait_until="networkidle", timeout=60000)
+            page.goto(jobs_url, wait_until="networkidle", timeout=45000)
             page.wait_for_timeout(3000)
 
             # PeopleSoft sometimes shows "cookies required" on first visit.
@@ -86,7 +86,7 @@ class BrowserScraper(BaseScraper):
                     page.wait_for_timeout(3000)
                 except Exception:
                     pass
-                page.goto(jobs_url, wait_until="networkidle", timeout=60000)
+                page.goto(jobs_url, wait_until="networkidle", timeout=45000)
                 page.wait_for_timeout(3000)
 
             try:

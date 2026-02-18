@@ -171,18 +171,14 @@ class RedRoverScraper(BaseScraper):
 
     def _scrape_dom(self, browser) -> list[JobListing]:
         """Extract from rendered DOM — legacy MUI and mid-era layouts."""
-        context = browser.new_context(
-            user_agent=self.user_agent,
-            viewport={"width": 1280, "height": 720},
-        )
+        context = self._new_context(browser)
         try:
             page = context.new_page()
-            page.route(
-                "**/*.{png,jpg,jpeg,gif,svg,css,woff,woff2,ttf,eot}",
-                lambda route: route.abort(),
-            )
+            page.set_default_navigation_timeout(45000)
+            page.set_default_timeout(35000)
+            self._setup_page_routing(page)
 
-            page.goto(self.base_url, wait_until="networkidle", timeout=60000)
+            page.goto(self.base_url, wait_until="networkidle", timeout=45000)
 
             for sel in ['[aria-label="job opening"]', 'a[href*="/opening/"]']:
                 try:

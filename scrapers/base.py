@@ -15,10 +15,25 @@ from storage.models import JobListing
 
 logger = logging.getLogger(__name__)
 
-# Try to import fake-useragent; fall back gracefully
+# Curated list of modern, realistic User-Agent strings (Chrome/Edge/Safari).
+# Used as fallback when fake-useragent is unavailable.
+_MODERN_UA_LIST = [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 Edg/122.0.0.0",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36 Edg/121.0.0.0",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_3_1) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.3.1 Safari/605.1.15",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 13_6_4) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2.1 Safari/605.1.15",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:123.0) Gecko/20100101 Firefox/123.0",
+]
+
+# Try to import fake-useragent for even broader rotation; fall back to curated list
 try:
     from fake_useragent import UserAgent as _FakeUA
-    _ua_provider = _FakeUA(fallback="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+    _ua_provider = _FakeUA(fallback=_MODERN_UA_LIST[0])
 except ImportError:
     _ua_provider = None
 
@@ -38,10 +53,10 @@ class ScraperBlocked(Exception):
 
 
 def _random_ua() -> str:
-    """Return a random realistic browser User-Agent string."""
+    """Return a random modern browser User-Agent string."""
     if _ua_provider:
         return _ua_provider.random
-    return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    return random.choice(_MODERN_UA_LIST)
 
 
 class BaseScraper(ABC):
@@ -91,8 +106,39 @@ class BaseScraper(ABC):
             return BaseScraper._shared_browser
         return None
 
+    def _new_context(self, browser):
+        """Create a stealth-configured browser context with anti-fingerprint measures.
+
+        Rotates to a fresh User-Agent on every call and injects an init script
+        that removes the ``navigator.webdriver`` property so bot-detection
+        scripts cannot detect headless Chromium.
+        """
+        context = browser.new_context(
+            user_agent=_random_ua(),
+            viewport={"width": 1280, "height": 720},
+        )
+        context.add_init_script(
+            "Object.defineProperty(navigator, 'webdriver', {get: () => undefined})"
+        )
+        return context
+
+    def _setup_page_routing(self, page) -> None:
+        """Abort image, stylesheet, font, and media requests to save RAM.
+
+        Uses Playwright's resource-type filter (more reliable than file-extension
+        globs, catches CDN-served assets with no extension in the URL).
+        """
+        page.route(
+            "**/*",
+            lambda route: (
+                route.abort()
+                if route.request.resource_type in ("image", "stylesheet", "font", "media")
+                else route.continue_()
+            ),
+        )
+
     def _get_new_page(self):
-        """Create a new Playwright browser page with the scraper's user agent.
+        """Create a new Playwright browser page.
 
         Returns a (context, page) tuple. Caller must close the context when
         done.  Raises ``ScraperBlocked`` if the shared browser is unavailable.
@@ -116,13 +162,11 @@ class BaseScraper(ABC):
                             status_code=503,
                         )
 
-        context = browser.new_context(user_agent=self.user_agent)
+        context = self._new_context(browser)
         page = context.new_page()
-        # Block images/CSS/fonts to save RAM
-        page.route(
-            "**/*.{png,jpg,jpeg,gif,svg,css,woff,woff2,ttf,eot}",
-            lambda route: route.abort(),
-        )
+        page.set_default_navigation_timeout(45000)
+        page.set_default_timeout(35000)
+        self._setup_page_routing(page)
         return context, page
 
     @staticmethod
