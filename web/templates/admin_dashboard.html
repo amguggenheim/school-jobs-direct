@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OneBoard Admin</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f7fafc;
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* ── Key entry overlay ── */
+    #key-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+    #key-overlay.hidden { display: none; }
+    .key-form {
+      background: white;
+      padding: 36px;
+      border-radius: 10px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.18);
+      width: 360px;
+      text-align: center;
+    }
+    .key-form h2 { color: #1e3a5f; margin-bottom: 8px; font-size: 20px; }
+    .key-form p { color: #666; font-size: 14px; margin-bottom: 20px; }
+    .key-form input {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1px solid #cbd5e0;
+      border-radius: 6px;
+      font-size: 14px;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    .key-form input:focus { border-color: #2c5282; }
+    .key-form button {
+      width: 100%;
+      padding: 10px 14px;
+      background: #1e3a5f;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .key-form button:hover { background: #2c5282; }
+    .key-error { color: #c53030; font-size: 13px; margin-top: 8px; }
+
+    /* ── Sidebar ── */
+    #sidebar {
+      width: 220px;
+      min-width: 220px;
+      background: #1a2f4a;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    .sidebar-brand {
+      padding: 24px 20px 20px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .sidebar-brand .brand-name {
+      color: white;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+    .sidebar-brand .brand-sub {
+      color: rgba(255,255,255,0.45);
+      font-size: 12px;
+      margin-top: 2px;
+    }
+    .sidebar-nav {
+      padding: 12px 0;
+      flex: 1;
+    }
+    .nav-link {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 20px;
+      color: rgba(255,255,255,0.75);
+      font-size: 14px;
+      cursor: pointer;
+      border-left: 3px solid transparent;
+      text-decoration: none;
+      transition: background 0.12s;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.07); }
+    .nav-link.active {
+      background: rgba(255,255,255,0.12);
+      border-left-color: #fff;
+      color: #fff;
+      font-weight: 600;
+    }
+    .nav-icon { font-size: 16px; width: 20px; text-align: center; }
+
+    /* ── Main area ── */
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ── Topbar ── */
+    #topbar {
+      background: white;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    #topbar-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #1e3a5f;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* ── Health badge ── */
+    #health-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    #health-badge:hover { opacity: 0.85; }
+    #health-badge.status-loading { background: #edf2f7; color: #718096; }
+    #health-badge.status-no_data { background: #edf2f7; color: #718096; }
+    #health-badge.status-healthy { background: #c6f6d5; color: #22543d; }
+    #health-badge.status-issues { background: #feebc8; color: #7b341e; }
+    #health-badge.status-critical { background: #fed7d7; color: #742a2a; }
+
+    /* ── Content area ── */
+    #content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 28px;
+    }
+
+    /* ── Tab panels ── */
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ── Shared components ── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    .stat-card {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    .stat-label { font-size: 13px; color: #666; margin-bottom: 6px; }
+    .stat-value { font-size: 32px; font-weight: 700; color: #1e3a5f; }
+    .stat-card.alert .stat-value { color: #c53030; }
+    .stat-card.warn .stat-value { color: #c05621; }
+
+    .section {
+      background: white;
+      padding: 20px 24px;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      margin-bottom: 24px;
+    }
+    .section h2 {
+      color: #2c5282;
+      font-size: 17px;
+      margin-bottom: 14px;
+    }
+    .section-empty { color: #888; font-size: 14px; margin-top: 8px; }
+
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 14px;
+    }
+    th {
+      background: #f7fafc;
+      font-weight: 600;
+      color: #2c5282;
+      font-size: 13px;
+    }
+    tr:last-child td { border-bottom: none; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-red { background: #fff5f5; color: #c53030; }
+    .badge-orange { background: #fffaf0; color: #c05621; }
+    .badge-green { background: #f0fff4; color: #276749; }
+    .badge-gray { background: #f7fafc; color: #4a5568; }
+
+    .change-positive { color: #276749; font-weight: 600; }
+    .change-negative { color: #c53030; font-weight: 600; }
+    .change-zero { color: #888; }
+
+    .alert-box {
+      border-radius: 6px;
+      padding: 12px 16px;
+      margin-bottom: 12px;
+      font-size: 14px;
+    }
+    .alert-box.red { background: #fff5f5; border: 1px solid #fc8181; color: #c53030; }
+    .alert-box.orange { background: #fffaf0; border: 1px solid #fbd38d; color: #c05621; }
+    .alert-box.blue { background: #ebf8ff; border: 1px solid #90cdf4; color: #2b6cb0; }
+
+    .error-box {
+      background: #fff5f5;
+      border: 1px solid #fc8181;
+      color: #c53030;
+      padding: 16px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+    }
+    .loading { text-align: center; padding: 40px; color: #666; }
+
+    .header-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .timestamp { color: #888; font-size: 14px; margin-top: 4px; }
+
+    .btn {
+      padding: 8px 16px;
+      background: #1e3a5f;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #2c5282; }
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 13px;
+    }
+
+    .footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid #e2e8f0;
+      font-size: 13px;
+      color: #888;
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .no-data-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: #666;
+    }
+    .no-data-state h2 { color: #4a5568; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+
+  <!-- Key entry overlay -->
+  <div id="key-overlay">
+    <div class="key-form">
+      <h2>OneBoard Admin</h2>
+      <p>Enter your admin API key to continue.</p>
+      <input type="password" id="key-input" placeholder="Admin API key" />
+      <button onclick="submitKey()">Sign In</button>
+      <div class="key-error" id="key-error"></div>
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <nav id="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-name">OneBoard</div>
+      <div class="brand-sub">Admin Dashboard</div>
+    </div>
+    <div class="sidebar-nav">
+      <a class="nav-link active" id="nav-analytics" onclick="switchTab('analytics'); return false;" href="#">
+        <span class="nav-icon">📊</span> Analytics
+      </a>
+      <a class="nav-link" id="nav-scrape" onclick="switchTab('scrape'); return false;" href="#">
+        <span class="nav-icon">🔍</span> Scrape Audit
+      </a>
+    </div>
+  </nav>
+
+  <!-- Main area -->
+  <div id="main">
+    <!-- Topbar -->
+    <div id="topbar">
+      <div id="topbar-title">Analytics</div>
+      <div class="topbar-right">
+        <div id="health-badge" class="status-loading" onclick="switchTab('scrape')" title="Click to view Scrape Audit">
+          ● Loading...
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab content -->
+    <div id="content">
+
+      <!-- ── Analytics tab ── -->
+      <div id="tab-analytics" class="tab-panel active">
+        <div class="header-row">
+          <div>
+            <div class="timestamp" id="analytics-note">Last 30 days</div>
+          </div>
+          <button class="btn" onclick="loadAnalytics(true)">Refresh</button>
+        </div>
+        <div id="analytics-error" class="error-box" style="display:none;"></div>
+        <div id="analytics-loading" class="loading">Loading analytics...</div>
+        <div id="analytics-content" style="display:none;">
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">Total Page Views</div>
+              <div class="stat-value" id="total-views">–</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Unique Visitors</div>
+              <div class="stat-value" id="unique-visitors">–</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Total Subscribers</div>
+              <div class="stat-value" id="total-subscribers">–</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Active Jobs</div>
+              <div class="stat-value" id="active-jobs">–</div>
+            </div>
+          </div>
+          <div class="section">
+            <h2>Daily Traffic (Last 30 Days)</h2>
+            <table>
+              <thead><tr><th>Date</th><th>Page Views</th><th>Unique Visitors</th></tr></thead>
+              <tbody id="daily-stats"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Scrape Audit tab ── -->
+      <div id="tab-scrape" class="tab-panel">
+        <div class="header-row">
+          <div>
+            <div class="timestamp" id="scrape-timestamp">Loading...</div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-sm" onclick="triggerScrape()">Trigger Scrape</button>
+            <button class="btn btn-sm" onclick="loadScrape(true)">Refresh</button>
+          </div>
+        </div>
+        <div id="scrape-error" class="error-box" style="display:none;"></div>
+        <div id="scrape-loading" class="loading">Loading audit data...</div>
+        <div id="scrape-content" style="display:none;">
+
+          <!-- No data state -->
+          <div id="scrape-no-data" class="no-data-state" style="display:none;">
+            <h2>No scrape data yet</h2>
+            <p>No scrape has run since server start. Trigger one via the button above.</p>
+          </div>
+
+          <div id="scrape-audit-data">
+            <div class="stats-grid" id="summary-cards"></div>
+            <div id="alerts-section"></div>
+
+            <div class="section">
+              <h2>District Health</h2>
+              <div id="district-health-body"></div>
+            </div>
+
+            <div class="section">
+              <h2>Excluded Jobs</h2>
+              <div id="excluded-jobs-body"></div>
+            </div>
+
+            <div class="section">
+              <h2>Missing Locations</h2>
+              <div id="missing-locations-body"></div>
+            </div>
+
+            <div class="footer" id="scrape-footer"></div>
+          </div>
+
+        </div>
+      </div>
+
+    </div><!-- /#content -->
+  </div><!-- /#main -->
+
+  <script>
+    // ── Auth ──────────────────────────────────────────────────────────────────
+    let adminKey = sessionStorage.getItem('adminKey') || new URLSearchParams(window.location.search).get('key');
+
+    if (adminKey) {
+      showDashboard();
+    }
+
+    function submitKey() {
+      const val = document.getElementById('key-input').value.trim();
+      if (!val) return;
+      adminKey = val;
+      sessionStorage.setItem('adminKey', val);
+      history.replaceState({}, '', window.location.pathname + '?key=' + encodeURIComponent(val) + window.location.hash);
+      showDashboard();
+    }
+
+    document.getElementById('key-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') submitKey();
+    });
+
+    function showDashboard() {
+      document.getElementById('key-overlay').classList.add('hidden');
+      initDashboard();
+    }
+
+    function showKeyForm(message) {
+      sessionStorage.removeItem('adminKey');
+      adminKey = null;
+      document.getElementById('key-error').textContent = message || '';
+      document.getElementById('key-input').value = '';
+      document.getElementById('key-overlay').classList.remove('hidden');
+    }
+
+    // ── Tab routing ───────────────────────────────────────────────────────────
+    const TAB_TITLES = { analytics: 'Analytics', scrape: 'Scrape Audit' };
+    let activeTab = null;
+    const tabLoaded = {};
+
+    function switchTab(name) {
+      if (activeTab === name) return;
+      activeTab = name;
+
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      document.getElementById('nav-' + name).classList.add('active');
+      document.getElementById('topbar-title').textContent = TAB_TITLES[name];
+      history.replaceState({}, '', window.location.pathname + (adminKey ? '?key=' + encodeURIComponent(adminKey) : '') + '#' + name);
+
+      if (!tabLoaded[name]) {
+        if (name === 'analytics') loadAnalytics();
+        if (name === 'scrape') loadScrape();
+      }
+    }
+
+    window.addEventListener('hashchange', () => {
+      const hash = window.location.hash.replace('#', '');
+      if (hash === 'analytics' || hash === 'scrape') switchTab(hash);
+    });
+
+    function initDashboard() {
+      const hash = window.location.hash.replace('#', '');
+      const startTab = (hash === 'analytics' || hash === 'scrape') ? hash : 'analytics';
+      switchTab(startTab);
+      pollHealth();
+      setInterval(pollHealth, 60000);
+    }
+
+    // ── Health badge ──────────────────────────────────────────────────────────
+    async function pollHealth() {
+      if (!adminKey) return;
+      try {
+        const resp = await fetch('/api/admin/scrape-health?key=' + encodeURIComponent(adminKey));
+        if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+        const data = await resp.json();
+        renderHealthBadge(data);
+      } catch {
+        // silently ignore network errors for polling
+      }
+    }
+
+    function renderHealthBadge(data) {
+      const badge = document.getElementById('health-badge');
+      badge.className = 'status-' + data.status;
+      const labels = {
+        no_data:  '— No Data',
+        healthy:  '● Healthy',
+        issues:   '● Warning',
+        critical: '● Issues',
+      };
+      badge.textContent = labels[data.status] || '● Unknown';
+    }
+
+    // ── Analytics tab ─────────────────────────────────────────────────────────
+    async function loadAnalytics(force) {
+      if (!adminKey) return;
+      if (tabLoaded.analytics && !force) return;
+      tabLoaded.analytics = true;
+
+      const err = document.getElementById('analytics-error');
+      const loading = document.getElementById('analytics-loading');
+      const content = document.getElementById('analytics-content');
+      err.style.display = 'none';
+      loading.style.display = 'block';
+      content.style.display = 'none';
+
+      try {
+        const resp = await fetch('/api/admin/analytics?key=' + encodeURIComponent(adminKey) + '&days=30');
+        if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const data = await resp.json();
+
+        document.getElementById('total-views').textContent = (data.total_pageviews ?? 0).toLocaleString();
+        document.getElementById('unique-visitors').textContent = (data.unique_visitors ?? 0).toLocaleString();
+        document.getElementById('total-subscribers').textContent = (data.total_subscribers ?? 0).toLocaleString();
+        document.getElementById('active-jobs').textContent = (data.active_jobs ?? 0).toLocaleString();
+
+        const tbody = document.getElementById('daily-stats');
+        if (data.daily_stats && data.daily_stats.length > 0) {
+          tbody.innerHTML = data.daily_stats.map(day => `
+            <tr>
+              <td>${esc(day.date)}</td>
+              <td>${(day.views ?? 0).toLocaleString()}</td>
+              <td>${(day.unique_visitors ?? 0).toLocaleString()}</td>
+            </tr>`).join('');
+        } else {
+          tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;color:#666;">No data available</td></tr>';
+        }
+
+        loading.style.display = 'none';
+        content.style.display = 'block';
+      } catch (e) {
+        loading.style.display = 'none';
+        err.style.display = 'block';
+        err.textContent = e.message;
+        tabLoaded.analytics = false;
+      }
+    }
+
+    // ── Scrape Audit tab ──────────────────────────────────────────────────────
+    async function loadScrape(force) {
+      if (!adminKey) return;
+      if (tabLoaded.scrape && !force) return;
+      tabLoaded.scrape = true;
+
+      const err = document.getElementById('scrape-error');
+      const loading = document.getElementById('scrape-loading');
+      const content = document.getElementById('scrape-content');
+      err.style.display = 'none';
+      loading.style.display = 'block';
+      content.style.display = 'none';
+
+      try {
+        const resp = await fetch('/api/admin/scrape-audit?key=' + encodeURIComponent(adminKey));
+        if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const data = await resp.json();
+
+        loading.style.display = 'none';
+        content.style.display = 'block';
+        renderScrape(data);
+      } catch (e) {
+        loading.style.display = 'none';
+        err.style.display = 'block';
+        err.textContent = e.message;
+        tabLoaded.scrape = false;
+      }
+    }
+
+    function renderScrape(data) {
+      const noData = document.getElementById('scrape-no-data');
+      const auditData = document.getElementById('scrape-audit-data');
+
+      if (data.status === 'no_data') {
+        noData.style.display = 'block';
+        auditData.style.display = 'none';
+        document.getElementById('scrape-timestamp').textContent = 'No scrape run yet';
+        return;
+      }
+
+      noData.style.display = 'none';
+      auditData.style.display = 'block';
+
+      const ts = data.timestamp ? new Date(data.timestamp).toLocaleString() : 'Unknown';
+      document.getElementById('scrape-timestamp').textContent = 'Last run: ' + ts;
+
+      const s = data.summary || {};
+      const cards = [
+        { label: 'New Jobs',           value: s.new_jobs ?? 0,                cls: '' },
+        { label: 'Excluded',           value: s.excluded_count ?? 0,          cls: s.excluded_count > 0 ? 'warn' : '' },
+        { label: 'Missing Locations',  value: s.missing_location_count ?? 0,  cls: s.missing_location_count > 0 ? 'warn' : '' },
+        { label: 'Zero Districts',     value: s.zero_district_count ?? 0,     cls: s.zero_district_count > 0 ? 'alert' : '' },
+        { label: 'Stale Districts',    value: s.stale_district_count ?? 0,    cls: s.stale_district_count > 0 ? 'alert' : '' },
+        { label: 'Auto-Disabled',      value: s.auto_disabled_count ?? 0,     cls: s.auto_disabled_count > 0 ? 'alert' : '' },
+        { label: 'URL Updates',        value: s.url_updates_count ?? 0,       cls: s.url_updates_count > 0 ? 'warn' : '' },
+      ];
+      document.getElementById('summary-cards').innerHTML = cards.map(c => `
+        <div class="stat-card ${c.cls}">
+          <div class="stat-label">${c.label}</div>
+          <div class="stat-value">${c.value}</div>
+        </div>`).join('');
+
+      // Alerts
+      let alertsHtml = '';
+      if ((data.auto_disabled_districts || []).length > 0) {
+        alertsHtml += `<div class="alert-box red">
+          <strong>Auto-Disabled Districts (5 consecutive zero-job runs):</strong>
+          ${data.auto_disabled_districts.map(d => `<span style="margin-left:8px;">${esc(d)}</span>`).join('')}
+        </div>`;
+      }
+      if ((data.stale_districts || []).length > 0) {
+        const list = data.stale_districts.map(sd => {
+          const drop = sd.previous > 0 ? Math.round((1 - sd.current / sd.previous) * 100) : 100;
+          return `<strong>${esc(sd.name)}</strong>: ${sd.previous} &rarr; ${sd.current} (&#8722;${drop}%)`;
+        }).join(', ');
+        alertsHtml += `<div class="alert-box orange">
+          <strong>Stale Districts (&gt;50% job count drop):</strong> ${list}
+        </div>`;
+      }
+      if ((data.url_updated_districts || []).length > 0) {
+        const list = data.url_updated_districts.map(u => `<strong>${esc(u.name)}</strong>: redirect detected`).join(', ');
+        alertsHtml += `<div class="alert-box blue">
+          <strong>URL Redirects Detected and Updated:</strong> ${list}
+        </div>`;
+      }
+      document.getElementById('alerts-section').innerHTML = alertsHtml;
+
+      // District health table
+      const health = data.district_health || [];
+      if (!health.length) {
+        document.getElementById('district-health-body').innerHTML = '<p class="section-empty">No district data.</p>';
+      } else {
+        const rows = health.map(d => {
+          let badge = '<span class="badge badge-green">OK</span>';
+          if (d.disabled) badge = '<span class="badge badge-red">Disabled</span>';
+          else if (d.stale) badge = '<span class="badge badge-orange">Stale</span>';
+          else if (d.zero) badge = '<span class="badge badge-red">Zero</span>';
+
+          const changeCls = d.change > 0 ? 'change-positive' : d.change < 0 ? 'change-negative' : 'change-zero';
+          const changeStr = d.change === 0 ? '–' : (d.change > 0 ? '+' + d.change : '' + d.change);
+          return `<tr>
+            <td>${esc(d.name)}</td>
+            <td>${d.jobs}</td>
+            <td>${d.previous}</td>
+            <td class="${changeCls}">${changeStr}</td>
+            <td><span class="badge badge-gray">${esc(d.scraper || '–')}</span></td>
+            <td>${badge}</td>
+          </tr>`;
+        }).join('');
+        document.getElementById('district-health-body').innerHTML = `
+          <table>
+            <thead><tr><th>District</th><th>Jobs</th><th>Previous</th><th>Change</th><th>Scraper</th><th>Status</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>`;
+      }
+
+      // Excluded jobs
+      const excluded = data.excluded_jobs || [];
+      if (!excluded.length) {
+        document.getElementById('excluded-jobs-body').innerHTML = '<p class="section-empty">No excluded jobs this run.</p>';
+      } else {
+        const rows = excluded.map(j => `<tr>
+          <td>${esc(j.title)}</td>
+          <td>${esc(j.district)}</td>
+          <td><span class="badge badge-orange">${esc(j.reason)}</span></td>
+        </tr>`).join('');
+        document.getElementById('excluded-jobs-body').innerHTML = `
+          <table>
+            <thead><tr><th>Title</th><th>District</th><th>Exclusion Reason</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>`;
+      }
+
+      // Missing locations
+      const missing = data.missing_location_jobs || [];
+      if (!missing.length) {
+        document.getElementById('missing-locations-body').innerHTML = '<p class="section-empty">No missing locations this run.</p>';
+      } else {
+        const rows = missing.map(j => `<tr>
+          <td>${esc(j.title)}</td>
+          <td>${esc(j.district)}</td>
+        </tr>`).join('');
+        document.getElementById('missing-locations-body').innerHTML = `
+          <table>
+            <thead><tr><th>Title</th><th>District</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>`;
+      }
+
+      // Footer
+      const db = data.db || {};
+      document.getElementById('scrape-footer').innerHTML = `
+        <span>Subscribers: <strong>${(db.total_subscribers ?? '–').toLocaleString()}</strong></span>
+        <span>Active Jobs: <strong>${(db.total_active_jobs ?? '–').toLocaleString()}</strong></span>
+        <span>DB Last Scrape: <strong>${db.last_scrape_time ? new Date(db.last_scrape_time).toLocaleString() : '–'}</strong></span>`;
+    }
+
+    async function triggerScrape() {
+      if (!adminKey) return;
+      try {
+        const resp = await fetch('/api/admin/trigger-scrape?key=' + encodeURIComponent(adminKey), { method: 'POST' });
+        const data = await resp.json();
+        alert(data.message || 'Scrape triggered.');
+      } catch (e) {
+        alert('Failed to trigger scrape: ' + e.message);
+      }
+    }
+
+    // ── Utility ───────────────────────────────────────────────────────────────
+    function esc(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>

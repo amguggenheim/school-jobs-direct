@@ -56,6 +56,12 @@ _scrape_orchestrator = ScrapeOrchestrator(db, Path(_PROJECT_ROOT))
 _email_service = EmailService()
 
 # ---------------------------------------------------------------------------
+# Last scrape result (in-memory, for admin audit dashboard)
+# ---------------------------------------------------------------------------
+_last_scrape_result: Optional[ScrapeResult] = None
+_last_scrape_timestamp: Optional[str] = None
+
+# ---------------------------------------------------------------------------
 # FastAPI application
 # ---------------------------------------------------------------------------
 app = FastAPI(title="OneBoard", version="1.0.0")
@@ -1267,10 +1273,133 @@ def _send_district_request_email(name: str, url: str, region: str, platform: str
         logger.error("Failed to send district request email: %s", exc)
 
 
+@app.get("/admin", response_class=HTMLResponse)
+async def admin_dashboard(request: Request):
+    """Serve the unified admin dashboard."""
+    return templates.TemplateResponse("admin_dashboard.html", {"request": request})
+
+
 @app.get("/admin/analytics")
 async def admin_analytics_page(request: Request):
-    """Serve the admin analytics dashboard page."""
-    return templates.TemplateResponse("admin_analytics.html", {"request": request})
+    return RedirectResponse("/admin", status_code=302)
+
+
+@app.get("/admin/scrape", response_class=HTMLResponse)
+async def admin_scrape_page(request: Request):
+    return RedirectResponse("/admin", status_code=302)
+
+
+@app.get("/api/admin/scrape-health")
+async def admin_scrape_health(key: str = Query(...)):
+    """Lightweight health status for the last scrape run (used by admin dashboard badge)."""
+    import secrets as _secrets
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    if _last_scrape_result is None:
+        return JSONResponse({"status": "no_data", "timestamp": None})
+    r = _last_scrape_result
+    has_critical = len(r.auto_disabled_districts) > 0
+    has_issues = len(r.stale_districts) + len(r.zero_job_districts) > 0
+    status = "critical" if has_critical else ("issues" if has_issues else "healthy")
+    return JSONResponse({
+        "status": status,
+        "timestamp": _last_scrape_timestamp,
+        "counts": {
+            "auto_disabled": len(r.auto_disabled_districts),
+            "stale": len(r.stale_districts),
+            "zero": len(r.zero_job_districts),
+        },
+    })
+
+
+@app.get("/api/admin/scrape-audit")
+async def admin_scrape_audit(
+    key: str = Query(..., description="Admin API key"),
+):
+    """Admin-only endpoint to view last scrape audit data."""
+    import secrets as _secrets
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+    if _last_scrape_result is None:
+        return JSONResponse({
+            "status": "no_data",
+            "message": "No scrape has run since server start. Trigger one via /api/admin/trigger-scrape.",
+        })
+
+    result = _last_scrape_result
+
+    try:
+        total_subscribers = await run_in_threadpool(db.count_subscribers)
+        ninety_days_ago = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
+        total_active_jobs = await run_in_threadpool(db.count_jobs_since, ninety_days_ago)
+        last_scrape_db = await run_in_threadpool(db.get_last_scrape_time)
+        last_scrape_db_str = last_scrape_db.isoformat() if last_scrape_db else None
+    except Exception as exc:
+        logger.error("Failed to query DB for scrape audit: %s", exc)
+        total_subscribers = 0
+        total_active_jobs = 0
+        last_scrape_db_str = None
+
+    # Build district health table
+    district_health = []
+    for name, curr in sorted(result.district_job_counts.items()):
+        prev = result.prev_counts.get(name, 0)
+        change = curr - prev
+        pct_change = round((change / prev * 100) if prev else 0, 1)
+        stale = any(s[0] == name for s in result.stale_districts)
+        disabled = name in result.auto_disabled_districts
+        district_health.append({
+            "name": name,
+            "jobs": curr,
+            "previous": prev,
+            "change": change,
+            "pct_change": pct_change,
+            "scraper": result.district_scrapers.get(name, ""),
+            "stale": stale,
+            "disabled": disabled,
+            "zero": curr == 0,
+        })
+
+    return JSONResponse({
+        "status": "ok",
+        "timestamp": _last_scrape_timestamp,
+        "summary": {
+            "new_jobs": result.total_new_jobs,
+            "excluded_count": len(result.excluded_jobs),
+            "missing_location_count": len(result.missing_location_jobs),
+            "zero_district_count": len(result.zero_job_districts),
+            "stale_district_count": len(result.stale_districts),
+            "auto_disabled_count": len(result.auto_disabled_districts),
+            "url_updates_count": len(result.url_updated_districts),
+        },
+        "excluded_jobs": [
+            {"title": t, "district": d, "reason": r}
+            for t, d, r in result.excluded_jobs
+        ],
+        "missing_location_jobs": [
+            {"title": t, "district": d}
+            for t, d in result.missing_location_jobs
+        ],
+        "zero_job_districts": result.zero_job_districts,
+        "stale_districts": [
+            {"name": n, "previous": p, "current": c}
+            for n, p, c in result.stale_districts
+        ],
+        "auto_disabled_districts": result.auto_disabled_districts,
+        "url_updated_districts": [
+            {"name": n, "old_url": o, "new_url": nw}
+            for n, o, nw in result.url_updated_districts
+        ],
+        "district_health": district_health,
+        "db": {
+            "total_subscribers": total_subscribers,
+            "total_active_jobs": total_active_jobs,
+            "last_scrape_time": last_scrape_db_str,
+        },
+    })
 
 
 @app.get("/api/admin/analytics")
@@ -1558,17 +1687,23 @@ def run_scrape() -> None:
     - PlaywrightContext: Manages browser lifecycle
     - ScrapeResult: Encapsulates scrape metrics
     """
-    global _scrape_running
+    global _scrape_running, _last_scrape_result, _last_scrape_timestamp
     if _scrape_running:
         logger.info("Scrape already in progress — skipping.")
         return
     _scrape_running = True
 
+    result = None
     try:
         # Execute scraping via orchestrator
         result = _scrape_orchestrator.run_scrape()
     finally:
         _scrape_running = False
+
+    # Store result for admin audit dashboard
+    if result is not None:
+        _last_scrape_result = result
+        _last_scrape_timestamp = datetime.now(timezone.utc).isoformat()
 
     # Invalidate response cache so fresh data is served immediately
     _cache_clear()
