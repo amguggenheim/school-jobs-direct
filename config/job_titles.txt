@@ -452,6 +452,7 @@ k-5 social emotional learning
 !client technologies
 !high school office
 !enrollment
+!supervisor ii, facility
 !supervisor iii
 !supervisor, extended
 !supervisor, faculty
