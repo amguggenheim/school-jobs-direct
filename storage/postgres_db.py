@@ -742,6 +742,63 @@ class PostgresDB:
             new_jobs, errors, duration_seconds,
         ))
 
+    def get_district_intelligence(self) -> Dict[str, Dict[str, Any]]:
+        """Return per-district maintenance intelligence in a single query.
+
+        Returns a dict keyed by district name with fields:
+            silent_failure   bool   — 3 consecutive successful runs with 0 jobs
+            last_new_job     datetime | None — most recent first_seen in jobs table
+            new_24h          int    — new jobs found in last 24 hours
+            new_prev_24h     int    — new jobs found in prior 24-hour window
+        """
+        sql = """
+            WITH recent_clean AS (
+                SELECT district, jobs_found, new_jobs, run_time,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY district ORDER BY run_time DESC
+                       ) AS rn
+                FROM scrape_runs
+                WHERE errors = '' OR errors IS NULL
+            ),
+            silent_failures AS (
+                SELECT district,
+                       (  COUNT(*)        FILTER (WHERE rn <= 3) = 3
+                        AND COUNT(*) FILTER (WHERE rn <= 3 AND jobs_found = 0) = 3
+                       ) AS silent_failure
+                FROM recent_clean
+                GROUP BY district
+            ),
+            job_deltas AS (
+                SELECT district,
+                       COALESCE(SUM(new_jobs) FILTER (
+                           WHERE run_time >= NOW() - INTERVAL '24 hours'
+                       ), 0) AS new_24h,
+                       COALESCE(SUM(new_jobs) FILTER (
+                           WHERE run_time >= NOW() - INTERVAL '48 hours'
+                             AND run_time <  NOW() - INTERVAL '24 hours'
+                       ), 0) AS new_prev_24h
+                FROM scrape_runs
+                GROUP BY district
+            ),
+            last_job AS (
+                SELECT district, MAX(first_seen) AS last_new_job_found
+                FROM jobs
+                GROUP BY district
+            )
+            SELECT sf.district,
+                   sf.silent_failure,
+                   COALESCE(jd.new_24h, 0)      AS new_24h,
+                   COALESCE(jd.new_prev_24h, 0) AS new_prev_24h,
+                   lj.last_new_job_found
+            FROM silent_failures sf
+            LEFT JOIN job_deltas jd ON jd.district = sf.district
+            LEFT JOIN last_job   lj ON lj.district = sf.district;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql)
+            rows = self._fetchall_dicts(cur)
+        return {r["district"]: r for r in rows}
+
     def get_last_scrape_time(self) -> Optional[datetime]:
         """Return the most recent successful scrape run_time, or None."""
         sql = """

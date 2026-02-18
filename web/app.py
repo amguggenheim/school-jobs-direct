@@ -1343,6 +1343,22 @@ async def admin_scrape_audit(
         total_active_jobs = 0
         last_scrape_db_str = None
 
+    # Maintenance intelligence (silent failures, last new job, 24h delta)
+    try:
+        intelligence = await run_in_threadpool(db.get_district_intelligence)
+    except Exception as exc:
+        logger.warning("Failed to get district intelligence: %s", exc)
+        intelligence = {}
+
+    def _severity(d: dict) -> int:
+        """Sort key: errors first, then silent failures, then stale/zero, then OK."""
+        if d["error"]:         return 0
+        if d["silent_failure"]: return 1
+        if d["disabled"]:      return 2
+        if d["stale"]:         return 3
+        if d["zero"]:          return 4
+        return 5
+
     # Build district health table
     district_health = []
     for name, curr in sorted(result.district_job_counts.items()):
@@ -1351,6 +1367,8 @@ async def admin_scrape_audit(
         pct_change = round((change / prev * 100) if prev else 0, 1)
         stale = any(s[0] == name for s in result.stale_districts)
         disabled = name in result.auto_disabled_districts
+        intel = intelligence.get(name, {})
+        last_new_job = intel.get("last_new_job_found")
         district_health.append({
             "name": name,
             "jobs": curr,
@@ -1362,7 +1380,13 @@ async def admin_scrape_audit(
             "disabled": disabled,
             "zero": curr == 0,
             "error": getattr(result, "district_errors", {}).get(name, ""),
+            "silent_failure": bool(intel.get("silent_failure", False)),
+            "last_new_job": last_new_job.isoformat() if last_new_job else None,
+            "new_24h": int(intel.get("new_24h", 0)),
+            "new_prev_24h": int(intel.get("new_prev_24h", 0)),
         })
+
+    district_health.sort(key=_severity)
 
     return JSONResponse({
         "status": "ok",
@@ -1554,6 +1578,15 @@ async def admin_rescrape_district(
 
     jobs = result.district_job_counts.get(district, 0)
     prev = result.prev_counts.get(district, 0)
+
+    # Fetch updated intelligence for the re-scraped district
+    try:
+        intel = await run_in_threadpool(db.get_district_intelligence)
+        d_intel = intel.get(district, {})
+    except Exception:
+        d_intel = {}
+
+    last_new_job = d_intel.get("last_new_job_found")
     return JSONResponse({
         "district": district,
         "jobs": jobs,
@@ -1564,6 +1597,10 @@ async def admin_rescrape_district(
         "stale": any(s[0] == district for s in result.stale_districts),
         "zero": jobs == 0,
         "disabled": district in result.auto_disabled_districts,
+        "silent_failure": bool(d_intel.get("silent_failure", False)),
+        "last_new_job": last_new_job.isoformat() if last_new_job else None,
+        "new_24h": int(d_intel.get("new_24h", 0)),
+        "new_prev_24h": int(d_intel.get("new_prev_24h", 0)),
     })
 
 
