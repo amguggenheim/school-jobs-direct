@@ -314,6 +314,78 @@
       color: #666;
     }
     .no-data-state h2 { color: #4a5568; margin-bottom: 12px; }
+
+    /* ── Rescrape button ── */
+    .rescrape-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 15px;
+      padding: 2px 4px;
+      border-radius: 4px;
+      line-height: 1;
+      vertical-align: middle;
+      margin-left: 6px;
+      opacity: 0.6;
+      transition: opacity 0.15s;
+    }
+    .rescrape-btn:hover { opacity: 1; background: rgba(0,0,0,0.05); }
+    .rescrape-btn:disabled { cursor: not-allowed; opacity: 0.4; }
+    .rescrape-btn.spinning { animation: spin 1s linear infinite; display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Clickable error badge ── */
+    .badge-clickable { cursor: pointer; text-decoration: underline dotted; }
+
+    /* ── Error modal ── */
+    #error-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.45);
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+    }
+    #error-modal.open { display: flex; }
+    .error-modal-box {
+      background: white;
+      border-radius: 10px;
+      padding: 28px 32px;
+      max-width: 560px;
+      width: 90%;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+    }
+    .error-modal-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #1e3a5f;
+      margin-bottom: 14px;
+    }
+    .error-modal-body {
+      background: #f7fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 14px;
+      font-size: 13px;
+      color: #c53030;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 300px;
+      overflow-y: auto;
+      font-family: 'SF Mono', 'Fira Code', monospace;
+    }
+    .error-modal-close {
+      margin-top: 16px;
+      padding: 8px 20px;
+      background: #1e3a5f;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .error-modal-close:hover { background: #2c5282; }
   </style>
 </head>
 <body>
@@ -450,6 +522,15 @@
 
     </div><!-- /#content -->
   </div><!-- /#main -->
+
+  <!-- Error detail modal -->
+  <div id="error-modal" onclick="if(event.target===this)closeErrorModal()">
+    <div class="error-modal-box">
+      <div class="error-modal-title" id="error-modal-title"></div>
+      <pre class="error-modal-body" id="error-modal-body"></pre>
+      <button class="error-modal-close" onclick="closeErrorModal()">Close</button>
+    </div>
+  </div>
 
   <script>
     // ── Auth ──────────────────────────────────────────────────────────────────
@@ -725,23 +806,7 @@
       if (!health.length) {
         document.getElementById('district-health-body').innerHTML = '<p class="section-empty">No district data.</p>';
       } else {
-        const rows = health.map(d => {
-          let badge = '<span class="badge badge-green">OK</span>';
-          if (d.disabled) badge = '<span class="badge badge-red">Disabled</span>';
-          else if (d.stale) badge = '<span class="badge badge-orange">Stale</span>';
-          else if (d.zero) badge = '<span class="badge badge-red">Zero</span>';
-
-          const changeCls = d.change > 0 ? 'change-positive' : d.change < 0 ? 'change-negative' : 'change-zero';
-          const changeStr = d.change === 0 ? '–' : (d.change > 0 ? '+' + d.change : '' + d.change);
-          return `<tr>
-            <td>${esc(d.name)}</td>
-            <td>${d.jobs}</td>
-            <td>${d.previous}</td>
-            <td class="${changeCls}">${changeStr}</td>
-            <td><span class="badge badge-gray">${esc(d.scraper || '–')}</span></td>
-            <td>${badge}</td>
-          </tr>`;
-        }).join('');
+        const rows = health.map(d => buildDistrictRow(d)).join('');
         document.getElementById('district-health-body').innerHTML = `
           <table>
             <thead><tr><th>District</th><th>Jobs</th><th>Previous</th><th>Change</th><th>Scraper</th><th>Status</th></tr></thead>
@@ -806,6 +871,87 @@
         alert('Failed to trigger scrape: ' + e.message);
       }
     }
+
+    // ── District row helpers ──────────────────────────────────────────────────
+    function buildDistrictRow(d) {
+      let badge;
+      if (d.error) {
+        badge = `<span class="badge badge-red badge-clickable" onclick="showErrorModal('${esc(d.name).replace(/'/g,"\\'")}', this.closest('tr').dataset.error)" title="Click to view error">Error</span>`;
+      } else if (d.disabled) {
+        badge = '<span class="badge badge-red">Disabled</span>';
+      } else if (d.stale) {
+        badge = '<span class="badge badge-orange">Stale</span>';
+      } else if (d.zero) {
+        badge = '<span class="badge badge-red">Zero</span>';
+      } else {
+        badge = '<span class="badge badge-green">OK</span>';
+      }
+
+      const changeCls = d.change > 0 ? 'change-positive' : d.change < 0 ? 'change-negative' : 'change-zero';
+      const changeStr = d.change === 0 ? '–' : (d.change > 0 ? '+' + d.change : '' + d.change);
+      const safeName = esc(d.name);
+      return `<tr data-district="${safeName}" data-error="${esc(d.error || '')}">
+        <td>${safeName}</td>
+        <td>${d.jobs}</td>
+        <td>${d.previous}</td>
+        <td class="${changeCls}">${changeStr}</td>
+        <td><span class="badge badge-gray">${esc(d.scraper || '–')}</span></td>
+        <td>
+          ${badge}
+          <button class="rescrape-btn" onclick="rescrapeDistrict('${safeName.replace(/'/g,"\\'")}')" title="Re-scrape this district">🔄</button>
+        </td>
+      </tr>`;
+    }
+
+    function updateDistrictRow(name, data) {
+      const rows = document.querySelectorAll('#district-health-body tbody tr');
+      const row = [...rows].find(r => r.getAttribute('data-district') === name);
+      if (!row) return;
+      const newHtml = buildDistrictRow(data);
+      const tmp = document.createElement('tbody');
+      tmp.innerHTML = newHtml;
+      row.replaceWith(tmp.firstElementChild);
+    }
+
+    // ── Single-district rescrape ──────────────────────────────────────────────
+    async function rescrapeDistrict(name) {
+      if (!adminKey) return;
+      const rows = document.querySelectorAll('#district-health-body tbody tr');
+      const row = [...rows].find(r => r.getAttribute('data-district') === name);
+      const btn = row ? row.querySelector('.rescrape-btn') : null;
+
+      if (btn) { btn.disabled = true; btn.classList.add('spinning'); }
+
+      try {
+        const resp = await fetch(
+          `/api/admin/rescrape?district=${encodeURIComponent(name)}&key=${encodeURIComponent(adminKey)}`,
+          { method: 'POST' }
+        );
+        if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const data = await resp.json();
+        updateDistrictRow(name, data);
+        pollHealth();
+      } catch (e) {
+        alert('Rescrape failed for ' + name + ': ' + e.message);
+        if (btn) { btn.disabled = false; btn.classList.remove('spinning'); }
+      }
+    }
+
+    // ── Error modal ───────────────────────────────────────────────────────────
+    function showErrorModal(district, errorMsg) {
+      document.getElementById('error-modal-title').textContent = district + ' — Error Details';
+      document.getElementById('error-modal-body').textContent = errorMsg || '(no error message captured)';
+      document.getElementById('error-modal').classList.add('open');
+    }
+
+    function closeErrorModal() {
+      document.getElementById('error-modal').classList.remove('open');
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeErrorModal();
+    });
 
     // ── Utility ───────────────────────────────────────────────────────────────
     function esc(str) {

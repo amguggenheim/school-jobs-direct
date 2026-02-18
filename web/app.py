@@ -1361,6 +1361,7 @@ async def admin_scrape_audit(
             "stale": stale,
             "disabled": disabled,
             "zero": curr == 0,
+            "error": getattr(result, "district_errors", {}).get(name, ""),
         })
 
     return JSONResponse({
@@ -1506,6 +1507,64 @@ async def trigger_scrape(
 
     background_tasks.add_task(_run_scrape_in_thread)
     return {"message": "Scrape triggered successfully. This will take several minutes to complete."}
+
+
+@app.post("/api/admin/rescrape")
+async def admin_rescrape_district(
+    district: str = Query(..., description="District name"),
+    key: str = Query(..., description="Admin API key"),
+):
+    """Re-scrape a single district and partially update the last scrape result."""
+    import secrets as _secrets
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+    try:
+        result = await run_in_threadpool(_scrape_orchestrator.scrape_single, district)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        logger.error("Rescrape failed for %s: %s", district, exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    # Partially update the in-memory last scrape result so the dashboard reflects the fix
+    global _last_scrape_result
+    if _last_scrape_result is not None:
+        _last_scrape_result.district_job_counts[district] = result.district_job_counts.get(district, 0)
+        errors = getattr(_last_scrape_result, "district_errors", {})
+        if district in result.district_errors:
+            errors[district] = result.district_errors[district]
+        else:
+            errors.pop(district, None)
+        _last_scrape_result.district_errors = errors
+        if district in result.zero_job_districts:
+            if district not in _last_scrape_result.zero_job_districts:
+                _last_scrape_result.zero_job_districts.append(district)
+        else:
+            _last_scrape_result.zero_job_districts = [
+                d for d in _last_scrape_result.zero_job_districts if d != district
+            ]
+        _last_scrape_result.stale_districts = [
+            s for s in _last_scrape_result.stale_districts if s[0] != district
+        ]
+        _last_scrape_result.stale_districts.extend(
+            s for s in result.stale_districts if s[0] == district
+        )
+
+    jobs = result.district_job_counts.get(district, 0)
+    prev = result.prev_counts.get(district, 0)
+    return JSONResponse({
+        "district": district,
+        "jobs": jobs,
+        "previous": prev,
+        "change": jobs - prev,
+        "scraper": result.district_scrapers.get(district, ""),
+        "error": result.district_errors.get(district, ""),
+        "stale": any(s[0] == district for s in result.stale_districts),
+        "zero": jobs == 0,
+        "disabled": district in result.auto_disabled_districts,
+    })
 
 
 @app.get("/api/admin/scrape-test")

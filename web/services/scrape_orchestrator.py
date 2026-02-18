@@ -42,6 +42,7 @@ class ScrapeResult:
         self.auto_disabled_districts: List[str] = []
         self.url_updated_districts: List[Tuple[str, str, str]] = []  # (name, old, new)
         self.prev_counts: Dict[str, int] = {}
+        self.district_errors: Dict[str, str] = {}  # name -> error message
 
 
 class PlaywrightContext:
@@ -301,28 +302,34 @@ class ScrapeOrchestrator:
 
         except FuturesTimeoutError:
             duration = time.time() - time.time()  # Approximation
+            error_msg = f"Timed out after {DISTRICT_TIMEOUT()}s"
             logger.error("Scrape timed out for %s after %ds", name, DISTRICT_TIMEOUT())
+            result.district_errors[name] = error_msg
             self.db.log_scrape_run(
                 district=name,
-                errors=f"Timed out after {DISTRICT_TIMEOUT()}s",
+                errors=error_msg,
                 duration_seconds=duration,
             )
 
         except ScraperBlocked as exc:
             duration = time.time() - time.time()
+            error_msg = f"Blocked: {exc}"
             logger.warning("Scraper blocked for %s: %s — skipping", name, exc)
+            result.district_errors[name] = error_msg
             self.db.log_scrape_run(
                 district=name,
-                errors=f"Blocked: {exc}",
+                errors=error_msg,
                 duration_seconds=duration,
             )
 
         except Exception as exc:
             duration = time.time() - time.time()
+            error_msg = str(exc)
             logger.error("Scrape failed for %s: %s", name, exc)
+            result.district_errors[name] = error_msg
             self.db.log_scrape_run(
                 district=name,
-                errors=str(exc),
+                errors=error_msg,
                 duration_seconds=duration,
             )
 
@@ -423,6 +430,44 @@ class ScrapeOrchestrator:
                 result.total_new_jobs += 1
 
         return matched
+
+    def scrape_single(self, district_name: str) -> "ScrapeResult":
+        """Scrape one district. Used for surgical re-scrape from admin dashboard."""
+        from scrapers.base import _random_ua
+
+        districts = self.db.get_districts(active_only=False)
+        dist = next((d for d in districts if d["name"] == district_name), None)
+        if not dist:
+            raise ValueError(f"District '{district_name}' not found")
+
+        config_dir = self.project_root / "config"
+        title_patterns = load_job_titles(str(config_dir / "job_titles.txt"))
+
+        scraping_settings = {
+            "request_delay_seconds": 1,
+            "request_timeout_seconds": 30,
+            "user_agent": _random_ua(),
+            "max_retries": 2,
+        }
+        district_config = {
+            "name": dist["name"],
+            "url": dist["url"],
+            "scraper": dist["scraper"],
+        }
+
+        result = ScrapeResult()
+        try:
+            result.prev_counts = self.db.get_previous_scrape_counts()
+        except Exception:
+            result.prev_counts = {}
+
+        scraper_instance = DistrictScraper(
+            district_config, scraping_settings, self.db, title_patterns
+        )
+        with PlaywrightContext():
+            self._scrape_district(scraper_instance, result)
+
+        return result
 
     def _clean_title(self, title: str) -> str:
         """Clean job title - delegates to shared utility function."""
