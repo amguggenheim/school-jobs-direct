@@ -140,6 +140,24 @@
       gap: 12px;
     }
 
+    /* ── Scrape running indicator ── */
+    .scrape-running-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      background: #ebf8ff;
+      color: #2b6cb0;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
     /* ── Health badge ── */
     #health-badge {
       display: inline-flex;
@@ -333,6 +351,9 @@
     <div id="topbar">
       <div id="topbar-title">Analytics</div>
       <div class="topbar-right">
+        <div id="scrape-running-badge" style="display:none;">
+          <span class="scrape-running-indicator">⟳ Scraping...</span>
+        </div>
         <div id="health-badge" class="status-loading" onclick="switchTab('scrape')" title="Click to view Scrape Audit">
           ● Loading...
         </div>
@@ -497,6 +518,47 @@
       switchTab(startTab);
       pollHealth();
       setInterval(pollHealth, 60000);
+      pollScrapeStatus();
+    }
+
+    // ── Scrape status polling ─────────────────────────────────────────────────
+    let _scrapeStatusInterval = null;
+    let _wasRunning = false;
+
+    async function pollScrapeStatus() {
+      if (!adminKey) return;
+      try {
+        const resp = await fetch('/api/admin/scrape-status?key=' + encodeURIComponent(adminKey));
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const badge = document.getElementById('scrape-running-badge');
+
+        if (data.running) {
+          badge.style.display = 'block';
+          _wasRunning = true;
+          // Poll frequently while running
+          if (!_scrapeStatusInterval) {
+            _scrapeStatusInterval = setInterval(pollScrapeStatus, 5000);
+          }
+        } else {
+          badge.style.display = 'none';
+          if (_wasRunning) {
+            // Scrape just finished — refresh audit data and health badge
+            _wasRunning = false;
+            tabLoaded.scrape = false;
+            if (activeTab === 'scrape') loadScrape();
+            pollHealth();
+          }
+          // Back to slow polling
+          if (_scrapeStatusInterval) {
+            clearInterval(_scrapeStatusInterval);
+            _scrapeStatusInterval = null;
+          }
+          setTimeout(pollScrapeStatus, 15000);
+        }
+      } catch {
+        setTimeout(pollScrapeStatus, 15000);
+      }
     }
 
     // ── Health badge ──────────────────────────────────────────────────────────
@@ -734,6 +796,12 @@
         const resp = await fetch('/api/admin/trigger-scrape?key=' + encodeURIComponent(adminKey), { method: 'POST' });
         const data = await resp.json();
         alert(data.message || 'Scrape triggered.');
+        // Start fast polling immediately so indicator appears right away
+        if (!_scrapeStatusInterval) {
+          _wasRunning = true;
+          document.getElementById('scrape-running-badge').style.display = 'block';
+          _scrapeStatusInterval = setInterval(pollScrapeStatus, 5000);
+        }
       } catch (e) {
         alert('Failed to trigger scrape: ' + e.message);
       }

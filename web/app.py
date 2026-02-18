@@ -1474,6 +1474,16 @@ async def admin_import_salary_data(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.get("/api/admin/scrape-status")
+async def admin_scrape_status(key: str = Query(...)):
+    """Return whether a scrape is currently running."""
+    import secrets as _secrets
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    return JSONResponse({"running": _scrape_running})
+
+
 @app.post("/api/admin/trigger-scrape")
 async def trigger_scrape(
     background_tasks: BackgroundTasks,
