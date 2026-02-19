@@ -186,11 +186,15 @@ async function loadStats() {
 }
 
 function getJobDate(job) {
-  // Prefer posted_date (actual posting date) over first_seen (scrape date)
-  var dateStr = job.posted_date || job.first_seen;
-  if (!dateStr) return 0;
-  var d = new Date(dateStr);
-  return isNaN(d.getTime()) ? 0 : d.getTime();
+  // Prefer posted_date, but fall back to first_seen if posted_date is present
+  // but fails to parse (some scrapers return non-standard date strings).
+  var sources = [job.posted_date, job.first_seen];
+  for (var i = 0; i < sources.length; i++) {
+    if (!sources[i]) continue;
+    var d = new Date(sources[i]);
+    if (!isNaN(d.getTime())) return d.getTime();
+  }
+  return 0;
 }
 
 function sortJobs(jobs, sort) {

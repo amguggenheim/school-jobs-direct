@@ -1,62 +1,63 @@
-"""Gmail SMTP email sender."""
+"""Brevo SMTP email sender."""
 
 import logging
+import os
 import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
 logger = logging.getLogger(__name__)
 
+_BREVO_SMTP_HOST = "smtp-relay.brevo.com"
+_BREVO_SMTP_PORT = 587
+_FROM_NAME = "OneBoard Alerts"
+_FROM_ADDRESS = os.environ.get("EMAIL_FROM", "alerts@oneboardk12.com")
+
 
 def send_email(
-    smtp_server: str,
-    smtp_port: int,
-    from_address: str,
-    from_password: str,
     to_address: str,
     subject: str,
     html_body: str,
 ) -> bool:
-    """Send an HTML email via Gmail SMTP.
+    """Send an HTML email via Brevo SMTP relay.
 
-    Returns True if sent successfully, False otherwise.
+    Reads BREVO_SMTP_USER and BREVO_SMTP_KEY from the environment.
+    Returns True on success, False otherwise.
     """
-    if not from_address or not from_password:
+    brevo_user = os.environ.get("BREVO_SMTP_USER")
+    brevo_key = os.environ.get("BREVO_SMTP_KEY")
+    if not brevo_user or not brevo_key:
         logger.error(
-            "Email credentials not configured. Set GMAIL_ADDRESS and "
-            "GMAIL_APP_PASSWORD environment variables."
+            "Brevo credentials not configured. Set BREVO_SMTP_USER and BREVO_SMTP_KEY."
         )
         return False
 
     if not to_address:
-        to_address = from_address
+        logger.error("send_email called with empty to_address.")
+        return False
 
     msg = MIMEMultipart("alternative")
-    msg["From"] = from_address
+    msg["From"] = f"{_FROM_NAME} <{_FROM_ADDRESS}>"
     msg["To"] = to_address
     msg["Subject"] = subject
-
-    # Attach HTML content
     msg.attach(MIMEText(html_body, "html"))
 
     try:
-        with smtplib.SMTP(smtp_server, smtp_port) as server:
+        with smtplib.SMTP(_BREVO_SMTP_HOST, _BREVO_SMTP_PORT) as server:
             server.ehlo()
             server.starttls()
             server.ehlo()
-            server.login(from_address, from_password)
-            server.send_message(msg)
+            server.login(brevo_user, brevo_key)
+            server.sendmail(_FROM_ADDRESS, to_address, msg.as_string())
 
-        logger.info(f"Email sent successfully to {to_address}")
+        logger.info("Email sent to %s", to_address)
         return True
 
     except smtplib.SMTPAuthenticationError:
         logger.error(
-            "Gmail authentication failed. Make sure you're using a Gmail "
-            "App Password (not your regular password). See: "
-            "https://support.google.com/accounts/answer/185833"
+            "Brevo SMTP authentication failed. Check BREVO_SMTP_USER and BREVO_SMTP_KEY."
         )
         return False
-    except Exception as e:
-        logger.error(f"Failed to send email: {e}")
+    except Exception as exc:
+        logger.error("Failed to send email to %s: %s", to_address, exc)
         return False

@@ -29,6 +29,7 @@ from starlette.concurrency import run_in_threadpool
 
 from storage.postgres_db import PostgresDB, _generate_job_id
 from storage.models import JobListing
+from utils.sender import send_email as _brevo_send
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -338,10 +339,6 @@ def _validate_date(date_str: str | None) -> str | None:
     return date_str
 
 
-def _email_from(address: str) -> str:
-    """Format a display-name From header for outbound emails."""
-    return f"OneBoard Alerts <{address}>"
-
 
 def _build_email_html(
     title: str,
@@ -424,7 +421,7 @@ def _build_email_html(
         '<tr><td style="padding:18px 24px;border-top:1px solid #eee;text-align:center;">'
         f'<span style="font-size:12px;color:#999;">'
         f'<a href="{unsub_link}" style="color:#999;text-decoration:underline;">Unsubscribe</a>'
-        f" &middot; OneBoard</span></td></tr>"
+        f" &middot; OneBoard &middot; {_EMAIL_PHYSICAL_ADDRESS}</span></td></tr>"
         "</table></td></tr></table></body></html>"
     )
 
@@ -533,6 +530,9 @@ class DistrictRequestBody(BaseModel):
 # ---------------------------------------------------------------------------
 
 BASE_URL = os.environ.get("BASE_URL", "https://oneboardk12.com")
+# Physical mailing address shown in email footers (CAN-SPAM requirement).
+# Set EMAIL_PHYSICAL_ADDRESS in your environment to override.
+_EMAIL_PHYSICAL_ADDRESS = os.environ.get("EMAIL_PHYSICAL_ADDRESS", "OneBoard, Denver, CO")
 
 
 @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
@@ -662,17 +662,9 @@ async def get_positions():
 
 def _send_welcome_email(subscriber: dict) -> None:
     """Send a welcome email with current matching jobs to a new subscriber."""
-    import smtplib
-    from email.mime.multipart import MIMEMultipart
-    from email.mime.text import MIMEText
-
-    gmail_address = os.environ.get("GMAIL_ADDRESS")
-    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
-    if not gmail_address or not gmail_password:
-        return
-
     email_addr = subscriber.get("email", "")
     if not email_addr:
+        logger.warning("Welcome email skipped: subscriber dict missing email field.")
         return
 
     try:
@@ -694,17 +686,9 @@ def _send_welcome_email(subscriber: dict) -> None:
             unsub_link=unsub_link,
         )
 
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"Welcome to OneBoard \u2014 {len(matching_jobs)} jobs match your alert"
-        msg["From"] = _email_from(gmail_address)
-        msg["To"] = email_addr
-        msg.attach(MIMEText(html_body, "html"))
-
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-            server.login(gmail_address, gmail_password)
-            server.sendmail(gmail_address, email_addr, msg.as_string())
-
-        logger.info("Sent welcome email to %s (%d jobs).", email_addr, len(matching_jobs))
+        subject = f"Welcome to OneBoard \u2014 {len(matching_jobs)} jobs match your alert"
+        if _brevo_send(email_addr, subject, html_body):
+            logger.info("Sent welcome email to %s (%d jobs).", email_addr, len(matching_jobs))
     except Exception as exc:
         logger.error("Failed to send welcome email to %s: %s", email_addr, exc)
 
@@ -769,16 +753,6 @@ async def preview_alert(body: SubscriberCreate):
 @app.post("/api/test-alert")
 async def test_alert(body: SubscriberCreate):
     """Match jobs and send a real test email to the provided address."""
-    import smtplib
-    from email.mime.multipart import MIMEMultipart
-    from email.mime.text import MIMEText
-
-    gmail_address = os.environ.get("GMAIL_ADDRESS")
-    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
-
-    if not gmail_address or not gmail_password:
-        raise HTTPException(status_code=500, detail="Email credentials not configured on server.")
-
     if not body.email:
         raise HTTPException(status_code=400, detail="Email address is required.")
 
@@ -803,21 +777,14 @@ async def test_alert(body: SubscriberCreate):
             unsub_link="#",
         )
 
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"OneBoard - Test Alert ({len(matching_jobs)} jobs)"
-        msg["From"] = _email_from(gmail_address)
-        msg["To"] = body.email
-        msg.attach(MIMEText(html_body, "html"))
-
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-            server.login(gmail_address, gmail_password)
-            server.sendmail(gmail_address, body.email, msg.as_string())
+        subject = f"OneBoard - Test Alert ({len(matching_jobs)} jobs)"
+        if not _brevo_send(body.email, subject, html_body):
+            raise HTTPException(status_code=500, detail="Failed to send test email.")
 
         logger.info("Sent test alert email to %s (%d jobs).", body.email, len(matching_jobs))
         return JSONResponse(content={"message": f"Test email sent to {body.email} with {len(matching_jobs)} jobs.", "count": len(matching_jobs)})
-    except smtplib.SMTPException as exc:
-        logger.error("Failed to send test alert email: %s", exc)
-        raise HTTPException(status_code=500, detail="Failed to send test email.")
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error("Test alert failed: %s", exc)
         raise HTTPException(status_code=500, detail="Could not send test alert.")
@@ -932,21 +899,14 @@ async def submit_contact(body: ContactMessage):
     if not body.message.strip():
         raise HTTPException(status_code=400, detail="Message is required.")
 
-    import smtplib
-    from email.mime.multipart import MIMEMultipart
-    from email.mime.text import MIMEText
+    admin_email = os.environ.get("ADMIN_EMAIL")
+    from_label = body.email or "Anonymous"
 
-    gmail_address = os.environ.get("GMAIL_ADDRESS")
-    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
-    admin_email = os.environ.get("ADMIN_EMAIL", gmail_address)
-
-    if not gmail_address or not gmail_password:
-        logger.warning("Gmail credentials not configured; cannot send contact email.")
+    if not admin_email:
         # Still accept the message — just log it
-        logger.info("Contact message from %s: %s", body.email or "(anonymous)", body.message)
+        logger.info("Contact message from %s (ADMIN_EMAIL not set): %s", from_label, body.message)
         return JSONResponse(content={"message": "Thanks for your feedback!"}, status_code=201)
 
-    from_label = body.email or "Anonymous"
     html_body = (
         f"<html><body>"
         f"<h2>OneBoard Feedback</h2>"
@@ -956,22 +916,9 @@ async def submit_contact(body: ContactMessage):
         f"</body></html>"
     )
 
-    try:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"OneBoard Feedback{' from ' + body.email if body.email else ''}"
-        msg["From"] = _email_from(gmail_address)
-        msg["To"] = admin_email
-        if body.email:
-            msg["Reply-To"] = body.email
-        msg.attach(MIMEText(html_body, "html"))
-
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-            server.login(gmail_address, gmail_password)
-            server.sendmail(gmail_address, admin_email, msg.as_string())
-
-        logger.info("Sent contact email from %s.", from_label)
-    except Exception as exc:
-        logger.error("Failed to send contact email: %s", exc)
+    subject = f"OneBoard Feedback{' from ' + body.email if body.email else ''}"
+    _brevo_send(admin_email, subject, html_body)
+    logger.info("Sent contact email from %s.", from_label)
 
     return JSONResponse(content={"message": "Thanks for your feedback!"}, status_code=201)
 
@@ -1229,16 +1176,9 @@ async def calculate_lifetime_earnings(body: dict):
 
 def _send_district_request_email(name: str, url: str, region: str, platform: str) -> None:
     """Send an email to the admin with a district addition request."""
-    import smtplib
-    from email.mime.multipart import MIMEMultipart
-    from email.mime.text import MIMEText
-
-    gmail_address = os.environ.get("GMAIL_ADDRESS")
-    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
-    admin_email = os.environ.get("ADMIN_EMAIL", gmail_address)
-
-    if not gmail_address or not gmail_password:
-        logger.warning("Gmail credentials not configured; cannot send district request email.")
+    admin_email = os.environ.get("ADMIN_EMAIL")
+    if not admin_email:
+        logger.warning("ADMIN_EMAIL not configured; cannot send district request email.")
         return
 
     html_body = (
@@ -1257,20 +1197,9 @@ def _send_district_request_email(name: str, url: str, region: str, platform: str
         f"</body></html>"
     )
 
-    try:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"OneBoard - District Request: {name}"
-        msg["From"] = _email_from(gmail_address)
-        msg["To"] = admin_email
-        msg.attach(MIMEText(html_body, "html"))
-
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-            server.login(gmail_address, gmail_password)
-            server.sendmail(gmail_address, admin_email, msg.as_string())
-
+    subject = f"OneBoard - District Request: {name}"
+    if _brevo_send(admin_email, subject, html_body):
         logger.info("Sent district request email for %s to %s.", name, admin_email)
-    except Exception as exc:
-        logger.error("Failed to send district request email: %s", exc)
 
 
 @app.get("/admin", response_class=HTMLResponse)
@@ -1910,17 +1839,6 @@ def send_exclusion_audit(
 
 def send_subscriber_emails() -> None:
     """Send email notifications to active subscribers with matching jobs."""
-    import smtplib
-    from email.mime.multipart import MIMEMultipart
-    from email.mime.text import MIMEText
-
-    gmail_address = os.environ.get("GMAIL_ADDRESS")
-    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
-
-    if not gmail_address or not gmail_password:
-        logger.warning("Gmail credentials not configured; skipping email notifications.")
-        return
-
     try:
         subscribers = db.get_active_subscribers()
     except Exception as exc:
@@ -1949,17 +1867,9 @@ def send_subscriber_emails() -> None:
                 unsub_link=unsub_link,
             )
 
-            msg = MIMEMultipart("alternative")
-            msg["Subject"] = f"OneBoard \u2014 {len(matching_jobs)} new job listings"
-            msg["From"] = _email_from(gmail_address)
-            msg["To"] = email_addr
-            msg.attach(MIMEText(html_body, "html"))
-
-            with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-                server.login(gmail_address, gmail_password)
-                server.sendmail(gmail_address, email_addr, msg.as_string())
-
-            logger.info("Sent notification email to %s (%d jobs).", email_addr, len(matching_jobs))
+            subject = f"OneBoard \u2014 {len(matching_jobs)} new job listings"
+            if _brevo_send(email_addr, subject, html_body):
+                logger.info("Sent notification email to %s (%d jobs).", email_addr, len(matching_jobs))
         except Exception as exc:
             logger.error("Failed to send email to %s: %s", sub.get("email"), exc)
 
@@ -1970,16 +1880,9 @@ def send_subscriber_emails() -> None:
 
 def send_daily_stats_email() -> None:
     """Send a daily summary email to the admin with key metrics."""
-    import smtplib
-    from email.mime.multipart import MIMEMultipart
-    from email.mime.text import MIMEText
-
-    gmail_address = os.environ.get("GMAIL_ADDRESS")
-    gmail_password = os.environ.get("GMAIL_APP_PASSWORD")
-    admin_email = os.environ.get("ADMIN_EMAIL", gmail_address)
-
-    if not gmail_address or not gmail_password or not admin_email:
-        logger.warning("Gmail/admin credentials not configured; skipping daily stats email.")
+    admin_email = os.environ.get("ADMIN_EMAIL")
+    if not admin_email:
+        logger.warning("ADMIN_EMAIL not configured; skipping daily stats email.")
         return
 
     try:
@@ -2058,17 +1961,9 @@ def send_daily_stats_email() -> None:
             f"</body></html>"
         )
 
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"OneBoard Daily Stats - {today_str}"
-        msg["From"] = _email_from(gmail_address)
-        msg["To"] = admin_email
-        msg.attach(MIMEText(html_body, "html"))
-
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-            server.login(gmail_address, gmail_password)
-            server.sendmail(gmail_address, admin_email, msg.as_string())
-
-        logger.info("Sent daily stats email to %s.", admin_email)
+        subject = f"OneBoard Daily Stats - {today_str}"
+        if _brevo_send(admin_email, subject, html_body):
+            logger.info("Sent daily stats email to %s.", admin_email)
     except Exception as exc:
         logger.error("Failed to send daily stats email: %s", exc)
 
