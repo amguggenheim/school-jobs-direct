@@ -570,6 +570,9 @@
                 <button class="btn" id="import-btn" onclick="importSalaryData()" style="background:#276749;">
                   Import to Database
                 </button>
+                <button class="btn" id="force-import-btn" onclick="forceImportSalaryData()" style="display:none;background:#b45309;margin-left:8px;font-size:13px;">
+                  Force Import Anyway
+                </button>
               </div>
               <div style="overflow-x:auto;">
                 <table>
@@ -1126,19 +1129,35 @@
 
       // Audit box
       const auditBox = document.getElementById('extraction-audit-box');
+      const statsLine = stats.total_rows
+        ? `${stats.total_rows} rows · ${(stats.lanes||[]).length} lanes (${(stats.lanes||[]).join(', ')}) · exp 0–${stats.max_experience} · $${Math.round(stats.min_salary/1000)}k–$${Math.round(stats.max_salary/1000)}k · ${stats.completeness_pct}% complete`
+        : 'No rows extracted';
+
+      const ISSUE_HINTS = {
+        'outside $35k': 'Gemini may have misread a number — check the preview table for obviously wrong values and re-upload if needed.',
+        'decreases': 'A higher step is paying less than a lower step — likely a misread cell. Find the row in the preview and consider re-uploading.',
+        'complete': 'Some lane/step combinations are missing. This is OK if the district doesn\'t publish all lanes. Check the preview — if a whole lane is missing, the PDF page may not have been read.',
+        'No rows': 'Gemini found no salary data. Make sure the PDF actually contains a salary grid (not just a summary). Try re-uploading.',
+      };
+
       if (audit.status === 'OK') {
         auditBox.innerHTML = `<div class="alert-box blue">
-          <strong>✓ Audit passed</strong> —
-          ${stats.total_rows} rows, ${(stats.lanes||[]).length} lanes,
-          exp 0–${stats.max_experience},
-          $${Math.round(stats.min_salary/1000)}k–$${Math.round(stats.max_salary/1000)}k,
-          ${stats.completeness_pct}% complete
+          <strong>✓ Audit passed</strong> — ${statsLine}
         </div>`;
       } else {
-        const issueList = (audit.issues || []).map(i => `<li>${esc(i)}</li>`).join('');
+        const issueList = (audit.issues || []).map(issue => {
+          const hint = Object.entries(ISSUE_HINTS).find(([k]) => issue.includes(k));
+          return `<li style="margin-bottom:8px;">
+            <strong>${esc(issue)}</strong>
+            ${hint ? `<div style="color:#666;font-size:12px;margin-top:3px;">→ ${hint[1]}</div>` : ''}
+          </li>`;
+        }).join('');
         auditBox.innerHTML = `<div class="alert-box orange">
-          <strong>⚠ Needs Review</strong>
-          <ul style="margin-top:6px;padding-left:20px;font-size:13px;">${issueList}</ul>
+          <strong>⚠ Needs Review</strong> — ${statsLine}
+          <ul style="margin-top:8px;padding-left:20px;font-size:13px;">${issueList}</ul>
+          <div style="margin-top:10px;font-size:12px;color:#92400e;border-top:1px solid #fcd34d;padding-top:8px;">
+            Import is blocked to protect existing data. Fix the issues above and re-upload, or use "Force Import" if you're sure the data is correct.
+          </div>
         </div>`;
       }
 
@@ -1154,18 +1173,41 @@
         <td>$${Number(r.salary_amount).toLocaleString()}</td>
       </tr>`).join('') + (schedule.length > 30 ? `<tr><td colspan="3" style="text-align:center;color:#888;font-size:13px;">… and ${schedule.length - 30} more rows</td></tr>` : '');
 
-      // Rules
+      // Rules — show all stipends from the stipends object
       const rules = data.rules || {};
       const rulesParts = [];
       if (rules.max_entry_experience != null) rulesParts.push(`Max entry credit: ${rules.max_entry_experience} yrs`);
-      if (rules.nbct_stipend) rulesParts.push(`NBCT stipend: $${Number(rules.nbct_stipend).toLocaleString()}`);
+      const stipends = rules.stipends || {};
+      Object.entries(stipends).forEach(([k, v]) => {
+        if (v) rulesParts.push(`${k.toUpperCase()} stipend: $${Number(v).toLocaleString()}`);
+      });
       if (rules.notes) rulesParts.push(rules.notes);
-      document.getElementById('extraction-rules').textContent = rulesParts.join(' · ');
+      document.getElementById('extraction-rules').textContent = rulesParts.join(' · ') || '—';
+
+      // Import button: disabled if audit failed
+      const importBtn = document.getElementById('import-btn');
+      const forceBtn = document.getElementById('force-import-btn');
+      if (audit.status === 'OK') {
+        importBtn.disabled = false;
+        importBtn.textContent = 'Import to Database';
+        importBtn.style.background = '';
+        if (forceBtn) forceBtn.style.display = 'none';
+      } else {
+        importBtn.disabled = true;
+        importBtn.style.background = '#9ca3af';
+        importBtn.textContent = 'Import Blocked (Audit Failed)';
+        if (forceBtn) forceBtn.style.display = 'inline-block';
+      }
 
       result.style.display = 'block';
     }
 
-    async function importSalaryData() {
+    async function forceImportSalaryData() {
+      if (!confirm('⚠ The audit found issues with this data. Importing may overwrite existing good data. Are you sure?')) return;
+      await importSalaryData(true);
+    }
+
+    async function importSalaryData(force = false) {
       if (!_lastExtractionResult) return;
       const importBtn = document.getElementById('import-btn');
       importBtn.disabled = true;
