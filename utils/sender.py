@@ -8,7 +8,7 @@ from email.mime.text import MIMEText
 
 logger = logging.getLogger(__name__)
 
-_BREVO_SMTP_HOST = "smtp-relay.brevo.com"
+_BREVO_SMTP_HOST = "smtp-relay.sendinblue.com"
 _BREVO_SMTP_PORT = 587
 _FROM_NAME = "OneBoard Alerts"
 _FROM_ADDRESS = os.environ.get("EMAIL_FROM", "alerts@oneboardk12.com")
