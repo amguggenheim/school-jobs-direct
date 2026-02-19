@@ -541,7 +541,7 @@
           <div class="section">
             <h2>Extract from PDF</h2>
             <p style="font-size:13px;color:#666;margin-bottom:16px;">
-              Upload a salary schedule PDF — Gemini will extract the full grid automatically.
+              Upload a collective bargaining agreement (PDF) — Gemini will extract the full salary grid automatically.
               Review the result before importing to the database.
             </p>
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
@@ -859,7 +859,10 @@
       if ((data.auto_disabled_districts || []).length > 0) {
         alertsHtml += `<div class="alert-box red">
           <strong>Auto-Disabled Districts (5 consecutive zero-job runs):</strong>
-          ${data.auto_disabled_districts.map(d => `<span style="margin-left:8px;">${esc(d)}</span>`).join('')}
+          ${data.auto_disabled_districts.map(d => `
+            <span style="margin-left:8px;">${esc(d)}</span>
+            <button onclick="reEnableDistrict(${JSON.stringify(d)})" style="margin-left:6px;padding:2px 8px;font-size:11px;background:#fff;border:1px solid #c53030;color:#c53030;border-radius:4px;cursor:pointer;">Re-enable</button>
+          `).join('')}
         </div>`;
       }
       if ((data.stale_districts || []).length > 0) {
@@ -947,6 +950,26 @@
         }
       } catch (e) {
         alert('Failed to trigger scrape: ' + e.message);
+      }
+    }
+
+    async function reEnableDistrict(districtName) {
+      if (!adminKey) return;
+      if (!confirm(`Re-enable "${districtName}"? It will be scraped on the next run.`)) return;
+      try {
+        const resp = await fetch(
+          `/api/admin/enable-district?district=${encodeURIComponent(districtName)}&key=${encodeURIComponent(adminKey)}`,
+          { method: 'POST' }
+        );
+        const data = await resp.json();
+        if (resp.ok) {
+          alert(data.message || `${districtName} re-enabled.`);
+          loadScrape(true);
+        } else {
+          alert('Error: ' + (data.detail || 'Unknown error'));
+        }
+      } catch (e) {
+        alert('Failed to re-enable: ' + e.message);
       }
     }
 

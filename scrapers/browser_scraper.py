@@ -148,7 +148,7 @@ class BrowserScraper(BaseScraper):
 
         PeopleSoft renders jobs in a pattern like:
             Job Title
-            Job ID12345
+            Job ID12345       (or Req ID, Job Opening ID, Opening ID, Posting ID)
             LocationSome Location
             DepartmentSome Dept
             Job FamilySome Family
@@ -161,12 +161,19 @@ class BrowserScraper(BaseScraper):
         # Each job starts with a title line followed by Job ID
         lines = [l.strip() for l in text.split("\n") if l.strip()]
 
+        # Regex that matches multiple PeopleSoft ID field variations
+        _JOB_ID_RE = re.compile(
+            r"(?:Job\s*ID|Req(?:uisition)?\s*(?:ID|Number)|Job\s*Opening\s*ID"
+            r"|Opening\s*ID|Posting\s*(?:ID|Number)|Position\s*ID)\s*[:#]?\s*(\d+)",
+            re.IGNORECASE,
+        )
+
         i = 0
         while i < len(lines):
             line = lines[i]
 
-            # Look for "Job ID" followed by a number
-            job_id_match = re.match(r"Job\s*ID\s*(\d+)", line)
+            # Look for any PeopleSoft job ID pattern
+            job_id_match = _JOB_ID_RE.match(line)
             if job_id_match:
                 job_id = job_id_match.group(1)
 
@@ -199,7 +206,7 @@ class BrowserScraper(BaseScraper):
                         close_date = meta[len("Close Date"):].strip()
                     elif meta.startswith("Job Family"):
                         job_family = meta[len("Job Family"):].strip()
-                    elif re.match(r"Job\s*ID\s*\d+", meta):
+                    elif _JOB_ID_RE.match(meta):
                         # Hit next job
                         break
 

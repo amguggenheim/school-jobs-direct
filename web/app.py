@@ -1046,11 +1046,33 @@ async def calculate_salary(body: dict):
             total_salary = base_salary
             applied_stipends = []
 
-            # Add stipends
+            # Add qualifying stipends
+            _STIPEND_LABELS = {
+                "nbct": "NBCT Certification",
+                "phd": "PhD/Doctoral Stipend",
+                "doctorate": "Doctoral Stipend",
+                "edd": "EdD Stipend",
+                "bilingual": "Bilingual Stipend",
+                "hard_to_fill": "Hard-to-Fill Stipend",
+                "longevity": "Longevity Bonus",
+                "national_board": "National Board Stipend",
+            }
             if nbct and "nbct" in stipends:
-                nbct_amount = stipends["nbct"]
+                nbct_amount = int(stipends["nbct"])
                 total_salary += nbct_amount
                 applied_stipends.append({"name": "NBCT Certification", "amount": nbct_amount})
+
+            # PhD/doctoral stipend applies if the user is in the PhD lane
+            if lane == "PhD" or attempted_lane == "PhD":
+                for phd_key in ("phd", "doctorate", "edd"):
+                    if phd_key in stipends:
+                        phd_amount = int(stipends[phd_key])
+                        total_salary += phd_amount
+                        applied_stipends.append({
+                            "name": _STIPEND_LABELS.get(phd_key, phd_key.upper()),
+                            "amount": phd_amount,
+                        })
+                        break  # Only one PhD-type stipend
 
             # Build notes
             notes = ""
@@ -1154,9 +1176,14 @@ async def calculate_lifetime_earnings(body: dict):
                     else:
                         annual_salary = salary_schedule[min(salary_schedule.keys())]
 
-                # Add NBCT stipend if applicable
+                # Add applicable stipends (same logic as calculate_salary)
                 if nbct and "nbct" in stipends:
-                    annual_salary += stipends["nbct"]
+                    annual_salary += int(stipends["nbct"])
+                if lane == "PhD":
+                    for phd_key in ("phd", "doctorate", "edd"):
+                        if phd_key in stipends:
+                            annual_salary += int(stipends[phd_key])
+                            break
 
                 total_lifetime += annual_salary
 
@@ -1174,6 +1201,123 @@ async def calculate_lifetime_earnings(body: dict):
     except Exception as e:
         logger.error(f"Failed to calculate lifetime earnings: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/salary-compare")
+async def salary_compare_all(
+    lane: str = Query(...),
+    experience: int = Query(0, ge=0, le=35),
+    nbct: bool = Query(False),
+):
+    """Compare salary across all districts for given credentials."""
+    lane_fallbacks = {
+        "PhD": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+        "MA+90": ["MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+        "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
+        "MA+45": ["MA+30", "MA+15", "MA"],
+        "MA+30": ["MA+15", "MA"],
+        "MA+15": ["MA"],
+    }
+    _stipend_labels = {
+        "nbct": "NBCT", "phd": "PhD", "doctorate": "PhD/EdD", "edd": "EdD",
+        "bilingual": "Bilingual", "hard_to_fill": "Hard-to-Fill",
+        "longevity": "Longevity", "national_board": "Nat'l Board",
+    }
+    try:
+        with db._cursor() as cur:
+            cur.execute(
+                "SELECT district_name, max_entry_experience, stipends, school_year "
+                "FROM salary_rules ORDER BY district_name"
+            )
+            districts = cur.fetchall()
+
+            results = []
+            for d_name, max_exp, stipends_json, school_year in districts:
+                stipends = stipends_json or {}
+                credited_exp = min(experience, max_exp) if max_exp else experience
+
+                # Find salary with lane fallback
+                salary_amount = None
+                actual_lane = lane
+                cur.execute(
+                    "SELECT salary_amount FROM salary_schedules "
+                    "WHERE district_name = %s AND school_year = %s "
+                    "AND experience_years = %s AND education_lane = %s",
+                    (d_name, school_year, credited_exp, lane),
+                )
+                row = cur.fetchone()
+                if row:
+                    salary_amount = row[0]
+                elif lane in lane_fallbacks:
+                    for fb in lane_fallbacks[lane]:
+                        cur.execute(
+                            "SELECT salary_amount FROM salary_schedules "
+                            "WHERE district_name = %s AND school_year = %s "
+                            "AND experience_years = %s AND education_lane = %s",
+                            (d_name, school_year, credited_exp, fb),
+                        )
+                        row = cur.fetchone()
+                        if row:
+                            salary_amount = row[0]
+                            actual_lane = fb
+                            break
+
+                if salary_amount is None:
+                    continue
+
+                # Apply stipends the user qualifies for
+                applied_stipends: list[dict] = []
+                total = int(salary_amount)
+
+                if nbct and "nbct" in stipends:
+                    amt = int(stipends["nbct"])
+                    total += amt
+                    applied_stipends.append({"key": "nbct", "name": "NBCT", "amount": amt})
+
+                # PhD stipend applies if user selected PhD lane
+                if lane == "PhD":
+                    for k in ("phd", "doctorate", "edd"):
+                        if k in stipends:
+                            amt = int(stipends[k])
+                            total += amt
+                            applied_stipends.append({
+                                "key": k,
+                                "name": _stipend_labels.get(k, k.upper()),
+                                "amount": amt,
+                            })
+                            break  # only apply one PhD-type stipend
+
+                applied_keys = {s["key"] for s in applied_stipends}
+                available_stipends = [
+                    {"key": k, "name": _stipend_labels.get(k, k.upper()), "amount": int(v)}
+                    for k, v in stipends.items()
+                    if k not in applied_keys and int(v or 0) > 0
+                ]
+
+                notes = ""
+                if experience > credited_exp:
+                    notes = f"Exp capped at {max_exp} yrs"
+                if actual_lane != lane:
+                    n = f"Placed in {actual_lane}"
+                    notes = (notes + "; " + n) if notes else n
+
+                results.append({
+                    "district": d_name,
+                    "school_year": school_year,
+                    "base_salary": int(salary_amount),
+                    "total_salary": total,
+                    "credited_experience": credited_exp,
+                    "lane": actual_lane,
+                    "stipends_applied": applied_stipends,
+                    "stipends_available": available_stipends,
+                    "notes": notes,
+                })
+
+        results.sort(key=lambda x: x["total_salary"], reverse=True)
+        return JSONResponse({"results": results, "count": len(results)})
+    except Exception as exc:
+        logger.error("salary_compare_all failed: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
 
 
 def _send_district_request_email(name: str, url: str, region: str, platform: str) -> None:
@@ -1533,6 +1677,26 @@ async def admin_rescrape_district(
         "new_24h": int(d_intel.get("new_24h", 0)),
         "new_prev_24h": int(d_intel.get("new_prev_24h", 0)),
     })
+
+
+@app.post("/api/admin/enable-district")
+async def admin_enable_district(
+    district: str = Query(..., description="District name to re-enable"),
+    key: str = Query(..., description="Admin API key"),
+):
+    """Re-enable a district that was auto-disabled after consecutive zero-job runs."""
+    import secrets as _secrets
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+    try:
+        await run_in_threadpool(db.set_district_active, district, True)
+        logger.info("Admin re-enabled district: %s", district)
+        return JSONResponse({"success": True, "district": district, "message": f"{district} re-enabled."})
+    except Exception as exc:
+        logger.error("Failed to re-enable district %s: %s", district, exc)
+        raise HTTPException(status_code=500, detail=str(exc))
 
 
 @app.get("/api/admin/scrape-test")

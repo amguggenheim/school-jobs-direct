@@ -225,7 +225,7 @@ function displayLaneROIResults(results) {
             <th style="padding: 14px; text-align: left; font-weight: 600;">District</th>
             <th style="padding: 14px; text-align: right; font-weight: 600;">Annual Increase</th>
             <th style="padding: 14px; text-align: center; font-weight: 600;" class="hide-mobile-roi">Break-Even</th>
-            <th style="padding: 14px; text-align: right; font-weight: 600;" class="hide-mobile-roi">Lifetime Gain</th>
+            <!-- Lifetime Gain column hidden: <th style="padding: 14px; text-align: right; font-weight: 600;" class="hide-mobile-roi">Lifetime Gain</th> -->
             <th style="padding: 14px; text-align: center; font-weight: 600;">Worth It?</th>
           </tr>
         </thead>
@@ -260,7 +260,7 @@ function displayLaneROIResults(results) {
               ? 'N/A • $0 lifetime earnings'
               : result.breakEvenYears > result.yearsRemaining
                 ? 'Never breaks even'
-                : `${result.breakEvenYears.toFixed(1)} yr payback • ${result.lifetimeGain > 0 ? '+' : ''}$${Math.round(result.lifetimeGain/1000)}k lifetime earnings`
+                : `${result.breakEvenYears.toFixed(1)} yr payback`
             }
           </div>
         </td>
@@ -272,12 +272,14 @@ function displayLaneROIResults(results) {
               : `${result.breakEvenYears.toFixed(1)}<div style="font-size: 0.75rem; font-weight: 400; color: #666;">years</div>`
           }
         </td>
+        <!-- Lifetime Gain cell hidden
         <td style="padding: 14px; text-align: right; font-weight: 600; color: ${result.lifetimeGain > 0 ? '#1e3a5f' : '#c53030'};" class="hide-mobile-roi">
           ${result.notRecognized
             ? '<span style="color: #c53030;">$0</span><div style="font-size: 0.8rem; color: #c53030; font-weight: 400;">Not worth it</div>'
             : `${result.lifetimeGain > 0 ? '+' : ''}$${result.lifetimeGain.toLocaleString()}<div style="font-size: 0.8rem; color: #666; font-weight: 400;">over ${result.yearsRemaining} years</div>`
           }
         </td>
+        -->
         <td style="padding: 14px; text-align: center; font-size: 1.5rem;">
           ${result.worthIt ? '✅' : '❌'}
         </td>
@@ -314,7 +316,7 @@ function displayLaneROIResults(results) {
           : `<li><strong>Best ROI:</strong> ${best.district} offers the fastest payback at ${best.breakEvenYears.toFixed(1)} years</li>`
         }
         <li><strong>Annual Difference:</strong> ${best.district} pays $${(best.annualIncrease - worst.annualIncrease).toLocaleString()} more per year for your education</li>
-        <li><strong>Career Impact:</strong> Over ${results[0].yearsRemaining} years, choosing the right district is worth $${(best.lifetimeGain - worst.lifetimeGain).toLocaleString()}</li>
+        <li><strong>Career Impact:</strong> Over ${results[0].yearsRemaining} years, ${best.district} offers the fastest payback and best return on your degree investment.</li>
         ${worst.notRecognized
           ? `<li><strong>⚠️ Warning:</strong> ${worst.district} doesn't recognize the ${results[0].targetLane} lane - no salary increase</li>`
           : !worst.worthIt
