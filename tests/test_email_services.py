@@ -329,7 +329,7 @@ class TestEmailService:
         "GMAIL_APP_PASSWORD": "password123"
     })
     def test_send_scrape_audit_email_with_content(self, mock_smtp):
-        """Should send audit email when content present."""
+        """Audit emails are temporarily disabled — should return False."""
         mock_server = MagicMock()
         mock_smtp.return_value.__enter__.return_value = mock_server
 
@@ -338,8 +338,8 @@ class TestEmailService:
             excluded_jobs=[("Job", "District", "term")],
         )
 
-        assert result is True
-        mock_server.sendmail.assert_called_once()
+        assert result is False
+        mock_server.sendmail.assert_not_called()
 
     def test_format_from_address(self):
         """Should format sender with friendly name."""

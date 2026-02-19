@@ -1829,16 +1829,22 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str) -> dict:
             ),
         )
 
+        def _state_name(f) -> str:
+            """Return state as string regardless of whether it's an enum or str."""
+            s = f.state
+            return s.name if hasattr(s, "name") else str(s)
+
         max_wait = 120
         start = time.time()
-        while uploaded.state.name == "PROCESSING":
+        while _state_name(uploaded) == "PROCESSING":
             if time.time() - start > max_wait:
-                raise HTTPException(status_code=504, detail="Gemini file processing timed out.")
+                raise RuntimeError("Gemini file processing timed out.")
             time.sleep(3)
             uploaded = client.files.get(name=uploaded.name)
 
-        if uploaded.state.name != "ACTIVE":
-            raise HTTPException(status_code=502, detail=f"Gemini processing failed: {uploaded.state.name}")
+        state = _state_name(uploaded)
+        if state != "ACTIVE":
+            raise RuntimeError(f"Gemini processing failed: {state}")
 
         try:
             response = client.models.generate_content(
@@ -1846,7 +1852,13 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str) -> dict:
                 contents=[uploaded, _SALARY_GEMINI_PROMPT],
                 config=types.GenerateContentConfig(response_mime_type="application/json"),
             )
-            return json.loads(response.text)
+            text = response.text.strip()
+            # Strip markdown code fences if Gemini returns them
+            if text.startswith("```"):
+                text = text.split("\n", 1)[-1]
+                if text.endswith("```"):
+                    text = text[: text.rfind("```")]
+            return json.loads(text)
         finally:
             try:
                 client.files.delete(name=uploaded.name)
@@ -1923,7 +1935,13 @@ async def salary_wizard_extract(
     if len(pdf_bytes) > 20 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="PDF must be under 20 MB.")
 
-    raw = await run_in_threadpool(_run_salary_gemini, pdf_bytes, file.filename)
+    try:
+        raw = await run_in_threadpool(_run_salary_gemini, pdf_bytes, file.filename)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Gemini salary extraction failed: %s", exc)
+        raise HTTPException(status_code=500, detail=f"Gemini extraction failed: {exc}")
 
     district_name = raw.get("district_name", "").strip()
     school_year = raw.get("school_year", "").strip()
