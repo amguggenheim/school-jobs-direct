@@ -119,13 +119,15 @@ function prevStep(stepNum) {
 }
 
 function resetCalculator() {
-  wizardData = { district: '', experience: 0, lane: '', nbct: false };
+  wizardData = { district: '', experience: 0, lane: '', nbct: false, bilingual: false };
   comparisonResults = [];
   window.shareCardData = null;
   document.getElementById('calc-district').value = '';
   document.getElementById('calc-experience').value = '';
   document.getElementById('calc-lane').value = '';
   document.getElementById('cert-nbct').checked = false;
+  const bilingualEl = document.getElementById('cert-bilingual');
+  if (bilingualEl) bilingualEl.checked = false;
   document.querySelectorAll('.chip-option').forEach(chip => chip.classList.remove('chip-selected'));
   document.getElementById('step1-next').disabled = true;
   document.getElementById('step2-next').disabled = true;
@@ -157,6 +159,7 @@ async function fetchMaxExperience(district) {
 
 async function calculateSalary() {
   wizardData.nbct = document.getElementById('cert-nbct').checked;
+  wizardData.bilingual = document.getElementById('cert-bilingual')?.checked || false;
 
   if (calculatorMode === 'compare') {
     await calculateComparison();
@@ -184,6 +187,7 @@ async function calculateSalary() {
 
 async function calculateComparison() {
   const nbct = document.getElementById('cert-nbct').checked;
+  const bilingual = document.getElementById('cert-bilingual')?.checked || false;
   const experience = wizardData.experience;
   const lane = wizardData.lane;
 
@@ -194,7 +198,7 @@ async function calculateComparison() {
         const response = await fetch('/api/calculate-salary', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ district, experience, lane, nbct })
+          body: JSON.stringify({ district, experience, lane, nbct, bilingual })
         });
 
         if (!response.ok) {
@@ -212,9 +216,22 @@ async function calculateComparison() {
 
     const results = await Promise.all(promises);
     const validResults = results.filter(r => r !== null);
+    const failedDistricts = compareDistricts.filter((_, i) => results[i] === null);
 
     if (validResults.length === 0) {
-      throw new Error('No valid results - all district calculations failed');
+      const names = failedDistricts.join(', ');
+      alert(`No salary data found for the selected districts (${names}). Salary schedules may not yet be available for these districts.`);
+      return;
+    }
+
+    if (validResults.length < 2) {
+      const names = failedDistricts.join(', ');
+      alert(`Salary data is missing for: ${names}. Need at least 2 districts to compare.`);
+      return;
+    }
+
+    if (failedDistricts.length > 0) {
+      console.warn('Some districts had no salary data:', failedDistricts);
     }
 
     await displayComparisonResults(validResults);
@@ -449,7 +466,8 @@ async function populateShareCardData(results) {
     'PhD': 'Doctorate'
   };
 
-  const credentials = `${laneDisplay[wizardData.lane] || wizardData.lane}, ${wizardData.experience} years${wizardData.nbct ? ', NBCT' : ''}`;
+  const certLabels = [wizardData.nbct ? 'NBCT' : null, wizardData.bilingual ? 'Bilingual' : null].filter(Boolean).join(', ');
+  const credentials = `${laneDisplay[wizardData.lane] || wizardData.lane}, ${wizardData.experience} years${certLabels ? ', ' + certLabels : ''}`;
 
   // Determine region (Colorado or Chicago)
   const region = results[0].district.includes('Township') || results[0].district.includes('HSD')
@@ -472,7 +490,8 @@ async function populateShareCardData(results) {
           experience: wizardData.experience,
           lane: wizardData.lane,
           years_remaining: years,
-          nbct: wizardData.nbct || false
+          nbct: wizardData.nbct || false,
+          bilingual: wizardData.bilingual || false
         })
       }).then(r => r.ok ? r.json() : null),
 
@@ -484,7 +503,8 @@ async function populateShareCardData(results) {
           experience: wizardData.experience,
           lane: wizardData.lane,
           years_remaining: years,
-          nbct: wizardData.nbct || false
+          nbct: wizardData.nbct || false,
+          bilingual: wizardData.bilingual || false
         })
       }).then(r => r.ok ? r.json() : null)
     ]);
@@ -566,7 +586,8 @@ async function recalculateComparison() {
             experience: wizardData.experience,
             lane: wizardData.lane,
             years_remaining: years,
-            nbct: wizardData.nbct || false
+            nbct: wizardData.nbct || false,
+            bilingual: wizardData.bilingual || false
           })
         }).then(r => r.ok ? r.json() : null),
 
@@ -578,7 +599,8 @@ async function recalculateComparison() {
             experience: wizardData.experience,
             lane: wizardData.lane,
             years_remaining: years,
-            nbct: wizardData.nbct || false
+            nbct: wizardData.nbct || false,
+            bilingual: wizardData.bilingual || false
           })
         }).then(r => r.ok ? r.json() : null)
       ]);

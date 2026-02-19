@@ -979,6 +979,7 @@ async def calculate_salary(body: dict):
     experience = int(body.get("experience", 0))
     lane = body.get("lane")
     nbct = body.get("nbct", False)
+    bilingual = body.get("bilingual", False)
 
     if not district or not lane:
         raise HTTPException(status_code=400, detail="District and lane are required")
@@ -1074,6 +1075,12 @@ async def calculate_salary(body: dict):
                         })
                         break  # Only one PhD-type stipend
 
+            # Bilingual stipend applies if user holds a bilingual/EL endorsement
+            if bilingual and "bilingual" in stipends:
+                bilingual_amount = int(stipends["bilingual"])
+                total_salary += bilingual_amount
+                applied_stipends.append({"name": "Bilingual Stipend", "amount": bilingual_amount})
+
             # Build notes
             notes = ""
             if experience > credited_exp:
@@ -1126,6 +1133,7 @@ async def calculate_lifetime_earnings(body: dict):
     lane = body.get("lane")
     years_remaining = int(body.get("years_remaining", 20))
     nbct = body.get("nbct", False)
+    bilingual = body.get("bilingual", False)
 
     if not district or not lane:
         raise HTTPException(status_code=400, detail="District and lane are required")
@@ -1184,6 +1192,8 @@ async def calculate_lifetime_earnings(body: dict):
                         if phd_key in stipends:
                             annual_salary += int(stipends[phd_key])
                             break
+                if bilingual and "bilingual" in stipends:
+                    annual_salary += int(stipends["bilingual"])
 
                 total_lifetime += annual_salary
 
@@ -1822,7 +1832,7 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str) -> dict:
 
     try:
         uploaded = client.files.upload(
-            path=str(tmp_path),
+            file=str(tmp_path),
             config=types.UploadFileConfig(
                 mime_type="application/pdf",
                 display_name=filename,

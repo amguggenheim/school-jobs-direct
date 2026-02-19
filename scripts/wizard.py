@@ -428,25 +428,29 @@ def _extract_with_gemini(pdf_path: Path) -> dict:
     # ── 1. Upload ─────────────────────────────────────────────────────────────
     logger.info("[Gemini] Uploading %s...", pdf_path.name)
     uploaded = client.files.upload(
-        path=str(pdf_path),
+        file=str(pdf_path),
         config=UploadFileConfig(
             mime_type="application/pdf",
             display_name=pdf_path.name,
         ),
     )
 
+    def _state_name(f) -> str:
+        s = f.state
+        return s.name if hasattr(s, "name") else str(s)
+
     # ── 2. Poll until ACTIVE ──────────────────────────────────────────────────
     import time
     max_wait = 120
     start = time.time()
-    while uploaded.state.name == "PROCESSING":
+    while _state_name(uploaded) == "PROCESSING":
         if time.time() - start > max_wait:
             raise RuntimeError(f"File processing timed out after {max_wait}s")
         time.sleep(3)
         uploaded = client.files.get(name=uploaded.name)
 
-    if uploaded.state.name != "ACTIVE":
-        raise RuntimeError(f"File processing failed: state={uploaded.state.name}")
+    if _state_name(uploaded) != "ACTIVE":
+        raise RuntimeError(f"File processing failed: state={_state_name(uploaded)}")
 
     logger.info("[Gemini] File active. Extracting salary grid...")
 

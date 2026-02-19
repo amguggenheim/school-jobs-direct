@@ -239,11 +239,22 @@
       <div class="wizard-step" id="step-4" style="display:none;">
         <h3 style="color: #2c5282; margin-bottom: 16px;">Step 4: Certifications & Bonuses</h3>
         <div class="form-group">
-          <label>Do you have any of these certifications?</label>
+          <label>Do you have any of these certifications or qualifications?</label>
+          <p style="font-size: 13px; color: #666; margin: 4px 0 12px;">Select all that apply — these may add stipends where your district offers them.</p>
           <div style="display: flex; flex-direction: column; gap: 12px;">
-            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
-              <input type="checkbox" id="cert-nbct" value="nbct" style="width: 18px; height: 18px;">
-              <span>National Board Certification (NBCT)</span>
+            <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="cert-nbct" value="nbct" style="width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0;">
+              <div>
+                <span style="font-weight: 500;">National Board Certification (NBCT)</span>
+                <div style="font-size: 12px; color: #666;">National Board for Professional Teaching Standards</div>
+              </div>
+            </label>
+            <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="cert-bilingual" value="bilingual" style="width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0;">
+              <div>
+                <span style="font-weight: 500;">Bilingual / Dual Language Endorsement</span>
+                <div style="font-size: 12px; color: #666;">State-issued bilingual or English learner teaching endorsement</div>
+              </div>
             </label>
           </div>
         </div>
