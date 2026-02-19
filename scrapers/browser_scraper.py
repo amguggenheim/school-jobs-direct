@@ -103,8 +103,9 @@ class BrowserScraper(BaseScraper):
 
             all_listings: list[JobListing] = []
             for page_num in range(1, _MAX_PAGES + 1):
-                page_text = page.inner_text("body")
+                page_text = self._get_full_text(page)
                 batch = self._parse_peoplesoft_jobs(page_text, page.url)
+                logger.info("[%s] Page %d: parsed %d jobs (%d chars of text)", self.district_name, page_num, len(batch), len(page_text))
                 all_listings.extend(batch)
 
                 if page_num >= _MAX_PAGES:
@@ -142,6 +143,33 @@ class BrowserScraper(BaseScraper):
             return unique
         finally:
             context.close()
+
+    def _get_full_text(self, page) -> str:
+        """Get full visible text including iframe content (PeopleSoft uses iframes heavily)."""
+        parts = []
+
+        # Main body text
+        try:
+            parts.append(page.inner_text("body"))
+        except Exception:
+            pass
+
+        # Also collect text from all same-origin iframes
+        try:
+            for frame in page.frames[1:]:  # skip main frame
+                try:
+                    parts.append(frame.inner_text("body"))
+                except Exception:
+                    pass
+        except Exception:
+            pass
+
+        combined = "\n".join(parts)
+        logger.debug(
+            "[%s] Page text length: %d chars, %d frames",
+            self.district_name, len(combined), len(page.frames)
+        )
+        return combined
 
     def _parse_peoplesoft_jobs(self, text: str, page_url: str) -> list[JobListing]:
         """Parse job listings from PeopleSoft rendered text.

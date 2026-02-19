@@ -2242,11 +2242,8 @@ def run_scrape() -> None:
     # Invalidate response cache so fresh data is served immediately
     _cache_clear()
 
-    # After scraping, send email notifications to subscribers
-    try:
-        send_subscriber_emails()
-    except Exception as exc:
-        logger.error("Failed to send subscriber emails: %s", exc)
+    # Subscriber alert emails are sent once daily via a separate scheduled job,
+    # not after every scrape run. See send_subscriber_emails cron job below.
 
     # Query aged-out jobs (hidden from site but still in DB)
     aged_out_jobs: list[dict] = []
@@ -2535,6 +2532,10 @@ async def startup_event() -> None:
     # Daily stats email at 07:00 UTC (before most US users wake up)
     scheduler.add_job(send_daily_stats_email, "cron", hour=7, minute=0, id="daily_stats")
     logger.info("Scheduled daily stats email at 07:00 UTC.")
+
+    # Subscriber alert emails once daily at 08:30 UTC (after morning scrape finishes)
+    scheduler.add_job(send_subscriber_emails, "cron", hour=8, minute=30, id="daily_subscriber_emails")
+    logger.info("Scheduled subscriber alert emails at 08:30 UTC.")
 
     # Also run once at startup after a 30-second delay.
     scheduler.add_job(
