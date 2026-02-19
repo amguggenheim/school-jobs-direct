@@ -18,7 +18,7 @@ _PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
@@ -1598,6 +1598,308 @@ async def scrape_test(
     except Exception as exc:
         logger.error("Scrape test failed for %s: %s", district, exc)
         raise HTTPException(status_code=500, detail=f"Scrape test failed: {exc}")
+
+
+_SALARY_GEMINI_PROMPT = """Extract the complete teacher salary schedule from this PDF.
+
+Return a JSON object with EXACTLY this structure — no extra keys, no markdown:
+{
+  "district_name": "Full official district name as shown in the document",
+  "school_year": "e.g. 2025-2026",
+  "schedule": [
+    {"experience_years": 0, "education_lane": "BA", "salary_amount": 55000}
+  ],
+  "rules": {
+    "max_entry_experience": 10,
+    "stipends": {
+      "nbct": 2000,
+      "phd": 1500,
+      "bilingual": 1200
+    },
+    "notes": "Key placement rules in one sentence"
+  }
+}
+
+Rules:
+- experience_years: integer (start at 0 or 1 depending on the document)
+- education_lane: exact lane name from document (e.g. "BA", "BA+15", "MA", "PhD")
+- salary_amount: integer dollars only, no decimals or symbols
+- Extract ALL rows from ALL lanes and ALL steps shown
+- max_entry_experience: max years of prior experience credited at hire (null if not stated)
+- stipends: object containing ALL stipends mentioned in the document as key/value pairs with integer dollar amounts. Use short lowercase keys such as "nbct", "phd", "bilingual", "longevity", "hard_to_fill", "doctorate", "national_board". Use {} if no stipends are mentioned.
+- notes: one sentence summary of key placement rules, or empty string
+"""
+
+
+def _run_salary_gemini(pdf_bytes: bytes, filename: str) -> dict:
+    """Upload PDF bytes to Gemini, extract salary data, return raw parsed dict.
+
+    Runs synchronously — call via run_in_threadpool from async context.
+    """
+    import tempfile
+    import time
+
+    try:
+        from google import genai
+        from google.genai import types
+    except ImportError:
+        raise HTTPException(status_code=503, detail="google-genai package not installed on server.")
+
+    api_key = os.environ.get("GOOGLE_API_KEY")
+    if not api_key:
+        raise HTTPException(status_code=503, detail="GOOGLE_API_KEY not configured.")
+
+    client = genai.Client(api_key=api_key)
+
+    # Write to temp file (Gemini SDK requires a file path)
+    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+        tmp.write(pdf_bytes)
+        tmp_path = Path(tmp.name)
+
+    try:
+        uploaded = client.files.upload(
+            path=str(tmp_path),
+            config=types.UploadFileConfig(
+                mime_type="application/pdf",
+                display_name=filename,
+            ),
+        )
+
+        max_wait = 120
+        start = time.time()
+        while uploaded.state.name == "PROCESSING":
+            if time.time() - start > max_wait:
+                raise HTTPException(status_code=504, detail="Gemini file processing timed out.")
+            time.sleep(3)
+            uploaded = client.files.get(name=uploaded.name)
+
+        if uploaded.state.name != "ACTIVE":
+            raise HTTPException(status_code=502, detail=f"Gemini processing failed: {uploaded.state.name}")
+
+        try:
+            response = client.models.generate_content(
+                model="gemini-2.0-flash",
+                contents=[uploaded, _SALARY_GEMINI_PROMPT],
+                config=types.GenerateContentConfig(response_mime_type="application/json"),
+            )
+            return json.loads(response.text)
+        finally:
+            try:
+                client.files.delete(name=uploaded.name)
+            except Exception:
+                pass
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
+def _audit_salary_rows(rows: list) -> dict:
+    """Lightweight salary auditor — returns {status, issues, stats}."""
+    if not rows:
+        return {"status": "NEEDS_REVIEW", "issues": ["No rows extracted"], "stats": {}}
+
+    salaries = [r["salary_amount"] for r in rows]
+    lanes = sorted(set(r["education_lane"] for r in rows))
+    experiences = sorted(set(r["experience_years"] for r in rows))
+    issues = []
+
+    out_of_range = [r for r in rows if r["salary_amount"] < 35000 or r["salary_amount"] > 160000]
+    if out_of_range:
+        examples = ", ".join(
+            f"{r['education_lane']} step {r['experience_years']}=${r['salary_amount']:,}"
+            for r in out_of_range[:3]
+        )
+        issues.append(f"{len(out_of_range)} value(s) outside $35k–$160k: {examples}")
+
+    by_lane: dict = {}
+    for r in rows:
+        by_lane.setdefault(r["education_lane"], []).append((r["experience_years"], r["salary_amount"]))
+
+    decreases = []
+    for lane, steps in by_lane.items():
+        for a, b in zip(sorted(steps), sorted(steps)[1:]):
+            if b[1] < a[1]:
+                decreases.append(f"{lane} step {b[0]}")
+    if decreases:
+        issues.append(f"Salary decreases at: {', '.join(decreases[:5])}" + ("..." if len(decreases) > 5 else ""))
+
+    expected = len(lanes) * len(experiences)
+    completeness = len(rows) / expected if expected else 1.0
+    if completeness < 0.80:
+        issues.append(f"Only {completeness:.0%} complete ({len(rows)}/{expected} expected cells)")
+
+    return {
+        "status": "NEEDS_REVIEW" if issues else "OK",
+        "issues": issues,
+        "stats": {
+            "total_rows": len(rows),
+            "lanes": lanes,
+            "max_experience": max(experiences) if experiences else 0,
+            "min_salary": min(salaries),
+            "max_salary": max(salaries),
+            "completeness_pct": round(completeness * 100, 1),
+        },
+    }
+
+
+@app.post("/api/admin/salary-wizard")
+async def salary_wizard_extract(
+    key: str = Query(...),
+    file: UploadFile = File(...),
+):
+    """Upload a salary schedule PDF, extract with Gemini, return audited JSON."""
+    import secrets as _secrets
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+
+    pdf_bytes = await file.read()
+    if len(pdf_bytes) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="PDF must be under 20 MB.")
+
+    raw = await run_in_threadpool(_run_salary_gemini, pdf_bytes, file.filename)
+
+    district_name = raw.get("district_name", "").strip()
+    school_year = raw.get("school_year", "").strip()
+    raw_rules = raw.get("rules") or {}
+
+    rows = []
+    for item in raw.get("schedule", []):
+        try:
+            rows.append({
+                "district_name": district_name,
+                "school_year": school_year,
+                "experience_years": int(item["experience_years"]),
+                "education_lane": str(item["education_lane"]).strip(),
+                "salary_amount": int(item["salary_amount"]),
+            })
+        except (KeyError, ValueError, TypeError):
+            pass
+
+    def _pi(v):
+        try:
+            return int(str(v).strip().replace(",", "")) if v else None
+        except (ValueError, TypeError):
+            return None
+
+    raw_stipends = raw_rules.get("stipends") or {}
+    stipends = {k: _pi(v) for k, v in raw_stipends.items() if _pi(v) is not None}
+
+    rules = {
+        "max_entry_experience": _pi(raw_rules.get("max_entry_experience")),
+        "stipends": stipends,
+        "notes": str(raw_rules.get("notes") or "").strip(),
+    }
+
+    audit = _audit_salary_rows(rows)
+
+    return JSONResponse({
+        "district_name": district_name,
+        "school_year": school_year,
+        "schedule": rows,
+        "rules": rules,
+        "audit": audit,
+    })
+
+
+@app.post("/api/admin/salary-wizard/import")
+async def salary_wizard_import(
+    request: Request,
+    key: str = Query(...),
+):
+    """Import extracted salary data into the database."""
+    import secrets as _secrets
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+    body = await request.json()
+    district_name = body.get("district_name", "").strip()
+    school_year = body.get("school_year", "").strip()
+    schedule = body.get("schedule", [])
+    rules = body.get("rules") or {}
+
+    if not district_name or not schedule:
+        raise HTTPException(status_code=400, detail="district_name and schedule are required.")
+
+    sched_count = 0
+    for row in schedule:
+        try:
+            await run_in_threadpool(
+                db.upsert_salary_schedule,
+                row["district_name"],
+                row["school_year"],
+                int(row["experience_years"]),
+                row["education_lane"],
+                int(row["salary_amount"]),
+            )
+            sched_count += 1
+        except Exception as exc:
+            logger.warning("Failed to upsert salary row %s: %s", row, exc)
+
+    if rules:
+        stipends = rules.get("stipends") or {}
+        try:
+            await run_in_threadpool(
+                db.upsert_salary_rules,
+                district_name,
+                school_year,
+                rules.get("max_entry_experience"),
+                rules.get("notes") or "",
+                stipends,
+            )
+        except Exception as exc:
+            logger.warning("Failed to upsert salary rules for %s: %s", district_name, exc)
+
+    logger.info("Salary Wizard: imported %d rows for %s (%s)", sched_count, district_name, school_year)
+    return JSONResponse({"imported": sched_count, "district_name": district_name})
+
+
+@app.get("/api/admin/salary-coverage")
+async def admin_salary_coverage(key: str = Query(...)):
+    """Return salary schedule coverage + per-district audit status from the DB."""
+    import secrets as _secrets
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+    try:
+        summary_rows = await run_in_threadpool(db.get_salary_coverage)
+        all_schedule_rows = await run_in_threadpool(db.get_all_salary_schedules)
+        district_count = await run_in_threadpool(db.count_salary_districts)
+    except Exception as exc:
+        logger.error("Failed to fetch salary coverage: %s", exc)
+        raise HTTPException(status_code=500, detail="Could not retrieve salary coverage.")
+
+    # Group schedule rows by district for audit
+    from collections import defaultdict
+    by_district: dict = defaultdict(list)
+    for r in all_schedule_rows:
+        by_district[r["district_name"]].append(r)
+
+    result = []
+    for r in summary_rows:
+        name = r["district_name"]
+        district_rows = by_district.get(name, [])
+        audit = _audit_salary_rows(district_rows)
+        result.append({
+            "district_name": name,
+            "school_year": r["school_year"],
+            "row_count": r["row_count"],
+            "lane_count": r["lane_count"],
+            "max_experience": r["max_experience"],
+            "min_salary": r["min_salary"],
+            "max_salary": r["max_salary"],
+            "has_rules": bool(r["has_rules"]),
+            "max_entry_experience": r.get("max_entry_experience"),
+            "notes": r.get("notes") or "",
+            "audit_status": audit["status"],
+            "audit_issues": audit["issues"],
+        })
+
+    return JSONResponse({"district_count": district_count, "districts": result})
 
 
 @app.get("/api/stats")

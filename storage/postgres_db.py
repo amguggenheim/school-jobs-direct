@@ -1136,6 +1136,113 @@ class PostgresDB:
     # Lifecycle
     # ------------------------------------------------------------------
 
+    # ------------------------------------------------------------------
+    # Salary schedules & rules
+    # ------------------------------------------------------------------
+
+    def upsert_salary_schedule(
+        self,
+        district_name: str,
+        school_year: str,
+        experience_years: int,
+        education_lane: str,
+        salary_amount: int,
+    ) -> None:
+        """Insert or update a single salary schedule cell."""
+        sql = """
+            INSERT INTO salary_schedules
+                (district_name, school_year, experience_years, education_lane, salary_amount)
+            VALUES (%s, %s, %s, %s, %s)
+            ON CONFLICT (district_name, school_year, experience_years, education_lane)
+            DO UPDATE SET salary_amount = EXCLUDED.salary_amount;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name, school_year, experience_years, education_lane, salary_amount))
+
+    def upsert_salary_rules(
+        self,
+        district_name: str,
+        school_year: str,
+        max_entry_experience: Optional[int] = None,
+        notes: str = "",
+        stipends: Optional[Dict[str, Any]] = None,
+        lane_definitions: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """Insert or update salary rules for a district."""
+        import psycopg2.extras as _extras
+        sql = """
+            INSERT INTO salary_rules
+                (district_name, school_year, max_entry_experience, notes, stipends, lane_definitions, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, NOW())
+            ON CONFLICT (district_name) DO UPDATE SET
+                school_year           = EXCLUDED.school_year,
+                max_entry_experience  = EXCLUDED.max_entry_experience,
+                notes                 = EXCLUDED.notes,
+                stipends              = EXCLUDED.stipends,
+                lane_definitions      = EXCLUDED.lane_definitions,
+                updated_at            = NOW();
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (
+                district_name,
+                school_year,
+                max_entry_experience,
+                notes,
+                _extras.Json(stipends or {}),
+                _extras.Json(lane_definitions or {}),
+            ))
+
+    def get_salary_coverage(self) -> List[Dict[str, Any]]:
+        """Return per-district salary data summary from the DB.
+
+        Each row has: district_name, school_year, row_count, lane_count,
+        max_experience, min_salary, max_salary, has_rules.
+        Ordered by district_name.
+        """
+        sql = """
+            SELECT
+                ss.district_name,
+                ss.school_year,
+                COUNT(*)                        AS row_count,
+                COUNT(DISTINCT ss.education_lane) AS lane_count,
+                MAX(ss.experience_years)        AS max_experience,
+                MIN(ss.salary_amount)           AS min_salary,
+                MAX(ss.salary_amount)           AS max_salary,
+                (sr.district_name IS NOT NULL)  AS has_rules,
+                sr.max_entry_experience,
+                sr.notes
+            FROM salary_schedules ss
+            LEFT JOIN salary_rules sr ON sr.district_name = ss.district_name
+            GROUP BY ss.district_name, ss.school_year, sr.district_name,
+                     sr.max_entry_experience, sr.notes
+            ORDER BY ss.district_name;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql)
+            return self._fetchall_dicts(cur)
+
+    def get_all_salary_schedules(self) -> List[Dict[str, Any]]:
+        """Return every row in salary_schedules, ordered by district then experience."""
+        sql = """
+            SELECT district_name, school_year, experience_years, education_lane, salary_amount
+            FROM salary_schedules
+            ORDER BY district_name, education_lane, experience_years;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql)
+            return self._fetchall_dicts(cur)
+
+    def count_salary_districts(self) -> int:
+        """Return number of distinct districts with salary schedule data."""
+        with self._cursor() as cur:
+            cur.execute("SELECT COUNT(DISTINCT district_name) FROM salary_schedules;")
+            row = cur.fetchone()
+            return row[0] if row else 0
+
+    # ------------------------------------------------------------------
+    # Lifecycle
+    # ------------------------------------------------------------------
+
     def close(self) -> None:
         """Close all connections in the pool."""
         if self._pool and not self._pool.closed:
