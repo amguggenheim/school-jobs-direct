@@ -421,7 +421,9 @@ def _build_email_html(
         '<tr><td style="padding:18px 24px;border-top:1px solid #eee;text-align:center;">'
         f'<span style="font-size:12px;color:#999;">'
         f'<a href="{unsub_link}" style="color:#999;text-decoration:underline;">Unsubscribe</a>'
-        f" &middot; OneBoard &middot; {_EMAIL_PHYSICAL_ADDRESS}</span></td></tr>"
+        f" &middot; OneBoard</span>"
+        f'<br><span style="font-size:10px;color:#ccc;">{_EMAIL_PHYSICAL_ADDRESS}</span>'
+        f"</td></tr>"
         "</table></td></tr></table></body></html>"
     )
 
