@@ -159,6 +159,12 @@ CREATE TABLE IF NOT EXISTS salary_rules (
     updated_at            TIMESTAMP DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS scrape_summaries (
+    id        SERIAL PRIMARY KEY,
+    saved_at  TIMESTAMP DEFAULT NOW(),
+    data      JSONB NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_jobs_district ON jobs (district);
 CREATE INDEX IF NOT EXISTS idx_jobs_category ON jobs (category);
 CREATE INDEX IF NOT EXISTS idx_jobs_last_seen ON jobs (last_seen);
@@ -1158,6 +1164,54 @@ class PostgresDB:
         """
         with self._cursor() as cur:
             cur.execute(sql, (district_name, school_year, experience_years, education_lane, salary_amount))
+
+    def replace_salary_schedule(
+        self,
+        district_name: str,
+        school_year: str,
+        rows: list,
+    ) -> int:
+        """Delete all existing rows for district+school_year, then insert new ones atomically.
+
+        Returns count of inserted rows. Old data is only removed if insert succeeds.
+        """
+        with self.transaction() as cur:
+            cur.execute(
+                "DELETE FROM salary_schedules WHERE district_name = %s AND school_year = %s",
+                (district_name, school_year),
+            )
+            count = 0
+            for row in rows:
+                cur.execute(
+                    """INSERT INTO salary_schedules
+                        (district_name, school_year, experience_years, education_lane, salary_amount)
+                       VALUES (%s, %s, %s, %s, %s)""",
+                    (
+                        district_name,
+                        school_year,
+                        int(row["experience_years"]),
+                        row["education_lane"],
+                        int(row["salary_amount"]),
+                    ),
+                )
+                count += 1
+            return count
+
+    def save_scrape_summary(self, data: dict) -> None:
+        """Persist the latest scrape result summary as JSON, replacing any previous."""
+        with self._cursor() as cur:
+            cur.execute("DELETE FROM scrape_summaries")
+            cur.execute(
+                "INSERT INTO scrape_summaries (data) VALUES (%s::jsonb)",
+                (json.dumps(data),),
+            )
+
+    def load_scrape_summary(self) -> Optional[dict]:
+        """Return the most recently saved scrape summary, or None."""
+        with self._cursor() as cur:
+            cur.execute("SELECT data FROM scrape_summaries ORDER BY saved_at DESC LIMIT 1")
+            row = cur.fetchone()
+            return row[0] if row else None
 
     def upsert_salary_rules(
         self,

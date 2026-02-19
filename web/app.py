@@ -62,6 +62,41 @@ _email_service = EmailService()
 _last_scrape_result: Optional[ScrapeResult] = None
 _last_scrape_timestamp: Optional[str] = None
 
+
+def _scrape_result_to_dict(result: ScrapeResult, timestamp: Optional[str] = None) -> dict:
+    """Serialize a ScrapeResult to a JSON-safe dict."""
+    return {
+        "timestamp": timestamp,
+        "total_new_jobs": result.total_new_jobs,
+        "excluded_jobs": [list(x) for x in result.excluded_jobs],
+        "missing_location_jobs": [list(x) for x in result.missing_location_jobs],
+        "zero_job_districts": result.zero_job_districts,
+        "district_job_counts": result.district_job_counts,
+        "district_scrapers": result.district_scrapers,
+        "stale_districts": [list(x) for x in result.stale_districts],
+        "auto_disabled_districts": result.auto_disabled_districts,
+        "url_updated_districts": [list(x) for x in result.url_updated_districts],
+        "prev_counts": result.prev_counts,
+        "district_errors": result.district_errors,
+    }
+
+
+def _dict_to_scrape_result(data: dict):
+    """Reconstruct a ScrapeResult from a persisted dict."""
+    result = ScrapeResult()
+    result.total_new_jobs = data.get("total_new_jobs", 0)
+    result.excluded_jobs = [tuple(x) for x in data.get("excluded_jobs", [])]
+    result.missing_location_jobs = [tuple(x) for x in data.get("missing_location_jobs", [])]
+    result.zero_job_districts = data.get("zero_job_districts", [])
+    result.district_job_counts = data.get("district_job_counts", {})
+    result.district_scrapers = data.get("district_scrapers", {})
+    result.stale_districts = [tuple(x) for x in data.get("stale_districts", [])]
+    result.auto_disabled_districts = data.get("auto_disabled_districts", [])
+    result.url_updated_districts = [tuple(x) for x in data.get("url_updated_districts", [])]
+    result.prev_counts = data.get("prev_counts", {})
+    result.district_errors = data.get("district_errors", {})
+    return result
+
 # ---------------------------------------------------------------------------
 # FastAPI application
 # ---------------------------------------------------------------------------
@@ -1800,7 +1835,7 @@ Rules:
 - salary_amount: integer dollars only, no decimals or symbols
 - Extract ALL rows from ALL lanes and ALL steps shown
 - max_entry_experience: max years of prior experience credited at hire (null if not stated)
-- stipends: object containing ALL stipends mentioned in the document as key/value pairs with integer dollar amounts. Use short lowercase keys such as "nbct", "phd", "bilingual", "longevity", "hard_to_fill", "doctorate", "national_board". Use {} if no stipends are mentioned.
+- stipends: object containing ONLY stipends that are automatically added to a teacher's base salary based on their credentials or years of service — such as doctorate/PhD degree, National Board Certification (NBCT), bilingual/EL endorsement, hard-to-fill subject area, or longevity bonuses tied to years of service. DO NOT include optional activity stipends (coaching, clubs, after-school programs, chaperoning, etc.) — only include compensation that applies to all qualifying teachers regardless of optional duties. Use short lowercase keys such as "nbct", "phd", "bilingual", "longevity", "hard_to_fill", "doctorate", "national_board". Use {} if no qualifying stipends are mentioned.
 - notes: one sentence summary of key placement rules, or empty string
 """
 
@@ -2016,20 +2051,13 @@ async def salary_wizard_import(
     if not district_name or not schedule:
         raise HTTPException(status_code=400, detail="district_name and schedule are required.")
 
-    sched_count = 0
-    for row in schedule:
-        try:
-            await run_in_threadpool(
-                db.upsert_salary_schedule,
-                row["district_name"],
-                row["school_year"],
-                int(row["experience_years"]),
-                row["education_lane"],
-                int(row["salary_amount"]),
-            )
-            sched_count += 1
-        except Exception as exc:
-            logger.warning("Failed to upsert salary row %s: %s", row, exc)
+    try:
+        sched_count = await run_in_threadpool(
+            db.replace_salary_schedule, district_name, school_year, schedule
+        )
+    except Exception as exc:
+        logger.error("Failed to replace salary schedule for %s: %s", district_name, exc)
+        raise HTTPException(status_code=500, detail=f"Failed to import salary schedule: {exc}")
 
     if rules:
         stipends = rules.get("stipends") or {}
@@ -2234,10 +2262,14 @@ def run_scrape() -> None:
     finally:
         _scrape_running = False
 
-    # Store result for admin audit dashboard
+    # Store result for admin audit dashboard (in-memory + persisted to DB)
     if result is not None:
         _last_scrape_result = result
         _last_scrape_timestamp = datetime.now(timezone.utc).isoformat()
+        try:
+            db.save_scrape_summary(_scrape_result_to_dict(result, _last_scrape_timestamp))
+        except Exception as exc:
+            logger.warning("Failed to persist scrape summary: %s", exc)
 
     # Invalidate response cache so fresh data is served immediately
     _cache_clear()
@@ -2473,6 +2505,17 @@ async def startup_event() -> None:
         seed_districts_from_yaml()
     except Exception as exc:
         logger.error("Failed to seed districts: %s", exc)
+
+    # Restore last scrape result from DB so admin dashboard isn't blank after restart
+    global _last_scrape_result, _last_scrape_timestamp
+    try:
+        saved = db.load_scrape_summary()
+        if saved:
+            _last_scrape_result = _dict_to_scrape_result(saved)
+            _last_scrape_timestamp = saved.get("timestamp")
+            logger.info("Restored scrape summary from DB (timestamp: %s)", _last_scrape_timestamp)
+    except Exception as exc:
+        logger.warning("Could not restore scrape summary from DB: %s", exc)
 
     # Clean corrupted job titles (JavaScript document.write artifacts)
     try:
