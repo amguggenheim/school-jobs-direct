@@ -1090,7 +1090,6 @@ async def calculate_salary(body: dict):
                 "edd": "EdD Stipend",
                 "bilingual": "Bilingual Stipend",
                 "hard_to_fill": "Hard-to-Fill Stipend",
-                "longevity": "Longevity Bonus",
                 "national_board": "National Board Stipend",
             }
             if nbct and "nbct" in stipends:
@@ -1266,7 +1265,7 @@ async def salary_compare_all(
     _stipend_labels = {
         "nbct": "NBCT", "phd": "PhD", "doctorate": "PhD/EdD", "edd": "EdD",
         "bilingual": "Bilingual", "hard_to_fill": "Hard-to-Fill",
-        "longevity": "Longevity", "national_board": "Nat'l Board",
+        "national_board": "Nat'l Board",
     }
     try:
         with db._cursor() as cur:
@@ -1333,10 +1332,13 @@ async def salary_compare_all(
                             break  # only apply one PhD-type stipend
 
                 applied_keys = {s["key"] for s in applied_stipends}
+                # Exclude seniority-based stipends — they require prior tenure in this
+                # specific district and are not applicable to new hires.
+                _SENIORITY_KEYS = {"longevity", "retention", "tenure"}
                 available_stipends = [
                     {"key": k, "name": _stipend_labels.get(k, k.upper()), "amount": int(v)}
                     for k, v in stipends.items()
-                    if k not in applied_keys and int(v or 0) > 0
+                    if k not in applied_keys and k not in _SENIORITY_KEYS and int(v or 0) > 0
                 ]
 
                 notes = ""
@@ -1835,7 +1837,7 @@ Rules:
 - salary_amount: integer dollars only, no decimals or symbols
 - Extract ALL rows from ALL lanes and ALL steps shown
 - max_entry_experience: max years of prior experience credited at hire (null if not stated)
-- stipends: object containing ONLY stipends that are automatically added to a teacher's base salary based on their credentials or years of service — such as doctorate/PhD degree, National Board Certification (NBCT), bilingual/EL endorsement, hard-to-fill subject area, or longevity bonuses tied to years of service. DO NOT include optional activity stipends (coaching, clubs, after-school programs, chaperoning, etc.) — only include compensation that applies to all qualifying teachers regardless of optional duties. Use short lowercase keys such as "nbct", "phd", "bilingual", "longevity", "hard_to_fill", "doctorate", "national_board". Use {} if no qualifying stipends are mentioned.
+- stipends: object containing ONLY stipends that apply to a teacher at the time of hire based on their credentials — such as doctorate/PhD degree, National Board Certification (NBCT), bilingual/EL endorsement, or hard-to-fill subject area. DO NOT include longevity bonuses or step bonuses tied to years of service in THIS district (those require prior tenure and are not applicable to new hires). DO NOT include optional activity stipends (coaching, clubs, after-school programs, etc.). Use short lowercase keys such as "nbct", "phd", "bilingual", "hard_to_fill", "doctorate", "national_board". Use {} if no qualifying stipends are mentioned.
 - notes: one sentence summary of key placement rules, or empty string
 """
 
