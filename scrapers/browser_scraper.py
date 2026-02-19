@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from urllib.parse import urljoin
 
 from storage.models import JobListing
@@ -174,92 +173,97 @@ class BrowserScraper(BaseScraper):
     def _parse_peoplesoft_jobs(self, text: str, page_url: str) -> list[JobListing]:
         """Parse job listings from PeopleSoft rendered text.
 
-        PeopleSoft renders jobs in a pattern like:
-            Job Title
-            Job ID12345       (or Req ID, Job Opening ID, Opening ID, Posting ID)
-            LocationSome Location
-            DepartmentSome Dept
-            Job FamilySome Family
-            Posted Date01/15/2026
-            Close Date02/15/2026
-        """
-        listings = []
+        JeffCo's PeopleSoft renders each field as a label on one line
+        followed by the value on the next line, e.g.:
 
-        # Split into sections by "Job ID" markers
-        # Each job starts with a title line followed by Job ID
+            Job Title
+            AP Proctor - Golden High School
+            Job ID
+            34827
+            Location
+            Golden Senior
+            Department
+            Golden Senior
+            Job Family
+            Paraprofessionals
+            Posted Date
+            02/18/2026
+            Close Date
+            Open Until Filled
+        """
+        # Known label lines (lowercase for comparison)
+        LABELS = {
+            "job title", "job id", "location", "department",
+            "job family", "job function", "posted date", "close date",
+        }
+
         lines = [l.strip() for l in text.split("\n") if l.strip()]
 
-        # Regex that matches multiple PeopleSoft ID field variations
-        _JOB_ID_RE = re.compile(
-            r"(?:Job\s*ID|Req(?:uisition)?\s*(?:ID|Number)|Job\s*Opening\s*ID"
-            r"|Opening\s*ID|Posting\s*(?:ID|Number)|Position\s*ID)\s*[:#]?\s*(\d+)",
-            re.IGNORECASE,
-        )
-
+        # Walk lines building (label -> value) pairs.
+        # If two labels appear back-to-back the first has an empty value.
+        label_values: list[tuple[str, str]] = []
         i = 0
         while i < len(lines):
-            line = lines[i]
-
-            # Look for any PeopleSoft job ID pattern
-            job_id_match = _JOB_ID_RE.match(line)
-            if job_id_match:
-                job_id = job_id_match.group(1)
-
-                # Title is the line before Job ID
-                title = lines[i - 1] if i > 0 else ""
-
-                # Skip if title looks like a nav element
-                if not title or len(title) < 5 or title.lower() in (
-                    "search jobs", "clear search", "save search",
-                ):
+            if lines[i].lower() in LABELS:
+                label = lines[i].lower()
+                # Next line is the value if it's not itself a label
+                if i + 1 < len(lines) and lines[i + 1].lower() not in LABELS:
+                    label_values.append((label, lines[i + 1]))
+                    i += 2
+                else:
+                    label_values.append((label, ""))
                     i += 1
-                    continue
+            else:
+                i += 1
 
-                # Parse subsequent metadata lines
-                location = ""
-                department = ""
-                posted_date = ""
-                close_date = ""
-                job_family = ""
+        # Group label-value pairs into per-job dicts.
+        # A new job starts whenever we see "job title" and a previous job
+        # already has a "job id" (guards against the table header row).
+        jobs_data: list[dict] = []
+        current: dict = {}
+        for label, value in label_values:
+            if label == "job title":
+                if current.get("job id"):
+                    jobs_data.append(current)
+                current = {"job title": value}
+            else:
+                current[label] = value
+        if current.get("job id"):
+            jobs_data.append(current)
 
-                for j in range(i + 1, min(i + 10, len(lines))):
-                    meta = lines[j]
-                    if meta.startswith("Location"):
-                        location = meta[len("Location"):].strip()
-                    elif meta.startswith("Department"):
-                        department = meta[len("Department"):].strip()
-                    elif meta.startswith("Posted Date"):
-                        posted_date = meta[len("Posted Date"):].strip()
-                    elif meta.startswith("Close Date"):
-                        close_date = meta[len("Close Date"):].strip()
-                    elif meta.startswith("Job Family"):
-                        job_family = meta[len("Job Family"):].strip()
-                    elif _JOB_ID_RE.match(meta):
-                        # Hit next job
-                        break
+        # Convert to JobListing objects
+        base = page_url.split("/psc/")[0] if "/psc/" in page_url else page_url
+        listings = []
+        for job in jobs_data:
+            title = job.get("job title", "").strip()
+            job_id = job.get("job id", "").strip()
 
-                # Build job URL
-                base = page_url.split("/psc/")[0] if "/psc/" in page_url else page_url
-                job_url = (
-                    f"{base}/psc/careers/EMPLOYEE/APPLICANT/c/"
-                    f"HRS_HRAM_FL.HRS_CG_SEARCH_FL.GBL?Page=HRS_APP_JBPST_FL"
-                    f"&Action=U&FOCUS=Applicant&SiteId=3&JobOpeningId={job_id}"
-                    f"&PostingSeq=1"
-                )
+            if not title or not job_id or len(title) < 5:
+                continue
 
-                loc = location or department
-                snippet = f"Job Family: {job_family}" if job_family else ""
+            # Skip nav/header artefacts
+            if title.lower() in ("search jobs", "clear search", "save search", "job title"):
+                continue
 
-                listings.append(JobListing(
-                    district=self.district_name,
-                    title=title,
-                    url=job_url,
-                    location=loc,
-                    posted_date=posted_date,
-                    closing_date=close_date,
-                    description_snippet=snippet,
-                ))
+            job_url = (
+                f"{base}/psc/careers/EMPLOYEE/APPLICANT/c/"
+                f"HRS_HRAM_FL.HRS_CG_SEARCH_FL.GBL?Page=HRS_APP_JBPST_FL"
+                f"&Action=U&FOCUS=Applicant&SiteId=3&JobOpeningId={job_id}"
+                f"&PostingSeq=1"
+            )
 
-            i += 1
+            location = job.get("location", "") or job.get("department", "")
+            job_family = job.get("job family", "")
+            snippet = f"Job Family: {job_family}" if job_family else ""
+
+            listings.append(JobListing(
+                district=self.district_name,
+                title=title,
+                url=job_url,
+                location=location,
+                posted_date=job.get("posted date", ""),
+                closing_date=job.get("close date", ""),
+                description_snippet=snippet,
+            ))
 
         return listings
