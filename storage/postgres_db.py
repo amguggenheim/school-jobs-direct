@@ -358,6 +358,10 @@ class PostgresDB:
                 ALTER TABLE salary_rules
                 ADD COLUMN IF NOT EXISTS effective_date TEXT DEFAULT '';
             """)
+            cur.execute("""
+                ALTER TABLE salary_rules
+                ADD COLUMN IF NOT EXISTS pay_model TEXT DEFAULT 'standard';
+            """)
 
             # Jobs lifecycle columns
             cur.execute("""
@@ -1622,14 +1626,16 @@ class PostgresDB:
         extra_rules: Optional[Dict[str, Any]] = None,
         force_import_note: str = "",
         effective_date: str = "",
+        pay_model: str = "standard",
     ) -> None:
         """Insert or update salary rules for a district."""
         import psycopg2.extras as _extras
         sql = """
             INSERT INTO salary_rules
                 (district_name, school_year, max_entry_experience, notes, stipends, lane_definitions,
-                 source_file, extraction_flags, extra_rules, force_import_note, effective_date, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                 source_file, extraction_flags, extra_rules, force_import_note, effective_date,
+                 pay_model, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
             ON CONFLICT (district_name) DO UPDATE SET
                 school_year           = EXCLUDED.school_year,
                 max_entry_experience  = EXCLUDED.max_entry_experience,
@@ -1641,6 +1647,7 @@ class PostgresDB:
                 extra_rules           = EXCLUDED.extra_rules,
                 force_import_note     = EXCLUDED.force_import_note,
                 effective_date        = EXCLUDED.effective_date,
+                pay_model             = EXCLUDED.pay_model,
                 updated_at            = NOW();
         """
         with self._cursor() as cur:
@@ -1656,6 +1663,7 @@ class PostgresDB:
                 _extras.Json(extra_rules or {}),
                 force_import_note or "",
                 effective_date or "",
+                pay_model or "standard",
             ))
 
     def get_salary_coverage(self) -> List[Dict[str, Any]]:
@@ -1820,7 +1828,7 @@ class PostgresDB:
         sql_rules = """
             SELECT school_year, max_entry_experience, notes, stipends,
                    lane_definitions, audit_overrides, source_file, extraction_flags,
-                   extra_rules, force_import_note, effective_date
+                   extra_rules, force_import_note, effective_date, pay_model
             FROM salary_rules
             WHERE district_name = %s;
         """
@@ -1856,6 +1864,8 @@ class PostgresDB:
                 "placement_guarantee": extra.get("placement_guarantee") or "",
                 "force_import_note": rules_row[9] or "",
                 "effective_date": rules_row[10] or "",
+                "pay_model": rules_row[11] or "standard",
+                "compensation_addons": extra.get("compensation_addons") or {},
             }
             overrides: Dict[str, Any] = rules_row[5] or {}
         else:
@@ -1873,6 +1883,8 @@ class PostgresDB:
                 "placement_guarantee": "",
                 "force_import_note": "",
                 "effective_date": "",
+                "pay_model": "standard",
+                "compensation_addons": {},
             }
             overrides = {}
 

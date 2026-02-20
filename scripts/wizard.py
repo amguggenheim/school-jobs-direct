@@ -275,6 +275,22 @@ def audit_district(
                     f"effective_date '{eff_date_str}' could not be parsed as YYYY-MM-DD"
                 )
 
+    # ── 0c. Non-standard pay model detection ────────────────────────────────
+    pay_model = str((rules or {}).get("pay_model") or "standard").strip().lower()
+    if pay_model != "standard":
+        addons = (rules or {}).get("compensation_addons") or {}
+        total_max = addons.get("total_max_addon", 0)
+        model_name = addons.get("model_name", "") or pay_model.upper()
+        note = addons.get("note", "")
+        addon_detail = (
+            f"max add-on: ${total_max:,}" if total_max else "add-on range unknown"
+        )
+        issues.append(
+            f"[ProComp] Pay model is '{pay_model}' ({model_name}) — the salary grid "
+            f"reflects BASE salary only; actual teacher compensation is higher ({addon_detail}). "
+            f"{note} Cross-district comparisons should account for add-ons."
+        )
+
     if not rows:
         return {
             "status": "NEEDS_REVIEW",
@@ -810,11 +826,13 @@ def import_to_db(json_path: Path, db, force_reason: str = "") -> tuple[int, int]
     source_file = data.get("source_file", "")
     extraction_flags = data.get("extraction_flags") or {}
     effective_date = extraction_flags.get("effective_date", "")
+    pay_model = str(rules.get("pay_model") or "standard").strip().lower() or "standard"
     extra_rules = {
         "longevity_bonuses": rules.get("longevity_bonuses") or [],
         "lane_advancement_note": rules.get("lane_advancement_note") or "",
         "cola_applied": rules.get("cola_applied") or "",
         "placement_guarantee": rules.get("placement_guarantee") or "",
+        "compensation_addons": rules.get("compensation_addons") or {},
     }
 
     # Upsert all schedule rows
@@ -843,6 +861,7 @@ def import_to_db(json_path: Path, db, force_reason: str = "") -> tuple[int, int]
             extra_rules=extra_rules,
             force_import_note=force_reason,
             effective_date=effective_date,
+            pay_model=pay_model,
         )
         rules_count = 1
 
@@ -895,6 +914,16 @@ Return a JSON object with EXACTLY this structure — no extra keys, no markdown:
     "lane_advancement_note": "Teachers may advance one lane per year with 15 credits",
     "cola_applied": "",
     "placement_guarantee": "",
+    "pay_model": "standard",
+    "compensation_addons": {
+      "model_name": "",
+      "add_ons": [
+        {"name": "Student Growth Incentive", "min": 2000, "max": 7000, "criteria": "Based on student growth ratings"}
+      ],
+      "total_min_addon": 0,
+      "total_max_addon": 7000,
+      "note": "Base salary grid reflects starting compensation only."
+    },
     "notes": "Key placement rules (one sentence)"
   },
   "extraction_flags": {
@@ -925,6 +954,8 @@ Extraction rules:
 - lane_advancement_note: If the document describes when or how teachers may move to a higher education lane (e.g. credit hours required, timing restrictions), copy the most important rule here as a single sentence. Empty string if not stated.
 - cola_applied: If the document states that a Cost of Living Adjustment (COLA) has already been applied to the values in this schedule (e.g. "Includes 3.5% COLA effective July 1"), state that percentage and effective date here (e.g. "3.5% effective 2025-07-01"). Empty string if not stated or if COLA is a future raise, not yet applied.
 - placement_guarantee: If the document states a minimum initial placement guarantee for experienced new hires (e.g. "New hires with 5+ years placed at minimum step 3"), state it here in one sentence. Empty string if not stated.
+- pay_model: Set to "standard" for traditional lane×step salary grids where every teacher at the same lane and step earns the same base salary. Set to "procomp" if the district uses a performance-based or professional compensation system where individual teachers earn different amounts based on ratings, school assignment, or incentive elections (e.g. Denver Public Schools ProComp). Set to "index" if salary is calculated by multiplying a base index by a district-defined coefficient. Set to "other" if the structure does not fit any of the above. Default to "standard" when uncertain.
+- compensation_addons: Required when pay_model is NOT "standard". List every incentive component, performance bonus, market adjustment, or variable add-on beyond the base salary grid. For each entry: "name" (string), "min" (integer dollars — use 0 if the minimum is $0 or not stated), "max" (integer dollars), "criteria" (one sentence describing when/how it is earned). Set total_min_addon and total_max_addon to the sum of the minimum and maximum possible add-ons across all components. Set model_name to the formal name of the pay system (e.g. "ProComp"). Set note to one sentence describing that the base grid alone does not reflect actual compensation. Use {} when pay_model is "standard".
 
 CRITICAL — extraction_flags rules:
 - board_approval_date: The date the board approved or ratified this agreement, as YYYY-MM-DD. Empty string if not found.
@@ -1169,6 +1200,28 @@ def _gemini_result_to_rows(
                 "note": str(item.get("note", "") or "").strip(),
             })
 
+    # Normalise compensation_addons — list of {name, min, max, criteria}
+    raw_addons = (raw_rules.get("compensation_addons") or {})
+    compensation_addons: dict[str, Any] = {}
+    if raw_addons and isinstance(raw_addons, dict):
+        add_on_list: list[dict[str, Any]] = []
+        for item in (raw_addons.get("add_ons") or []):
+            if not isinstance(item, dict):
+                continue
+            add_on_list.append({
+                "name": str(item.get("name", "") or "").strip(),
+                "min": int(item.get("min") or 0),
+                "max": int(item.get("max") or 0),
+                "criteria": str(item.get("criteria", "") or "").strip(),
+            })
+        compensation_addons = {
+            "model_name": str(raw_addons.get("model_name", "") or "").strip(),
+            "add_ons": add_on_list,
+            "total_min_addon": int(raw_addons.get("total_min_addon") or 0),
+            "total_max_addon": int(raw_addons.get("total_max_addon") or 0),
+            "note": str(raw_addons.get("note", "") or "").strip(),
+        }
+
     rules: dict[str, Any] = {
         "school_year": school_year,
         "max_entry_experience": _parse_int(str(raw_rules.get("max_entry_experience", "") or "")),
@@ -1177,6 +1230,8 @@ def _gemini_result_to_rows(
         "lane_advancement_note": str(raw_rules.get("lane_advancement_note", "") or "").strip(),
         "cola_applied": str(raw_rules.get("cola_applied", "") or "").strip(),
         "placement_guarantee": str(raw_rules.get("placement_guarantee", "") or "").strip(),
+        "pay_model": str(raw_rules.get("pay_model", "") or "standard").strip().lower() or "standard",
+        "compensation_addons": compensation_addons,
         "notes": str(raw_rules.get("notes", "") or "").strip(),
     }
 

@@ -2722,12 +2722,14 @@ async def salary_wizard_import(
     source_file = body.get("source_file", "").strip()
     extraction_flags = body.get("extraction_flags") or {}
     effective_date = (extraction_flags.get("effective_date") or "").strip()
+    pay_model = str(rules.get("pay_model") or "standard").strip().lower() or "standard"
     force_reason = body.get("force_reason", "").strip()
     extra_rules = {
         "longevity_bonuses": rules.get("longevity_bonuses") or [],
         "lane_advancement_note": rules.get("lane_advancement_note") or "",
         "cola_applied": rules.get("cola_applied") or "",
         "placement_guarantee": rules.get("placement_guarantee") or "",
+        "compensation_addons": rules.get("compensation_addons") or {},
     }
 
     if not district_name or not schedule:
@@ -2850,6 +2852,7 @@ async def salary_wizard_import(
                 extra_rules,
                 force_reason,
                 effective_date,
+                pay_model,
             )
         except Exception as exc:
             logger.warning("Failed to upsert salary rules for %s: %s", district_name, exc)
