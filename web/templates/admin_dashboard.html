@@ -797,6 +797,9 @@
       <a class="nav-link active" id="nav-analytics" onclick="switchTab('analytics'); return false;" href="#">
         <span class="nav-icon">📊</span> Analytics
       </a>
+      <a class="nav-link" id="nav-query" onclick="switchTab('query'); return false;" href="#">
+        <span class="nav-icon">💬</span> Ask Data
+      </a>
       <a class="nav-link" id="nav-scrape" onclick="switchTab('scrape'); return false;" href="#">
         <span class="nav-icon">🔍</span> Scrape Audit
       </a>
@@ -863,16 +866,18 @@
         </div>
       </div>
 
-      <!-- Analytics query panel — always shown once key is entered -->
-      <div class="query-panel" id="analytics-query-panel" style="display:none;">
-        <h2>Ask a Question</h2>
-        <p class="query-panel-sub">Query your job data in plain English. School year questions, district comparisons, salary data — all supported.</p>
-        <div class="query-input-row">
-          <input type="text" id="query-input" placeholder="e.g. How many jobs did Cherry Creek post in the 2024-2025 school year?" />
-          <button id="query-send-btn" onclick="submitQuery()">Ask →</button>
+      <!-- ── Ask Data tab ── -->
+      <div id="tab-query" class="tab-panel">
+        <div class="query-panel" id="analytics-query-panel">
+          <h2>Ask a Question</h2>
+          <p class="query-panel-sub">Query your job data in plain English. Rolling windows, district comparisons, salary data — all supported.</p>
+          <div class="query-input-row">
+            <input type="text" id="query-input" placeholder="e.g. How many jobs did Cherry Creek post in the last 30 days?" />
+            <button id="query-send-btn" onclick="submitQuery()">Ask →</button>
+          </div>
+          <div class="starter-chips" id="starter-chips"></div>
+          <div class="query-result" id="query-result" style="display:none;"></div>
         </div>
-        <div class="starter-chips" id="starter-chips"></div>
-        <div class="query-result" id="query-result" style="display:none;"></div>
       </div>
 
       <!-- ── Scrape Audit tab ── -->
@@ -1104,7 +1109,7 @@
     }
 
     // ── Tab routing ───────────────────────────────────────────────────────────
-    const TAB_TITLES = { analytics: 'Analytics', scrape: 'Scrape Audit', salary: 'Salary Data' };
+    const TAB_TITLES = { analytics: 'Analytics', query: 'Ask Data', scrape: 'Scrape Audit', salary: 'Salary Data' };
     let activeTab = null;
     const tabLoaded = {};
 
@@ -1121,6 +1126,7 @@
 
       if (!tabLoaded[name]) {
         if (name === 'analytics') loadAnalytics();
+        if (name === 'query') initQueryPanel();
         if (name === 'scrape') loadScrape();
         if (name === 'salary') loadSalary();
       }
@@ -1133,7 +1139,7 @@
 
     function initDashboard() {
       const hash = window.location.hash.replace('#', '');
-      const validTabs = ['analytics', 'scrape', 'salary'];
+      const validTabs = ['analytics', 'query', 'scrape', 'salary'];
       const startTab = validTabs.includes(hash) ? hash : 'analytics';
       switchTab(startTab);
       pollHealth();
@@ -1211,7 +1217,6 @@
       if (!adminKey) return;
       if (tabLoaded.analytics && !force) return;
       tabLoaded.analytics = true;
-      initQueryPanel();
 
       const err = document.getElementById('analytics-error');
       const loading = document.getElementById('analytics-loading');
@@ -1257,8 +1262,9 @@
 
     async function initQueryPanel() {
       if (!adminKey) return;
+      tabLoaded.query = true;
       const panel = document.getElementById('analytics-query-panel');
-      panel.style.display = 'block';
+      void panel; // tab visibility handled by CSS
 
       // Load starter questions
       try {
