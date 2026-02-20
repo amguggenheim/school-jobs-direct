@@ -2234,7 +2234,55 @@
            </div>`
         : '';
 
+      // ── Extraction quality flags ──────────────────────────────────────
+      const flags = rules.extraction_flags || {};
+      let flagsHtml = '';
+      if (Object.keys(flags).length > 0) {
+        const conf = flags.confidence || 'high';
+        const docStatus = flags.document_status || 'Unknown';
+        const tableUsed = flags.table_used || '';
+        const multiTable = !!flags.multiple_tables_detected;
+        const otherTables = flags.other_tables_seen || [];
+        const footnotes = flags.footnote_adjustments || [];
+        const concerns = flags.concerns || '';
+
+        const confStyle = conf === 'high'
+          ? 'background:#f0fff4;border:1px solid #9ae6b4;color:#276749'
+          : conf === 'medium'
+            ? 'background:#fffbeb;border:1px solid #fbd38d;color:#b7791f'
+            : 'background:#fff5f5;border:1px solid #feb2b2;color:#c53030';
+
+        const isRisky = docStatus === 'Proposed' || docStatus === 'Draft' || docStatus === 'Tentative';
+        const statusStyle = isRisky
+          ? 'background:#fff5f5;border:1px solid #feb2b2;color:#c53030'
+          : docStatus === 'Unknown'
+            ? 'background:#f7fafc;border:1px solid #cbd5e0;color:#718096'
+            : 'background:#f0fff4;border:1px solid #9ae6b4;color:#276749';
+
+        const chipStyle = 'display:inline-flex;align-items:center;gap:5px;border-radius:12px;padding:3px 10px;font-size:12px;font-weight:600';
+        const chips = [
+          `<span style="${chipStyle};${statusStyle}">${isRisky ? '⚠ ' : ''}${esc(docStatus)}</span>`,
+          `<span style="${chipStyle};${confStyle}">Confidence: ${esc(conf)}</span>`,
+          multiTable ? `<span style="${chipStyle};background:#fff5f5;border:1px solid #feb2b2;color:#c53030">⚠ Multiple Tables</span>` : '',
+          footnotes.length ? `<span style="${chipStyle};background:#fffbeb;border:1px solid #fbd38d;color:#b7791f">${footnotes.length} Footnote${footnotes.length > 1 ? 's' : ''}</span>` : '',
+        ].filter(Boolean).join(' ');
+
+        const details = [];
+        if (tableUsed) details.push(`<div style="font-size:12px;color:#4a5568;margin-top:6px;">Table extracted: <em>${esc(tableUsed)}</em></div>`);
+        if (multiTable && otherTables.length) details.push(`<div style="font-size:12px;color:#c53030;margin-top:4px;">Other tables not extracted: ${otherTables.map(t => '<em>' + esc(t) + '</em>').join(', ')}</div>`);
+        if (footnotes.length) details.push(`<div style="font-size:12px;color:#b7791f;margin-top:4px;">Footnote adjustments: ${footnotes.map(f => esc(f)).join('; ')}</div>`);
+        if (concerns) details.push(`<div style="font-size:12px;color:#718096;margin-top:4px;font-style:italic;">${esc(concerns)}</div>`);
+
+        flagsHtml = `
+          <div style="margin-bottom:18px;padding:12px 14px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0;">
+            <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;margin-bottom:8px;">Extraction Quality</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${chips}</div>
+            ${details.join('')}
+          </div>`;
+      }
+
       document.getElementById('detail-rules').innerHTML = `
+        ${flagsHtml}
         <div class="rules-grid">
           <div class="rule-item">
             <label>Max Entry Credit</label>

@@ -134,17 +134,60 @@ def _discover_districts() -> dict[str, Path]:
 # Auditor
 # ─────────────────────────────────────────────────────────────────────────────
 
-def audit_district(rows: list[dict[str, Any]], rules: dict[str, Any] | None) -> dict[str, Any]:
+def audit_district(
+    rows: list[dict[str, Any]],
+    rules: dict[str, Any] | None,
+    extraction_flags: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Run pure-Python audit checks on a district's salary schedule.
 
     Returns an audit dict with keys: status, issues, stats.
     """
     issues: list[str] = []
 
+    # ── 0. Extraction quality flags (from Gemini) ──────────────────────
+    if extraction_flags:
+        doc_status = extraction_flags.get("document_status", "")
+        if doc_status in ("Proposed", "Draft", "Tentative", "Pending Ratification"):
+            issues.append(
+                f"Document status is '{doc_status}' — this schedule may not be finalized; "
+                "verify against the adopted CBA before relying on these figures"
+            )
+
+        if extraction_flags.get("multiple_tables_detected"):
+            others = extraction_flags.get("other_tables_seen") or []
+            others_str = ", ".join(f'"{t}"' for t in others[:3]) if others else "unknown"
+            issues.append(
+                f"PDF contains multiple salary tables ({others_str}); "
+                "confirm the correct table was extracted — check the 'table_used' field"
+            )
+
+        confidence = extraction_flags.get("confidence", "high")
+        if confidence == "low":
+            concerns = extraction_flags.get("concerns", "")
+            detail = f": {concerns}" if concerns else ""
+            issues.append(
+                f"Gemini extraction confidence is LOW{detail} — "
+                "manually cross-check every value against the source PDF"
+            )
+        elif confidence == "medium":
+            concerns = extraction_flags.get("concerns", "")
+            if concerns:
+                issues.append(f"Extraction note: {concerns}")
+
+        footnotes = extraction_flags.get("footnote_adjustments") or []
+        if footnotes:
+            sample = "; ".join(footnotes[:2])
+            if len(footnotes) > 2:
+                sample += f"... (+{len(footnotes) - 2} more)"
+            issues.append(
+                f"{len(footnotes)} conditional footnote adjustment(s) not reflected in the grid: {sample}"
+            )
+
     if not rows:
         return {
             "status": "NEEDS_REVIEW",
-            "issues": ["No salary data found"],
+            "issues": issues + ["No salary data found"],
             "stats": {},
         }
 
@@ -278,6 +321,7 @@ def export_district(
     rows: list[dict[str, Any]],
     rules: dict[str, Any] | None,
     audit: dict[str, Any],
+    extraction_flags: dict[str, Any] | None = None,
 ) -> Path:
     """Write salary_final.json to data/salaries/{slug}/ and return the path."""
     slug = _district_slug(district_name)
@@ -292,6 +336,7 @@ def export_district(
         "school_year": school_year,
         "source_file": str(source_path.relative_to(_PROJECT_ROOT)),
         "rules": rules or {},
+        "extraction_flags": extraction_flags or {},
         "schedule": rows,
         "audit": audit,
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -321,6 +366,7 @@ def import_to_db(json_path: Path, db) -> tuple[int, int]:
     schedule = data["schedule"]
     rules = data.get("rules") or {}
     source_file = data.get("source_file", "")
+    extraction_flags = data.get("extraction_flags") or {}
 
     # Upsert all schedule rows
     sched_count = 0
@@ -344,6 +390,7 @@ def import_to_db(json_path: Path, db) -> tuple[int, int]:
             notes=rules.get("notes") or "",
             stipends=rules.get("stipends") or {},
             source_file=source_file,
+            extraction_flags=extraction_flags,
         )
         rules_count = 1
 
@@ -391,6 +438,15 @@ Return a JSON object with EXACTLY this structure — no extra keys, no markdown:
       "bilingual": 1200
     },
     "notes": "Key placement rules (one sentence)"
+  },
+  "extraction_flags": {
+    "document_status": "Adopted",
+    "table_used": "Licensed/Certified Teacher Salary Schedule",
+    "multiple_tables_detected": false,
+    "other_tables_seen": [],
+    "footnote_adjustments": [],
+    "confidence": "high",
+    "concerns": ""
   }
 }
 
@@ -403,6 +459,15 @@ Extraction rules:
 - stipends: object containing ALL stipends mentioned in the document as key/value pairs with integer dollar amounts. Use short lowercase keys such as "nbct", "phd", "bilingual", "longevity", "hard_to_fill", "doctorate", "national_board". Use {} if no stipends are mentioned.
 - notes: one concise sentence summarising the most important placement rule, or empty string.
 - If no rules section exists in the document, use {"max_entry_experience": null, "stipends": {}, "notes": ""}.
+
+CRITICAL — extraction_flags rules:
+- document_status: Set to "Adopted", "Approved", "Negotiated Agreement", or "Ratified" if the document header/title/footer explicitly uses one of those words. Set to "Proposed" if the document says "Proposed", "Draft", "Tentative", or "Pending Ratification". Set to "Unknown" if no status indicator is found.
+- table_used: The exact header or title of the salary table you extracted from (e.g. "Licensed Teacher Schedule", "Certified Staff Salary Schedule"). Copy it verbatim.
+- multiple_tables_detected: Set true if the PDF contains more than one salary grid — for example a "Grandfathered", "Reserve", "Retired", "Pre-2010", or "Substitute" schedule alongside the main one.
+- other_tables_seen: If multiple_tables_detected is true, list the headers/titles of the OTHER tables you did NOT extract from. Use [] if only one table exists.
+- footnote_adjustments: List every footnote, asterisk, or sidebar note that describes a dollar amount added to or subtracted from the schedule values — for example "All teachers hired before 2018 receive an additional $2,500 retention bonus" or "$3,000 COLA applied to all steps effective January 1". Use [] if none found. These are separate from stipends — stipends are universal; footnote_adjustments are conditional or one-time.
+- confidence: "high" if the table was clearly structured and complete. "medium" if some rows were ambiguous, the table had merged cells, or footnotes were complex. "low" if the document was scanned poorly, the table structure was unclear, or you had to make significant assumptions.
+- concerns: A single plain-English sentence describing anything that made you uncertain, or empty string if none.
 """
 
 
@@ -480,8 +545,8 @@ def _extract_with_gemini(pdf_path: Path) -> dict:
 def _gemini_result_to_rows(
     result: dict,
     district_name_override: str | None = None,
-) -> tuple[str, str, list[dict[str, Any]], dict[str, Any]]:
-    """Parse a Gemini extraction result into (district_name, school_year, rows, rules)."""
+) -> tuple[str, str, list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
+    """Parse a Gemini extraction result into (district_name, school_year, rows, rules, extraction_flags)."""
     district_name = district_name_override or result.get("district_name", "").strip()
     if not district_name:
         raise ValueError("Gemini did not return a district_name. Use --name to supply one.")
@@ -513,7 +578,19 @@ def _gemini_result_to_rows(
         "notes": str(raw_rules.get("notes", "") or "").strip(),
     }
 
-    return district_name, school_year, rows, rules
+    # Normalise extraction_flags — guarantee expected keys exist
+    raw_flags = result.get("extraction_flags") or {}
+    extraction_flags: dict[str, Any] = {
+        "document_status": str(raw_flags.get("document_status") or "Unknown").strip(),
+        "table_used": str(raw_flags.get("table_used") or "").strip(),
+        "multiple_tables_detected": bool(raw_flags.get("multiple_tables_detected", False)),
+        "other_tables_seen": list(raw_flags.get("other_tables_seen") or []),
+        "footnote_adjustments": list(raw_flags.get("footnote_adjustments") or []),
+        "confidence": str(raw_flags.get("confidence") or "high").strip(),
+        "concerns": str(raw_flags.get("concerns") or "").strip(),
+    }
+
+    return district_name, school_year, rows, rules, extraction_flags
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -537,7 +614,7 @@ def cmd_pdf(pdf_path: Path, district_name_override: str | None = None) -> None:
         return
 
     try:
-        district_name, school_year, rows, rules = _gemini_result_to_rows(result, district_name_override)
+        district_name, school_year, rows, rules, extraction_flags = _gemini_result_to_rows(result, district_name_override)
     except ValueError as exc:
         print(f"ERROR: {exc}")
         print("Raw Gemini output:")
@@ -550,8 +627,8 @@ def cmd_pdf(pdf_path: Path, district_name_override: str | None = None) -> None:
         print(json.dumps(result, indent=2))
         return
 
-    audit = audit_district(rows, rules)
-    out_path = export_district(district_name, pdf_path, rows, rules, audit)
+    audit = audit_district(rows, rules, extraction_flags)
+    out_path = export_district(district_name, pdf_path, rows, rules, audit, extraction_flags)
 
     icon = "✓" if audit["status"] == "OK" else "⚠"
     print(f"\n{icon}  {district_name} ({school_year})")
@@ -569,6 +646,18 @@ def cmd_pdf(pdf_path: Path, district_name_override: str | None = None) -> None:
     if audit["issues"]:
         for issue in audit["issues"]:
             print(f"   ⚠ {issue}")
+
+    # Print extraction quality summary
+    conf = extraction_flags.get("confidence", "high")
+    doc_status = extraction_flags.get("document_status", "Unknown")
+    table_used = extraction_flags.get("table_used", "")
+    conf_icon = "✓" if conf == "high" else ("~" if conf == "medium" else "✗")
+    print(f"\n   Extraction: {conf_icon} confidence={conf} | status={doc_status}")
+    if table_used:
+        print(f"   Table: {table_used}")
+    if extraction_flags.get("multiple_tables_detected"):
+        others = extraction_flags.get("other_tables_seen") or []
+        print(f"   ⚠ Multiple tables detected! Others: {', '.join(others) or 'unknown'}")
 
     print()
     if audit["status"] == "OK":

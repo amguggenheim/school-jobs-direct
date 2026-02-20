@@ -2720,6 +2720,7 @@ async def salary_wizard_import(
     schedule = body.get("schedule", [])
     rules = body.get("rules") or {}
     source_file = body.get("source_file", "").strip()
+    extraction_flags = body.get("extraction_flags") or {}
 
     if not district_name or not schedule:
         raise HTTPException(status_code=400, detail="district_name and schedule are required.")
@@ -2764,6 +2765,7 @@ async def salary_wizard_import(
                 stipends,
                 None,
                 source_file,
+                extraction_flags,
             )
         except Exception as exc:
             logger.warning("Failed to upsert salary rules for %s: %s", district_name, exc)
