@@ -3,27 +3,32 @@
 OneBoard CBA Hunter — find and download Collective Bargaining Agreements
 and salary schedule PDFs from school district websites.
 
-By default, pulls the district list from config/district_registry.yaml.
+Three search phases (all optional, all independent):
+  1. Google search  (requires googlesearch-python, often rate-limited)
+  2. Website crawl  (crawls district HR pages directly)
+  3. Wayback Machine (Internet Archive CDX API — finds historical PDFs)
 
 Usage:
-  python scripts/cba_hunter.py                          # hunt all active districts
-  python scripts/cba_hunter.py --district "Cherry Creek"  # partial name match
-  python scripts/cba_hunter.py --name "Some District" --url https://...  # custom hunt
-  python scripts/cba_hunter.py --no-google              # skip Google, crawl only
-  python scripts/cba_hunter.py --output data/cbas       # override output dir
+  python scripts/cba_hunter.py --include-inactive --output ~/Desktop/CBAs
+  python scripts/cba_hunter.py --district "Cherry Creek" --output ~/Desktop/CBAs
+  python scripts/cba_hunter.py --name "Poudre" --url https://www.psdschools.org --output ~/Desktop/CBAs
+  python scripts/cba_hunter.py --no-google --output ~/Desktop/CBAs   # skip Google (if rate-limited)
+  python scripts/cba_hunter.py --years-back 5 --output ~/Desktop/CBAs  # Wayback back 5 years
 
-Downloaded PDFs land in data/cbas/{district_slug}/ alongside a _manifest.txt.
+PDFs land in {output}/{district_slug}/ alongside a _manifest.txt.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import logging
 import os
 import re
 import sys
 import time
 import urllib.parse
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +42,7 @@ try:
 except ImportError:
     HAS_GOOGLE = False
 
-# ── Path setup ───────────────────────────────────────────────────────────────
+# ── Path setup ────────────────────────────────────────────────────────────────
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_PROJECT_ROOT))
 
@@ -51,7 +56,7 @@ DATA_DIR = _PROJECT_ROOT / "data"
 OUTPUT_DIR = DATA_DIR / "cbas"
 REGISTRY_PATH = _PROJECT_ROOT / "config" / "district_registry.yaml"
 
-# ── Config ───────────────────────────────────────────────────────────────────
+# ── Config ────────────────────────────────────────────────────────────────────
 CBA_KEYWORDS = [
     "collective bargaining",
     "negotiated agreement",
@@ -97,16 +102,18 @@ HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
         "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/120.0.0.0 Safari/537.36"
+        "Chrome/124.0.0.0 Safari/537.36"
     )
 }
 
 REQUEST_DELAY = 1.5
-GOOGLE_DELAY = 3.0
+GOOGLE_DELAY = 4.0
+WAYBACK_DELAY = 1.0
 MAX_DEPTH = 3
-MAX_PAGES = 50
+MAX_PAGES = 60
 MAX_GOOGLE_RESULTS = 10
-REQUEST_TIMEOUT = 15
+REQUEST_TIMEOUT = 20
+WAYBACK_CDX_URL = "https://web.archive.org/cdx/search/cdx"
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -136,12 +143,15 @@ def normalize_url(base: str, href: str) -> str | None:
     return None
 
 
-def safe_filename(url: str, slug: str) -> str:
+def safe_filename(url: str, slug: str, prefix: str = "") -> str:
     path = urllib.parse.unquote(urllib.parse.urlparse(url).path)
     name = os.path.basename(path)
     if not name or not name.lower().endswith(".pdf"):
         name = f"{slug}_{hashlib.md5(url.encode()).hexdigest()[:10]}.pdf"
-    return re.sub(r"_+", "_", re.sub(r"[^\w\s\-.]", "_", name))
+    name = re.sub(r"_+", "_", re.sub(r"[^\w\s\-.]", "_", name))
+    if prefix:
+        name = f"{prefix}_{name}"
+    return name
 
 
 def file_hash(path: Path) -> str:
@@ -169,26 +179,37 @@ def download_pdf(url: str, dest: Path, session: requests.Session) -> bool:
         return False
 
 
-# ── Phase 1: Google search ───────────────────────────────────────────────────
+# ── Phase 1: Google search ────────────────────────────────────────────────────
 
 def search_google(district_name: str) -> list[str]:
     if not HAS_GOOGLE:
-        logger.warning("googlesearch-python not installed — skipping Google phase")
-        logger.warning("Install with: pip install googlesearch-python")
+        print("    ⚠ googlesearch-python not installed — skipping Google phase")
+        print("      Install with: pip3 install googlesearch-python")
         return []
 
     found: list[str] = []
+    blocked = 0
     for tmpl in SEARCH_QUERIES:
         query = tmpl.format(district=district_name)
-        print(f"    Google: {query}")
+        print(f"    Google: {query[:70]}")
         try:
-            for url in _google_search(query, num_results=MAX_GOOGLE_RESULTS, lang="en"):
+            results = list(_google_search(query, num_results=MAX_GOOGLE_RESULTS, lang="en"))
+            for url in results:
                 if url not in found:
                     found.append(url)
             time.sleep(GOOGLE_DELAY)
         except Exception as exc:
-            logger.warning("Google search failed (%s) — backing off", exc)
-            time.sleep(GOOGLE_DELAY * 2)
+            err = str(exc).lower()
+            if "429" in err or "rate" in err or "captcha" in err or "blocked" in err:
+                blocked += 1
+                print(f"    ⚠ Google rate-limited — backing off {GOOGLE_DELAY * 3:.0f}s")
+                time.sleep(GOOGLE_DELAY * 3)
+            else:
+                logger.warning("Google search error: %s", exc)
+                time.sleep(GOOGLE_DELAY)
+
+    if blocked >= 3:
+        print("    ⚠ Google blocked multiple queries. Re-run with --no-google to skip.")
 
     return found
 
@@ -216,7 +237,8 @@ def crawl_site(start_url: str, session: requests.Session) -> list[dict[str, str]
         except Exception:
             continue
 
-        if "html" not in r.headers.get("Content-Type", "").lower():
+        ct = r.headers.get("Content-Type", "").lower()
+        if "html" not in ct:
             continue
 
         soup = BeautifulSoup(r.text, "html.parser")
@@ -235,6 +257,7 @@ def crawl_site(start_url: str, session: requests.Session) -> list[dict[str, str]
                     found_pdfs.append({
                         "url": resolved,
                         "context": link_text or title or os.path.basename(href),
+                        "source": "crawl",
                     })
                     print(f"      Found: {(link_text or href)[:80]}")
 
@@ -250,10 +273,96 @@ def crawl_site(start_url: str, session: requests.Session) -> list[dict[str, str]
     return found_pdfs
 
 
-# ── Phase 3: Download ─────────────────────────────────────────────────────────
+# ── Phase 3: Wayback Machine ──────────────────────────────────────────────────
+
+def search_wayback(
+    district_url: str,
+    district_name: str,
+    years_back: int,
+    session: requests.Session,
+) -> list[dict[str, str]]:
+    """Query the Wayback CDX API for CBA-related PDFs from the past N years.
+
+    Returns list of {url, context, source, year} dicts.
+    """
+    if not district_url:
+        return []
+
+    domain = urllib.parse.urlparse(district_url).netloc
+    if not domain:
+        return []
+
+    current_year = datetime.now().year
+    start_year = current_year - years_back
+
+    print(f"    Wayback Machine: searching {domain} ({start_year}–{current_year})...")
+
+    found: list[dict[str, str]] = []
+    seen_originals: set[str] = set()
+
+    # Query CDX for all PDFs from this domain in the date range
+    params = {
+        "url": f"{domain}/*",
+        "output": "json",
+        "fl": "original,timestamp,statuscode",
+        "filter": "mimetype:application/pdf",
+        "from": f"{start_year}0101",
+        "to": f"{current_year}1231",
+        "collapse": "original",  # one snapshot per unique URL
+        "limit": "200",
+    }
+
+    try:
+        r = session.get(WAYBACK_CDX_URL, params=params, timeout=30, headers=HEADERS)
+        r.raise_for_status()
+        rows = r.json()
+        time.sleep(WAYBACK_DELAY)
+    except Exception as exc:
+        logger.warning("Wayback CDX query failed for %s: %s", domain, exc)
+        return []
+
+    if not rows or len(rows) <= 1:
+        print(f"    Wayback: no PDFs found in archive for {domain}")
+        return []
+
+    # First row is the header ["original", "timestamp", "statuscode"]
+    for row in rows[1:]:
+        if len(row) < 3:
+            continue
+        original_url, timestamp, status = row[0], row[1], row[2]
+        if status not in ("200", "-"):
+            continue
+        if original_url in seen_originals:
+            continue
+        seen_originals.add(original_url)
+
+        filename = os.path.basename(urllib.parse.urlparse(original_url).path.lower())
+        if not is_cba_related(filename) and not is_cba_related(original_url):
+            continue
+
+        # Build the Wayback replay URL
+        wayback_url = f"https://web.archive.org/web/{timestamp}/{original_url}"
+        year = timestamp[:4]
+
+        found.append({
+            "url": wayback_url,
+            "original_url": original_url,
+            "context": f"{filename} (archived {year})",
+            "source": f"wayback_{year}",
+            "year": year,
+        })
+        print(f"      Wayback {year}: {filename[:70]}")
+
+    if not found:
+        print(f"    Wayback: no CBA-related PDFs found (checked {len(rows)-1} archived PDFs)")
+
+    return found
+
+
+# ── Phase 4: Download ─────────────────────────────────────────────────────────
 
 def download_all(
-    pdf_urls: list[str],
+    pdf_entries: list[dict[str, str]],
     district_dir: Path,
     slug: str,
     session: requests.Session,
@@ -265,10 +374,14 @@ def download_all(
     for existing in district_dir.glob("*.pdf"):
         seen_hashes.add(file_hash(existing))
 
-    print(f"    Downloading {len(pdf_urls)} candidate PDF(s)...")
+    print(f"    Downloading {len(pdf_entries)} candidate PDF(s)...")
 
-    for url in pdf_urls:
-        filename = safe_filename(url, slug)
+    for entry in pdf_entries:
+        url = entry["url"]
+        source = entry.get("source", "")
+        year = entry.get("year", "")
+        prefix = year if year else ""
+        filename = safe_filename(url, slug, prefix=prefix)
         dest = district_dir / filename
 
         if dest.exists():
@@ -303,6 +416,7 @@ def hunt_district(
     output_dir: Path,
     session: requests.Session,
     use_google: bool = True,
+    years_back: int = 0,
 ) -> list[str]:
     slug = slugify(district_name)
     district_dir = output_dir / slug
@@ -314,7 +428,14 @@ def hunt_district(
         print(f"  {district_url}")
     print(f"{'─'*60}")
 
-    all_pdf_urls: list[str] = []
+    all_pdf_entries: list[dict[str, str]] = []
+    seen_urls: set[str] = set()
+
+    def _add(entries: list[dict]) -> None:
+        for e in entries:
+            if e["url"] not in seen_urls:
+                seen_urls.add(e["url"])
+                all_pdf_entries.append(e)
 
     # Phase 1: Google
     if use_google:
@@ -323,33 +444,40 @@ def hunt_district(
         page_urls = []
         for u in google_urls:
             if is_pdf_url(u):
-                if u not in all_pdf_urls:
-                    all_pdf_urls.append(u)
+                _add([{"url": u, "context": u, "source": "google"}])
             else:
                 page_urls.append(u)
-        print(f"    {len([u for u in all_pdf_urls])} PDF link(s) from Google")
+        print(f"    {sum(1 for e in all_pdf_entries if e.get('source')=='google')} PDF link(s) from Google")
     else:
         page_urls = []
         print("  Phase 1: Google skipped (--no-google)")
 
-    # Phase 2: Crawl
-    print("  Phase 2: Crawl")
+    # Phase 2: Website crawl
+    print("  Phase 2: Site crawl")
     crawl_seeds = []
     if district_url:
         crawl_seeds.append(district_url)
-    crawl_seeds.extend(page_urls[:5])
+    if use_google:
+        crawl_seeds.extend(page_urls[:5])
 
     for seed in crawl_seeds:
-        for pdf_info in crawl_site(seed, session):
-            if pdf_info["url"] not in all_pdf_urls:
-                all_pdf_urls.append(pdf_info["url"])
+        _add(crawl_site(seed, session))
 
     if not crawl_seeds:
-        print("    No URLs to crawl — provide --url for better results")
+        print("    No URLs to crawl (no district URL in registry)")
 
-    # Phase 3: Download
-    print("  Phase 3: Download")
-    downloaded = download_all(all_pdf_urls, district_dir, slug, session)
+    # Phase 3: Wayback Machine
+    if years_back > 0 and district_url:
+        print(f"  Phase 3: Wayback Machine ({years_back} years back)")
+        _add(search_wayback(district_url, district_name, years_back, session))
+    elif years_back > 0:
+        print("  Phase 3: Wayback skipped (no district URL)")
+    else:
+        print("  Phase 3: Wayback skipped (use --years-back N to enable)")
+
+    # Phase 4: Download
+    print("  Phase 4: Download")
+    downloaded = download_all(all_pdf_entries, district_dir, slug, session)
 
     # Manifest
     manifest = district_dir / "_manifest.txt"
@@ -357,12 +485,18 @@ def hunt_district(
         f.write(f"District:   {district_name}\n")
         f.write(f"URL:        {district_url or 'N/A'}\n")
         f.write(f"Hunt date:  {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
-        f.write(f"Found:      {len(all_pdf_urls)} PDF URL(s)\n")
+        f.write(f"Years back: {years_back}\n")
+        f.write(f"Found:      {len(all_pdf_entries)} PDF URL(s)\n")
         f.write(f"Downloaded: {len(downloaded)} file(s)\n\n")
-        f.write("URLs:\n")
-        for u in all_pdf_urls:
-            mark = "OK" if any(u in d for d in downloaded) else "--"
-            f.write(f"  [{mark}] {u}\n")
+        by_source: dict[str, list] = {}
+        for e in all_pdf_entries:
+            src = e.get("source", "unknown")
+            by_source.setdefault(src, []).append(e)
+        for src, entries in sorted(by_source.items()):
+            f.write(f"\n[{src}]\n")
+            for e in entries:
+                mark = "OK" if any(e["url"] in d for d in downloaded) else "--"
+                f.write(f"  [{mark}] {e['url']}\n")
 
     print(f"  → {len(downloaded)} file(s) in {district_dir}")
     return downloaded
@@ -371,11 +505,7 @@ def hunt_district(
 # ── Registry loader ───────────────────────────────────────────────────────────
 
 def load_registry(include_inactive: bool = False) -> list[dict[str, Any]]:
-    """Return list of {name, url} dicts from district_registry.yaml.
-
-    By default skips active:false districts. Pass include_inactive=True to
-    include them (useful for CBA-only hunts on districts not yet on the job board).
-    """
+    """Return list of {name, url} dicts from district_registry.yaml."""
     if not REGISTRY_PATH.exists():
         logger.error("Registry not found: %s", REGISTRY_PATH)
         return []
@@ -387,7 +517,11 @@ def load_registry(include_inactive: bool = False) -> list[dict[str, Any]]:
     for name, cfg in (data.get("districts") or {}).items():
         if cfg.get("active") is False and not include_inactive:
             continue
-        districts.append({"name": name, "url": cfg.get("url", ""), "active": cfg.get("active", True)})
+        districts.append({
+            "name": name,
+            "url": cfg.get("url", ""),
+            "active": cfg.get("active", True),
+        })
     return districts
 
 
@@ -399,62 +533,53 @@ def main() -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  python scripts/cba_hunter.py                              # hunt all active registry districts
-  python scripts/cba_hunter.py --include-inactive           # include Internal/TalentEd districts too
-  python scripts/cba_hunter.py --district "Cherry Creek"    # partial name match
-  python scripts/cba_hunter.py --district "Denver"          # matches Denver Public Schools
-  python scripts/cba_hunter.py --name "My District" --url https://...
-  python scripts/cba_hunter.py --no-google                  # crawl only, no Google
-  python scripts/cba_hunter.py --output ~/Desktop/CBAs      # save to Desktop
+  # Full run — all inactive CO districts, 5 years of Wayback history, save to Desktop
+  python scripts/cba_hunter.py --include-inactive --years-back 5 --output ~/Desktop/CBAs
 
-PDFs are saved to {output_dir}/{district_slug}/
+  # Single district
+  python scripts/cba_hunter.py --district "Cherry Creek" --years-back 5 --output ~/Desktop/CBAs
+
+  # One-off with explicit URL
+  python scripts/cba_hunter.py --name "Poudre School District" --url https://www.psdschools.org --years-back 5 --output ~/Desktop/CBAs
+
+  # Skip Google if rate-limited (crawl + Wayback only)
+  python scripts/cba_hunter.py --include-inactive --no-google --years-back 5 --output ~/Desktop/CBAs
+
+PDFs land in {output}/{district_slug}/ alongside a _manifest.txt.
 """,
     )
-    parser.add_argument(
-        "--district",
-        metavar="NAME",
-        help="Partial district name to filter registry (case-insensitive)",
-    )
-    parser.add_argument(
-        "--name",
-        metavar="NAME",
-        help="Explicit district name for a one-off hunt (use with --url)",
-    )
-    parser.add_argument(
-        "--url",
-        metavar="URL",
-        help="District website URL (use with --name for a one-off hunt)",
-    )
-    parser.add_argument(
-        "--output",
-        metavar="DIR",
-        default=str(OUTPUT_DIR),
-        help=f"Output directory (default: {OUTPUT_DIR})",
-    )
-    parser.add_argument(
-        "--no-google",
-        dest="no_google",
-        action="store_true",
-        help="Skip Google search phase (crawl district site only)",
-    )
-    parser.add_argument(
-        "--include-inactive",
-        dest="include_inactive",
-        action="store_true",
-        help="Also hunt districts marked active:false in the registry (e.g. Internal/TalentEd)",
-    )
+    parser.add_argument("--district", metavar="NAME",
+        help="Partial district name to filter registry (case-insensitive)")
+    parser.add_argument("--name", metavar="NAME",
+        help="Explicit district name for a one-off hunt (use with --url)")
+    parser.add_argument("--url", metavar="URL",
+        help="District website URL for a one-off hunt (use with --name)")
+    parser.add_argument("--output", metavar="DIR", default=str(OUTPUT_DIR),
+        help=f"Output directory (default: {OUTPUT_DIR})")
+    parser.add_argument("--no-google", dest="no_google", action="store_true",
+        help="Skip Google search phase (useful when rate-limited)")
+    parser.add_argument("--include-inactive", dest="include_inactive", action="store_true",
+        help="Also hunt districts marked active:false (Internal/TalentEd districts)")
+    parser.add_argument("--years-back", dest="years_back", type=int, default=0, metavar="N",
+        help="Also search Wayback Machine for PDFs from the past N years (e.g. --years-back 5)")
 
     args = parser.parse_args()
-    output_dir = Path(args.output)
+    output_dir = Path(args.output).expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
     session = requests.Session()
     session.headers.update(HEADERS)
     use_google = not args.no_google
 
-    # One-off mode: explicit --name + optional --url
+    if args.years_back > 0:
+        print(f"Wayback Machine enabled — searching {args.years_back} years back")
+
+    # One-off mode
     if args.name:
-        hunt_district(args.name, args.url or None, output_dir, session, use_google)
+        hunt_district(
+            args.name, args.url or None, output_dir, session,
+            use_google=use_google, years_back=args.years_back,
+        )
         return
 
     # Registry mode
@@ -474,7 +599,10 @@ PDFs are saved to {output_dir}/{district_slug}/
 
     total = 0
     for d in districts:
-        files = hunt_district(d["name"], d["url"] or None, output_dir, session, use_google)
+        files = hunt_district(
+            d["name"], d["url"] or None, output_dir, session,
+            use_google=use_google, years_back=args.years_back,
+        )
         total += len(files)
 
     print(f"\n{'═'*60}")
