@@ -438,6 +438,12 @@ class TestTextMatch:
         from utils.text_match import matches_any_title
 
         assert matches_any_title("Summer School Teacher", self.title_patterns) == "summer_school"
+        assert matches_any_title("K-5 CPS SUMMER Science TEACHER", self.title_patterns) == "summer_school"
+
+    def test_student_support_liaison_match(self):
+        from utils.text_match import matches_any_title
+
+        assert matches_any_title("Liaison Title 1 Parent, Family, School Community", self.title_patterns) == "student_support"
 
     def test_no_match(self):
         from utils.text_match import matches_any_title
