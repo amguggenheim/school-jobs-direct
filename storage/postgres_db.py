@@ -1684,6 +1684,97 @@ class PostgresDB:
             row = cur.fetchone()
             return row[0] if row else 0
 
+    def get_district_salary_full(self, district_name: str) -> Dict[str, Any]:
+        """Return complete salary data for one district: schedule rows, rules, overrides."""
+        sql_sched = """
+            SELECT experience_years, education_lane, salary_amount, school_year
+            FROM salary_schedules
+            WHERE district_name = %s
+            ORDER BY education_lane, experience_years;
+        """
+        sql_rules = """
+            SELECT school_year, max_entry_experience, notes, stipends,
+                   lane_definitions, audit_overrides
+            FROM salary_rules
+            WHERE district_name = %s;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql_sched, (district_name,))
+            schedule = [
+                {
+                    "district_name": district_name,
+                    "school_year": r[3],
+                    "experience_years": r[0],
+                    "education_lane": r[1],
+                    "salary_amount": r[2],
+                }
+                for r in cur.fetchall()
+            ]
+
+            cur.execute(sql_rules, (district_name,))
+            rules_row = cur.fetchone()
+
+        if rules_row:
+            rules = {
+                "school_year": rules_row[0] or "",
+                "max_entry_experience": rules_row[1],
+                "notes": rules_row[2] or "",
+                "stipends": rules_row[3] or {},
+                "lane_definitions": rules_row[4] or {},
+            }
+            overrides: Dict[str, Any] = rules_row[5] or {}
+        else:
+            rules = {
+                "school_year": "",
+                "max_entry_experience": None,
+                "notes": "",
+                "stipends": {},
+                "lane_definitions": {},
+            }
+            overrides = {}
+
+        return {"schedule": schedule, "rules": rules, "overrides": overrides}
+
+    def wipe_district_salary_data(self, district_name: str) -> Dict[str, int]:
+        """Delete all salary data for a district atomically.
+
+        Returns dict of row counts deleted per table.
+        """
+        with self.transaction() as cur:
+            cur.execute("DELETE FROM salary_schedules WHERE district_name = %s", (district_name,))
+            sched = cur.rowcount
+            cur.execute("DELETE FROM salary_rules WHERE district_name = %s", (district_name,))
+            rules = cur.rowcount
+            cur.execute("DELETE FROM salary_history WHERE district_name = %s", (district_name,))
+            hist = cur.rowcount
+        return {"schedules": sched, "rules": rules, "history": hist}
+
+    def get_salary_history_snapshots(self, district_name: str) -> List[Dict[str, Any]]:
+        """Return metadata for all history snapshots for a district (no schedule blob)."""
+        sql = """
+            SELECT id, district_name, school_year, imported_at
+            FROM salary_history
+            WHERE district_name = %s
+            ORDER BY imported_at DESC;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name,))
+            return [
+                {
+                    "id": r[0],
+                    "district_name": r[1],
+                    "school_year": r[2],
+                    "imported_at": r[3].isoformat() if r[3] else None,
+                }
+                for r in cur.fetchall()
+            ]
+
+    def delete_salary_history_snapshot(self, snapshot_id: int) -> bool:
+        """Delete one salary_history snapshot by id. Returns True if a row was deleted."""
+        with self._cursor() as cur:
+            cur.execute("DELETE FROM salary_history WHERE id = %s", (snapshot_id,))
+            return cur.rowcount > 0
+
     # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------

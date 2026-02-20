@@ -2317,6 +2317,96 @@ def _salary_floor(experience_years: int, lane: str) -> int:
     return 30_000 if experience_years == 0 else 35_000
 
 
+def _annotate_salary_rows(rows: list, overrides: dict = None) -> list:
+    """Attach a per-row validation object to every row in the grid.
+
+    Returns a new list of dicts with a 'validation' key added to each row:
+      {"status": "ok"|"error"|"warning"|"verified", "type": str|None, "msg": str|None}
+
+    Priority order: verified > monotonic error > range error/warning > ok
+    """
+    if overrides is None:
+        overrides = {}
+
+    # Pre-build per-lane sorted step list for monotonicity lookups
+    by_lane: dict = {}
+    for r in rows:
+        by_lane.setdefault(r["education_lane"], []).append(
+            (r["experience_years"], r["salary_amount"])
+        )
+    for lane in by_lane:
+        by_lane[lane].sort()
+
+    # (lane, exp) → (prev_exp, prev_salary)
+    prev_map: dict = {}
+    for lane, steps in by_lane.items():
+        for i in range(1, len(steps)):
+            exp, _ = steps[i]
+            prev_exp, prev_sal = steps[i - 1]
+            prev_map[(lane, exp)] = (prev_exp, prev_sal)
+
+    annotated = []
+    for r in rows:
+        lane = r["education_lane"]
+        step = r["experience_years"]
+        amt = r["salary_amount"]
+        key = f"{lane}_{step}"
+
+        if key in overrides:
+            note = overrides[key].get("note", "") or ""
+            validation = {
+                "status": "verified",
+                "type": "override",
+                "msg": f"Manually verified.{(' ' + note) if note else ''}",
+            }
+        elif (lane, step) in prev_map:
+            prev_exp, prev_sal = prev_map[(lane, step)]
+            if amt < prev_sal:
+                validation = {
+                    "status": "error",
+                    "type": "monotonic",
+                    "msg": f"Step {step} (${amt:,}) < Step {prev_exp} (${prev_sal:,}) — salary decreased",
+                }
+            else:
+                ceiling = _salary_ceiling(step, lane)
+                floor = _salary_floor(step, lane)
+                if amt > ceiling:
+                    validation = {
+                        "status": "error",
+                        "type": "range",
+                        "msg": f"${amt:,} exceeds ceiling ${ceiling:,} for {lane} step {step}",
+                    }
+                elif amt < floor:
+                    validation = {
+                        "status": "error",
+                        "type": "range",
+                        "msg": f"${amt:,} below floor ${floor:,} for {lane} step {step}",
+                    }
+                else:
+                    validation = {"status": "ok", "type": None, "msg": None}
+        else:
+            ceiling = _salary_ceiling(step, lane)
+            floor = _salary_floor(step, lane)
+            if amt > ceiling:
+                validation = {
+                    "status": "error",
+                    "type": "range",
+                    "msg": f"${amt:,} exceeds ceiling ${ceiling:,} for {lane} step {step}",
+                }
+            elif amt < floor:
+                validation = {
+                    "status": "error",
+                    "type": "range",
+                    "msg": f"${amt:,} below floor ${floor:,} for {lane} step {step}",
+                }
+            else:
+                validation = {"status": "ok", "type": None, "msg": None}
+
+        annotated.append({**r, "validation": validation})
+
+    return annotated
+
+
 def _audit_salary_rows(rows: list, region: str = "", overrides: dict = None) -> dict:
     """Auditor — returns {status, issues, warnings, stats}.
 
@@ -2580,6 +2670,107 @@ async def salary_wizard_import(
 
     logger.info("Salary Wizard: imported %d rows for %s (%s)", sched_count, district_name, school_year)
     return JSONResponse({"imported": sched_count, "district_name": district_name})
+
+
+@app.get("/api/admin/salary-wizard/district/{district_name}")
+async def salary_wizard_get_district(
+    district_name: str,
+    key: str = Query(...),
+):
+    """Return the full annotated salary grid for one district (for the visual auditor)."""
+    _check_admin_key(key)
+
+    try:
+        data = await run_in_threadpool(db.get_district_salary_full, district_name)
+    except Exception as exc:
+        logger.error("get_district_salary_full failed for %s: %s", district_name, exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    if not data["schedule"]:
+        raise HTTPException(status_code=404, detail=f"No salary data found for '{district_name}'.")
+
+    overrides = data["overrides"]
+    annotated = _annotate_salary_rows(data["schedule"], overrides)
+
+    lanes = sorted(set(r["education_lane"] for r in annotated))
+    experiences = sorted(set(r["experience_years"] for r in annotated))
+    school_year = annotated[0]["school_year"] if annotated else ""
+
+    error_count = sum(1 for r in annotated if r["validation"]["status"] == "error")
+    warning_count = sum(1 for r in annotated if r["validation"]["status"] == "warning")
+    verified_count = sum(1 for r in annotated if r["validation"]["status"] == "verified")
+
+    return JSONResponse({
+        "district_name": district_name,
+        "school_year": school_year,
+        "schedule": annotated,
+        "lanes": lanes,
+        "experiences": experiences,
+        "rules": data["rules"],
+        "overrides": overrides,
+        "audit_summary": {
+            "status": "NEEDS_REVIEW" if error_count > 0 else "OK",
+            "error_count": error_count,
+            "warning_count": warning_count,
+            "verified_count": verified_count,
+        },
+    })
+
+
+@app.delete("/api/admin/salary-wizard/district/{district_name}")
+async def salary_wizard_delete_district(
+    district_name: str,
+    key: str = Query(...),
+):
+    """Delete all salary data for a district (schedules, rules, history)."""
+    _check_admin_key(key)
+
+    try:
+        counts = await run_in_threadpool(db.wipe_district_salary_data, district_name)
+    except Exception as exc:
+        logger.error("wipe_district_salary_data failed for %s: %s", district_name, exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    logger.info("Wiped salary data for %s: %s", district_name, counts)
+    return JSONResponse({"ok": True, "deleted": counts, "district_name": district_name})
+
+
+@app.get("/api/admin/salary-history/{district_name}")
+async def salary_history_list(
+    district_name: str,
+    key: str = Query(...),
+):
+    """List all version snapshots for a district (metadata only, no schedule blob)."""
+    _check_admin_key(key)
+
+    try:
+        snapshots = await run_in_threadpool(db.get_salary_history_snapshots, district_name)
+    except Exception as exc:
+        logger.error("get_salary_history_snapshots failed for %s: %s", district_name, exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    return JSONResponse({"district_name": district_name, "snapshots": snapshots})
+
+
+@app.delete("/api/admin/salary-history/{snapshot_id}")
+async def salary_history_delete(
+    snapshot_id: int,
+    key: str = Query(...),
+):
+    """Delete one version snapshot from salary_history by id."""
+    _check_admin_key(key)
+
+    try:
+        deleted = await run_in_threadpool(db.delete_salary_history_snapshot, snapshot_id)
+    except Exception as exc:
+        logger.error("delete_salary_history_snapshot failed for id %s: %s", snapshot_id, exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Snapshot {snapshot_id} not found.")
+
+    logger.info("Deleted salary history snapshot id=%s", snapshot_id)
+    return JSONResponse({"ok": True, "snapshot_id": snapshot_id})
 
 
 @app.post("/api/admin/salary-wizard/verify-override")
