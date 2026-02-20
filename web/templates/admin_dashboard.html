@@ -2297,7 +2297,50 @@
         <div>
           <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:8px;">Stipends</label>
           <div class="stipends-list">${stipendChips}</div>
-        </div>`;
+        </div>
+        ${_renderExtraRules(rules)}`;
+    }
+
+    function _renderExtraRules(rules) {
+      const longevity = rules.longevity_bonuses || [];
+      const laneNote = rules.lane_advancement_note || '';
+      const cola = rules.cola_applied || '';
+      const placement = rules.placement_guarantee || '';
+      if (!longevity.length && !laneNote && !cola && !placement) return '';
+
+      const rows = [];
+      if (cola) rows.push(`
+        <div class="rule-item" style="grid-column:1/-1">
+          <label>COLA Applied</label>
+          <div class="rule-value" style="font-size:13px;font-weight:500;color:#c53030;">${esc(cola)}</div>
+        </div>`);
+      if (placement) rows.push(`
+        <div class="rule-item" style="grid-column:1/-1">
+          <label>Placement Guarantee</label>
+          <div class="rule-value" style="font-size:13px;font-weight:400;color:#333;">${esc(placement)}</div>
+        </div>`);
+      if (laneNote) rows.push(`
+        <div class="rule-item" style="grid-column:1/-1">
+          <label>Lane Advancement</label>
+          <div class="rule-value" style="font-size:13px;font-weight:400;color:#333;">${esc(laneNote)}</div>
+        </div>`);
+      if (longevity.length) {
+        const chips = longevity.map(b =>
+          `<span class="stipend-chip" style="background:#fefcbf;border:1px solid #f6e05e;color:#744210;">
+            Step ${b.step}: $${Number(b.amount).toLocaleString()}${b.note ? ' — ' + esc(b.note) : ''}
+          </span>`
+        ).join('');
+        rows.push(`
+          <div class="rule-item" style="grid-column:1/-1">
+            <label>Longevity Bonuses (not in grid)</label>
+            <div class="stipends-list" style="margin-top:4px;">${chips}</div>
+          </div>`);
+      }
+      if (!rows.length) return '';
+      return `<div style="margin-top:14px;">
+        <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:8px;">CBA Rules</label>
+        <div class="rules-grid">${rows.join('')}</div>
+      </div>`;
     }
 
     function renderHistoryList(snapshots) {

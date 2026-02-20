@@ -46,6 +46,16 @@ SALARY_MIN = 35_000        # flag salaries below this
 SALARY_MAX = 160_000       # flag salaries above this
 MAX_STEP_GAP_PCT = 0.20    # flag >20% jump between consecutive steps in a lane
 MIN_COMPLETENESS = 0.80    # flag if <80% of expected grid cells are present
+SALARY_SCALE_HOURLY = 1_000    # median below this → probably hourly, not annual
+SALARY_SCALE_MONTHLY = 10_000  # median below this → probably monthly, not annual
+MIN_STEPS_WARN = 3         # fewer steps than this is suspicious
+MAX_STEPS_WARN = 45        # more steps than this is suspicious
+MIN_LANES_WARN = 2         # fewer lanes than this is suspicious
+MAX_LANES_WARN = 12        # more lanes than this is suspicious
+MAX_STEP_STRIDE = 3        # step gap within a lane larger than this suggests missing rows
+
+# Canonical lane ordering for cross-lane comparison (lowercase prefix match)
+_LANE_ORDER = ["ba", "ba+15", "ba+30", "ba+45", "ma", "ma+15", "ma+30", "ma+45", "phd", "edd", "doctorate"]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -191,14 +201,61 @@ def audit_district(
             "stats": {},
         }
 
-    # Collect metadata
+    # ── Collect metadata ───────────────────────────────────────────────────
     lanes = sorted(set(r["education_lane"] for r in rows))
     experiences = sorted(set(r["experience_years"] for r in rows))
     salaries = [r["salary_amount"] for r in rows]
     min_sal = min(salaries)
     max_sal = max(salaries)
+    median_sal = sorted(salaries)[len(salaries) // 2]
 
-    # ── 1. Salary range check ──────────────────────────────────────────────
+    # Build per-lane step list (sorted by experience)
+    by_lane: dict[str, list[tuple[int, int]]] = {}
+    for r in rows:
+        by_lane.setdefault(r["education_lane"], []).append(
+            (r["experience_years"], r["salary_amount"])
+        )
+    for lane in by_lane:
+        by_lane[lane].sort()
+
+    # ── 1. Duplicate cells (same lane + step) ─────────────────────────────
+    seen_cells: set[tuple[str, int]] = set()
+    dupes: list[str] = []
+    for r in rows:
+        key = (r["education_lane"], r["experience_years"])
+        if key in seen_cells:
+            dupes.append(f"{r['education_lane']} step {r['experience_years']}")
+        seen_cells.add(key)
+    if dupes:
+        examples = ", ".join(dupes[:5])
+        if len(dupes) > 5:
+            examples += f"... (+{len(dupes) - 5} more)"
+        issues.append(
+            f"{len(dupes)} duplicate cell(s) — same lane+step appears more than once: {examples}"
+        )
+
+    # ── 2. Zero / negative salaries ───────────────────────────────────────
+    bad_values = [r for r in rows if r["salary_amount"] <= 0]
+    if bad_values:
+        examples = ", ".join(
+            f"{r['education_lane']} step {r['experience_years']} = {r['salary_amount']}"
+            for r in bad_values[:3]
+        )
+        issues.append(f"{len(bad_values)} salary value(s) are zero or negative: {examples}")
+
+    # ── 3. Salary scale sanity (hourly/monthly vs annual) ─────────────────
+    if median_sal < SALARY_SCALE_HOURLY:
+        issues.append(
+            f"Median salary is ${median_sal:,} — looks like an hourly rate, not annual; "
+            "check that Gemini extracted the correct unit"
+        )
+    elif median_sal < SALARY_SCALE_MONTHLY:
+        issues.append(
+            f"Median salary is ${median_sal:,} — looks like a monthly rate, not annual; "
+            "check that Gemini extracted the correct unit"
+        )
+
+    # ── 4. Salary range check (plausible annual range) ────────────────────
     out_of_range = [
         r for r in rows
         if r["salary_amount"] < SALARY_MIN or r["salary_amount"] > SALARY_MAX
@@ -211,11 +268,92 @@ def audit_district(
         if len(out_of_range) > 3:
             examples += f"... (+{len(out_of_range) - 3} more)"
         issues.append(
-            f"{len(out_of_range)} salary value(s) outside expected range "
+            f"{len(out_of_range)} salary value(s) outside expected annual range "
             f"(${SALARY_MIN:,}–${SALARY_MAX:,}): {examples}"
         )
 
-    # ── 2. Completeness check ──────────────────────────────────────────────
+    # ── 5. Lane count sanity ──────────────────────────────────────────────
+    if len(lanes) < MIN_LANES_WARN:
+        issues.append(
+            f"Only {len(lanes)} lane found — expected ≥{MIN_LANES_WARN}; "
+            "schedule may be incomplete or Gemini may have merged lanes"
+        )
+    elif len(lanes) > MAX_LANES_WARN:
+        issues.append(
+            f"{len(lanes)} lanes found — unusually many (expected ≤{MAX_LANES_WARN}); "
+            "check for OCR splitting a single lane into multiple variants"
+        )
+
+    # ── 6. Missing expected lanes ─────────────────────────────────────────
+    lane_lower = {l.lower() for l in lanes}
+    missing_expected = []
+    for expected in ("ba", "ma"):
+        if not any(l.startswith(expected) for l in lane_lower):
+            missing_expected.append(expected.upper())
+    if missing_expected:
+        issues.append(
+            f"Common lane(s) not found: {', '.join(missing_expected)} — "
+            "verify document uses different lane labels or extraction missed columns"
+        )
+
+    # ── 7. Step count sanity ──────────────────────────────────────────────
+    max_steps_count = max(len(v) for v in by_lane.values())
+    min_steps_count = min(len(v) for v in by_lane.values())
+    if max_steps_count < MIN_STEPS_WARN:
+        issues.append(
+            f"Longest lane has only {max_steps_count} step(s) — "
+            "schedule may be truncated or Gemini extracted a summary table"
+        )
+    elif max_steps_count > MAX_STEPS_WARN:
+        issues.append(
+            f"Longest lane has {max_steps_count} steps — "
+            f"unusually many (>{MAX_STEPS_WARN}); check for row duplication"
+        )
+    if min_steps_count < MIN_STEPS_WARN and max_steps_count >= MIN_STEPS_WARN:
+        thin_lanes = [l for l, v in by_lane.items() if len(v) < MIN_STEPS_WARN]
+        issues.append(
+            f"Lane(s) with very few steps (<{MIN_STEPS_WARN}): "
+            f"{', '.join(thin_lanes[:4])} — possible truncation"
+        )
+
+    # ── 8. Step continuity gaps (within lane) ─────────────────────────────
+    stride_gaps: list[str] = []
+    for lane, steps in by_lane.items():
+        exps = [s[0] for s in steps]
+        for i in range(1, len(exps)):
+            stride = exps[i] - exps[i - 1]
+            if stride > MAX_STEP_STRIDE:
+                stride_gaps.append(
+                    f"{lane} step {exps[i-1]}→{exps[i]} (gap of {stride})"
+                )
+    if stride_gaps:
+        examples = ", ".join(stride_gaps[:4])
+        if len(stride_gaps) > 4:
+            examples += f"... (+{len(stride_gaps) - 4} more)"
+        issues.append(
+            f"Step continuity gap(s) >{MAX_STEP_STRIDE} years within a lane — "
+            f"Gemini may have skipped rows: {examples}"
+        )
+
+    # ── 9. Identical adjacent steps (OCR fill artifact) ───────────────────
+    identical_pairs: list[str] = []
+    for lane, steps in by_lane.items():
+        for i in range(1, len(steps)):
+            if steps[i][1] == steps[i - 1][1] and steps[i][1] > 0:
+                identical_pairs.append(
+                    f"{lane} steps {steps[i-1][0]}–{steps[i][0]} "
+                    f"(both ${steps[i][1]:,})"
+                )
+    if identical_pairs:
+        examples = ", ".join(identical_pairs[:4])
+        if len(identical_pairs) > 4:
+            examples += f"... (+{len(identical_pairs) - 4} more)"
+        issues.append(
+            f"{len(identical_pairs)} adjacent step pair(s) have identical salaries — "
+            f"possible OCR fill artifact or intentional flat band: {examples}"
+        )
+
+    # ── 10. Completeness check ────────────────────────────────────────────
     expected_cells = len(lanes) * len(experiences)
     actual_cells = len(rows)
     completeness = actual_cells / expected_cells if expected_cells > 0 else 1.0
@@ -226,21 +364,14 @@ def audit_district(
             "some lane/step combinations may be missing"
         )
 
-    # ── 3. Within-lane monotonicity & gap checks ───────────────────────────
-    by_lane: dict[str, list[tuple[int, int]]] = {}
-    for r in rows:
-        by_lane.setdefault(r["education_lane"], []).append(
-            (r["experience_years"], r["salary_amount"])
-        )
-
+    # ── 11. Within-lane monotonicity & large step jumps ───────────────────
     decreases: list[str] = []
     large_gaps: list[str] = []
 
     for lane, steps in by_lane.items():
-        steps_sorted = sorted(steps)  # sort by experience
-        for i in range(1, len(steps_sorted)):
-            prev_exp, prev_sal = steps_sorted[i - 1]
-            curr_exp, curr_sal = steps_sorted[i]
+        for i in range(1, len(steps)):
+            prev_exp, prev_sal = steps[i - 1]
+            curr_exp, curr_sal = steps[i]
             if curr_sal < prev_sal:
                 decreases.append(
                     f"{lane} step {curr_exp} (${curr_sal:,} < ${prev_sal:,})"
@@ -268,23 +399,66 @@ def audit_district(
             f"in {len(large_gaps)} step(s): {examples}"
         )
 
-    # ── 4. Cross-lane ordering at entry level ──────────────────────────────
-    if "BA" in lanes and "MA" in lanes and experiences:
+    # ── 12. Full cross-lane entry monotonicity ────────────────────────────
+    # At the entry step, each lane should be ≥ the previous lane in canonical order.
+    if experiences:
         entry_exp = experiences[0]
-        ba_entry = next(
-            (r["salary_amount"] for r in rows
-             if r["education_lane"] == "BA" and r["experience_years"] == entry_exp),
-            None,
-        )
-        ma_entry = next(
-            (r["salary_amount"] for r in rows
-             if r["education_lane"] == "MA" and r["experience_years"] == entry_exp),
-            None,
-        )
-        if ba_entry and ma_entry and ma_entry < ba_entry:
+        entry_by_lane = {
+            r["education_lane"]: r["salary_amount"]
+            for r in rows if r["experience_years"] == entry_exp
+        }
+
+        def _lane_rank(name: str) -> int:
+            nl = name.lower()
+            for i, prefix in enumerate(_LANE_ORDER):
+                if nl == prefix or nl.startswith(prefix + "+") or nl == prefix.replace("+", " "):
+                    return i
+            return 999  # unknown lanes sort last
+
+        ordered_lanes = sorted(entry_by_lane.keys(), key=_lane_rank)
+        cross_lane_issues: list[str] = []
+        for i in range(1, len(ordered_lanes)):
+            prev_lane = ordered_lanes[i - 1]
+            curr_lane = ordered_lanes[i]
+            prev_sal = entry_by_lane[prev_lane]
+            curr_sal = entry_by_lane[curr_lane]
+            if curr_sal < prev_sal and _lane_rank(curr_lane) < 999 and _lane_rank(prev_lane) < 999:
+                cross_lane_issues.append(
+                    f"{curr_lane} entry (${curr_sal:,}) < {prev_lane} entry (${prev_sal:,})"
+                )
+        if cross_lane_issues:
+            examples = ", ".join(cross_lane_issues[:3])
+            if len(cross_lane_issues) > 3:
+                examples += f"... (+{len(cross_lane_issues) - 3} more)"
             issues.append(
-                f"MA entry salary (${ma_entry:,}) is less than "
-                f"BA entry salary (${ba_entry:,}) — check lane definitions"
+                f"Cross-lane ordering violation at entry step — higher education lane "
+                f"pays less than lower lane: {examples}"
+            )
+
+    # ── 13. Rules completeness check ─────────────────────────────────────
+    if rules is not None:
+        if rules.get("max_entry_experience") is None:
+            issues.append(
+                "max_entry_experience is null — most CBAs state an experience cap "
+                "for initial placement; verify whether the document includes one"
+            )
+        stipends = rules.get("stipends") or {}
+        if not stipends:
+            issues.append(
+                "No stipends extracted — most Colorado CBAs include at least one "
+                "(NBCT, bilingual, hard-to-fill, or doctorate); verify the document"
+            )
+        longevity = rules.get("longevity_bonuses") or []
+        if longevity:
+            sample = ", ".join(f"step {b.get('step','?')}=${b.get('amount',0):,}" for b in longevity[:3])
+            issues.append(
+                f"Longevity bonus(es) found that are NOT in the salary grid: {sample} — "
+                "these should be noted separately"
+            )
+        if rules.get("cola_applied"):
+            issues.append(
+                f"COLA already applied to this schedule: {rules.get('cola_applied')} — "
+                "confirm effective date and that prior-year values are archived separately"
             )
 
     return {
@@ -296,6 +470,7 @@ def audit_district(
             "max_experience": max(experiences) if experiences else 0,
             "min_salary": min_sal,
             "max_salary": max_sal,
+            "median_salary": median_sal,
             "completeness_pct": round(completeness * 100, 1),
         },
     }
@@ -367,6 +542,12 @@ def import_to_db(json_path: Path, db) -> tuple[int, int]:
     rules = data.get("rules") or {}
     source_file = data.get("source_file", "")
     extraction_flags = data.get("extraction_flags") or {}
+    extra_rules = {
+        "longevity_bonuses": rules.get("longevity_bonuses") or [],
+        "lane_advancement_note": rules.get("lane_advancement_note") or "",
+        "cola_applied": rules.get("cola_applied") or "",
+        "placement_guarantee": rules.get("placement_guarantee") or "",
+    }
 
     # Upsert all schedule rows
     sched_count = 0
@@ -391,6 +572,7 @@ def import_to_db(json_path: Path, db) -> tuple[int, int]:
             stipends=rules.get("stipends") or {},
             source_file=source_file,
             extraction_flags=extraction_flags,
+            extra_rules=extra_rules,
         )
         rules_count = 1
 
@@ -437,6 +619,12 @@ Return a JSON object with EXACTLY this structure — no extra keys, no markdown:
       "phd": 1500,
       "bilingual": 1200
     },
+    "longevity_bonuses": [
+      {"step": 15, "amount": 1500, "note": "One-time longevity bonus at step 15"}
+    ],
+    "lane_advancement_note": "Teachers may advance one lane per year with 15 credits",
+    "cola_applied": "",
+    "placement_guarantee": "",
     "notes": "Key placement rules (one sentence)"
   },
   "extraction_flags": {
@@ -458,7 +646,11 @@ Extraction rules:
 - max_entry_experience: integer max years of outside experience credited for new hires (null if not stated).
 - stipends: object containing ALL stipends mentioned in the document as key/value pairs with integer dollar amounts. Use short lowercase keys such as "nbct", "phd", "bilingual", "longevity", "hard_to_fill", "doctorate", "national_board". Use {} if no stipends are mentioned.
 - notes: one concise sentence summarising the most important placement rule, or empty string.
-- If no rules section exists in the document, use {"max_entry_experience": null, "stipends": {}, "notes": ""}.
+- If no rules section exists in the document, use {"max_entry_experience": null, "stipends": {}, "longevity_bonuses": [], "lane_advancement_note": "", "cola_applied": "", "placement_guarantee": "", "notes": ""}.
+- longevity_bonuses: List every one-time or recurring bonus paid at a specific step or year-of-service milestone that is NOT already baked into the salary grid (e.g. "All teachers at step 15 receive a $1,500 one-time bonus"). Each entry: {"step": <integer>, "amount": <integer dollars>, "note": "<verbatim text>"}. Use [] if none found.
+- lane_advancement_note: If the document describes when or how teachers may move to a higher education lane (e.g. credit hours required, timing restrictions), copy the most important rule here as a single sentence. Empty string if not stated.
+- cola_applied: If the document states that a Cost of Living Adjustment (COLA) has already been applied to the values in this schedule (e.g. "Includes 3.5% COLA effective July 1"), state that percentage and effective date here (e.g. "3.5% effective 2025-07-01"). Empty string if not stated or if COLA is a future raise, not yet applied.
+- placement_guarantee: If the document states a minimum initial placement guarantee for experienced new hires (e.g. "New hires with 5+ years placed at minimum step 3"), state it here in one sentence. Empty string if not stated.
 
 CRITICAL — extraction_flags rules:
 - document_status: Set to "Adopted", "Approved", "Negotiated Agreement", or "Ratified" if the document header/title/footer explicitly uses one of those words. Set to "Proposed" if the document says "Proposed", "Draft", "Tentative", or "Pending Ratification". Set to "Unknown" if no status indicator is found.
@@ -571,10 +763,29 @@ def _gemini_result_to_rows(
     raw_stipends = raw_rules.get("stipends") or {}
     stipends = {k: _parse_int(str(v)) for k, v in raw_stipends.items() if _parse_int(str(v)) is not None}
 
+    # Normalise longevity_bonuses — list of {step, amount, note}
+    raw_longevity = raw_rules.get("longevity_bonuses") or []
+    longevity_bonuses: list[dict[str, Any]] = []
+    for item in raw_longevity:
+        if not isinstance(item, dict):
+            continue
+        step = _parse_int(str(item.get("step", "") or ""))
+        amount = _parse_int(str(item.get("amount", "") or ""))
+        if step is not None and amount is not None and amount > 0:
+            longevity_bonuses.append({
+                "step": step,
+                "amount": amount,
+                "note": str(item.get("note", "") or "").strip(),
+            })
+
     rules: dict[str, Any] = {
         "school_year": school_year,
         "max_entry_experience": _parse_int(str(raw_rules.get("max_entry_experience", "") or "")),
         "stipends": stipends,
+        "longevity_bonuses": longevity_bonuses,
+        "lane_advancement_note": str(raw_rules.get("lane_advancement_note", "") or "").strip(),
+        "cola_applied": str(raw_rules.get("cola_applied", "") or "").strip(),
+        "placement_guarantee": str(raw_rules.get("placement_guarantee", "") or "").strip(),
         "notes": str(raw_rules.get("notes", "") or "").strip(),
     }
 

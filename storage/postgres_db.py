@@ -346,6 +346,10 @@ class PostgresDB:
                 ALTER TABLE salary_rules
                 ADD COLUMN IF NOT EXISTS extraction_flags JSONB DEFAULT '{}';
             """)
+            cur.execute("""
+                ALTER TABLE salary_rules
+                ADD COLUMN IF NOT EXISTS extra_rules JSONB DEFAULT '{}';
+            """)
 
             # Jobs lifecycle columns
             cur.execute("""
@@ -1607,13 +1611,14 @@ class PostgresDB:
         lane_definitions: Optional[Dict[str, Any]] = None,
         source_file: str = "",
         extraction_flags: Optional[Dict[str, Any]] = None,
+        extra_rules: Optional[Dict[str, Any]] = None,
     ) -> None:
         """Insert or update salary rules for a district."""
         import psycopg2.extras as _extras
         sql = """
             INSERT INTO salary_rules
-                (district_name, school_year, max_entry_experience, notes, stipends, lane_definitions, source_file, extraction_flags, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                (district_name, school_year, max_entry_experience, notes, stipends, lane_definitions, source_file, extraction_flags, extra_rules, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
             ON CONFLICT (district_name) DO UPDATE SET
                 school_year           = EXCLUDED.school_year,
                 max_entry_experience  = EXCLUDED.max_entry_experience,
@@ -1622,6 +1627,7 @@ class PostgresDB:
                 lane_definitions      = EXCLUDED.lane_definitions,
                 source_file           = EXCLUDED.source_file,
                 extraction_flags      = EXCLUDED.extraction_flags,
+                extra_rules           = EXCLUDED.extra_rules,
                 updated_at            = NOW();
         """
         with self._cursor() as cur:
@@ -1634,6 +1640,7 @@ class PostgresDB:
                 _extras.Json(lane_definitions or {}),
                 source_file or "",
                 _extras.Json(extraction_flags or {}),
+                _extras.Json(extra_rules or {}),
             ))
 
     def get_salary_coverage(self) -> List[Dict[str, Any]]:
@@ -1797,7 +1804,8 @@ class PostgresDB:
         """
         sql_rules = """
             SELECT school_year, max_entry_experience, notes, stipends,
-                   lane_definitions, audit_overrides, source_file, extraction_flags
+                   lane_definitions, audit_overrides, source_file, extraction_flags,
+                   extra_rules
             FROM salary_rules
             WHERE district_name = %s;
         """
@@ -1818,6 +1826,7 @@ class PostgresDB:
             rules_row = cur.fetchone()
 
         if rules_row:
+            extra = rules_row[8] or {}
             rules = {
                 "school_year": rules_row[0] or "",
                 "max_entry_experience": rules_row[1],
@@ -1826,6 +1835,10 @@ class PostgresDB:
                 "lane_definitions": rules_row[4] or {},
                 "source_file": rules_row[6] or "",
                 "extraction_flags": rules_row[7] or {},
+                "longevity_bonuses": extra.get("longevity_bonuses") or [],
+                "lane_advancement_note": extra.get("lane_advancement_note") or "",
+                "cola_applied": extra.get("cola_applied") or "",
+                "placement_guarantee": extra.get("placement_guarantee") or "",
             }
             overrides: Dict[str, Any] = rules_row[5] or {}
         else:
@@ -1837,6 +1850,10 @@ class PostgresDB:
                 "lane_definitions": {},
                 "source_file": "",
                 "extraction_flags": {},
+                "longevity_bonuses": [],
+                "lane_advancement_note": "",
+                "cola_applied": "",
+                "placement_guarantee": "",
             }
             overrides = {}
 
