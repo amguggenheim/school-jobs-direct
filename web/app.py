@@ -1813,7 +1813,7 @@ async def scrape_test(
 
 _SALARY_GEMINI_PROMPT = """Extract the complete teacher salary schedule from this PDF.
 
-Return a JSON object with EXACTLY this structure — no extra keys, no markdown:
+Return a JSON object with EXACTLY this structure — no extra keys, no markdown, no explanation:
 {
   "district_name": "Full official district name as shown in the document",
   "school_year": "e.g. 2025-2026",
@@ -1837,9 +1837,42 @@ Rules:
 - salary_amount: integer dollars only, no decimals or symbols
 - Extract ALL rows from ALL lanes and ALL steps shown
 - max_entry_experience: max years of prior experience credited at hire (null if not stated)
-- stipends: object containing ONLY stipends that apply to a teacher at the time of hire based on their credentials — such as doctorate/PhD degree, National Board Certification (NBCT), bilingual/EL endorsement, or hard-to-fill subject area. DO NOT include longevity bonuses or step bonuses tied to years of service in THIS district (those require prior tenure and are not applicable to new hires). DO NOT include optional activity stipends (coaching, clubs, after-school programs, etc.). Use short lowercase keys such as "nbct", "phd", "bilingual", "hard_to_fill", "doctorate", "national_board". Use {} if no qualifying stipends are mentioned.
+- stipends: object containing ONLY stipends that apply to a teacher at the time of hire based on their credentials — such as doctorate/PhD degree, National Board Certification (NBCT), bilingual/EL endorsement, or hard-to-fill subject area. DO NOT include longevity bonuses or step bonuses tied to years of service in THIS district (those require prior tenure and are not applicable to new hires). DO NOT include optional activity stipends (coaching, clubs, after-school programs, etc.). Use short lowercase keys such as "nbct", "phd", "bilingual", "hard_to_fill", "doctorate", "national_board". If found in the document, place the dollar amount as the value. Use {} if no qualifying stipends are mentioned.
+- Scan the final 10% of the document specifically for longevity, anniversary, or retention increments hidden in footnotes, appendices, or amendment pages. If found, DO NOT add new keys — place them in the stipends object only (e.g. "longevity_10yr": 1200). Amounts only, no explanatory text.
 - notes: one sentence summary of key placement rules, or empty string
+- CRITICAL: Return ONLY the JSON object above. No markdown fences, no commentary, no keys outside the structure shown.
 """
+
+
+# Keys allowed in the Gemini response at the top level and within "rules".
+# Any extra keys are stripped before the response reaches the auditor.
+_GEMINI_TOP_KEYS = {"district_name", "school_year", "schedule", "rules"}
+_GEMINI_RULES_KEYS = {"max_entry_experience", "stipends", "notes"}
+_GEMINI_SCHEDULE_KEYS = {"experience_years", "education_lane", "salary_amount"}
+
+
+def _sanitize_gemini_response(raw: dict) -> dict:
+    """Strip any keys Gemini added outside the expected schema.
+
+    Prevents chatty/hallucinated fields from reaching the auditor or DB.
+    """
+    cleaned = {k: v for k, v in raw.items() if k in _GEMINI_TOP_KEYS}
+
+    if "rules" in cleaned and isinstance(cleaned["rules"], dict):
+        cleaned["rules"] = {k: v for k, v in cleaned["rules"].items() if k in _GEMINI_RULES_KEYS}
+
+    if "schedule" in cleaned and isinstance(cleaned["schedule"], list):
+        cleaned["schedule"] = [
+            {k: v for k, v in row.items() if k in _GEMINI_SCHEDULE_KEYS}
+            for row in cleaned["schedule"]
+            if isinstance(row, dict)
+        ]
+
+    extra = set(raw.keys()) - _GEMINI_TOP_KEYS
+    if extra:
+        logger.warning("Gemini response contained unexpected keys (stripped): %s", extra)
+
+    return cleaned
 
 
 def _run_salary_gemini(pdf_bytes: bytes, filename: str) -> dict:
@@ -1905,7 +1938,7 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str) -> dict:
                 text = text.split("\n", 1)[-1]
                 if text.endswith("```"):
                     text = text[: text.rfind("```")]
-            return json.loads(text)
+            return _sanitize_gemini_response(json.loads(text))
         finally:
             try:
                 client.files.delete(name=uploaded.name)
@@ -1915,16 +1948,22 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str) -> dict:
         tmp_path.unlink(missing_ok=True)
 
 
-def _audit_salary_rows(rows: list) -> dict:
-    """Lightweight salary auditor — returns {status, issues, stats}."""
+def _audit_salary_rows(rows: list, region: str = "") -> dict:
+    """Auditor — returns {status, issues, warnings, stats}.
+
+    *issues*   → hard blocks (import disabled until resolved)
+    *warnings* → soft flags (import allowed, human should review)
+    """
     if not rows:
-        return {"status": "NEEDS_REVIEW", "issues": ["No rows extracted"], "stats": {}}
+        return {"status": "NEEDS_REVIEW", "issues": ["No rows extracted"], "warnings": [], "stats": {}}
 
     salaries = [r["salary_amount"] for r in rows]
     lanes = sorted(set(r["education_lane"] for r in rows))
     experiences = sorted(set(r["experience_years"] for r in rows))
     issues = []
+    warnings = []
 
+    # Hard check: values outside absolute bounds
     out_of_range = [r for r in rows if r["salary_amount"] < 35000 or r["salary_amount"] > 160000]
     if out_of_range:
         examples = ", ".join(
@@ -1933,26 +1972,52 @@ def _audit_salary_rows(rows: list) -> dict:
         )
         issues.append(f"{len(out_of_range)} value(s) outside $35k–$160k: {examples}")
 
+    # Hard check: monotonicity — each step must be >= the previous step in same lane
     by_lane: dict = {}
     for r in rows:
         by_lane.setdefault(r["education_lane"], []).append((r["experience_years"], r["salary_amount"]))
 
-    decreases = []
     for lane, steps in by_lane.items():
-        for a, b in zip(sorted(steps), sorted(steps)[1:]):
+        sorted_steps = sorted(steps)
+        for a, b in zip(sorted_steps, sorted_steps[1:]):
             if b[1] < a[1]:
-                decreases.append(f"{lane} step {b[0]}")
-    if decreases:
-        issues.append(f"Salary decreases at: {', '.join(decreases[:5])}" + ("..." if len(decreases) > 5 else ""))
+                issues.append(
+                    f"Non-monotonic: {lane} step {b[0]} (${b[1]:,}) < step {a[0]} (${a[1]:,})"
+                )
 
+    # Hard check: completeness
     expected = len(lanes) * len(experiences)
     completeness = len(rows) / expected if expected else 1.0
     if completeness < 0.80:
         issues.append(f"Only {completeness:.0%} complete ({len(rows)}/{expected} expected cells)")
 
+    # Soft check: anchor range for Year-0 BA salary by region
+    # These are the expected starting salary ranges for entry-level teachers.
+    _ANCHOR_RANGES = {
+        "Denver Metro":      (40_000, 65_000),
+        "Chicago Suburbs":   (44_000, 75_000),
+        "Boston Metro":      (48_000, 78_000),
+    }
+    anchor_range = _ANCHOR_RANGES.get(region)
+    if anchor_range:
+        ba_step0 = next(
+            (r["salary_amount"] for r in rows
+             if r["education_lane"].upper() in ("BA", "BACHELOR'S", "BA/BS")
+             and r["experience_years"] == 0),
+            None,
+        )
+        if ba_step0 is not None:
+            lo, hi = anchor_range
+            if not (lo <= ba_step0 <= hi):
+                warnings.append(
+                    f"BA step 0 salary ${ba_step0:,} is outside the expected "
+                    f"{region} anchor range (${lo:,}–${hi:,}). Verify this is correct."
+                )
+
     return {
         "status": "NEEDS_REVIEW" if issues else "OK",
         "issues": issues,
+        "warnings": warnings,
         "stats": {
             "total_rows": len(rows),
             "lanes": lanes,
@@ -2022,7 +2087,18 @@ async def salary_wizard_extract(
         "notes": str(raw_rules.get("notes") or "").strip(),
     }
 
-    audit = _audit_salary_rows(rows)
+    # Look up the district's region for anchor range validation
+    region = ""
+    try:
+        with db._cursor() as _cur:
+            _cur.execute("SELECT region FROM districts WHERE LOWER(name) = LOWER(%s)", (district_name,))
+            _row = _cur.fetchone()
+            if _row:
+                region = _row[0] or ""
+    except Exception:
+        pass
+
+    audit = _audit_salary_rows(rows, region=region)
 
     return JSONResponse({
         "district_name": district_name,
@@ -2052,6 +2128,26 @@ async def salary_wizard_import(
 
     if not district_name or not schedule:
         raise HTTPException(status_code=400, detail="district_name and schedule are required.")
+
+    # Save a versioned snapshot of the CURRENT data before overwriting it.
+    # This preserves history for YoY salary trend analysis.
+    try:
+        existing_rows = await run_in_threadpool(
+            db.get_salary_schedule, district_name
+        )
+        existing_rules_row = await run_in_threadpool(
+            db.get_salary_rules, district_name
+        )
+        if existing_rows:
+            await run_in_threadpool(
+                db.save_salary_history_snapshot,
+                district_name,
+                existing_rules_row.get("school_year", school_year) if existing_rules_row else school_year,
+                existing_rows,
+                existing_rules_row or {},
+            )
+    except Exception as exc:
+        logger.warning("Could not save salary history snapshot for %s: %s", district_name, exc)
 
     try:
         sched_count = await run_in_threadpool(
@@ -2101,11 +2197,21 @@ async def admin_salary_coverage(key: str = Query(...)):
     for r in all_schedule_rows:
         by_district[r["district_name"]].append(r)
 
+    # Load regions for anchor-range validation in auditor
+    district_regions: dict = {}
+    try:
+        with db._cursor() as _cur:
+            _cur.execute("SELECT name, region FROM districts")
+            for _drow in _cur.fetchall():
+                district_regions[_drow[0]] = _drow[1] or ""
+    except Exception:
+        pass
+
     result = []
     for r in summary_rows:
         name = r["district_name"]
         district_rows = by_district.get(name, [])
-        audit = _audit_salary_rows(district_rows)
+        audit = _audit_salary_rows(district_rows, region=district_regions.get(name, ""))
         result.append({
             "district_name": name,
             "school_year": r["school_year"],
@@ -2119,6 +2225,7 @@ async def admin_salary_coverage(key: str = Query(...)):
             "notes": r.get("notes") or "",
             "audit_status": audit["status"],
             "audit_issues": audit["issues"],
+            "audit_warnings": audit.get("warnings", []),
         })
 
     return JSONResponse({"district_count": district_count, "districts": result})

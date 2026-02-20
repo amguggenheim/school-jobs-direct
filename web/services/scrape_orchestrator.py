@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from scrapers.base import BaseScraper, ScraperBlocked
-from storage.postgres_db import PostgresDB
+from storage.postgres_db import PostgresDB, _now
 from utils.config_loader import load_job_titles
 from utils.scraper_config_loader import (
     DISTRICT_TIMEOUT,
@@ -290,6 +290,10 @@ class ScrapeOrchestrator:
         name = scraper.name
         logger.info("── Starting %s [%s]", name, scraper.scraper_type)
 
+        # Record when this district's scrape began — used as the deactivation
+        # cutoff reference so only jobs unseen since before this run are marked inactive.
+        district_start_time = _now()
+
         try:
             scraper_obj, raw_listings, duration = scraper.scrape_with_retry()
 
@@ -336,6 +340,16 @@ class ScrapeOrchestrator:
                     duration_seconds=duration,
                 )
             result.total_new_jobs += new_this_district
+
+            # Deactivate jobs that weren't seen in this run.
+            # Only runs after a successful scrape — if we error out we don't
+            # know whether the scrape was complete, so we don't deactivate.
+            # 72-hour grace window absorbs ATS maintenance windows.
+            if raw_listings:
+                try:
+                    self.db.deactivate_missing_jobs(name, district_start_time, grace_hours=72)
+                except Exception as exc:
+                    logger.warning("[%s] Deactivation sweep failed: %s", name, exc)
 
         except FuturesTimeoutError:
             duration = time.time() - time.time()

@@ -30,15 +30,16 @@ logger = logging.getLogger(__name__)
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _generate_job_id(district: str, title: str, url: str = "") -> str:
-    """Create a deterministic SHA-256 job ID from district + title.
+def _generate_job_id(district: str, title: str, url: str = "", location: str = "") -> str:
+    """Create a deterministic SHA-256 job ID from district + title + location.
 
     The *url* parameter is accepted for backwards compatibility but is
     intentionally excluded from the hash so that the same posting at a
     different URL (common with Applitrack / Workday redirects) resolves
-    to the same job_id.
+    to the same job_id.  Location is included so that the same role posted
+    at different school sites is treated as a distinct opening.
     """
-    raw = f"{district.strip().lower()}|{title.strip().lower()}"
+    raw = f"{district.strip().lower()}|{title.strip().lower()}|{location.strip().lower()}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
@@ -83,6 +84,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     description_snippet TEXT DEFAULT '',
     first_seen          TIMESTAMP NOT NULL,
     last_seen           TIMESTAMP NOT NULL,
+    last_active         TIMESTAMP,
+    is_active           BOOLEAN NOT NULL DEFAULT TRUE,
     notified            BOOLEAN DEFAULT FALSE
 );
 
@@ -165,13 +168,25 @@ CREATE TABLE IF NOT EXISTS scrape_summaries (
     data      JSONB NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS salary_history (
+    id            SERIAL PRIMARY KEY,
+    district_name TEXT NOT NULL,
+    school_year   TEXT NOT NULL,
+    imported_at   TIMESTAMP NOT NULL DEFAULT NOW(),
+    schedule      JSONB NOT NULL,
+    rules         JSONB NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_jobs_district ON jobs (district);
 CREATE INDEX IF NOT EXISTS idx_jobs_category ON jobs (category);
 CREATE INDEX IF NOT EXISTS idx_jobs_last_seen ON jobs (last_seen);
+CREATE INDEX IF NOT EXISTS idx_jobs_first_seen ON jobs (first_seen);
+CREATE INDEX IF NOT EXISTS idx_jobs_district_active ON jobs (district, is_active);
 CREATE INDEX IF NOT EXISTS idx_scrape_runs_district_time ON scrape_runs (district, run_time DESC);
 CREATE INDEX IF NOT EXISTS idx_pageviews_date ON pageviews(visited_at);
 CREATE INDEX IF NOT EXISTS idx_pageviews_ip ON pageviews(ip_hash);
 CREATE INDEX IF NOT EXISTS idx_salary_schedules_district ON salary_schedules(district_name, school_year);
+CREATE INDEX IF NOT EXISTS idx_salary_history_district ON salary_history (district_name, imported_at DESC);
 """
 
 # ---------------------------------------------------------------------------
@@ -319,16 +334,51 @@ class PostgresDB:
                 ADD COLUMN IF NOT EXISTS city_state TEXT DEFAULT '';
             """)
 
-            # 3. Deduplicate jobs that share the same district+title but
-            # have different URLs (legacy IDs included the URL).  Keep the
-            # row with the most recent last_seen.
+            # Jobs lifecycle columns
+            cur.execute("""
+                ALTER TABLE jobs
+                ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
+            """)
+            cur.execute("""
+                ALTER TABLE jobs
+                ADD COLUMN IF NOT EXISTS last_active TIMESTAMP;
+            """)
+
+            # Full-text search vector (PostgreSQL 12+ generated column).
+            # Silently skipped if the DB doesn't support it.
+            try:
+                cur.execute("""
+                    ALTER TABLE jobs
+                    ADD COLUMN IF NOT EXISTS search_vector TSVECTOR
+                    GENERATED ALWAYS AS (
+                        to_tsvector('english',
+                            coalesce(title, '') || ' ' ||
+                            coalesce(district, '') || ' ' ||
+                            coalesce(location, '') || ' ' ||
+                            coalesce(category, '')
+                        )
+                    ) STORED;
+                """)
+                cur.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_jobs_search
+                    ON jobs USING GIN(search_vector);
+                """)
+            except Exception as exc:
+                logger.warning("search_vector column skipped (requires PG12+): %s", exc)
+
+            # 3. Deduplicate jobs that would collide under the new
+            # district+title+location hash before we migrate IDs.
+            # Keep the most recently seen row per (district, title, location).
             cur.execute("""
                 DELETE FROM jobs
                 WHERE job_id IN (
                     SELECT job_id FROM (
                         SELECT job_id,
                                ROW_NUMBER() OVER (
-                                   PARTITION BY LOWER(TRIM(district)), LOWER(TRIM(title))
+                                   PARTITION BY
+                                       LOWER(TRIM(district)),
+                                       LOWER(TRIM(title)),
+                                       LOWER(TRIM(COALESCE(location, '')))
                                    ORDER BY last_seen DESC
                                ) AS rn
                         FROM jobs
@@ -339,7 +389,28 @@ class PostgresDB:
             if cur.rowcount:
                 logger.info("Dedup: removed %d duplicate job rows.", cur.rowcount)
 
-            # 4. Clean up empty-string dates so COALESCE(NULLIF(...)) can
+            # 4. Migrate job_ids to include location in hash.
+            # This is idempotent: rows already using the new formula are skipped
+            # by the WHERE clause (new_id = current job_id → no-op).
+            # MUST run before deactivate_missing_jobs() is ever called so that
+            # the scraper's new hashes match existing rows on the first run.
+            cur.execute("""
+                UPDATE jobs
+                SET job_id = encode(sha256(convert_to(
+                    lower(trim(district)) || '|' ||
+                    lower(trim(title))    || '|' ||
+                    lower(trim(coalesce(location, '')))
+                , 'UTF8')), 'hex')
+                WHERE job_id != encode(sha256(convert_to(
+                    lower(trim(district)) || '|' ||
+                    lower(trim(title))    || '|' ||
+                    lower(trim(coalesce(location, '')))
+                , 'UTF8')), 'hex');
+            """)
+            if cur.rowcount:
+                logger.info("Hash migration: updated %d job_id(s) to district+title+location formula.", cur.rowcount)
+
+            # 5. Clean up empty-string dates so COALESCE(NULLIF(...)) can
             # populate them on the next scrape run.
             cur.execute("""
                 UPDATE jobs SET posted_date = NULL
@@ -364,28 +435,36 @@ class PostgresDB:
         """Insert a new job or update *last_seen* if it already exists.
 
         Returns ``True`` when the job is brand-new, ``False`` on update.
+        On conflict, is_active is always reset to TRUE (handles reactivation).
+        notified is reset to FALSE if the job was previously inactive so that
+        subscribers are alerted about the reposted opening.
         """
         now = _now()
-        job_id = job.job_id or _generate_job_id(job.district, job.title, job.url)
+        job_id = job.job_id or _generate_job_id(job.district, job.title, job.url, job.location or "")
 
         sql = """
             INSERT INTO jobs (
                 job_id, district, title, url, category, location,
                 posted_date, closing_date, description_snippet,
-                first_seen, last_seen, notified
+                first_seen, last_seen, is_active, notified
             ) VALUES (
                 %s, %s, %s, %s, %s, %s,
                 %s, %s, %s,
-                %s, %s, %s
+                %s, %s, TRUE, %s
             )
             ON CONFLICT (job_id) DO UPDATE
-                SET last_seen          = EXCLUDED.last_seen,
-                    url                = EXCLUDED.url,
-                    category           = COALESCE(NULLIF(EXCLUDED.category, ''), jobs.category),
-                    location           = COALESCE(NULLIF(EXCLUDED.location, ''), jobs.location),
-                    posted_date        = COALESCE(NULLIF(EXCLUDED.posted_date, ''), jobs.posted_date),
-                    closing_date       = COALESCE(NULLIF(EXCLUDED.closing_date, ''), jobs.closing_date),
-                    description_snippet = COALESCE(NULLIF(EXCLUDED.description_snippet, ''), jobs.description_snippet)
+                SET last_seen           = EXCLUDED.last_seen,
+                    is_active           = TRUE,
+                    url                 = EXCLUDED.url,
+                    category            = COALESCE(NULLIF(EXCLUDED.category, ''), jobs.category),
+                    location            = COALESCE(NULLIF(EXCLUDED.location, ''), jobs.location),
+                    posted_date         = COALESCE(NULLIF(EXCLUDED.posted_date, ''), jobs.posted_date),
+                    closing_date        = COALESCE(NULLIF(EXCLUDED.closing_date, ''), jobs.closing_date),
+                    description_snippet = COALESCE(NULLIF(EXCLUDED.description_snippet, ''), jobs.description_snippet),
+                    notified            = CASE
+                                            WHEN jobs.is_active = FALSE THEN FALSE
+                                            ELSE jobs.notified
+                                          END
             RETURNING (xmax = 0) AS is_new;
         """
 
@@ -415,25 +494,30 @@ class PostgresDB:
         when the row is brand-new.
         """
         now = _now()
-        job_id = job.job_id or _generate_job_id(job.district, job.title, job.url)
+        job_id = job.job_id or _generate_job_id(job.district, job.title, job.url, job.location or "")
         sql = """
             INSERT INTO jobs (
                 job_id, district, title, url, category, location,
                 posted_date, closing_date, description_snippet,
-                first_seen, last_seen, notified
+                first_seen, last_seen, is_active, notified
             ) VALUES (
                 %s, %s, %s, %s, %s, %s,
                 %s, %s, %s,
-                %s, %s, %s
+                %s, %s, TRUE, %s
             )
             ON CONFLICT (job_id) DO UPDATE
                 SET last_seen           = EXCLUDED.last_seen,
+                    is_active           = TRUE,
                     url                 = EXCLUDED.url,
                     category            = COALESCE(NULLIF(EXCLUDED.category, ''), jobs.category),
                     location            = COALESCE(NULLIF(EXCLUDED.location, ''), jobs.location),
                     posted_date         = COALESCE(NULLIF(EXCLUDED.posted_date, ''), jobs.posted_date),
                     closing_date        = COALESCE(NULLIF(EXCLUDED.closing_date, ''), jobs.closing_date),
-                    description_snippet = COALESCE(NULLIF(EXCLUDED.description_snippet, ''), jobs.description_snippet)
+                    description_snippet = COALESCE(NULLIF(EXCLUDED.description_snippet, ''), jobs.description_snippet),
+                    notified            = CASE
+                                            WHEN jobs.is_active = FALSE THEN FALSE
+                                            ELSE jobs.notified
+                                          END
             RETURNING (xmax = 0) AS is_new;
         """
         cur.execute(sql, (
@@ -487,12 +571,9 @@ class PostgresDB:
                 # No districts in this region — return nothing
                 clauses.append("FALSE")
 
-        # Exclude jobs older than 90 days.
-        # Prefer posted_date (actual posting date) over first_seen (scrape date)
-        # so that jobs from a DB rebuild don't all appear as "new".
-        cutoff = (_now() - timedelta(days=90)).strftime("%Y-%m-%d")
-        clauses.append(f"{_DATE_COALESCE_SQL} >= %s::date")
-        params.append(cutoff)
+        # Only show currently active jobs (is_active = TRUE).
+        # Historical queries bypass this by querying the table directly.
+        clauses.append("is_active = TRUE")
 
         where = " WHERE " + " AND ".join(clauses)
         # Priority scoring: Teachers (3), Admin/Executive (2), Other (1)
@@ -631,12 +712,51 @@ class PostgresDB:
             like = f"%{exc.lower()}%"
             params.extend([like, like])
 
+        # Only email active jobs — no point alerting on a posting that
+        # has since been taken down.
+        clauses.append("is_active = TRUE")
+
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         sql = f"SELECT * FROM jobs{where} ORDER BY last_seen DESC;"
 
         with self._cursor() as cur:
             cur.execute(sql, params)
             return self._fetchall_dicts(cur)
+
+    def deactivate_missing_jobs(
+        self,
+        district: str,
+        run_start_time: datetime,
+        grace_hours: int = 72,
+    ) -> int:
+        """Mark jobs inactive for a district that weren't seen in the current run.
+
+        A 72-hour grace window prevents false deactivations from ATS
+        maintenance windows (e.g. Applitrack pulls jobs down on weekends).
+        Jobs are only deactivated if last_seen is older than
+        run_start_time - grace_hours.
+
+        Returns the number of jobs deactivated.
+        """
+        cutoff = run_start_time - timedelta(hours=grace_hours)
+        sql = """
+            UPDATE jobs
+            SET is_active   = FALSE,
+                last_active = NOW()
+            WHERE district  = %s
+              AND is_active  = TRUE
+              AND last_seen  < %s
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district, cutoff))
+            count = cur.rowcount
+            if count:
+                logger.info(
+                    "[%s] Deactivated %d job(s) not seen in current run "
+                    "(grace window: %dh, cutoff: %s)",
+                    district, count, grace_hours, cutoff.isoformat(),
+                )
+            return count
 
     def count_jobs(self) -> int:
         """Return total number of jobs."""
@@ -691,13 +811,17 @@ class PostgresDB:
             for r in rows
         ]
 
-    def purge_old_records(self, days: int = 90) -> int:
-        """Delete jobs whose *last_seen* is older than *days* ago.
+    def purge_old_records(self, days: int = 365) -> int:
+        """Delete inactive job records older than *days* since they were last active.
+
+        Only removes rows where is_active = FALSE so that historical posting
+        data is preserved for analytics.  Active jobs are never deleted.
+        Default retention is 1 year of inactive history.
 
         Returns the number of rows deleted.
         """
         cutoff = _now() - timedelta(days=days)
-        sql = "DELETE FROM jobs WHERE last_seen < %s;"
+        sql = "DELETE FROM jobs WHERE is_active = FALSE AND last_active < %s;"
         with self._cursor() as cur:
             cur.execute(sql, (cutoff,))
             return cur.rowcount
@@ -1197,6 +1321,31 @@ class PostgresDB:
                 count += 1
             return count
 
+    def save_salary_history_snapshot(
+        self,
+        district_name: str,
+        school_year: str,
+        schedule_rows: list,
+        rules_dict: dict,
+    ) -> None:
+        """Save a versioned snapshot of a district's salary data.
+
+        Called before replace_salary_schedule() so every import preserves
+        the previous data. Each row is a distinct snapshot keyed by
+        (district_name, school_year, imported_at).
+        """
+        sql = """
+            INSERT INTO salary_history (district_name, school_year, schedule, rules)
+            VALUES (%s, %s, %s::jsonb, %s::jsonb)
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (
+                district_name,
+                school_year,
+                json.dumps(schedule_rows),
+                json.dumps(rules_dict),
+            ))
+
     def save_scrape_summary(self, data: dict) -> None:
         """Persist the latest scrape result summary as JSON, replacing any previous."""
         with self._cursor() as cur:
@@ -1274,6 +1423,40 @@ class PostgresDB:
         with self._cursor() as cur:
             cur.execute(sql)
             return self._fetchall_dicts(cur)
+
+    def get_salary_schedule(self, district_name: str) -> List[Dict[str, Any]]:
+        """Return all salary schedule rows for a single district."""
+        sql = """
+            SELECT district_name, school_year, experience_years, education_lane, salary_amount
+            FROM salary_schedules
+            WHERE district_name = %s
+            ORDER BY education_lane, experience_years;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name,))
+            return self._fetchall_dicts(cur)
+
+    def get_salary_rules(self, district_name: str) -> Optional[Dict[str, Any]]:
+        """Return the salary rules row for a single district, or None."""
+        sql = """
+            SELECT district_name, school_year, max_entry_experience,
+                   lane_definitions, stipends, notes
+            FROM salary_rules
+            WHERE district_name = %s;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name,))
+            row = cur.fetchone()
+            if not row:
+                return None
+            return {
+                "district_name": row[0],
+                "school_year": row[1],
+                "max_entry_experience": row[2],
+                "lane_definitions": row[3] or {},
+                "stipends": row[4] or {},
+                "notes": row[5] or "",
+            }
 
     def get_all_salary_schedules(self) -> List[Dict[str, Any]]:
         """Return every row in salary_schedules, ordered by district then experience."""
