@@ -976,9 +976,6 @@
                   <button class="btn" id="import-btn" onclick="importSalaryData()" style="background:#276749;">
                     Import to Database
                   </button>
-                  <button class="btn" id="force-import-btn" onclick="forceImportSalaryData()" style="display:none;background:#b45309;margin-left:8px;font-size:13px;">
-                    Force Import Anyway
-                  </button>
                 </div>
                 <div style="overflow-x:auto;">
                   <table>
@@ -1061,6 +1058,21 @@
       <div class="error-modal-title" id="error-modal-title"></div>
       <pre class="error-modal-body" id="error-modal-body"></pre>
       <button class="error-modal-close" onclick="closeErrorModal()">Close</button>
+    </div>
+  </div>
+
+  <!-- Force-import reason modal -->
+  <div id="force-reason-modal" onclick="if(event.target===this)closeForcModal()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1100;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:10px;padding:28px 32px;max-width:600px;width:92%;box-shadow:0 8px 40px rgba(0,0,0,.35);">
+      <div style="font-size:16px;font-weight:700;color:#c53030;margin-bottom:6px;">⚠ Audit Issues Detected</div>
+      <div style="font-size:13px;color:#555;margin-bottom:14px;">The live re-audit found issues with this data. You must document why you're overriding them before this import will be accepted.</div>
+      <div id="force-reason-issues" style="background:#fff5f5;border:1px solid #fed7d7;border-radius:6px;padding:12px;margin-bottom:16px;max-height:200px;overflow-y:auto;font-size:12.5px;color:#742a2a;line-height:1.6;"></div>
+      <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:6px;">Reason for overriding (required)</label>
+      <textarea id="force-reason-input" placeholder="e.g. Confirmed against PDF page 12. District uses non-standard lane names — BA label covers all lanes below MA." style="width:100%;box-sizing:border-box;height:80px;padding:10px;border:1.5px solid #cbd5e0;border-radius:6px;font-size:13px;resize:vertical;outline:none;" oninput="document.getElementById('force-reason-submit').disabled=!this.value.trim()"></textarea>
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px;">
+        <button class="btn" onclick="closeForcModal()" style="background:#e2e8f0;color:#4a5568;">Cancel</button>
+        <button class="btn" id="force-reason-submit" onclick="submitForceImport()" disabled style="background:#c53030;">Force Import Anyway</button>
+      </div>
     </div>
   </div>
 
@@ -1772,42 +1784,59 @@
       if (rules.notes) rulesParts.push(rules.notes);
       document.getElementById('extraction-rules').textContent = rulesParts.join(' · ') || '—';
 
-      // Import button: disabled if audit failed
+      // Import button: always enabled — live re-audit on server will gate bad data
       const importBtn = document.getElementById('import-btn');
-      const forceBtn = document.getElementById('force-import-btn');
-      if (audit.status === 'OK') {
-        importBtn.disabled = false;
-        importBtn.textContent = 'Import to Database';
-        importBtn.style.background = '';
-        if (forceBtn) forceBtn.style.display = 'none';
-      } else {
-        importBtn.disabled = true;
-        importBtn.style.background = '#9ca3af';
-        importBtn.textContent = 'Import Blocked (Audit Failed)';
-        if (forceBtn) forceBtn.style.display = 'inline-block';
-      }
+      importBtn.disabled = false;
+      importBtn.textContent = 'Import to Database';
+      importBtn.style.background = audit.status === 'OK' ? '#276749' : '#b45309';
+      importBtn.title = audit.status === 'OK'
+        ? 'Data passed audit — safe to import'
+        : `Audit has ${(audit.issues||[]).length} issue(s) — you will be asked to document a reason`;
 
       result.style.display = 'block';
     }
 
-    async function forceImportSalaryData() {
-      if (!confirm('⚠ The audit found issues with this data. Importing may overwrite existing good data. Are you sure?')) return;
-      await importSalaryData(true);
+    function closeForcModal() {
+      document.getElementById('force-reason-modal').style.display = 'none';
+      document.getElementById('force-reason-input').value = '';
+      document.getElementById('force-reason-submit').disabled = true;
     }
 
-    async function importSalaryData(force = false) {
+    async function submitForceImport() {
+      const reason = document.getElementById('force-reason-input').value.trim();
+      if (!reason) return;
+      closeForcModal();
+      await importSalaryData(reason);
+    }
+
+    async function importSalaryData(forceReason = '') {
       if (!_lastExtractionResult) return;
       const importBtn = document.getElementById('import-btn');
       importBtn.disabled = true;
       importBtn.textContent = 'Importing…';
 
+      const payload = { ..._lastExtractionResult };
+      if (forceReason) payload.force_reason = forceReason;
+
       try {
         const resp = await fetch('/api/admin/salary-wizard/import?key=' + encodeURIComponent(adminKey), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(_lastExtractionResult),
+          body: JSON.stringify(payload),
         });
         if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+
+        // 422 = audit issues — show force-reason modal
+        if (resp.status === 422) {
+          const errData = await resp.json();
+          const issuesList = (errData.issues || []).map(i => `• ${i}`).join('\n');
+          document.getElementById('force-reason-issues').textContent = issuesList;
+          document.getElementById('force-reason-modal').style.display = 'flex';
+          importBtn.disabled = false;
+          importBtn.textContent = 'Import to Database';
+          return;
+        }
+
         if (!resp.ok) {
           const err = await resp.json().catch(() => ({ detail: 'HTTP ' + resp.status }));
           throw new Error(err.detail || 'HTTP ' + resp.status);
@@ -1815,6 +1844,10 @@
         const data = await resp.json();
         importBtn.textContent = `✓ Imported ${data.imported} rows`;
         importBtn.style.background = '#276749';
+        if (data.force_reason) {
+          importBtn.textContent += ' (forced)';
+          importBtn.style.background = '#b45309';
+        }
         // Refresh coverage table
         tabLoaded.salary = false;
         loadSalary(true);
@@ -2281,7 +2314,17 @@
           </div>`;
       }
 
+      // Force-import note warning (shown prominently if present)
+      const forceNote = rules.force_import_note || '';
+      const forceNoteHtml = forceNote
+        ? `<div style="margin-bottom:14px;padding:10px 14px;background:#fffbeb;border:1.5px solid #f6ad55;border-radius:7px;">
+             <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#b7791f;margin-bottom:4px;">⚠ Force-Imported — Audit Issues Were Overridden</div>
+             <div style="font-size:13px;color:#744210;">${esc(forceNote)}</div>
+           </div>`
+        : '';
+
       document.getElementById('detail-rules').innerHTML = `
+        ${forceNoteHtml}
         ${flagsHtml}
         <div class="rules-grid">
           <div class="rule-item">

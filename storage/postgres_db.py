@@ -350,6 +350,10 @@ class PostgresDB:
                 ALTER TABLE salary_rules
                 ADD COLUMN IF NOT EXISTS extra_rules JSONB DEFAULT '{}';
             """)
+            cur.execute("""
+                ALTER TABLE salary_rules
+                ADD COLUMN IF NOT EXISTS force_import_note TEXT DEFAULT '';
+            """)
 
             # Jobs lifecycle columns
             cur.execute("""
@@ -1612,13 +1616,15 @@ class PostgresDB:
         source_file: str = "",
         extraction_flags: Optional[Dict[str, Any]] = None,
         extra_rules: Optional[Dict[str, Any]] = None,
+        force_import_note: str = "",
     ) -> None:
         """Insert or update salary rules for a district."""
         import psycopg2.extras as _extras
         sql = """
             INSERT INTO salary_rules
-                (district_name, school_year, max_entry_experience, notes, stipends, lane_definitions, source_file, extraction_flags, extra_rules, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                (district_name, school_year, max_entry_experience, notes, stipends, lane_definitions,
+                 source_file, extraction_flags, extra_rules, force_import_note, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
             ON CONFLICT (district_name) DO UPDATE SET
                 school_year           = EXCLUDED.school_year,
                 max_entry_experience  = EXCLUDED.max_entry_experience,
@@ -1628,6 +1634,7 @@ class PostgresDB:
                 source_file           = EXCLUDED.source_file,
                 extraction_flags      = EXCLUDED.extraction_flags,
                 extra_rules           = EXCLUDED.extra_rules,
+                force_import_note     = EXCLUDED.force_import_note,
                 updated_at            = NOW();
         """
         with self._cursor() as cur:
@@ -1641,6 +1648,7 @@ class PostgresDB:
                 source_file or "",
                 _extras.Json(extraction_flags or {}),
                 _extras.Json(extra_rules or {}),
+                force_import_note or "",
             ))
 
     def get_salary_coverage(self) -> List[Dict[str, Any]]:
@@ -1805,7 +1813,7 @@ class PostgresDB:
         sql_rules = """
             SELECT school_year, max_entry_experience, notes, stipends,
                    lane_definitions, audit_overrides, source_file, extraction_flags,
-                   extra_rules
+                   extra_rules, force_import_note
             FROM salary_rules
             WHERE district_name = %s;
         """
@@ -1839,6 +1847,7 @@ class PostgresDB:
                 "lane_advancement_note": extra.get("lane_advancement_note") or "",
                 "cola_applied": extra.get("cola_applied") or "",
                 "placement_guarantee": extra.get("placement_guarantee") or "",
+                "force_import_note": rules_row[9] or "",
             }
             overrides: Dict[str, Any] = rules_row[5] or {}
         else:
@@ -1854,6 +1863,7 @@ class PostgresDB:
                 "lane_advancement_note": "",
                 "cola_applied": "",
                 "placement_guarantee": "",
+                "force_import_note": "",
             }
             overrides = {}
 
@@ -1898,6 +1908,45 @@ class PostgresDB:
         with self._cursor() as cur:
             cur.execute("DELETE FROM salary_history WHERE id = %s", (snapshot_id,))
             return cur.rowcount > 0
+
+    def get_entry_salary_distribution(self) -> Dict[str, Any]:
+        """Return entry-BA salary statistics across all districts for outlier detection.
+
+        Entry = minimum experience_years available per district for any BA* lane.
+        Returns dict with count, median, min, max, and raw sorted list.
+        Returns count=0 if no data available.
+        """
+        sql = """
+            WITH entry_steps AS (
+                SELECT district_name, MIN(experience_years) AS entry_step
+                FROM salary_schedules
+                WHERE LOWER(education_lane) LIKE 'ba%'
+                GROUP BY district_name
+            )
+            SELECT ss.salary_amount
+            FROM salary_schedules ss
+            JOIN entry_steps es
+              ON es.district_name = ss.district_name
+             AND ss.experience_years = es.entry_step
+             AND LOWER(ss.education_lane) LIKE 'ba%'
+            ORDER BY ss.salary_amount;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql)
+            salaries = [r[0] for r in cur.fetchall()]
+
+        if not salaries:
+            return {"count": 0, "median": None, "min": None, "max": None, "salaries": []}
+
+        salaries_sorted = sorted(salaries)
+        median = salaries_sorted[len(salaries_sorted) // 2]
+        return {
+            "count": len(salaries_sorted),
+            "median": median,
+            "min": salaries_sorted[0],
+            "max": salaries_sorted[-1],
+            "salaries": salaries_sorted,
+        }
 
     # ------------------------------------------------------------------
     # Lifecycle

@@ -2721,6 +2721,7 @@ async def salary_wizard_import(
     rules = body.get("rules") or {}
     source_file = body.get("source_file", "").strip()
     extraction_flags = body.get("extraction_flags") or {}
+    force_reason = body.get("force_reason", "").strip()
     extra_rules = {
         "longevity_bonuses": rules.get("longevity_bonuses") or [],
         "lane_advancement_note": rules.get("lane_advancement_note") or "",
@@ -2730,6 +2731,53 @@ async def salary_wizard_import(
 
     if not district_name or not schedule:
         raise HTTPException(status_code=400, detail="district_name and schedule are required.")
+
+    # ── Live re-audit gate ────────────────────────────────────────────────────
+    # Import the audit function fresh every request (script not loaded as module at startup)
+    try:
+        import sys as _sys
+        from pathlib import Path as _Path
+        _sys.path.insert(0, str(_Path(__file__).parent.parent / "scripts"))
+        from wizard import audit_district as _audit_district, _outlier_check as _outlier_check_fn
+    except ImportError as _ie:
+        logger.error("Could not import audit_district from wizard: %s", _ie)
+        _audit_district = None  # type: ignore
+        _outlier_check_fn = None  # type: ignore
+
+    live_issues: list[str] = []
+    if _audit_district:
+        live_audit = _audit_district(schedule, rules, extraction_flags)
+        live_issues = live_audit.get("issues", [])
+
+        # Cross-district outlier check
+        if _outlier_check_fn:
+            try:
+                outlier_msg = await run_in_threadpool(_outlier_check_fn, schedule, db)
+                if outlier_msg:
+                    live_issues.append(outlier_msg)
+            except Exception as exc:
+                logger.warning("Outlier check failed for %s: %s", district_name, exc)
+
+        if live_issues and not force_reason:
+            logger.warning(
+                "Salary Wizard: import blocked for %s — %d audit issue(s), no force_reason",
+                district_name, len(live_issues)
+            )
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "requires_reason": True,
+                    "issues": live_issues,
+                    "detail": f"Live audit found {len(live_issues)} issue(s). "
+                              "Provide force_reason to override.",
+                }
+            )
+
+        if live_issues and force_reason:
+            logger.warning(
+                "Salary Wizard: FORCE import for %s — %d issue(s), reason: %s",
+                district_name, len(live_issues), force_reason
+            )
 
     # Save a versioned snapshot of the CURRENT data before overwriting it.
     # This preserves history for YoY salary trend analysis.
@@ -2773,6 +2821,7 @@ async def salary_wizard_import(
                 source_file,
                 extraction_flags,
                 extra_rules,
+                force_reason,
             )
         except Exception as exc:
             logger.warning("Failed to upsert salary rules for %s: %s", district_name, exc)
@@ -2790,7 +2839,11 @@ async def salary_wizard_import(
         logger.warning("Could not prune audit overrides for %s: %s", district_name, exc)
 
     logger.info("Salary Wizard: imported %d rows for %s (%s)", sched_count, district_name, school_year)
-    return JSONResponse({"imported": sched_count, "district_name": district_name})
+    return JSONResponse({
+        "imported": sched_count,
+        "district_name": district_name,
+        "force_reason": force_reason or None,
+    })
 
 
 @app.get("/api/admin/salary-wizard/district/{district_name}")

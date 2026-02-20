@@ -157,6 +157,23 @@ def audit_district(
 
     # ── 0. Extraction quality flags (from Gemini) ──────────────────────
     if extraction_flags:
+        # Employee classification — the single most dangerous wrong-table error
+        classification = (extraction_flags.get("employee_classification") or "").strip()
+        if not classification:
+            issues.append(
+                "employee_classification not returned by Gemini — cannot confirm this is "
+                "a certified/licensed classroom teacher schedule; verify manually"
+            )
+        else:
+            cl_lower = classification.lower()
+            teacher_terms = ("certified", "licensed", "classroom teacher", "instructional staff")
+            if not any(t in cl_lower for t in teacher_terms):
+                issues.append(
+                    f"Gemini classified this schedule as '{classification}' — "
+                    "expected certified/licensed classroom teachers; "
+                    "verify you extracted the correct table and not classified staff or admin"
+                )
+
         doc_status = extraction_flags.get("document_status", "")
         if doc_status in ("Proposed", "Draft", "Tentative", "Pending Ratification"):
             issues.append(
@@ -528,7 +545,7 @@ def export_district(
 # DB Import helpers
 # ─────────────────────────────────────────────────────────────────────────────
 
-def import_to_db(json_path: Path, db) -> tuple[int, int]:
+def import_to_db(json_path: Path, db, force_reason: str = "") -> tuple[int, int]:
     """Import a salary_final.json file to the database.
 
     Returns (schedule_rows_upserted, rules_upserted).
@@ -573,6 +590,7 @@ def import_to_db(json_path: Path, db) -> tuple[int, int]:
             source_file=source_file,
             extraction_flags=extraction_flags,
             extra_rules=extra_rules,
+            force_import_note=force_reason,
         )
         rules_count = 1
 
@@ -630,6 +648,7 @@ Return a JSON object with EXACTLY this structure — no extra keys, no markdown:
   "extraction_flags": {
     "document_status": "Adopted",
     "table_used": "Licensed/Certified Teacher Salary Schedule",
+    "employee_classification": "Certified/Licensed Classroom Teacher",
     "multiple_tables_detected": false,
     "other_tables_seen": [],
     "footnote_adjustments": [],
@@ -653,6 +672,7 @@ Extraction rules:
 - placement_guarantee: If the document states a minimum initial placement guarantee for experienced new hires (e.g. "New hires with 5+ years placed at minimum step 3"), state it here in one sentence. Empty string if not stated.
 
 CRITICAL — extraction_flags rules:
+- employee_classification: State EXACTLY which employee group this salary schedule covers. Use "Certified/Licensed Classroom Teacher" if it is the standard teacher schedule. If you extracted a schedule for classified staff (paraprofessionals, custodians, secretaries, bus drivers), administrators, substitutes, coaches, or any other non-classroom-teacher group, state that explicitly (e.g. "Classified Staff", "Administrators", "Substitute Teachers"). This is critical — extracting the wrong employee group is the single most dangerous error.
 - document_status: Set to "Adopted", "Approved", "Negotiated Agreement", or "Ratified" if the document header/title/footer explicitly uses one of those words. Set to "Proposed" if the document says "Proposed", "Draft", "Tentative", or "Pending Ratification". Set to "Unknown" if no status indicator is found.
 - table_used: The exact header or title of the salary table you extracted from (e.g. "Licensed Teacher Schedule", "Certified Staff Salary Schedule"). Copy it verbatim.
 - multiple_tables_detected: Set true if the PDF contains more than one salary grid — for example a "Grandfathered", "Reserve", "Retired", "Pre-2010", or "Substitute" schedule alongside the main one.
@@ -794,6 +814,7 @@ def _gemini_result_to_rows(
     extraction_flags: dict[str, Any] = {
         "document_status": str(raw_flags.get("document_status") or "Unknown").strip(),
         "table_used": str(raw_flags.get("table_used") or "").strip(),
+        "employee_classification": str(raw_flags.get("employee_classification") or "").strip(),
         "multiple_tables_detected": bool(raw_flags.get("multiple_tables_detected", False)),
         "other_tables_seen": list(raw_flags.get("other_tables_seen") or []),
         "footnote_adjustments": list(raw_flags.get("footnote_adjustments") or []),
@@ -958,8 +979,55 @@ def cmd_process(district_filter: str | None = None) -> None:
     print("Next step: python scripts/wizard.py --import")
 
 
-def cmd_import(force: bool = False, district_filter: str | None = None) -> None:
-    """Import salary_final.json files to the database."""
+def _outlier_check(
+    schedule: list[dict[str, Any]],
+    db,
+) -> str | None:
+    """Return an issue string if entry BA salary is an outlier vs known districts, else None.
+
+    Requires at least 3 existing BA entry salaries in the DB to produce a signal.
+    Threshold: >30% above or below the median is flagged.
+    """
+    if not schedule:
+        return None
+    entry_exp = min(r["experience_years"] for r in schedule)
+    ba_entries = [
+        r["salary_amount"] for r in schedule
+        if r["education_lane"].upper().startswith("BA") and r["experience_years"] == entry_exp
+    ]
+    if not ba_entries:
+        return None
+    entry_sal = ba_entries[0]
+    dist = db.get_entry_salary_distribution()
+    if dist["count"] < 3:
+        return None
+    median = dist["median"]
+    pct_diff = abs(entry_sal - median) / median
+    if pct_diff > 0.30:
+        direction = "above" if entry_sal > median else "below"
+        return (
+            f"Entry BA salary (${entry_sal:,}) is {pct_diff:.0%} {direction} "
+            f"the median of {dist['count']} known districts (${median:,}) — "
+            "possible scale error or wrong table extracted"
+        )
+    return None
+
+
+def cmd_import(
+    force: bool = False,
+    district_filter: str | None = None,
+    reason: str = "",
+) -> None:
+    """Import salary_final.json files to the database.
+
+    Every import runs a live re-audit of the actual data.
+    --import-force requires --reason documenting why issues are overridden.
+    """
+    if force and not reason.strip():
+        print("ERROR: --import-force requires --reason explaining the override.")
+        print("  Example: --import-force --reason \"Confirmed BA lane only; district uses no MA\"")
+        sys.exit(1)
+
     db = _get_db()
 
     json_files = sorted(OUTPUT_DIR.glob("*/salary_final.json"))
@@ -981,21 +1049,55 @@ def cmd_import(force: bool = False, district_filter: str | None = None) -> None:
             data = json.load(f)
 
         name = data.get("district_name", json_path.parent.name)
-        audit_status = data.get("audit", {}).get("status", "UNKNOWN")
+        stored_audit_status = data.get("audit", {}).get("status", "UNKNOWN")
         already_imported = data.get("imported", False)
 
         if already_imported and not force:
-            print(f"  skip  {name} (already imported — use --import-force to re-import)")
+            print(f"  skip  {name} (already imported — use --import-force --reason '...' to re-import)")
             skipped += 1
             continue
 
-        if audit_status == "NEEDS_REVIEW" and not force:
-            print(f"  skip  {name} (NEEDS_REVIEW — fix issues first, or use --import-force)")
+        # ── Gate 1: Live re-audit ─────────────────────────────────────────────
+        schedule = data.get("schedule", [])
+        rules = data.get("rules") or {}
+        extraction_flags = data.get("extraction_flags") or {}
+        live_audit = audit_district(schedule, rules, extraction_flags)
+
+        # ── Gate 2: Cross-district outlier check ──────────────────────────────
+        outlier_msg = _outlier_check(schedule, db)
+        if outlier_msg:
+            live_audit["issues"].append(outlier_msg)
+            if live_audit["status"] == "OK":
+                live_audit["status"] = "NEEDS_REVIEW"
+
+        # ── Gate 3: Stored vs live mismatch ──────────────────────────────────
+        if stored_audit_status == "OK" and live_audit["status"] == "NEEDS_REVIEW":
+            print(f"\n  ⛔  AUDIT MISMATCH — {name}")
+            print(f"     Stored audit says OK, but live re-audit found {len(live_audit['issues'])} issue(s).")
+            print("     The JSON may have been manually edited after auditing.")
+            for issue in live_audit["issues"]:
+                print(f"     • {issue}")
+            if not force:
+                print(f"  skip  {name} (use --import-force --reason 'explanation')")
+                skipped += 1
+                continue
+
+        if live_audit["status"] == "NEEDS_REVIEW" and not force:
+            print(f"\n  ⛔  {name}  [{len(live_audit['issues'])} issue(s)]")
+            for issue in live_audit["issues"]:
+                print(f"     • {issue}")
+            print(f"  skip  Fix issues first, or: --import-force --reason 'explanation'")
             skipped += 1
             continue
+
+        if live_audit["status"] == "NEEDS_REVIEW" and force:
+            print(f"\n  ⚠   FORCE importing {name} despite {len(live_audit['issues'])} issue(s):")
+            for issue in live_audit["issues"]:
+                print(f"     • {issue}")
+            print(f"     Reason: {reason}")
 
         try:
-            sched_rows, _ = import_to_db(json_path, db)
+            sched_rows, _ = import_to_db(json_path, db, force_reason=reason if live_audit["status"] == "NEEDS_REVIEW" else "")
             marker = "re-import" if already_imported else "imported"
             print(f"  ✓  {name}: {sched_rows} rows {marker}")
             total_sched += sched_rows
@@ -1063,9 +1165,11 @@ Examples:
     parser.add_argument("--pdf", metavar="FILE", help="Extract salary schedule from a PDF via Gemini")
     parser.add_argument("--name", metavar="NAME", help="Override district name when using --pdf")
     parser.add_argument("--import", dest="do_import", action="store_true",
-                        help="Import approved JSON files to DB (skips NEEDS_REVIEW)")
+                        help="Import approved JSON files to DB (blocks if NEEDS_REVIEW)")
     parser.add_argument("--import-force", dest="do_import_force", action="store_true",
-                        help="Import all JSON files to DB (including NEEDS_REVIEW)")
+                        help="Force import despite audit issues — requires --reason")
+    parser.add_argument("--reason", metavar="TEXT",
+                        help="Required with --import-force: explain why audit issues are acceptable")
 
     args = parser.parse_args()
 
@@ -1076,7 +1180,7 @@ Examples:
     elif args.pdf:
         cmd_pdf(Path(args.pdf), district_name_override=args.name)
     elif args.do_import_force:
-        cmd_import(force=True, district_filter=args.district)
+        cmd_import(force=True, district_filter=args.district, reason=args.reason or "")
     elif args.do_import:
         cmd_import(force=False, district_filter=args.district)
     elif args.all or args.district:
