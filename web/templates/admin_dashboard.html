@@ -646,6 +646,132 @@
       white-space: normal;
       text-align: center;
     }
+
+    /* ── Analytics Query Panel ── */
+    .query-panel {
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      padding: 20px 24px;
+      margin-top: 24px;
+    }
+    .query-panel h2 {
+      color: #2c5282;
+      font-size: 17px;
+      margin-bottom: 6px;
+    }
+    .query-panel-sub {
+      color: #888;
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+    .query-input-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .query-input-row input {
+      flex: 1;
+      padding: 9px 14px;
+      border: 1px solid #cbd5e0;
+      border-radius: 6px;
+      font-size: 14px;
+      outline: none;
+      font-family: inherit;
+    }
+    .query-input-row input:focus { border-color: #2c5282; }
+    .query-input-row button {
+      padding: 9px 18px;
+      background: #1e3a5f;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      white-space: nowrap;
+    }
+    .query-input-row button:hover { background: #2c5282; }
+    .query-input-row button:disabled { background: #a0aec0; cursor: not-allowed; }
+    .starter-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    .starter-chip {
+      padding: 5px 12px;
+      background: #ebf8ff;
+      color: #2b6cb0;
+      border: 1px solid #90cdf4;
+      border-radius: 20px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    .starter-chip:hover { background: #bee3f8; }
+    .query-result {
+      border-top: 1px solid #e2e8f0;
+      padding-top: 16px;
+      margin-top: 4px;
+    }
+    .query-result-explanation {
+      font-size: 13px;
+      color: #4a5568;
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      background: #f7fafc;
+      border-radius: 6px;
+      border-left: 3px solid #2c5282;
+    }
+    .query-result-meta {
+      font-size: 12px;
+      color: #999;
+      margin-bottom: 10px;
+    }
+    .query-disambiguation {
+      padding: 14px;
+      background: #fffaf0;
+      border: 1px solid #fbd38d;
+      border-radius: 6px;
+      margin-bottom: 12px;
+    }
+    .query-disambiguation p {
+      color: #c05621;
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+    .disambiguation-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .disambiguation-btn {
+      padding: 6px 14px;
+      background: white;
+      border: 1px solid #fbd38d;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      color: #c05621;
+    }
+    .disambiguation-btn:hover { background: #fefcbf; }
+    .query-error {
+      padding: 12px 16px;
+      background: #fff5f5;
+      border: 1px solid #fc8181;
+      border-radius: 6px;
+      color: #c53030;
+      font-size: 14px;
+    }
+    .query-result-table {
+      overflow-x: auto;
+    }
+    .query-loading {
+      color: #888;
+      font-size: 14px;
+      padding: 12px 0;
+    }
   </style>
 </head>
 <body>
@@ -735,6 +861,18 @@
             </table>
           </div>
         </div>
+      </div>
+
+      <!-- Analytics query panel — always shown once key is entered -->
+      <div class="query-panel" id="analytics-query-panel" style="display:none;">
+        <h2>Ask a Question</h2>
+        <p class="query-panel-sub">Query your job data in plain English. School year questions, district comparisons, salary data — all supported.</p>
+        <div class="query-input-row">
+          <input type="text" id="query-input" placeholder="e.g. How many jobs did Cherry Creek post in the 2024-2025 school year?" />
+          <button id="query-send-btn" onclick="submitQuery()">Ask →</button>
+        </div>
+        <div class="starter-chips" id="starter-chips"></div>
+        <div class="query-result" id="query-result" style="display:none;"></div>
       </div>
 
       <!-- ── Scrape Audit tab ── -->
@@ -1073,6 +1211,7 @@
       if (!adminKey) return;
       if (tabLoaded.analytics && !force) return;
       tabLoaded.analytics = true;
+      initQueryPanel();
 
       const err = document.getElementById('analytics-error');
       const loading = document.getElementById('analytics-loading');
@@ -1112,6 +1251,129 @@
         err.textContent = e.message;
         tabLoaded.analytics = false;
       }
+    }
+
+    // ── Analytics Query Panel ─────────────────────────────────────────────────
+
+    async function initQueryPanel() {
+      if (!adminKey) return;
+      const panel = document.getElementById('analytics-query-panel');
+      panel.style.display = 'block';
+
+      // Load starter questions
+      try {
+        const resp = await fetch('/api/analytics/starter-questions?key=' + encodeURIComponent(adminKey));
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const container = document.getElementById('starter-chips');
+        container.innerHTML = (data.questions || []).map(q =>
+          `<span class="starter-chip" onclick="runStarterQuestion(this)">${esc(q)}</span>`
+        ).join('');
+      } catch (e) { /* non-fatal */ }
+
+      // Allow Enter key to submit
+      document.getElementById('query-input').addEventListener('keydown', e => {
+        if (e.key === 'Enter') submitQuery();
+      });
+    }
+
+    function runStarterQuestion(el) {
+      document.getElementById('query-input').value = el.textContent;
+      submitQuery();
+    }
+
+    async function submitQuery(overrideQuestion) {
+      if (!adminKey) return;
+      const input = document.getElementById('query-input');
+      const question = overrideQuestion || input.value.trim();
+      if (!question) return;
+
+      const btn = document.getElementById('query-send-btn');
+      const resultEl = document.getElementById('query-result');
+      btn.disabled = true;
+      btn.textContent = '...';
+      resultEl.style.display = 'block';
+      resultEl.innerHTML = '<div class="query-loading">Thinking...</div>';
+
+      try {
+        const resp = await fetch(
+          '/api/analytics/ask?key=' + encodeURIComponent(adminKey),
+          { method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ question }) }
+        );
+        if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+        const data = await resp.json();
+        renderQueryResult(data);
+      } catch (e) {
+        resultEl.innerHTML = `<div class="query-error">Request failed: ${esc(e.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Ask →';
+      }
+    }
+
+    function renderQueryResult(data) {
+      const el = document.getElementById('query-result');
+      let html = '';
+
+      if (data.error) {
+        html = `<div class="query-error">${esc(data.error)}</div>`;
+        el.innerHTML = html;
+        return;
+      }
+
+      if (data.disambiguation) {
+        const d = data.disambiguation;
+        html = `
+          <div class="query-disambiguation">
+            <p>${esc(d.message)}</p>
+            <div class="disambiguation-btns">
+              ${d.matches.map(m =>
+                `<button class="disambiguation-btn" onclick="resolveDisambiguation('${esc(m)}')">${esc(m)}</button>`
+              ).join('')}
+            </div>
+          </div>`;
+        el.innerHTML = html;
+        return;
+      }
+
+      if (data.explanation) {
+        html += `<div class="query-result-explanation">${esc(data.explanation)}</div>`;
+      }
+
+      if (data.query_id && data.params) {
+        const paramStr = Object.entries(data.params)
+          .filter(([,v]) => v !== null && v !== undefined)
+          .map(([k,v]) => `${k}: ${v}`).join(' · ');
+        html += `<div class="query-result-meta">Query: <strong>${esc(data.query_id)}</strong>${paramStr ? ' · ' + esc(paramStr) : ''}</div>`;
+      }
+
+      const rows = Array.isArray(data.data) ? data.data : (data.data ? [data.data] : []);
+      if (rows.length === 0) {
+        html += `<div class="section-empty">No results found.</div>`;
+      } else {
+        const cols = Object.keys(rows[0]);
+        html += `<div class="query-result-table"><table>
+          <thead><tr>${cols.map(c => `<th>${esc(c.replace(/_/g,' '))}</th>`).join('')}</tr></thead>
+          <tbody>
+            ${rows.map(row => `<tr>${cols.map(c => {
+              const v = row[c];
+              const fmt = (typeof v === 'number' && v > 999) ? v.toLocaleString() : (v ?? '—');
+              return `<td>${esc(String(fmt))}</td>`;
+            }).join('')}</tr>`).join('')}
+          </tbody>
+        </table></div>`;
+      }
+
+      el.innerHTML = html;
+    }
+
+    function resolveDisambiguation(districtName) {
+      const input = document.getElementById('query-input');
+      const original = input.value.trim();
+      // Append the exact district name so Gemini has no ambiguity
+      input.value = original + ` — district: ${districtName}`;
+      submitQuery();
     }
 
     // ── Scrape Audit tab ──────────────────────────────────────────────────────
