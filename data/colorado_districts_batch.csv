@@ -1,0 +1,25 @@
+name,region,city_state,url,scraper,notes,active
+Poudre School District,Northern Colorado,"Fort Collins, CO",https://psdschools.schoolspring.com/,schoolspring,SchoolSpring (PowerSchool),TRUE
+Academy District 20,Pikes Peak,"Colorado Springs, CO",https://www.asd20.org/careers,workday,Workday — verify exact Workday URL before activating,TRUE
+Colorado Springs District 11,Pikes Peak,"Colorado Springs, CO",https://www.d11.org/careers,applitrack,Frontline/AppliTrack — verify slug,TRUE
+Falcon School District 49,Pikes Peak,"Peyton, CO",https://www.applitrack.com/d49/onlineapp/,applitrack,Frontline/AppliTrack,TRUE
+Mesa County Valley District 51,Western Slope,"Grand Junction, CO",https://www.d51schools.org,applitrack,Frontline/AppliTrack — verify AppliTrack slug,TRUE
+Greeley-Evans District 6,Northern Colorado,"Greeley, CO",https://www.greeleyschools.org,applitrack,Frontline/AppliTrack — verify slug,TRUE
+Pueblo City Schools D60,Southern Colorado,"Pueblo, CO",https://www.pueblo60.org/careers,applitrack,Frontline/AppliTrack — verify slug,TRUE
+Pueblo County District 70,Southern Colorado,"Pueblo, CO",https://www.applitrack.com/pueblo/onlineapp/,applitrack,Frontline/AppliTrack,TRUE
+Thompson School District,Northern Colorado,"Loveland, CO",https://www.thompsonschools.org,generic_html,Internal ATS — needs new scraper before activating,FALSE
+Harrison District 2,Pikes Peak,"Colorado Springs, CO",https://www.applitrack.com/hsd2/onlineapp/,applitrack,Frontline/AppliTrack,TRUE
+Widefield District 3,Pikes Peak,"Colorado Springs, CO",https://www.wsd3.org/employment,generic_html,Internal ATS — needs new scraper before activating,FALSE
+Weld County RE-4,Northern Colorado,"Windsor, CO",https://www.weldre4.org/human-resources,generic_html,Internal ATS — needs new scraper before activating,FALSE
+Fountain-Fort Carson District 8,Pikes Peak,"Fountain, CO",https://www.applitrack.com/ffc8/onlineapp/,applitrack,Frontline/AppliTrack,TRUE
+Lewis-Palmer District 38,Pikes Peak,"Monument, CO",https://www.applitrack.com/lewispalmer/onlineapp/,applitrack,Frontline/AppliTrack,TRUE
+Eagle County Schools,Western Slope,"Eagle, CO",https://www.eagleschools.net/careers,generic_html,Internal ATS — needs new scraper before activating,FALSE
+Montrose County RE-1J,Western Slope,"Montrose, CO",https://www.applitrack.com/mcsd/onlineapp/,applitrack,Frontline/AppliTrack,TRUE
+Roaring Fork School District,Western Slope,"Glenwood Springs, CO",https://www.rfsd.k12.co.us,applitrack,Frontline/AppliTrack — verify AppliTrack slug,TRUE
+Summit School District,Central Mountains,"Frisco, CO",https://www.summitk12.org,schoolspring,SchoolSpring (PowerSchool) — verify exact URL,TRUE
+Durango School District 9-R,Southwest,"Durango, CO",https://www.durangoschools.org,applitrack,Frontline/AppliTrack — verify slug,TRUE
+Canon City Schools,Southern Colorado,"Cañon City, CO",https://www.canoncityschools.org,redrover,Red Rover K12 — verify org slug,TRUE
+Weld County SD RE-5J,Northern Colorado,"Johnstown, CO",https://jobs.redroverk12.com/org/WeldRE5J,redrover,Red Rover K12,TRUE
+Woodland Park District,Pikes Peak,"Woodland Park, CO",https://www.applitrack.com/wpsdk12/onlineapp/,applitrack,Frontline/AppliTrack,TRUE
+Delta County SD 50J,Western Slope,"Delta, CO",https://www.applitrack.com/deltaschools/onlineapp/,applitrack,Frontline/AppliTrack,TRUE
+Garfield School District Re-2,Western Slope,"Rifle, CO",https://garfieldco.tedk12.com,generic_html,TalentEd — no scraper adapter exists yet,FALSE

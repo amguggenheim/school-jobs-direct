@@ -370,8 +370,12 @@ def hunt_district(
 
 # ── Registry loader ───────────────────────────────────────────────────────────
 
-def load_registry() -> list[dict[str, Any]]:
-    """Return list of {name, url} dicts from district_registry.yaml (active only)."""
+def load_registry(include_inactive: bool = False) -> list[dict[str, Any]]:
+    """Return list of {name, url} dicts from district_registry.yaml.
+
+    By default skips active:false districts. Pass include_inactive=True to
+    include them (useful for CBA-only hunts on districts not yet on the job board).
+    """
     if not REGISTRY_PATH.exists():
         logger.error("Registry not found: %s", REGISTRY_PATH)
         return []
@@ -381,9 +385,9 @@ def load_registry() -> list[dict[str, Any]]:
 
     districts = []
     for name, cfg in (data.get("districts") or {}).items():
-        if cfg.get("active") is False:
+        if cfg.get("active") is False and not include_inactive:
             continue
-        districts.append({"name": name, "url": cfg.get("url", "")})
+        districts.append({"name": name, "url": cfg.get("url", ""), "active": cfg.get("active", True)})
     return districts
 
 
@@ -395,13 +399,15 @@ def main() -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  python scripts/cba_hunter.py                            # hunt all registry districts
-  python scripts/cba_hunter.py --district "Cherry Creek"  # partial name match
-  python scripts/cba_hunter.py --district "Denver"        # matches Denver Public Schools
+  python scripts/cba_hunter.py                              # hunt all active registry districts
+  python scripts/cba_hunter.py --include-inactive           # include Internal/TalentEd districts too
+  python scripts/cba_hunter.py --district "Cherry Creek"    # partial name match
+  python scripts/cba_hunter.py --district "Denver"          # matches Denver Public Schools
   python scripts/cba_hunter.py --name "My District" --url https://...
-  python scripts/cba_hunter.py --no-google                # crawl only, no Google
+  python scripts/cba_hunter.py --no-google                  # crawl only, no Google
+  python scripts/cba_hunter.py --output ~/Desktop/CBAs      # save to Desktop
 
-PDFs are saved to data/cbas/{district_slug}/
+PDFs are saved to {output_dir}/{district_slug}/
 """,
     )
     parser.add_argument(
@@ -431,6 +437,12 @@ PDFs are saved to data/cbas/{district_slug}/
         action="store_true",
         help="Skip Google search phase (crawl district site only)",
     )
+    parser.add_argument(
+        "--include-inactive",
+        dest="include_inactive",
+        action="store_true",
+        help="Also hunt districts marked active:false in the registry (e.g. Internal/TalentEd)",
+    )
 
     args = parser.parse_args()
     output_dir = Path(args.output)
@@ -446,9 +458,9 @@ PDFs are saved to data/cbas/{district_slug}/
         return
 
     # Registry mode
-    districts = load_registry()
+    districts = load_registry(include_inactive=args.include_inactive)
     if not districts:
-        print("No active districts found in registry.")
+        print("No districts found in registry.")
         sys.exit(1)
 
     if args.district:

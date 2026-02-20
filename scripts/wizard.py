@@ -936,6 +936,7 @@ Return a JSON object with EXACTLY this structure — no extra keys, no markdown:
     "multiple_tables_detected": false,
     "other_tables_seen": [],
     "footnote_adjustments": [],
+    "salary_table_pages": [4, 5],
     "confidence": "high",
     "concerns": ""
   }
@@ -967,6 +968,7 @@ CRITICAL — extraction_flags rules:
 - multiple_tables_detected: Set true if the PDF contains more than one salary grid — for example a "Grandfathered", "Reserve", "Retired", "Pre-2010", or "Substitute" schedule alongside the main one.
 - other_tables_seen: If multiple_tables_detected is true, list the headers/titles of the OTHER tables you did NOT extract from. Use [] if only one table exists.
 - footnote_adjustments: List every footnote, asterisk, or sidebar note that describes a dollar amount added to or subtracted from the schedule values — for example "All teachers hired before 2018 receive an additional $2,500 retention bonus" or "$3,000 COLA applied to all steps effective January 1". Use [] if none found. These are separate from stipends — stipends are universal; footnote_adjustments are conditional or one-time.
+- salary_table_pages: A list of 1-based PDF page numbers (integers) where the salary table you extracted from appears. For example, if the table spans pages 4 and 5, return [4, 5]. If you found the table on a single page, return [N]. If the document has a table of contents pointing to the salary schedule, include those destination pages. Use [] only if you could not determine the page numbers.
 - confidence: "high" if the table was clearly structured and complete. "medium" if some rows were ambiguous, the table had merged cells, or footnotes were complex. "low" if the document was scanned poorly, the table structure was unclear, or you had to make significant assumptions.
 - concerns: A single plain-English sentence describing anything that made you uncertain, or empty string if none.
 """
@@ -1253,6 +1255,7 @@ def _gemini_result_to_rows(
         "footnote_adjustments": list(raw_flags.get("footnote_adjustments") or []),
         "confidence": str(raw_flags.get("confidence") or "high").strip(),
         "concerns": str(raw_flags.get("concerns") or "").strip(),
+        "salary_table_pages": [int(p) for p in (raw_flags.get("salary_table_pages") or []) if str(p).isdigit()],
         # anchor_check is populated by a separate Gemini call in cmd_pdf(), not here
     }
 

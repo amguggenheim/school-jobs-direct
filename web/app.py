@@ -57,6 +57,12 @@ _scrape_orchestrator = ScrapeOrchestrator(db, Path(_PROJECT_ROOT))
 _email_service = EmailService()
 
 # ---------------------------------------------------------------------------
+# Salary wizard — persistent PDF storage (served back for audit page-linking)
+# ---------------------------------------------------------------------------
+_WIZARD_PDF_DIR = Path(_PROJECT_ROOT) / "data" / "wizard_pdfs"
+_WIZARD_PDF_DIR.mkdir(parents=True, exist_ok=True)
+
+# ---------------------------------------------------------------------------
 # Last scrape result (in-memory, for admin audit dashboard)
 # ---------------------------------------------------------------------------
 _last_scrape_result: Optional[ScrapeResult] = None
@@ -2274,6 +2280,15 @@ Return a JSON object with EXACTLY this structure — no extra keys, no markdown,
       "bilingual": 1200
     },
     "notes": "Key placement rules in one sentence"
+  },
+  "extraction_flags": {
+    "salary_table_pages": [4, 5],
+    "employee_classification": "Certified/Licensed Classroom Teacher",
+    "document_status": "Adopted",
+    "effective_date": "",
+    "board_approval_date": "",
+    "confidence": "high",
+    "concerns": ""
   }
 }
 
@@ -2286,15 +2301,26 @@ Rules:
 - stipends: object containing ONLY stipends that apply to a teacher at the time of hire based on their credentials — such as doctorate/PhD degree, National Board Certification (NBCT), bilingual/EL endorsement, or hard-to-fill subject area. DO NOT include longevity bonuses or step bonuses tied to years of service in THIS district (those require prior tenure and are not applicable to new hires). DO NOT include optional activity stipends (coaching, clubs, after-school programs, etc.). Use short lowercase keys such as "nbct", "phd", "bilingual", "hard_to_fill", "doctorate", "national_board". If found in the document, place the dollar amount as the value. Use {} if no qualifying stipends are mentioned.
 - Scan the final 10% of the document specifically for longevity, anniversary, or retention increments hidden in footnotes, appendices, or amendment pages. If found, DO NOT add new keys — place them in the stipends object only (e.g. "longevity_10yr": 1200). Amounts only, no explanatory text.
 - notes: one sentence summary of key placement rules, or empty string
+- salary_table_pages: list of 1-based PDF page numbers where the salary grid appears. If it spans two pages, return both (e.g. [4, 5]). Use [] only if you cannot determine the page numbers.
+- employee_classification: "Certified/Licensed Classroom Teacher" for the standard teacher schedule, or the exact group name if it is another employee category.
+- document_status: "Adopted" / "Approved" / "Ratified" / "Proposed" / "Unknown"
+- effective_date: YYYY-MM-DD when this schedule took effect, or empty string
+- board_approval_date: YYYY-MM-DD when the board approved it, or empty string
+- confidence: "high" / "medium" / "low"
+- concerns: one-sentence note about anything uncertain, or empty string
 - CRITICAL: Return ONLY the JSON object above. No markdown fences, no commentary, no keys outside the structure shown.
 """
 
 
 # Keys allowed in the Gemini response at the top level and within "rules".
 # Any extra keys are stripped before the response reaches the auditor.
-_GEMINI_TOP_KEYS = {"district_name", "school_year", "schedule", "rules"}
+_GEMINI_TOP_KEYS = {"district_name", "school_year", "schedule", "rules", "extraction_flags"}
 _GEMINI_RULES_KEYS = {"max_entry_experience", "stipends", "notes"}
 _GEMINI_SCHEDULE_KEYS = {"experience_years", "education_lane", "salary_amount"}
+_GEMINI_FLAGS_KEYS = {
+    "salary_table_pages", "employee_classification", "document_status",
+    "effective_date", "board_approval_date", "confidence", "concerns",
+}
 
 
 def _sanitize_gemini_response(raw: dict) -> dict:
@@ -2313,6 +2339,9 @@ def _sanitize_gemini_response(raw: dict) -> dict:
             for row in cleaned["schedule"]
             if isinstance(row, dict)
         ]
+
+    if "extraction_flags" in cleaned and isinstance(cleaned["extraction_flags"], dict):
+        cleaned["extraction_flags"] = {k: v for k, v in cleaned["extraction_flags"].items() if k in _GEMINI_FLAGS_KEYS}
 
     extra = set(raw.keys()) - _GEMINI_TOP_KEYS
     if extra:
@@ -2634,6 +2663,12 @@ async def salary_wizard_extract(
     if len(pdf_bytes) > 20 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="PDF must be under 20 MB.")
 
+    # Persist the PDF so the audit UI can link directly to pay-relevant pages.
+    pdf_key = hashlib.md5(pdf_bytes).hexdigest()
+    pdf_storage_path = _WIZARD_PDF_DIR / f"{pdf_key}.pdf"
+    if not pdf_storage_path.exists():
+        pdf_storage_path.write_bytes(pdf_bytes)
+
     try:
         raw = await run_in_threadpool(_run_salary_gemini, pdf_bytes, file.filename)
     except HTTPException:
@@ -2694,13 +2729,52 @@ async def salary_wizard_extract(
 
     audit = _audit_salary_rows(rows, region=region, overrides=overrides)
 
+    raw_flags = raw.get("extraction_flags") or {}
+    extraction_flags = {
+        "salary_table_pages": [int(p) for p in (raw_flags.get("salary_table_pages") or []) if str(p).isdigit()],
+        "employee_classification": str(raw_flags.get("employee_classification") or "").strip(),
+        "document_status": str(raw_flags.get("document_status") or "Unknown").strip(),
+        "effective_date": str(raw_flags.get("effective_date") or "").strip(),
+        "board_approval_date": str(raw_flags.get("board_approval_date") or "").strip(),
+        "confidence": str(raw_flags.get("confidence") or "high").strip(),
+        "concerns": str(raw_flags.get("concerns") or "").strip(),
+    }
+
     return JSONResponse({
         "district_name": district_name,
         "school_year": school_year,
         "schedule": rows,
         "rules": rules,
+        "extraction_flags": extraction_flags,
+        "pdf_key": pdf_key,
         "audit": audit,
     })
+
+
+@app.get("/api/admin/salary-wizard/pdf/{pdf_key}")
+async def salary_wizard_serve_pdf(
+    pdf_key: str,
+    key: str = Query(...),
+):
+    """Serve a previously-uploaded salary schedule PDF by its MD5 key."""
+    import secrets as _secrets
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+    # Sanitise key — only hex chars allowed
+    if not all(c in "0123456789abcdef" for c in pdf_key.lower()) or len(pdf_key) != 32:
+        raise HTTPException(status_code=400, detail="Invalid PDF key.")
+
+    pdf_path = _WIZARD_PDF_DIR / f"{pdf_key}.pdf"
+    if not pdf_path.exists():
+        raise HTTPException(status_code=404, detail="PDF not found. Re-upload the file.")
+
+    return FileResponse(
+        str(pdf_path),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"inline; filename={pdf_key}.pdf"},
+    )
 
 
 @app.post("/api/admin/salary-wizard/import")

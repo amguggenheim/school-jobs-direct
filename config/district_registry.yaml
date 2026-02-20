@@ -231,3 +231,171 @@ districts:
     url: https://winthropk12.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
+  Poudre School District:
+    region: Northern Colorado
+    city_state: Fort Collins, CO
+    url: https://psdschools.schoolspring.com/
+    scraper: schoolspring
+    notes: SchoolSpring (PowerSchool)
+    active: false
+  Academy District 20:
+    region: Pikes Peak
+    city_state: Colorado Springs, CO
+    url: https://www.asd20.org/careers
+    scraper: workday
+    notes: Workday — verify exact Workday URL before activating
+    active: false
+  Colorado Springs District 11:
+    region: Pikes Peak
+    city_state: Colorado Springs, CO
+    url: https://www.d11.org/careers
+    scraper: applitrack
+    notes: Frontline/AppliTrack — verify slug
+    active: false
+  Falcon School District 49:
+    region: Pikes Peak
+    city_state: Peyton, CO
+    url: https://www.applitrack.com/d49/onlineapp/
+    scraper: applitrack
+    notes: Frontline/AppliTrack
+    active: false
+  Mesa County Valley District 51:
+    region: Western Slope
+    city_state: Grand Junction, CO
+    url: https://www.d51schools.org
+    scraper: applitrack
+    notes: Frontline/AppliTrack — verify AppliTrack slug
+    active: false
+  Greeley-Evans District 6:
+    region: Northern Colorado
+    city_state: Greeley, CO
+    url: https://www.greeleyschools.org
+    scraper: applitrack
+    notes: Frontline/AppliTrack — verify slug
+    active: false
+  Pueblo City Schools D60:
+    region: Southern Colorado
+    city_state: Pueblo, CO
+    url: https://www.pueblo60.org/careers
+    scraper: applitrack
+    notes: Frontline/AppliTrack — verify slug
+    active: false
+  Pueblo County District 70:
+    region: Southern Colorado
+    city_state: Pueblo, CO
+    url: https://www.applitrack.com/pueblo/onlineapp/
+    scraper: applitrack
+    notes: Frontline/AppliTrack
+    active: false
+  Thompson School District:
+    region: Northern Colorado
+    city_state: Loveland, CO
+    url: https://www.thompsonschools.org
+    scraper: generic_html
+    notes: Internal ATS — needs new scraper before activating
+    active: false
+  Harrison District 2:
+    region: Pikes Peak
+    city_state: Colorado Springs, CO
+    url: https://www.applitrack.com/hsd2/onlineapp/
+    scraper: applitrack
+    notes: Frontline/AppliTrack
+    active: false
+  Widefield District 3:
+    region: Pikes Peak
+    city_state: Colorado Springs, CO
+    url: https://www.wsd3.org/employment
+    scraper: generic_html
+    notes: Internal ATS — needs new scraper before activating
+    active: false
+  Weld County RE-4:
+    region: Northern Colorado
+    city_state: Windsor, CO
+    url: https://www.weldre4.org/human-resources
+    scraper: generic_html
+    notes: Internal ATS — needs new scraper before activating
+    active: false
+  Fountain-Fort Carson District 8:
+    region: Pikes Peak
+    city_state: Fountain, CO
+    url: https://www.applitrack.com/ffc8/onlineapp/
+    scraper: applitrack
+    notes: Frontline/AppliTrack
+    active: false
+  Lewis-Palmer District 38:
+    region: Pikes Peak
+    city_state: Monument, CO
+    url: https://www.applitrack.com/lewispalmer/onlineapp/
+    scraper: applitrack
+    notes: Frontline/AppliTrack
+    active: false
+  Eagle County Schools:
+    region: Western Slope
+    city_state: Eagle, CO
+    url: https://www.eagleschools.net/careers
+    scraper: generic_html
+    notes: Internal ATS — needs new scraper before activating
+    active: false
+  Montrose County RE-1J:
+    region: Western Slope
+    city_state: Montrose, CO
+    url: https://www.applitrack.com/mcsd/onlineapp/
+    scraper: applitrack
+    notes: Frontline/AppliTrack
+    active: false
+  Roaring Fork School District:
+    region: Western Slope
+    city_state: Glenwood Springs, CO
+    url: https://www.rfsd.k12.co.us
+    scraper: applitrack
+    notes: Frontline/AppliTrack — verify AppliTrack slug
+    active: false
+  Summit School District:
+    region: Central Mountains
+    city_state: Frisco, CO
+    url: https://www.summitk12.org
+    scraper: schoolspring
+    notes: SchoolSpring (PowerSchool) — verify exact URL
+    active: false
+  Durango School District 9-R:
+    region: Southwest
+    city_state: Durango, CO
+    url: https://www.durangoschools.org
+    scraper: applitrack
+    notes: Frontline/AppliTrack — verify slug
+    active: false
+  Canon City Schools:
+    region: Southern Colorado
+    city_state: Cañon City, CO
+    url: https://www.canoncityschools.org
+    scraper: redrover
+    notes: Red Rover K12 — verify org slug
+    active: false
+  Weld County SD RE-5J:
+    region: Northern Colorado
+    city_state: Johnstown, CO
+    url: https://jobs.redroverk12.com/org/WeldRE5J
+    scraper: redrover
+    notes: Red Rover K12
+    active: false
+  Woodland Park District:
+    region: Pikes Peak
+    city_state: Woodland Park, CO
+    url: https://www.applitrack.com/wpsdk12/onlineapp/
+    scraper: applitrack
+    notes: Frontline/AppliTrack
+    active: false
+  Delta County SD 50J:
+    region: Western Slope
+    city_state: Delta, CO
+    url: https://www.applitrack.com/deltaschools/onlineapp/
+    scraper: applitrack
+    notes: Frontline/AppliTrack
+    active: false
+  Garfield School District Re-2:
+    region: Western Slope
+    city_state: Rifle, CO
+    url: https://garfieldco.tedk12.com
+    scraper: generic_html
+    notes: TalentEd — no scraper adapter exists yet
+    active: false
