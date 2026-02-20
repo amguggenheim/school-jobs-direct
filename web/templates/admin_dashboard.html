@@ -2222,6 +2222,18 @@
         `<span class="stipend-chip">${esc(k)}: $${Number(v).toLocaleString()}</span>`
       ).join('') || '<span style="color:#aaa;font-size:13px;">None on file</span>';
 
+      const rawSource = rules.source_file || '';
+      const sourceFilename = rawSource ? rawSource.split('/').pop().split('\\').pop() : '';
+      const sourceHtml = sourceFilename
+        ? `<div class="rule-item" style="grid-column:1/-1">
+             <label>Source Document</label>
+             <div style="display:flex;align-items:center;gap:7px;margin-top:2px;">
+               <span style="font-size:16px;line-height:1;">📄</span>
+               <span style="font-size:13px;color:#4a5568;font-family:'SF Mono','Fira Code',monospace;">${esc(sourceFilename)}</span>
+             </div>
+           </div>`
+        : '';
+
       document.getElementById('detail-rules').innerHTML = `
         <div class="rules-grid">
           <div class="rule-item">
@@ -2232,6 +2244,7 @@
             <label>Placement Notes</label>
             <div class="rule-value" style="font-size:14px;font-weight:400;color:#333;">${esc(notes)}</div>
           </div>
+          ${sourceHtml}
         </div>
         <div>
           <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:8px;">Stipends</label>

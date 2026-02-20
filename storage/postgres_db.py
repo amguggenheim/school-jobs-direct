@@ -338,6 +338,10 @@ class PostgresDB:
                 ALTER TABLE salary_rules
                 ADD COLUMN IF NOT EXISTS audit_overrides JSONB DEFAULT '{}';
             """)
+            cur.execute("""
+                ALTER TABLE salary_rules
+                ADD COLUMN IF NOT EXISTS source_file TEXT DEFAULT '';
+            """)
 
             # Jobs lifecycle columns
             cur.execute("""
@@ -1597,19 +1601,21 @@ class PostgresDB:
         notes: str = "",
         stipends: Optional[Dict[str, Any]] = None,
         lane_definitions: Optional[Dict[str, Any]] = None,
+        source_file: str = "",
     ) -> None:
         """Insert or update salary rules for a district."""
         import psycopg2.extras as _extras
         sql = """
             INSERT INTO salary_rules
-                (district_name, school_year, max_entry_experience, notes, stipends, lane_definitions, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, NOW())
+                (district_name, school_year, max_entry_experience, notes, stipends, lane_definitions, source_file, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())
             ON CONFLICT (district_name) DO UPDATE SET
                 school_year           = EXCLUDED.school_year,
                 max_entry_experience  = EXCLUDED.max_entry_experience,
                 notes                 = EXCLUDED.notes,
                 stipends              = EXCLUDED.stipends,
                 lane_definitions      = EXCLUDED.lane_definitions,
+                source_file           = EXCLUDED.source_file,
                 updated_at            = NOW();
         """
         with self._cursor() as cur:
@@ -1620,6 +1626,7 @@ class PostgresDB:
                 notes,
                 _extras.Json(stipends or {}),
                 _extras.Json(lane_definitions or {}),
+                source_file or "",
             ))
 
     def get_salary_coverage(self) -> List[Dict[str, Any]]:
@@ -1783,7 +1790,7 @@ class PostgresDB:
         """
         sql_rules = """
             SELECT school_year, max_entry_experience, notes, stipends,
-                   lane_definitions, audit_overrides
+                   lane_definitions, audit_overrides, source_file
             FROM salary_rules
             WHERE district_name = %s;
         """
@@ -1810,6 +1817,7 @@ class PostgresDB:
                 "notes": rules_row[2] or "",
                 "stipends": rules_row[3] or {},
                 "lane_definitions": rules_row[4] or {},
+                "source_file": rules_row[6] or "",
             }
             overrides: Dict[str, Any] = rules_row[5] or {}
         else:
@@ -1819,6 +1827,7 @@ class PostgresDB:
                 "notes": "",
                 "stipends": {},
                 "lane_definitions": {},
+                "source_file": "",
             }
             overrides = {}
 

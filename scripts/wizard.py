@@ -320,6 +320,7 @@ def import_to_db(json_path: Path, db) -> tuple[int, int]:
     school_year = data["school_year"]
     schedule = data["schedule"]
     rules = data.get("rules") or {}
+    source_file = data.get("source_file", "")
 
     # Upsert all schedule rows
     sched_count = 0
@@ -342,6 +343,7 @@ def import_to_db(json_path: Path, db) -> tuple[int, int]:
             max_entry_experience=rules.get("max_entry_experience"),
             notes=rules.get("notes") or "",
             stipends=rules.get("stipends") or {},
+            source_file=source_file,
         )
         rules_count = 1
 
