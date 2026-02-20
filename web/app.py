@@ -1568,6 +1568,355 @@ async def admin_analytics(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+# ---------------------------------------------------------------------------
+# Pre-built analytics endpoints  /api/analytics/*
+# ---------------------------------------------------------------------------
+
+def _check_admin_key(key: str) -> None:
+    import secrets as _secrets
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+
+@app.get("/api/analytics/jobs-by-district")
+async def analytics_jobs_by_district(
+    key: str = Query(...),
+    days: int = Query(90, ge=1, le=730),
+):
+    """Posting counts per district for jobs first seen in the last N days."""
+    _check_admin_key(key)
+    try:
+        return JSONResponse(await run_in_threadpool(db.get_jobs_by_district, days))
+    except Exception as exc:
+        logger.error("analytics_jobs_by_district: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.get("/api/analytics/posting-trends")
+async def analytics_posting_trends(
+    key: str = Query(...),
+    days: int = Query(90, ge=1, le=730),
+):
+    """Daily new-job counts over the last N days."""
+    _check_admin_key(key)
+    try:
+        return JSONResponse(await run_in_threadpool(db.get_posting_trends, days))
+    except Exception as exc:
+        logger.error("analytics_posting_trends: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.get("/api/analytics/top-titles")
+async def analytics_top_titles(
+    key: str = Query(...),
+    days: int = Query(90, ge=1, le=730),
+    limit: int = Query(20, ge=1, le=100),
+):
+    """Most-posted job titles in the last N days."""
+    _check_admin_key(key)
+    try:
+        return JSONResponse(await run_in_threadpool(db.get_top_job_titles, days, limit))
+    except Exception as exc:
+        logger.error("analytics_top_titles: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.get("/api/analytics/top-categories")
+async def analytics_top_categories(
+    key: str = Query(...),
+    days: int = Query(90, ge=1, le=730),
+    limit: int = Query(10, ge=1, le=50),
+):
+    """Job counts by category for the last N days."""
+    _check_admin_key(key)
+    try:
+        return JSONResponse(await run_in_threadpool(db.get_top_categories, days, limit))
+    except Exception as exc:
+        logger.error("analytics_top_categories: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.get("/api/analytics/district-history")
+async def analytics_district_history(
+    key: str = Query(...),
+    district: str = Query(...),
+    months: int = Query(12, ge=1, le=60),
+):
+    """Monthly posting counts for a single district."""
+    _check_admin_key(key)
+    try:
+        return JSONResponse(
+            await run_in_threadpool(db.get_district_posting_history, district, months)
+        )
+    except Exception as exc:
+        logger.error("analytics_district_history: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.get("/api/analytics/subscriber-growth")
+async def analytics_subscriber_growth(
+    key: str = Query(...),
+    days: int = Query(90, ge=1, le=730),
+):
+    """Daily subscriber signups over the last N days."""
+    _check_admin_key(key)
+    try:
+        return JSONResponse(await run_in_threadpool(db.get_subscriber_growth, days))
+    except Exception as exc:
+        logger.error("analytics_subscriber_growth: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.get("/api/analytics/salary-comparison")
+async def analytics_salary_comparison(
+    key: str = Query(...),
+    lane: str = Query("BA"),
+    experience: int = Query(0, ge=0, le=35),
+):
+    """Compare entry salaries across all districts for a given lane + experience step."""
+    _check_admin_key(key)
+    try:
+        return JSONResponse(
+            await run_in_threadpool(db.get_salary_comparison, lane, experience)
+        )
+    except Exception as exc:
+        logger.error("analytics_salary_comparison: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.get("/api/analytics/job-lifecycle")
+async def analytics_job_lifecycle(
+    key: str = Query(...),
+    district: str = Query(None),
+):
+    """Active/inactive job counts and average days-active (all districts or one)."""
+    _check_admin_key(key)
+    try:
+        return JSONResponse(
+            await run_in_threadpool(db.get_job_lifecycle_stats, district)
+        )
+    except Exception as exc:
+        logger.error("analytics_job_lifecycle: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+# ---------------------------------------------------------------------------
+# Gemini query-picker  POST /api/analytics/ask
+# ---------------------------------------------------------------------------
+
+# The 8 pre-built queries Gemini can route to. Each entry describes the query
+# so Gemini understands what data it returns and what params it needs.
+_ANALYTICS_QUERIES: dict = {
+    "jobs_by_district": {
+        "description": "How many jobs were posted per district. Accepts: days (int, default 90).",
+        "params": {"days": int},
+        "defaults": {"days": 90},
+    },
+    "posting_trends": {
+        "description": "Daily new job postings over time. Accepts: days (int, default 90).",
+        "params": {"days": int},
+        "defaults": {"days": 90},
+    },
+    "top_titles": {
+        "description": "Most common job titles posted. Accepts: days (int, default 90), limit (int, default 20).",
+        "params": {"days": int, "limit": int},
+        "defaults": {"days": 90, "limit": 20},
+    },
+    "top_categories": {
+        "description": "Jobs grouped by category (teacher, admin, para, etc). Accepts: days (int, default 90), limit (int, default 10).",
+        "params": {"days": int, "limit": int},
+        "defaults": {"days": 90, "limit": 10},
+    },
+    "district_history": {
+        "description": "Monthly posting history for a single district. Accepts: district (str, required), months (int, default 12).",
+        "params": {"district": str, "months": int},
+        "defaults": {"months": 12},
+    },
+    "subscriber_growth": {
+        "description": "Daily subscriber signups over time. Accepts: days (int, default 90).",
+        "params": {"days": int},
+        "defaults": {"days": 90},
+    },
+    "salary_comparison": {
+        "description": "Compare salary amounts across districts for a specific education lane and years of experience. Accepts: lane (str, e.g. BA, MA, PhD), experience (int 0-35). Default: BA lane, 0 years.",
+        "params": {"lane": str, "experience": int},
+        "defaults": {"lane": "BA", "experience": 0},
+    },
+    "job_lifecycle": {
+        "description": "Active vs inactive job counts and average days a posting stays active. Accepts: district (str, optional — omit for all districts).",
+        "params": {"district": str},
+        "defaults": {},
+    },
+}
+
+_ANALYTICS_QUERY_PICKER_PROMPT = """\
+You are a query-routing assistant for a K-12 school district job board analytics platform.
+
+Available pre-built queries:
+{query_catalog}
+
+User question: {question}
+
+Pick the single best query_id from the list above that answers the user's question.
+Extract any parameters mentioned in the question (e.g. district name, days, lane, experience).
+Use defaults for any parameters not mentioned.
+
+Respond ONLY with a JSON object in this exact structure:
+{{
+  "query_id": "<one of the query_ids above>",
+  "params": {{}},
+  "explanation": "<one sentence describing what data this returns>"
+}}
+
+No markdown fences, no extra keys, no commentary outside the JSON.
+"""
+
+# Pre-built "starter questions" shown on the frontend to guide users
+ANALYTICS_STARTER_QUESTIONS = [
+    "How many jobs has Cherry Creek posted in the last 90 days?",
+    "What are the most common job titles across all districts?",
+    "How does Denver Public Schools' BA entry salary compare to other districts?",
+    "Show me posting trends for the last 60 days.",
+    "What job categories are most in demand?",
+    "How fast are jobs being filled? (lifecycle stats)",
+    "How has subscriber growth looked over the past month?",
+    "Compare MA+30 salary at step 10 across all districts.",
+]
+
+_ANALYTICS_QUERY_HANDLERS = {
+    "jobs_by_district": lambda db, p: db.get_jobs_by_district(p.get("days", 90)),
+    "posting_trends": lambda db, p: db.get_posting_trends(p.get("days", 90)),
+    "top_titles": lambda db, p: db.get_top_job_titles(p.get("days", 90), p.get("limit", 20)),
+    "top_categories": lambda db, p: db.get_top_categories(p.get("days", 90), p.get("limit", 10)),
+    "district_history": lambda db, p: db.get_district_posting_history(p.get("district", ""), p.get("months", 12)),
+    "subscriber_growth": lambda db, p: db.get_subscriber_growth(p.get("days", 90)),
+    "salary_comparison": lambda db, p: db.get_salary_comparison(p.get("lane", "BA"), p.get("experience", 0)),
+    "job_lifecycle": lambda db, p: db.get_job_lifecycle_stats(p.get("district")),
+}
+
+
+def _run_query_picker(question: str) -> dict:
+    """Call Gemini to map a natural-language question to a pre-built query. Synchronous."""
+    try:
+        from google import genai  # type: ignore
+    except ImportError:
+        raise HTTPException(status_code=503, detail="google-genai package not installed on server.")
+
+    api_key = os.environ.get("GOOGLE_API_KEY")
+    if not api_key:
+        raise HTTPException(status_code=503, detail="GOOGLE_API_KEY not configured.")
+
+    catalog_lines = []
+    for qid, meta in _ANALYTICS_QUERIES.items():
+        catalog_lines.append(f'  "{qid}": {meta["description"]}')
+    catalog_text = "\n".join(catalog_lines)
+
+    prompt = _ANALYTICS_QUERY_PICKER_PROMPT.format(
+        query_catalog=catalog_text,
+        question=question,
+    )
+
+    client = genai.Client(api_key=api_key)
+    response = client.models.generate_content(
+        model="gemini-2.0-flash",
+        contents=[prompt],
+    )
+    raw_text = response.text.strip()
+
+    # Strip markdown fences if present
+    if raw_text.startswith("```"):
+        raw_text = raw_text.split("```")[1]
+        if raw_text.startswith("json"):
+            raw_text = raw_text[4:]
+        raw_text = raw_text.strip()
+
+    try:
+        result = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Gemini returned unparseable response: {raw_text[:200]}"
+        ) from exc
+
+    allowed_keys = {"query_id", "params", "explanation"}
+    return {k: v for k, v in result.items() if k in allowed_keys}
+
+
+@app.post("/api/analytics/ask")
+async def analytics_ask(
+    request: Request,
+    key: str = Query(...),
+):
+    """Natural-language analytics question → Gemini picks a query → returns data.
+
+    Body: {"question": "How many jobs did Cherry Creek post this year?"}
+    Response: {"query_id", "params", "explanation", "data", "starter_questions"}
+    """
+    _check_admin_key(key)
+
+    body = await request.json()
+    question = str(body.get("question", "")).strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="question is required.")
+    if len(question) > 500:
+        raise HTTPException(status_code=400, detail="question must be under 500 characters.")
+
+    # Step 1: Gemini picks the query
+    try:
+        picked = await run_in_threadpool(_run_query_picker, question)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Query picker failed: %s", exc)
+        raise HTTPException(status_code=500, detail=f"Query picker failed: {exc}")
+
+    query_id = picked.get("query_id", "")
+    params = picked.get("params") or {}
+    explanation = picked.get("explanation", "")
+
+    handler = _ANALYTICS_QUERY_HANDLERS.get(query_id)
+    if not handler:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Gemini returned unknown query_id: {query_id!r}. Valid: {list(_ANALYTICS_QUERY_HANDLERS)}",
+        )
+
+    # Coerce params to expected types
+    meta_params = _ANALYTICS_QUERIES.get(query_id, {}).get("params", {})
+    coerced: dict = {}
+    for k, v in params.items():
+        if k in meta_params:
+            try:
+                coerced[k] = meta_params[k](v)
+            except (ValueError, TypeError):
+                coerced[k] = v
+        else:
+            coerced[k] = v
+
+    # Step 2: Run the pre-built query
+    try:
+        data = await run_in_threadpool(handler, db, coerced)
+    except Exception as exc:
+        logger.error("Analytics query %s failed: %s", query_id, exc)
+        raise HTTPException(status_code=500, detail=f"Query execution failed: {exc}")
+
+    return JSONResponse({
+        "query_id": query_id,
+        "params": coerced,
+        "explanation": explanation,
+        "data": data,
+        "starter_questions": ANALYTICS_STARTER_QUESTIONS,
+    })
+
+
+@app.get("/api/analytics/starter-questions")
+async def analytics_starter_questions(key: str = Query(...)):
+    """Return the pre-built starter questions for the analytics chatbot UI."""
+    _check_admin_key(key)
+    return JSONResponse({"questions": ANALYTICS_STARTER_QUESTIONS})
+
+
 @app.post("/api/admin/send-stats-email")
 async def admin_send_stats_email(
     key: str = Query(..., description="Admin API key"),
@@ -1948,12 +2297,37 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str) -> dict:
         tmp_path.unlink(missing_ok=True)
 
 
-def _audit_salary_rows(rows: list, region: str = "") -> dict:
+def _salary_ceiling(experience_years: int, lane: str) -> int:
+    """Context-aware salary ceiling. Senior educators in high lanes legitimately
+    earn more than flat $160k would allow."""
+    lane_up = lane.upper()
+    is_high_lane = any(x in lane_up for x in ("PHD", "DOCTORATE", "MA+45", "MA+60", "MA+90"))
+    is_senior = experience_years >= 25
+    if is_senior and is_high_lane:
+        return 215_000
+    if is_high_lane:
+        return 185_000
+    if is_senior:
+        return 175_000
+    return 160_000
+
+
+def _salary_floor(experience_years: int, lane: str) -> int:
+    """Context-aware salary floor. Senior rows can't be below a reasonable minimum."""
+    return 30_000 if experience_years == 0 else 35_000
+
+
+def _audit_salary_rows(rows: list, region: str = "", overrides: dict = None) -> dict:
     """Auditor — returns {status, issues, warnings, stats}.
 
     *issues*   → hard blocks (import disabled until resolved)
     *warnings* → soft flags (import allowed, human should review)
+    *overrides*→ dict of {lane_step: {verified, note}} that silence specific flags.
+                 E.g. {"PhD_35": {"verified": True, "note": "Confirmed pg.12"}}
     """
+    if overrides is None:
+        overrides = {}
+
     if not rows:
         return {"status": "NEEDS_REVIEW", "issues": ["No rows extracted"], "warnings": [], "stats": {}}
 
@@ -1963,16 +2337,26 @@ def _audit_salary_rows(rows: list, region: str = "") -> dict:
     issues = []
     warnings = []
 
-    # Hard check: values outside absolute bounds
-    out_of_range = [r for r in rows if r["salary_amount"] < 35000 or r["salary_amount"] > 160000]
-    if out_of_range:
-        examples = ", ".join(
-            f"{r['education_lane']} step {r['experience_years']}=${r['salary_amount']:,}"
-            for r in out_of_range[:3]
-        )
-        issues.append(f"{len(out_of_range)} value(s) outside $35k–$160k: {examples}")
+    # Hard check: values outside context-aware bounds
+    for r in rows:
+        override_key = f"{r['education_lane']}_{r['experience_years']}"
+        if override_key in overrides:
+            continue  # Manually verified — skip
+        ceiling = _salary_ceiling(r["experience_years"], r["education_lane"])
+        floor = _salary_floor(r["experience_years"], r["education_lane"])
+        amt = r["salary_amount"]
+        if amt < floor or amt > ceiling:
+            issues.append({
+                "key": override_key,
+                "lane": r["education_lane"],
+                "step": r["experience_years"],
+                "message": (
+                    f"Out of bounds: {r['education_lane']} step {r['experience_years']} "
+                    f"= ${amt:,} (expected ${floor:,}–${ceiling:,})"
+                ),
+            })
 
-    # Hard check: monotonicity — each step must be >= the previous step in same lane
+    # Hard check: monotonicity — each step must be >= previous step in same lane
     by_lane: dict = {}
     for r in rows:
         by_lane.setdefault(r["education_lane"], []).append((r["experience_years"], r["salary_amount"]))
@@ -1980,23 +2364,35 @@ def _audit_salary_rows(rows: list, region: str = "") -> dict:
     for lane, steps in by_lane.items():
         sorted_steps = sorted(steps)
         for a, b in zip(sorted_steps, sorted_steps[1:]):
+            override_key = f"{lane}_{b[0]}"
+            if override_key in overrides:
+                continue
             if b[1] < a[1]:
-                issues.append(
-                    f"Non-monotonic: {lane} step {b[0]} (${b[1]:,}) < step {a[0]} (${a[1]:,})"
-                )
+                issues.append({
+                    "key": override_key,
+                    "lane": lane,
+                    "step": b[0],
+                    "message": (
+                        f"Non-monotonic: {lane} step {b[0]} (${b[1]:,}) < step {a[0]} (${a[1]:,})"
+                    ),
+                })
 
-    # Hard check: completeness
+    # Hard check: completeness (schedule-level — no per-cell key)
     expected = len(lanes) * len(experiences)
     completeness = len(rows) / expected if expected else 1.0
     if completeness < 0.80:
-        issues.append(f"Only {completeness:.0%} complete ({len(rows)}/{expected} expected cells)")
+        issues.append({
+            "key": None,
+            "lane": None,
+            "step": None,
+            "message": f"Only {completeness:.0%} complete ({len(rows)}/{expected} expected cells)",
+        })
 
     # Soft check: anchor range for Year-0 BA salary by region
-    # These are the expected starting salary ranges for entry-level teachers.
     _ANCHOR_RANGES = {
-        "Denver Metro":      (40_000, 65_000),
-        "Chicago Suburbs":   (44_000, 75_000),
-        "Boston Metro":      (48_000, 78_000),
+        "Denver Metro":    (40_000, 65_000),
+        "Chicago Suburbs": (44_000, 75_000),
+        "Boston Metro":    (48_000, 78_000),
     }
     anchor_range = _ANCHOR_RANGES.get(region)
     if anchor_range:
@@ -2010,13 +2406,17 @@ def _audit_salary_rows(rows: list, region: str = "") -> dict:
             lo, hi = anchor_range
             if not (lo <= ba_step0 <= hi):
                 warnings.append(
-                    f"BA step 0 salary ${ba_step0:,} is outside the expected "
-                    f"{region} anchor range (${lo:,}–${hi:,}). Verify this is correct."
+                    f"BA step 0 (${ba_step0:,}) outside expected {region} range "
+                    f"(${lo:,}–${hi:,}). Verify against PDF."
                 )
+
+    # Also return flat message strings for backward compatibility
+    issue_messages = [i["message"] for i in issues]
 
     return {
         "status": "NEEDS_REVIEW" if issues else "OK",
-        "issues": issues,
+        "issues": issue_messages,
+        "issue_objects": issues,
         "warnings": warnings,
         "stats": {
             "total_rows": len(rows),
@@ -2098,7 +2498,14 @@ async def salary_wizard_extract(
     except Exception:
         pass
 
-    audit = _audit_salary_rows(rows, region=region)
+    overrides = {}
+    if district_name:
+        try:
+            overrides = await run_in_threadpool(db.get_audit_overrides, district_name)
+        except Exception:
+            pass
+
+    audit = _audit_salary_rows(rows, region=region, overrides=overrides)
 
     return JSONResponse({
         "district_name": district_name,
@@ -2175,6 +2582,64 @@ async def salary_wizard_import(
     return JSONResponse({"imported": sched_count, "district_name": district_name})
 
 
+@app.post("/api/admin/salary-wizard/verify-override")
+async def salary_wizard_set_override(
+    request: Request,
+    key: str = Query(...),
+):
+    """Mark a specific lane+step cell as manually verified, silencing audit flags for it."""
+    import secrets as _secrets
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+    body = await request.json()
+    district_name = body.get("district_name", "").strip()
+    lane = body.get("lane", "").strip()
+    step = body.get("step")
+    note = body.get("note", "").strip()
+
+    if not district_name or not lane or step is None:
+        raise HTTPException(status_code=400, detail="district_name, lane, and step are required.")
+
+    try:
+        step_int = int(step)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="step must be an integer.")
+
+    try:
+        await run_in_threadpool(db.set_audit_override, district_name, lane, step_int, note)
+    except Exception as exc:
+        logger.error("Failed to set audit override for %s %s_%s: %s", district_name, lane, step_int, exc)
+        raise HTTPException(status_code=500, detail=f"Failed to set override: {exc}")
+
+    logger.info("Audit override SET: %s %s_%s — %s", district_name, lane, step_int, note or "(no note)")
+    return JSONResponse({"ok": True, "key": f"{lane}_{step_int}"})
+
+
+@app.delete("/api/admin/salary-wizard/verify-override")
+async def salary_wizard_delete_override(
+    key: str = Query(...),
+    district_name: str = Query(...),
+    lane: str = Query(...),
+    step: int = Query(...),
+):
+    """Remove a manually verified override, re-enabling audit checks for that cell."""
+    import secrets as _secrets
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+
+    try:
+        await run_in_threadpool(db.delete_audit_override, district_name, lane, step)
+    except Exception as exc:
+        logger.error("Failed to delete audit override for %s %s_%s: %s", district_name, lane, step, exc)
+        raise HTTPException(status_code=500, detail=f"Failed to delete override: {exc}")
+
+    logger.info("Audit override DELETED: %s %s_%s", district_name, lane, step)
+    return JSONResponse({"ok": True, "key": f"{lane}_{step}"})
+
+
 @app.get("/api/admin/salary-coverage")
 async def admin_salary_coverage(key: str = Query(...)):
     """Return salary schedule coverage + per-district audit status from the DB."""
@@ -2207,11 +2672,22 @@ async def admin_salary_coverage(key: str = Query(...)):
     except Exception:
         pass
 
+    # Load all audit overrides in one query
+    all_overrides: dict = {}
+    try:
+        all_overrides = await run_in_threadpool(db.get_all_audit_overrides)
+    except Exception:
+        pass
+
     result = []
     for r in summary_rows:
         name = r["district_name"]
         district_rows = by_district.get(name, [])
-        audit = _audit_salary_rows(district_rows, region=district_regions.get(name, ""))
+        audit = _audit_salary_rows(
+            district_rows,
+            region=district_regions.get(name, ""),
+            overrides=all_overrides.get(name, {}),
+        )
         result.append({
             "district_name": name,
             "school_year": r["school_year"],
@@ -2225,6 +2701,7 @@ async def admin_salary_coverage(key: str = Query(...)):
             "notes": r.get("notes") or "",
             "audit_status": audit["status"],
             "audit_issues": audit["issues"],
+            "audit_issue_objects": audit.get("issue_objects", []),
             "audit_warnings": audit.get("warnings", []),
         })
 

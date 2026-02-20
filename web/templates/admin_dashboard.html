@@ -611,6 +611,16 @@
     </div>
   </div>
 
+  <!-- Audit issues modal with per-issue Verify buttons -->
+  <div id="audit-modal" onclick="if(event.target===this)closeAuditModal()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:8px;padding:28px;max-width:680px;width:90%;max-height:80vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,.25);">
+      <div style="font-weight:700;font-size:16px;margin-bottom:4px;" id="audit-modal-title"></div>
+      <div style="font-size:12px;color:#888;margin-bottom:18px;">Cell-level issues can be verified if you've confirmed the value against the source PDF.</div>
+      <div id="audit-modal-body"></div>
+      <button onclick="closeAuditModal()" style="margin-top:18px;padding:8px 18px;background:#1a2f4a;color:#fff;border:none;border-radius:5px;cursor:pointer;font-size:13px;">Close</button>
+    </div>
+  </div>
+
   <script>
     // ── Auth ──────────────────────────────────────────────────────────────────
     let adminKey = sessionStorage.getItem('adminKey') || new URLSearchParams(window.location.search).get('key');
@@ -1308,8 +1318,11 @@
         if (d.audit_status === 'OK') {
           auditBadge = '<span class="badge badge-green">OK</span>';
         } else {
-          const issues = (d.audit_issues || []).map(i => esc(i)).join('\n');
-          auditBadge = `<span class="badge badge-orange" style="cursor:pointer;" title="${issues}" onclick="showErrorModal('${esc(d.district_name).replace(/'/g,"\\'")} — Audit Issues', '${issues.replace(/'/g,"\\'")}')">⚠ Review</span>`;
+          const issueObjects = d.audit_issue_objects || [];
+          const issueMessages = (d.audit_issues || []).map(i => esc(i)).join('\n');
+          const districtJs = esc(d.district_name).replace(/'/g, "\\'");
+          const issuesJs = JSON.stringify(issueObjects).replace(/'/g, "\\'");
+          auditBadge = `<span class="badge badge-orange" style="cursor:pointer;" title="${issueMessages}" onclick="showAuditModal('${districtJs}', '${issuesJs}')">⚠ ${d.audit_issues.length} Issue${d.audit_issues.length !== 1 ? 's' : ''}</span>`;
         }
 
         return `<tr>
@@ -1354,8 +1367,63 @@
     }
 
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') closeErrorModal();
+      if (e.key === 'Escape') { closeErrorModal(); closeAuditModal(); }
     });
+
+    // ── Audit issues modal ────────────────────────────────────────────────────
+    let _auditModalDistrict = '';
+
+    function showAuditModal(districtName, issuesJson) {
+      _auditModalDistrict = districtName;
+      let issues;
+      try { issues = JSON.parse(issuesJson); } catch(e) { issues = []; }
+
+      document.getElementById('audit-modal-title').textContent = districtName + ' — Audit Issues';
+
+      const rows = issues.map((issue, idx) => {
+        const canVerify = issue.key && issue.lane != null && issue.step != null;
+        const verifyBtn = canVerify
+          ? `<button onclick="verifyOverride('${esc(districtName)}','${esc(issue.lane)}',${issue.step},${idx})" id="verify-btn-${idx}" style="padding:4px 10px;font-size:11px;background:#276749;color:#fff;border:none;border-radius:4px;cursor:pointer;white-space:nowrap;">Verify</button>`
+          : '<span style="font-size:11px;color:#aaa;">schedule-level</span>';
+        return `<div style="display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid #eee;">
+          <div style="flex:1;font-size:13px;color:#333;line-height:1.4;">${esc(issue.message)}</div>
+          <div style="flex-shrink:0;">${verifyBtn}</div>
+        </div>`;
+      }).join('');
+
+      document.getElementById('audit-modal-body').innerHTML = rows || '<p style="color:#888;font-size:13px;">No issues.</p>';
+      document.getElementById('audit-modal').style.display = 'flex';
+    }
+
+    function closeAuditModal() {
+      document.getElementById('audit-modal').style.display = 'none';
+    }
+
+    async function verifyOverride(districtName, lane, step, btnIdx) {
+      const btn = document.getElementById('verify-btn-' + btnIdx);
+      const note = prompt(`Verify ${lane} step ${step} for ${districtName}?\n\nOptional note (e.g. "Confirmed pg.12 of CBA"): `, '') ;
+      if (note === null) return; // user cancelled
+
+      btn.disabled = true;
+      btn.textContent = 'Saving…';
+      try {
+        const resp = await fetch('/api/admin/salary-wizard/verify-override?key=' + encodeURIComponent(adminKey), {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({district_name: districtName, lane, step, note}),
+        });
+        if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail || resp.statusText); }
+        btn.textContent = '✓ Verified';
+        btn.style.background = '#888';
+        // Refresh salary coverage so the issue disappears
+        tabLoaded.salary = false;
+        loadSalary(true);
+      } catch(e) {
+        btn.disabled = false;
+        btn.textContent = 'Verify';
+        alert('Error: ' + e.message);
+      }
+    }
 
     // ── Utility ───────────────────────────────────────────────────────────────
     function esc(str) {

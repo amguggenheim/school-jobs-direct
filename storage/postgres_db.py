@@ -334,6 +334,12 @@ class PostgresDB:
                 ADD COLUMN IF NOT EXISTS city_state TEXT DEFAULT '';
             """)
 
+            # Salary rules: audit override storage
+            cur.execute("""
+                ALTER TABLE salary_rules
+                ADD COLUMN IF NOT EXISTS audit_overrides JSONB DEFAULT '{}';
+            """)
+
             # Jobs lifecycle columns
             cur.execute("""
                 ALTER TABLE jobs
@@ -1263,6 +1269,161 @@ class PostgresDB:
             }
 
     # ------------------------------------------------------------------
+    # Pre-built analytics queries (power the /api/analytics/* endpoints)
+    # ------------------------------------------------------------------
+
+    def get_jobs_by_district(self, days: int = 90) -> List[Dict[str, Any]]:
+        """Return posting counts per district for jobs first seen in the last N days."""
+        sql = """
+            SELECT district, COUNT(*) AS job_count
+            FROM jobs
+            WHERE first_seen >= NOW() - (%s || ' days')::INTERVAL
+            GROUP BY district
+            ORDER BY job_count DESC;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (str(days),))
+            return [{"district": r[0], "job_count": r[1]} for r in cur.fetchall()]
+
+    def get_posting_trends(self, days: int = 90) -> List[Dict[str, Any]]:
+        """Return daily new-job counts over the last N days."""
+        sql = """
+            SELECT DATE(first_seen) AS date, COUNT(*) AS new_jobs
+            FROM jobs
+            WHERE first_seen >= NOW() - (%s || ' days')::INTERVAL
+            GROUP BY DATE(first_seen)
+            ORDER BY date DESC;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (str(days),))
+            return [
+                {"date": r[0].isoformat() if r[0] else None, "new_jobs": r[1]}
+                for r in cur.fetchall()
+            ]
+
+    def get_top_job_titles(self, days: int = 90, limit: int = 20) -> List[Dict[str, Any]]:
+        """Return the most-posted job titles in the last N days."""
+        sql = """
+            SELECT title, COUNT(*) AS count
+            FROM jobs
+            WHERE first_seen >= NOW() - (%s || ' days')::INTERVAL
+            GROUP BY title
+            ORDER BY count DESC
+            LIMIT %s;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (str(days), limit))
+            return [{"title": r[0], "count": r[1]} for r in cur.fetchall()]
+
+    def get_top_categories(self, days: int = 90, limit: int = 10) -> List[Dict[str, Any]]:
+        """Return job counts grouped by category for the last N days."""
+        sql = """
+            SELECT COALESCE(NULLIF(category, ''), 'Uncategorized') AS category, COUNT(*) AS count
+            FROM jobs
+            WHERE first_seen >= NOW() - (%s || ' days')::INTERVAL
+            GROUP BY category
+            ORDER BY count DESC
+            LIMIT %s;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (str(days), limit))
+            return [{"category": r[0], "count": r[1]} for r in cur.fetchall()]
+
+    def get_district_posting_history(
+        self, district_name: str, months: int = 12
+    ) -> List[Dict[str, Any]]:
+        """Return monthly posting counts for a single district (all-time history)."""
+        sql = """
+            SELECT
+                DATE_TRUNC('month', first_seen)::date AS month,
+                COUNT(*) AS jobs_posted,
+                SUM(CASE WHEN is_active THEN 1 ELSE 0 END) AS currently_active
+            FROM jobs
+            WHERE LOWER(district) = LOWER(%s)
+              AND first_seen >= NOW() - (%s || ' months')::INTERVAL
+            GROUP BY DATE_TRUNC('month', first_seen)
+            ORDER BY month DESC;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name, str(months)))
+            return [
+                {
+                    "month": r[0].isoformat() if r[0] else None,
+                    "jobs_posted": r[1],
+                    "currently_active": r[2],
+                }
+                for r in cur.fetchall()
+            ]
+
+    def get_subscriber_growth(self, days: int = 90) -> List[Dict[str, Any]]:
+        """Return daily subscriber signups for the last N days."""
+        sql = """
+            SELECT DATE(created_at) AS date, COUNT(*) AS new_subscribers
+            FROM subscribers
+            WHERE created_at >= NOW() - (%s || ' days')::INTERVAL
+            GROUP BY DATE(created_at)
+            ORDER BY date DESC;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (str(days),))
+            return [
+                {
+                    "date": r[0].isoformat() if r[0] else None,
+                    "new_subscribers": r[1],
+                }
+                for r in cur.fetchall()
+            ]
+
+    def get_salary_comparison(
+        self, lane: str = "BA", experience: int = 0
+    ) -> List[Dict[str, Any]]:
+        """Return salary amounts across all districts for a given lane + experience step."""
+        sql = """
+            SELECT district_name, salary_amount, school_year
+            FROM salary_schedules
+            WHERE LOWER(education_lane) = LOWER(%s)
+              AND experience_years = %s
+            ORDER BY salary_amount DESC;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (lane, experience))
+            return [
+                {
+                    "district": r[0],
+                    "salary": r[1],
+                    "school_year": r[2],
+                }
+                for r in cur.fetchall()
+            ]
+
+    def get_job_lifecycle_stats(self, district: str = None) -> Dict[str, Any]:
+        """Return active/inactive job counts and average days-active per district (or all)."""
+        base_where = "WHERE LOWER(district) = LOWER(%s)" if district else ""
+        params: tuple = (district,) if district else ()
+        sql = f"""
+            SELECT
+                COUNT(*) AS total_ever,
+                SUM(CASE WHEN is_active THEN 1 ELSE 0 END) AS currently_active,
+                SUM(CASE WHEN NOT is_active THEN 1 ELSE 0 END) AS inactive,
+                ROUND(AVG(
+                    EXTRACT(EPOCH FROM (
+                        COALESCE(last_active, last_seen) - first_seen
+                    )) / 86400
+                )::numeric, 1) AS avg_days_active
+            FROM jobs
+            {base_where};
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, params)
+            r = cur.fetchone()
+            return {
+                "total_ever": r[0] or 0,
+                "currently_active": r[1] or 0,
+                "inactive": r[2] or 0,
+                "avg_days_active": float(r[3]) if r[3] is not None else None,
+            }
+
+    # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------
 
@@ -1457,6 +1618,53 @@ class PostgresDB:
                 "stipends": row[4] or {},
                 "notes": row[5] or "",
             }
+
+    def get_audit_overrides(self, district_name: str) -> Dict[str, Any]:
+        """Return the audit_overrides dict for a district (empty dict if none)."""
+        with self._cursor() as cur:
+            cur.execute(
+                "SELECT audit_overrides FROM salary_rules WHERE district_name = %s",
+                (district_name,),
+            )
+            row = cur.fetchone()
+            return (row[0] or {}) if row else {}
+
+    def set_audit_override(
+        self, district_name: str, lane: str, step: int, note: str = ""
+    ) -> None:
+        """Mark a specific lane+step cell as manually verified.
+
+        Creates the salary_rules row if it doesn't exist (rare edge case).
+        The override key is '{lane}_{step}' e.g. 'PhD_35'.
+        """
+        key = f"{lane}_{step}"
+        payload = json.dumps({key: {"verified": True, "note": note}})
+        sql = """
+            INSERT INTO salary_rules (district_name, school_year, audit_overrides)
+            VALUES (%s, '', %s::jsonb)
+            ON CONFLICT (district_name) DO UPDATE
+                SET audit_overrides = salary_rules.audit_overrides || %s::jsonb;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name, payload, payload))
+
+    def delete_audit_override(self, district_name: str, lane: str, step: int) -> None:
+        """Remove a previously verified override for a lane+step cell."""
+        key = f"{lane}_{step}"
+        sql = """
+            UPDATE salary_rules
+            SET audit_overrides = audit_overrides - %s
+            WHERE district_name = %s;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (key, district_name))
+
+    def get_all_audit_overrides(self) -> Dict[str, Any]:
+        """Return audit overrides for all districts as {district_name: overrides_dict}."""
+        sql = "SELECT district_name, audit_overrides FROM salary_rules WHERE audit_overrides IS NOT NULL AND audit_overrides != '{}'::jsonb"
+        with self._cursor() as cur:
+            cur.execute(sql)
+            return {row[0]: (row[1] or {}) for row in cur.fetchall()}
 
     def get_all_salary_schedules(self) -> List[Dict[str, Any]]:
         """Return every row in salary_schedules, ordered by district then experience."""
