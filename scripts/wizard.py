@@ -238,6 +238,43 @@ def audit_district(
             except (ValueError, IndexError):
                 pass
 
+        # Effective date plausibility + mid-year amendment detection
+        eff_date_str = (extraction_flags.get("effective_date") or "").strip()
+        if eff_date_str:
+            try:
+                from datetime import date as _date
+                eff_date = _date.fromisoformat(eff_date_str)
+                parts = sch_yr.replace("-", " ").split() if sch_yr else []
+                if len(parts) >= 2:
+                    try:
+                        _sy_start_yr = int(parts[0]) if len(parts[0]) == 4 else None
+                        _last = parts[-1]
+                        _sy_end_yr = (
+                            int("20" + _last) if len(_last) == 2
+                            else int(_last) if len(_last) == 4
+                            else None
+                        )
+                        if _sy_start_yr and _sy_end_yr:
+                            sy_start = _date(_sy_start_yr, 7, 1)
+                            sy_end = _date(_sy_end_yr, 6, 30)
+                            if not (_date(_sy_start_yr - 1, 1, 1) <= eff_date <= _date(_sy_end_yr, 12, 31)):
+                                issues.append(
+                                    f"Effective date {eff_date_str} is outside the expected "
+                                    f"range for school year {sch_yr} — verify this is the correct document"
+                                )
+                            elif sy_start < eff_date <= sy_end:
+                                issues.append(
+                                    f"Mid-year effective date detected ({eff_date_str}) — "
+                                    f"this appears to be an amendment to the {sch_yr} schedule; "
+                                    "confirm the original schedule is archived in salary_history"
+                                )
+                    except (ValueError, TypeError):
+                        pass
+            except ValueError:
+                issues.append(
+                    f"effective_date '{eff_date_str}' could not be parsed as YYYY-MM-DD"
+                )
+
     if not rows:
         return {
             "status": "NEEDS_REVIEW",
@@ -772,6 +809,7 @@ def import_to_db(json_path: Path, db, force_reason: str = "") -> tuple[int, int]
     rules = data.get("rules") or {}
     source_file = data.get("source_file", "")
     extraction_flags = data.get("extraction_flags") or {}
+    effective_date = extraction_flags.get("effective_date", "")
     extra_rules = {
         "longevity_bonuses": rules.get("longevity_bonuses") or [],
         "lane_advancement_note": rules.get("lane_advancement_note") or "",
@@ -804,6 +842,7 @@ def import_to_db(json_path: Path, db, force_reason: str = "") -> tuple[int, int]
             extraction_flags=extraction_flags,
             extra_rules=extra_rules,
             force_import_note=force_reason,
+            effective_date=effective_date,
         )
         rules_count = 1
 
@@ -863,6 +902,7 @@ Return a JSON object with EXACTLY this structure — no extra keys, no markdown:
     "table_used": "Licensed/Certified Teacher Salary Schedule",
     "employee_classification": "Certified/Licensed Classroom Teacher",
     "board_approval_date": "2024-06-15",
+    "effective_date": "2024-07-01",
     "table_dimensions": {"rows": 25, "columns": 6},
     "multiple_tables_detected": false,
     "other_tables_seen": [],
@@ -887,7 +927,8 @@ Extraction rules:
 - placement_guarantee: If the document states a minimum initial placement guarantee for experienced new hires (e.g. "New hires with 5+ years placed at minimum step 3"), state it here in one sentence. Empty string if not stated.
 
 CRITICAL — extraction_flags rules:
-- board_approval_date: If the document contains a board approval, ratification, or effective date, extract it as YYYY-MM-DD. Empty string if not found.
+- board_approval_date: The date the board approved or ratified this agreement, as YYYY-MM-DD. Empty string if not found.
+- effective_date: The date this specific salary schedule took effect — distinct from the board approval date. A board may approve on June 15 a schedule effective July 1. For mid-year amendments, the effective_date will fall during the school year (e.g. "2025-01-01"). Extract as YYYY-MM-DD. If the document does not explicitly state an effective date but the school year is clear, use July 1 of the school year start year (e.g. "2024-07-01"). Empty string only if completely absent and school year is also unknown.
 - table_dimensions: BEFORE reading any values, count the rows (experience steps) and columns (education lanes) in the salary table. Return {"rows": N, "columns": M}. If irregular, use the largest span.
 - employee_classification: State EXACTLY which employee group this salary schedule covers. Use "Certified/Licensed Classroom Teacher" if it is the standard teacher schedule. If you extracted a schedule for classified staff (paraprofessionals, custodians, secretaries, bus drivers), administrators, substitutes, coaches, or any other non-classroom-teacher group, state that explicitly (e.g. "Classified Staff", "Administrators", "Substitute Teachers"). This is critical — extracting the wrong employee group is the single most dangerous error.
 - document_status: Set to "Adopted", "Approved", "Negotiated Agreement", or "Ratified" if the document header/title/footer explicitly uses one of those words. Set to "Proposed" if the document says "Proposed", "Draft", "Tentative", or "Pending Ratification". Set to "Unknown" if no status indicator is found.
@@ -1147,6 +1188,7 @@ def _gemini_result_to_rows(
         "table_used": str(raw_flags.get("table_used") or "").strip(),
         "employee_classification": str(raw_flags.get("employee_classification") or "").strip(),
         "board_approval_date": str(raw_flags.get("board_approval_date") or "").strip(),
+        "effective_date": str(raw_flags.get("effective_date") or "").strip(),
         "table_dimensions": {
             "rows": int(raw_dims.get("rows") or 0),
             "columns": int(raw_dims.get("columns") or 0),
