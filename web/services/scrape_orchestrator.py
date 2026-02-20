@@ -352,7 +352,7 @@ class ScrapeOrchestrator:
                     logger.warning("[%s] Deactivation sweep failed: %s", name, exc)
 
         except FuturesTimeoutError:
-            duration = time.time() - time.time()
+            duration = (_now() - district_start_time).total_seconds()
             error_msg = f"Timed out after {DISTRICT_TIMEOUT()}s"
             logger.error("✗ %s — timed out after %ds", name, DISTRICT_TIMEOUT())
             result.district_errors[name] = error_msg
@@ -363,7 +363,7 @@ class ScrapeOrchestrator:
             )
 
         except ScraperBlocked as exc:
-            duration = time.time() - time.time()
+            duration = (_now() - district_start_time).total_seconds()
             error_msg = f"Blocked: {exc}"
             logger.warning("✗ %s — blocked: %s", name, exc)
             result.district_errors[name] = error_msg
@@ -374,7 +374,7 @@ class ScrapeOrchestrator:
             )
 
         except Exception as exc:
-            duration = time.time() - time.time()
+            duration = (_now() - district_start_time).total_seconds()
             error_msg = str(exc)
             logger.error("✗ %s — error: %s", name, exc)
             result.district_errors[name] = error_msg
