@@ -53,6 +53,8 @@ MAX_STEPS_WARN = 45        # more steps than this is suspicious
 MIN_LANES_WARN = 2         # fewer lanes than this is suspicious
 MAX_LANES_WARN = 12        # more lanes than this is suspicious
 MAX_STEP_STRIDE = 3        # step gap within a lane larger than this suggests missing rows
+STEP_INC_ANOMALY_MULT = 3  # flag increment > Nx the lane's median increment
+ANCHOR_MISMATCH_THRESHOLD = 500  # flag anchor cell diff > $500
 
 # Canonical lane ordering for cross-lane comparison (lowercase prefix match)
 _LANE_ORDER = ["ba", "ba+15", "ba+30", "ba+45", "ma", "ma+15", "ma+30", "ma+45", "phd", "edd", "doctorate"]
@@ -210,6 +212,31 @@ def audit_district(
             issues.append(
                 f"{len(footnotes)} conditional footnote adjustment(s) not reflected in the grid: {sample}"
             )
+
+        # Board approval date vs school year cross-check
+        board_date = (extraction_flags.get("board_approval_date") or "").strip()
+        sch_yr = ((rules or {}).get("school_year") or "").strip() if rules else ""
+        if board_date and sch_yr and len(board_date) >= 4:
+            try:
+                approval_yr = int(board_date[:4])
+                parts = sch_yr.replace("-", " ").split()
+                if len(parts) >= 2:
+                    start_yr = int(parts[0]) if len(parts[0]) == 4 else None
+                    last = parts[-1]
+                    end_yr = (
+                        int("20" + last) if len(last) == 2
+                        else int(last) if len(last) == 4
+                        else None
+                    )
+                    if start_yr and end_yr:
+                        # Approval should be in the year before or during school year start
+                        if approval_yr < start_yr - 1 or approval_yr > end_yr:
+                            issues.append(
+                                f"Board approval date ({board_date}) doesn't align with "
+                                f"school year {sch_yr} — verify the correct year was extracted"
+                            )
+            except (ValueError, IndexError):
+                pass
 
     if not rows:
         return {
@@ -416,40 +443,226 @@ def audit_district(
             f"in {len(large_gaps)} step(s): {examples}"
         )
 
-    # ── 12. Full cross-lane entry monotonicity ────────────────────────────
-    # At the entry step, each lane should be ≥ the previous lane in canonical order.
+    # ── 12a. Step increment consistency within each lane ──────────────────
+    # Flag any step increment more than STEP_INC_ANOMALY_MULT× the lane's median increment.
+    # Catches merged-row artifacts and Gemini hallucinations mid-lane.
+    increment_anomalies: list[str] = []
+    for lane, steps in by_lane.items():
+        if len(steps) < 3:
+            continue
+        increments = [steps[i][1] - steps[i - 1][1] for i in range(1, len(steps))]
+        positive_incs = sorted([x for x in increments if x > 0])
+        if not positive_incs:
+            continue
+        median_inc = positive_incs[len(positive_incs) // 2]
+        if median_inc <= 0:
+            continue
+        for i, inc in enumerate(increments):
+            if inc > STEP_INC_ANOMALY_MULT * median_inc and inc > 1500:
+                prev_exp, _ = steps[i]
+                curr_exp, _ = steps[i + 1]
+                increment_anomalies.append(
+                    f"{lane} step {prev_exp}→{curr_exp}: +${inc:,} "
+                    f"(lane median is +${median_inc:,})"
+                )
+    if increment_anomalies:
+        examples = ", ".join(increment_anomalies[:3])
+        if len(increment_anomalies) > 3:
+            examples += f"... (+{len(increment_anomalies) - 3} more)"
+        issues.append(
+            f"Abnormal step increment(s) — more than {STEP_INC_ANOMALY_MULT}× lane median, "
+            f"likely a merged-row or hallucination artifact: {examples}"
+        )
+
+    # ── 12b. Grid symmetry — lane length variance ─────────────────────────
+    lane_lengths = {lane: len(steps) for lane, steps in by_lane.items()}
+    max_lane_len = max(lane_lengths.values())
+    if max_lane_len > 4:
+        short_lanes = [l for l, n in lane_lengths.items() if n < max_lane_len * 0.5]
+        if short_lanes and len(short_lanes) < len(lanes):
+            issues.append(
+                f"Lane length asymmetry: {', '.join(short_lanes[:3])} have fewer than half "
+                f"the steps of the longest lane ({max_lane_len}) — "
+                "possible extraction truncation or merged table artifact"
+            )
+
+    # ── 12c. BA-to-MA differential consistency ─────────────────────────────
+    ba_key = next((l for l in by_lane if l.upper() == "BA"), None)
+    ma_key = next((l for l in by_lane if l.upper() == "MA"), None)
+    if ba_key and ma_key:
+        ba_dict = dict(by_lane[ba_key])
+        ma_dict = dict(by_lane[ma_key])
+        shared_steps = sorted(set(ba_dict) & set(ma_dict))
+        if len(shared_steps) >= 4:
+            diffs = [ma_dict[s] - ba_dict[s] for s in shared_steps]
+            positive_diffs = sorted([d for d in diffs if d > 0])
+            if positive_diffs:
+                median_diff = positive_diffs[len(positive_diffs) // 2]
+                wild = [
+                    f"step {s} (diff ${ma_dict[s] - ba_dict[s]:,})"
+                    for s, d in zip(shared_steps, diffs)
+                    if abs(d - median_diff) > max(median_diff * 0.5, 2500)
+                ]
+                if len(wild) >= 3:  # only flag if consistently off, not a single outlier
+                    issues.append(
+                        f"BA→MA salary differential is inconsistent across {len(wild)} steps "
+                        f"(median ${median_diff:,}): {', '.join(wild[:3])} — "
+                        "possible column misalignment or merged table artifact"
+                    )
+
+    # ── 12d. Salary ceiling sanity ─────────────────────────────────────────
+    # The global maximum should live at the highest canonical lane, highest step.
+    if experiences and lanes:
+        global_max_sal = max(salaries)
+        highest_exp_val = max(experiences)
+        known_ranked = [(l, _lane_rank(l)) for l in lanes if _lane_rank(l) < 999]
+        if known_ranked:
+            highest_lane_name = max(known_ranked, key=lambda x: x[1])[0]
+            ceiling_cell = next(
+                (r["salary_amount"] for r in rows
+                 if r["education_lane"] == highest_lane_name
+                 and r["experience_years"] == highest_exp_val),
+                None,
+            )
+            if ceiling_cell is not None and global_max_sal > ceiling_cell + 100:
+                locations = [
+                    f"{r['education_lane']} step {r['experience_years']}"
+                    for r in rows if r["salary_amount"] == global_max_sal
+                ]
+                issues.append(
+                    f"Global maximum salary (${global_max_sal:,}) is not at the expected ceiling "
+                    f"({highest_lane_name} step {highest_exp_val} = ${ceiling_cell:,}); "
+                    f"found at {', '.join(locations[:2])} — "
+                    "possible column swap or wrong table merged"
+                )
+
+    # ── 12e. Table dimensions cross-check (Gemini stated vs extracted) ─────
+    if extraction_flags:
+        dims = extraction_flags.get("table_dimensions") or {}
+        if dims:
+            stated_rows = int(dims.get("rows") or 0)
+            stated_cols = int(dims.get("columns") or 0)
+            actual_steps_max = max(len(v) for v in by_lane.values()) if by_lane else 0
+            actual_lanes_count = len(by_lane)
+            if stated_rows and actual_steps_max and abs(stated_rows - actual_steps_max) > 2:
+                issues.append(
+                    f"Table dimension mismatch: Gemini reported {stated_rows} rows but "
+                    f"{actual_steps_max} steps extracted — "
+                    f"{abs(stated_rows - actual_steps_max)} step(s) may be missing"
+                )
+            if stated_cols and actual_lanes_count and abs(stated_cols - actual_lanes_count) > 1:
+                issues.append(
+                    f"Table dimension mismatch: Gemini reported {stated_cols} columns but "
+                    f"{actual_lanes_count} lane(s) extracted — "
+                    f"{abs(stated_cols - actual_lanes_count)} lane(s) may be missing"
+                )
+
+    # ── 12f. Anchor cell cross-check ──────────────────────────────────────
+    # Anchor values come from a second independent Gemini call verifying specific cells.
+    if extraction_flags:
+        anchor = extraction_flags.get("anchor_check") or {}
+        if anchor and not anchor.get("error"):
+            entry_exp_val = experiences[0] if experiences else None
+            max_exp_val = max(experiences) if experiences else None
+            anchor_checks = [
+                ("ba_entry", "BA", entry_exp_val),
+                ("ma_entry", "MA", entry_exp_val),
+                ("ba_max",   "BA", max_exp_val),
+                ("ma_max",   "MA", max_exp_val),
+            ]
+            anchor_mismatches: list[str] = []
+            for key, lane_prefix, exp in anchor_checks:
+                stated_val = anchor.get(key)
+                if stated_val is None or exp is None:
+                    continue
+                try:
+                    stated_int = int(stated_val)
+                except (TypeError, ValueError):
+                    continue
+                actual_val = next(
+                    (r["salary_amount"] for r in rows
+                     if r["education_lane"].upper().startswith(lane_prefix)
+                     and r["experience_years"] == exp),
+                    None,
+                )
+                if actual_val is not None and abs(stated_int - actual_val) > ANCHOR_MISMATCH_THRESHOLD:
+                    anchor_mismatches.append(
+                        f"{key}: anchor=${stated_int:,} vs extracted=${actual_val:,}"
+                    )
+            grid_max_stated = anchor.get("grid_max")
+            if grid_max_stated is not None:
+                try:
+                    gm_int = int(grid_max_stated)
+                    actual_gmax = max(r["salary_amount"] for r in rows)
+                    if abs(gm_int - actual_gmax) > ANCHOR_MISMATCH_THRESHOLD:
+                        anchor_mismatches.append(
+                            f"grid_max: anchor=${gm_int:,} vs extracted=${actual_gmax:,}"
+                        )
+                except (TypeError, ValueError):
+                    pass
+            if anchor_mismatches:
+                issues.append(
+                    f"ANCHOR MISMATCH — independent second Gemini verification disagrees: "
+                    f"{'; '.join(anchor_mismatches)} — "
+                    "strong signal of hallucination; manually verify every cell against the PDF"
+                )
+
+    # ── 12. Cross-lane ordering — entry step + all steps ─────────────────
+    # At every step, each lane should pay ≥ the previous lane in canonical order.
+    # Group violations by lane pair so the report isn't verbose.
+    def _lane_rank(name: str) -> int:
+        nl = name.lower()
+        for i, prefix in enumerate(_LANE_ORDER):
+            if nl == prefix or nl.startswith(prefix + "+") or nl == prefix.replace("+", " "):
+                return i
+        return 999  # unknown lanes sort last
+
     if experiences:
         entry_exp = experiences[0]
+        # Entry-step violations (reported individually — most important)
         entry_by_lane = {
             r["education_lane"]: r["salary_amount"]
             for r in rows if r["experience_years"] == entry_exp
         }
-
-        def _lane_rank(name: str) -> int:
-            nl = name.lower()
-            for i, prefix in enumerate(_LANE_ORDER):
-                if nl == prefix or nl.startswith(prefix + "+") or nl == prefix.replace("+", " "):
-                    return i
-            return 999  # unknown lanes sort last
-
-        ordered_lanes = sorted(entry_by_lane.keys(), key=_lane_rank)
-        cross_lane_issues: list[str] = []
-        for i in range(1, len(ordered_lanes)):
-            prev_lane = ordered_lanes[i - 1]
-            curr_lane = ordered_lanes[i]
-            prev_sal = entry_by_lane[prev_lane]
-            curr_sal = entry_by_lane[curr_lane]
-            if curr_sal < prev_sal and _lane_rank(curr_lane) < 999 and _lane_rank(prev_lane) < 999:
-                cross_lane_issues.append(
-                    f"{curr_lane} entry (${curr_sal:,}) < {prev_lane} entry (${prev_sal:,})"
+        ordered_entry = sorted(entry_by_lane.keys(), key=_lane_rank)
+        cross_entry_issues: list[str] = []
+        for i in range(1, len(ordered_entry)):
+            prev_lane = ordered_entry[i - 1]
+            curr_lane = ordered_entry[i]
+            if (curr_lane in entry_by_lane and prev_lane in entry_by_lane
+                    and entry_by_lane[curr_lane] < entry_by_lane[prev_lane]
+                    and _lane_rank(curr_lane) < 999 and _lane_rank(prev_lane) < 999):
+                cross_entry_issues.append(
+                    f"{curr_lane} entry (${entry_by_lane[curr_lane]:,}) "
+                    f"< {prev_lane} entry (${entry_by_lane[prev_lane]:,})"
                 )
-        if cross_lane_issues:
-            examples = ", ".join(cross_lane_issues[:3])
-            if len(cross_lane_issues) > 3:
-                examples += f"... (+{len(cross_lane_issues) - 3} more)"
+        if cross_entry_issues:
+            examples = ", ".join(cross_entry_issues[:3])
+            if len(cross_entry_issues) > 3:
+                examples += f"... (+{len(cross_entry_issues) - 3} more)"
             issues.append(
-                f"Cross-lane ordering violation at entry step — higher education lane "
-                f"pays less than lower lane: {examples}"
+                f"Cross-lane ordering violation at entry step: {examples}"
+            )
+
+        # Non-entry steps — count violations per lane pair
+        cross_violations: dict[str, int] = {}
+        for exp in experiences[1:]:
+            exp_sals = {r["education_lane"]: r["salary_amount"] for r in rows if r["experience_years"] == exp}
+            ordered_exp = sorted(exp_sals.keys(), key=_lane_rank)
+            for i in range(1, len(ordered_exp)):
+                prev_l = ordered_exp[i - 1]
+                curr_l = ordered_exp[i]
+                if (curr_l in exp_sals and prev_l in exp_sals
+                        and exp_sals[curr_l] < exp_sals[prev_l]
+                        and _lane_rank(curr_l) < 999 and _lane_rank(prev_l) < 999):
+                    pair = f"{curr_l} < {prev_l}"
+                    cross_violations[pair] = cross_violations.get(pair, 0) + 1
+        if cross_violations:
+            pairs = sorted(cross_violations.items(), key=lambda x: -x[1])
+            pair_str = ", ".join(f"{p} ({n} steps)" for p, n in pairs[:3])
+            issues.append(
+                f"Cross-lane ordering violations across non-entry steps: {pair_str} — "
+                "possible column misalignment or merged table artifact"
             )
 
     # ── 13. Rules completeness check ─────────────────────────────────────
@@ -649,6 +862,8 @@ Return a JSON object with EXACTLY this structure — no extra keys, no markdown:
     "document_status": "Adopted",
     "table_used": "Licensed/Certified Teacher Salary Schedule",
     "employee_classification": "Certified/Licensed Classroom Teacher",
+    "board_approval_date": "2024-06-15",
+    "table_dimensions": {"rows": 25, "columns": 6},
     "multiple_tables_detected": false,
     "other_tables_seen": [],
     "footnote_adjustments": [],
@@ -672,6 +887,8 @@ Extraction rules:
 - placement_guarantee: If the document states a minimum initial placement guarantee for experienced new hires (e.g. "New hires with 5+ years placed at minimum step 3"), state it here in one sentence. Empty string if not stated.
 
 CRITICAL — extraction_flags rules:
+- board_approval_date: If the document contains a board approval, ratification, or effective date, extract it as YYYY-MM-DD. Empty string if not found.
+- table_dimensions: BEFORE reading any values, count the rows (experience steps) and columns (education lanes) in the salary table. Return {"rows": N, "columns": M}. If irregular, use the largest span.
 - employee_classification: State EXACTLY which employee group this salary schedule covers. Use "Certified/Licensed Classroom Teacher" if it is the standard teacher schedule. If you extracted a schedule for classified staff (paraprofessionals, custodians, secretaries, bus drivers), administrators, substitutes, coaches, or any other non-classroom-teacher group, state that explicitly (e.g. "Classified Staff", "Administrators", "Substitute Teachers"). This is critical — extracting the wrong employee group is the single most dangerous error.
 - document_status: Set to "Adopted", "Approved", "Negotiated Agreement", or "Ratified" if the document header/title/footer explicitly uses one of those words. Set to "Proposed" if the document says "Proposed", "Draft", "Tentative", or "Pending Ratification". Set to "Unknown" if no status indicator is found.
 - table_used: The exact header or title of the salary table you extracted from (e.g. "Licensed Teacher Schedule", "Certified Staff Salary Schedule"). Copy it verbatim.
@@ -754,6 +971,119 @@ def _extract_with_gemini(pdf_path: Path) -> dict:
     return result
 
 
+def _compute_pdf_hash(pdf_path: Path) -> str:
+    """Return SHA-256 hex digest of a PDF file for provenance tracking."""
+    import hashlib
+    sha = hashlib.sha256()
+    with open(pdf_path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            sha.update(chunk)
+    return sha.hexdigest()
+
+
+_ANCHOR_PROMPT = """You are verifying specific salary values from this PDF.
+Do NOT use any prior knowledge. Read the actual printed numbers only.
+
+Find and return EXACTLY these values from the certified/licensed teacher salary schedule:
+1. ba_entry: salary at the BA (Bachelor's degree) lane, LOWEST experience step
+2. ma_entry: salary at the MA (Master's degree) lane, LOWEST experience step
+3. ba_max: salary at the BA lane, HIGHEST experience step
+4. ma_max: salary at the MA lane, HIGHEST experience step
+5. grid_max: the single highest salary anywhere in the entire grid
+
+If a lane is labeled differently (B.A., Bachelor, BA+0) use the nearest equivalent.
+If you cannot find a value, use null.
+
+Return JSON only:
+{"ba_entry": 45000, "ma_entry": 47500, "ba_max": 76000, "ma_max": 84000, "grid_max": 95000, "note": "uncertainty or empty string"}
+"""
+
+
+def _anchor_verify_gemini(pdf_path: Path) -> dict[str, Any]:
+    """Make a second independent Gemini call to verify anchor cells.
+
+    Uploads the PDF fresh (separate from the main extraction) to guarantee
+    the two calls are truly independent — different context, different session.
+    Returns dict with keys: ba_entry, ma_entry, ba_max, ma_max, grid_max, note, error.
+    """
+    try:
+        from google import genai
+        from google.genai.types import GenerateContentConfig, UploadFileConfig
+    except ImportError:
+        return {"error": "google-genai not installed"}
+
+    api_key = os.getenv("GOOGLE_API_KEY")
+    if not api_key:
+        return {"error": "GOOGLE_API_KEY not set"}
+
+    client = genai.Client(api_key=api_key)
+
+    logger.info("[Gemini] Uploading PDF for anchor verification...")
+    try:
+        uploaded = client.files.upload(
+            file=str(pdf_path),
+            config=UploadFileConfig(mime_type="application/pdf", display_name=pdf_path.name + "_anchor"),
+        )
+
+        import time as _time
+        start = _time.time()
+        def _state(f) -> str:
+            s = f.state
+            return s.name if hasattr(s, "name") else str(s)
+        while _state(uploaded) == "PROCESSING":
+            if _time.time() - start > 90:
+                raise RuntimeError("Anchor upload timed out")
+            _time.sleep(3)
+            uploaded = client.files.get(name=uploaded.name)
+
+        if _state(uploaded) != "ACTIVE":
+            raise RuntimeError(f"Anchor upload state: {_state(uploaded)}")
+
+        logger.info("[Gemini] Running anchor cell verification...")
+        response = client.models.generate_content(
+            model="gemini-2.0-flash",
+            contents=[uploaded, _ANCHOR_PROMPT],
+            config=GenerateContentConfig(response_mime_type="application/json"),
+        )
+        result = json.loads(response.text)
+        logger.info("[Gemini] Anchor check complete.")
+        return result
+    except Exception as exc:
+        logger.warning("[Gemini] Anchor verification failed: %s", exc)
+        return {"error": str(exc)}
+    finally:
+        try:
+            client.files.delete(name=uploaded.name)
+        except Exception:
+            pass
+
+
+def _check_yoy(curr_entry_sal: int, prior: dict[str, Any]) -> str | None:
+    """Return an issue string if the YoY change in entry-BA salary is suspicious, else None."""
+    prior_sal = prior["entry_ba_salary"]
+    if prior_sal <= 0:
+        return None
+    pct = (curr_entry_sal - prior_sal) / prior_sal
+    if curr_entry_sal == prior_sal:
+        return (
+            f"Entry BA salary is identical to {prior['school_year']} (${curr_entry_sal:,}) — "
+            "likely the same document re-extracted; verify school_year is correct"
+        )
+    if pct < 0:
+        return (
+            f"Entry BA salary decreased {abs(pct):.1%} from {prior['school_year']} "
+            f"(${prior_sal:,} → ${curr_entry_sal:,}) — "
+            "salary regression is extremely unusual; verify this is a different year"
+        )
+    if pct > 0.10:
+        return (
+            f"Entry BA salary jumped {pct:.1%} from {prior['school_year']} "
+            f"(${prior_sal:,} → ${curr_entry_sal:,}) — "
+            ">10% increase is unusually large; verify correct school year was extracted"
+        )
+    return None
+
+
 def _gemini_result_to_rows(
     result: dict,
     district_name_override: str | None = None,
@@ -811,15 +1141,22 @@ def _gemini_result_to_rows(
 
     # Normalise extraction_flags — guarantee expected keys exist
     raw_flags = result.get("extraction_flags") or {}
+    raw_dims = raw_flags.get("table_dimensions") or {}
     extraction_flags: dict[str, Any] = {
         "document_status": str(raw_flags.get("document_status") or "Unknown").strip(),
         "table_used": str(raw_flags.get("table_used") or "").strip(),
         "employee_classification": str(raw_flags.get("employee_classification") or "").strip(),
+        "board_approval_date": str(raw_flags.get("board_approval_date") or "").strip(),
+        "table_dimensions": {
+            "rows": int(raw_dims.get("rows") or 0),
+            "columns": int(raw_dims.get("columns") or 0),
+        },
         "multiple_tables_detected": bool(raw_flags.get("multiple_tables_detected", False)),
         "other_tables_seen": list(raw_flags.get("other_tables_seen") or []),
         "footnote_adjustments": list(raw_flags.get("footnote_adjustments") or []),
         "confidence": str(raw_flags.get("confidence") or "high").strip(),
         "concerns": str(raw_flags.get("concerns") or "").strip(),
+        # anchor_check is populated by a separate Gemini call in cmd_pdf(), not here
     }
 
     return district_name, school_year, rows, rules, extraction_flags
@@ -858,6 +1195,22 @@ def cmd_pdf(pdf_path: Path, district_name_override: str | None = None) -> None:
         print("Raw Gemini output:")
         print(json.dumps(result, indent=2))
         return
+
+    # ── Hash the source PDF for provenance ────────────────────────────────
+    try:
+        extraction_flags["source_pdf_sha256"] = _compute_pdf_hash(pdf_path)
+        logger.info("[PDF] SHA-256 hash computed for %s", pdf_path.name)
+    except Exception as exc:
+        logger.warning("[PDF] Could not hash %s: %s", pdf_path.name, exc)
+
+    # ── Anchor cell verification (second independent Gemini call) ─────────
+    print(f"   Running anchor cell verification (second Gemini call)...")
+    anchor = _anchor_verify_gemini(pdf_path)
+    extraction_flags["anchor_check"] = anchor
+    if anchor.get("error"):
+        print(f"   ⚠ Anchor verification failed: {anchor['error']}")
+    else:
+        print(f"   Anchor: ba_entry=${anchor.get('ba_entry'):,}  ma_entry=${anchor.get('ma_entry'):,}  grid_max=${anchor.get('grid_max'):,}" if all(anchor.get(k) for k in ("ba_entry", "ma_entry", "grid_max")) else "   Anchor returned partial values")
 
     audit = audit_district(rows, rules, extraction_flags)
     out_path = export_district(district_name, pdf_path, rows, rules, audit, extraction_flags)
@@ -979,38 +1332,68 @@ def cmd_process(district_filter: str | None = None) -> None:
     print("Next step: python scripts/wizard.py --import")
 
 
-def _outlier_check(
-    schedule: list[dict[str, Any]],
-    db,
-) -> str | None:
-    """Return an issue string if entry BA salary is an outlier vs known districts, else None.
-
-    Requires at least 3 existing BA entry salaries in the DB to produce a signal.
-    Threshold: >30% above or below the median is flagged.
-    """
-    if not schedule:
+def _iqr_outlier(salary: int, distribution: dict[str, Any], label: str) -> str | None:
+    """Return issue string if salary is an IQR outlier vs the distribution, else None."""
+    salaries = distribution.get("salaries") or []
+    count = len(salaries)
+    if count < 4:
+        # Fall back to simple ±30% threshold for small samples
+        if count >= 3:
+            median = distribution["median"]
+            pct = abs(salary - median) / median
+            if pct > 0.30:
+                direction = "above" if salary > median else "below"
+                return (
+                    f"{label} (${salary:,}) is {pct:.0%} {direction} the median of "
+                    f"{count} known districts (${median:,}) — possible scale error or wrong table"
+                )
         return None
-    entry_exp = min(r["experience_years"] for r in schedule)
-    ba_entries = [
-        r["salary_amount"] for r in schedule
-        if r["education_lane"].upper().startswith("BA") and r["experience_years"] == entry_exp
-    ]
-    if not ba_entries:
-        return None
-    entry_sal = ba_entries[0]
-    dist = db.get_entry_salary_distribution()
-    if dist["count"] < 3:
-        return None
-    median = dist["median"]
-    pct_diff = abs(entry_sal - median) / median
-    if pct_diff > 0.30:
-        direction = "above" if entry_sal > median else "below"
+    # IQR method
+    q1 = salaries[count // 4]
+    q3 = salaries[(3 * count) // 4]
+    iqr = q3 - q1
+    lower = q1 - 1.5 * iqr
+    upper = q3 + 1.5 * iqr
+    if salary < lower or salary > upper:
+        direction = "above" if salary > upper else "below"
+        fence = upper if salary > upper else lower
         return (
-            f"Entry BA salary (${entry_sal:,}) is {pct_diff:.0%} {direction} "
-            f"the median of {dist['count']} known districts (${median:,}) — "
+            f"{label} (${salary:,}) is an IQR outlier {direction} the distribution of "
+            f"{count} known districts (Q1=${q1:,}, Q3=${q3:,}, fence=${fence:,.0f}) — "
             "possible scale error or wrong table extracted"
         )
     return None
+
+
+def _outlier_check(
+    schedule: list[dict[str, Any]],
+    db,
+) -> list[str]:
+    """Return a list of issue strings for entry BA and MA salary outliers vs known districts.
+
+    Uses IQR-based detection when ≥4 data points exist; falls back to ±30% for 3 points.
+    Checks both BA and MA entry salaries (lane-stratified).
+    """
+    issues: list[str] = []
+    if not schedule:
+        return issues
+    entry_exp = min(r["experience_years"] for r in schedule)
+    for lane_prefix in ("BA", "MA"):
+        entries = [
+            r["salary_amount"] for r in schedule
+            if r["education_lane"].upper().startswith(lane_prefix)
+            and r["experience_years"] == entry_exp
+        ]
+        if not entries:
+            continue
+        entry_sal = entries[0]
+        dist = db.get_entry_salary_distribution(lane_prefix)
+        if dist["count"] < 3:
+            continue
+        msg = _iqr_outlier(entry_sal, dist, f"Entry {lane_prefix} salary")
+        if msg:
+            issues.append(msg)
+    return issues
 
 
 def cmd_import(
@@ -1063,12 +1446,46 @@ def cmd_import(
         extraction_flags = data.get("extraction_flags") or {}
         live_audit = audit_district(schedule, rules, extraction_flags)
 
-        # ── Gate 2: Cross-district outlier check ──────────────────────────────
-        outlier_msg = _outlier_check(schedule, db)
-        if outlier_msg:
-            live_audit["issues"].append(outlier_msg)
-            if live_audit["status"] == "OK":
-                live_audit["status"] = "NEEDS_REVIEW"
+        # ── Gate 2a: Cross-district outlier check (IQR, BA + MA) ─────────────
+        outlier_msgs = _outlier_check(schedule, db)
+        if outlier_msgs:
+            live_audit["issues"].extend(outlier_msgs)
+            live_audit["status"] = "NEEDS_REVIEW"
+
+        # ── Gate 2b: YoY continuity check ────────────────────────────────────
+        school_year = data.get("school_year", "")
+        prior = db.get_prior_year_entry_salary(name, school_year)
+        if prior:
+            entry_exp_yoy = min(r["experience_years"] for r in schedule) if schedule else None
+            if entry_exp_yoy is not None:
+                curr_ba = next(
+                    (r["salary_amount"] for r in schedule
+                     if r["education_lane"].upper().startswith("BA")
+                     and r["experience_years"] == entry_exp_yoy),
+                    None
+                )
+                if curr_ba:
+                    yoy_msg = _check_yoy(curr_ba, prior)
+                    if yoy_msg:
+                        live_audit["issues"].append(yoy_msg)
+                        live_audit["status"] = "NEEDS_REVIEW"
+
+        # ── Gate 2c: PDF hash provenance check ────────────────────────────────
+        source_file = data.get("source_file", "")
+        stored_hash = extraction_flags.get("source_pdf_sha256", "")
+        if source_file and stored_hash:
+            full_pdf_path = _PROJECT_ROOT / source_file
+            if full_pdf_path.exists():
+                try:
+                    current_hash = _compute_pdf_hash(full_pdf_path)
+                    if current_hash != stored_hash:
+                        live_audit["issues"].insert(0,
+                            f"PDF file hash mismatch — '{full_pdf_path.name}' was modified "
+                            "after extraction; re-run --pdf before importing"
+                        )
+                        live_audit["status"] = "NEEDS_REVIEW"
+                except Exception as exc:
+                    logger.warning("Could not verify PDF hash for %s: %s", name, exc)
 
         # ── Gate 3: Stored vs live mismatch ──────────────────────────────────
         if stored_audit_status == "OK" and live_audit["status"] == "NEEDS_REVIEW":

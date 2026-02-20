@@ -2738,25 +2738,51 @@ async def salary_wizard_import(
         import sys as _sys
         from pathlib import Path as _Path
         _sys.path.insert(0, str(_Path(__file__).parent.parent / "scripts"))
-        from wizard import audit_district as _audit_district, _outlier_check as _outlier_check_fn
+        from wizard import (
+            audit_district as _audit_district,
+            _outlier_check as _outlier_check_fn,
+            _check_yoy as _check_yoy_fn,
+        )
     except ImportError as _ie:
         logger.error("Could not import audit_district from wizard: %s", _ie)
         _audit_district = None  # type: ignore
         _outlier_check_fn = None  # type: ignore
+        _check_yoy_fn = None  # type: ignore
 
     live_issues: list[str] = []
     if _audit_district:
         live_audit = _audit_district(schedule, rules, extraction_flags)
         live_issues = live_audit.get("issues", [])
 
-        # Cross-district outlier check
+        # Cross-district outlier check (BA + MA, IQR-based, returns list)
         if _outlier_check_fn:
             try:
-                outlier_msg = await run_in_threadpool(_outlier_check_fn, schedule, db)
-                if outlier_msg:
-                    live_issues.append(outlier_msg)
+                outlier_msgs = await run_in_threadpool(_outlier_check_fn, schedule, db)
+                if outlier_msgs:
+                    live_issues.extend(outlier_msgs)
             except Exception as exc:
                 logger.warning("Outlier check failed for %s: %s", district_name, exc)
+
+        # YoY continuity check
+        if _check_yoy_fn:
+            try:
+                prior = await run_in_threadpool(
+                    db.get_prior_year_entry_salary, district_name, school_year
+                )
+                if prior and schedule:
+                    entry_step = min(r["experience_years"] for r in schedule)
+                    curr_ba = next(
+                        (r["salary_amount"] for r in schedule
+                         if r["education_lane"].upper().startswith("BA")
+                         and r["experience_years"] == entry_step),
+                        None,
+                    )
+                    if curr_ba:
+                        yoy_msg = _check_yoy_fn(curr_ba, prior)
+                        if yoy_msg:
+                            live_issues.append(yoy_msg)
+            except Exception as exc:
+                logger.warning("YoY check failed for %s: %s", district_name, exc)
 
         if live_issues and not force_reason:
             logger.warning(

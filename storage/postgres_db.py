@@ -1909,18 +1909,20 @@ class PostgresDB:
             cur.execute("DELETE FROM salary_history WHERE id = %s", (snapshot_id,))
             return cur.rowcount > 0
 
-    def get_entry_salary_distribution(self) -> Dict[str, Any]:
-        """Return entry-BA salary statistics across all districts for outlier detection.
+    def get_entry_salary_distribution(self, lane_prefix: str = "ba") -> Dict[str, Any]:
+        """Return entry salary statistics across all districts for outlier detection.
 
-        Entry = minimum experience_years available per district for any BA* lane.
+        Entry = minimum experience_years available per district for any matching lane.
+        lane_prefix: 'ba' for BA lanes, 'ma' for MA lanes, etc. (case-insensitive LIKE match)
         Returns dict with count, median, min, max, and raw sorted list.
         Returns count=0 if no data available.
         """
+        pattern = lane_prefix.lower() + "%"
         sql = """
             WITH entry_steps AS (
                 SELECT district_name, MIN(experience_years) AS entry_step
                 FROM salary_schedules
-                WHERE LOWER(education_lane) LIKE 'ba%'
+                WHERE LOWER(education_lane) LIKE %s
                 GROUP BY district_name
             )
             SELECT ss.salary_amount
@@ -1928,11 +1930,11 @@ class PostgresDB:
             JOIN entry_steps es
               ON es.district_name = ss.district_name
              AND ss.experience_years = es.entry_step
-             AND LOWER(ss.education_lane) LIKE 'ba%'
+             AND LOWER(ss.education_lane) LIKE %s
             ORDER BY ss.salary_amount;
         """
         with self._cursor() as cur:
-            cur.execute(sql)
+            cur.execute(sql, (pattern, pattern))
             salaries = [r[0] for r in cur.fetchall()]
 
         if not salaries:
@@ -1947,6 +1949,41 @@ class PostgresDB:
             "max": salaries_sorted[-1],
             "salaries": salaries_sorted,
         }
+
+    def get_prior_year_entry_salary(
+        self, district_name: str, current_school_year: str
+    ) -> Optional[Dict[str, Any]]:
+        """Return the prior year's entry-BA salary for a district, or None if unavailable.
+
+        Queries salary_history for the most recent import of this district that is NOT
+        the current school_year. Returns {"school_year": str, "entry_ba_salary": int} or None.
+        """
+        sql = """
+            SELECT school_year, schedule
+            FROM salary_history
+            WHERE district_name = %s AND school_year != %s
+            ORDER BY imported_at DESC
+            LIMIT 1;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name, current_school_year))
+            row = cur.fetchone()
+
+        if not row:
+            return None
+
+        prior_year, schedule_json = row
+        ba_rows = [
+            r for r in schedule_json
+            if str(r.get("education_lane", "")).upper().startswith("BA")
+        ]
+        if not ba_rows:
+            return None
+        entry_step = min(r["experience_years"] for r in ba_rows)
+        entry_ba_rows = [r for r in ba_rows if r["experience_years"] == entry_step]
+        if not entry_ba_rows:
+            return None
+        return {"school_year": prior_year, "entry_ba_salary": entry_ba_rows[0]["salary_amount"]}
 
     # ------------------------------------------------------------------
     # Lifecycle
