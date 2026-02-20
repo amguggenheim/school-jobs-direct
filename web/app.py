@@ -1583,11 +1583,15 @@ def _check_admin_key(key: str) -> None:
 async def analytics_jobs_by_district(
     key: str = Query(...),
     days: int = Query(90, ge=1, le=730),
+    start_date: str = Query(None, description="YYYY-MM-DD, overrides days when paired with end_date"),
+    end_date: str = Query(None, description="YYYY-MM-DD exclusive"),
 ):
-    """Posting counts per district for jobs first seen in the last N days."""
+    """Posting counts per district. Pass start_date+end_date for school-year queries."""
     _check_admin_key(key)
     try:
-        return JSONResponse(await run_in_threadpool(db.get_jobs_by_district, days))
+        return JSONResponse(
+            await run_in_threadpool(db.get_jobs_by_district, days, start_date, end_date)
+        )
     except Exception as exc:
         logger.error("analytics_jobs_by_district: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc))
@@ -1597,11 +1601,15 @@ async def analytics_jobs_by_district(
 async def analytics_posting_trends(
     key: str = Query(...),
     days: int = Query(90, ge=1, le=730),
+    start_date: str = Query(None, description="YYYY-MM-DD, overrides days when paired with end_date"),
+    end_date: str = Query(None, description="YYYY-MM-DD exclusive"),
 ):
-    """Daily new-job counts over the last N days."""
+    """Daily new-job counts. Pass start_date+end_date for school-year queries."""
     _check_admin_key(key)
     try:
-        return JSONResponse(await run_in_threadpool(db.get_posting_trends, days))
+        return JSONResponse(
+            await run_in_threadpool(db.get_posting_trends, days, start_date, end_date)
+        )
     except Exception as exc:
         logger.error("analytics_posting_trends: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc))
@@ -1612,11 +1620,15 @@ async def analytics_top_titles(
     key: str = Query(...),
     days: int = Query(90, ge=1, le=730),
     limit: int = Query(20, ge=1, le=100),
+    start_date: str = Query(None),
+    end_date: str = Query(None),
 ):
-    """Most-posted job titles in the last N days."""
+    """Most-posted job titles. Pass start_date+end_date for school-year queries."""
     _check_admin_key(key)
     try:
-        return JSONResponse(await run_in_threadpool(db.get_top_job_titles, days, limit))
+        return JSONResponse(
+            await run_in_threadpool(db.get_top_job_titles, days, limit, start_date, end_date)
+        )
     except Exception as exc:
         logger.error("analytics_top_titles: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc))
@@ -1627,11 +1639,15 @@ async def analytics_top_categories(
     key: str = Query(...),
     days: int = Query(90, ge=1, le=730),
     limit: int = Query(10, ge=1, le=50),
+    start_date: str = Query(None),
+    end_date: str = Query(None),
 ):
-    """Job counts by category for the last N days."""
+    """Job counts by category. Pass start_date+end_date for school-year queries."""
     _check_admin_key(key)
     try:
-        return JSONResponse(await run_in_threadpool(db.get_top_categories, days, limit))
+        return JSONResponse(
+            await run_in_threadpool(db.get_top_categories, days, limit, start_date, end_date)
+        )
     except Exception as exc:
         logger.error("analytics_top_categories: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc))
@@ -1709,27 +1725,47 @@ async def analytics_job_lifecycle(
 # so Gemini understands what data it returns and what params it needs.
 _ANALYTICS_QUERIES: dict = {
     "jobs_by_district": {
-        "description": "How many jobs were posted per district. Accepts: days (int, default 90).",
-        "params": {"days": int},
+        "description": (
+            "How many jobs were posted per district. "
+            "Accepts: days (int, default 90), start_date (str YYYY-MM-DD), end_date (str YYYY-MM-DD). "
+            "For a school year use start_date/end_date: school year 2024-2025 = start_date '2024-07-01', end_date '2025-07-01'."
+        ),
+        "params": {"days": int, "start_date": str, "end_date": str},
         "defaults": {"days": 90},
     },
     "posting_trends": {
-        "description": "Daily new job postings over time. Accepts: days (int, default 90).",
-        "params": {"days": int},
+        "description": (
+            "Daily new job postings over time. "
+            "Accepts: days (int, default 90), start_date (str YYYY-MM-DD), end_date (str YYYY-MM-DD). "
+            "For a school year use start_date/end_date: school year 2024-2025 = start_date '2024-07-01', end_date '2025-07-01'."
+        ),
+        "params": {"days": int, "start_date": str, "end_date": str},
         "defaults": {"days": 90},
     },
     "top_titles": {
-        "description": "Most common job titles posted. Accepts: days (int, default 90), limit (int, default 20).",
-        "params": {"days": int, "limit": int},
+        "description": (
+            "Most common job titles posted. "
+            "Accepts: days (int, default 90), limit (int, default 20), "
+            "start_date (str YYYY-MM-DD), end_date (str YYYY-MM-DD)."
+        ),
+        "params": {"days": int, "limit": int, "start_date": str, "end_date": str},
         "defaults": {"days": 90, "limit": 20},
     },
     "top_categories": {
-        "description": "Jobs grouped by category (teacher, admin, para, etc). Accepts: days (int, default 90), limit (int, default 10).",
-        "params": {"days": int, "limit": int},
+        "description": (
+            "Jobs grouped by category (teacher, admin, para, etc). "
+            "Accepts: days (int, default 90), limit (int, default 10), "
+            "start_date (str YYYY-MM-DD), end_date (str YYYY-MM-DD)."
+        ),
+        "params": {"days": int, "limit": int, "start_date": str, "end_date": str},
         "defaults": {"days": 90, "limit": 10},
     },
     "district_history": {
-        "description": "Monthly posting history for a single district. Accepts: district (str, required), months (int, default 12).",
+        "description": (
+            "Monthly posting history for a single district. "
+            "Accepts: district (str, partial name OK — e.g. 'Aurora' matches 'Aurora Public Schools'), "
+            "months (int, default 12)."
+        ),
         "params": {"district": str, "months": int},
         "defaults": {"months": 12},
     },
@@ -1739,12 +1775,18 @@ _ANALYTICS_QUERIES: dict = {
         "defaults": {"days": 90},
     },
     "salary_comparison": {
-        "description": "Compare salary amounts across districts for a specific education lane and years of experience. Accepts: lane (str, e.g. BA, MA, PhD), experience (int 0-35). Default: BA lane, 0 years.",
+        "description": (
+            "Compare salary amounts across districts for a specific education lane and years of experience. "
+            "Accepts: lane (str, e.g. BA, MA, MA+30, PhD), experience (int 0-35). Default: BA lane, 0 years."
+        ),
         "params": {"lane": str, "experience": int},
         "defaults": {"lane": "BA", "experience": 0},
     },
     "job_lifecycle": {
-        "description": "Active vs inactive job counts and average days a posting stays active. Accepts: district (str, optional — omit for all districts).",
+        "description": (
+            "Active vs inactive job counts and average days a posting stays active. "
+            "Accepts: district (str, partial name OK — omit for all districts)."
+        ),
         "params": {"district": str},
         "defaults": {},
     },
@@ -1758,9 +1800,14 @@ Available pre-built queries:
 
 User question: {question}
 
-Pick the single best query_id from the list above that answers the user's question.
-Extract any parameters mentioned in the question (e.g. district name, days, lane, experience).
-Use defaults for any parameters not mentioned.
+Rules:
+1. Pick the single best query_id from the list above.
+2. Extract any parameters mentioned (district name, days, lane, experience, school year).
+3. For school year references like "2024-2025 school year", set:
+   start_date = "2024-07-01", end_date = "2025-07-01"
+4. For district params, use the EXACT name fragment the user gave — the system
+   will fuzzy-match it to the real district name. Do NOT guess the full name.
+5. Use defaults for any parameters not mentioned.
 
 Respond ONLY with a JSON object in this exact structure:
 {{
@@ -1774,24 +1821,36 @@ No markdown fences, no extra keys, no commentary outside the JSON.
 
 # Pre-built "starter questions" shown on the frontend to guide users
 ANALYTICS_STARTER_QUESTIONS = [
-    "How many jobs has Cherry Creek posted in the last 90 days?",
+    "How many jobs has Cherry Creek posted in the 2024-2025 school year?",
     "What are the most common job titles across all districts?",
     "How does Denver Public Schools' BA entry salary compare to other districts?",
     "Show me posting trends for the last 60 days.",
-    "What job categories are most in demand?",
+    "What job categories are most in demand this school year?",
     "How fast are jobs being filled? (lifecycle stats)",
     "How has subscriber growth looked over the past month?",
     "Compare MA+30 salary at step 10 across all districts.",
 ]
 
 _ANALYTICS_QUERY_HANDLERS = {
-    "jobs_by_district": lambda db, p: db.get_jobs_by_district(p.get("days", 90)),
-    "posting_trends": lambda db, p: db.get_posting_trends(p.get("days", 90)),
-    "top_titles": lambda db, p: db.get_top_job_titles(p.get("days", 90), p.get("limit", 20)),
-    "top_categories": lambda db, p: db.get_top_categories(p.get("days", 90), p.get("limit", 10)),
-    "district_history": lambda db, p: db.get_district_posting_history(p.get("district", ""), p.get("months", 12)),
+    "jobs_by_district": lambda db, p: db.get_jobs_by_district(
+        p.get("days", 90), p.get("start_date"), p.get("end_date")
+    ),
+    "posting_trends": lambda db, p: db.get_posting_trends(
+        p.get("days", 90), p.get("start_date"), p.get("end_date")
+    ),
+    "top_titles": lambda db, p: db.get_top_job_titles(
+        p.get("days", 90), p.get("limit", 20), p.get("start_date"), p.get("end_date")
+    ),
+    "top_categories": lambda db, p: db.get_top_categories(
+        p.get("days", 90), p.get("limit", 10), p.get("start_date"), p.get("end_date")
+    ),
+    "district_history": lambda db, p: db.get_district_posting_history(
+        p.get("district", ""), p.get("months", 12)
+    ),
     "subscriber_growth": lambda db, p: db.get_subscriber_growth(p.get("days", 90)),
-    "salary_comparison": lambda db, p: db.get_salary_comparison(p.get("lane", "BA"), p.get("experience", 0)),
+    "salary_comparison": lambda db, p: db.get_salary_comparison(
+        p.get("lane", "BA"), p.get("experience", 0)
+    ),
     "job_lifecycle": lambda db, p: db.get_job_lifecycle_stats(p.get("district")),
 }
 
@@ -1894,7 +1953,45 @@ async def analytics_ask(
         else:
             coerced[k] = v
 
-    # Step 2: Run the pre-built query
+    # Step 2: Fuzzy-match any district parameter to actual DB names
+    # Gemini returns whatever fragment the user said — resolve it before the query runs.
+    district_raw = coerced.get("district")
+    if district_raw:
+        try:
+            matches = await run_in_threadpool(db.fuzzy_match_district, str(district_raw))
+        except Exception:
+            matches = []
+
+        if len(matches) == 1:
+            # Unambiguous — rewrite the param silently
+            coerced["district"] = matches[0]
+        elif len(matches) > 1:
+            # Ambiguous — return disambiguation, skip the DB query
+            return JSONResponse({
+                "query_id": query_id,
+                "params": coerced,
+                "explanation": None,
+                "data": None,
+                "disambiguation": {
+                    "field": "district",
+                    "input": district_raw,
+                    "matches": matches,
+                    "message": f"'{district_raw}' matches {len(matches)} districts. Which did you mean?",
+                },
+                "starter_questions": ANALYTICS_STARTER_QUESTIONS,
+            })
+        else:
+            # No match — return a helpful error without crashing
+            return JSONResponse({
+                "query_id": query_id,
+                "params": coerced,
+                "explanation": None,
+                "data": None,
+                "error": f"No district found matching '{district_raw}'. Try a shorter name fragment.",
+                "starter_questions": ANALYTICS_STARTER_QUESTIONS,
+            })
+
+    # Step 3: Run the pre-built query
     try:
         data = await run_in_threadpool(handler, db, coerced)
     except Exception as exc:
@@ -2667,6 +2764,18 @@ async def salary_wizard_import(
             )
         except Exception as exc:
             logger.warning("Failed to upsert salary rules for %s: %s", district_name, exc)
+
+    # Prune overrides whose lane_step key no longer exists in the new schedule
+    try:
+        valid_keys = [
+            f"{row['education_lane']}_{row['experience_years']}"
+            for row in schedule
+        ]
+        pruned = await run_in_threadpool(db.prune_audit_overrides, district_name, valid_keys)
+        if pruned:
+            logger.info("Pruned %d orphaned audit overrides for %s", pruned, district_name)
+    except Exception as exc:
+        logger.warning("Could not prune audit overrides for %s: %s", district_name, exc)
 
     logger.info("Salary Wizard: imported %d rows for %s (%s)", sched_count, district_name, school_year)
     return JSONResponse({"imported": sched_count, "district_name": district_name})

@@ -181,7 +181,6 @@ CREATE INDEX IF NOT EXISTS idx_jobs_district ON jobs (district);
 CREATE INDEX IF NOT EXISTS idx_jobs_category ON jobs (category);
 CREATE INDEX IF NOT EXISTS idx_jobs_last_seen ON jobs (last_seen);
 CREATE INDEX IF NOT EXISTS idx_jobs_first_seen ON jobs (first_seen);
-CREATE INDEX IF NOT EXISTS idx_jobs_district_active ON jobs (district, is_active);
 CREATE INDEX IF NOT EXISTS idx_scrape_runs_district_time ON scrape_runs (district, run_time DESC);
 CREATE INDEX IF NOT EXISTS idx_pageviews_date ON pageviews(visited_at);
 CREATE INDEX IF NOT EXISTS idx_pageviews_ip ON pageviews(ip_hash);
@@ -348,6 +347,10 @@ class PostgresDB:
             cur.execute("""
                 ALTER TABLE jobs
                 ADD COLUMN IF NOT EXISTS last_active TIMESTAMP;
+            """)
+            # Index on (district, is_active) — must come after the is_active migration
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS idx_jobs_district_active ON jobs (district, is_active);
             """)
 
             # Full-text search vector (PostgreSQL 12+ generated column).
@@ -1272,62 +1275,125 @@ class PostgresDB:
     # Pre-built analytics queries (power the /api/analytics/* endpoints)
     # ------------------------------------------------------------------
 
-    def get_jobs_by_district(self, days: int = 90) -> List[Dict[str, Any]]:
-        """Return posting counts per district for jobs first seen in the last N days."""
-        sql = """
+    @staticmethod
+    def _date_where(
+        days: int,
+        start_date: Optional[str],
+        end_date: Optional[str],
+        col: str = "first_seen",
+    ) -> tuple:
+        """Return (WHERE clause fragment, params tuple) for a date window.
+
+        Prefer explicit start_date/end_date (school-year queries) over rolling days.
+        end_date is treated as exclusive (< end_date) so "2025-06-30" includes Jun 29.
+        """
+        if start_date and end_date:
+            return f"{col} >= %s AND {col} < %s", (start_date, end_date)
+        return f"{col} >= NOW() - (%s || ' days')::INTERVAL", (str(days),)
+
+    def get_jobs_by_district(
+        self,
+        days: int = 90,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Return posting counts per district. Accepts rolling days or explicit date range."""
+        where, params = self._date_where(days, start_date, end_date)
+        sql = f"""
             SELECT district, COUNT(*) AS job_count
             FROM jobs
-            WHERE first_seen >= NOW() - (%s || ' days')::INTERVAL
+            WHERE {where}
             GROUP BY district
             ORDER BY job_count DESC;
         """
         with self._cursor() as cur:
-            cur.execute(sql, (str(days),))
+            cur.execute(sql, params)
             return [{"district": r[0], "job_count": r[1]} for r in cur.fetchall()]
 
-    def get_posting_trends(self, days: int = 90) -> List[Dict[str, Any]]:
-        """Return daily new-job counts over the last N days."""
-        sql = """
+    def get_posting_trends(
+        self,
+        days: int = 90,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Return daily new-job counts. Accepts rolling days or explicit date range."""
+        where, params = self._date_where(days, start_date, end_date)
+        sql = f"""
             SELECT DATE(first_seen) AS date, COUNT(*) AS new_jobs
             FROM jobs
-            WHERE first_seen >= NOW() - (%s || ' days')::INTERVAL
+            WHERE {where}
             GROUP BY DATE(first_seen)
             ORDER BY date DESC;
         """
         with self._cursor() as cur:
-            cur.execute(sql, (str(days),))
+            cur.execute(sql, params)
             return [
                 {"date": r[0].isoformat() if r[0] else None, "new_jobs": r[1]}
                 for r in cur.fetchall()
             ]
 
-    def get_top_job_titles(self, days: int = 90, limit: int = 20) -> List[Dict[str, Any]]:
-        """Return the most-posted job titles in the last N days."""
-        sql = """
+    def get_top_job_titles(
+        self,
+        days: int = 90,
+        limit: int = 20,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Return the most-posted job titles. Accepts rolling days or explicit date range."""
+        where, params = self._date_where(days, start_date, end_date)
+        sql = f"""
             SELECT title, COUNT(*) AS count
             FROM jobs
-            WHERE first_seen >= NOW() - (%s || ' days')::INTERVAL
+            WHERE {where}
             GROUP BY title
             ORDER BY count DESC
             LIMIT %s;
         """
         with self._cursor() as cur:
-            cur.execute(sql, (str(days), limit))
+            cur.execute(sql, params + (limit,))
             return [{"title": r[0], "count": r[1]} for r in cur.fetchall()]
 
-    def get_top_categories(self, days: int = 90, limit: int = 10) -> List[Dict[str, Any]]:
-        """Return job counts grouped by category for the last N days."""
-        sql = """
+    def get_top_categories(
+        self,
+        days: int = 90,
+        limit: int = 10,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Return job counts by category. Accepts rolling days or explicit date range."""
+        where, params = self._date_where(days, start_date, end_date)
+        sql = f"""
             SELECT COALESCE(NULLIF(category, ''), 'Uncategorized') AS category, COUNT(*) AS count
             FROM jobs
-            WHERE first_seen >= NOW() - (%s || ' days')::INTERVAL
+            WHERE {where}
             GROUP BY category
             ORDER BY count DESC
             LIMIT %s;
         """
         with self._cursor() as cur:
-            cur.execute(sql, (str(days), limit))
+            cur.execute(sql, params + (limit,))
             return [{"category": r[0], "count": r[1]} for r in cur.fetchall()]
+
+    def fuzzy_match_district(self, term: str) -> List[str]:
+        """Return district names that contain term (case-insensitive), up to 5.
+
+        Searches the districts registry first, then jobs table as fallback,
+        so both scrape-registry names and salary-only names are covered.
+        """
+        pattern = f"%{term.strip()}%"
+        sql = """
+            SELECT DISTINCT name FROM (
+                SELECT name FROM districts WHERE LOWER(name) ILIKE LOWER(%s)
+                UNION
+                SELECT DISTINCT district AS name FROM jobs
+                WHERE LOWER(district) ILIKE LOWER(%s)
+            ) combined
+            ORDER BY name
+            LIMIT 5;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (pattern, pattern))
+            return [row[0] for row in cur.fetchall()]
 
     def get_district_posting_history(
         self, district_name: str, months: int = 12
@@ -1658,6 +1724,29 @@ class PostgresDB:
         """
         with self._cursor() as cur:
             cur.execute(sql, (key, district_name))
+
+    def prune_audit_overrides(self, district_name: str, valid_keys: List[str]) -> int:
+        """Remove override entries whose lane_step key is no longer in valid_keys.
+
+        Called after every successful import so stale overrides don't silently
+        suppress future audit flags on a restructured schedule.
+        Returns the number of orphaned keys removed.
+        """
+        overrides = self.get_audit_overrides(district_name)
+        if not overrides:
+            return 0
+        orphaned = [k for k in overrides if k not in set(valid_keys)]
+        if not orphaned:
+            return 0
+        # JSONB subtraction with a text[] array removes all listed keys atomically
+        sql = """
+            UPDATE salary_rules
+            SET audit_overrides = audit_overrides - %s::text[]
+            WHERE district_name = %s;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (orphaned, district_name))
+        return len(orphaned)
 
     def get_all_audit_overrides(self) -> Dict[str, Any]:
         """Return audit overrides for all districts as {district_name: overrides_dict}."""
