@@ -1821,11 +1821,11 @@ No markdown fences, no extra keys, no commentary outside the JSON.
 
 # Pre-built "starter questions" shown on the frontend to guide users
 ANALYTICS_STARTER_QUESTIONS = [
-    "How many jobs has Cherry Creek posted in the 2024-2025 school year?",
+    "How many jobs has Cherry Creek posted in the last 30 days?",
     "What are the most common job titles across all districts?",
     "How does Denver Public Schools' BA entry salary compare to other districts?",
     "Show me posting trends for the last 60 days.",
-    "What job categories are most in demand this school year?",
+    "What job categories are most in demand in the last 90 days?",
     "How fast are jobs being filled? (lifecycle stats)",
     "How has subscriber growth looked over the past month?",
     "Compare MA+30 salary at step 10 across all districts.",
