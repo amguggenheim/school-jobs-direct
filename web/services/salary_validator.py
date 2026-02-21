@@ -9,7 +9,7 @@ from typing import Dict, Any
 logger = logging.getLogger(__name__)
 
 # Sanity bounds for K-12 teacher salaries
-SALARY_MIN = 25_000  # Floor: Entry-level teachers
+SALARY_MIN = 30_000  # Floor: Entry-level teachers
 SALARY_MAX = 250_000  # Ceiling: Superintendent-level
 EXPERIENCE_MAX = 50  # Maximum years of experience credit
 STIPEND_MAX = 10_000  # Maximum single stipend amount

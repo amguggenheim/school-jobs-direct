@@ -117,6 +117,7 @@ CREATE TABLE IF NOT EXISTS subscribers (
     categories        JSONB DEFAULT '[]',
     keywords          JSONB DEFAULT '[]',
     exclusions        JSONB DEFAULT '[]',
+    positions         JSONB DEFAULT '[]',
     frequency         TEXT DEFAULT 'daily',
     unsubscribe_token TEXT NOT NULL,
     active            BOOLEAN DEFAULT TRUE,
@@ -609,6 +610,8 @@ class PostgresDB:
         clauses.append("is_active = TRUE")
 
         where = " WHERE " + " AND ".join(clauses)
+        # Safety: f-string only inserts SQL structure (column names, operators, %s placeholders).
+        # All user-supplied values are in `params` and passed to execute() separately.
         # Priority scoring: Teachers (3), Admin/Executive (2), Other (1)
         # Geographic diversity: ROW_NUMBER per district ensures we cycle through districts
         # This gives ~70% teachers, ~30% admin, with geographic diversity
@@ -750,6 +753,8 @@ class PostgresDB:
         clauses.append("is_active = TRUE")
 
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        # Safety: f-string only inserts SQL structure (%s placeholders, column names).
+        # All user-supplied values are in `params` and passed to execute() separately.
         sql = f"SELECT * FROM jobs{where} ORDER BY last_seen DESC;"
 
         with self._cursor() as cur:
@@ -803,12 +808,6 @@ class PostgresDB:
         Prefers posted_date over first_seen so counts stay accurate
         even after a database rebuild.
         """
-        with self._cursor() as cur:
-            cur.execute(f"SELECT COUNT(*) FROM jobs WHERE {_DATE_COALESCE_SQL} >= %s::date;", (since,))
-            return cur.fetchone()[0]
-
-    def count_new_jobs_since(self, since: str) -> int:
-        """Return jobs posted since *since*, preferring posted_date over first_seen."""
         with self._cursor() as cur:
             cur.execute(f"SELECT COUNT(*) FROM jobs WHERE {_DATE_COALESCE_SQL} >= %s::date;", (since,))
             return cur.fetchone()[0]

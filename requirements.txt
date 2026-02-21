@@ -11,5 +11,5 @@ playwright>=1.40.0
 python-multipart>=0.0.6
 fake-useragent>=1.4.0
 pytest>=7.0.0
-google-genai
+google-genai>=1.0.0,<2.0.0
 googlesearch-python>=1.2.3
