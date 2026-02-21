@@ -62,6 +62,41 @@ _email_service = EmailService()
 # ---------------------------------------------------------------------------
 _WIZARD_PDF_DIR = Path(_PROJECT_ROOT) / "data" / "wizard_pdfs"
 _WIZARD_PDF_DIR.mkdir(parents=True, exist_ok=True)
+_CURRENT_SCHOOL_YEAR = "2025-2026"  # year shown in the salary calculator
+
+
+def _normalize_district_name(district_name: str) -> str:
+    """Match an extracted district name against the canonical districts table.
+
+    Tries (in order):
+      1. Exact case-insensitive match
+      2. Canonical name contains the extracted name (substring)
+      3. Extracted name contains the canonical name (substring)
+
+    Returns the canonical name if exactly one match is found, otherwise the
+    original extracted name unchanged.
+    """
+    if not district_name:
+        return district_name
+    name_lower = district_name.strip().lower()
+    try:
+        with db._cursor() as cur:
+            # 1. Exact case-insensitive
+            cur.execute("SELECT name FROM districts WHERE LOWER(name) = %s", (name_lower,))
+            row = cur.fetchone()
+            if row:
+                return row[0]
+            # 2 & 3. Substring in either direction
+            cur.execute(
+                "SELECT name FROM districts WHERE LOWER(name) ILIKE %s OR %s ILIKE CONCAT('%%', LOWER(name), '%%')",
+                (f"%{name_lower}%", name_lower),
+            )
+            rows = cur.fetchall()
+            if len(rows) == 1:
+                return rows[0][0]
+    except Exception:
+        pass
+    return district_name
 
 # ---------------------------------------------------------------------------
 # Last scrape result (in-memory, for admin audit dashboard)
@@ -2249,40 +2284,46 @@ async def scrape_test(
         raise HTTPException(status_code=500, detail=f"Scrape test failed: {exc}")
 
 
-_SALARY_GEMINI_PROMPT = """Extract the complete teacher salary schedule from this PDF.
+_SALARY_GEMINI_PROMPT = """Extract all teacher salary schedules from this PDF.
+
+CRITICAL — if this document covers MULTIPLE school years (e.g. a multi-year CBA covering 2024-2025, 2025-2026, and 2026-2027), extract EACH year as a separate entry. If only one year is present, return a "years" array with exactly one element. Order entries chronologically.
 
 Return a JSON object with EXACTLY this structure — no extra keys, no markdown, no explanation:
 {
   "district_name": "Full official district name as shown in the document",
-  "school_year": "e.g. 2025-2026",
-  "schedule": [
-    {"experience_years": 0, "education_lane": "BA", "salary_amount": 55000}
-  ],
-  "rules": {
-    "max_entry_experience": 10,
-    "stipends": {
-      "nbct": 2000,
-      "phd": 1500,
-      "bilingual": 1200
-    },
-    "notes": "Key placement rules in one sentence"
-  },
-  "extraction_flags": {
-    "salary_table_pages": [4, 5],
-    "employee_classification": "Certified/Licensed Classroom Teacher",
-    "document_status": "Adopted",
-    "effective_date": "",
-    "board_approval_date": "",
-    "confidence": "high",
-    "concerns": ""
-  }
+  "years": [
+    {
+      "school_year": "e.g. 2025-2026",
+      "schedule": [
+        {"experience_years": 0, "education_lane": "BA", "salary_amount": 55000}
+      ],
+      "rules": {
+        "max_entry_experience": 10,
+        "stipends": {
+          "nbct": 2000,
+          "phd": 1500,
+          "bilingual": 1200
+        },
+        "notes": "Key placement rules in one sentence"
+      },
+      "extraction_flags": {
+        "salary_table_pages": [4, 5],
+        "employee_classification": "Certified/Licensed Classroom Teacher",
+        "document_status": "Adopted",
+        "effective_date": "",
+        "board_approval_date": "",
+        "confidence": "high",
+        "concerns": ""
+      }
+    }
+  ]
 }
 
 Rules:
 - experience_years: integer (start at 0 or 1 depending on the document)
 - education_lane: exact lane name from document (e.g. "BA", "BA+15", "MA", "PhD")
 - salary_amount: integer dollars only, no decimals or symbols
-- Extract ALL rows from ALL lanes and ALL steps shown
+- Extract ALL rows from ALL lanes and ALL steps shown in each year's schedule
 - max_entry_experience: max years of prior experience credited at hire (null if not stated)
 - stipends: object containing ONLY stipends that apply to a teacher at the time of hire based on their credentials — such as doctorate/PhD degree, National Board Certification (NBCT), bilingual/EL endorsement, or hard-to-fill subject area. DO NOT include longevity bonuses or step bonuses tied to years of service in THIS district (those require prior tenure and are not applicable to new hires). DO NOT include optional activity stipends (coaching, clubs, after-school programs, etc.). Use short lowercase keys such as "nbct", "phd", "bilingual", "hard_to_fill", "doctorate", "national_board". If found in the document, place the dollar amount as the value. Use {} if no qualifying stipends are mentioned.
 - Scan the final 10% of the document specifically for longevity, anniversary, or retention increments hidden in footnotes, appendices, or amendment pages. If found, DO NOT add new keys — place them in the stipends object only (e.g. "longevity_10yr": 1200). Amounts only, no explanatory text.
@@ -2298,9 +2339,9 @@ Rules:
 """
 
 
-# Keys allowed in the Gemini response at the top level and within "rules".
-# Any extra keys are stripped before the response reaches the auditor.
-_GEMINI_TOP_KEYS = {"district_name", "school_year", "schedule", "rules", "extraction_flags"}
+# Keys allowed in the Gemini response.
+_GEMINI_TOP_KEYS = {"district_name", "years"}
+_GEMINI_YEAR_KEYS = {"school_year", "schedule", "rules", "extraction_flags"}
 _GEMINI_RULES_KEYS = {"max_entry_experience", "stipends", "notes"}
 _GEMINI_SCHEDULE_KEYS = {"experience_years", "education_lane", "salary_amount"}
 _GEMINI_FLAGS_KEYS = {
@@ -2309,25 +2350,33 @@ _GEMINI_FLAGS_KEYS = {
 }
 
 
-def _sanitize_gemini_response(raw: dict) -> dict:
-    """Strip any keys Gemini added outside the expected schema.
-
-    Prevents chatty/hallucinated fields from reaching the auditor or DB.
-    """
-    cleaned = {k: v for k, v in raw.items() if k in _GEMINI_TOP_KEYS}
-
+def _sanitize_year_entry(entry: dict) -> dict:
+    cleaned = {k: v for k, v in entry.items() if k in _GEMINI_YEAR_KEYS}
     if "rules" in cleaned and isinstance(cleaned["rules"], dict):
         cleaned["rules"] = {k: v for k, v in cleaned["rules"].items() if k in _GEMINI_RULES_KEYS}
-
     if "schedule" in cleaned and isinstance(cleaned["schedule"], list):
         cleaned["schedule"] = [
             {k: v for k, v in row.items() if k in _GEMINI_SCHEDULE_KEYS}
-            for row in cleaned["schedule"]
-            if isinstance(row, dict)
+            for row in cleaned["schedule"] if isinstance(row, dict)
         ]
-
     if "extraction_flags" in cleaned and isinstance(cleaned["extraction_flags"], dict):
         cleaned["extraction_flags"] = {k: v for k, v in cleaned["extraction_flags"].items() if k in _GEMINI_FLAGS_KEYS}
+    return cleaned
+
+
+def _sanitize_gemini_response(raw: dict) -> dict:
+    """Strip any keys Gemini added outside the expected schema.
+
+    Handles both new multi-year format {years: [...]} and legacy {school_year: ...}.
+    """
+    # Legacy single-year format — wrap so the rest of the code only deals with years[]
+    if "years" not in raw and "school_year" in raw:
+        raw = {"district_name": raw.get("district_name", ""), "years": [raw]}
+
+    cleaned = {k: v for k, v in raw.items() if k in _GEMINI_TOP_KEYS}
+
+    if "years" in cleaned and isinstance(cleaned["years"], list):
+        cleaned["years"] = [_sanitize_year_entry(e) for e in cleaned["years"] if isinstance(e, dict)]
 
     extra = set(raw.keys()) - _GEMINI_TOP_KEYS
     if extra:
@@ -2641,11 +2690,20 @@ async def salary_wizard_extract(
         raise HTTPException(status_code=500, detail=f"Gemini extraction failed: {exc}")
 
     district_name = raw.get("district_name", "").strip()
-    school_year = raw.get("school_year", "").strip()
-    raw_rules = raw.get("rules") or {}
+    year_entries = raw.get("years") or []
+    all_years = [e.get("school_year", "") for e in year_entries if e.get("school_year")]
+
+    # Pick the current school year; fall back to the last (most recent) entry
+    entry = next((e for e in year_entries if e.get("school_year") == _CURRENT_SCHOOL_YEAR), None)
+    if entry is None and year_entries:
+        entry = year_entries[-1]
+    entry = entry or {}
+
+    school_year = entry.get("school_year", "")
+    raw_rules = entry.get("rules") or {}
 
     rows = []
-    for item in raw.get("schedule", []):
+    for item in (entry.get("schedule") or []):
         try:
             rows.append({
                 "district_name": district_name,
@@ -2692,7 +2750,7 @@ async def salary_wizard_extract(
 
     audit = _audit_salary_rows(rows, region=region, overrides=overrides)
 
-    raw_flags = raw.get("extraction_flags") or {}
+    raw_flags = entry.get("extraction_flags") or {}
     extraction_flags = {
         "salary_table_pages": [int(p) for p in (raw_flags.get("salary_table_pages") or []) if str(p).isdigit()],
         "employee_classification": str(raw_flags.get("employee_classification") or "").strip(),
@@ -2706,6 +2764,7 @@ async def salary_wizard_extract(
     return JSONResponse({
         "district_name": district_name,
         "school_year": school_year,
+        "all_years": all_years,
         "schedule": rows,
         "rules": rules,
         "extraction_flags": extraction_flags,
@@ -2755,7 +2814,12 @@ async def salary_wizard_import(
     _check_admin_key(request)
 
     body = await request.json()
-    district_name = body.get("district_name", "").strip()
+    # district_name_override is set by the editable name field in the admin UI;
+    # fall back to the Gemini-extracted name, then normalize both against districts table.
+    raw_name = (body.get("district_name_override") or body.get("district_name") or "").strip()
+    district_name = _normalize_district_name(raw_name) or raw_name
+    if district_name != raw_name:
+        logger.info("District name normalized: %r → %r", raw_name, district_name)
     school_year = body.get("school_year", "").strip()
     schedule = body.get("schedule", [])
     rules = body.get("rules") or {}
@@ -2774,6 +2838,10 @@ async def salary_wizard_import(
 
     if not district_name or not schedule:
         raise HTTPException(status_code=400, detail="district_name and schedule are required.")
+
+    # Ensure every schedule row carries the (possibly normalized) district name
+    for row in schedule:
+        row["district_name"] = district_name
 
     # ── Live re-audit gate ────────────────────────────────────────────────────
     # Import the audit function fresh every request (script not loaded as module at startup)

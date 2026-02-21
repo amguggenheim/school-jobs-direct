@@ -956,9 +956,9 @@
                   padding:8px 14px;background:#f7fafc;border:1px solid #cbd5e0;
                   border-radius:6px;cursor:pointer;font-size:14px;color:#4a5568;">
                   <span>📄</span>
-                  <span id="pdf-filename">Choose PDF…</span>
-                  <input type="file" id="pdf-upload" accept=".pdf" style="display:none;"
-                         onchange="document.getElementById('pdf-filename').textContent=this.files[0]?.name||'Choose PDF…'">
+                  <span id="pdf-filename">Choose PDF(s)…</span>
+                  <input type="file" id="pdf-upload" accept=".pdf" multiple style="display:none;"
+                         onchange="onPdfFilesChosen(this)">
                 </label>
                 <button class="btn" id="extract-btn" onclick="extractSalaryPDF()">
                   Extract with Gemini
@@ -970,7 +970,9 @@
                 <div id="extraction-audit-box" style="margin-bottom:14px;"></div>
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
                   <div>
-                    <strong id="extraction-district"></strong>
+                    <input type="text" id="extraction-district"
+                      style="font-weight:600;font-size:14px;border:1px solid #cbd5e0;border-radius:4px;padding:3px 7px;width:280px;"
+                      title="Edit district name before importing if Gemini got it wrong">
                     <span id="extraction-year" style="color:#666;font-size:13px;margin-left:8px;"></span>
                   </div>
                   <button class="btn" id="import-btn" onclick="importSalaryData()" style="background:#276749;">
@@ -993,6 +995,12 @@
                 Uploading to Gemini and extracting…
               </div>
               <div id="extraction-error" class="error-box" style="display:none;margin-top:12px;"></div>
+
+              <!-- Batch results (shown when multiple PDFs are uploaded) -->
+              <div id="batch-results" style="display:none;margin-top:20px;">
+                <div style="font-weight:600;font-size:13px;color:#2d3748;margin-bottom:8px;">Batch Results</div>
+                <div id="batch-results-list"></div>
+              </div>
             </div>
 
             <div class="section">
@@ -1682,6 +1690,15 @@
 
     // ── Salary Wizard — PDF extraction ───────────────────────────────────────
     let _lastExtractionResult = null;
+    const _batchResultsMap = new Map();
+
+    function onPdfFilesChosen(input) {
+      const n = input.files.length;
+      document.getElementById('pdf-filename').textContent =
+        n === 0 ? 'Choose PDF(s)…' : n === 1 ? input.files[0].name : `${n} PDFs selected`;
+      document.getElementById('extract-btn').textContent =
+        n > 1 ? `Extract ${n} PDFs` : 'Extract with Gemini';
+    }
 
     async function extractSalaryPDF() {
       const fileInput = document.getElementById('pdf-upload');
@@ -1690,6 +1707,12 @@
         return;
       }
 
+      if (fileInput.files.length > 1) {
+        await _extractBatch([...fileInput.files]);
+        return;
+      }
+
+      // Single file — detailed review flow
       const extractBtn = document.getElementById('extract-btn');
       const loading = document.getElementById('extraction-loading');
       const result = document.getElementById('extraction-result');
@@ -1699,6 +1722,7 @@
       loading.style.display = 'block';
       result.style.display = 'none';
       errBox.style.display = 'none';
+      document.getElementById('batch-results').style.display = 'none';
       _lastExtractionResult = null;
 
       try {
@@ -1724,6 +1748,151 @@
         errBox.textContent = e.message;
       } finally {
         extractBtn.disabled = false;
+      }
+    }
+
+    async function _extractBatch(files) {
+      const extractBtn = document.getElementById('extract-btn');
+      const batchSection = document.getElementById('batch-results');
+      const batchList = document.getElementById('batch-results-list');
+
+      document.getElementById('extraction-result').style.display = 'none';
+      document.getElementById('extraction-error').style.display = 'none';
+      document.getElementById('extraction-loading').style.display = 'none';
+      batchSection.style.display = 'block';
+      batchList.innerHTML = '';
+      extractBtn.disabled = true;
+      _batchResultsMap.clear();
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const rowId = `brow-${i}`;
+        batchList.insertAdjacentHTML('beforeend', `
+          <div id="${rowId}" style="display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:6px;background:#f7fafc;font-size:13px;">
+            <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#4a5568;" title="${esc(file.name)}">${esc(file.name)}</span>
+            <span class="brow-status" style="color:#718096;white-space:nowrap;">Processing… (${i+1}/${files.length})</span>
+          </div>
+        `);
+        document.getElementById(rowId).scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        try {
+          const formData = new FormData();
+          formData.append('file', file);
+          const resp = await fetch('/api/admin/salary-wizard', {
+            method: 'POST',
+            headers: { 'X-Admin-Key': adminKey },
+            body: formData,
+          });
+          if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+          if (!resp.ok) {
+            const err = await resp.json().catch(() => ({ detail: 'HTTP ' + resp.status }));
+            throw new Error(err.detail || 'HTTP ' + resp.status);
+          }
+          const data = await resp.json();
+          _batchResultsMap.set(rowId, data);
+          _renderBatchRow(rowId, data);
+        } catch (e) {
+          const row = document.getElementById(rowId);
+          row.querySelector('.brow-status').innerHTML = `<span style="color:#c53030;">❌ ${esc(e.message)}</span>`;
+        }
+      }
+
+      extractBtn.disabled = false;
+      extractBtn.textContent = 'Extract with Gemini';
+    }
+
+    function _renderBatchRow(rowId, data) {
+      const row = document.getElementById(rowId);
+      if (!row) return;
+      const audit = data.audit || {};
+      const isOK = audit.status === 'OK';
+      const isError = !data.district_name || audit.status === 'ERROR';
+      const allYears = data.all_years || [];
+      const yearsNote = allYears.length > 1
+        ? `<span style="color:#718096;font-size:11px;margin-left:4px;">📅 ${esc(allYears.join(', '))}</span>`
+        : '';
+
+      let statusHtml;
+      if (isError) {
+        statusHtml = `<span style="color:#c53030;">❌ Error</span>`;
+      } else if (isOK) {
+        statusHtml = `<span style="color:#276749;font-weight:600;">✓ OK</span>`;
+      } else {
+        statusHtml = `<span style="color:#b45309;font-weight:600;">⚠ Review</span>`;
+      }
+
+      const btnId = `brow-btn-${rowId}`;
+      const nameId = `brow-name-${rowId}`;
+      const btnBg = isOK ? '#276749' : '#b45309';
+      const btnLabel = isOK ? 'Import' : 'Force Import';
+      const yearSpan = data.school_year ? `<span style="color:#718096;font-size:11.5px;margin-left:4px;">${esc(data.school_year)}</span>` : '';
+
+      row.innerHTML = `
+        <span style="flex:1;min-width:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <input id="${nameId}" type="text" value="${esc(data.district_name || '')}"
+            style="font-weight:600;font-size:12.5px;border:1px solid #cbd5e0;border-radius:4px;padding:2px 6px;width:220px;"
+            title="Edit district name if Gemini got it wrong">
+          ${yearSpan}${yearsNote}
+        </span>
+        ${statusHtml}
+        ${!isError ? `<button id="${btnId}" onclick="_importBatchItem('${rowId}', '${btnId}', '${nameId}')"
+          style="padding:4px 12px;font-size:12px;background:${btnBg};color:#fff;border:none;border-radius:4px;cursor:pointer;white-space:nowrap;"
+          >${btnLabel}</button>` : ''}
+      `;
+    }
+
+    async function _importBatchItem(rowId, btnId, nameId) {
+      const data = _batchResultsMap.get(rowId);
+      if (!data) return;
+      _lastExtractionResult = data;  // so force-import modal works
+      const btn = document.getElementById(btnId);
+      btn.disabled = true;
+      btn.textContent = 'Importing…';
+
+      const payload = { ...data };
+      const nameOverride = nameId ? (document.getElementById(nameId)?.value || '').trim() : '';
+      if (nameOverride && nameOverride !== data.district_name) {
+        payload.district_name_override = nameOverride;
+      }
+
+      try {
+        const resp = await fetch('/api/admin/salary-wizard/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+          body: JSON.stringify(payload),
+        });
+        if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+        if (resp.status === 422) {
+          const errData = await resp.json();
+          const issuesList = (errData.issues || []).map(i => `• ${i}`).join('\n');
+          document.getElementById('force-reason-issues').textContent = issuesList;
+          const pdfLinkEl = document.getElementById('force-reason-pdf-link');
+          if (pdfLinkEl) {
+            const fPages = (data.extraction_flags || {}).salary_table_pages || [];
+            const fKey = data.pdf_key || '';
+            pdfLinkEl.innerHTML = fKey
+              ? `<a href="/api/admin/salary-wizard/pdf/${fKey}?key=${encodeURIComponent(adminKey)}${fPages.length ? '#page='+fPages[0] : ''}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;padding:5px 12px;background:#ebf8ff;border:1px solid #90cdf4;border-radius:4px;color:#2b6cb0;font-size:12.5px;font-weight:600;text-decoration:none;">📄 View source PDF</a>`
+              : '';
+          }
+          document.getElementById('force-reason-modal').style.display = 'flex';
+          btn.disabled = false;
+          btn.textContent = 'Force Import';
+          return;
+        }
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({ detail: 'HTTP ' + resp.status }));
+          btn.textContent = '❌ Error';
+          btn.style.background = '#c53030';
+          btn.disabled = false;
+          return;
+        }
+        const result = await resp.json();
+        btn.textContent = `✓ ${result.imported} rows`;
+        btn.style.background = '#276749';
+        btn.disabled = true;
+      } catch (e) {
+        btn.textContent = '❌ ' + e.message;
+        btn.disabled = false;
       }
     }
 
@@ -1766,8 +1935,12 @@
         </div>`;
       }
 
-      document.getElementById('extraction-district').textContent = data.district_name || '(unknown district)';
-      document.getElementById('extraction-year').textContent = data.school_year || '';
+      document.getElementById('extraction-district').value = data.district_name || '';
+      const allYears = data.all_years || [];
+      const yearLabel = allYears.length > 1
+        ? `${data.school_year || ''} (multi-year CBA: ${allYears.join(', ')})`
+        : (data.school_year || '');
+      document.getElementById('extraction-year').textContent = yearLabel;
 
       // Extraction flags — source PDF link + metadata
       const flags = data.extraction_flags || {};
@@ -1851,6 +2024,10 @@
       importBtn.textContent = 'Importing…';
 
       const payload = { ..._lastExtractionResult };
+      const nameOverride = (document.getElementById('extraction-district')?.value || '').trim();
+      if (nameOverride && nameOverride !== _lastExtractionResult.district_name) {
+        payload.district_name_override = nameOverride;
+      }
       if (forceReason) payload.force_reason = forceReason;
 
       try {

@@ -35,6 +35,7 @@ from scripts.wizard import (  # type: ignore
     export_district,
     _district_slug,
     OUTPUT_DIR,
+    CURRENT_SCHOOL_YEAR,
 )
 
 
@@ -44,7 +45,7 @@ def _already_extracted(district_name: str) -> bool:
 
 
 def extract_pdf(pdf_path: Path, skip_existing: bool) -> dict:
-    """Extract one PDF. Returns a result dict for reporting."""
+    """Extract one PDF (all years). Returns a result dict for reporting."""
     result = {
         "file": pdf_path.name,
         "district": None,
@@ -67,42 +68,61 @@ def extract_pdf(pdf_path: Path, skip_existing: bool) -> dict:
         return result
 
     try:
-        district_name, school_year, rows, rules = _gemini_result_to_rows(raw)
+        year_list = _gemini_result_to_rows(raw)
     except ValueError as exc:
         result["error"] = str(exc)
         logger.error("  Parse failed: %s", exc)
         return result
 
-    result["district"] = district_name
-    result["school_year"] = school_year
-
-    if not rows:
+    if not year_list or all(not rows for _, _, rows, _, _ in year_list):
         result["error"] = "Gemini returned 0 rows"
         logger.error("  0 rows returned.")
         return result
+
+    # Use current year as the "primary" for reporting; fall back to most recent
+    primary = next((t for t in year_list if t[1] == CURRENT_SCHOOL_YEAR), year_list[-1])
+    district_name = primary[0]
+    school_year = primary[1]
+
+    result["district"] = district_name
+    result["school_year"] = school_year
 
     if skip_existing and _already_extracted(district_name):
         result["skipped"] = True
         logger.info("  Skipping %s (already extracted)", district_name)
         return result
 
-    audit = audit_district(rows, rules)
-    out_path = export_district(district_name, pdf_path, rows, rules, audit)
+    if len(year_list) > 1:
+        years_str = ", ".join(sy for _, sy, _, _, _ in year_list)
+        logger.info("  Multi-year CBA: %s", years_str)
 
-    result["rows"] = len(rows)
-    result["audit_status"] = audit["status"]
-    result["issues"] = audit["issues"]
-    result["output_path"] = str(out_path.relative_to(_PROJECT_ROOT))
+    last_out_path = None
+    total_rows = 0
+    for d, sy, rows, rules, extraction_flags in year_list:
+        if not rows:
+            continue
+        audit = audit_district(rows, rules, extraction_flags)
+        out_path = export_district(d, pdf_path, rows, rules, audit, extraction_flags)
+        if sy == CURRENT_SCHOOL_YEAR:
+            result["audit_status"] = audit["status"]
+            result["issues"] = audit["issues"]
+            result["output_path"] = str(out_path.relative_to(_PROJECT_ROOT))
+            last_out_path = out_path
+        total_rows += len(rows)
 
-    icon = "✓" if audit["status"] == "OK" else "⚠"
-    stats = audit["stats"]
-    logger.info(
-        "  %s %s (%s) — %d rows, %d lanes, %s",
-        icon, district_name, school_year, stats.get("total_rows", 0),
-        len(stats.get("lanes", [])), audit["status"],
-    )
-    for issue in audit["issues"]:
-        logger.warning("    ⚠ %s", issue)
+        icon = "✓" if audit["status"] == "OK" else "⚠"
+        stats = audit["stats"]
+        logger.info(
+            "  %s %s (%s) — %d rows, %d lanes, %s",
+            icon, d, sy, stats.get("total_rows", 0),
+            len(stats.get("lanes", [])), audit["status"],
+        )
+        for issue in audit["issues"]:
+            logger.warning("    ⚠ %s", issue)
+
+    result["rows"] = total_rows
+    if result["output_path"] is None and last_out_path:
+        result["output_path"] = str(last_out_path.relative_to(_PROJECT_ROOT))
 
     return result
 

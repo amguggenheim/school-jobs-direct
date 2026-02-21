@@ -54,8 +54,9 @@ def _load_wizard():
             _extract_with_gemini,
             _gemini_result_to_rows,
             audit_district,
+            CURRENT_SCHOOL_YEAR,
         )
-        return _extract_with_gemini, _gemini_result_to_rows, audit_district
+        return _extract_with_gemini, _gemini_result_to_rows, audit_district, CURRENT_SCHOOL_YEAR
     except ImportError as exc:
         print(f"ERROR: Cannot import wizard.py: {exc}")
         print("Make sure you're running from the project root or have scripts/ on your path.")
@@ -69,15 +70,13 @@ def extract_pdf(
     extract_fn,
     parse_fn,
     audit_fn,
+    current_school_year: str,
     fresh: bool = False,
 ) -> dict[str, Any]:
     """Extract and audit a single PDF. Uses cached .json sidecar if available.
 
-    Returns a result dict:
-    {
-        pdf_path, district_name, school_year, rows, rules, extraction_flags,
-        audit, error, cached
-    }
+    Returns a result dict with top-level fields for the primary year (CURRENT_SCHOOL_YEAR
+    if present, otherwise the most recent year), plus a 'years' list with per-year summaries.
     """
     sidecar = pdf_path.with_suffix(".json")
 
@@ -105,6 +104,7 @@ def extract_pdf(
             "rules": {},
             "extraction_flags": {},
             "audit": {"status": "ERROR", "issues": [str(exc)], "warnings": [], "stats": {}},
+            "years": [],
             "error": str(exc),
             "cached": False,
         }
@@ -112,52 +112,76 @@ def extract_pdf(
         return result
 
     try:
-        district_name, school_year, rows, rules, extraction_flags = parse_fn(raw)
+        year_list = parse_fn(raw)
     except Exception as exc:
         result = {
             "pdf_path": str(pdf_path),
             "district_name": raw.get("district_name", ""),
-            "school_year": raw.get("school_year", ""),
+            "school_year": "",
             "rows": [],
             "rules": {},
             "extraction_flags": {},
             "audit": {"status": "ERROR", "issues": [f"Parse error: {exc}"], "warnings": [], "stats": {}},
+            "years": [],
             "error": str(exc),
             "cached": False,
         }
         _save_sidecar(sidecar, result)
         return result
 
-    if not rows:
+    if not year_list or all(not rows for _, _, rows, _, _ in year_list):
+        district_name = year_list[0][0] if year_list else raw.get("district_name", "")
         result = {
             "pdf_path": str(pdf_path),
             "district_name": district_name,
-            "school_year": school_year,
+            "school_year": "",
             "rows": [],
-            "rules": rules,
-            "extraction_flags": extraction_flags,
+            "rules": {},
+            "extraction_flags": {},
             "audit": {
                 "status": "ERROR",
                 "issues": ["Gemini found 0 salary rows — not a salary schedule or couldn't read table"],
                 "warnings": [],
                 "stats": {},
             },
+            "years": [],
             "error": "zero_rows",
             "cached": False,
         }
         _save_sidecar(sidecar, result)
         return result
 
-    audit = audit_fn(rows, rules, extraction_flags)
+    # Audit each year; pick primary year (current year or most recent)
+    years_data = []
+    primary_idx = next(
+        (i for i, (_, sy, _, _, _) in enumerate(year_list) if sy == current_school_year),
+        len(year_list) - 1,
+    )
+    for i, (district_name, school_year, rows, rules, extraction_flags) in enumerate(year_list):
+        audit = audit_fn(rows, rules, extraction_flags) if rows else {
+            "status": "ERROR", "issues": ["0 rows"], "warnings": [], "stats": {},
+        }
+        years_data.append({
+            "school_year": school_year,
+            "row_count": len(rows),
+            "audit": audit,
+            "rules": rules,
+            "extraction_flags": extraction_flags,
+        })
+
+    primary = year_list[primary_idx]
+    p_district, p_year, p_rows, p_rules, p_flags = primary
+    p_audit = years_data[primary_idx]["audit"]
 
     result = {
         "pdf_path": str(pdf_path),
-        "district_name": district_name,
-        "school_year": school_year,
-        "rows": rows,
-        "rules": rules,
-        "extraction_flags": extraction_flags,
-        "audit": audit,
+        "district_name": p_district,
+        "school_year": p_year,
+        "rows": p_rows,
+        "rules": p_rules,
+        "extraction_flags": p_flags,
+        "audit": p_audit,
+        "years": years_data,
         "error": None,
         "cached": False,
     }
@@ -312,7 +336,11 @@ def build_report(
             entry_ba = _salary_entry_ba(rows) or r.get("rules", {}).get("_entry_ba_cached")
             sal_max = _salary_max(rows)
             metrics_parts = []
-            if r.get("school_year"):
+            all_years = r.get("years") or []
+            if len(all_years) > 1:
+                years_str = ", ".join(y["school_year"] for y in all_years if y.get("school_year"))
+                metrics_parts.append(f"<span style='color:#6b7280;font-size:11.5px;' title='Multi-year CBA'>📅 {_H(years_str)}</span>")
+            elif r.get("school_year"):
                 metrics_parts.append(f"<span style='color:#6b7280;font-size:11.5px;'>{_H(r['school_year'])}</span>")
             if entry_ba:
                 metrics_parts.append(f"<span style='font-size:11.5px;'>Entry BA: <strong>${entry_ba:,}</strong></span>")
@@ -527,7 +555,7 @@ Examples:
 
     output_path = Path(args.output).expanduser().resolve() if args.output else scan_root / DEFAULT_OUTPUT_NAME
 
-    extract_fn, parse_fn, audit_fn = _load_wizard()
+    extract_fn, parse_fn, audit_fn, current_school_year = _load_wizard()
 
     if not os.getenv("GOOGLE_API_KEY"):
         # Check if all PDFs have cached JSON — if so, we don't need the key
@@ -572,7 +600,7 @@ Examples:
             if pdf_path.name.startswith("_") or pdf_path.name.startswith("."):
                 continue
 
-            result = extract_pdf(pdf_path, extract_fn, parse_fn, audit_fn, fresh=args.fresh)
+            result = extract_pdf(pdf_path, extract_fn, parse_fn, audit_fn, current_school_year, fresh=args.fresh)
             pdf_results.append(result)
             processed += 1
 

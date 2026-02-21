@@ -40,6 +40,7 @@ logger = logging.getLogger("salary_wizard")
 
 DATA_DIR = _PROJECT_ROOT / "data"
 OUTPUT_DIR = DATA_DIR / "salaries"
+CURRENT_SCHOOL_YEAR = "2025-2026"  # year used by the salary calculator
 
 # ── Audit thresholds ─────────────────────────────────────────────────────────
 SALARY_MIN = 35_000        # flag salaries below this
@@ -773,6 +774,38 @@ def _district_slug(name: str) -> str:
     return slug.strip("_")
 
 
+def _normalize_district_name_db(district_name: str, db) -> str:
+    """Match an extracted district name against the canonical districts table.
+
+    Tries in order:
+      1. Exact case-insensitive match
+      2. Canonical name contains the extracted name (substring)
+      3. Extracted name contains the canonical name (substring)
+
+    Returns the canonical name on a unique match, otherwise the original.
+    """
+    if not district_name:
+        return district_name
+    name_lower = district_name.strip().lower()
+    try:
+        with db._cursor() as cur:
+            cur.execute("SELECT name FROM districts WHERE LOWER(name) = %s", (name_lower,))
+            row = cur.fetchone()
+            if row:
+                return row[0]
+            cur.execute(
+                "SELECT name FROM districts "
+                "WHERE LOWER(name) ILIKE %s OR %s ILIKE CONCAT('%%', LOWER(name), '%%')",
+                (f"%{name_lower}%", name_lower),
+            )
+            rows = cur.fetchall()
+            if len(rows) == 1:
+                return rows[0][0]
+    except Exception:
+        pass
+    return district_name
+
+
 def export_district(
     district_name: str,
     source_path: Path,
@@ -781,11 +814,15 @@ def export_district(
     audit: dict[str, Any],
     extraction_flags: dict[str, Any] | None = None,
 ) -> Path:
-    """Write salary_final.json to data/salaries/{slug}/ and return the path."""
+    """Write salary_{year}.json to data/salaries/{slug}/ and return the path.
+
+    Also writes salary_final.json for CURRENT_SCHOOL_YEAR (used by the salary
+    calculator and import command). Returns the salary_final.json path for the
+    current year, or the year-specific path otherwise.
+    """
     slug = _district_slug(district_name)
     out_dir = OUTPUT_DIR / slug
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / "salary_final.json"
 
     school_year = rows[0]["school_year"] if rows else ""
 
@@ -801,10 +838,20 @@ def export_district(
         "imported": False,
     }
 
-    with open(out_path, "w", encoding="utf-8") as f:
+    # Always write a year-specific file (e.g. salary_2025-2026.json)
+    year_slug = school_year.replace("/", "-") if school_year else "unknown"
+    year_path = out_dir / f"salary_{year_slug}.json"
+    with open(year_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2, ensure_ascii=False)
 
-    return out_path
+    # For the current school year also write salary_final.json (salary calculator + import)
+    if school_year == CURRENT_SCHOOL_YEAR:
+        final_path = out_dir / "salary_final.json"
+        with open(final_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+        return final_path
+
+    return year_path
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -888,58 +935,64 @@ def _get_db():
 # Gemini PDF extraction
 # ─────────────────────────────────────────────────────────────────────────────
 
-_GEMINI_PROMPT = """Extract the complete teacher salary schedule from this PDF.
+_GEMINI_PROMPT = """Extract all teacher salary schedules from this PDF.
+
+CRITICAL — if this document contains salary schedules for MULTIPLE school years (e.g. a multi-year CBA covering 2024-2025, 2025-2026, and 2026-2027), extract EACH year as a separate entry in the "years" array. If only one year is present, return a "years" array with exactly one element. Order entries chronologically (earliest year first).
 
 Return a JSON object with EXACTLY this structure — no extra keys, no markdown:
 {
   "district_name": "Full official district name as shown in the document",
-  "school_year": "e.g. 2025-2026",
-  "schedule": [
+  "years": [
     {
-      "experience_years": 0,
-      "education_lane": "BA",
-      "salary_amount": 55000
-    }
-  ],
-  "rules": {
-    "max_entry_experience": 10,
-    "stipends": {
-      "nbct": 2000,
-      "phd": 1500,
-      "bilingual": 1200
-    },
-    "longevity_bonuses": [
-      {"step": 15, "amount": 1500, "note": "One-time longevity bonus at step 15"}
-    ],
-    "lane_advancement_note": "Teachers may advance one lane per year with 15 credits",
-    "cola_applied": "",
-    "placement_guarantee": "",
-    "pay_model": "standard",
-    "compensation_addons": {
-      "model_name": "",
-      "add_ons": [
-        {"name": "Student Growth Incentive", "min": 2000, "max": 7000, "criteria": "Based on student growth ratings"}
+      "school_year": "e.g. 2025-2026",
+      "schedule": [
+        {
+          "experience_years": 0,
+          "education_lane": "BA",
+          "salary_amount": 55000
+        }
       ],
-      "total_min_addon": 0,
-      "total_max_addon": 7000,
-      "note": "Base salary grid reflects starting compensation only."
-    },
-    "notes": "Key placement rules (one sentence)"
-  },
-  "extraction_flags": {
-    "document_status": "Adopted",
-    "table_used": "Licensed/Certified Teacher Salary Schedule",
-    "employee_classification": "Certified/Licensed Classroom Teacher",
-    "board_approval_date": "2024-06-15",
-    "effective_date": "2024-07-01",
-    "table_dimensions": {"rows": 25, "columns": 6},
-    "multiple_tables_detected": false,
-    "other_tables_seen": [],
-    "footnote_adjustments": [],
-    "salary_table_pages": [4, 5],
-    "confidence": "high",
-    "concerns": ""
-  }
+      "rules": {
+        "max_entry_experience": 10,
+        "stipends": {
+          "nbct": 2000,
+          "phd": 1500,
+          "bilingual": 1200
+        },
+        "longevity_bonuses": [
+          {"step": 15, "amount": 1500, "note": "One-time longevity bonus at step 15"}
+        ],
+        "lane_advancement_note": "Teachers may advance one lane per year with 15 credits",
+        "cola_applied": "",
+        "placement_guarantee": "",
+        "pay_model": "standard",
+        "compensation_addons": {
+          "model_name": "",
+          "add_ons": [
+            {"name": "Student Growth Incentive", "min": 2000, "max": 7000, "criteria": "Based on student growth ratings"}
+          ],
+          "total_min_addon": 0,
+          "total_max_addon": 7000,
+          "note": "Base salary grid reflects starting compensation only."
+        },
+        "notes": "Key placement rules (one sentence)"
+      },
+      "extraction_flags": {
+        "document_status": "Adopted",
+        "table_used": "Licensed/Certified Teacher Salary Schedule",
+        "employee_classification": "Certified/Licensed Classroom Teacher",
+        "board_approval_date": "2024-06-15",
+        "effective_date": "2024-07-01",
+        "table_dimensions": {"rows": 25, "columns": 6},
+        "multiple_tables_detected": false,
+        "other_tables_seen": [],
+        "footnote_adjustments": [],
+        "salary_table_pages": [4, 5],
+        "confidence": "high",
+        "concerns": ""
+      }
+    }
+  ]
 }
 
 Extraction rules:
@@ -1161,105 +1214,120 @@ def _check_yoy(curr_entry_sal: int, prior: dict[str, Any]) -> str | None:
 def _gemini_result_to_rows(
     result: dict,
     district_name_override: str | None = None,
-) -> tuple[str, str, list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
-    """Parse a Gemini extraction result into (district_name, school_year, rows, rules, extraction_flags)."""
+) -> list[tuple[str, str, list[dict[str, Any]], dict[str, Any], dict[str, Any]]]:
+    """Parse a Gemini extraction result into a list of (district_name, school_year, rows, rules, extraction_flags).
+
+    Returns one tuple per school year found in the document. Handles both the new
+    multi-year format {years: [...]} and the legacy single-year format {school_year: ...}.
+    """
     district_name = district_name_override or result.get("district_name", "").strip()
     if not district_name:
         raise ValueError("Gemini did not return a district_name. Use --name to supply one.")
 
-    school_year = result.get("school_year", "").strip()
-    raw_schedule = result.get("schedule", [])
-    raw_rules = result.get("rules", {})
+    # Support new multi-year format {years: [...]} and legacy single-year format {school_year: ...}
+    if "years" in result and isinstance(result["years"], list) and result["years"]:
+        year_entries = result["years"]
+    else:
+        year_entries = [result]
 
-    rows: list[dict[str, Any]] = []
-    for item in raw_schedule:
-        try:
-            rows.append({
-                "district_name": district_name,
-                "school_year": school_year,
-                "experience_years": int(item["experience_years"]),
-                "education_lane": str(item["education_lane"]).strip(),
-                "salary_amount": int(item["salary_amount"]),
-            })
-        except (KeyError, ValueError, TypeError) as exc:
-            logger.warning("[Gemini] Skipping malformed schedule row %s: %s", item, exc)
+    output: list[tuple[str, str, list[dict[str, Any]], dict[str, Any], dict[str, Any]]] = []
 
-    raw_stipends = raw_rules.get("stipends") or {}
-    stipends = {k: _parse_int(str(v)) for k, v in raw_stipends.items() if _parse_int(str(v)) is not None}
+    for entry in year_entries:
+        school_year = entry.get("school_year", "").strip()
+        raw_schedule = entry.get("schedule", [])
+        raw_rules = entry.get("rules") or {}
 
-    # Normalise longevity_bonuses — list of {step, amount, note}
-    raw_longevity = raw_rules.get("longevity_bonuses") or []
-    longevity_bonuses: list[dict[str, Any]] = []
-    for item in raw_longevity:
-        if not isinstance(item, dict):
-            continue
-        step = _parse_int(str(item.get("step", "") or ""))
-        amount = _parse_int(str(item.get("amount", "") or ""))
-        if step is not None and amount is not None and amount > 0:
-            longevity_bonuses.append({
-                "step": step,
-                "amount": amount,
-                "note": str(item.get("note", "") or "").strip(),
-            })
+        rows: list[dict[str, Any]] = []
+        for item in raw_schedule:
+            try:
+                rows.append({
+                    "district_name": district_name,
+                    "school_year": school_year,
+                    "experience_years": int(item["experience_years"]),
+                    "education_lane": str(item["education_lane"]).strip(),
+                    "salary_amount": int(item["salary_amount"]),
+                })
+            except (KeyError, ValueError, TypeError) as exc:
+                logger.warning("[Gemini] Skipping malformed schedule row %s: %s", item, exc)
 
-    # Normalise compensation_addons — list of {name, min, max, criteria}
-    raw_addons = (raw_rules.get("compensation_addons") or {})
-    compensation_addons: dict[str, Any] = {}
-    if raw_addons and isinstance(raw_addons, dict):
-        add_on_list: list[dict[str, Any]] = []
-        for item in (raw_addons.get("add_ons") or []):
+        raw_stipends = raw_rules.get("stipends") or {}
+        stipends = {k: _parse_int(str(v)) for k, v in raw_stipends.items() if _parse_int(str(v)) is not None}
+
+        # Normalise longevity_bonuses — list of {step, amount, note}
+        raw_longevity = raw_rules.get("longevity_bonuses") or []
+        longevity_bonuses: list[dict[str, Any]] = []
+        for item in raw_longevity:
             if not isinstance(item, dict):
                 continue
-            add_on_list.append({
-                "name": str(item.get("name", "") or "").strip(),
-                "min": int(item.get("min") or 0),
-                "max": int(item.get("max") or 0),
-                "criteria": str(item.get("criteria", "") or "").strip(),
-            })
-        compensation_addons = {
-            "model_name": str(raw_addons.get("model_name", "") or "").strip(),
-            "add_ons": add_on_list,
-            "total_min_addon": int(raw_addons.get("total_min_addon") or 0),
-            "total_max_addon": int(raw_addons.get("total_max_addon") or 0),
-            "note": str(raw_addons.get("note", "") or "").strip(),
+            step = _parse_int(str(item.get("step", "") or ""))
+            amount = _parse_int(str(item.get("amount", "") or ""))
+            if step is not None and amount is not None and amount > 0:
+                longevity_bonuses.append({
+                    "step": step,
+                    "amount": amount,
+                    "note": str(item.get("note", "") or "").strip(),
+                })
+
+        # Normalise compensation_addons — list of {name, min, max, criteria}
+        raw_addons = (raw_rules.get("compensation_addons") or {})
+        compensation_addons: dict[str, Any] = {}
+        if raw_addons and isinstance(raw_addons, dict):
+            add_on_list: list[dict[str, Any]] = []
+            for item in (raw_addons.get("add_ons") or []):
+                if not isinstance(item, dict):
+                    continue
+                add_on_list.append({
+                    "name": str(item.get("name", "") or "").strip(),
+                    "min": int(item.get("min") or 0),
+                    "max": int(item.get("max") or 0),
+                    "criteria": str(item.get("criteria", "") or "").strip(),
+                })
+            compensation_addons = {
+                "model_name": str(raw_addons.get("model_name", "") or "").strip(),
+                "add_ons": add_on_list,
+                "total_min_addon": int(raw_addons.get("total_min_addon") or 0),
+                "total_max_addon": int(raw_addons.get("total_max_addon") or 0),
+                "note": str(raw_addons.get("note", "") or "").strip(),
+            }
+
+        rules: dict[str, Any] = {
+            "school_year": school_year,
+            "max_entry_experience": _parse_int(str(raw_rules.get("max_entry_experience", "") or "")),
+            "stipends": stipends,
+            "longevity_bonuses": longevity_bonuses,
+            "lane_advancement_note": str(raw_rules.get("lane_advancement_note", "") or "").strip(),
+            "cola_applied": str(raw_rules.get("cola_applied", "") or "").strip(),
+            "placement_guarantee": str(raw_rules.get("placement_guarantee", "") or "").strip(),
+            "pay_model": str(raw_rules.get("pay_model", "") or "standard").strip().lower() or "standard",
+            "compensation_addons": compensation_addons,
+            "notes": str(raw_rules.get("notes", "") or "").strip(),
         }
 
-    rules: dict[str, Any] = {
-        "school_year": school_year,
-        "max_entry_experience": _parse_int(str(raw_rules.get("max_entry_experience", "") or "")),
-        "stipends": stipends,
-        "longevity_bonuses": longevity_bonuses,
-        "lane_advancement_note": str(raw_rules.get("lane_advancement_note", "") or "").strip(),
-        "cola_applied": str(raw_rules.get("cola_applied", "") or "").strip(),
-        "placement_guarantee": str(raw_rules.get("placement_guarantee", "") or "").strip(),
-        "pay_model": str(raw_rules.get("pay_model", "") or "standard").strip().lower() or "standard",
-        "compensation_addons": compensation_addons,
-        "notes": str(raw_rules.get("notes", "") or "").strip(),
-    }
+        # Normalise extraction_flags — guarantee expected keys exist
+        raw_flags = entry.get("extraction_flags") or {}
+        raw_dims = raw_flags.get("table_dimensions") or {}
+        extraction_flags: dict[str, Any] = {
+            "document_status": str(raw_flags.get("document_status") or "Unknown").strip(),
+            "table_used": str(raw_flags.get("table_used") or "").strip(),
+            "employee_classification": str(raw_flags.get("employee_classification") or "").strip(),
+            "board_approval_date": str(raw_flags.get("board_approval_date") or "").strip(),
+            "effective_date": str(raw_flags.get("effective_date") or "").strip(),
+            "table_dimensions": {
+                "rows": int(raw_dims.get("rows") or 0),
+                "columns": int(raw_dims.get("columns") or 0),
+            },
+            "multiple_tables_detected": bool(raw_flags.get("multiple_tables_detected", False)),
+            "other_tables_seen": list(raw_flags.get("other_tables_seen") or []),
+            "footnote_adjustments": list(raw_flags.get("footnote_adjustments") or []),
+            "confidence": str(raw_flags.get("confidence") or "high").strip(),
+            "concerns": str(raw_flags.get("concerns") or "").strip(),
+            "salary_table_pages": [int(p) for p in (raw_flags.get("salary_table_pages") or []) if str(p).isdigit()],
+            # anchor_check is populated by a separate Gemini call in cmd_pdf(), not here
+        }
 
-    # Normalise extraction_flags — guarantee expected keys exist
-    raw_flags = result.get("extraction_flags") or {}
-    raw_dims = raw_flags.get("table_dimensions") or {}
-    extraction_flags: dict[str, Any] = {
-        "document_status": str(raw_flags.get("document_status") or "Unknown").strip(),
-        "table_used": str(raw_flags.get("table_used") or "").strip(),
-        "employee_classification": str(raw_flags.get("employee_classification") or "").strip(),
-        "board_approval_date": str(raw_flags.get("board_approval_date") or "").strip(),
-        "effective_date": str(raw_flags.get("effective_date") or "").strip(),
-        "table_dimensions": {
-            "rows": int(raw_dims.get("rows") or 0),
-            "columns": int(raw_dims.get("columns") or 0),
-        },
-        "multiple_tables_detected": bool(raw_flags.get("multiple_tables_detected", False)),
-        "other_tables_seen": list(raw_flags.get("other_tables_seen") or []),
-        "footnote_adjustments": list(raw_flags.get("footnote_adjustments") or []),
-        "confidence": str(raw_flags.get("confidence") or "high").strip(),
-        "concerns": str(raw_flags.get("concerns") or "").strip(),
-        "salary_table_pages": [int(p) for p in (raw_flags.get("salary_table_pages") or []) if str(p).isdigit()],
-        # anchor_check is populated by a separate Gemini call in cmd_pdf(), not here
-    }
+        output.append((district_name, school_year, rows, rules, extraction_flags))
 
-    return district_name, school_year, rows, rules, extraction_flags
+    return output
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1283,73 +1351,101 @@ def cmd_pdf(pdf_path: Path, district_name_override: str | None = None) -> None:
         return
 
     try:
-        district_name, school_year, rows, rules, extraction_flags = _gemini_result_to_rows(result, district_name_override)
+        year_list = _gemini_result_to_rows(result, district_name_override)
     except ValueError as exc:
         print(f"ERROR: {exc}")
         print("Raw Gemini output:")
         print(json.dumps(result, indent=2))
         return
 
-    if not rows:
+    if not year_list or all(not rows for _, _, rows, _, _ in year_list):
         print("ERROR: Gemini returned 0 salary rows. Check the PDF and try again.")
         print("Raw Gemini output:")
         print(json.dumps(result, indent=2))
         return
 
-    # ── Hash the source PDF for provenance ────────────────────────────────
+    if len(year_list) > 1:
+        years_str = ", ".join(sy for _, sy, _, _, _ in year_list)
+        print(f"   Found {len(year_list)} school years: {years_str}")
+
+    # ── Hash the source PDF for provenance (once, shared across years) ────
+    pdf_hash = None
     try:
-        extraction_flags["source_pdf_sha256"] = _compute_pdf_hash(pdf_path)
+        pdf_hash = _compute_pdf_hash(pdf_path)
         logger.info("[PDF] SHA-256 hash computed for %s", pdf_path.name)
     except Exception as exc:
         logger.warning("[PDF] Could not hash %s: %s", pdf_path.name, exc)
 
-    # ── Anchor cell verification (second independent Gemini call) ─────────
+    # ── Anchor cell verification — run once, attach to the current year ───
+    anchor_target_idx = next(
+        (i for i, (_, sy, _, _, _) in enumerate(year_list) if sy == CURRENT_SCHOOL_YEAR),
+        0,
+    )
     print(f"   Running anchor cell verification (second Gemini call)...")
     anchor = _anchor_verify_gemini(pdf_path)
-    extraction_flags["anchor_check"] = anchor
     if anchor.get("error"):
         print(f"   ⚠ Anchor verification failed: {anchor['error']}")
     else:
         print(f"   Anchor: ba_entry=${anchor.get('ba_entry'):,}  ma_entry=${anchor.get('ma_entry'):,}  grid_max=${anchor.get('grid_max'):,}" if all(anchor.get(k) for k in ("ba_entry", "ma_entry", "grid_max")) else "   Anchor returned partial values")
 
-    audit = audit_district(rows, rules, extraction_flags)
-    out_path = export_district(district_name, pdf_path, rows, rules, audit, extraction_flags)
+    last_audit = None
+    last_district_name = ""
+    for i, (district_name, school_year, rows, rules, extraction_flags) in enumerate(year_list):
+        if not rows:
+            print(f"\n✗  {district_name} ({school_year}) — 0 rows, skipping")
+            continue
 
-    icon = "✓" if audit["status"] == "OK" else "⚠"
-    print(f"\n{icon}  {district_name} ({school_year})")
-    print(f"   → {out_path.relative_to(_PROJECT_ROOT)}")
+        if pdf_hash:
+            extraction_flags["source_pdf_sha256"] = pdf_hash
+        if i == anchor_target_idx:
+            extraction_flags["anchor_check"] = anchor
 
-    stats = audit["stats"]
-    print(
-        f"   {stats.get('total_rows', 0)} rows | "
-        f"{len(stats.get('lanes', []))} lanes | "
-        f"exp 0–{stats.get('max_experience', '?')} | "
-        f"${stats.get('min_salary', 0):,}–${stats.get('max_salary', 0):,} | "
-        f"{stats.get('completeness_pct', 100):.0f}% complete"
-    )
+        audit = audit_district(rows, rules, extraction_flags)
+        out_path = export_district(district_name, pdf_path, rows, rules, audit, extraction_flags)
 
-    if audit["issues"]:
-        for issue in audit["issues"]:
-            print(f"   ⚠ {issue}")
+        icon = "✓" if audit["status"] == "OK" else "⚠"
+        print(f"\n{icon}  {district_name} ({school_year})")
+        print(f"   → {out_path.relative_to(_PROJECT_ROOT)}")
 
-    # Print extraction quality summary
-    conf = extraction_flags.get("confidence", "high")
-    doc_status = extraction_flags.get("document_status", "Unknown")
-    table_used = extraction_flags.get("table_used", "")
-    conf_icon = "✓" if conf == "high" else ("~" if conf == "medium" else "✗")
-    print(f"\n   Extraction: {conf_icon} confidence={conf} | status={doc_status}")
-    if table_used:
-        print(f"   Table: {table_used}")
-    if extraction_flags.get("multiple_tables_detected"):
-        others = extraction_flags.get("other_tables_seen") or []
-        print(f"   ⚠ Multiple tables detected! Others: {', '.join(others) or 'unknown'}")
+        stats = audit["stats"]
+        print(
+            f"   {stats.get('total_rows', 0)} rows | "
+            f"{len(stats.get('lanes', []))} lanes | "
+            f"exp 0–{stats.get('max_experience', '?')} | "
+            f"${stats.get('min_salary', 0):,}–${stats.get('max_salary', 0):,} | "
+            f"{stats.get('completeness_pct', 100):.0f}% complete"
+        )
 
+        if audit["issues"]:
+            for issue in audit["issues"]:
+                print(f"   ⚠ {issue}")
+
+        conf = extraction_flags.get("confidence", "high")
+        doc_status = extraction_flags.get("document_status", "Unknown")
+        table_used = extraction_flags.get("table_used", "")
+        conf_icon = "✓" if conf == "high" else ("~" if conf == "medium" else "✗")
+        print(f"\n   Extraction: {conf_icon} confidence={conf} | status={doc_status}")
+        if table_used:
+            print(f"   Table: {table_used}")
+        if extraction_flags.get("multiple_tables_detected"):
+            others = extraction_flags.get("other_tables_seen") or []
+            print(f"   ⚠ Multiple tables detected! Others: {', '.join(others) or 'unknown'}")
+
+        if school_year == CURRENT_SCHOOL_YEAR:
+            last_audit = audit
+            last_district_name = district_name
+
+    # Import hint — based on the current year entry if present
     print()
-    if audit["status"] == "OK":
+    if last_audit is None:
+        # No current-year entry — note that salary_final.json was not written
+        print(f"Note: no {CURRENT_SCHOOL_YEAR} schedule found — salary_final.json not written.")
+        print("      Year-specific files were saved. Import is not available until a current-year schedule is present.")
+    elif last_audit["status"] == "OK":
         print("Next step: python scripts/wizard.py --import")
     else:
         print("Review the JSON file, fix any issues, then:")
-        print("  python scripts/wizard.py --import-force --district " + f'"{district_name}"')
+        print("  python scripts/wizard.py --import-force --district " + f'"{last_district_name}"')
 
 
 def cmd_list() -> None:
@@ -1531,9 +1627,18 @@ def cmd_import(
         with open(json_path, encoding="utf-8") as f:
             data = json.load(f)
 
-        name = data.get("district_name", json_path.parent.name)
+        raw_name = data.get("district_name", json_path.parent.name)
+        name = _normalize_district_name_db(raw_name, db)
+        if name != raw_name:
+            print(f"  note  District name normalized: {raw_name!r} → {name!r}")
         stored_audit_status = data.get("audit", {}).get("status", "UNKNOWN")
         already_imported = data.get("imported", False)
+        data_year = data.get("school_year", "")
+
+        if data_year != CURRENT_SCHOOL_YEAR:
+            print(f"  skip  {name}: school_year={data_year!r} — only {CURRENT_SCHOOL_YEAR} data is imported into the salary calculator")
+            skipped += 1
+            continue
 
         if already_imported and not force:
             print(f"  skip  {name} (already imported — use --import-force --reason '...' to re-import)")
