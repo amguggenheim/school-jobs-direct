@@ -115,21 +115,22 @@
   </div>
 
   <script>
-    // Get admin key from URL parameter
-    const urlParams = new URLSearchParams(window.location.search);
-    const adminKey = urlParams.get('key');
+    // Get admin key from sessionStorage (set by admin_dashboard), then URL fallback
+    const adminKey = sessionStorage.getItem('adminKey') || new URLSearchParams(window.location.search).get('key');
 
     if (!adminKey) {
       document.getElementById('loading').style.display = 'none';
       document.getElementById('error').style.display = 'block';
-      document.getElementById('error').textContent = 'Missing admin key. Add ?key=YOUR_KEY to the URL';
+      document.getElementById('error').textContent = 'Missing admin key. Open the admin dashboard first.';
     } else {
       loadAnalytics();
     }
 
     async function loadAnalytics() {
       try {
-        const response = await fetch(`/api/admin/analytics?key=${encodeURIComponent(adminKey)}&days=30`);
+        const response = await fetch('/api/admin/analytics?days=30', {
+          headers: { 'X-Admin-Key': adminKey }
+        });
 
         if (!response.ok) {
           throw new Error(response.status === 403 ? 'Invalid admin key' : 'Failed to load analytics');

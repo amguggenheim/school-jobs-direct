@@ -231,8 +231,7 @@
   </div>
 
   <script>
-    const urlParams = new URLSearchParams(window.location.search);
-    let adminKey = urlParams.get('key');
+    let adminKey = sessionStorage.getItem('adminKey') || new URLSearchParams(window.location.search).get('key');
 
     if (!adminKey) {
       document.getElementById('key-form').style.display = 'block';
@@ -245,9 +244,7 @@
       const val = document.getElementById('key-input').value.trim();
       if (!val) return;
       adminKey = val;
-      const newUrl = new URL(window.location.href);
-      newUrl.searchParams.set('key', val);
-      window.history.replaceState({}, '', newUrl.toString());
+      sessionStorage.setItem('adminKey', val);
       document.getElementById('key-form').style.display = 'none';
       document.getElementById('main').style.display = 'block';
       loadAudit();
@@ -259,7 +256,7 @@
       document.getElementById('error').style.display = 'none';
 
       try {
-        const resp = await fetch(`/api/admin/scrape-audit?key=${encodeURIComponent(adminKey)}`);
+        const resp = await fetch('/api/admin/scrape-audit', { headers: { 'X-Admin-Key': adminKey } });
         if (!resp.ok) {
           throw new Error(resp.status === 403 ? 'Invalid admin key' : `HTTP ${resp.status}`);
         }
@@ -276,7 +273,7 @@
 
     async function triggerScrape() {
       try {
-        const resp = await fetch(`/api/admin/trigger-scrape?key=${encodeURIComponent(adminKey)}`, { method: 'POST' });
+        const resp = await fetch('/api/admin/trigger-scrape', { method: 'POST', headers: { 'X-Admin-Key': adminKey } });
         const data = await resp.json();
         alert(data.message || 'Scrape triggered.');
       } catch (err) {
@@ -422,7 +419,7 @@
         <span>Subscribers: <strong>${(db.total_subscribers ?? '–').toLocaleString()}</strong></span>
         <span>Active Jobs: <strong>${(db.total_active_jobs ?? '–').toLocaleString()}</strong></span>
         <span>DB Last Scrape: <strong>${db.last_scrape_time ? new Date(db.last_scrape_time).toLocaleString() : '–'}</strong></span>
-        <a href="/admin/analytics?key=${encodeURIComponent(adminKey)}">Analytics Dashboard &rarr;</a>
+        <a href="/admin#analytics">Analytics Dashboard &rarr;</a>
       `;
     }
 

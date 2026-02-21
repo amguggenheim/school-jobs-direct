@@ -52,6 +52,7 @@ db = PostgresDB(DATABASE_URL)
 from web.services.scrape_orchestrator import ScrapeOrchestrator, ScrapeResult
 from web.services.email_service import EmailService
 from web.services.job_ranking import rank_jobs
+from web.services.salary_validator import SALARY_MIN, SALARY_MAX
 
 _scrape_orchestrator = ScrapeOrchestrator(db, Path(_PROJECT_ROOT))
 _email_service = EmailService()
@@ -147,6 +148,7 @@ _RATE_LIMITS = {
 }
 
 _rate_buckets: dict[str, dict[str, collections.deque]] = {}
+_rate_request_count = 0  # used to trigger periodic cleanup sweeps
 
 
 def _get_rate_limit_tier(path: str) -> tuple[int, str] | None:
@@ -207,6 +209,20 @@ async def security_headers(request: Request, call_next):
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
     """Tiered rate limiter with separate limits for read/write/sensitive endpoints."""
+    global _rate_request_count
+    _rate_request_count += 1
+
+    # Periodic cleanup every 500 requests — purge IPs whose buckets have all expired.
+    # Prevents unbounded growth of _rate_buckets for IPs that never revisit.
+    if _rate_request_count % 500 == 0:
+        now_sweep = _time.monotonic()
+        dead_ips = [
+            ip for ip, tiers in _rate_buckets.items()
+            if all(not dq or dq[-1] < now_sweep - _RATE_WINDOW for dq in tiers.values())
+        ]
+        for ip in dead_ips:
+            del _rate_buckets[ip]
+
     path = request.url.path
     tier_info = _get_rate_limit_tier(path)
 
@@ -1418,12 +1434,9 @@ async def admin_scrape_page(request: Request):
 
 
 @app.get("/api/admin/scrape-health")
-async def admin_scrape_health(key: str = Query(...)):
+async def admin_scrape_health(request: Request):
     """Lightweight health status for the last scrape run (used by admin dashboard badge)."""
-    import secrets as _secrets
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    _check_admin_key(request)
     if _last_scrape_result is None:
         return JSONResponse({"status": "no_data", "timestamp": None})
     r = _last_scrape_result
@@ -1443,13 +1456,10 @@ async def admin_scrape_health(key: str = Query(...)):
 
 @app.get("/api/admin/scrape-audit")
 async def admin_scrape_audit(
-    key: str = Query(..., description="Admin API key"),
+    request: Request,
 ):
     """Admin-only endpoint to view last scrape audit data."""
-    import secrets as _secrets
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    _check_admin_key(request)
 
     if _last_scrape_result is None:
         return JSONResponse({
@@ -1557,14 +1567,11 @@ async def admin_scrape_audit(
 
 @app.get("/api/admin/analytics")
 async def admin_analytics(
-    key: str = Query(..., description="Admin API key"),
+    request: Request,
     days: int = Query(30, description="Number of days to analyze"),
 ):
     """Admin-only endpoint to view site analytics."""
-    import secrets as _secrets
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    _check_admin_key(request)
 
     try:
         stats = await run_in_threadpool(db.get_pageview_stats, days)
@@ -1578,8 +1585,9 @@ async def admin_analytics(
 # Pre-built analytics endpoints  /api/analytics/*
 # ---------------------------------------------------------------------------
 
-def _check_admin_key(key: str) -> None:
+def _check_admin_key(request: Request) -> None:
     import secrets as _secrets
+    key = request.headers.get("x-admin-key", "")
     admin_api_key = os.environ.get("ADMIN_API_KEY", "")
     if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
         raise HTTPException(status_code=403, detail="Invalid admin key.")
@@ -1587,13 +1595,13 @@ def _check_admin_key(key: str) -> None:
 
 @app.get("/api/analytics/jobs-by-district")
 async def analytics_jobs_by_district(
-    key: str = Query(...),
+    request: Request,
     days: int = Query(90, ge=1, le=730),
     start_date: str = Query(None, description="YYYY-MM-DD, overrides days when paired with end_date"),
     end_date: str = Query(None, description="YYYY-MM-DD exclusive"),
 ):
     """Posting counts per district. Pass start_date+end_date for school-year queries."""
-    _check_admin_key(key)
+    _check_admin_key(request)
     try:
         return JSONResponse(
             await run_in_threadpool(db.get_jobs_by_district, days, start_date, end_date)
@@ -1605,13 +1613,13 @@ async def analytics_jobs_by_district(
 
 @app.get("/api/analytics/posting-trends")
 async def analytics_posting_trends(
-    key: str = Query(...),
+    request: Request,
     days: int = Query(90, ge=1, le=730),
     start_date: str = Query(None, description="YYYY-MM-DD, overrides days when paired with end_date"),
     end_date: str = Query(None, description="YYYY-MM-DD exclusive"),
 ):
     """Daily new-job counts. Pass start_date+end_date for school-year queries."""
-    _check_admin_key(key)
+    _check_admin_key(request)
     try:
         return JSONResponse(
             await run_in_threadpool(db.get_posting_trends, days, start_date, end_date)
@@ -1623,14 +1631,14 @@ async def analytics_posting_trends(
 
 @app.get("/api/analytics/top-titles")
 async def analytics_top_titles(
-    key: str = Query(...),
+    request: Request,
     days: int = Query(90, ge=1, le=730),
     limit: int = Query(20, ge=1, le=100),
     start_date: str = Query(None),
     end_date: str = Query(None),
 ):
     """Most-posted job titles. Pass start_date+end_date for school-year queries."""
-    _check_admin_key(key)
+    _check_admin_key(request)
     try:
         return JSONResponse(
             await run_in_threadpool(db.get_top_job_titles, days, limit, start_date, end_date)
@@ -1642,14 +1650,14 @@ async def analytics_top_titles(
 
 @app.get("/api/analytics/top-categories")
 async def analytics_top_categories(
-    key: str = Query(...),
+    request: Request,
     days: int = Query(90, ge=1, le=730),
     limit: int = Query(10, ge=1, le=50),
     start_date: str = Query(None),
     end_date: str = Query(None),
 ):
     """Job counts by category. Pass start_date+end_date for school-year queries."""
-    _check_admin_key(key)
+    _check_admin_key(request)
     try:
         return JSONResponse(
             await run_in_threadpool(db.get_top_categories, days, limit, start_date, end_date)
@@ -1661,12 +1669,12 @@ async def analytics_top_categories(
 
 @app.get("/api/analytics/district-history")
 async def analytics_district_history(
-    key: str = Query(...),
+    request: Request,
     district: str = Query(...),
     months: int = Query(12, ge=1, le=60),
 ):
     """Monthly posting counts for a single district."""
-    _check_admin_key(key)
+    _check_admin_key(request)
     try:
         return JSONResponse(
             await run_in_threadpool(db.get_district_posting_history, district, months)
@@ -1678,11 +1686,11 @@ async def analytics_district_history(
 
 @app.get("/api/analytics/subscriber-growth")
 async def analytics_subscriber_growth(
-    key: str = Query(...),
+    request: Request,
     days: int = Query(90, ge=1, le=730),
 ):
     """Daily subscriber signups over the last N days."""
-    _check_admin_key(key)
+    _check_admin_key(request)
     try:
         return JSONResponse(await run_in_threadpool(db.get_subscriber_growth, days))
     except Exception as exc:
@@ -1692,12 +1700,12 @@ async def analytics_subscriber_growth(
 
 @app.get("/api/analytics/salary-comparison")
 async def analytics_salary_comparison(
-    key: str = Query(...),
+    request: Request,
     lane: str = Query("BA"),
     experience: int = Query(0, ge=0, le=35),
 ):
     """Compare entry salaries across all districts for a given lane + experience step."""
-    _check_admin_key(key)
+    _check_admin_key(request)
     try:
         return JSONResponse(
             await run_in_threadpool(db.get_salary_comparison, lane, experience)
@@ -1709,11 +1717,11 @@ async def analytics_salary_comparison(
 
 @app.get("/api/analytics/job-lifecycle")
 async def analytics_job_lifecycle(
-    key: str = Query(...),
+    request: Request,
     district: str = Query(None),
 ):
     """Active/inactive job counts and average days-active (all districts or one)."""
-    _check_admin_key(key)
+    _check_admin_key(request)
     try:
         return JSONResponse(
             await run_in_threadpool(db.get_job_lifecycle_stats, district)
@@ -1911,14 +1919,13 @@ def _run_query_picker(question: str) -> dict:
 @app.post("/api/analytics/ask")
 async def analytics_ask(
     request: Request,
-    key: str = Query(...),
 ):
     """Natural-language analytics question → Gemini picks a query → returns data.
 
     Body: {"question": "How many jobs did Cherry Creek post this year?"}
     Response: {"query_id", "params", "explanation", "data", "starter_questions"}
     """
-    _check_admin_key(key)
+    _check_admin_key(request)
 
     body = await request.json()
     question = str(body.get("question", "")).strip()
@@ -2014,21 +2021,18 @@ async def analytics_ask(
 
 
 @app.get("/api/analytics/starter-questions")
-async def analytics_starter_questions(key: str = Query(...)):
+async def analytics_starter_questions(request: Request):
     """Return the pre-built starter questions for the analytics chatbot UI."""
-    _check_admin_key(key)
+    _check_admin_key(request)
     return JSONResponse({"questions": ANALYTICS_STARTER_QUESTIONS})
 
 
 @app.post("/api/admin/send-stats-email")
 async def admin_send_stats_email(
-    key: str = Query(..., description="Admin API key"),
+    request: Request,
 ):
     """Admin-only endpoint to trigger daily stats email immediately."""
-    import secrets as _secrets
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    _check_admin_key(request)
 
     try:
         await run_in_threadpool(send_daily_stats_email)
@@ -2040,16 +2044,13 @@ async def admin_send_stats_email(
 
 @app.post("/api/admin/import-salary-data")
 async def admin_import_salary_data(
-    key: str = Query(..., description="Admin API key"),
+    request: Request,
 ):
     """Admin-only endpoint to import salary data from CSV files."""
-    import secrets as _secrets
+    _check_admin_key(request)
     import sys
     from pathlib import Path
 
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
 
     try:
         # Import the script functions
@@ -2074,25 +2075,19 @@ async def admin_import_salary_data(
 
 
 @app.get("/api/admin/scrape-status")
-async def admin_scrape_status(key: str = Query(...)):
+async def admin_scrape_status(request: Request):
     """Return whether a scrape is currently running."""
-    import secrets as _secrets
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    _check_admin_key(request)
     return JSONResponse({"running": _scrape_running})
 
 
 @app.post("/api/admin/trigger-scrape")
 async def trigger_scrape(
+    request: Request,
     background_tasks: BackgroundTasks,
-    key: str = Query(..., description="Admin API key"),
 ):
     """Admin-only endpoint to manually trigger a full scrape run."""
-    import secrets as _secrets
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    _check_admin_key(request)
 
     # Check if scrape is already running
     global _scrape_running
@@ -2109,14 +2104,11 @@ async def trigger_scrape(
 
 @app.post("/api/admin/rescrape")
 async def admin_rescrape_district(
+    request: Request,
     district: str = Query(..., description="District name"),
-    key: str = Query(..., description="Admin API key"),
 ):
     """Re-scrape a single district and partially update the last scrape result."""
-    import secrets as _secrets
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    _check_admin_key(request)
 
     try:
         result = await run_in_threadpool(_scrape_orchestrator.scrape_single, district)
@@ -2180,14 +2172,11 @@ async def admin_rescrape_district(
 
 @app.post("/api/admin/enable-district")
 async def admin_enable_district(
+    request: Request,
     district: str = Query(..., description="District name to re-enable"),
-    key: str = Query(..., description="Admin API key"),
 ):
     """Re-enable a district that was auto-disabled after consecutive zero-job runs."""
-    import secrets as _secrets
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    _check_admin_key(request)
 
     try:
         await run_in_threadpool(db.set_district_active, district, True)
@@ -2200,14 +2189,11 @@ async def admin_enable_district(
 
 @app.get("/api/admin/scrape-test")
 async def scrape_test(
+    request: Request,
     district: str = Query(..., description="District name to test-scrape"),
-    key: str = Query(..., description="Admin API key"),
 ):
     """Run a scraper for one district without upserting to DB. Returns raw listings."""
-    import secrets as _secrets
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    _check_admin_key(request)
 
     try:
         from scrapers.registry import get_scraper
@@ -2423,26 +2409,6 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str) -> dict:
         tmp_path.unlink(missing_ok=True)
 
 
-def _salary_ceiling(experience_years: int, lane: str) -> int:
-    """Context-aware salary ceiling. Senior educators in high lanes legitimately
-    earn more than flat $160k would allow."""
-    lane_up = lane.upper()
-    is_high_lane = any(x in lane_up for x in ("PHD", "DOCTORATE", "MA+45", "MA+60", "MA+90"))
-    is_senior = experience_years >= 25
-    if is_senior and is_high_lane:
-        return 215_000
-    if is_high_lane:
-        return 185_000
-    if is_senior:
-        return 175_000
-    return 160_000
-
-
-def _salary_floor(experience_years: int, lane: str) -> int:
-    """Context-aware salary floor. Senior rows can't be below a reasonable minimum."""
-    return 30_000 if experience_years == 0 else 35_000
-
-
 def _annotate_salary_rows(rows: list, overrides: dict = None) -> list:
     """Attach a per-row validation object to every row in the grid.
 
@@ -2494,8 +2460,8 @@ def _annotate_salary_rows(rows: list, overrides: dict = None) -> list:
                     "msg": f"Step {step} (${amt:,}) < Step {prev_exp} (${prev_sal:,}) — salary decreased",
                 }
             else:
-                ceiling = _salary_ceiling(step, lane)
-                floor = _salary_floor(step, lane)
+                ceiling = SALARY_MAX
+                floor = SALARY_MIN
                 if amt > ceiling:
                     validation = {
                         "status": "error",
@@ -2511,8 +2477,8 @@ def _annotate_salary_rows(rows: list, overrides: dict = None) -> list:
                 else:
                     validation = {"status": "ok", "type": None, "msg": None}
         else:
-            ceiling = _salary_ceiling(step, lane)
-            floor = _salary_floor(step, lane)
+            ceiling = SALARY_MAX
+            floor = SALARY_MIN
             if amt > ceiling:
                 validation = {
                     "status": "error",
@@ -2558,8 +2524,8 @@ def _audit_salary_rows(rows: list, region: str = "", overrides: dict = None) -> 
         override_key = f"{r['education_lane']}_{r['experience_years']}"
         if override_key in overrides:
             continue  # Manually verified — skip
-        ceiling = _salary_ceiling(r["experience_years"], r["education_lane"])
-        floor = _salary_floor(r["experience_years"], r["education_lane"])
+        ceiling = SALARY_MAX
+        floor = SALARY_MIN
         amt = r["salary_amount"]
         if amt < floor or amt > ceiling:
             issues.append({
@@ -2647,14 +2613,11 @@ def _audit_salary_rows(rows: list, region: str = "", overrides: dict = None) -> 
 
 @app.post("/api/admin/salary-wizard")
 async def salary_wizard_extract(
-    key: str = Query(...),
+    request: Request,
     file: UploadFile = File(...),
 ):
     """Upload a salary schedule PDF, extract with Gemini, return audited JSON."""
-    import secrets as _secrets
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    _check_admin_key(request)
 
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
@@ -2754,12 +2717,19 @@ async def salary_wizard_extract(
 @app.get("/api/admin/salary-wizard/pdf/{pdf_key}")
 async def salary_wizard_serve_pdf(
     pdf_key: str,
-    key: str = Query(...),
+    request: Request,
+    key: str = Query(None),
 ):
-    """Serve a previously-uploaded salary schedule PDF by its MD5 key."""
+    """Serve a previously-uploaded salary schedule PDF by its MD5 key.
+
+    Accepts the admin key from either the X-Admin-Key header (preferred) or
+    the ?key= query parameter (needed for browser <a href> links that open
+    PDFs in a new tab — browsers cannot set custom headers on anchor navigation).
+    """
     import secrets as _secrets
+    provided_key = request.headers.get("x-admin-key", "") or (key or "")
     admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
+    if not admin_api_key or not _secrets.compare_digest(provided_key, admin_api_key):
         raise HTTPException(status_code=403, detail="Invalid admin key.")
 
     # Sanitise key — only hex chars allowed
@@ -2780,13 +2750,9 @@ async def salary_wizard_serve_pdf(
 @app.post("/api/admin/salary-wizard/import")
 async def salary_wizard_import(
     request: Request,
-    key: str = Query(...),
 ):
     """Import extracted salary data into the database."""
-    import secrets as _secrets
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    _check_admin_key(request)
 
     body = await request.json()
     district_name = body.get("district_name", "").strip()
@@ -2954,10 +2920,10 @@ async def salary_wizard_import(
 @app.get("/api/admin/salary-wizard/district/{district_name}")
 async def salary_wizard_get_district(
     district_name: str,
-    key: str = Query(...),
+    request: Request,
 ):
     """Return the full annotated salary grid for one district (for the visual auditor)."""
-    _check_admin_key(key)
+    _check_admin_key(request)
 
     try:
         data = await run_in_threadpool(db.get_district_salary_full, district_name)
@@ -2999,10 +2965,10 @@ async def salary_wizard_get_district(
 @app.delete("/api/admin/salary-wizard/district/{district_name}")
 async def salary_wizard_delete_district(
     district_name: str,
-    key: str = Query(...),
+    request: Request,
 ):
     """Delete all salary data for a district (schedules, rules, history)."""
-    _check_admin_key(key)
+    _check_admin_key(request)
 
     try:
         counts = await run_in_threadpool(db.wipe_district_salary_data, district_name)
@@ -3017,10 +2983,10 @@ async def salary_wizard_delete_district(
 @app.get("/api/admin/salary-history/{district_name}")
 async def salary_history_list(
     district_name: str,
-    key: str = Query(...),
+    request: Request,
 ):
     """List all version snapshots for a district (metadata only, no schedule blob)."""
-    _check_admin_key(key)
+    _check_admin_key(request)
 
     try:
         snapshots = await run_in_threadpool(db.get_salary_history_snapshots, district_name)
@@ -3034,10 +3000,10 @@ async def salary_history_list(
 @app.delete("/api/admin/salary-history/{snapshot_id}")
 async def salary_history_delete(
     snapshot_id: int,
-    key: str = Query(...),
+    request: Request,
 ):
     """Delete one version snapshot from salary_history by id."""
-    _check_admin_key(key)
+    _check_admin_key(request)
 
     try:
         deleted = await run_in_threadpool(db.delete_salary_history_snapshot, snapshot_id)
@@ -3055,13 +3021,9 @@ async def salary_history_delete(
 @app.post("/api/admin/salary-wizard/verify-override")
 async def salary_wizard_set_override(
     request: Request,
-    key: str = Query(...),
 ):
     """Mark a specific lane+step cell as manually verified, silencing audit flags for it."""
-    import secrets as _secrets
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    _check_admin_key(request)
 
     body = await request.json()
     district_name = body.get("district_name", "").strip()
@@ -3089,16 +3051,13 @@ async def salary_wizard_set_override(
 
 @app.delete("/api/admin/salary-wizard/verify-override")
 async def salary_wizard_delete_override(
-    key: str = Query(...),
+    request: Request,
     district_name: str = Query(...),
     lane: str = Query(...),
     step: int = Query(...),
 ):
     """Remove a manually verified override, re-enabling audit checks for that cell."""
-    import secrets as _secrets
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    _check_admin_key(request)
 
     try:
         await run_in_threadpool(db.delete_audit_override, district_name, lane, step)
@@ -3111,12 +3070,9 @@ async def salary_wizard_delete_override(
 
 
 @app.get("/api/admin/salary-coverage")
-async def admin_salary_coverage(key: str = Query(...)):
+async def admin_salary_coverage(request: Request):
     """Return salary schedule coverage + per-district audit status from the DB."""
-    import secrets as _secrets
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    _check_admin_key(request)
 
     try:
         summary_rows = await run_in_threadpool(db.get_salary_coverage)
@@ -3189,7 +3145,7 @@ async def get_stats():
         one_week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
         total_jobs = await run_in_threadpool(db.count_jobs_since, ninety_days_ago)
         total_districts = await run_in_threadpool(db.count_active_districts)
-        new_this_week = await run_in_threadpool(db.count_new_jobs_since, one_week_ago)
+        new_this_week = await run_in_threadpool(db.count_jobs_since, one_week_ago)
         last_scrape = await run_in_threadpool(db.get_last_scrape_time)
         last_updated = last_scrape.isoformat() if last_scrape else None
     except Exception as exc:
@@ -3280,6 +3236,8 @@ def purge_excluded_jobs() -> None:
     if allow_clauses:
         where += f" AND ({' AND '.join(allow_clauses)})"
 
+    # Safety: f-string only assembles SQL structure (count of %s placeholders, AND/OR).
+    # All exclusion term values are in `params` and passed to execute() separately.
     sql = f"DELETE FROM jobs WHERE {where};"
 
     with db._cursor() as cur:
@@ -3472,8 +3430,8 @@ def send_daily_stats_email() -> None:
         one_day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
 
         total_jobs = db.count_jobs_since(ninety_days_ago)
-        new_this_week = db.count_new_jobs_since(one_week_ago)
-        new_today = db.count_new_jobs_since(one_day_ago)
+        new_this_week = db.count_jobs_since(one_week_ago)
+        new_today = db.count_jobs_since(one_day_ago)
         total_districts = db.count_active_districts()
         total_subscribers = db.count_subscribers()
 

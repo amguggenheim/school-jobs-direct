@@ -1091,6 +1091,8 @@
   <script>
     // ── Auth ──────────────────────────────────────────────────────────────────
     let adminKey = sessionStorage.getItem('adminKey') || new URLSearchParams(window.location.search).get('key');
+    // Seed sessionStorage from URL on first visit so refresh keeps the key
+    if (adminKey) sessionStorage.setItem('adminKey', adminKey);
 
     if (adminKey) {
       showDashboard();
@@ -1101,7 +1103,7 @@
       if (!val) return;
       adminKey = val;
       sessionStorage.setItem('adminKey', val);
-      history.replaceState({}, '', window.location.pathname + '?key=' + encodeURIComponent(val) + window.location.hash);
+      history.replaceState({}, '', window.location.pathname + window.location.hash);
       showDashboard();
     }
 
@@ -1136,7 +1138,7 @@
       document.getElementById('tab-' + name).classList.add('active');
       document.getElementById('nav-' + name).classList.add('active');
       document.getElementById('topbar-title').textContent = TAB_TITLES[name];
-      history.replaceState({}, '', window.location.pathname + (adminKey ? '?key=' + encodeURIComponent(adminKey) : '') + '#' + name);
+      history.replaceState({}, '', window.location.pathname + '#' + name);
 
       if (!tabLoaded[name]) {
         if (name === 'analytics') loadAnalytics();
@@ -1168,7 +1170,7 @@
     async function pollScrapeStatus() {
       if (!adminKey) return;
       try {
-        const resp = await fetch('/api/admin/scrape-status?key=' + encodeURIComponent(adminKey));
+        const resp = await fetch('/api/admin/scrape-status', { headers: { 'X-Admin-Key': adminKey } });
         if (!resp.ok) return;
         const data = await resp.json();
         const badge = document.getElementById('scrape-running-badge');
@@ -1205,7 +1207,7 @@
     async function pollHealth() {
       if (!adminKey) return;
       try {
-        const resp = await fetch('/api/admin/scrape-health?key=' + encodeURIComponent(adminKey));
+        const resp = await fetch('/api/admin/scrape-health', { headers: { 'X-Admin-Key': adminKey } });
         if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
         const data = await resp.json();
         renderHealthBadge(data);
@@ -1240,7 +1242,7 @@
       content.style.display = 'none';
 
       try {
-        const resp = await fetch('/api/admin/analytics?key=' + encodeURIComponent(adminKey) + '&days=30');
+        const resp = await fetch('/api/admin/analytics?days=30', { headers: { 'X-Admin-Key': adminKey } });
         if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         const data = await resp.json();
@@ -1282,7 +1284,7 @@
 
       // Load starter questions
       try {
-        const resp = await fetch('/api/analytics/starter-questions?key=' + encodeURIComponent(adminKey));
+        const resp = await fetch('/api/analytics/starter-questions', { headers: { 'X-Admin-Key': adminKey } });
         if (!resp.ok) return;
         const data = await resp.json();
         const container = document.getElementById('starter-chips');
@@ -1316,11 +1318,11 @@
       resultEl.innerHTML = '<div class="query-loading">Thinking...</div>';
 
       try {
-        const resp = await fetch(
-          '/api/analytics/ask?key=' + encodeURIComponent(adminKey),
-          { method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ question }) }
-        );
+        const resp = await fetch('/api/analytics/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+          body: JSON.stringify({ question })
+        });
         if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
         const data = await resp.json();
         renderQueryResult(data);
@@ -1410,7 +1412,7 @@
       content.style.display = 'none';
 
       try {
-        const resp = await fetch('/api/admin/scrape-audit?key=' + encodeURIComponent(adminKey));
+        const resp = await fetch('/api/admin/scrape-audit', { headers: { 'X-Admin-Key': adminKey } });
         if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         const data = await resp.json();
@@ -1544,7 +1546,7 @@
     async function triggerScrape() {
       if (!adminKey) return;
       try {
-        const resp = await fetch('/api/admin/trigger-scrape?key=' + encodeURIComponent(adminKey), { method: 'POST' });
+        const resp = await fetch('/api/admin/trigger-scrape', { method: 'POST', headers: { 'X-Admin-Key': adminKey } });
         const data = await resp.json();
         alert(data.message || 'Scrape triggered.');
         // Start fast polling immediately so indicator appears right away
@@ -1563,8 +1565,8 @@
       if (!confirm(`Re-enable "${districtName}"? It will be scraped on the next run.`)) return;
       try {
         const resp = await fetch(
-          `/api/admin/enable-district?district=${encodeURIComponent(districtName)}&key=${encodeURIComponent(adminKey)}`,
-          { method: 'POST' }
+          `/api/admin/enable-district?district=${encodeURIComponent(districtName)}`,
+          { method: 'POST', headers: { 'X-Admin-Key': adminKey } }
         );
         const data = await resp.json();
         if (resp.ok) {
@@ -1702,8 +1704,9 @@
       try {
         const formData = new FormData();
         formData.append('file', fileInput.files[0]);
-        const resp = await fetch('/api/admin/salary-wizard?key=' + encodeURIComponent(adminKey), {
+        const resp = await fetch('/api/admin/salary-wizard', {
           method: 'POST',
+          headers: { 'X-Admin-Key': adminKey },
           body: formData,
         });
         if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
@@ -1770,7 +1773,7 @@
       const flags = data.extraction_flags || {};
       const pages = flags.salary_table_pages || [];
       const pdfKey = data.pdf_key || '';
-      const adminKey = new URLSearchParams(location.search).get('key') || '';
+      // adminKey is from outer scope (sessionStorage); used for PDF links below
       const flagParts = [];
       if (flags.employee_classification) flagParts.push(`<span style="color:#276749;font-weight:600;">${esc(flags.employee_classification)}</span>`);
       if (flags.document_status && flags.document_status !== 'Unknown') flagParts.push(esc(flags.document_status));
@@ -1851,9 +1854,9 @@
       if (forceReason) payload.force_reason = forceReason;
 
       try {
-        const resp = await fetch('/api/admin/salary-wizard/import?key=' + encodeURIComponent(adminKey), {
+        const resp = await fetch('/api/admin/salary-wizard/import', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
           body: JSON.stringify(payload),
         });
         if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
@@ -1917,7 +1920,7 @@
       content.style.display = 'none';
 
       try {
-        const resp = await fetch('/api/admin/salary-coverage?key=' + encodeURIComponent(adminKey));
+        const resp = await fetch('/api/admin/salary-coverage', { headers: { 'X-Admin-Key': adminKey } });
         if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         const data = await resp.json();
@@ -2032,9 +2035,10 @@
       document.getElementById('detail-history').innerHTML = '<div class="loading">Loading history…</div>';
 
       try {
+        const hdrs = { 'X-Admin-Key': adminKey };
         const [detailResp, histResp] = await Promise.all([
-          fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(districtName)}?key=${encodeURIComponent(adminKey)}`),
-          fetch(`/api/admin/salary-history/${encodeURIComponent(districtName)}?key=${encodeURIComponent(adminKey)}`),
+          fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(districtName)}`, { headers: hdrs }),
+          fetch(`/api/admin/salary-history/${encodeURIComponent(districtName)}`, { headers: hdrs }),
         ]);
 
         if (detailResp.status === 403 || histResp.status === 403) { showKeyForm('Session expired'); return; }
@@ -2179,8 +2183,8 @@
         if (!confirm(`Remove verification for ${lane} step ${step}?`)) return;
         btn.disabled = true;
         try {
-          const url = `/api/admin/salary-wizard/verify-override?key=${encodeURIComponent(adminKey)}&district_name=${encodeURIComponent(districtName)}&lane=${encodeURIComponent(lane)}&step=${step}`;
-          const resp = await fetch(url, { method: 'DELETE' });
+          const url = `/api/admin/salary-wizard/verify-override?district_name=${encodeURIComponent(districtName)}&lane=${encodeURIComponent(lane)}&step=${step}`;
+          const resp = await fetch(url, { method: 'DELETE', headers: { 'X-Admin-Key': adminKey } });
           if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
           openSalaryDetail(districtName);
         } catch(e) {
@@ -2194,9 +2198,9 @@
         btn.disabled = true;
         btn.textContent = '…';
         try {
-          const resp = await fetch(`/api/admin/salary-wizard/verify-override?key=${encodeURIComponent(adminKey)}`, {
+          const resp = await fetch('/api/admin/salary-wizard/verify-override', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
             body: JSON.stringify({ district_name: districtName, lane, step, note }),
           });
           if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
@@ -2236,9 +2240,9 @@
       errEl.style.display = 'none';
 
       try {
-        const resp = await fetch(`/api/admin/salary-wizard/import?key=${encodeURIComponent(adminKey)}`, {
+        const resp = await fetch('/api/admin/salary-wizard/import', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
           body: JSON.stringify({
             district_name: _currentDistrict,
             school_year: _currentSchoolYear,
@@ -2276,8 +2280,9 @@
       const errEl = document.getElementById('detail-error');
       errEl.style.display = 'none';
       try {
-        const resp = await fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(_currentDistrict)}?key=${encodeURIComponent(adminKey)}`, {
+        const resp = await fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(_currentDistrict)}`, {
           method: 'DELETE',
+          headers: { 'X-Admin-Key': adminKey },
         });
         if (resp.status === 403) { showKeyForm('Session expired'); return; }
         if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail || 'HTTP ' + resp.status); }
@@ -2457,10 +2462,10 @@
     async function confirmDeleteSnapshot(snapshotId) {
       if (!confirm(`Delete version snapshot #${snapshotId}? This cannot be undone.`)) return;
       try {
-        const resp = await fetch(`/api/admin/salary-history/${snapshotId}?key=${encodeURIComponent(adminKey)}`, { method: 'DELETE' });
+        const resp = await fetch(`/api/admin/salary-history/${snapshotId}`, { method: 'DELETE', headers: { 'X-Admin-Key': adminKey } });
         if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
         // Reload history in-place
-        const histResp = await fetch(`/api/admin/salary-history/${encodeURIComponent(_currentDistrict)}?key=${encodeURIComponent(adminKey)}`);
+        const histResp = await fetch(`/api/admin/salary-history/${encodeURIComponent(_currentDistrict)}`, { headers: { 'X-Admin-Key': adminKey } });
         if (histResp.ok) { const hd = await histResp.json(); renderHistoryList(hd.snapshots || []); }
       } catch(e) {
         alert('Delete failed: ' + e.message);
@@ -2519,10 +2524,10 @@
       btn.disabled = true;
       btn.textContent = 'Saving…';
       try {
-        const resp = await fetch('/api/admin/salary-wizard/verify-override?key=' + encodeURIComponent(adminKey), {
+        const resp = await fetch('/api/admin/salary-wizard/verify-override', {
           method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({district_name: districtName, lane, step, note}),
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+          body: JSON.stringify({ district_name: districtName, lane, step, note }),
         });
         if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail || resp.statusText); }
         btn.textContent = '✓ Verified';
