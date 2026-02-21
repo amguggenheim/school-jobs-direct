@@ -159,6 +159,14 @@ def audit_district(
     """
     issues: list[str] = []
 
+    # Helper used across several checks below — must be defined before first use.
+    def _lane_rank(name: str) -> int:
+        nl = name.lower()
+        for i, prefix in enumerate(_LANE_ORDER):
+            if nl == prefix or nl.startswith(prefix + "+") or nl == prefix.replace("+", " "):
+                return i
+        return 999  # unknown lanes sort last
+
     # ── 0. Extraction quality flags (from Gemini) ──────────────────────
     if extraction_flags:
         # Employee classification — the single most dangerous wrong-table error
@@ -665,13 +673,6 @@ def audit_district(
     # ── 12. Cross-lane ordering — entry step + all steps ─────────────────
     # At every step, each lane should pay ≥ the previous lane in canonical order.
     # Group violations by lane pair so the report isn't verbose.
-    def _lane_rank(name: str) -> int:
-        nl = name.lower()
-        for i, prefix in enumerate(_LANE_ORDER):
-            if nl == prefix or nl.startswith(prefix + "+") or nl == prefix.replace("+", " "):
-                return i
-        return 999  # unknown lanes sort last
-
     if experiences:
         entry_exp = experiences[0]
         # Entry-step violations (reported individually — most important)

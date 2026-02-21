@@ -1937,7 +1937,9 @@
         }
         if (!resp.ok) {
           const err = await resp.json().catch(() => ({ detail: 'HTTP ' + resp.status }));
-          btn.textContent = '❌ Error';
+          const msg = err.detail || ('HTTP ' + resp.status);
+          btn.textContent = '❌ ' + msg.slice(0, 60);
+          btn.title = msg;
           btn.style.background = '#c53030';
           btn.disabled = false;
           return;
