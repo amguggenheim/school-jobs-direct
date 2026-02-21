@@ -4,15 +4,18 @@ OneBoard CBA Hunter — find and download Collective Bargaining Agreements
 and salary schedule PDFs from school district websites.
 
 Three search phases (all optional, all independent):
-  1. Google search  (requires googlesearch-python, often rate-limited)
-  2. Website crawl  (crawls district HR pages directly)
-  3. Wayback Machine (Internet Archive CDX API — finds historical PDFs)
+  1. DuckDuckGo search  (searches by district NAME, not ATS URL)
+  2. Website crawl      (crawls actual district website, not ATS job board)
+  3. Wayback Machine    (Internet Archive CDX API — finds historical PDFs)
+
+Note: The registry stores ATS job board URLs (Oracle, Workday, Applitrack, etc.).
+The hunter detects these and finds the real district website via DDG before crawling.
 
 Usage:
   python scripts/cba_hunter.py --include-inactive --output ~/Desktop/CBAs
   python scripts/cba_hunter.py --district "Cherry Creek" --output ~/Desktop/CBAs
   python scripts/cba_hunter.py --name "Poudre" --url https://www.psdschools.org --output ~/Desktop/CBAs
-  python scripts/cba_hunter.py --no-google --output ~/Desktop/CBAs   # skip Google (if rate-limited)
+  python scripts/cba_hunter.py --no-search --output ~/Desktop/CBAs   # skip DDG (crawl + Wayback only)
   python scripts/cba_hunter.py --years-back 5 --output ~/Desktop/CBAs  # Wayback back 5 years
 
 PDFs land in {output}/{district_slug}/ alongside a _manifest.txt.
@@ -35,12 +38,6 @@ from typing import Any
 import requests
 from bs4 import BeautifulSoup
 import yaml
-
-try:
-    from googlesearch import search as _google_search
-    HAS_GOOGLE = True
-except ImportError:
-    HAS_GOOGLE = False
 
 # ── Path setup ────────────────────────────────────────────────────────────────
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -107,8 +104,32 @@ HEADERS = {
 }
 
 REQUEST_DELAY = 1.5
-GOOGLE_DELAY = 4.0
+DDG_DELAY = 3.0
 WAYBACK_DELAY = 1.0
+
+# ATS job board domains — registry URLs on these need real-website lookup before crawling
+ATS_DOMAINS = {
+    "oraclecloud.com",
+    "myworkdayjobs.com",
+    "applitrack.com",
+    "generalasp.com",
+    "schoolspring.com",
+    "redroverk12.com",
+    "tedk12.com",
+    "erecruit.com",
+    "phl.applitrack.com",
+}
+
+DDG_SEARCH_URL = "https://html.duckduckgo.com/html/"
+DDG_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/124.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml",
+    "Content-Type": "application/x-www-form-urlencoded",
+}
 MAX_DEPTH = 3
 MAX_PAGES = 60
 MAX_GOOGLE_RESULTS = 10
@@ -131,6 +152,14 @@ def is_cba_related(text: str) -> bool:
 def is_pdf_url(url: str) -> bool:
     p = urllib.parse.urlparse(url.lower())
     return p.path.endswith(".pdf") or "pdf" in p.query.lower()
+
+
+def is_ats_url(url: str) -> bool:
+    """Return True if the URL is an ATS job board (not the district's own site)."""
+    if not url:
+        return True
+    domain = urllib.parse.urlparse(url).netloc.lower()
+    return any(ats in domain for ats in ATS_DOMAINS)
 
 
 def normalize_url(base: str, href: str) -> str | None:
@@ -179,38 +208,86 @@ def download_pdf(url: str, dest: Path, session: requests.Session) -> bool:
         return False
 
 
-# ── Phase 1: Google search ────────────────────────────────────────────────────
+# ── Phase 1: DuckDuckGo search ────────────────────────────────────────────────
 
-def search_google(district_name: str) -> list[str]:
-    if not HAS_GOOGLE:
-        print("    ⚠ googlesearch-python not installed — skipping Google phase")
-        print("      Install with: pip3 install googlesearch-python")
+def search_duckduckgo(
+    query: str,
+    session: requests.Session,
+    max_results: int = 10,
+    verbose: bool = False,
+) -> list[str]:
+    """Search DuckDuckGo HTML endpoint. Returns list of result URLs.
+
+    Uses the non-JS html.duckduckgo.com endpoint — works without a browser.
+    """
+    try:
+        resp = session.post(
+            DDG_SEARCH_URL,
+            data={"q": query},
+            headers=DDG_HEADERS,
+            timeout=REQUEST_TIMEOUT,
+        )
+        resp.raise_for_status()
+        soup = BeautifulSoup(resp.text, "html.parser")
+        urls: list[str] = []
+        for a in soup.select("a.result__a"):
+            href = a.get("href", "")
+            if href and href.startswith("http") and href not in urls:
+                if verbose:
+                    print(f"      DDG result: {href[:100]}")
+                urls.append(href)
+                if len(urls) >= max_results:
+                    break
+        return urls
+    except Exception as exc:
+        logger.warning("DDG search error for '%s': %s", query, exc)
         return []
 
+
+def find_district_website(district_name: str, session: requests.Session) -> str | None:
+    """Use DDG to find the main district website (not an ATS job board).
+
+    Searches for the district by name, filters out known ATS domains, and
+    returns the root URL (scheme + domain) of the first real match.
+    """
+    skip_domains = {"wikipedia.org", "linkedin.com", "indeed.com", "glassdoor.com",
+                    "niche.com", "greatschools.org", "facebook.com", "twitter.com"}
+
+    queries = [
+        f'"{district_name}" official website',
+        f'{district_name} school district',
+    ]
+    for q in queries:
+        print(f"    DDG site lookup: {q[:70]}")
+        urls = search_duckduckgo(q, session, max_results=5)
+        time.sleep(DDG_DELAY)
+        for url in urls:
+            if is_ats_url(url):
+                continue
+            parsed = urllib.parse.urlparse(url)
+            domain = parsed.netloc.lower()
+            if any(skip in domain for skip in skip_domains):
+                continue
+            root = f"{parsed.scheme}://{parsed.netloc}"
+            return root
+    return None
+
+
+def search_district_pdfs(
+    district_name: str,
+    session: requests.Session,
+    verbose: bool = False,
+) -> list[str]:
+    """Run DDG PDF queries for a district. Returns all result URLs (PDF and page)."""
     found: list[str] = []
-    blocked = 0
     for tmpl in SEARCH_QUERIES:
         query = tmpl.format(district=district_name)
-        print(f"    Google: {query[:70]}")
-        try:
-            results = list(_google_search(query, num_results=MAX_GOOGLE_RESULTS, lang="en"))
-            for url in results:
-                if url not in found:
-                    found.append(url)
-            time.sleep(GOOGLE_DELAY)
-        except Exception as exc:
-            err = str(exc).lower()
-            if "429" in err or "rate" in err or "captcha" in err or "blocked" in err:
-                blocked += 1
-                print(f"    ⚠ Google rate-limited — backing off {GOOGLE_DELAY * 3:.0f}s")
-                time.sleep(GOOGLE_DELAY * 3)
-            else:
-                logger.warning("Google search error: %s", exc)
-                time.sleep(GOOGLE_DELAY)
-
-    if blocked >= 3:
-        print("    ⚠ Google blocked multiple queries. Re-run with --no-google to skip.")
-
+        print(f"    DDG: {query[:70]}")
+        urls = search_duckduckgo(query, session, max_results=MAX_GOOGLE_RESULTS, verbose=verbose)
+        for url in urls:
+            if url not in found:
+                found.append(url)
+        time.sleep(DDG_DELAY)
     return found
 
 
@@ -415,7 +492,7 @@ def hunt_district(
     district_url: str | None,
     output_dir: Path,
     session: requests.Session,
-    use_google: bool = True,
+    use_search: bool = True,
     years_back: int = 0,
 ) -> list[str]:
     slug = slugify(district_name)
@@ -425,7 +502,8 @@ def hunt_district(
     print(f"\n{'─'*60}")
     print(f"  {district_name}")
     if district_url:
-        print(f"  {district_url}")
+        ats_flag = " [ATS job board — will find real site]" if is_ats_url(district_url) else ""
+        print(f"  {district_url}{ats_flag}")
     print(f"{'─'*60}")
 
     all_pdf_entries: list[dict[str, str]] = []
@@ -437,39 +515,59 @@ def hunt_district(
                 seen_urls.add(e["url"])
                 all_pdf_entries.append(e)
 
-    # Phase 1: Google
-    if use_google:
-        print("  Phase 1: Google")
-        google_urls = search_google(district_name)
+    # Resolve the real district website (not the ATS job board URL)
+    # Used for crawl phase and Wayback domain lookup
+    if district_url and not is_ats_url(district_url):
+        real_website = district_url  # registry URL is already the district's own domain
+    elif use_search:
+        # Registry URL is an ATS — find the real site via DDG
+        print("  Finding district website (registry URL is ATS job board)...")
+        real_website = find_district_website(district_name, session)
+        if real_website:
+            print(f"  Website: {real_website}")
+        else:
+            print("  Could not find district website — crawl phase will be skipped")
+    else:
+        real_website = None
+
+    # Phase 1: DuckDuckGo search (by district NAME — never crawls ATS URLs)
+    if use_search:
+        print("  Phase 1: DuckDuckGo search")
+        ddg_urls = search_district_pdfs(district_name, session)
         page_urls = []
-        for u in google_urls:
+        for u in ddg_urls:
             if is_pdf_url(u):
-                _add([{"url": u, "context": u, "source": "google"}])
+                _add([{"url": u, "context": u, "source": "ddg"}])
             else:
                 page_urls.append(u)
-        print(f"    {sum(1 for e in all_pdf_entries if e.get('source')=='google')} PDF link(s) from Google")
+        n_pdf = sum(1 for e in all_pdf_entries if e.get("source") == "ddg")
+        print(f"    {n_pdf} direct PDF link(s) from DuckDuckGo, {len(page_urls)} page(s) to crawl")
     else:
         page_urls = []
-        print("  Phase 1: Google skipped (--no-google)")
+        print("  Phase 1: DuckDuckGo search skipped (--no-search)")
 
-    # Phase 2: Website crawl
+    # Phase 2: Website crawl (real district website + DDG page results)
     print("  Phase 2: Site crawl")
-    crawl_seeds = []
-    if district_url:
-        crawl_seeds.append(district_url)
-    if use_google:
-        crawl_seeds.extend(page_urls[:5])
+    crawl_seeds: list[str] = []
+    if real_website:
+        crawl_seeds.append(real_website)
+    if use_search:
+        # Also crawl non-ATS page results from DDG (district HR pages, union sites, etc.)
+        for u in page_urls[:5]:
+            if u not in crawl_seeds:
+                crawl_seeds.append(u)
 
     for seed in crawl_seeds:
         _add(crawl_site(seed, session))
 
     if not crawl_seeds:
-        print("    No URLs to crawl (no district URL in registry)")
+        print("    No URLs to crawl")
 
-    # Phase 3: Wayback Machine
-    if years_back > 0 and district_url:
+    # Phase 3: Wayback Machine (use real district website domain)
+    wayback_url = real_website or district_url
+    if years_back > 0 and wayback_url:
         print(f"  Phase 3: Wayback Machine ({years_back} years back)")
-        _add(search_wayback(district_url, district_name, years_back, session))
+        _add(search_wayback(wayback_url, district_name, years_back, session))
     elif years_back > 0:
         print("  Phase 3: Wayback skipped (no district URL)")
     else:
@@ -536,14 +634,14 @@ Examples:
   # Full run — all inactive CO districts, 5 years of Wayback history, save to Desktop
   python scripts/cba_hunter.py --include-inactive --years-back 5 --output ~/Desktop/CBAs
 
-  # Single district
+  # Single district by name (registry URL auto-detected as ATS, real site found via DDG)
   python scripts/cba_hunter.py --district "Cherry Creek" --years-back 5 --output ~/Desktop/CBAs
 
-  # One-off with explicit URL
+  # One-off with explicit district website URL
   python scripts/cba_hunter.py --name "Poudre School District" --url https://www.psdschools.org --years-back 5 --output ~/Desktop/CBAs
 
-  # Skip Google if rate-limited (crawl + Wayback only)
-  python scripts/cba_hunter.py --include-inactive --no-google --years-back 5 --output ~/Desktop/CBAs
+  # Crawl + Wayback only (skip DuckDuckGo search)
+  python scripts/cba_hunter.py --include-inactive --no-search --years-back 5 --output ~/Desktop/CBAs
 
 PDFs land in {output}/{district_slug}/ alongside a _manifest.txt.
 """,
@@ -556,8 +654,8 @@ PDFs land in {output}/{district_slug}/ alongside a _manifest.txt.
         help="District website URL for a one-off hunt (use with --name)")
     parser.add_argument("--output", metavar="DIR", default=str(OUTPUT_DIR),
         help=f"Output directory (default: {OUTPUT_DIR})")
-    parser.add_argument("--no-google", dest="no_google", action="store_true",
-        help="Skip Google search phase (useful when rate-limited)")
+    parser.add_argument("--no-search", dest="no_search", action="store_true",
+        help="Skip DuckDuckGo search phase (crawl + Wayback only)")
     parser.add_argument("--include-inactive", dest="include_inactive", action="store_true",
         help="Also hunt districts marked active:false (Internal/TalentEd districts)")
     parser.add_argument("--years-back", dest="years_back", type=int, default=0, metavar="N",
@@ -569,7 +667,7 @@ PDFs land in {output}/{district_slug}/ alongside a _manifest.txt.
 
     session = requests.Session()
     session.headers.update(HEADERS)
-    use_google = not args.no_google
+    use_search = not args.no_search
 
     if args.years_back > 0:
         print(f"Wayback Machine enabled — searching {args.years_back} years back")
@@ -578,7 +676,7 @@ PDFs land in {output}/{district_slug}/ alongside a _manifest.txt.
     if args.name:
         hunt_district(
             args.name, args.url or None, output_dir, session,
-            use_google=use_google, years_back=args.years_back,
+            use_search=use_search, years_back=args.years_back,
         )
         return
 
@@ -601,7 +699,7 @@ PDFs land in {output}/{district_slug}/ alongside a _manifest.txt.
     for d in districts:
         files = hunt_district(
             d["name"], d["url"] or None, output_dir, session,
-            use_google=use_google, years_back=args.years_back,
+            use_search=use_search, years_back=args.years_back,
         )
         total += len(files)
 
