@@ -776,25 +776,41 @@ def _district_slug(name: str) -> str:
     return slug.strip("_")
 
 
+# Known alternate/legal names → canonical district names (mirrors app.py)
+_SALARY_NAME_ALIASES: dict[str, str] = {
+    "school district no. 1 in the city and county of denver, state of colorado": "Denver Public Schools",
+    "school district no. 1, city and county of denver": "Denver Public Schools",
+    "denver public schools district no. 1": "Denver Public Schools",
+}
+
+
 def _normalize_district_name_db(district_name: str, db) -> str:
     """Match an extracted district name against the canonical districts table.
 
     Tries in order:
-      1. Exact case-insensitive match
-      2. Canonical name contains the extracted name (substring)
-      3. Extracted name contains the canonical name (substring)
+      1. Hard-coded alias dict (_SALARY_NAME_ALIASES)
+      2. Exact case-insensitive match
+      3. Canonical name contains the extracted name (substring)
+      4. Extracted name contains the canonical name (substring)
 
     Returns the canonical name on a unique match, otherwise the original.
     """
     if not district_name:
         return district_name
     name_lower = district_name.strip().lower()
+
+    # 1. Alias lookup
+    if name_lower in _SALARY_NAME_ALIASES:
+        return _SALARY_NAME_ALIASES[name_lower]
+
     try:
         with db._cursor() as cur:
+            # 2. Exact case-insensitive
             cur.execute("SELECT name FROM districts WHERE LOWER(name) = %s", (name_lower,))
             row = cur.fetchone()
             if row:
                 return row[0]
+            # 3 & 4. Substring in either direction
             cur.execute(
                 "SELECT name FROM districts "
                 "WHERE LOWER(name) ILIKE %s OR %s ILIKE CONCAT('%%', LOWER(name), '%%')",
@@ -1029,6 +1045,43 @@ CRITICAL — extraction_flags rules:
 """
 
 
+def _close_truncated_json(text: str) -> str | None:
+    """Try to close a truncated JSON string (e.g. Gemini hit its output token limit).
+
+    Tracks bracket/brace depth and open strings, then appends the minimum
+    closing characters needed to produce syntactically complete JSON.
+    Returns the closed string, or None if the text already appears complete.
+    """
+    stack: list[str] = []
+    in_string = False
+    escaped = False
+    for ch in text:
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\" and in_string:
+            escaped = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+            continue
+        if in_string:
+            continue
+        if ch in "{[":
+            stack.append("}" if ch == "{" else "]")
+        elif ch in "}]" and stack:
+            stack.pop()
+    if not stack:
+        return None  # already structurally complete
+    body = text.rstrip()
+    if in_string:
+        body += '"'  # close the dangling string value
+        body = body.rstrip()
+    if body.endswith(","):
+        body = body[:-1].rstrip()  # strip trailing comma before closures
+    return body + "".join(reversed(stack))
+
+
 def _parse_gemini_json(text: str, sidecar_path: Path | None = None) -> dict:
     """Parse Gemini JSON output, recovering from common malformations.
 
@@ -1077,6 +1130,18 @@ def _parse_gemini_json(text: str, sidecar_path: Path | None = None) -> dict:
                     attempt = attempt[:lb] + '\\"' + attempt[lb + 1:]
                 else:
                     break  # no fixable quote found; stop retrying
+
+    # ── Last resort: close truncated JSON (Gemini hit output token limit) ───
+    closed = _close_truncated_json(text)
+    if closed:
+        try:
+            result = json.loads(closed)
+            logger.warning(
+                "[Gemini] Repaired truncated JSON response — some trailing data may be missing"
+            )
+            return result
+        except json.JSONDecodeError:
+            pass
 
     # ── All recovery attempts failed ─────────────────────────────────────────
     if sidecar_path is not None:

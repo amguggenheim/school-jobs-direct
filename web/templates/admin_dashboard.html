@@ -999,7 +999,31 @@
                     <tbody id="extraction-rows"></tbody>
                   </table>
                 </div>
-                <div id="extraction-rules" style="margin-top:12px;font-size:13px;color:#555;"></div>
+                <!-- Editable rules / stipends -->
+                <div id="extraction-rules-section" style="margin-top:14px;border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:#f7fafc;border-bottom:1px solid #e2e8f0;cursor:pointer;" onclick="_toggleRulesEdit()">
+                    <span style="font-size:12.5px;font-weight:600;color:#2d3748;">Rules &amp; Stipends</span>
+                    <span id="rules-toggle-icon" style="font-size:11px;color:#718096;">▸ edit</span>
+                  </div>
+                  <div id="extraction-rules" style="padding:8px 12px;font-size:13px;color:#555;"></div>
+                  <div id="rules-edit-panel" style="display:none;padding:10px 12px;border-top:1px solid #e2e8f0;background:#fff;">
+                    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;">
+                      <label style="font-size:12px;color:#4a5568;">
+                        Max entry credit (yrs)
+                        <input id="rules-max-entry" type="number" min="0" max="20" placeholder="—"
+                          style="display:block;margin-top:3px;width:80px;padding:3px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:13px;">
+                      </label>
+                      <label style="font-size:12px;color:#4a5568;flex:1;min-width:200px;">
+                        Notes
+                        <input id="rules-notes" type="text" placeholder="e.g. BA+30 treated as MA"
+                          style="display:block;margin-top:3px;width:100%;padding:3px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:13px;">
+                      </label>
+                    </div>
+                    <div style="font-size:12px;font-weight:600;color:#4a5568;margin-bottom:6px;">Stipends</div>
+                    <div id="stipends-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+                    <button onclick="_addStipendRow()" style="margin-top:8px;padding:3px 10px;font-size:12px;background:#ebf8ff;color:#2b6cb0;border:1px solid #90cdf4;border-radius:4px;cursor:pointer;">+ Add stipend</button>
+                  </div>
+                </div>
                 <div id="extraction-flags" style="margin-top:10px;"></div>
               </div>
 
@@ -1034,6 +1058,10 @@
               <span class="detail-school-year" id="detail-school-year"></span>
             </div>
             <div class="detail-actions">
+              <a id="detail-public-link" href="#" target="_blank"
+                style="display:inline-flex;align-items:center;gap:4px;padding:5px 10px;font-size:12px;background:#ebf8ff;color:#2b6cb0;border:1px solid #90cdf4;border-radius:4px;text-decoration:none;white-space:nowrap;">
+                🔗 Public page
+              </a>
               <button class="btn btn-success" id="detail-save-btn" onclick="saveDistrictEdits()">Save Changes</button>
               <button class="btn btn-danger" onclick="confirmDeleteDistrict()">Delete District</button>
             </div>
@@ -1169,15 +1197,42 @@
     }
 
     window.addEventListener('hashchange', () => {
-      const hash = window.location.hash.replace('#', '');
-      if (hash === 'analytics' || hash === 'scrape' || hash === 'salary') switchTab(hash);
+      const hash = window.location.hash.slice(1);
+      if (hash.startsWith('d=')) {
+        // Deep link to a salary district: switch to salary tab first, then open district
+        const district = decodeURIComponent(hash.slice(2));
+        switchTab('salary');
+        // Wait for loadSalary to complete (it sets tabLoaded.salary = true when done)
+        const tryOpen = (attempts) => {
+          if (window._salaryLoaded) { openSalaryDetail(district, { pushState: false }); return; }
+          if (attempts > 0) setTimeout(() => tryOpen(attempts - 1), 200);
+        };
+        tryOpen(15);
+      } else {
+        const validTabs = ['analytics', 'query', 'scrape', 'salary'];
+        if (validTabs.includes(hash)) switchTab(hash);
+      }
     });
 
     function initDashboard() {
-      const hash = window.location.hash.replace('#', '');
+      const hash = window.location.hash.slice(1);
       const validTabs = ['analytics', 'query', 'scrape', 'salary'];
-      const startTab = validTabs.includes(hash) ? hash : 'analytics';
+      let startTab = 'analytics';
+      let startDistrict = null;
+      if (hash.startsWith('d=')) {
+        startTab = 'salary';
+        startDistrict = decodeURIComponent(hash.slice(2));
+      } else if (validTabs.includes(hash)) {
+        startTab = hash;
+      }
       switchTab(startTab);
+      if (startDistrict) {
+        const tryOpen = (attempts) => {
+          if (window._salaryLoaded) { openSalaryDetail(startDistrict, { pushState: false }); return; }
+          if (attempts > 0) setTimeout(() => tryOpen(attempts - 1), 200);
+        };
+        tryOpen(15);
+      }
       pollHealth();
       setInterval(pollHealth, 60000);
       pollScrapeStatus();
@@ -1860,41 +1915,97 @@
     function _renderBatchRow(rowId, data) {
       const row = document.getElementById(rowId);
       if (!row) return;
-      const audit = data.audit || {};
-      const isOK = audit.status === 'OK';
-      const isError = !data.district_name || audit.status === 'ERROR';
-      const allYears = data.all_years || [];
-      const yearsNote = allYears.length > 1
-        ? `<span style="color:#718096;font-size:11px;margin-left:4px;">📅 ${esc(allYears.join(', '))}</span>`
-        : '';
-
-      let statusHtml;
-      if (isError) {
-        statusHtml = `<span style="color:#c53030;">❌ Error</span>`;
-      } else if (isOK) {
-        statusHtml = `<span style="color:#276749;font-weight:600;">✓ OK</span>`;
-      } else {
-        statusHtml = `<span style="color:#b45309;font-weight:600;">⚠ Review</span>`;
-      }
-
-      const btnId = `brow-btn-${rowId}`;
       const nameId = `brow-name-${rowId}`;
-      const btnBg = isOK ? '#276749' : '#b45309';
-      const btnLabel = isOK ? 'Import' : 'Force Import';
-      const yearSpan = data.school_year ? `<span style="color:#718096;font-size:11.5px;margin-left:4px;">${esc(data.school_year)}</span>` : '';
+      const yearSchedules = data.year_schedules || [];
 
-      row.innerHTML = `
-        <span style="flex:1;min-width:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <input id="${nameId}" type="text" value="${esc(data.district_name || '')}"
-            style="font-weight:600;font-size:12.5px;border:1px solid #cbd5e0;border-radius:4px;padding:2px 6px;width:220px;"
-            title="Edit district name if Gemini got it wrong">
-          ${yearSpan}${yearsNote}
-        </span>
-        ${statusHtml}
-        ${!isError ? `<button id="${btnId}" onclick="_importBatchItem('${rowId}', '${btnId}', '${nameId}')"
-          style="padding:4px 12px;font-size:12px;background:${btnBg};color:#fff;border:none;border-radius:4px;cursor:pointer;white-space:nowrap;"
-          >${btnLabel}</button>` : ''}
-      `;
+      if (yearSchedules.length > 1) {
+        // Multi-year CBA: district name header + one import sub-row per year
+        row.style.cssText = 'display:block;padding:8px 12px;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:6px;background:#f7fafc;font-size:13px;';
+
+        const subRowsHtml = yearSchedules.map((ys, idx) => {
+          const subRowId = `${rowId}-y${idx}`;
+          const subBtnId = `brow-btn-${subRowId}`;
+          const audit = ys.audit || {};
+          const isOK = audit.status === 'OK';
+          const hasData = ys.schedule && ys.schedule.length > 0;
+
+          // Store per-year data keyed by sub-row ID
+          const yearData = {
+            ...data,
+            school_year: ys.school_year,
+            schedule: ys.schedule,
+            rules: ys.rules,
+            audit: ys.audit,
+            extraction_flags: ys.extraction_flags || data.extraction_flags,
+          };
+          _batchResultsMap.set(subRowId, yearData);
+
+          let statusHtml;
+          if (!hasData) {
+            statusHtml = `<span style="color:#718096;">— no data</span>`;
+          } else if (isOK) {
+            statusHtml = `<span style="color:#276749;font-weight:600;">✓ OK</span>`;
+          } else {
+            statusHtml = `<span style="color:#b45309;font-weight:600;">⚠ Review</span>`;
+          }
+          const btnBg = isOK ? '#276749' : '#b45309';
+          const btnLabel = isOK ? 'Import' : 'Force Import';
+          const btnHtml = hasData
+            ? `<button id="${subBtnId}" onclick="_importBatchItem('${subRowId}','${subBtnId}','${nameId}')"
+                style="padding:3px 10px;font-size:11px;background:${btnBg};color:#fff;border:none;border-radius:4px;cursor:pointer;white-space:nowrap;"
+                >${btnLabel}</button>`
+            : '';
+
+          return `<div id="${subRowId}" style="display:flex;align-items:center;gap:8px;padding:4px 0 4px 8px;border-top:1px solid #edf2f7;font-size:12px;">
+            <span style="color:#718096;min-width:90px;">${esc(ys.school_year)}</span>
+            <span style="flex:1;">${statusHtml}</span>
+            ${btnHtml}
+          </div>`;
+        }).join('');
+
+        row.innerHTML = `
+          <div style="display:flex;align-items:center;gap:8px;padding-bottom:6px;">
+            <input id="${nameId}" type="text" value="${esc(data.district_name || '')}"
+              style="font-weight:600;font-size:12.5px;border:1px solid #cbd5e0;border-radius:4px;padding:2px 6px;width:220px;"
+              title="Edit district name if Gemini got it wrong">
+            <span style="color:#718096;font-size:11px;">📅 ${yearSchedules.length}-year CBA</span>
+          </div>
+          ${subRowsHtml}
+        `;
+      } else {
+        // Single-year: existing layout
+        const audit = data.audit || {};
+        const isOK = audit.status === 'OK';
+        const hasData = data.schedule && data.schedule.length > 0;
+        const isError = !data.district_name || audit.status === 'ERROR' || !hasData;
+
+        let statusHtml;
+        if (isError) {
+          statusHtml = `<span style="color:#c53030;">❌ ${!hasData && data.district_name ? 'No schedule data' : 'Error'}</span>`;
+        } else if (isOK) {
+          statusHtml = `<span style="color:#276749;font-weight:600;">✓ OK</span>`;
+        } else {
+          statusHtml = `<span style="color:#b45309;font-weight:600;">⚠ Review</span>`;
+        }
+
+        const btnId = `brow-btn-${rowId}`;
+        const btnBg = isOK ? '#276749' : '#b45309';
+        const btnLabel = isOK ? 'Import' : 'Force Import';
+        const yearSpan = data.school_year ? `<span style="color:#718096;font-size:11.5px;margin-left:4px;">${esc(data.school_year)}</span>` : '';
+
+        row.innerHTML = `
+          <span style="flex:1;min-width:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <input id="${nameId}" type="text" value="${esc(data.district_name || '')}"
+              style="font-weight:600;font-size:12.5px;border:1px solid #cbd5e0;border-radius:4px;padding:2px 6px;width:220px;"
+              title="Edit district name if Gemini got it wrong">
+            ${yearSpan}
+          </span>
+          ${statusHtml}
+          ${!isError ? `<button id="${btnId}" onclick="_importBatchItem('${rowId}','${btnId}','${nameId}')"
+            style="padding:4px 12px;font-size:12px;background:${btnBg};color:#fff;border:none;border-radius:4px;cursor:pointer;white-space:nowrap;"
+            >${btnLabel}</button>` : ''}
+        `;
+      }
     }
 
     async function _importBatchItem(rowId, btnId, nameId) {
@@ -2039,16 +2150,12 @@
         <td>$${Number(r.salary_amount).toLocaleString()}</td>
       </tr>`).join('') + (schedule.length > 30 ? `<tr><td colspan="3" style="text-align:center;color:#888;font-size:13px;">… and ${schedule.length - 30} more rows</td></tr>` : '');
 
-      // Rules — show all stipends from the stipends object
+      // Rules — populate display summary and editable fields
       const rules = data.rules || {};
-      const rulesParts = [];
-      if (rules.max_entry_experience != null) rulesParts.push(`Max entry credit: ${rules.max_entry_experience} yrs`);
-      const stipends = rules.stipends || {};
-      Object.entries(stipends).forEach(([k, v]) => {
-        if (v) rulesParts.push(`${k.toUpperCase()} stipend: $${Number(v).toLocaleString()}`);
-      });
-      if (rules.notes) rulesParts.push(rules.notes);
-      document.getElementById('extraction-rules').textContent = rulesParts.join(' · ') || '—';
+      _populateRulesFields(rules);
+      // Collapse the edit panel on fresh load
+      document.getElementById('rules-edit-panel').style.display = 'none';
+      document.getElementById('rules-toggle-icon').textContent = '▸ edit';
 
       // Import button: always enabled — live re-audit on server will gate bad data
       const importBtn = document.getElementById('import-btn');
@@ -2060,6 +2167,71 @@
         : `Audit has ${(audit.issues||[]).length} issue(s) — you will be asked to document a reason`;
 
       result.style.display = 'block';
+    }
+
+    function _populateRulesFields(rules) {
+      // Summary line
+      const rulesParts = [];
+      if (rules.max_entry_experience != null) rulesParts.push(`Max entry credit: ${rules.max_entry_experience} yrs`);
+      const stipends = rules.stipends || {};
+      Object.entries(stipends).forEach(([k, v]) => {
+        if (v) rulesParts.push(`${k.toUpperCase()} stipend: $${Number(v).toLocaleString()}`);
+      });
+      if (rules.notes) rulesParts.push(rules.notes);
+      document.getElementById('extraction-rules').textContent = rulesParts.join(' · ') || '—';
+
+      // Editable fields
+      const maxEl = document.getElementById('rules-max-entry');
+      if (maxEl) maxEl.value = rules.max_entry_experience != null ? rules.max_entry_experience : '';
+      const notesEl = document.getElementById('rules-notes');
+      if (notesEl) notesEl.value = rules.notes || '';
+
+      // Stipend rows
+      const list = document.getElementById('stipends-list');
+      list.innerHTML = '';
+      Object.entries(stipends).forEach(([k, v]) => {
+        if (v) _addStipendRow(k, v);
+      });
+    }
+
+    function _addStipendRow(name = '', amount = '') {
+      const list = document.getElementById('stipends-list');
+      const idx = list.children.length;
+      const div = document.createElement('div');
+      div.style.cssText = 'display:flex;gap:6px;align-items:center;';
+      div.innerHTML = `
+        <input class="stipend-key" type="text" value="${esc(String(name))}" placeholder="e.g. NBCT, bilingual, doctorate"
+          style="flex:1;padding:3px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:12px;">
+        <span style="color:#718096;font-size:12px;">$</span>
+        <input class="stipend-val" type="number" min="0" value="${esc(String(amount))}" placeholder="amount"
+          style="width:90px;padding:3px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:12px;">
+        <button onclick="this.parentElement.remove()" style="padding:2px 7px;font-size:12px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">✕</button>
+      `;
+      list.appendChild(div);
+    }
+
+    function _toggleRulesEdit() {
+      const panel = document.getElementById('rules-edit-panel');
+      const icon = document.getElementById('rules-toggle-icon');
+      const open = panel.style.display !== 'none';
+      panel.style.display = open ? 'none' : 'block';
+      icon.textContent = open ? '▸ edit' : '▾ close';
+    }
+
+    function _readEditedRules() {
+      const maxVal = document.getElementById('rules-max-entry')?.value.trim();
+      const notes = document.getElementById('rules-notes')?.value.trim() || '';
+      const stipends = {};
+      document.querySelectorAll('#stipends-list > div').forEach(row => {
+        const k = row.querySelector('.stipend-key')?.value.trim().toLowerCase().replace(/\s+/g, '_');
+        const v = parseInt(row.querySelector('.stipend-val')?.value || '', 10);
+        if (k && !isNaN(v) && v > 0) stipends[k] = v;
+      });
+      return {
+        max_entry_experience: maxVal !== '' && maxVal != null ? parseInt(maxVal, 10) : null,
+        stipends,
+        notes,
+      };
     }
 
     function closeForcModal() {
@@ -2086,6 +2258,9 @@
       if (nameOverride && nameOverride !== _lastExtractionResult.district_name) {
         payload.district_name_override = nameOverride;
       }
+      // Merge any manually edited rules (stipends, max entry, notes) into the payload
+      const editedRules = _readEditedRules();
+      payload.rules = { ...(payload.rules || {}), ...editedRules };
       if (forceReason) payload.force_reason = forceReason;
 
       try {
@@ -2163,11 +2338,13 @@
         loading.style.display = 'none';
         content.style.display = 'block';
         renderSalary(data);
+        window._salaryLoaded = true;
       } catch (e) {
         loading.style.display = 'none';
         err.style.display = 'block';
         err.textContent = e.message;
         tabLoaded.salary = false;
+        window._salaryLoaded = false;
       }
     }
 
@@ -2257,11 +2434,20 @@
     let _currentSchoolYear = '';
     let _currentRules = {};
 
-    async function openSalaryDetail(districtName) {
+    async function openSalaryDetail(districtName, { pushState = true } = {}) {
       _currentDistrict = districtName;
       document.getElementById('salary-coverage-view').style.display = 'none';
       document.getElementById('salary-detail-view').style.display = 'block';
       document.getElementById('detail-district-name').textContent = districtName;
+
+      // Update URL so this view can be bookmarked / shared
+      if (pushState) {
+        const hash = '#d=' + encodeURIComponent(districtName);
+        window.history.pushState({ district: districtName }, '', hash);
+      }
+      // Public salary-calculator link for this district
+      const pubLink = document.getElementById('detail-public-link');
+      if (pubLink) pubLink.href = '/salary-calculator?district=' + encodeURIComponent(districtName);
       document.getElementById('detail-school-year').textContent = '';
       document.getElementById('detail-audit-summary').innerHTML = '';
       document.getElementById('detail-error').style.display = 'none';
@@ -2303,7 +2489,19 @@
     function closeSalaryDetail() {
       document.getElementById('salary-detail-view').style.display = 'none';
       document.getElementById('salary-coverage-view').style.display = 'block';
+      // Restore the salary tab hash (district is no longer in the URL)
+      window.history.pushState(null, '', window.location.pathname + window.location.search + '#salary');
     }
+
+    // Handle browser back/forward: if state has a district, reopen it
+    window.addEventListener('popstate', (e) => {
+      if (e.state && e.state.district) {
+        openSalaryDetail(e.state.district, { pushState: false });
+      } else {
+        document.getElementById('salary-detail-view').style.display = 'none';
+        document.getElementById('salary-coverage-view').style.display = 'block';
+      }
+    });
 
     function renderAuditSummary(summary) {
       if (!summary) { document.getElementById('detail-audit-summary').innerHTML = ''; return; }

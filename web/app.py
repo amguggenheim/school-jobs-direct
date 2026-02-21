@@ -65,13 +65,24 @@ _WIZARD_PDF_DIR.mkdir(parents=True, exist_ok=True)
 _CURRENT_SCHOOL_YEAR = "2025-2026"  # year shown in the salary calculator
 
 
+# Known alternate/legal names that Gemini may extract → canonical district names.
+# Add entries here whenever a PDF uses a name that doesn't substring-match the DB name.
+_SALARY_NAME_ALIASES: dict[str, str] = {
+    # DPS official legal name on CBAs
+    "school district no. 1 in the city and county of denver, state of colorado": "Denver Public Schools",
+    "school district no. 1, city and county of denver": "Denver Public Schools",
+    "denver public schools district no. 1": "Denver Public Schools",
+}
+
+
 def _normalize_district_name(district_name: str) -> str:
     """Match an extracted district name against the canonical districts table.
 
     Tries (in order):
-      1. Exact case-insensitive match
-      2. Canonical name contains the extracted name (substring)
-      3. Extracted name contains the canonical name (substring)
+      1. Hard-coded alias dict (_SALARY_NAME_ALIASES)
+      2. Exact case-insensitive DB match
+      3. Canonical name contains the extracted name (substring)
+      4. Extracted name contains the canonical name (substring)
 
     Returns the canonical name if exactly one match is found, otherwise the
     original extracted name unchanged.
@@ -79,14 +90,19 @@ def _normalize_district_name(district_name: str) -> str:
     if not district_name:
         return district_name
     name_lower = district_name.strip().lower()
+
+    # 1. Alias lookup (for legal names that don't substring-match canonical names)
+    if name_lower in _SALARY_NAME_ALIASES:
+        return _SALARY_NAME_ALIASES[name_lower]
+
     try:
         with db._cursor() as cur:
-            # 1. Exact case-insensitive
+            # 2. Exact case-insensitive
             cur.execute("SELECT name FROM districts WHERE LOWER(name) = %s", (name_lower,))
             row = cur.fetchone()
             if row:
                 return row[0]
-            # 2 & 3. Substring in either direction
+            # 3 & 4. Substring in either direction
             cur.execute(
                 "SELECT name FROM districts WHERE LOWER(name) ILIKE %s OR %s ILIKE CONCAT('%%', LOWER(name), '%%')",
                 (f"%{name_lower}%", name_lower),
@@ -2385,6 +2401,43 @@ def _sanitize_gemini_response(raw: dict) -> dict:
     return cleaned
 
 
+def _close_truncated_json(text: str) -> "str | None":
+    """Try to close a truncated JSON string (e.g. Gemini hit its output token limit).
+
+    Tracks bracket/brace depth and open strings, then appends the minimum
+    closing characters needed to produce syntactically complete JSON.
+    Returns the closed string, or None if the text already appears complete.
+    """
+    stack: list = []
+    in_string = False
+    escaped = False
+    for ch in text:
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\" and in_string:
+            escaped = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+            continue
+        if in_string:
+            continue
+        if ch in "{[":
+            stack.append("}" if ch == "{" else "]")
+        elif ch in "}]" and stack:
+            stack.pop()
+    if not stack:
+        return None  # already structurally complete
+    body = text.rstrip()
+    if in_string:
+        body += '"'
+        body = body.rstrip()
+    if body.endswith(","):
+        body = body[:-1].rstrip()
+    return body + "".join(reversed(stack))
+
+
 def _parse_gemini_json(text: str, sidecar_path: "Path | None" = None) -> dict:
     """Parse Gemini JSON output, recovering from common malformations.
 
@@ -2434,6 +2487,16 @@ def _parse_gemini_json(text: str, sidecar_path: "Path | None" = None) -> dict:
                     attempt = attempt[:lb] + '\\"' + attempt[lb + 1:]
                 else:
                     break  # no fixable quote found; stop retrying
+
+    # ── Last resort: close truncated JSON (Gemini hit output token limit) ─────
+    closed = _close_truncated_json(attempt)
+    if closed:
+        try:
+            result = json.loads(closed)
+            logger.warning("[Gemini] Repaired truncated JSON response — some trailing data may be missing")
+            return result
+        except json.JSONDecodeError:
+            pass
 
     # ── All recovery attempts failed ─────────────────────────────────────────
     if sidecar_path is not None:
@@ -2761,44 +2824,7 @@ async def salary_wizard_extract(
     year_entries = raw.get("years") or []
     all_years = [e.get("school_year", "") for e in year_entries if e.get("school_year")]
 
-    # Pick the current school year; fall back to the last (most recent) entry
-    entry = next((e for e in year_entries if e.get("school_year") == _CURRENT_SCHOOL_YEAR), None)
-    if entry is None and year_entries:
-        entry = year_entries[-1]
-    entry = entry or {}
-
-    school_year = entry.get("school_year", "")
-    raw_rules = entry.get("rules") or {}
-
-    rows = []
-    for item in (entry.get("schedule") or []):
-        try:
-            rows.append({
-                "district_name": district_name,
-                "school_year": school_year,
-                "experience_years": int(item["experience_years"]),
-                "education_lane": str(item["education_lane"]).strip(),
-                "salary_amount": int(item["salary_amount"]),
-            })
-        except (KeyError, ValueError, TypeError):
-            pass
-
-    def _pi(v):
-        try:
-            return int(str(v).strip().replace(",", "")) if v else None
-        except (ValueError, TypeError):
-            return None
-
-    raw_stipends = raw_rules.get("stipends") or {}
-    stipends = {k: _pi(v) for k, v in raw_stipends.items() if _pi(v) is not None}
-
-    rules = {
-        "max_entry_experience": _pi(raw_rules.get("max_entry_experience")),
-        "stipends": stipends,
-        "notes": str(raw_rules.get("notes") or "").strip(),
-    }
-
-    # Look up the district's region for anchor range validation
+    # Look up district region and audit overrides once (shared across all years)
     region = ""
     try:
         with db._cursor() as _cur:
@@ -2816,28 +2842,70 @@ async def salary_wizard_extract(
         except Exception:
             pass
 
-    audit = _audit_salary_rows(rows, region=region, overrides=overrides)
+    def _pi(v):
+        try:
+            return int(str(v).strip().replace(",", "")) if v else None
+        except (ValueError, TypeError):
+            return None
 
-    raw_flags = entry.get("extraction_flags") or {}
-    extraction_flags = {
-        "salary_table_pages": [int(p) for p in (raw_flags.get("salary_table_pages") or []) if str(p).isdigit()],
-        "employee_classification": str(raw_flags.get("employee_classification") or "").strip(),
-        "document_status": str(raw_flags.get("document_status") or "Unknown").strip(),
-        "effective_date": str(raw_flags.get("effective_date") or "").strip(),
-        "board_approval_date": str(raw_flags.get("board_approval_date") or "").strip(),
-        "confidence": str(raw_flags.get("confidence") or "high").strip(),
-        "concerns": str(raw_flags.get("concerns") or "").strip(),
-    }
+    def _build_year(entry: dict) -> dict:
+        sy = entry.get("school_year", "")
+        raw_rules = entry.get("rules") or {}
+        rows: list[dict] = []
+        for item in (entry.get("schedule") or []):
+            try:
+                rows.append({
+                    "district_name": district_name,
+                    "school_year": sy,
+                    "experience_years": int(item["experience_years"]),
+                    "education_lane": str(item["education_lane"]).strip(),
+                    "salary_amount": int(item["salary_amount"]),
+                })
+            except (KeyError, ValueError, TypeError):
+                pass
+        raw_stipends = raw_rules.get("stipends") or {}
+        stipends = {k: _pi(v) for k, v in raw_stipends.items() if _pi(v) is not None}
+        rules = {
+            "max_entry_experience": _pi(raw_rules.get("max_entry_experience")),
+            "stipends": stipends,
+            "notes": str(raw_rules.get("notes") or "").strip(),
+        }
+        raw_flags = entry.get("extraction_flags") or {}
+        extraction_flags = {
+            "salary_table_pages": [int(p) for p in (raw_flags.get("salary_table_pages") or []) if str(p).isdigit()],
+            "employee_classification": str(raw_flags.get("employee_classification") or "").strip(),
+            "document_status": str(raw_flags.get("document_status") or "Unknown").strip(),
+            "effective_date": str(raw_flags.get("effective_date") or "").strip(),
+            "board_approval_date": str(raw_flags.get("board_approval_date") or "").strip(),
+            "confidence": str(raw_flags.get("confidence") or "high").strip(),
+            "concerns": str(raw_flags.get("concerns") or "").strip(),
+        }
+        return {
+            "school_year": sy,
+            "schedule": rows,
+            "rules": rules,
+            "audit": _audit_salary_rows(rows, region=region, overrides=overrides),
+            "extraction_flags": extraction_flags,
+        }
+
+    year_schedules = [_build_year(e) for e in year_entries]
+
+    # Primary year for top-level fields: current school year if present, else last entry
+    primary = next((y for y in year_schedules if y["school_year"] == _CURRENT_SCHOOL_YEAR), None)
+    if primary is None and year_schedules:
+        primary = year_schedules[-1]
+    primary = primary or {"school_year": "", "schedule": [], "rules": {}, "audit": {}, "extraction_flags": {}}
 
     return JSONResponse({
         "district_name": district_name,
-        "school_year": school_year,
+        "school_year": primary["school_year"],
         "all_years": all_years,
-        "schedule": rows,
-        "rules": rules,
-        "extraction_flags": extraction_flags,
+        "schedule": primary["schedule"],
+        "rules": primary["rules"],
+        "extraction_flags": primary["extraction_flags"],
         "pdf_key": pdf_key,
-        "audit": audit,
+        "audit": primary["audit"],
+        "year_schedules": year_schedules,
     })
 
 

@@ -97,7 +97,7 @@ def test_district(district: dict) -> dict:
         listings = scraper.fetch_listings()
         elapsed = time.time() - start
 
-        job_titles = [j.title for j in listings[:5]] if listings else []
+        job_titles = [j.title for j in listings] if listings else []
         return {
             "name": name,
             "scraper": scraper_type,
@@ -149,9 +149,11 @@ def build_html_report(results: list[dict], generated_at: str) -> str:
             status_html = f'<span style="background:{color};color:{text_color};padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">{"✓ OK" if count > 0 else "⚠ 0 JOBS"}</span>'
             count_html = f'<strong>{count}</strong>'
             titles = r.get("sample_titles") or []
-            detail_html = "<br>".join(f"· {_H(t)}" for t in titles[:3])
-            if count > 5:
-                detail_html += f'<br><span style="color:#9ca3af;font-size:11px;">… and {count - 3} more</span>'
+            if titles:
+                items = "".join(f'<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">· {_H(t)}</div>' for t in titles)
+                detail_html = f'<div style="max-height:120px;overflow-y:auto;padding-right:4px;">{items}</div>'
+            else:
+                detail_html = ""
         elif status == "blocked":
             status_html = '<span style="background:#fee2e2;color:#991b1b;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">BLOCKED</span>'
             count_html = "—"
