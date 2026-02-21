@@ -1123,22 +1123,6 @@
     </div>
   </div>
 
-  <!-- Force-import reason modal -->
-  <div id="force-reason-modal" onclick="if(event.target===this)closeForcModal()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1100;align-items:center;justify-content:center;">
-    <div style="background:#fff;border-radius:10px;padding:28px 32px;max-width:600px;width:92%;box-shadow:0 8px 40px rgba(0,0,0,.35);">
-      <div style="font-size:16px;font-weight:700;color:#c53030;margin-bottom:6px;">⚠ Audit Issues Detected</div>
-      <div style="font-size:13px;color:#555;margin-bottom:14px;">The live re-audit found issues with this data. You must document why you're overriding them before this import will be accepted.</div>
-      <div id="force-reason-issues" style="background:#fff5f5;border:1px solid #fed7d7;border-radius:6px;padding:12px;margin-bottom:16px;max-height:200px;overflow-y:auto;font-size:12.5px;color:#742a2a;line-height:1.6;"></div>
-      <div id="force-reason-pdf-link" style="margin-bottom:14px;"></div>
-      <label style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:6px;">Reason for overriding (required)</label>
-      <textarea id="force-reason-input" placeholder="e.g. Confirmed against PDF page 12. District uses non-standard lane names — BA label covers all lanes below MA." style="width:100%;box-sizing:border-box;height:80px;padding:10px;border:1.5px solid #cbd5e0;border-radius:6px;font-size:13px;resize:vertical;outline:none;" oninput="document.getElementById('force-reason-submit').disabled=!this.value.trim()"></textarea>
-      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px;">
-        <button class="btn" onclick="closeForcModal()" style="background:#e2e8f0;color:#4a5568;">Cancel</button>
-        <button class="btn" id="force-reason-submit" onclick="submitForceImport()" disabled style="background:#c53030;">Force Import Anyway</button>
-      </div>
-    </div>
-  </div>
-
   <!-- Audit issues modal with per-issue Verify buttons -->
   <div id="audit-modal" onclick="if(event.target===this)closeAuditModal()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;align-items:center;justify-content:center;">
     <div style="background:#fff;border-radius:8px;padding:28px;max-width:680px;width:90%;max-height:80vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,.25);">
@@ -2024,7 +2008,6 @@
     async function _importBatchItem(rowId, btnId, nameId) {
       const data = _batchResultsMap.get(rowId);
       if (!data) return;
-      _lastExtractionResult = data;  // so force-import modal works
       const btn = document.getElementById(btnId);
       btn.disabled = true;
       btn.textContent = 'Importing…';
@@ -2042,23 +2025,6 @@
           body: JSON.stringify(payload),
         });
         if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
-        if (resp.status === 422) {
-          const errData = await resp.json();
-          const issuesList = (errData.issues || []).map(i => `• ${i}`).join('\n');
-          document.getElementById('force-reason-issues').textContent = issuesList;
-          const pdfLinkEl = document.getElementById('force-reason-pdf-link');
-          if (pdfLinkEl) {
-            const fPages = (data.extraction_flags || {}).salary_table_pages || [];
-            const fKey = data.pdf_key || '';
-            pdfLinkEl.innerHTML = fKey
-              ? `<a href="/api/admin/salary-wizard/pdf/${fKey}?key=${encodeURIComponent(adminKey)}${fPages.length ? '#page='+fPages[0] : ''}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;padding:5px 12px;background:#ebf8ff;border:1px solid #90cdf4;border-radius:4px;color:#2b6cb0;font-size:12.5px;font-weight:600;text-decoration:none;">📄 View source PDF</a>`
-              : '';
-          }
-          document.getElementById('force-reason-modal').style.display = 'flex';
-          btn.disabled = false;
-          btn.textContent = 'Force Import';
-          return;
-        }
         if (!resp.ok) {
           const err = await resp.json().catch(() => ({ detail: 'HTTP ' + resp.status }));
           const msg = err.detail || ('HTTP ' + resp.status);
@@ -2069,8 +2035,13 @@
           return;
         }
         const result = await resp.json();
+        const issues = result.audit_issues || [];
         btn.textContent = `✓ ${result.imported} rows`;
-        btn.style.background = '#276749';
+        btn.style.background = issues.length ? '#b45309' : '#276749';
+        if (issues.length) {
+          btn.textContent += ` (${issues.length} warning${issues.length > 1 ? 's' : ''})`;
+          btn.title = issues.join('\n');
+        }
         btn.disabled = true;
       } catch (e) {
         btn.textContent = '❌ ' + e.message;
@@ -2247,20 +2218,7 @@
       };
     }
 
-    function closeForcModal() {
-      document.getElementById('force-reason-modal').style.display = 'none';
-      document.getElementById('force-reason-input').value = '';
-      document.getElementById('force-reason-submit').disabled = true;
-    }
-
-    async function submitForceImport() {
-      const reason = document.getElementById('force-reason-input').value.trim();
-      if (!reason) return;
-      closeForcModal();
-      await importSalaryData(reason);
-    }
-
-    async function importSalaryData(forceReason = '') {
+    async function importSalaryData() {
       if (!_lastExtractionResult) return;
       const importBtn = document.getElementById('import-btn');
       importBtn.disabled = true;
@@ -2274,7 +2232,6 @@
       // Merge any manually edited rules (stipends, max entry, notes) into the payload
       const editedRules = _readEditedRules();
       payload.rules = { ...(payload.rules || {}), ...editedRules };
-      if (forceReason) payload.force_reason = forceReason;
 
       try {
         const resp = await fetch('/api/admin/salary-wizard/import', {
@@ -2283,41 +2240,18 @@
           body: JSON.stringify(payload),
         });
         if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
-
-        // 422 = audit issues — show force-reason modal
-        if (resp.status === 422) {
-          const errData = await resp.json();
-          const issuesList = (errData.issues || []).map(i => `• ${i}`).join('\n');
-          document.getElementById('force-reason-issues').textContent = issuesList;
-          // Populate PDF link in modal so reviewer can jump straight to salary pages
-          const pdfLinkEl = document.getElementById('force-reason-pdf-link');
-          if (pdfLinkEl && _lastExtractionResult) {
-            const fPdfKey = _lastExtractionResult.pdf_key || '';
-            const fPages = (_lastExtractionResult.extraction_flags || {}).salary_table_pages || [];
-            if (fPdfKey && adminKey) {
-              const pdfUrl = `/api/admin/salary-wizard/pdf/${fPdfKey}?key=${encodeURIComponent(adminKey)}` + (fPages.length ? `#page=${fPages[0]}` : '');
-              const pageLabel = fPages.length ? ` — salary table on ${fPages.length === 1 ? 'page ' + fPages[0] : 'pages ' + fPages[0] + '–' + fPages[fPages.length-1]}` : '';
-              pdfLinkEl.innerHTML = `<a href="${pdfUrl}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;padding:5px 12px;background:#ebf8ff;border:1px solid #90cdf4;border-radius:4px;color:#2b6cb0;font-size:12.5px;font-weight:600;text-decoration:none;">📄 Verify against source PDF${pageLabel}</a>`;
-            } else {
-              pdfLinkEl.innerHTML = '';
-            }
-          }
-          document.getElementById('force-reason-modal').style.display = 'flex';
-          importBtn.disabled = false;
-          importBtn.textContent = 'Import to Database';
-          return;
-        }
-
         if (!resp.ok) {
           const err = await resp.json().catch(() => ({ detail: 'HTTP ' + resp.status }));
           throw new Error(err.detail || 'HTTP ' + resp.status);
         }
         const data = await resp.json();
+        const issues = data.audit_issues || [];
         importBtn.textContent = `✓ Imported ${data.imported} rows`;
         importBtn.style.background = '#276749';
-        if (data.force_reason) {
-          importBtn.textContent += ' (forced)';
+        if (issues.length) {
+          importBtn.textContent += ` (${issues.length} warning${issues.length > 1 ? 's' : ''})`;
           importBtn.style.background = '#b45309';
+          importBtn.title = issues.join('\n');
         }
         // Refresh coverage table
         tabLoaded.salary = false;

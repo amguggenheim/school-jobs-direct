@@ -3031,25 +3031,10 @@ async def salary_wizard_import(
             except Exception as exc:
                 logger.warning("YoY check failed for %s: %s", district_name, exc)
 
-        if live_issues and not force_reason:
+        if live_issues:
             logger.warning(
-                "Salary Wizard: import blocked for %s — %d audit issue(s), no force_reason",
-                district_name, len(live_issues)
-            )
-            return JSONResponse(
-                status_code=422,
-                content={
-                    "requires_reason": True,
-                    "issues": live_issues,
-                    "detail": f"Live audit found {len(live_issues)} issue(s). "
-                              "Provide force_reason to override.",
-                }
-            )
-
-        if live_issues and force_reason:
-            logger.warning(
-                "Salary Wizard: FORCE import for %s — %d issue(s), reason: %s",
-                district_name, len(live_issues), force_reason
+                "Salary Wizard: importing %s with %d audit issue(s): %s",
+                district_name, len(live_issues), "; ".join(live_issues)
             )
 
     # Save a versioned snapshot of the CURRENT data before overwriting it.
@@ -3117,7 +3102,7 @@ async def salary_wizard_import(
     return JSONResponse({
         "imported": sched_count,
         "district_name": district_name,
-        "force_reason": force_reason or None,
+        "audit_issues": live_issues,
     })
 
 
@@ -3182,6 +3167,51 @@ async def salary_wizard_delete_district(
 
     logger.info("Wiped salary data for %s: %s", district_name, counts)
     return JSONResponse({"ok": True, "deleted": counts, "district_name": district_name})
+
+
+@app.patch("/api/admin/salary-wizard/district/{district_name}/rules")
+async def salary_wizard_patch_rules(district_name: str, request: Request):
+    """Update salary rules for a district without touching the schedule rows."""
+    _check_admin_key(request)
+    body = await request.json()
+
+    def _pi(v):
+        try:
+            return int(str(v).strip().replace(",", "")) if v else None
+        except (ValueError, TypeError):
+            return None
+
+    rules = body.get("rules") or {}
+    stipends = {k: _pi(v) for k, v in (rules.get("stipends") or {}).items() if _pi(v) is not None}
+    extra_rules = {
+        "longevity_bonuses": rules.get("longevity_bonuses") or [],
+        "lane_advancement_note": rules.get("lane_advancement_note") or "",
+        "cola_applied": rules.get("cola_applied") or "",
+        "placement_guarantee": rules.get("placement_guarantee") or "",
+        "compensation_addons": rules.get("compensation_addons") or {},
+    }
+    try:
+        await run_in_threadpool(
+            db.upsert_salary_rules,
+            district_name,
+            body.get("school_year", ""),
+            _pi(rules.get("max_entry_experience")),
+            rules.get("notes") or "",
+            stipends,
+            None,
+            "",
+            {},
+            extra_rules,
+            "",
+            "",
+            "standard",
+        )
+    except Exception as exc:
+        logger.error("patch_rules failed for %s: %s", district_name, exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    logger.info("Rules patched for %s", district_name)
+    return JSONResponse({"ok": True, "district_name": district_name})
 
 
 @app.post("/api/admin/salary-wizard/rename-district")
