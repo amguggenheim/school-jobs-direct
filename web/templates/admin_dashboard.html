@@ -1053,9 +1053,22 @@
           <!-- Topbar -->
           <div class="detail-topbar">
             <button class="detail-back-btn" onclick="closeSalaryDetail()">← All Districts</button>
-            <div class="detail-title">
+            <div class="detail-title" style="display:flex;align-items:center;gap:8px;">
               <span id="detail-district-name"></span>
               <span class="detail-school-year" id="detail-school-year"></span>
+              <button id="rename-district-btn" onclick="_startRename()"
+                title="Rename this district"
+                style="padding:2px 7px;font-size:11px;background:#f7fafc;color:#4a5568;border:1px solid #e2e8f0;border-radius:4px;cursor:pointer;white-space:nowrap;">
+                ✏️ Rename
+              </button>
+              <!-- rename inline editor (hidden by default) -->
+              <span id="rename-editor" style="display:none;display:none;align-items:center;gap:6px;">
+                <input id="rename-input" type="text"
+                  style="padding:3px 8px;border:1px solid #90cdf4;border-radius:4px;font-size:13px;width:240px;"
+                  onkeydown="if(event.key==='Enter')_confirmRename();if(event.key==='Escape')_cancelRename();">
+                <button onclick="_confirmRename()" style="padding:3px 10px;font-size:12px;background:#276749;color:#fff;border:none;border-radius:4px;cursor:pointer;">Save</button>
+                <button onclick="_cancelRename()" style="padding:3px 8px;font-size:12px;background:#fff;color:#718096;border:1px solid #e2e8f0;border-radius:4px;cursor:pointer;">Cancel</button>
+              </span>
             </div>
             <div class="detail-actions">
               <a id="detail-public-link" href="#" target="_blank"
@@ -2482,6 +2495,52 @@
         document.getElementById('detail-history').innerHTML = '';
         const errEl = document.getElementById('detail-error');
         errEl.textContent = 'Failed to load: ' + e.message;
+        errEl.style.display = 'block';
+      }
+    }
+
+    function _startRename() {
+      const nameEl = document.getElementById('detail-district-name');
+      const editor = document.getElementById('rename-editor');
+      const input = document.getElementById('rename-input');
+      const btn = document.getElementById('rename-district-btn');
+      input.value = _currentDistrict;
+      nameEl.style.display = 'none';
+      document.getElementById('detail-school-year').style.display = 'none';
+      btn.style.display = 'none';
+      editor.style.display = 'flex';
+      input.focus();
+      input.select();
+    }
+
+    function _cancelRename() {
+      document.getElementById('detail-district-name').style.display = '';
+      document.getElementById('detail-school-year').style.display = '';
+      document.getElementById('rename-district-btn').style.display = '';
+      document.getElementById('rename-editor').style.display = 'none';
+    }
+
+    async function _confirmRename() {
+      const newName = document.getElementById('rename-input').value.trim();
+      if (!newName || newName === _currentDistrict) { _cancelRename(); return; }
+      const errEl = document.getElementById('detail-error');
+      errEl.style.display = 'none';
+      try {
+        const resp = await fetch('/api/admin/salary-wizard/rename-district', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+          body: JSON.stringify({ old_name: _currentDistrict, new_name: newName }),
+        });
+        if (resp.status === 403) { showKeyForm('Session expired'); return; }
+        if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail || 'HTTP ' + resp.status); }
+        // Reload the detail view under the new name
+        tabLoaded.salary = false;
+        window._salaryLoaded = false;
+        loadSalary(true);
+        openSalaryDetail(newName);
+      } catch(e) {
+        _cancelRename();
+        errEl.textContent = 'Rename failed: ' + e.message;
         errEl.style.display = 'block';
       }
     }

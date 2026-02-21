@@ -3184,6 +3184,38 @@ async def salary_wizard_delete_district(
     return JSONResponse({"ok": True, "deleted": counts, "district_name": district_name})
 
 
+@app.post("/api/admin/salary-wizard/rename-district")
+async def salary_wizard_rename_district(request: Request):
+    """Rename a district across all salary tables (schedules, rules, history)."""
+    _check_admin_key(request)
+    body = await request.json()
+    old_name = (body.get("old_name") or "").strip()
+    new_name = (body.get("new_name") or "").strip()
+    if not old_name or not new_name:
+        raise HTTPException(status_code=400, detail="old_name and new_name are required.")
+    if old_name == new_name:
+        raise HTTPException(status_code=400, detail="old_name and new_name are the same.")
+
+    def _do_rename():
+        with db.transaction() as cur:
+            cur.execute("UPDATE salary_schedules SET district_name = %s WHERE district_name = %s", (new_name, old_name))
+            sched = cur.rowcount
+            cur.execute("UPDATE salary_rules SET district_name = %s WHERE district_name = %s", (new_name, old_name))
+            rules = cur.rowcount
+            cur.execute("UPDATE salary_history SET district_name = %s WHERE district_name = %s", (new_name, old_name))
+            hist = cur.rowcount
+        return {"schedules": sched, "rules": rules, "history": hist}
+
+    try:
+        counts = await run_in_threadpool(_do_rename)
+    except Exception as exc:
+        logger.error("rename_district failed %r → %r: %s", old_name, new_name, exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    logger.info("District renamed: %r → %r  (%s)", old_name, new_name, counts)
+    return JSONResponse({"ok": True, "old_name": old_name, "new_name": new_name, "updated": counts})
+
+
 @app.get("/api/admin/salary-history/{district_name}")
 async def salary_history_list(
     district_name: str,

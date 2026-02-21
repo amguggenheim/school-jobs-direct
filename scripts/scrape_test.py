@@ -76,6 +76,24 @@ def load_registry() -> list[dict]:
     return districts
 
 
+def _classify_titles(titles: list[str]) -> list[dict]:
+    """Run each title through the live exclusion rules. Returns list of
+    {"title": ..., "excluded": bool, "reason": str|None}."""
+    try:
+        from utils.config_loader import load_job_titles
+        from utils.text_match import get_exclusion_reason
+        config_dir = _PROJECT_ROOT / "config"
+        title_categories = load_job_titles(str(config_dir / "job_titles.txt"))
+        out = []
+        for t in titles:
+            reason = get_exclusion_reason(t, title_categories, "")
+            out.append({"title": t, "excluded": reason is not None, "reason": reason})
+        return out
+    except Exception:
+        # Fallback: can't load patterns, mark all as unknown
+        return [{"title": t, "excluded": False, "reason": None} for t in titles]
+
+
 def test_district(district: dict) -> dict:
     """Run scraper for one district, return result dict. No DB writes."""
     from scrapers.registry import get_scraper
@@ -98,6 +116,7 @@ def test_district(district: dict) -> dict:
         elapsed = time.time() - start
 
         job_titles = [j.title for j in listings] if listings else []
+        classified = _classify_titles(job_titles)
         return {
             "name": name,
             "scraper": scraper_type,
@@ -105,6 +124,7 @@ def test_district(district: dict) -> dict:
             "status": "ok",
             "job_count": len(listings),
             "sample_titles": job_titles,
+            "classified_titles": classified,
             "elapsed": round(elapsed, 1),
             "error": None,
         }
@@ -144,14 +164,31 @@ def build_html_report(results: list[dict], generated_at: str) -> str:
             count_html = "—"
             detail_html = f'<span style="color:#9ca3af;font-size:12px;">{_H(r["error"] or "")}</span>'
         elif status == "ok":
+            classified = r.get("classified_titles") or []
+            n_included = sum(1 for c in classified if not c["excluded"])
+            n_excluded = sum(1 for c in classified if c["excluded"])
             color = "#d1fae5" if count > 0 else "#fff7ed"
             text_color = "#065f46" if count > 0 else "#92400e"
             status_html = f'<span style="background:{color};color:{text_color};padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">{"✓ OK" if count > 0 else "⚠ 0 JOBS"}</span>'
-            count_html = f'<strong>{count}</strong>'
-            titles = r.get("sample_titles") or []
-            if titles:
-                items = "".join(f'<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">· {_H(t)}</div>' for t in titles)
-                detail_html = f'<div style="max-height:120px;overflow-y:auto;padding-right:4px;">{items}</div>'
+            if classified:
+                count_html = (
+                    f'<strong>{count}</strong>'
+                    f'<div style="font-size:10px;color:#6b7280;margin-top:2px;">'
+                    f'<span style="color:#065f46;">✓ {n_included}</span>'
+                    f' / <span style="color:#991b1b;">✗ {n_excluded}</span>'
+                    f'</div>'
+                )
+            else:
+                count_html = f'<strong>{count}</strong>'
+            if classified:
+                items = ""
+                for c in classified:
+                    if c["excluded"]:
+                        reason_tag = f' <span style="font-size:10px;background:#fee2e2;color:#991b1b;padding:1px 5px;border-radius:8px;margin-left:3px;">{_H(c["reason"] or "excluded")}</span>'
+                        items += f'<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#991b1b;text-decoration:line-through;">✗ {_H(c["title"])}{reason_tag}</div>'
+                    else:
+                        items += f'<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#065f46;">✓ {_H(c["title"])}</div>'
+                detail_html = f'<div style="max-height:180px;overflow-y:auto;padding-right:4px;line-height:1.6;">{items}</div>'
             else:
                 detail_html = ""
         elif status == "blocked":
@@ -179,6 +216,14 @@ def build_html_report(results: list[dict], generated_at: str) -> str:
     errors = sum(1 for r in results if r["status"] in ("error", "blocked"))
     skipped = sum(1 for r in results if r["status"] == "skipped")
     total_jobs = sum(r["job_count"] for r in results)
+    total_included = sum(
+        sum(1 for c in (r.get("classified_titles") or []) if not c["excluded"])
+        for r in results
+    )
+    total_excluded = sum(
+        sum(1 for c in (r.get("classified_titles") or []) if c["excluded"])
+        for r in results
+    )
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -212,7 +257,9 @@ def build_html_report(results: list[dict], generated_at: str) -> str:
     <div class="stat"><div class="n" style="color:#92400e;">{zero}</div><div class="l">0 Jobs</div></div>
     <div class="stat"><div class="n" style="color:#991b1b;">{errors}</div><div class="l">Errors</div></div>
     <div class="stat"><div class="n" style="color:#6b7280;">{skipped}</div><div class="l">Skipped</div></div>
-    <div class="stat"><div class="n" style="color:#1d4ed8;">{total_jobs}</div><div class="l">Total Jobs Found</div></div>
+    <div class="stat"><div class="n" style="color:#1d4ed8;">{total_jobs}</div><div class="l">Total Found</div></div>
+    <div class="stat" style="border-left:1px solid #e5e7eb;padding-left:14px;"><div class="n" style="color:#065f46;">{total_included}</div><div class="l">✓ Would Show</div></div>
+    <div class="stat"><div class="n" style="color:#991b1b;">{total_excluded}</div><div class="l">✗ Excluded</div></div>
   </div>
   <table>
     <thead>
@@ -228,9 +275,9 @@ def build_html_report(results: list[dict], generated_at: str) -> str:
     <tbody>{rows}</tbody>
   </table>
   <div class="note">
-    SKIP = generic_html or browser scraper (needs custom dev before going live) &nbsp;·&nbsp;
-    0 JOBS = scraper connected but district has no open postings today &nbsp;·&nbsp;
-    Re-run anytime — nothing is saved to DB
+    <span style="color:#065f46;font-weight:600;">✓ green</span> = would appear on the site &nbsp;·&nbsp;
+    <span style="color:#991b1b;font-weight:600;">✗ red strikethrough</span> = excluded by current job_titles.txt rules &nbsp;·&nbsp;
+    SKIP = needs custom scraper &nbsp;·&nbsp; Re-run anytime — nothing is saved to DB
   </div>
 </body>
 </html>"""
@@ -308,10 +355,18 @@ def main() -> None:
     errors = sum(1 for r in results if r["status"] in ("error", "blocked"))
     skipped = sum(1 for r in results if r["status"] == "skipped")
     total_jobs = sum(r["job_count"] for r in results)
+    total_included = sum(
+        sum(1 for c in (r.get("classified_titles") or []) if not c["excluded"])
+        for r in results
+    )
+    total_excluded = sum(
+        sum(1 for c in (r.get("classified_titles") or []) if c["excluded"])
+        for r in results
+    )
 
     print(f"\n{'─'*60}")
     print(f"  ✓ Working: {ok}   ⚠ 0 jobs: {zero}   ✗ Errors: {errors}   — Skipped: {skipped}")
-    print(f"  Total jobs found: {total_jobs}")
+    print(f"  Total jobs found: {total_jobs}  (✓ {total_included} would show  /  ✗ {total_excluded} excluded)")
     print(f"{'─'*60}")
 
     # HTML report
