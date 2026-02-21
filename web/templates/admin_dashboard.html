@@ -964,6 +964,18 @@
                   Extract with Gemini
                 </button>
               </div>
+              <!-- Folder drop zone -->
+              <div id="pdf-drop-zone"
+                ondragover="event.preventDefault();this.classList.add('dz-over')"
+                ondragleave="this.classList.remove('dz-over')"
+                ondrop="_onFolderDrop(event)"
+                style="margin-top:10px;padding:12px 18px;border:2px dashed #cbd5e0;border-radius:8px;
+                       font-size:13px;color:#718096;cursor:default;text-align:center;transition:border-color .15s,background .15s;">
+                📁 Drop a folder here to extract all PDFs inside
+              </div>
+              <style>
+                #pdf-drop-zone.dz-over { border-color:#4299e1; background:#ebf8ff; color:#2b6cb0; }
+              </style>
 
               <!-- Extraction result -->
               <div id="extraction-result" style="display:none;margin-top:20px;">
@@ -1698,6 +1710,50 @@
         n === 0 ? 'Choose PDF(s)…' : n === 1 ? input.files[0].name : `${n} PDFs selected`;
       document.getElementById('extract-btn').textContent =
         n > 1 ? `Extract ${n} PDFs` : 'Extract with Gemini';
+    }
+
+    // Recursively collect all File objects under a FileSystemEntry
+    async function _collectPdfs(entry) {
+      if (entry.isFile) {
+        return new Promise((resolve, reject) => entry.file(
+          f => resolve(f.name.toLowerCase().endsWith('.pdf') ? [f] : []),
+          reject,
+        ));
+      }
+      if (entry.isDirectory) {
+        const reader = entry.createReader();
+        const allEntries = [];
+        // readEntries() returns at most 100 at a time — loop until exhausted
+        await new Promise((resolve, reject) => {
+          const readBatch = () => reader.readEntries(batch => {
+            if (!batch.length) { resolve(); return; }
+            allEntries.push(...batch);
+            readBatch();
+          }, reject);
+          readBatch();
+        });
+        const nested = await Promise.all(allEntries.map(_collectPdfs));
+        return nested.flat();
+      }
+      return [];
+    }
+
+    async function _onFolderDrop(event) {
+      event.preventDefault();
+      document.getElementById('pdf-drop-zone').classList.remove('dz-over');
+      const items = [...(event.dataTransfer?.items || [])];
+      const entries = items.map(i => i.webkitGetAsEntry?.()).filter(Boolean);
+      if (!entries.length) return;
+
+      const pdfs = (await Promise.all(entries.map(_collectPdfs))).flat();
+      if (!pdfs.length) {
+        alert('No PDF files found in the dropped folder.');
+        return;
+      }
+      // Update label to reflect count
+      document.getElementById('pdf-filename').textContent = `${pdfs.length} PDFs (folder drop)`;
+      document.getElementById('extract-btn').textContent = `Extract ${pdfs.length} PDFs`;
+      await _extractBatch(pdfs);
     }
 
     async function extractSalaryPDF() {

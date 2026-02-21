@@ -94,7 +94,7 @@ def test_district(district: dict) -> dict:
     start = time.time()
     try:
         scraper = get_scraper(district, scraping_settings)
-        listings = scraper.scrape()
+        listings = scraper.fetch_listings()
         elapsed = time.time() - start
 
         job_titles = [j.title for j in listings[:5]] if listings else []

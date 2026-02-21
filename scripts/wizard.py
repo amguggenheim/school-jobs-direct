@@ -23,6 +23,7 @@ import csv
 import json
 import logging
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -1027,6 +1028,78 @@ CRITICAL — extraction_flags rules:
 """
 
 
+def _parse_gemini_json(text: str, sidecar_path: Path | None = None) -> dict:
+    """Parse Gemini JSON output, recovering from common malformations.
+
+    Cleanup steps applied before json.loads():
+      1. Strip markdown fences (```json … ```)
+      2. Remove trailing commas before ] or }
+    If json.loads() still fails, retry up to 20 times by escaping the
+    unescaped quote at the exact error position (json.JSONDecodeError.pos).
+    On final failure: write a .raw.txt sidecar (if sidecar_path given) and
+    raise ValueError with line/col context so we can see what Gemini returned.
+    """
+    original = text
+    text = text.strip()
+
+    # 1. Strip markdown fences
+    text = re.sub(r"^```(?:json)?\s*\n?", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\n?```\s*$", "", text)
+    text = text.strip()
+
+    # 2. Remove trailing commas before ] or }
+    text = re.sub(r",(\s*[}\]])", r"\1", text)
+
+    # 3. Try to parse; on JSONDecodeError near an unescaped quote, escape it and retry.
+    # Strategy: if the error is at a `"`, escape it directly. Otherwise, scan backwards
+    # through any whitespace to find the nearest unescaped `"` — JSON parsers skip
+    # whitespace before reporting "Expecting ',' delimiter", so the rogue quote may be
+    # 1-N chars before exc.pos.
+    attempt = text
+    first_exc: json.JSONDecodeError | None = None
+    for _ in range(21):  # 1 initial attempt + up to 20 quote-escape retries
+        try:
+            return json.loads(attempt)
+        except json.JSONDecodeError as exc:
+            if first_exc is None:
+                first_exc = exc
+            pos = exc.pos
+            if pos < len(attempt) and attempt[pos] == '"' and (pos == 0 or attempt[pos - 1] != "\\"):
+                # Error landed directly on the rogue quote
+                attempt = attempt[:pos] + '\\"' + attempt[pos + 1:]
+            else:
+                # Scan backwards past whitespace for the nearest unescaped quote
+                lb = pos - 1
+                while lb > 0 and attempt[lb] in " \t\r\n":
+                    lb -= 1
+                if attempt[lb] == '"' and (lb == 0 or attempt[lb - 1] != "\\"):
+                    attempt = attempt[:lb] + '\\"' + attempt[lb + 1:]
+                else:
+                    break  # no fixable quote found; stop retrying
+
+    # ── All recovery attempts failed ─────────────────────────────────────────
+    if sidecar_path is not None:
+        try:
+            Path(sidecar_path).write_text(original, encoding="utf-8", errors="replace")
+            logger.error("[Gemini] Raw response saved to: %s", sidecar_path)
+        except Exception as _se:
+            logger.warning("[Gemini] Could not save raw response to %s: %s", sidecar_path, _se)
+
+    exc = first_exc  # type: ignore[assignment]
+    lines = text.splitlines()
+    ctx: list[str] = []
+    if exc.lineno and 1 <= exc.lineno <= len(lines):
+        lo, hi = max(0, exc.lineno - 3), min(len(lines), exc.lineno + 2)
+        for i in range(lo, hi):
+            marker = ">>>" if i == exc.lineno - 1 else "   "
+            ctx.append(f"  {marker} {i + 1}: {lines[i]}")
+    raise ValueError(
+        f"Gemini JSON parse error at line {exc.lineno}, col {exc.colno}: {exc.msg}\n"
+        + ("\n".join(ctx) + "\n" if ctx else "")
+        + f"--- raw (first 400 chars) ---\n{original[:400]}"
+    ) from exc
+
+
 def _extract_with_gemini(pdf_path: Path) -> dict:
     """Upload PDF to Gemini Files API, extract salary schedule, delete file.
 
@@ -1086,7 +1159,10 @@ def _extract_with_gemini(pdf_path: Path) -> dict:
                 response_mime_type="application/json",
             ),
         )
-        result = json.loads(response.text)
+        result = _parse_gemini_json(
+            response.text,
+            sidecar_path=pdf_path.with_suffix(".raw.txt"),
+        )
     finally:
         # ── 4. Always delete the uploaded file ────────────────────────────────
         try:
@@ -1172,7 +1248,7 @@ def _anchor_verify_gemini(pdf_path: Path) -> dict[str, Any]:
             contents=[uploaded, _ANCHOR_PROMPT],
             config=GenerateContentConfig(response_mime_type="application/json"),
         )
-        result = json.loads(response.text)
+        result = _parse_gemini_json(response.text)
         logger.info("[Gemini] Anchor check complete.")
         return result
     except Exception as exc:
