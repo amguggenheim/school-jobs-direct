@@ -346,37 +346,8 @@
 
           <div class="form-group">
             <label>Select 2-4 districts to compare:</label>
-            <div style="max-height: 300px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 4px; padding: 12px;">
-              <div style="margin-bottom: 12px;">
-                <strong style="color: #2c5282; font-size: 14px;">Denver Metro</strong>
-                <div style="margin-top: 8px;">
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Adams 12 Five Star Schools" onchange="updateROICalculateButton()"> Adams 12 Five Star Schools</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Aurora Public Schools" onchange="updateROICalculateButton()"> Aurora Public Schools</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Boulder Valley School District" onchange="updateROICalculateButton()"> Boulder Valley School District</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Brighton 27J School District" onchange="updateROICalculateButton()"> Brighton 27J School District</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Cherry Creek School District" onchange="updateROICalculateButton()"> Cherry Creek School District</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Denver Public Schools" onchange="updateROICalculateButton()"> Denver Public Schools</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Douglas County School District" onchange="updateROICalculateButton()"> Douglas County School District</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Englewood Schools" onchange="updateROICalculateButton()"> Englewood Schools</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Jefferson County Public Schools" onchange="updateROICalculateButton()"> Jefferson County Public Schools</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Littleton Public Schools" onchange="updateROICalculateButton()"> Littleton Public Schools</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Mapleton Public Schools" onchange="updateROICalculateButton()"> Mapleton Public Schools</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Westminster Public Schools" onchange="updateROICalculateButton()"> Westminster Public Schools</label>
-                </div>
-              </div>
-              <div>
-                <strong style="color: #2c5282; font-size: 14px;">Chicago Suburbs</strong>
-                <div style="margin-top: 8px;">
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Community HSD 128" onchange="updateROICalculateButton()"> Community HSD 128 (Libertyville)</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Evanston Township HSD 202" onchange="updateROICalculateButton()"> Evanston Township HSD 202</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Glenbrook HSD 225" onchange="updateROICalculateButton()"> Glenbrook HSD 225 (Glenview)</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Maine Township HSD 207" onchange="updateROICalculateButton()"> Maine Township HSD 207 (Park Ridge)</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="New Trier Township HSD 203" onchange="updateROICalculateButton()"> New Trier Township HSD 203 (Winnetka)</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Niles Township HSD 219" onchange="updateROICalculateButton()"> Niles Township HSD 219 (Skokie)</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Township HSD 113" onchange="updateROICalculateButton()"> Township HSD 113 (Highland Park)</label>
-                  <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="roi-district" value="Township HSD 214" onchange="updateROICalculateButton()"> Township HSD 214 (Arlington Heights)</label>
-                </div>
-              </div>
+            <div id="roi-district-list" style="max-height: 300px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 4px; padding: 12px;">
+              <p style="color: #718096; font-size: 14px;">Loading districts...</p>
             </div>
             <p style="margin-top: 8px; font-size: 13px; color: #666;" id="roi-district-count">Select at least 2 districts</p>
           </div>
@@ -561,6 +532,28 @@
             section.appendChild(inner);
             container.appendChild(section);
           });
+
+          // ROI district checkboxes
+          const roiContainer = document.getElementById('roi-district-list');
+          if (roiContainer) {
+            roiContainer.innerHTML = '';
+            groups.forEach(g => {
+              const section = document.createElement('div');
+              section.style.marginBottom = '12px';
+              section.innerHTML = '<strong style="color:#2c5282;font-size:14px;">' + g.region + '</strong>';
+              const inner = document.createElement('div');
+              inner.style.marginTop = '8px';
+              g.districts.forEach(name => {
+                const lbl = document.createElement('label');
+                lbl.style.cssText = 'display:block;padding:4px 0;cursor:pointer;';
+                lbl.innerHTML = '<input type="checkbox" name="roi-district" value="' +
+                  name.replace(/"/g, '&quot;') + '" onchange="updateROICalculateButton()"> ' + name;
+                inner.appendChild(lbl);
+              });
+              section.appendChild(inner);
+              roiContainer.appendChild(section);
+            });
+          }
         })
         .catch(err => {
           console.error('Failed to load salary districts:', err);
