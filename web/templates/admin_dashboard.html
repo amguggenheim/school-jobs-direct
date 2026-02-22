@@ -912,6 +912,10 @@
               <div class="stat-label">Active Jobs</div>
               <div class="stat-value" id="active-jobs">–</div>
             </div>
+            <div class="stat-card">
+              <div class="stat-label">Subscribers</div>
+              <div class="stat-value" id="total-subscribers">–</div>
+            </div>
           </div>
           <div class="section">
             <h2>Daily Traffic (Last 30 Days)</h2>
@@ -1659,6 +1663,7 @@
       const wrap = document.getElementById('query-chart-wrap');
       const canvas = document.getElementById('query-chart');
       _destroyChart();
+      if (!wrap || !canvas) return;
 
       if (queryId === 'salary_yoy') {
         // Grouped bar: 2024-2025 vs 2025-2026

@@ -56,7 +56,7 @@ _DATE_COALESCE_SQL = """
                 CASE
                     WHEN posted_date ~ '^\\d{4}-\\d{2}-\\d{2}' THEN posted_date::date
                     WHEN posted_date ~ '^\\d{1,2}/\\d{1,2}/\\d{4}' THEN TO_DATE(posted_date, 'FMMM/FMDD/YYYY')
-                    WHEN posted_date ~ '^[A-Z][a-z]+ \\d' THEN TO_DATE(
+                    WHEN posted_date ~ '^(January|February|March|April|May|June|July|August|September|October|November|December) \\d' THEN TO_DATE(
                         SPLIT_PART(posted_date, '+', 1), 'FMMonth FMDD, YYYY')
                     ELSE NULL
                 END
