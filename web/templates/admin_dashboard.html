@@ -830,6 +830,46 @@
       font-size: 14px;
       padding: 12px 0;
     }
+
+    /* ── Mobile responsive ── */
+    #sidebar-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.45);
+      z-index: 49;
+    }
+    #sidebar-overlay.open { display: block; }
+    #hamburger-btn {
+      display: none;
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 4px 8px;
+      font-size: 22px;
+      line-height: 1;
+      color: #0f172a;
+      margin-right: 10px;
+    }
+    @media (max-width: 768px) {
+      #sidebar {
+        position: fixed;
+        left: -240px;
+        top: 0;
+        height: 100vh;
+        z-index: 50;
+        transition: left 0.25s ease;
+        overflow-y: auto;
+      }
+      #sidebar.open { left: 0; }
+      #hamburger-btn { display: block; }
+      #content { padding: 16px 14px; }
+      #topbar { padding: 0 14px; }
+      .stats-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+      .section { padding: 16px 14px; }
+      table { font-size: 12px; }
+      th, td { padding: 8px 10px; }
+    }
   </style>
 </head>
 <body>
@@ -844,6 +884,9 @@
       <div class="key-error" id="key-error"></div>
     </div>
   </div>
+
+  <!-- Mobile sidebar overlay -->
+  <div id="sidebar-overlay" onclick="toggleSidebar()"></div>
 
   <!-- Sidebar -->
   <nav id="sidebar">
@@ -874,7 +917,10 @@
   <div id="main">
     <!-- Topbar -->
     <div id="topbar">
-      <div id="topbar-title">Analytics</div>
+      <div style="display:flex;align-items:center;">
+        <button id="hamburger-btn" onclick="toggleSidebar()" aria-label="Menu">☰</button>
+        <div id="topbar-title">Analytics</div>
+      </div>
       <div class="topbar-right">
         <div id="scrape-running-badge" style="display:none;">
           <span class="scrape-running-indicator">⟳ Scraping...</span>
@@ -1332,6 +1378,11 @@
     let activeTab = null;
     const tabLoaded = {};
 
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('open');
+      document.getElementById('sidebar-overlay').classList.toggle('open');
+    }
+
     function switchTab(name) {
       if (activeTab === name) return;
       activeTab = name;
@@ -1342,6 +1393,12 @@
       document.getElementById('nav-' + name).classList.add('active');
       document.getElementById('topbar-title').textContent = TAB_TITLES[name];
       history.replaceState({}, '', window.location.pathname + '#' + name);
+
+      // Close sidebar on mobile after selecting a tab
+      if (window.innerWidth <= 768) {
+        document.getElementById('sidebar').classList.remove('open');
+        document.getElementById('sidebar-overlay').classList.remove('open');
+      }
 
       if (!tabLoaded[name]) {
         if (name === 'analytics') loadAnalytics();

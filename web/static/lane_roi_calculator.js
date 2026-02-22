@@ -202,6 +202,7 @@ function displayLaneROIResults(results) {
         <div style="font-size: 0.85rem; color: #276749; margin-bottom: 4px;">Best District</div>
         <div style="font-size: 1.25rem; font-weight: 700; color: #1e3a5f; margin-bottom: 4px;">${best.district}</div>
         <div style="font-size: 0.9rem; color: #666;">Pays for itself in <strong>${best.breakEvenYears.toFixed(1)} years</strong></div>
+        <div style="font-size: 0.9rem; color: #276749; font-weight: 700; margin-top: 6px;">+$${best.lifetimeGain.toLocaleString()} lifetime gain</div>
       </div>
 
       <div style="background: ${worst.worthIt ? '#fff3cd' : '#fee'}; padding: 20px; border-radius: 10px; border-left: 4px solid ${worst.worthIt ? '#ffc107' : '#f56565'};">
@@ -215,6 +216,7 @@ function displayLaneROIResults(results) {
               : `Won't pay for itself before retirement`
           }
         </div>
+        ${!worst.notRecognized ? `<div style="font-size: 0.9rem; color: ${worst.lifetimeGain > 0 ? '#856404' : '#c53030'}; font-weight: 700; margin-top: 6px;">${worst.lifetimeGain > 0 ? '+' : ''}$${worst.lifetimeGain.toLocaleString()} lifetime gain</div>` : ''}
       </div>
     </div>
 
@@ -257,10 +259,10 @@ function displayLaneROIResults(results) {
           }
           <div class="mobile-roi-details" style="display: none; font-size: 11px; font-weight: 400; margin-top: 6px; color: #666;">
             ${result.notRecognized
-              ? 'N/A • $0 lifetime earnings'
+              ? 'N/A • $0 lifetime gain'
               : result.breakEvenYears > result.yearsRemaining
-                ? 'Never breaks even'
-                : `${result.breakEvenYears.toFixed(1)} yr payback`
+                ? `Never breaks even • ${result.lifetimeGain > 0 ? '+' : ''}$${result.lifetimeGain.toLocaleString()} gain`
+                : `${result.breakEvenYears.toFixed(1)} yr payback • +$${result.lifetimeGain.toLocaleString()} gain`
             }
           </div>
         </td>

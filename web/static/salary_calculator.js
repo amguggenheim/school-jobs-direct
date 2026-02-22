@@ -382,17 +382,17 @@ async function displayComparisonResults(results) {
         <div style="font-size: 15px; opacity: 0.85; margin-bottom: 12px; line-height: 1.5;">
           Comparing ${results.length} Districts: ${results.map(r => r.district).join(', ')}
         </div>
-        <div style="font-size: clamp(16px, 4vw, 20px); font-weight: 600; opacity: 0.95; margin-bottom: 24px; line-height: 1.4;">${wizardData.experience} years of teaching experience<br class="mobile-break"><span style="display: inline-block; margin: 0 8px;">•</span>${laneDisplay[wizardData.lane] || wizardData.lane}</div>
+        <div style="font-size: clamp(13px, 3vw, 15px); font-weight: 600; opacity: 0.95; margin-bottom: 24px; line-height: 1.4;">${wizardData.experience} years of teaching experience<br class="mobile-break"><span style="display: inline-block; margin: 0 8px;">•</span>${laneDisplay[wizardData.lane] || wizardData.lane}</div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: clamp(12px, 3vw, 24px); margin-top: 24px;">
-          <div style="background: rgba(255,255,255,0.1); padding: clamp(12px, 3vw, 20px); border-radius: 8px; backdrop-filter: blur(10px);">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: clamp(10px, 3vw, 20px); margin-top: 24px;">
+          <div style="background: rgba(255,255,255,0.1); padding: clamp(10px, 3vw, 18px); border-radius: 8px; backdrop-filter: blur(10px);">
             <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Highest</div>
-            <div style="font-size: clamp(24px, 5vw, 32px); font-weight: 700; margin-bottom: 4px;">$${highest.toLocaleString()}</div>
+            <div style="font-size: clamp(18px, 5vw, 28px); font-weight: 700; margin-bottom: 4px;">$${highest.toLocaleString()}</div>
             <div style="font-size: 13px; opacity: 0.9; word-wrap: break-word;">${results[0].district}</div>
           </div>
-          <div style="background: rgba(255,255,255,0.1); padding: clamp(12px, 3vw, 20px); border-radius: 8px; backdrop-filter: blur(10px);">
+          <div style="background: rgba(255,255,255,0.1); padding: clamp(10px, 3vw, 18px); border-radius: 8px; backdrop-filter: blur(10px);">
             <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Lowest</div>
-            <div style="font-size: clamp(24px, 5vw, 32px); font-weight: 700; margin-bottom: 4px;">$${lowest.toLocaleString()}</div>
+            <div style="font-size: clamp(18px, 5vw, 28px); font-weight: 700; margin-bottom: 4px;">$${lowest.toLocaleString()}</div>
             <div style="font-size: 13px; opacity: 0.9; word-wrap: break-word;">${results[results.length - 1].district}</div>
           </div>
         </div>
