@@ -1643,22 +1643,31 @@ class PostgresDB:
 
         Returns count of inserted rows. Old data is only removed if insert succeeds.
         """
+        # Deduplicate rows by (experience_years, education_lane) — last value wins.
+        # Gemini's second-pass DOC extraction can produce rows already present in main pass.
+        deduped: dict[tuple, dict] = {}
+        for row in rows:
+            key = (int(row["experience_years"]), str(row["education_lane"]).strip())
+            deduped[key] = row
+
         with self.transaction() as cur:
             cur.execute(
                 "DELETE FROM salary_schedules WHERE district_name = %s AND school_year = %s",
                 (district_name, school_year),
             )
             count = 0
-            for row in rows:
+            for row in deduped.values():
                 cur.execute(
                     """INSERT INTO salary_schedules
                         (district_name, school_year, experience_years, education_lane, salary_amount)
-                       VALUES (%s, %s, %s, %s, %s)""",
+                       VALUES (%s, %s, %s, %s, %s)
+                       ON CONFLICT (district_name, school_year, experience_years, education_lane)
+                       DO UPDATE SET salary_amount = EXCLUDED.salary_amount""",
                     (
                         district_name,
                         school_year,
                         int(row["experience_years"]),
-                        row["education_lane"],
+                        str(row["education_lane"]).strip(),
                         int(row["salary_amount"]),
                     ),
                 )
