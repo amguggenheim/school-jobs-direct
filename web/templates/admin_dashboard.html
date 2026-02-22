@@ -1643,7 +1643,8 @@
 
     function _destroyChart() {
       if (_queryChart) { _queryChart.destroy(); _queryChart = null; }
-      document.getElementById('query-chart-wrap').style.display = 'none';
+      const wrap = document.getElementById('query-chart-wrap');
+      if (wrap) wrap.style.display = 'none';
     }
 
     function _fmt(v) {

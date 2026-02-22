@@ -1809,6 +1809,16 @@ async def admin_analytics(
 
     try:
         stats = await run_in_threadpool(db.get_pageview_stats, days)
+        # Augment with subscriber + active-job counts for the header stat cards
+        try:
+            stats["total_subscribers"] = await run_in_threadpool(db.count_subscribers)
+        except Exception:
+            stats["total_subscribers"] = 0
+        try:
+            ninety_days_ago = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
+            stats["active_jobs"] = await run_in_threadpool(db.count_jobs_since, ninety_days_ago)
+        except Exception:
+            stats["active_jobs"] = 0
         return JSONResponse(stats)
     except Exception as e:
         logger.error(f"Failed to get analytics: {e}")
