@@ -2,16 +2,9 @@ districts:
   Denver Public Schools:
     region: Denver Metro
     city_state: Denver, CO
-    url: https://esgj.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1
-    scraper: oracle_hcm
-    notes: Oracle HCM Cloud - uses API host directly for working job links
-  Denver Public Schools Job Board:
-    region: Denver Metro
-    city_state: Denver, CO
     url: https://dpsjobboard.dpsk12.org
     scraper: oracle_hcm
-    active: false
-    notes: Same data as main DPS site - disabled to avoid duplicates
+    notes: Public-facing DPS job board — Oracle HCM API via dpsjobboard.dpsk12.org (site CX_1001)
   Jefferson County Public Schools:
     region: Denver Metro
     city_state: Golden, CO
