@@ -626,6 +626,9 @@
         salaryBtn.style.boxShadow = 'none';
         salarySection.style.display = 'none';
         roiSection.style.display = 'block';
+        // Ensure ROI wizard is in a clean visible state
+        document.querySelectorAll('#lane-roi-section .wizard-step').forEach(s => s.style.display = 'none');
+        document.getElementById('roi-step-1').style.display = 'block';
       }
     }
 

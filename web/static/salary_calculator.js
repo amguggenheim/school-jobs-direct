@@ -34,7 +34,7 @@ function switchMode(mode) {
     : 'Step 1: Select Districts to Compare';
 
   // Reset wizard to step 1
-  document.querySelectorAll('.wizard-step').forEach(step => step.style.display = 'none');
+  document.querySelectorAll('#salary-calculator-section .wizard-step').forEach(step => step.style.display = 'none');
   document.getElementById('step-1').style.display = 'block';
 
   // Reset and update button state
@@ -107,7 +107,7 @@ function selectLane(lane) {
 
 // Wizard navigation
 function nextStep(stepNum) {
-  document.querySelectorAll('.wizard-step').forEach(step => step.style.display = 'none');
+  document.querySelectorAll('#salary-calculator-section .wizard-step').forEach(step => step.style.display = 'none');
   document.getElementById(`step-${stepNum}`).style.display = 'block';
 
   // Show experience hint if applicable
@@ -117,7 +117,7 @@ function nextStep(stepNum) {
 }
 
 function prevStep(stepNum) {
-  document.querySelectorAll('.wizard-step').forEach(step => step.style.display = 'none');
+  document.querySelectorAll('#salary-calculator-section .wizard-step').forEach(step => step.style.display = 'none');
   document.getElementById(`step-${stepNum}`).style.display = 'block';
 }
 
