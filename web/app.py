@@ -1132,6 +1132,8 @@ async def calculate_salary(body: dict):
     lane = body.get("lane")
     nbct = body.get("nbct", False)
     bilingual = body.get("bilingual", False)
+    sped = body.get("sped", False)
+    hard_to_fill = body.get("hard_to_fill", False)
 
     if not district or not lane:
         raise HTTPException(status_code=400, detail="District and lane are required")
@@ -1222,6 +1224,9 @@ async def calculate_salary(body: dict):
                 "bilingual": "Bilingual Stipend",
                 "hard_to_fill": "Hard-to-Fill Stipend",
                 "national_board": "National Board Stipend",
+                "sped": "Special Education Stipend",
+                "special_ed": "Special Education Stipend",
+                "special_education": "Special Education Stipend",
             }
             if nbct and "nbct" in stipends:
                 nbct_amount = int(stipends["nbct"])
@@ -1245,6 +1250,21 @@ async def calculate_salary(body: dict):
                 bilingual_amount = int(stipends["bilingual"])
                 total_salary += bilingual_amount
                 applied_stipends.append({"name": "Bilingual Stipend", "amount": bilingual_amount})
+
+            # SpEd stipend applies if user holds a special education license
+            if sped:
+                for sped_key in ("sped", "special_ed", "special_education"):
+                    if sped_key in stipends:
+                        sped_amount = int(stipends[sped_key])
+                        total_salary += sped_amount
+                        applied_stipends.append({"name": "Special Education Stipend", "amount": sped_amount})
+                        break
+
+            # Hard-to-fill stipend applies if user is licensed in a shortage subject
+            if hard_to_fill and "hard_to_fill" in stipends:
+                htf_amount = int(stipends["hard_to_fill"])
+                total_salary += htf_amount
+                applied_stipends.append({"name": "Hard-to-Fill Stipend", "amount": htf_amount})
 
             # Build notes
             notes = ""
@@ -1299,6 +1319,8 @@ async def calculate_lifetime_earnings(body: dict):
     years_remaining = int(body.get("years_remaining", 20))
     nbct = body.get("nbct", False)
     bilingual = body.get("bilingual", False)
+    sped = body.get("sped", False)
+    hard_to_fill = body.get("hard_to_fill", False)
 
     if not district or not lane:
         raise HTTPException(status_code=400, detail="District and lane are required")
@@ -1360,6 +1382,13 @@ async def calculate_lifetime_earnings(body: dict):
                             break
                 if bilingual and "bilingual" in stipends:
                     annual_salary += int(stipends["bilingual"])
+                if sped:
+                    for sped_key in ("sped", "special_ed", "special_education"):
+                        if sped_key in stipends:
+                            annual_salary += int(stipends[sped_key])
+                            break
+                if hard_to_fill and "hard_to_fill" in stipends:
+                    annual_salary += int(stipends["hard_to_fill"])
 
                 total_lifetime += annual_salary
 
@@ -1384,6 +1413,9 @@ async def salary_compare_all(
     lane: str = Query(...),
     experience: int = Query(0, ge=0, le=35),
     nbct: bool = Query(False),
+    bilingual: bool = Query(False),
+    sped: bool = Query(False),
+    hard_to_fill: bool = Query(False),
 ):
     """Compare salary across all districts for given credentials."""
     lane_fallbacks = {
@@ -1398,6 +1430,7 @@ async def salary_compare_all(
         "nbct": "NBCT", "phd": "PhD", "doctorate": "PhD/EdD", "edd": "EdD",
         "bilingual": "Bilingual", "hard_to_fill": "Hard-to-Fill",
         "national_board": "Nat'l Board",
+        "sped": "SpEd", "special_ed": "SpEd", "special_education": "SpEd",
     }
     try:
         with db._cursor() as cur:
@@ -1479,10 +1512,28 @@ async def salary_compare_all(
                             })
                             break  # only apply one PhD-type stipend
 
+                if bilingual and "bilingual" in stipends:
+                    amt = int(stipends["bilingual"])
+                    total += amt
+                    applied_stipends.append({"key": "bilingual", "name": "Bilingual", "amount": amt})
+
+                if sped:
+                    for k in ("sped", "special_ed", "special_education"):
+                        if k in stipends:
+                            amt = int(stipends[k])
+                            total += amt
+                            applied_stipends.append({"key": k, "name": "SpEd", "amount": amt})
+                            break
+
+                if hard_to_fill and "hard_to_fill" in stipends:
+                    amt = int(stipends["hard_to_fill"])
+                    total += amt
+                    applied_stipends.append({"key": "hard_to_fill", "name": "Hard-to-Fill", "amount": amt})
+
                 applied_keys = {s["key"] for s in applied_stipends}
                 # Exclude seniority-based stipends — they require prior tenure in this
                 # specific district and are not applicable to new hires.
-                _SENIORITY_KEYS = {"longevity", "retention", "tenure"}
+                _SENIORITY_KEYS = {"longevity", "retention", "tenure", "seniority"}
                 available_stipends = [
                     {"key": k, "name": _stipend_labels.get(k, k.upper()), "amount": int(v)}
                     for k, v in stipends.items()

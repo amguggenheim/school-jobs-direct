@@ -5,7 +5,10 @@ let wizardData = {
   district: '',
   experience: 0,
   lane: '',
-  nbct: false
+  nbct: false,
+  bilingual: false,
+  sped: false,
+  hard_to_fill: false
 };
 let compareDistricts = [];
 
@@ -119,7 +122,7 @@ function prevStep(stepNum) {
 }
 
 function resetCalculator() {
-  wizardData = { district: '', experience: 0, lane: '', nbct: false, bilingual: false };
+  wizardData = { district: '', experience: 0, lane: '', nbct: false, bilingual: false, sped: false, hard_to_fill: false };
   comparisonResults = [];
   window.shareCardData = null;
   document.getElementById('calc-district').value = '';
@@ -128,6 +131,10 @@ function resetCalculator() {
   document.getElementById('cert-nbct').checked = false;
   const bilingualEl = document.getElementById('cert-bilingual');
   if (bilingualEl) bilingualEl.checked = false;
+  const spedEl = document.getElementById('cert-sped');
+  if (spedEl) spedEl.checked = false;
+  const htfEl = document.getElementById('cert-hard-to-fill');
+  if (htfEl) htfEl.checked = false;
   document.querySelectorAll('.chip-option').forEach(chip => chip.classList.remove('chip-selected'));
   document.getElementById('step1-next').disabled = true;
   document.getElementById('step2-next').disabled = true;
@@ -160,6 +167,8 @@ async function fetchMaxExperience(district) {
 async function calculateSalary() {
   wizardData.nbct = document.getElementById('cert-nbct').checked;
   wizardData.bilingual = document.getElementById('cert-bilingual')?.checked || false;
+  wizardData.sped = document.getElementById('cert-sped')?.checked || false;
+  wizardData.hard_to_fill = document.getElementById('cert-hard-to-fill')?.checked || false;
 
   if (calculatorMode === 'compare') {
     await calculateComparison();
@@ -188,6 +197,8 @@ async function calculateSalary() {
 async function calculateComparison() {
   const nbct = document.getElementById('cert-nbct').checked;
   const bilingual = document.getElementById('cert-bilingual')?.checked || false;
+  const sped = document.getElementById('cert-sped')?.checked || false;
+  const hard_to_fill = document.getElementById('cert-hard-to-fill')?.checked || false;
   const experience = wizardData.experience;
   const lane = wizardData.lane;
 
@@ -198,7 +209,7 @@ async function calculateComparison() {
         const response = await fetch('/api/calculate-salary', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ district, experience, lane, nbct, bilingual })
+          body: JSON.stringify({ district, experience, lane, nbct, bilingual, sped, hard_to_fill })
         });
 
         if (!response.ok) {
@@ -491,7 +502,9 @@ async function populateShareCardData(results) {
           lane: wizardData.lane,
           years_remaining: years,
           nbct: wizardData.nbct || false,
-          bilingual: wizardData.bilingual || false
+          bilingual: wizardData.bilingual || false,
+          sped: wizardData.sped || false,
+          hard_to_fill: wizardData.hard_to_fill || false
         })
       }).then(r => r.ok ? r.json() : null),
 
@@ -504,7 +517,9 @@ async function populateShareCardData(results) {
           lane: wizardData.lane,
           years_remaining: years,
           nbct: wizardData.nbct || false,
-          bilingual: wizardData.bilingual || false
+          bilingual: wizardData.bilingual || false,
+          sped: wizardData.sped || false,
+          hard_to_fill: wizardData.hard_to_fill || false
         })
       }).then(r => r.ok ? r.json() : null)
     ]);
