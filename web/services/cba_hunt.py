@@ -130,9 +130,23 @@ def _score(url: str, title: str, snippet: str,
     if domain.endswith(".edu"):
         score += 5
 
-    # Penalise obvious non-matches
+    # Penalise obvious non-CBA document types in title/snippet
+    title_lower = title.lower()
+    if any(k in title_lower for k in [
+        "financial report", "annual report", "comprehensive annual",
+        "audit report", "budget", "substitute handbook", "newsletter",
+        "board minutes", "meeting minutes", "agenda", "acfr",
+        "facilities", "transportation", "food service",
+    ]):
+        score -= 40
+
+    # Penalise substitute/parapro-only documents (not teacher CBAs)
+    if "substitute" in title_lower and "teacher" not in title_lower:
+        score -= 30
+
+    # Penalise known irrelevant domains
     bad = {"indeed.com", "glassdoor.com", "linkedin.com", "ziprecruiter.com",
-           "salary.com", "niche.com", "greatschools.org"}
+           "salary.com", "niche.com", "greatschools.org", "s3.amazonaws.com"}
     if any(b in domain for b in bad):
         score -= 30
 
@@ -388,7 +402,9 @@ def hunt(
         f'"{district}" {year_start}-{year_short} {doc_terms[0]} filetype:pdf',
         f'"{district}" {year_start} {doc_terms[0]} filetype:pdf',
         f'"{district}" {year_start} {doc_terms[1] if len(doc_terms) > 1 else doc_terms[0]} filetype:pdf',
-        f'"{district}" education association {year_start} filetype:pdf',
+        # Broader fallback — catches districts where union posts the doc
+        f'"{district}" education association {year_start} agreement filetype:pdf',
+        f'"{district}" {year_start} agreement salary site:.org OR site:.edu OR site:k12.co.us filetype:pdf',
         f'site:nctq.org "{district}" {year_start}',
     ]
     for q in bing_queries:
@@ -418,8 +434,12 @@ def hunt(
                             district, year, doc_type)
         r["is_pdf"] = _is_pdf_url(r["url"])
 
-    # Keep anything with a meaningful score or that's a PDF
-    filtered = [r for r in all_results if r["score"] >= 15 or r["is_pdf"]]
+    # Keep results that score well AND are CBA-related — being a PDF isn't enough alone
+    filtered = [
+        r for r in all_results
+        if r["score"] >= 30
+        or (r["is_pdf"] and _is_cba_related(r["url"] + " " + r.get("title", "") + " " + r.get("snippet", "")))
+    ]
     filtered.sort(key=lambda r: r["score"], reverse=True)
 
     _prog(f"Done — {len(filtered)} relevant result(s) found")
