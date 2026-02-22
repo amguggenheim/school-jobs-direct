@@ -2024,8 +2024,20 @@ _ANALYTICS_QUERIES: dict = {
     },
     "salary_comparison": {
         "description": (
-            "Compare salary amounts across districts for a specific education lane and years of experience. "
-            "Accepts: lane (str, e.g. BA, MA, MA+30, PhD), experience (int 0-35). Default: BA lane, 0 years."
+            "Compare salary amounts across districts for a specific education lane, years of experience, "
+            "and optionally a specific school year. "
+            "Accepts: lane (str, e.g. BA, MA, MA+30, PhD), experience (int 0-35), "
+            "school_year (str, e.g. '2024-2025' or '2025-2026'). Default: BA lane, 0 years, all years."
+        ),
+        "params": {"lane": str, "experience": int, "school_year": str},
+        "defaults": {"lane": "BA", "experience": 0},
+    },
+    "salary_yoy": {
+        "description": (
+            "Side-by-side comparison of 2024-2025 vs 2025-2026 salaries per district for a specific "
+            "education lane and years of experience. Shows dollar amounts for both years and % change. "
+            "Accepts: lane (str, e.g. BA, MA, MA+30, PhD), experience (int 0-35). Default: BA, 0 years. "
+            "Use this when the user asks to compare years, see raises, or year-over-year salary changes."
         ),
         "params": {"lane": str, "experience": int},
         "defaults": {"lane": "BA", "experience": 0},
@@ -2069,14 +2081,14 @@ No markdown fences, no extra keys, no commentary outside the JSON.
 
 # Pre-built "starter questions" shown on the frontend to guide users
 ANALYTICS_STARTER_QUESTIONS = [
-    "How many jobs has Cherry Creek posted in the last 30 days?",
-    "What are the most common job titles across all districts?",
-    "How does Denver Public Schools' BA entry salary compare to other districts?",
-    "Show me posting trends for the last 60 days.",
-    "What job categories are most in demand in the last 90 days?",
-    "How fast are jobs being filled? (lifecycle stats)",
-    "How has subscriber growth looked over the past month?",
-    "Compare MA+30 salary at step 10 across all districts.",
+    "Compare 2024-2025 vs 2025-2026 BA entry salaries across all districts",
+    "Which districts pay the most at MA step 0 in 2025-2026?",
+    "Compare MA+30 salary at step 10 across all districts in 2025-2026",
+    "Which districts gave the biggest raises from 2024-2025 to 2025-2026?",
+    "Which districts posted the most jobs in the last 90 days?",
+    "What are the most common job titles this year?",
+    "Show Cherry Creek's monthly posting history for the past year",
+    "What job categories are most in demand across all districts?",
 ]
 
 _ANALYTICS_QUERY_HANDLERS = {
@@ -2097,6 +2109,9 @@ _ANALYTICS_QUERY_HANDLERS = {
     ),
     "subscriber_growth": lambda db, p: db.get_subscriber_growth(p.get("days", 90)),
     "salary_comparison": lambda db, p: db.get_salary_comparison(
+        p.get("lane", "BA"), p.get("experience", 0), p.get("school_year")
+    ),
+    "salary_yoy": lambda db, p: db.get_salary_yoy(
         p.get("lane", "BA"), p.get("experience", 0)
     ),
     "job_lifecycle": lambda db, p: db.get_job_lifecycle_stats(p.get("district")),

@@ -1469,23 +1469,77 @@ class PostgresDB:
             ]
 
     def get_salary_comparison(
-        self, lane: str = "BA", experience: int = 0
+        self, lane: str = "BA", experience: int = 0, school_year: str = None
     ) -> List[Dict[str, Any]]:
         """Return salary amounts across all districts for a given lane + experience step."""
-        sql = """
-            SELECT district_name, salary_amount, school_year
-            FROM salary_schedules
-            WHERE LOWER(education_lane) = LOWER(%s)
-              AND experience_years = %s
-            ORDER BY salary_amount DESC;
-        """
+        if school_year:
+            sql = """
+                SELECT district_name, salary_amount, school_year
+                FROM salary_schedules
+                WHERE LOWER(education_lane) = LOWER(%s)
+                  AND experience_years = %s
+                  AND school_year = %s
+                ORDER BY salary_amount DESC;
+            """
+            params = (lane, experience, school_year)
+        else:
+            sql = """
+                SELECT district_name, salary_amount, school_year
+                FROM salary_schedules
+                WHERE LOWER(education_lane) = LOWER(%s)
+                  AND experience_years = %s
+                ORDER BY salary_amount DESC;
+            """
+            params = (lane, experience)
         with self._cursor() as cur:
-            cur.execute(sql, (lane, experience))
+            cur.execute(sql, params)
             return [
                 {
                     "district": r[0],
                     "salary": r[1],
                     "school_year": r[2],
+                }
+                for r in cur.fetchall()
+            ]
+
+    def get_salary_yoy(
+        self, lane: str = "BA", experience: int = 0
+    ) -> List[Dict[str, Any]]:
+        """Compare 2024-2025 vs 2025-2026 salaries per district for a lane + step."""
+        sql = """
+            SELECT
+                COALESCE(s1.district_name, s2.district_name) AS district,
+                s1.salary_amount AS salary_2024_2025,
+                s2.salary_amount AS salary_2025_2026,
+                CASE
+                    WHEN s1.salary_amount IS NOT NULL AND s2.salary_amount IS NOT NULL
+                    THEN ROUND(((s2.salary_amount - s1.salary_amount)::numeric
+                         / NULLIF(s1.salary_amount, 0)) * 100, 1)
+                    ELSE NULL
+                END AS pct_change
+            FROM
+                (SELECT district_name, salary_amount
+                 FROM salary_schedules
+                 WHERE LOWER(education_lane) = LOWER(%s)
+                   AND experience_years = %s
+                   AND school_year = '2024-2025') s1
+            FULL OUTER JOIN
+                (SELECT district_name, salary_amount
+                 FROM salary_schedules
+                 WHERE LOWER(education_lane) = LOWER(%s)
+                   AND experience_years = %s
+                   AND school_year = '2025-2026') s2
+            ON s1.district_name = s2.district_name
+            ORDER BY COALESCE(s2.salary_amount, s1.salary_amount) DESC NULLS LAST;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (lane, experience, lane, experience))
+            return [
+                {
+                    "district": r[0],
+                    "2024-2025": r[1],
+                    "2025-2026": r[2],
+                    "change_%": float(r[3]) if r[3] is not None else None,
                 }
                 for r in cur.fetchall()
             ]

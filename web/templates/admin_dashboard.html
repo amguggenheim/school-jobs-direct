@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OneBoard Admin</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
@@ -930,13 +931,18 @@
       <div id="tab-query" class="tab-panel">
         <div class="query-panel" id="analytics-query-panel">
           <h2>Ask a Question</h2>
-          <p class="query-panel-sub">Query your job data in plain English. Rolling windows, district comparisons, salary data — all supported.</p>
+          <p class="query-panel-sub">Query job postings and salary data in plain English. Click a suggestion or type your own.</p>
           <div class="query-input-row">
-            <input type="text" id="query-input" placeholder="e.g. How many jobs did Cherry Creek post in the last 30 days?" />
+            <input type="text" id="query-input" placeholder="e.g. Compare 2024-2025 vs 2025-2026 BA entry salaries" />
             <button id="query-send-btn" onclick="submitQuery()">Ask →</button>
           </div>
           <div class="starter-chips" id="starter-chips"></div>
-          <div class="query-result" id="query-result" style="display:none;"></div>
+          <div class="query-result" id="query-result" style="display:none;">
+            <div id="query-chart-wrap" style="display:none;margin-bottom:20px;">
+              <canvas id="query-chart" height="320"></canvas>
+            </div>
+            <div id="query-result-inner"></div>
+          </div>
         </div>
       </div>
 
@@ -1633,19 +1639,103 @@
       }
     }
 
+    let _queryChart = null;
+
+    function _destroyChart() {
+      if (_queryChart) { _queryChart.destroy(); _queryChart = null; }
+      document.getElementById('query-chart-wrap').style.display = 'none';
+    }
+
+    function _fmt(v) {
+      if (v === null || v === undefined) return '—';
+      if (typeof v === 'number') {
+        return v > 999 ? v.toLocaleString() : v;
+      }
+      return v;
+    }
+
+    function _drawSalaryChart(rows, queryId) {
+      const wrap = document.getElementById('query-chart-wrap');
+      const canvas = document.getElementById('query-chart');
+      _destroyChart();
+
+      if (queryId === 'salary_yoy') {
+        // Grouped bar: 2024-2025 vs 2025-2026
+        const labels = rows.map(r => r.district.replace(' School District','').replace(' Public Schools','').replace(' Schools',''));
+        const vals24 = rows.map(r => r['2024-2025'] || 0);
+        const vals25 = rows.map(r => r['2025-2026'] || 0);
+        wrap.style.display = 'block';
+        _queryChart = new Chart(canvas, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              { label: '2024-2025', data: vals24, backgroundColor: 'rgba(30,58,95,0.75)', borderRadius: 4 },
+              { label: '2025-2026', data: vals25, backgroundColor: 'rgba(59,130,246,0.75)', borderRadius: 4 },
+            ],
+          },
+          options: {
+            responsive: true,
+            plugins: {
+              legend: { position: 'top' },
+              tooltip: { callbacks: { label: ctx => '$' + ctx.parsed.y.toLocaleString() } },
+            },
+            scales: {
+              y: {
+                ticks: { callback: v => '$' + v.toLocaleString() },
+                grid: { color: '#f1f5f9' },
+              },
+              x: { ticks: { maxRotation: 40, font: { size: 11 } }, grid: { display: false } },
+            },
+          },
+        });
+      } else if (queryId === 'salary_comparison') {
+        // Single bar sorted by salary, colored by school_year
+        const years = [...new Set(rows.map(r => r.school_year))].sort();
+        const colors = { '2024-2025': 'rgba(30,58,95,0.75)', '2025-2026': 'rgba(59,130,246,0.75)' };
+        const datasets = years.map(yr => ({
+          label: yr,
+          data: rows.filter(r => r.school_year === yr).map(r => ({ x: r.district.replace(' School District','').replace(' Public Schools','').replace(' Schools',''), y: r.salary })),
+          backgroundColor: colors[yr] || 'rgba(99,102,241,0.7)',
+          borderRadius: 4,
+        }));
+        wrap.style.display = 'block';
+        _queryChart = new Chart(canvas, {
+          type: 'bar',
+          data: { datasets },
+          options: {
+            responsive: true,
+            plugins: {
+              legend: { position: 'top' },
+              tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': $' + ctx.parsed.y.toLocaleString() } },
+            },
+            scales: {
+              y: {
+                ticks: { callback: v => '$' + v.toLocaleString() },
+                grid: { color: '#f1f5f9' },
+              },
+              x: { ticks: { maxRotation: 40, font: { size: 11 } }, grid: { display: false } },
+            },
+          },
+        });
+      }
+    }
+
     function renderQueryResult(data) {
       const el = document.getElementById('query-result');
+      const inner = document.getElementById('query-result-inner');
+      _destroyChart();
       let html = '';
 
       if (data.error) {
-        html = `<div class="query-error">${esc(data.error)}</div>`;
-        el.innerHTML = html;
+        inner.innerHTML = `<div class="query-error">${esc(data.error)}</div>`;
+        el.style.display = 'block';
         return;
       }
 
       if (data.disambiguation) {
         const d = data.disambiguation;
-        html = `
+        inner.innerHTML = `
           <div class="query-disambiguation">
             <p>${esc(d.message)}</p>
             <div class="disambiguation-btns">
@@ -1654,7 +1744,7 @@
               ).join('')}
             </div>
           </div>`;
-        el.innerHTML = html;
+        el.style.display = 'block';
         return;
       }
 
@@ -1670,6 +1760,12 @@
       }
 
       const rows = Array.isArray(data.data) ? data.data : (data.data ? [data.data] : []);
+
+      // Draw chart for salary queries
+      if (rows.length > 0 && (data.query_id === 'salary_yoy' || data.query_id === 'salary_comparison')) {
+        _drawSalaryChart(rows, data.query_id);
+      }
+
       if (rows.length === 0) {
         html += `<div class="section-empty">No results found.</div>`;
       } else {
@@ -1679,14 +1775,17 @@
           <tbody>
             ${rows.map(row => `<tr>${cols.map(c => {
               const v = row[c];
-              const fmt = (typeof v === 'number' && v > 999) ? v.toLocaleString() : (v ?? '—');
-              return `<td>${esc(String(fmt))}</td>`;
+              const isChange = c === 'change_%';
+              const fmt = isChange && v !== null ? (v > 0 ? '+' : '') + v + '%' : _fmt(v);
+              const color = isChange && v !== null ? (v > 0 ? 'color:#16a34a' : v < 0 ? 'color:#dc2626' : '') : '';
+              return `<td style="${color}">${esc(String(fmt))}</td>`;
             }).join('')}</tr>`).join('')}
           </tbody>
         </table></div>`;
       }
 
-      el.innerHTML = html;
+      inner.innerHTML = html;
+      el.style.display = 'block';
     }
 
     function resolveDisambiguation(districtName) {
