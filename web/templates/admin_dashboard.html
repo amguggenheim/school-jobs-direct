@@ -3064,6 +3064,7 @@
           <td>${salRange}</td>
           <td>${rulesBadge}</td>
           <td>${auditBadge}</td>
+          <td style="font-size:11px;color:#718096;white-space:nowrap;">${esc(d.updated_at || '—')}</td>
           <td><span style="color:#2b6cb0;font-size:12px;white-space:nowrap;">View →</span></td>
         </tr>`;
       }).join('');
@@ -3081,6 +3082,7 @@
             <th>Salary Range</th>
             <th>Rules</th>
             <th>Audit</th>
+            <th>Updated</th>
             <th></th>
           </tr></thead>
           <tbody>${rows}</tbody>

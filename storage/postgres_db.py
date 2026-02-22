@@ -1849,13 +1849,14 @@ class PostgresDB:
                 MAX(ss.salary_amount)           AS max_salary,
                 (sr.district_name IS NOT NULL)  AS has_rules,
                 sr.max_entry_experience,
-                sr.notes
+                sr.notes,
+                sr.updated_at
             FROM salary_schedules ss
             LEFT JOIN salary_rules sr
                 ON sr.district_name = ss.district_name
                AND sr.school_year   = ss.school_year
             GROUP BY ss.district_name, ss.school_year, sr.district_name,
-                     sr.max_entry_experience, sr.notes
+                     sr.max_entry_experience, sr.notes, sr.updated_at
             ORDER BY ss.district_name;
         """
         with self._cursor() as cur:

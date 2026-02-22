@@ -3906,6 +3906,8 @@ async def admin_salary_coverage(request: Request):
             region=district_regions.get(name, ""),
             overrides=all_overrides.get(name, {}),
         )
+        updated_at = r.get("updated_at")
+        updated_at_str = updated_at.strftime("%b %-d, %Y %-I:%M %p") if updated_at else ""
         result.append({
             "district_name": name,
             "school_year": r["school_year"],
@@ -3917,6 +3919,7 @@ async def admin_salary_coverage(request: Request):
             "has_rules": bool(r["has_rules"]),
             "max_entry_experience": r.get("max_entry_experience"),
             "notes": r.get("notes") or "",
+            "updated_at": updated_at_str,
             "audit_status": audit["status"],
             "audit_issues": audit["issues"],
             "audit_issue_objects": audit.get("issue_objects", []),
