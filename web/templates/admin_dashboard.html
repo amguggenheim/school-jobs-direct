@@ -1021,9 +1021,16 @@
                           style="display:block;margin-top:3px;width:100%;padding:3px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:13px;">
                       </label>
                     </div>
-                    <div style="font-size:12px;font-weight:600;color:#4a5568;margin-bottom:6px;">Credential Stipends <span style="font-weight:400;color:#999;">(NBCT, PhD, bilingual, hard-to-fill, etc.)</span></div>
+                    <div style="font-size:12px;font-weight:600;color:#4a5568;margin-bottom:6px;">Credential Stipends</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+                      <button type="button" onclick="_addStipendRow('nbct')" style="padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:pointer;">+ NBCT</button>
+                      <button type="button" onclick="_addStipendRow('phd')" style="padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:pointer;">+ PhD</button>
+                      <button type="button" onclick="_addStipendRow('bilingual_el')" style="padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:pointer;">+ Bilingual/EL</button>
+                      <button type="button" onclick="_addStipendRow('sped')" style="padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:pointer;">+ SpEd</button>
+                      <button type="button" onclick="_addStipendRow('hard_to_fill')" style="padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:pointer;">+ Hard-to-fill</button>
+                      <button type="button" onclick="_addStipendRow('')" style="padding:3px 10px;font-size:11px;background:#f7fafc;border:1px solid #e2e8f0;border-radius:12px;color:#4a5568;cursor:pointer;">+ Custom</button>
+                    </div>
                     <div id="stipends-list" style="display:flex;flex-direction:column;gap:6px;"></div>
-                    <button onclick="_addStipendRow()" style="margin-top:8px;padding:3px 10px;font-size:12px;background:#ebf8ff;color:#2b6cb0;border:1px solid #90cdf4;border-radius:4px;cursor:pointer;">+ Add stipend</button>
                   </div>
                 </div>
                 <div id="extraction-flags" style="margin-top:10px;"></div>
@@ -2384,6 +2391,10 @@
       // Merge any manually edited rules (stipends, max entry, notes) into the payload
       const editedRules = _readEditedRules();
       payload.rules = { ...(payload.rules || {}), ...editedRules };
+      // Auto-link the uploaded PDF as source_url so it's always traceable
+      if (payload.pdf_key && !payload.rules.source_url) {
+        payload.rules.source_url = `/api/admin/salary-wizard/pdf/${payload.pdf_key}`;
+      }
 
       try {
         const resp = await fetch('/api/admin/salary-wizard/import', {
@@ -2576,7 +2587,9 @@
         const srcUrl = (_currentRules.source_url || '').trim();
         if (srcLink) {
           if (srcUrl) {
-            srcLink.href = srcUrl;
+            // Internal admin PDF routes need the admin key appended for direct link
+            const href = srcUrl.startsWith('/api/') ? srcUrl + '?key=' + encodeURIComponent(adminKey) : srcUrl;
+            srcLink.href = href;
             srcLink.style.display = 'inline-flex';
           } else {
             srcLink.style.display = 'none';
@@ -2829,6 +2842,10 @@
       const errEl = document.getElementById('detail-error');
       errEl.style.display = 'none';
 
+      // Merge live DOM edits on top of the loaded rules
+      const domRules = _readDetailRulesFromDOM();
+      const mergedRules = { ..._currentRules, ...domRules };
+
       try {
         const resp = await fetch('/api/admin/salary-wizard/import', {
           method: 'POST',
@@ -2837,7 +2854,7 @@
             district_name: _currentDistrict,
             school_year: _currentSchoolYear,
             schedule,
-            rules: _currentRules,
+            rules: mergedRules,
           }),
         });
         if (resp.status === 403) { showKeyForm('Session expired'); return; }
@@ -2908,6 +2925,7 @@
         : '';
 
       const sourceUrl = rules.source_url || '';
+      const openHref = sourceUrl.startsWith('/api/') ? sourceUrl + '?key=' + encodeURIComponent(adminKey) : sourceUrl;
       const sourceUrlHtml = `<div class="rule-item" style="grid-column:1/-1">
         <label>Salary Schedule / CBA URL</label>
         <div style="display:flex;align-items:center;gap:7px;margin-top:4px;">
@@ -2915,8 +2933,9 @@
             value="${esc(sourceUrl)}"
             placeholder="https://district.org/salary-schedule-2024-25.pdf"
             style="flex:1;padding:6px 10px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;color:#2d3748;"
-            oninput="_currentRules.source_url = this.value; const sl = document.getElementById('detail-source-link'); if(this.value.trim()){sl.href=this.value.trim();sl.style.display='inline-flex';}else{sl.style.display='none';}">
-          ${sourceUrl ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener"
+            oninput="_currentRules.source_url = this.value; const sl = document.getElementById('detail-source-link'); const v=this.value.trim(); if(v){const h=v.startsWith('/api/')?v+'?key='+encodeURIComponent(adminKey):v;sl.href=h;sl.style.display='inline-flex';}else{sl.style.display='none';}">
+          ${sourceUrl ? `<a href="${esc(openHref)}" target="_blank" rel="noopener"
+            id="source-url-open-btn"
             style="flex-shrink:0;padding:5px 12px;background:#f0fff4;color:#276749;border:1px solid #9ae6b4;border-radius:5px;font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap;">
             Open ↗</a>` : ''}
         </div>
@@ -2978,24 +2997,46 @@
            </div>`
         : '';
 
+      const maxEntryVal = rules.max_entry_experience != null ? rules.max_entry_experience : '';
+      const notesVal = rules.notes || '';
+      const stipendEntries = Object.entries(stipends).filter(([,v]) => v);
+
       document.getElementById('detail-rules').innerHTML = `
         ${forceNoteHtml}
         ${flagsHtml}
         <div class="rules-grid">
           <div class="rule-item">
-            <label>Max Entry Credit</label>
-            <div class="rule-value">${maxEntry}</div>
+            <label>Max Entry Credit (yrs)</label>
+            <input id="detail-rules-max-entry" type="number" min="0" max="30"
+              value="${esc(String(maxEntryVal))}" placeholder="—"
+              style="width:80px;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:14px;font-weight:600;color:#1e3a5f;margin-top:4px;"
+              oninput="_currentRules.max_entry_experience = this.value !== '' ? parseInt(this.value,10) : null">
           </div>
           <div class="rule-item" style="grid-column:1/-1">
             <label>Placement Notes</label>
-            <div class="rule-value" style="font-size:14px;font-weight:400;color:#333;">${esc(notes)}</div>
+            <input id="detail-rules-notes" type="text"
+              value="${esc(notesVal)}"
+              placeholder="e.g. Max 10 yrs credit at hire; BA+30 treated as MA"
+              style="width:100%;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;"
+              oninput="_currentRules.notes = this.value">
           </div>
           ${sourceHtml}
           ${sourceUrlHtml}
         </div>
-        <div>
-          <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:8px;">Stipends</label>
-          <div class="stipends-list">${stipendChips}</div>
+        <div style="margin-top:16px;">
+          <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:8px;">Credential Stipends</label>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+            ${['NBCT','PhD','Bilingual/EL','SpEd','Hard-to-fill'].map(n =>
+              `<button type="button" onclick="_addDetailStipendRow('${n.toLowerCase().replace('/','_').replace('-','_')}')"
+                style="padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:pointer;white-space:nowrap;">
+                + ${n}</button>`).join('')}
+            <button type="button" onclick="_addDetailStipendRow('')"
+              style="padding:3px 10px;font-size:11px;background:#f7fafc;border:1px solid #e2e8f0;border-radius:12px;color:#4a5568;cursor:pointer;">
+              + Custom</button>
+          </div>
+          <div id="detail-stipends-list" style="display:flex;flex-direction:column;gap:6px;">
+            ${stipendEntries.map(([k,v]) => _detailStipendRowHtml(k, v)).join('')}
+          </div>
         </div>
         ${_renderExtraRules(rules)}`;
     }
@@ -3040,6 +3081,66 @@
         <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:8px;">CBA Rules</label>
         <div class="rules-grid">${rows.join('')}</div>
       </div>`;
+    }
+
+    // ── Detail view: editable stipend helpers ─────────────────────────────────
+
+    function _detailStipendRowHtml(name, amount) {
+      const chipStyle = 'padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:default;white-space:nowrap;';
+      return `<div style="display:flex;gap:6px;align-items:center;">
+        <span style="${chipStyle}">${esc(String(name))}</span>
+        <input class="detail-stipend-key" type="hidden" value="${esc(String(name))}">
+        <span style="color:#718096;font-size:12px;">$</span>
+        <input class="detail-stipend-val" type="number" min="0" value="${esc(String(amount || ''))}"
+          placeholder="amount"
+          style="width:100px;padding:4px 7px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;">
+        <button type="button" onclick="this.closest('div').remove()"
+          style="padding:2px 8px;font-size:12px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">✕</button>
+      </div>`;
+    }
+
+    function _addDetailStipendRow(name) {
+      const list = document.getElementById('detail-stipends-list');
+      if (!list) return;
+      const div = document.createElement('div');
+      div.style.cssText = 'display:flex;gap:6px;align-items:center;';
+      if (name) {
+        div.innerHTML = _detailStipendRowHtml(name, '');
+      } else {
+        div.innerHTML = `
+          <input class="detail-stipend-key" type="text" placeholder="key (e.g. nbct)"
+            style="width:110px;padding:4px 7px;border:1px solid #e2e8f0;border-radius:5px;font-size:12px;">
+          <span style="color:#718096;font-size:12px;">$</span>
+          <input class="detail-stipend-val" type="number" min="0" placeholder="amount"
+            style="width:100px;padding:4px 7px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;">
+          <button type="button" onclick="this.closest('div').remove()"
+            style="padding:2px 8px;font-size:12px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">✕</button>`;
+      }
+      list.appendChild(div);
+      // Focus the amount field
+      const amtEl = div.querySelector('.detail-stipend-val');
+      if (amtEl) setTimeout(() => amtEl.focus(), 50);
+    }
+
+    function _readDetailRulesFromDOM() {
+      const maxEl = document.getElementById('detail-rules-max-entry');
+      const notesEl = document.getElementById('detail-rules-notes');
+      const srcUrlEl = document.getElementById('source-url-input');
+      const stipendRows = document.querySelectorAll('#detail-stipends-list > div');
+      const stipends = {};
+      stipendRows.forEach(row => {
+        const keyEl = row.querySelector('.detail-stipend-key');
+        const valEl = row.querySelector('.detail-stipend-val');
+        const k = (keyEl?.value || '').trim().toLowerCase().replace(/[\s/]+/g,'_');
+        const v = parseInt(valEl?.value || '', 10);
+        if (k && !isNaN(v) && v > 0) stipends[k] = v;
+      });
+      return {
+        max_entry_experience: maxEl?.value !== '' && maxEl?.value != null ? parseInt(maxEl.value, 10) : null,
+        notes: notesEl?.value.trim() || '',
+        stipends,
+        source_url: srcUrlEl?.value.trim() || '',
+      };
     }
 
     function renderHistoryList(snapshots) {
