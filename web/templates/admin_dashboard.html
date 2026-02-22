@@ -864,13 +864,15 @@
       }
       #sidebar.open { left: 0; }
       #hamburger-btn { display: block; }
-      #content { padding: 16px 14px; }
+      #content { padding: 16px 14px; overflow-x: hidden; }
       #topbar { padding: 0 14px; }
       .stats-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
       .section { padding: 16px 14px; }
       table { font-size: 12px; }
       th, td { padding: 8px 10px; }
       .key-form { padding: 32px 24px; }
+      /* All bare tables get a scroll wrapper via JS; this catches any stragglers */
+      .section table, .section > table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
     }
   </style>
 </head>
@@ -2187,10 +2189,12 @@
       } else {
         const rows = health.map(d => buildDistrictRow(d)).join('');
         document.getElementById('district-health-body').innerHTML = `
-          <table>
+          <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
+          <table style="min-width:520px;">
             <thead><tr><th>District</th><th>Jobs</th><th>Last New Job</th><th>24h Δ</th><th>Scraper</th><th>Status</th></tr></thead>
             <tbody>${rows}</tbody>
-          </table>`;
+          </table>
+          </div>`;
       }
 
       // Excluded jobs
@@ -2981,10 +2985,11 @@
       }).join('');
 
       document.getElementById('salary-district-body').innerHTML = `
-        <table>
+        <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
+        <table style="min-width:640px;">
           <thead><tr>
             <th>District</th>
-            <th>School Year</th>
+            <th>Year</th>
             <th>Rows</th>
             <th>Lanes</th>
             <th>Max Exp</th>
@@ -2995,7 +3000,8 @@
             <th></th>
           </tr></thead>
           <tbody>${rows}</tbody>
-        </table>`;
+        </table>
+        </div>`;
     }
 
     // ── Visual Salary Auditor ─────────────────────────────────────────────────
