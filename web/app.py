@@ -2597,12 +2597,13 @@ Return a JSON object with EXACTLY this structure — no extra keys, no markdown,
 Rules:
 - schedule rows are compact 3-element arrays: [experience_years, "education_lane", salary_amount]
   e.g. [0,"BA",55000] — NOT objects. This compact format is REQUIRED to fit all rows in the output.
-- experience_years: integer (start at 0 or 1 depending on the document)
+- experience_years: integer (start at 0 or 1 depending on the document — use whatever the table shows)
 - education_lane: exact lane name from document (e.g. "BA", "BA+15", "BA+30", "MA", "MA+15", "MA+30", "MA+45", "MA+60", "MA+90", "DOC", "PhD", "EdD", "Doctorate")
 - salary_amount: integer dollars only, no decimals or symbols
 - CRITICAL: Extract EVERY row and EVERY column from the table — do NOT stop early. If the table has 30 steps, return all 30. If it has a DOC/Doctorate/PhD column, that column MUST be included.
 - CRITICAL: The rightmost columns (Doctorate/DOC/PhD/EdD) are often missed — always include them.
 - Extract ALL rows from ALL lanes and ALL steps shown in each year's schedule
+- SALARY FLOOR RULE: If the document mentions a "salary floor", "minimum salary", or "base guarantee" as a note or footnote (not as a numbered row in the grid), do NOT add it as a step-0 row. Record it in extraction_flags.concerns instead (e.g. "Salary floor: $62,500"). Only add step 0 if the table itself has an explicit row labelled "0" or "Year 0".
 - salary_table_pages: list of 1-based PDF page numbers where the salary grid appears. If it spans two pages, return both (e.g. [4, 5]). Use [] only if you cannot determine the page numbers.
 - employee_classification: "Certified/Licensed Classroom Teacher" for the standard teacher schedule, or the exact group name if it is another employee category.
 - document_status: "Adopted" / "Approved" / "Ratified" / "Proposed" / "Unknown"
@@ -2636,8 +2637,11 @@ _DOC_LANE_MARKERS = {"doc", "phd", "edd", "doctorate", "dr."}
 def _pdf_table_hint(pdf_bytes: bytes) -> str:
     """Use pdfplumber to detect the salary table dimensions and return a hint string.
 
+    Handles multi-page tables by merging consecutive pages that appear to be
+    continuations of the same table (same column count, no re-appearing header).
+
     Returns a short string like:
-      'HINT: The salary table has 30 rows (steps 1–30) with 13 education-lane columns: BA, BA20, BA30, …'
+      'HINT: The salary table has 30 rows (steps 1–30) with 13 education-lane columns: BA, BA20, …'
 
     Returns empty string if pdfplumber isn't available or extraction fails.
     """
@@ -2645,27 +2649,62 @@ def _pdf_table_hint(pdf_bytes: bytes) -> str:
         import io
         import pdfplumber  # type: ignore
 
-        with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
-            best_table = None
-            best_rows = 0
-            for page in pdf.pages:
-                for table in (page.extract_tables() or []):
-                    if table and len(table) > best_rows:
-                        best_rows = len(table)
-                        best_table = table
+        def _is_numeric(val) -> bool:
+            try:
+                int(str(val or "").strip().replace(",", ""))
+                return True
+            except (ValueError, TypeError):
+                return False
 
-            if not best_table or best_rows < 3:
+        def _col_count(table) -> int:
+            return len(table[0]) if table else 0
+
+        with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+            # Collect all tables from all pages with their page index
+            page_tables: list[tuple[int, list]] = []
+            for page_idx, page in enumerate(pdf.pages):
+                for tbl in (page.extract_tables() or []):
+                    if tbl and len(tbl) >= 3:
+                        page_tables.append((page_idx, tbl))
+
+            if not page_tables:
                 return ""
 
-            # First row is the header
-            headers = [str(h or "").strip() for h in best_table[0]]
-            # Find the "steps" / experience column (first col)
-            data_rows = best_table[1:]
-            # Get the step range from the first numeric column
+            # Find the "anchor" table — the one with the most numeric data cells
+            def _numeric_density(tbl) -> float:
+                flat = [c for row in tbl[1:] for c in row]
+                if not flat:
+                    return 0.0
+                return sum(1 for c in flat if _is_numeric(c)) / len(flat)
+
+            anchor_idx, anchor_tbl = max(page_tables, key=lambda pt: _numeric_density(pt[1]))
+            anchor_cols = _col_count(anchor_tbl)
+            headers = [str(h or "").strip() for h in anchor_tbl[0]]
+
+            # Merge continuation pages: same column count, first row looks like
+            # data (not a repeated header), and appears on the next page.
+            merged_data_rows = list(anchor_tbl[1:])
+            seen_page_idxs = {anchor_idx}
+
+            for page_idx, tbl in sorted(page_tables, key=lambda pt: pt[0]):
+                if page_idx in seen_page_idxs:
+                    continue
+                if _col_count(tbl) != anchor_cols:
+                    continue
+                # Skip if the first data row looks like a repeated header
+                first_data = tbl[1] if len(tbl) > 1 else tbl[0]
+                if not any(_is_numeric(c) for c in first_data):
+                    continue
+                # Only merge if adjacent page or immediately after anchor
+                if abs(page_idx - anchor_idx) <= 2:
+                    merged_data_rows.extend(tbl[1:])
+                    seen_page_idxs.add(page_idx)
+
+            # Extract step numbers from the first column
             steps = []
-            for row in data_rows:
+            for row in merged_data_rows:
                 try:
-                    steps.append(int(str(row[0]).strip()))
+                    steps.append(int(str(row[0] or "").strip().replace(",", "")))
                 except (ValueError, TypeError):
                     pass
 
@@ -2674,11 +2713,14 @@ def _pdf_table_hint(pdf_bytes: bytes) -> str:
 
             step_min, step_max = min(steps), max(steps)
             lane_headers = [h for h in headers[1:] if h]
+            n_pages = len(seen_page_idxs)
+            page_note = f" (spanning {n_pages} PDF pages)" if n_pages > 1 else ""
+
             hint = (
-                f"HINT: pdfplumber detected the salary table has {len(data_rows)} rows "
+                f"HINT: pdfplumber detected the salary table has {len(merged_data_rows)} rows "
                 f"(steps {step_min}–{step_max}) with {len(lane_headers)} education-lane columns: "
-                f"{', '.join(lane_headers[:16])}{'…' if len(lane_headers) > 16 else ''}. "
-                f"Extract ALL {len(data_rows)} rows across ALL {len(lane_headers)} lanes — "
+                f"{', '.join(lane_headers[:16])}{'…' if len(lane_headers) > 16 else ''}{page_note}. "
+                f"Extract ALL {len(merged_data_rows)} rows across ALL {len(lane_headers)} lanes — "
                 f"do NOT stop before step {step_max}."
             )
             return hint
@@ -2769,7 +2811,8 @@ def _close_truncated_json(text: str) -> "str | None":
     return body + "".join(reversed(stack))
 
 
-def _parse_gemini_json(text: str, sidecar_path: "Path | None" = None) -> dict:
+def _parse_gemini_json(text: str, sidecar_path: "Path | None" = None,
+                       _truncated_out: "list | None" = None) -> dict:
     """Parse Gemini JSON output, recovering from common malformations.
 
     Cleanup steps applied before json.loads():
@@ -2834,6 +2877,8 @@ def _parse_gemini_json(text: str, sidecar_path: "Path | None" = None) -> dict:
         try:
             result = json.loads(closed)
             logger.warning("[Gemini] Repaired truncated JSON response — some trailing data may be missing")
+            if _truncated_out is not None:
+                _truncated_out.append(True)
             return result
         except json.JSONDecodeError:
             # closed is still invalid (e.g. truncated after ':' → "salary_amount":})
@@ -2845,6 +2890,8 @@ def _parse_gemini_json(text: str, sidecar_path: "Path | None" = None) -> dict:
                         try:
                             result = json.loads(reclosed)
                             logger.warning("[Gemini] Repaired truncated JSON (stripped incomplete trailing entry)")
+                            if _truncated_out is not None:
+                                _truncated_out.append(True)
                             return result
                         except json.JSONDecodeError:
                             continue
@@ -2960,9 +3007,11 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
 
         try:
             # ── Main extraction pass ──────────────────────────────────────────
+            _truncated = []  # set to [True] by _parse_gemini_json on truncation recovery
             result = _sanitize_gemini_response(
-                _parse_gemini_json(_call_gemini(main_prompt), sidecar_path)
+                _parse_gemini_json(_call_gemini(main_prompt), sidecar_path, _truncated_out=_truncated)
             )
+            _was_truncated = bool(_truncated)
 
             # ── Second pass: catch missing DOC/Doctorate column ───────────────
             for year_entry in (result.get("years") or []):
@@ -3009,7 +3058,9 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
                             for r in schedule
                         )
                         if extracted_max < expected_max:
-                            missing_from = extracted_max + 1
+                            # If truncation recovery was used, back off by 1 —
+                            # the last extracted row may be incomplete/wrong
+                            missing_from = max(1, extracted_max - (1 if _was_truncated else 0))
                             logger.info(
                                 "[Gemini] Missing rows detected: extracted up to step %d, expected %d — requesting steps %d–%d",
                                 extracted_max, expected_max, missing_from, expected_max,
@@ -3186,11 +3237,31 @@ def _audit_salary_rows(rows: list, region: str = "", overrides: dict = None) -> 
 
     for lane, steps in by_lane.items():
         sorted_steps = sorted(steps)
+
+        # Detect salary-floor pattern: step 0 is higher than steps 1–3, but
+        # steps 1–N are themselves monotonically increasing. This is a real
+        # district policy (e.g. Adams 12 $60,320 floor) — not an extraction error.
+        # Suppress non-monotonic flags that are solely caused by the floor step.
+        floor_step_val = None
+        if len(sorted_steps) >= 3:
+            s0_exp, s0_sal = sorted_steps[0]
+            s1_exp, s1_sal = sorted_steps[1]
+            s2_exp, s2_sal = sorted_steps[2]
+            rest_monotonic = all(
+                sorted_steps[i][1] <= sorted_steps[i + 1][1]
+                for i in range(1, len(sorted_steps) - 1)
+            )
+            if s0_sal > s1_sal and s1_sal <= s2_sal and rest_monotonic:
+                floor_step_val = s0_exp  # mark this step as a salary-floor anchor
+
         for a, b in zip(sorted_steps, sorted_steps[1:]):
             override_key = f"{lane}_{b[0]}"
             if override_key in overrides:
                 continue
             if b[1] < a[1]:
+                # Suppress if the only reason is the salary-floor step
+                if floor_step_val is not None and a[0] == floor_step_val:
+                    continue
                 issues.append({
                     "key": override_key,
                     "lane": lane,
