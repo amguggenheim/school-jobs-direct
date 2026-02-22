@@ -3250,6 +3250,7 @@ async def salary_wizard_import(
 
     if rules:
         stipends = rules.get("stipends") or {}
+        source_url = (rules.get("source_url") or "").strip()
         try:
             await run_in_threadpool(
                 db.upsert_salary_rules,
@@ -3265,6 +3266,7 @@ async def salary_wizard_import(
                 force_reason,
                 effective_date,
                 pay_model,
+                source_url,
             )
         except Exception as exc:
             logger.warning("Failed to upsert salary rules for %s: %s", district_name, exc)
@@ -3373,6 +3375,7 @@ async def salary_wizard_patch_rules(district_name: str, request: Request):
         "placement_guarantee": rules.get("placement_guarantee") or "",
         "compensation_addons": rules.get("compensation_addons") or {},
     }
+    source_url = (rules.get("source_url") or "").strip()
     try:
         await run_in_threadpool(
             db.upsert_salary_rules,
@@ -3388,6 +3391,7 @@ async def salary_wizard_patch_rules(district_name: str, request: Request):
             "",
             "",
             "standard",
+            source_url,
         )
     except Exception as exc:
         logger.error("patch_rules failed for %s: %s", district_name, exc)

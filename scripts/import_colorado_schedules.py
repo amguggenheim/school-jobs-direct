@@ -55,9 +55,34 @@ def wipe(district_name: str) -> None:
             print(f"  WARN wipe failed HTTP {e.code}: {body}")
 
 
+# Official salary schedule / compensation pages for each district.
+# Used to pre-populate the source_url field so admins can verify data with one click.
+DISTRICT_SOURCE_URLS: dict = {
+    "Denver Public Schools":          "https://www.dpsk12.org/employment/salary-schedules/",
+    "Jefferson County Public Schools": "https://www.jeffcopublicschools.org/departments/human_resources/compensation_and_benefits/salary_schedule",
+    "Douglas County School District":  "https://www.dcsdk12.org/departments/human_resources/compensation",
+    "Cherry Creek School District":    "https://www.cherrycreekschools.org/domain/3064",
+    "Aurora Public Schools":           "https://www.aurorak12.org/departments/human-resources/compensation-and-benefits",
+    "Adams 12 Five Star Schools":      "https://www.adams12.org/departments/human-resources/salary-compensation",
+    "St Vrain Valley Schools":         "https://www.svvsd.org/careers/working-here/compensation",
+    "Boulder Valley School District":  "https://www.bvsd.org/staff/human-resources/compensation",
+    "Poudre School District":          "https://www.psdschools.org/careers/salary-and-benefits",
+    "Academy District 20":             "https://www.asd20.org/departments/humanresources/pages/compensation",
+    "Mesa County Valley District 51":  "https://www.d51schools.org/careers/salary-guide",
+    "Falcon School District 49":       "https://www.d49.org/departments/human_resources/compensation",
+    "Greeley-Evans District 6":        "https://www.greeleyschools.org/departments/human-resources",
+    "Colorado Springs District 11":    "https://www.d11.org/departments/human-resources",
+    "Pueblo City Schools D60":         "https://www.pueblocityschools.us/departments/hr",
+    "Westminster Public Schools":      "https://www.westminsterpublicschools.org/departments/human-resources",
+}
+
+
 def upload(entry: dict) -> None:
     d = entry["district_name"]
     y = entry["school_year"]
+    # Inject source URL into rules if not already set
+    if "rules" in entry and not entry["rules"].get("source_url"):
+        entry["rules"]["source_url"] = DISTRICT_SOURCE_URLS.get(d, "")
     url = f"{BASE_URL}/api/admin/salary-wizard/import"
     print(f"  → POST {url}")
     payload = json.dumps(entry).encode()

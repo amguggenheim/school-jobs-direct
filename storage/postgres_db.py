@@ -364,6 +364,10 @@ class PostgresDB:
                 ALTER TABLE salary_rules
                 ADD COLUMN IF NOT EXISTS pay_model TEXT DEFAULT 'standard';
             """)
+            cur.execute("""
+                ALTER TABLE salary_rules
+                ADD COLUMN IF NOT EXISTS source_url TEXT DEFAULT '';
+            """)
 
             # Jobs lifecycle columns
             cur.execute("""
@@ -1627,6 +1631,7 @@ class PostgresDB:
         force_import_note: str = "",
         effective_date: str = "",
         pay_model: str = "standard",
+        source_url: str = "",
     ) -> None:
         """Insert or update salary rules for a district."""
         import psycopg2.extras as _extras
@@ -1634,8 +1639,8 @@ class PostgresDB:
             INSERT INTO salary_rules
                 (district_name, school_year, max_entry_experience, notes, stipends, lane_definitions,
                  source_file, extraction_flags, extra_rules, force_import_note, effective_date,
-                 pay_model, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                 pay_model, source_url, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
             ON CONFLICT (district_name, school_year) DO UPDATE SET
                 max_entry_experience  = EXCLUDED.max_entry_experience,
                 notes                 = EXCLUDED.notes,
@@ -1647,6 +1652,7 @@ class PostgresDB:
                 force_import_note     = EXCLUDED.force_import_note,
                 effective_date        = EXCLUDED.effective_date,
                 pay_model             = EXCLUDED.pay_model,
+                source_url            = EXCLUDED.source_url,
                 updated_at            = NOW();
         """
         with self._cursor() as cur:
@@ -1663,6 +1669,7 @@ class PostgresDB:
                 force_import_note or "",
                 effective_date or "",
                 pay_model or "standard",
+                source_url or "",
             ))
 
     def get_salary_coverage(self) -> List[Dict[str, Any]]:
@@ -1874,7 +1881,7 @@ class PostgresDB:
         sql_rules = """
             SELECT school_year, max_entry_experience, notes, stipends,
                    lane_definitions, audit_overrides, source_file, extraction_flags,
-                   extra_rules, force_import_note, effective_date, pay_model
+                   extra_rules, force_import_note, effective_date, pay_model, source_url
             FROM salary_rules
             WHERE district_name = %s
             ORDER BY school_year DESC;
@@ -1913,6 +1920,7 @@ class PostgresDB:
                 "effective_date": rules_row[10] or "",
                 "pay_model": rules_row[11] or "standard",
                 "compensation_addons": extra.get("compensation_addons") or {},
+                "source_url": rules_row[12] or "",
             }
 
         _empty_rules: Dict[str, Any] = {
@@ -1922,7 +1930,7 @@ class PostgresDB:
             "lane_advancement_note": "", "cola_applied": "",
             "placement_guarantee": "", "force_import_note": "",
             "effective_date": "", "pay_model": "standard",
-            "compensation_addons": {},
+            "compensation_addons": {}, "source_url": "",
         }
 
         # Build per-year rules map and keep latest as the default "rules" key

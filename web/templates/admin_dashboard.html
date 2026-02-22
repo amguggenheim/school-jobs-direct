@@ -1074,6 +1074,10 @@
               </span>
             </div>
             <div class="detail-actions">
+              <a id="detail-source-link" href="#" target="_blank" rel="noopener"
+                style="display:none;align-items:center;gap:4px;padding:5px 10px;font-size:12px;background:#f0fff4;color:#276749;border:1px solid #9ae6b4;border-radius:4px;text-decoration:none;white-space:nowrap;">
+                📄 Source Schedule
+              </a>
               <a id="detail-public-link" href="#" target="_blank"
                 style="display:inline-flex;align-items:center;gap:4px;padding:5px 10px;font-size:12px;background:#ebf8ff;color:#2b6cb0;border:1px solid #90cdf4;border-radius:4px;text-decoration:none;white-space:nowrap;">
                 🔗 Public page
@@ -2498,6 +2502,18 @@
         _currentRules = detail.rules || {};
         document.getElementById('detail-school-year').textContent = _currentSchoolYear ? '(' + _currentSchoolYear + ')' : '';
 
+        // Update "Source Schedule" button in topbar
+        const srcLink = document.getElementById('detail-source-link');
+        const srcUrl = (_currentRules.source_url || '').trim();
+        if (srcLink) {
+          if (srcUrl) {
+            srcLink.href = srcUrl;
+            srcLink.style.display = 'inline-flex';
+          } else {
+            srcLink.style.display = 'none';
+          }
+        }
+
         renderAuditSummary(detail.audit_summary);
         renderPivotTable(detail);
         renderDetailRules(detail.rules);
@@ -2822,6 +2838,21 @@
            </div>`
         : '';
 
+      const sourceUrl = rules.source_url || '';
+      const sourceUrlHtml = `<div class="rule-item" style="grid-column:1/-1">
+        <label>Salary Schedule / CBA URL</label>
+        <div style="display:flex;align-items:center;gap:7px;margin-top:4px;">
+          <input id="source-url-input" type="url"
+            value="${esc(sourceUrl)}"
+            placeholder="https://district.org/salary-schedule-2024-25.pdf"
+            style="flex:1;padding:6px 10px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;color:#2d3748;"
+            oninput="_currentRules.source_url = this.value; const sl = document.getElementById('detail-source-link'); if(this.value.trim()){sl.href=this.value.trim();sl.style.display='inline-flex';}else{sl.style.display='none';}">
+          ${sourceUrl ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener"
+            style="flex-shrink:0;padding:5px 12px;background:#f0fff4;color:#276749;border:1px solid #9ae6b4;border-radius:5px;font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap;">
+            Open ↗</a>` : ''}
+        </div>
+      </div>`;
+
       // ── Extraction quality flags ──────────────────────────────────────
       const flags = rules.extraction_flags || {};
       let flagsHtml = '';
@@ -2891,6 +2922,7 @@
             <div class="rule-value" style="font-size:14px;font-weight:400;color:#333;">${esc(notes)}</div>
           </div>
           ${sourceHtml}
+          ${sourceUrlHtml}
         </div>
         <div>
           <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:8px;">Stipends</label>
