@@ -55,12 +55,11 @@ districts:
     scraper: infor_paradox
     notes: Infor/Paradox - extract preload state JSON
   St Vrain Valley Schools:
-    region: Denver Metro
+    region: Northern Colorado
     city_state: Longmont, CO
-    url: https://www.svvsd.org/departments/human-resources
+    url: https://www.applitrack.com/stvrain/onlineapp/
     scraper: applitrack
-    active: false
-    notes: Not Denver Metro - disabled
+    notes: Frontline/AppliTrack (slug stvrain)
   Mapleton Public Schools:
     region: Denver Metro
     city_state: Denver, CO
@@ -237,7 +236,6 @@ districts:
     url: https://psdschools.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool)
-    active: false
   Academy District 20:
     region: Pikes Peak
     city_state: Colorado Springs, CO
@@ -250,43 +248,38 @@ districts:
     city_state: Colorado Springs, CO
     url: https://www.d11.org/careers
     scraper: applitrack
-    notes: Frontline/AppliTrack — verify slug
+    notes: Frontline/AppliTrack — verify slug before activating
     active: false
   Falcon School District 49:
     region: Pikes Peak
     city_state: Peyton, CO
     url: https://www.applitrack.com/d49/onlineapp/
     scraper: applitrack
-    notes: Frontline/AppliTrack
-    active: false
+    notes: Frontline/AppliTrack (slug d49)
   Mesa County Valley District 51:
     region: Western Slope
     city_state: Grand Junction, CO
-    url: https://www.d51schools.org
+    url: https://www.applitrack.com/d51schools/onlineapp/
     scraper: applitrack
-    notes: Frontline/AppliTrack — verify AppliTrack slug
-    active: false
+    notes: Frontline/AppliTrack (slug d51schools)
   Greeley-Evans District 6:
     region: Northern Colorado
     city_state: Greeley, CO
-    url: https://www.greeleyschools.org
+    url: https://www.applitrack.com/greeley/onlineapp/
     scraper: applitrack
-    notes: Frontline/AppliTrack — verify slug
-    active: false
+    notes: Frontline/AppliTrack (slug greeley)
   Pueblo City Schools D60:
     region: Southern Colorado
     city_state: Pueblo, CO
-    url: https://www.pueblo60.org/careers
+    url: https://www.applitrack.com/pueblocity/onlineapp/
     scraper: applitrack
-    notes: Frontline/AppliTrack — verify slug
-    active: false
+    notes: Frontline/AppliTrack (slug pueblocity)
   Pueblo County District 70:
     region: Southern Colorado
     city_state: Pueblo, CO
     url: https://www.applitrack.com/pueblo/onlineapp/
     scraper: applitrack
-    notes: Frontline/AppliTrack
-    active: false
+    notes: Frontline/AppliTrack (slug pueblo)
   Thompson School District:
     region: Northern Colorado
     city_state: Loveland, CO
@@ -299,8 +292,7 @@ districts:
     city_state: Colorado Springs, CO
     url: https://www.applitrack.com/hsd2/onlineapp/
     scraper: applitrack
-    notes: Frontline/AppliTrack
-    active: false
+    notes: Frontline/AppliTrack (slug hsd2)
   Widefield District 3:
     region: Pikes Peak
     city_state: Colorado Springs, CO
@@ -320,15 +312,13 @@ districts:
     city_state: Fountain, CO
     url: https://www.applitrack.com/ffc8/onlineapp/
     scraper: applitrack
-    notes: Frontline/AppliTrack
-    active: false
+    notes: Frontline/AppliTrack (slug ffc8)
   Lewis-Palmer District 38:
     region: Pikes Peak
     city_state: Monument, CO
     url: https://www.applitrack.com/lewispalmer/onlineapp/
     scraper: applitrack
-    notes: Frontline/AppliTrack
-    active: false
+    notes: Frontline/AppliTrack (slug lewispalmer)
   Eagle County Schools:
     region: Western Slope
     city_state: Eagle, CO
@@ -341,15 +331,13 @@ districts:
     city_state: Montrose, CO
     url: https://www.applitrack.com/mcsd/onlineapp/
     scraper: applitrack
-    notes: Frontline/AppliTrack
-    active: false
+    notes: Frontline/AppliTrack (slug mcsd)
   Roaring Fork School District:
     region: Western Slope
     city_state: Glenwood Springs, CO
-    url: https://www.rfsd.k12.co.us
+    url: https://www.applitrack.com/rfsd/onlineapp/
     scraper: applitrack
-    notes: Frontline/AppliTrack — verify AppliTrack slug
-    active: false
+    notes: Frontline/AppliTrack (slug rfsd)
   Summit School District:
     region: Central Mountains
     city_state: Frisco, CO
@@ -383,15 +371,13 @@ districts:
     city_state: Woodland Park, CO
     url: https://www.applitrack.com/wpsdk12/onlineapp/
     scraper: applitrack
-    notes: Frontline/AppliTrack
-    active: false
+    notes: Frontline/AppliTrack (slug wpsdk12)
   Delta County SD 50J:
     region: Western Slope
     city_state: Delta, CO
     url: https://www.applitrack.com/deltaschools/onlineapp/
     scraper: applitrack
-    notes: Frontline/AppliTrack
-    active: false
+    notes: Frontline/AppliTrack (slug deltaschools)
   Garfield School District Re-2:
     region: Western Slope
     city_state: Rifle, CO
