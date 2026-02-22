@@ -1934,6 +1934,10 @@ async def admin_list_subscribers(request: Request):
     _check_admin_key(request)
     try:
         rows = await run_in_threadpool(db.get_all_subscribers)
+        for row in rows:
+            for k, v in row.items():
+                if hasattr(v, "isoformat"):
+                    row[k] = v.isoformat()
         return JSONResponse(rows)
     except Exception as exc:
         logger.error("admin_list_subscribers: %s", exc)

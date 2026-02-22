@@ -1849,7 +1849,7 @@
     async function loadSubscriberList() {
       try {
         const resp = await fetch('/api/admin/subscribers', { headers: { 'X-Admin-Key': adminKey } });
-        if (!resp.ok) return;
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
         const subs = await resp.json();
         const tbody = document.getElementById('subscribers-rows');
         if (!subs.length) {
