@@ -31,6 +31,7 @@ _H = html.escape
 
 # New inactive CO districts added in Project Centennial batch
 NEW_INACTIVE_DISTRICTS = {
+    "Jefferson County Public Schools",
     "Poudre School District",
     "Academy District 20",
     "Colorado Springs District 11",
@@ -57,7 +58,7 @@ NEW_INACTIVE_DISTRICTS = {
     "Garfield School District Re-2",
 }
 
-SKIP_SCRAPERS = {"generic_html", "browser"}  # generic_html needs custom work; browser needs Playwright separately
+SKIP_SCRAPERS = {"generic_html"}  # generic_html needs custom work; browser runs fine via Playwright in production
 
 
 def load_registry() -> list[dict]:
