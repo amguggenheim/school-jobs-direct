@@ -88,6 +88,21 @@ _SALARY_NAME_ALIASES: dict[str, str] = {
 }
 
 
+def _parse_filename_hint(filename: str) -> tuple:
+    """Parse admin filename convention 'District Name - YYYY-YYYY.pdf'.
+
+    Returns (district_name, school_year) — either may be empty string if not matched.
+    Supports dash variants: regular hyphen, en-dash, em-dash.
+    Example: 'Adams 12 Five Star - 2025-2026.pdf' → ('Adams 12 Five Star', '2025-2026')
+    """
+    import re as _re
+    stem = filename.rsplit(".", 1)[0]  # strip extension
+    m = _re.match(r'^(.+?)\s*[-\u2013\u2014]\s*(\d{4}-\d{4})\s*$', stem.strip())
+    if m:
+        return m.group(1).strip(), m.group(2).strip()
+    return "", ""
+
+
 def _normalize_district_name(district_name: str) -> str:
     """Match an extracted district name against the canonical districts table.
 
@@ -3065,6 +3080,14 @@ async def salary_wizard_extract(
     year_entries = raw.get("years") or []
     all_years = [e.get("school_year", "") for e in year_entries if e.get("school_year")]
 
+    # If the filename follows the admin naming convention "District Name - YYYY-YYYY.pdf",
+    # use it as the primary source of truth — overrides Gemini's extraction.
+    fn_district, fn_year = _parse_filename_hint(file.filename)
+    if fn_district:
+        normalized = _normalize_district_name(fn_district)
+        district_name = normalized or fn_district
+        logger.info("Filename hint: district=%r → normalized=%r, year=%r", fn_district, district_name, fn_year)
+
     # Look up district region and audit overrides once (shared across all years)
     region = ""
     try:
@@ -3125,8 +3148,19 @@ async def salary_wizard_extract(
 
     year_schedules = [_build_year(e) for e in year_entries]
 
-    # Primary year for top-level fields: current school year if present, else last entry
-    primary = next((y for y in year_schedules if y["school_year"] == _CURRENT_SCHOOL_YEAR), None)
+    # Primary year for top-level fields: filename year > current school year > last entry
+    primary = None
+    if fn_year:
+        primary = next((y for y in year_schedules if y["school_year"] == fn_year), None)
+        if primary is None and year_schedules:
+            # Filename year not in extracted years — create a stub for it so the
+            # import targets the correct year even if Gemini labelled it differently
+            stub = dict(year_schedules[-1]) if year_schedules else {"schedule": [], "rules": {}, "audit": {}, "extraction_flags": {}}
+            stub["school_year"] = fn_year
+            year_schedules.append(stub)
+            primary = stub
+    if primary is None:
+        primary = next((y for y in year_schedules if y["school_year"] == _CURRENT_SCHOOL_YEAR), None)
     if primary is None and year_schedules:
         primary = year_schedules[-1]
     primary = primary or {"school_year": "", "schedule": [], "rules": {}, "audit": {}, "extraction_flags": {}}
