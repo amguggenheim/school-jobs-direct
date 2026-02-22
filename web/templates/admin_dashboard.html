@@ -933,6 +933,7 @@
             <button id="query-send-btn" onclick="submitQuery()">Ask →</button>
           </div>
           <div class="starter-chips" id="starter-chips"></div>
+          <div id="query-loading-indicator" style="display:none;" class="query-loading">Thinking…</div>
           <div class="query-result" id="query-result" style="display:none;">
             <div id="query-chart-wrap" style="display:none;margin-bottom:20px;">
               <canvas id="query-chart" height="320"></canvas>
@@ -1612,11 +1613,12 @@
       if (!question) return;
 
       const btn = document.getElementById('query-send-btn');
+      const loadingEl = document.getElementById('query-loading-indicator');
       const resultEl = document.getElementById('query-result');
       btn.disabled = true;
       btn.textContent = '...';
-      resultEl.style.display = 'block';
-      resultEl.innerHTML = '<div class="query-loading">Thinking...</div>';
+      resultEl.style.display = 'none';
+      loadingEl.style.display = 'block';
 
       try {
         const resp = await fetch('/api/analytics/ask', {
@@ -1628,10 +1630,12 @@
         const data = await resp.json();
         renderQueryResult(data);
       } catch (e) {
-        resultEl.innerHTML = `<div class="query-error">Request failed: ${esc(e.message)}</div>`;
+        document.getElementById('query-result-inner').innerHTML = `<div class="query-error">Request failed: ${esc(e.message)}</div>`;
+        resultEl.style.display = 'block';
       } finally {
         btn.disabled = false;
         btn.textContent = 'Ask →';
+        loadingEl.style.display = 'none';
       }
     }
 

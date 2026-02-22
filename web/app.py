@@ -3697,8 +3697,8 @@ async def get_stats():
         last_scrape = await run_in_threadpool(db.get_last_scrape_time)
         last_updated = last_scrape.isoformat() if last_scrape else None
     except Exception as exc:
-        logger.error("Failed to compute stats: %s", exc)
-        raise HTTPException(status_code=500, detail="Could not retrieve stats.")
+        logger.error("Failed to compute stats: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Could not retrieve stats: {exc}")
     result = {
         "total_jobs": total_jobs,
         "total_districts": total_districts,
