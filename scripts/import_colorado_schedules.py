@@ -59,6 +59,7 @@ def upload(entry: dict) -> None:
     d = entry["district_name"]
     y = entry["school_year"]
     url = f"{BASE_URL}/api/admin/salary-wizard/import"
+    print(f"  → POST {url}")
     payload = json.dumps(entry).encode()
     req = urllib.request.Request(url, data=payload, method="POST", headers={
         "Content-Type": "application/json",
@@ -75,7 +76,8 @@ def upload(entry: dict) -> None:
                 for iss in issues:
                     print(f"    - {iss}")
     except urllib.error.HTTPError as e:
-        print(f"  ✗ {d} {y} HTTP {e.code}: {e.read().decode()}")
+        body = e.read().decode()
+        raise RuntimeError(f"HTTP {e.code}: {body}") from e
 
 
 import urllib.parse
