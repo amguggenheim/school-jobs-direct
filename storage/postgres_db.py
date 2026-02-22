@@ -1983,24 +1983,52 @@ class PostgresDB:
             row = cur.fetchone()
             return row[0] if row else 0
 
-    def get_district_salary_full(self, district_name: str) -> Dict[str, Any]:
-        """Return complete salary data for one district: schedule rows, rules, overrides."""
-        sql_sched = """
-            SELECT experience_years, education_lane, salary_amount, school_year
-            FROM salary_schedules
-            WHERE district_name = %s
-            ORDER BY education_lane, experience_years;
+    def get_district_salary_full(self, district_name: str, school_year: str = None) -> Dict[str, Any]:
+        """Return complete salary data for one district: schedule rows, rules, overrides.
+
+        If school_year is provided, filters to that year only.
+        Otherwise defaults to the most recent year in the database.
         """
-        sql_rules = """
-            SELECT school_year, max_entry_experience, notes, stipends,
-                   lane_definitions, audit_overrides, source_file, extraction_flags,
-                   extra_rules, force_import_note, effective_date, pay_model, source_url
-            FROM salary_rules
-            WHERE district_name = %s
-            ORDER BY school_year DESC;
-        """
+        if school_year:
+            sql_sched = """
+                SELECT experience_years, education_lane, salary_amount, school_year
+                FROM salary_schedules
+                WHERE district_name = %s AND school_year = %s
+                ORDER BY education_lane, experience_years;
+            """
+            sched_args = (district_name, school_year)
+            sql_rules = """
+                SELECT school_year, max_entry_experience, notes, stipends,
+                       lane_definitions, audit_overrides, source_file, extraction_flags,
+                       extra_rules, force_import_note, effective_date, pay_model, source_url
+                FROM salary_rules
+                WHERE district_name = %s AND school_year = %s
+                ORDER BY school_year DESC;
+            """
+            rules_args = (district_name, school_year)
+        else:
+            sql_sched = """
+                SELECT experience_years, education_lane, salary_amount, school_year
+                FROM salary_schedules
+                WHERE district_name = %s
+                  AND school_year = (
+                      SELECT MAX(school_year) FROM salary_schedules WHERE district_name = %s
+                  )
+                ORDER BY education_lane, experience_years;
+            """
+            sched_args = (district_name, district_name)
+            sql_rules = """
+                SELECT school_year, max_entry_experience, notes, stipends,
+                       lane_definitions, audit_overrides, source_file, extraction_flags,
+                       extra_rules, force_import_note, effective_date, pay_model, source_url
+                FROM salary_rules
+                WHERE district_name = %s
+                ORDER BY school_year DESC;
+            """
+            rules_args = (district_name,)
+
         with self._cursor() as cur:
-            cur.execute(sql_sched, (district_name,))
+            cur.execute(sql_sched, sched_args)
             schedule = [
                 {
                     "district_name": district_name,
@@ -2012,7 +2040,7 @@ class PostgresDB:
                 for r in cur.fetchall()
             ]
 
-            cur.execute(sql_rules, (district_name,))
+            cur.execute(sql_rules, rules_args)
             rules_rows = cur.fetchall()
 
         def _parse_rules_row(rules_row: tuple) -> Dict[str, Any]:

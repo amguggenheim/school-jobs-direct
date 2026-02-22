@@ -3461,12 +3461,13 @@ async def salary_wizard_import(
 async def salary_wizard_get_district(
     district_name: str,
     request: Request,
+    school_year: Optional[str] = Query(None),
 ):
     """Return the full annotated salary grid for one district (for the visual auditor)."""
     _check_admin_key(request)
 
     try:
-        data = await run_in_threadpool(db.get_district_salary_full, district_name)
+        data = await run_in_threadpool(db.get_district_salary_full, district_name, school_year)
     except Exception as exc:
         logger.error("get_district_salary_full failed for %s: %s", district_name, exc)
         raise HTTPException(status_code=500, detail=str(exc))

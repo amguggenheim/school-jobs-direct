@@ -3015,7 +3015,8 @@
         }
 
         const distNameJs = esc(d.district_name).replace(/'/g, "\\'");
-        return `<tr style="cursor:pointer;" onclick="openSalaryDetail('${distNameJs}')" title="Click to open visual auditor">
+        const yearJs = esc(d.school_year || '').replace(/'/g, "\\'");
+        return `<tr style="cursor:pointer;" onclick="openSalaryDetail('${distNameJs}', '${yearJs}')" title="Click to open visual auditor">
           <td><strong>${esc(d.district_name)}</strong></td>
           <td>${esc(d.school_year)}</td>
           <td>${d.row_count}</td>
@@ -3054,16 +3055,17 @@
     let _currentSchoolYear = '';
     let _currentRules = {};
 
-    async function openSalaryDetail(districtName, { pushState = true } = {}) {
+    async function openSalaryDetail(districtName, schoolYear = '', { pushState = true } = {}) {
       _currentDistrict = districtName;
+      _currentSchoolYear = schoolYear;
       document.getElementById('salary-coverage-view').style.display = 'none';
       document.getElementById('salary-detail-view').style.display = 'block';
       document.getElementById('detail-district-name').textContent = districtName;
 
       // Update URL so this view can be bookmarked / shared
       if (pushState) {
-        const hash = '#d=' + encodeURIComponent(districtName);
-        window.history.pushState({ district: districtName }, '', hash);
+        const hash = '#d=' + encodeURIComponent(districtName) + (schoolYear ? '&y=' + encodeURIComponent(schoolYear) : '');
+        window.history.pushState({ district: districtName, schoolYear }, '', hash);
       }
       // Public salary-calculator link for this district
       const pubLink = document.getElementById('detail-public-link');
@@ -3077,8 +3079,9 @@
 
       try {
         const hdrs = { 'X-Admin-Key': adminKey };
+        const yearParam = schoolYear ? '?school_year=' + encodeURIComponent(schoolYear) : '';
         const [detailResp, histResp] = await Promise.all([
-          fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(districtName)}`, { headers: hdrs }),
+          fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(districtName)}${yearParam}`, { headers: hdrs }),
           fetch(`/api/admin/salary-history/${encodeURIComponent(districtName)}`, { headers: hdrs }),
         ]);
 
