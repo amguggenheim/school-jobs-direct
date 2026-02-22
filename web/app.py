@@ -770,6 +770,37 @@ async def get_districts():
     return JSONResponse(content=result)
 
 
+@app.get("/api/salary-districts")
+async def get_salary_districts():
+    """Return districts that have salary schedule data, grouped by region. Public endpoint."""
+    cached = _cache_get("salary_districts")
+    if cached is not None:
+        return JSONResponse(content=cached)
+    try:
+        with db._cursor() as cur:
+            cur.execute("""
+                SELECT DISTINCT ss.district_name, d.region
+                FROM salary_schedules ss
+                LEFT JOIN districts d ON d.name = ss.district_name
+                ORDER BY d.region NULLS LAST, ss.district_name
+            """)
+            rows = cur.fetchall()
+    except Exception as exc:
+        logger.error("Failed to fetch salary districts: %s", exc)
+        raise HTTPException(status_code=500, detail="Could not retrieve salary districts.")
+
+    by_region: dict = {}
+    for name, region in rows:
+        r = region or "Other"
+        by_region.setdefault(r, [])
+        if name not in by_region[r]:
+            by_region[r].append(name)
+
+    result = [{"region": r, "districts": by_region[r]} for r in sorted(by_region)]
+    _cache_set("salary_districts", result)
+    return JSONResponse(content=result)
+
+
 @app.get("/api/positions")
 async def get_positions():
     """Return the structured position groupings for the subscription picker."""

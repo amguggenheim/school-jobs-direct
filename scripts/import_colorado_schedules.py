@@ -1326,20 +1326,13 @@ if YEAR_FILTER:
     ALL_SCHEDULES = [e for e in ALL_SCHEDULES if e["school_year"] == YEAR_FILTER]
     print(f"Filtered to year: {YEAR_FILTER} ({len(ALL_SCHEDULES)} entries)")
 
-# Collect unique district names for wipe phase
-districts_to_wipe = sorted({e["district_name"] for e in ALL_SCHEDULES})
+districts = sorted({e["district_name"] for e in ALL_SCHEDULES})
 
 print(f"\n=== OneBoard Colorado Salary Import ===")
 print(f"Target: {BASE_URL}")
-print(f"Schedules to import: {len(ALL_SCHEDULES)} ({len(districts_to_wipe)} districts)")
+print(f"Schedules to import: {len(ALL_SCHEDULES)} ({len(districts)} districts)")
 print()
-
-print("Step 1: Wiping existing salary data...")
-for d in districts_to_wipe:
-    wipe(d)
-
-print()
-print("Step 2: Importing schedules...")
+print("Importing schedules (replace_salary_schedule handles per-year upsert)...")
 ok = 0
 errors = 0
 for entry in ALL_SCHEDULES:

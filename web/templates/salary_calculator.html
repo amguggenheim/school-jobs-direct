@@ -128,68 +128,15 @@
         <div class="form-group" id="single-district-select">
           <label for="calc-district">Which district are you considering?</label>
           <select id="calc-district" class="form-control">
-            <option value="">-- Select a district --</option>
-            <optgroup label="Denver Metro">
-              <option value="Adams 12 Five Star Schools">Adams 12 Five Star Schools</option>
-              <option value="Aurora Public Schools">Aurora Public Schools</option>
-              <option value="Boulder Valley School District">Boulder Valley School District</option>
-              <option value="Brighton 27J School District">Brighton 27J School District</option>
-              <option value="Cherry Creek School District">Cherry Creek School District</option>
-              <option value="Denver Public Schools">Denver Public Schools</option>
-              <option value="Douglas County School District">Douglas County School District</option>
-              <option value="Englewood Schools">Englewood Schools</option>
-              <option value="Jefferson County Public Schools">Jefferson County Public Schools</option>
-              <option value="Littleton Public Schools">Littleton Public Schools</option>
-              <option value="Mapleton Public Schools">Mapleton Public Schools</option>
-              <option value="Westminster Public Schools">Westminster Public Schools</option>
-            </optgroup>
-            <optgroup label="Chicago Suburbs">
-              <option value="Community HSD 128">Community HSD 128 (Libertyville)</option>
-              <option value="Evanston Township HSD 202">Evanston Township HSD 202</option>
-              <option value="Glenbrook HSD 225">Glenbrook HSD 225 (Glenview)</option>
-              <option value="Maine Township HSD 207">Maine Township HSD 207 (Park Ridge)</option>
-              <option value="New Trier Township HSD 203">New Trier Township HSD 203 (Winnetka)</option>
-              <option value="Niles Township HSD 219">Niles Township HSD 219 (Skokie)</option>
-              <option value="Township HSD 113">Township HSD 113 (Highland Park)</option>
-              <option value="Township HSD 214">Township HSD 214 (Arlington Heights)</option>
-            </optgroup>
+            <option value="">Loading districts...</option>
           </select>
         </div>
 
         <!-- Compare Districts Mode -->
         <div class="form-group" id="compare-district-select" style="display:none;">
           <label>Select 2-4 districts to compare:</label>
-          <div style="max-height: 300px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 4px; padding: 12px;">
-            <div style="margin-bottom: 12px;">
-              <strong style="color: #2c5282; font-size: 14px;">Denver Metro</strong>
-              <div style="margin-top: 8px;">
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Adams 12 Five Star Schools" onchange="updateCompareButton()"> Adams 12 Five Star Schools</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Aurora Public Schools" onchange="updateCompareButton()"> Aurora Public Schools</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Boulder Valley School District" onchange="updateCompareButton()"> Boulder Valley School District</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Brighton 27J School District" onchange="updateCompareButton()"> Brighton 27J School District</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Cherry Creek School District" onchange="updateCompareButton()"> Cherry Creek School District</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Denver Public Schools" onchange="updateCompareButton()"> Denver Public Schools</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Douglas County School District" onchange="updateCompareButton()"> Douglas County School District</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Englewood Schools" onchange="updateCompareButton()"> Englewood Schools</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Jefferson County Public Schools" onchange="updateCompareButton()"> Jefferson County Public Schools</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Littleton Public Schools" onchange="updateCompareButton()"> Littleton Public Schools</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Mapleton Public Schools" onchange="updateCompareButton()"> Mapleton Public Schools</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Westminster Public Schools" onchange="updateCompareButton()"> Westminster Public Schools</label>
-              </div>
-            </div>
-            <div>
-              <strong style="color: #2c5282; font-size: 14px;">Chicago Suburbs</strong>
-              <div style="margin-top: 8px;">
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Community HSD 128" onchange="updateCompareButton()"> Community HSD 128 (Libertyville)</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Evanston Township HSD 202" onchange="updateCompareButton()"> Evanston Township HSD 202</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Glenbrook HSD 225" onchange="updateCompareButton()"> Glenbrook HSD 225 (Glenview)</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Maine Township HSD 207" onchange="updateCompareButton()"> Maine Township HSD 207 (Park Ridge)</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="New Trier Township HSD 203" onchange="updateCompareButton()"> New Trier Township HSD 203 (Winnetka)</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Niles Township HSD 219" onchange="updateCompareButton()"> Niles Township HSD 219 (Skokie)</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Township HSD 113" onchange="updateCompareButton()"> Township HSD 113 (Highland Park)</label>
-                <label style="display: block; padding: 4px 0; cursor: pointer;"><input type="checkbox" name="compare-district" value="Township HSD 214" onchange="updateCompareButton()"> Township HSD 214 (Arlington Heights)</label>
-              </div>
-            </div>
+          <div id="compare-district-list" style="max-height: 300px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 4px; padding: 12px;">
+            <p style="color: #718096; font-size: 14px;">Loading districts...</p>
           </div>
           <p style="margin-top: 8px; font-size: 13px; color: #666;" id="compare-district-count">Select at least 2 districts</p>
         </div>
@@ -574,6 +521,54 @@
   <script src="/static/comparison_card.js"></script>
   <script src="/static/salary_calculator.js"></script>
   <script src="/static/lane_roi_calculator.js"></script>
+  <script>
+    // Dynamically populate district dropdowns from salary data in DB
+    (function loadSalaryDistricts() {
+      fetch('/api/salary-districts')
+        .then(r => r.json())
+        .then(groups => {
+          // Single-select dropdown
+          const sel = document.getElementById('calc-district');
+          sel.innerHTML = '<option value="">-- Select a district --</option>';
+          groups.forEach(g => {
+            const og = document.createElement('optgroup');
+            og.label = g.region;
+            g.districts.forEach(name => {
+              const opt = document.createElement('option');
+              opt.value = name;
+              opt.textContent = name;
+              og.appendChild(opt);
+            });
+            sel.appendChild(og);
+          });
+
+          // Compare checkboxes
+          const container = document.getElementById('compare-district-list');
+          container.innerHTML = '';
+          groups.forEach(g => {
+            const section = document.createElement('div');
+            section.style.marginBottom = '12px';
+            section.innerHTML = '<strong style="color:#2c5282;font-size:14px;">' + g.region + '</strong>';
+            const inner = document.createElement('div');
+            inner.style.marginTop = '8px';
+            g.districts.forEach(name => {
+              const lbl = document.createElement('label');
+              lbl.style.cssText = 'display:block;padding:4px 0;cursor:pointer;';
+              lbl.innerHTML = '<input type="checkbox" name="compare-district" value="' +
+                name.replace(/"/g, '&quot;') + '" onchange="updateCompareButton()"> ' + name;
+              inner.appendChild(lbl);
+            });
+            section.appendChild(inner);
+            container.appendChild(section);
+          });
+        })
+        .catch(err => {
+          console.error('Failed to load salary districts:', err);
+          document.getElementById('calc-district').innerHTML =
+            '<option value="">Error loading districts — refresh to retry</option>';
+        });
+    })();
+  </script>
   <script>
     function toggleMobileMenu() {
       document.querySelector('.nav-links').classList.toggle('open');
