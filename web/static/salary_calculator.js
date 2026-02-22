@@ -299,6 +299,31 @@ function displayResults(result) {
     </div>
   `;
 
+  if (result.signon_bonuses && result.signon_bonuses.length > 0) {
+    const signonTotal = result.signon_bonuses.reduce((sum, b) => sum + b.amount, 0);
+    html += `
+      <div style="background: #fff8f0; border: 1px solid #fbd38d; border-radius: 8px; padding: 16px; margin-bottom: 24px;">
+        <div style="font-size: 13px; font-weight: 700; color: #744210; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px;">⭐ Sign-On Bonuses (one-time)</div>
+        <div style="font-size: 12px; color: #92400e; margin-bottom: 12px;">Not included in annual salary above — paid once at hire</div>
+    `;
+    result.signon_bonuses.forEach(bonus => {
+      html += `
+        <div style="display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #fde68a;">
+          <span style="color: #744210; font-size: 14px;">${bonus.name}</span>
+          <span style="font-weight: 700; color: #744210; font-size: 14px;">$${bonus.amount.toLocaleString()}</span>
+        </div>
+      `;
+    });
+    if (result.signon_bonuses.length > 1) {
+      html += `
+        <div style="display: flex; justify-content: space-between; padding: 8px 0 0; font-weight: 700; color: #744210; font-size: 15px;">
+          <span>Total Sign-On</span><span>$${signonTotal.toLocaleString()}</span>
+        </div>
+      `;
+    }
+    html += `</div>`;
+  }
+
   if (result.notes) {
     html += `
       <div style="background: #fff3cd; border-left: 4px solid #ffc107; padding: 16px; border-radius: 4px; margin-bottom: 24px;">
@@ -399,6 +424,9 @@ async function displayComparisonResults(results) {
           ${result.district}
           ${isHighest ? '<span style="color: #48bb78; font-size: 12px; margin-left: 8px;">HIGHEST</span>' : ''}
           ${isLowest && results.length > 2 ? '<span style="color: #f56565; font-size: 12px; margin-left: 8px;">LOWEST</span>' : ''}
+          ${result.signon_bonuses && result.signon_bonuses.length > 0
+            ? `<div style="font-size: 11px; color: #d97706; margin-top: 3px;">⭐ ${result.signon_bonuses.map(b => `$${b.amount.toLocaleString()} ${b.name}`).join(' · ')} (one-time sign-on)</div>`
+            : ''}
           <div class="mobile-details" style="display: none; font-size: 12px; font-weight: 400; margin-top: 6px; color: #666;">
             ${result.credited_experience} yrs • ${result.lane}
           </div>

@@ -1251,7 +1251,7 @@ async def calculate_salary(body: dict):
                 total_salary += bilingual_amount
                 applied_stipends.append({"name": "Bilingual Stipend", "amount": bilingual_amount})
 
-            # SpEd stipend applies if user holds a special education license
+            # SpEd flat stipend
             if sped:
                 for sped_key in ("sped", "special_ed", "special_education"):
                     if sped_key in stipends:
@@ -1260,11 +1260,37 @@ async def calculate_salary(body: dict):
                         applied_stipends.append({"name": "Special Education Stipend", "amount": sped_amount})
                         break
 
+            # SpEd percentage differential (e.g. 15% of base — stored as integer 15)
+            if sped:
+                for pct_key in ("sped_pct", "special_ed_pct"):
+                    if pct_key in stipends:
+                        pct = float(stipends[pct_key])
+                        pct_amount = int(base_salary * pct / 100)
+                        total_salary += pct_amount
+                        applied_stipends.append({"name": f"SpEd Differential ({pct:.0f}% of base)", "amount": pct_amount})
+                        break
+
             # Hard-to-fill stipend applies if user is licensed in a shortage subject
             if hard_to_fill and "hard_to_fill" in stipends:
                 htf_amount = int(stipends["hard_to_fill"])
                 total_salary += htf_amount
                 applied_stipends.append({"name": "Hard-to-Fill Stipend", "amount": htf_amount})
+
+            # Collect sign-on bonuses — displayed separately, never added to annual salary
+            signon_bonuses = []
+            _SIGNON_CHECKS = [
+                (sped, ("sped_signon", "special_ed_signon"), "SpEd Sign-On Bonus"),
+                (bilingual, ("bilingual_signon",), "Bilingual Sign-On Bonus"),
+                (nbct, ("nbct_signon",), "NBCT Sign-On Bonus"),
+                (hard_to_fill, ("hard_to_fill_signon", "htf_signon"), "Hard-to-Fill Sign-On Bonus"),
+                (lane == "PhD" or attempted_lane == "PhD", ("phd_signon",), "PhD Sign-On Bonus"),
+            ]
+            for condition, keys, label in _SIGNON_CHECKS:
+                if condition:
+                    for k in keys:
+                        if k in stipends:
+                            signon_bonuses.append({"name": label, "amount": int(stipends[k])})
+                            break
 
             # Build notes
             notes = ""
@@ -1289,6 +1315,7 @@ async def calculate_salary(body: dict):
                 "lane": attempted_lane,
                 "stipends": applied_stipends,
                 "total_salary": total_salary,
+                "signon_bonuses": signon_bonuses,
                 "notes": notes
             }
 
@@ -1387,8 +1414,13 @@ async def calculate_lifetime_earnings(body: dict):
                         if sped_key in stipends:
                             annual_salary += int(stipends[sped_key])
                             break
+                    for pct_key in ("sped_pct", "special_ed_pct"):
+                        if pct_key in stipends:
+                            annual_salary += int(annual_salary * float(stipends[pct_key]) / 100)
+                            break
                 if hard_to_fill and "hard_to_fill" in stipends:
                     annual_salary += int(stipends["hard_to_fill"])
+                # _signon keys are one-time bonuses — intentionally excluded from lifetime projections
 
                 total_lifetime += annual_salary
 
@@ -1524,20 +1556,44 @@ async def salary_compare_all(
                             total += amt
                             applied_stipends.append({"key": k, "name": "SpEd", "amount": amt})
                             break
+                    for k in ("sped_pct", "special_ed_pct"):
+                        if k in stipends:
+                            pct = float(stipends[k])
+                            amt = int(int(salary_amount) * pct / 100)
+                            total += amt
+                            applied_stipends.append({"key": k, "name": f"SpEd Diff ({pct:.0f}%)", "amount": amt})
+                            break
 
                 if hard_to_fill and "hard_to_fill" in stipends:
                     amt = int(stipends["hard_to_fill"])
                     total += amt
                     applied_stipends.append({"key": "hard_to_fill", "name": "Hard-to-Fill", "amount": amt})
 
+                # Collect sign-on bonuses — shown in results but not counted in salary
+                signon_bonuses = []
+                _signon_checks = [
+                    (sped, ("sped_signon", "special_ed_signon"), "SpEd Sign-On"),
+                    (bilingual, ("bilingual_signon",), "Bilingual Sign-On"),
+                    (nbct, ("nbct_signon",), "NBCT Sign-On"),
+                    (hard_to_fill, ("hard_to_fill_signon",), "Hard-to-Fill Sign-On"),
+                ]
+                for condition, keys, label in _signon_checks:
+                    if condition:
+                        for k in keys:
+                            if k in stipends:
+                                signon_bonuses.append({"name": label, "amount": int(stipends[k])})
+                                break
+
                 applied_keys = {s["key"] for s in applied_stipends}
-                # Exclude seniority-based stipends — they require prior tenure in this
-                # specific district and are not applicable to new hires.
+                # Exclude seniority-based and sign-on keys from available display
                 _SENIORITY_KEYS = {"longevity", "retention", "tenure", "seniority"}
+                _SIGNON_SUFFIX = "_signon"
                 available_stipends = [
                     {"key": k, "name": _stipend_labels.get(k, k.upper()), "amount": int(v)}
                     for k, v in stipends.items()
-                    if k not in applied_keys and k not in _SENIORITY_KEYS and int(v or 0) > 0
+                    if k not in applied_keys and k not in _SENIORITY_KEYS
+                    and not k.endswith(_SIGNON_SUFFIX) and not k.endswith("_pct")
+                    and int(v or 0) > 0
                 ]
 
                 notes = ""
@@ -1556,6 +1612,7 @@ async def salary_compare_all(
                     "lane": actual_lane,
                     "stipends_applied": applied_stipends,
                     "stipends_available": available_stipends,
+                    "signon_bonuses": signon_bonuses,
                     "notes": notes,
                 })
 
