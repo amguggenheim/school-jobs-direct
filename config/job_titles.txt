@@ -11,6 +11,8 @@ senior director
 director of
 director,
 program director
+coordinator,
+early childhood lead
 coordinator, alternative licensure
 coordinator - alternative licensure
 assistant director for curriculum and instruction
@@ -64,8 +66,6 @@ summer enrichment
 summer bridge
 summer learning
  summer
-credit recovery
-course recovery
 esy
 extended school year
 
@@ -99,10 +99,15 @@ kindergarten
 k-8 theatre arts
 k-4 sel specialist
 1st grade
+first grade
 2nd grade
+second grade
 3rd grade
+third grade
 4th grade
+fourth grade
 5th grade
+fifth grade
 grade 1
 grade 2
 grade 3
@@ -202,6 +207,11 @@ english language learning
 english learner
 gifted and talented
 technology teaching
+culturally and linguistically diverse
+cld teacher
+math instructor
+credit recovery
+course recovery
 
 # Student Support
 psychologist
@@ -244,6 +254,10 @@ haitian creole family liaison
 k-4 social emotional learning
 k-5 social emotional learning
 5-8 social emotional learning
+student success
+speech language specialist
+communication specialist
+migrant
 
 # Exclusions - these jobs are skipped entirely
 !coach
@@ -438,7 +452,8 @@ k-5 social emotional learning
 !private music
 !rbt lead
 !school office assistant
-!ged/credit recovery
+!ged/credit recovery teacher
+!lead instructor i
 !division assistant
 !patriot recreation
 !k-5 child care
@@ -675,3 +690,19 @@ k-5 social emotional learning
 !youth leader in training
 !exam school
 !director of facilities
+!tech integration coordinator
+!it support manager
+!system integration engineer
+!audiologist
+!vision mobility
+!phlebotomy
+!registered dietitian
+!account manager
+!base49
+!community schools extra duty
+!psd after 3
+!field experience specialist
+!game help
+!district contractors
+!stone canyon
+!program aide
