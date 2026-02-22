@@ -64,6 +64,19 @@ _WIZARD_PDF_DIR = Path(_PROJECT_ROOT) / "data" / "wizard_pdfs"
 _WIZARD_PDF_DIR.mkdir(parents=True, exist_ok=True)
 _CURRENT_SCHOOL_YEAR = "2025-2026"  # year shown in the salary calculator
 
+# Performance-based districts (e.g. Falcon D49) use non-standard education lane names.
+# This map converts any standard lane selector to the nearest performance lane name.
+_PERF_LANE_MAP: dict[str, str] = {
+    "BA": "Non-Masters", "BA+12": "Non-Masters", "BA+15": "Non-Masters",
+    "BA+20": "Non-Masters", "BA+24": "Non-Masters", "BA+30": "Non-Masters",
+    "BA+40": "Non-Masters", "BA+45": "Non-Masters",
+    "MA": "Masters", "MA+12": "Masters", "MA+15": "Masters",
+    "MA+18": "Masters", "MA+24": "Masters", "MA+30": "Masters",
+    "MA+36": "Masters", "MA+45": "Masters", "MA+48": "Masters",
+    "MA+50": "Masters", "MA+54": "Masters", "MA+60": "Masters",
+    "MA+75": "Masters", "MA+90": "Masters", "PhD": "Masters",
+}
+
 
 # Known alternate/legal names that Gemini may extract → canonical district names.
 # Add entries here whenever a PDF uses a name that doesn't substring-match the DB name.
@@ -1099,11 +1112,12 @@ async def calculate_salary(body: dict):
         raise HTTPException(status_code=400, detail=str(e))
 
     try:
-        # Get rules
+        # Get rules — always use the current school year for salary calculations
         with db._cursor() as cur:
             cur.execute(
-                "SELECT max_entry_experience, stipends, school_year FROM salary_rules WHERE district_name = %s",
-                (district,)
+                "SELECT max_entry_experience, stipends, school_year FROM salary_rules "
+                "WHERE district_name = %s AND school_year = %s",
+                (district, _CURRENT_SCHOOL_YEAR)
             )
             rules = cur.fetchone()
             if not rules:
@@ -1147,6 +1161,19 @@ async def calculate_salary(body: dict):
                     if salary_row:
                         attempted_lane = fallback_lane
                         break
+
+            # Performance-schedule districts (e.g. Falcon D49) use non-standard lane names
+            if not salary_row:
+                perf_lane = _PERF_LANE_MAP.get(lane)
+                if perf_lane:
+                    cur.execute(
+                        "SELECT salary_amount FROM salary_schedules WHERE district_name = %s "
+                        "AND school_year = %s AND experience_years = %s AND education_lane = %s",
+                        (district, school_year, credited_exp, perf_lane),
+                    )
+                    salary_row = cur.fetchone()
+                    if salary_row:
+                        attempted_lane = perf_lane
 
             if not salary_row:
                 raise HTTPException(status_code=404, detail="Salary data not available for this combination")
@@ -1247,10 +1274,11 @@ async def calculate_lifetime_earnings(body: dict):
 
     try:
         with db._cursor() as cur:
-            # Get rules
+            # Get rules — always use the current school year
             cur.execute(
-                "SELECT max_entry_experience, stipends, school_year FROM salary_rules WHERE district_name = %s",
-                (district,)
+                "SELECT max_entry_experience, stipends, school_year FROM salary_rules "
+                "WHERE district_name = %s AND school_year = %s",
+                (district, _CURRENT_SCHOOL_YEAR)
             )
             rules = cur.fetchone()
             if not rules:
@@ -1344,7 +1372,8 @@ async def salary_compare_all(
         with db._cursor() as cur:
             cur.execute(
                 "SELECT district_name, max_entry_experience, stipends, school_year "
-                "FROM salary_rules ORDER BY district_name"
+                "FROM salary_rules WHERE school_year = %s ORDER BY district_name",
+                (_CURRENT_SCHOOL_YEAR,)
             )
             districts = cur.fetchall()
 
@@ -1378,6 +1407,21 @@ async def salary_compare_all(
                             salary_amount = row[0]
                             actual_lane = fb
                             break
+
+                # Performance-schedule districts (Falcon D49) use non-standard lane names
+                if salary_amount is None:
+                    perf_lane = _PERF_LANE_MAP.get(lane)
+                    if perf_lane:
+                        cur.execute(
+                            "SELECT salary_amount FROM salary_schedules "
+                            "WHERE district_name = %s AND school_year = %s "
+                            "AND experience_years = %s AND education_lane = %s",
+                            (d_name, school_year, credited_exp, perf_lane),
+                        )
+                        row = cur.fetchone()
+                        if row:
+                            salary_amount = row[0]
+                            actual_lane = perf_lane
 
                 if salary_amount is None:
                     continue

@@ -154,13 +154,14 @@ CREATE TABLE IF NOT EXISTS salary_schedules (
 
 CREATE TABLE IF NOT EXISTS salary_rules (
     id                    SERIAL PRIMARY KEY,
-    district_name         TEXT NOT NULL UNIQUE,
+    district_name         TEXT NOT NULL,
     school_year           TEXT NOT NULL,
     max_entry_experience  INTEGER,
     lane_definitions      JSONB DEFAULT '{}',
     stipends              JSONB DEFAULT '{}',
     notes                 TEXT DEFAULT '',
-    updated_at            TIMESTAMP DEFAULT NOW()
+    updated_at            TIMESTAMP DEFAULT NOW(),
+    CONSTRAINT salary_rules_district_year_key UNIQUE (district_name, school_year)
 );
 
 CREATE TABLE IF NOT EXISTS scrape_summaries (
@@ -1635,8 +1636,7 @@ class PostgresDB:
                  source_file, extraction_flags, extra_rules, force_import_note, effective_date,
                  pay_model, updated_at)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
-            ON CONFLICT (district_name) DO UPDATE SET
-                school_year           = EXCLUDED.school_year,
+            ON CONFLICT (district_name, school_year) DO UPDATE SET
                 max_entry_experience  = EXCLUDED.max_entry_experience,
                 notes                 = EXCLUDED.notes,
                 stipends              = EXCLUDED.stipends,
@@ -1685,7 +1685,9 @@ class PostgresDB:
                 sr.max_entry_experience,
                 sr.notes
             FROM salary_schedules ss
-            LEFT JOIN salary_rules sr ON sr.district_name = ss.district_name
+            LEFT JOIN salary_rules sr
+                ON sr.district_name = ss.district_name
+               AND sr.school_year   = ss.school_year
             GROUP BY ss.district_name, ss.school_year, sr.district_name,
                      sr.max_entry_experience, sr.notes
             ORDER BY ss.district_name;
@@ -1706,16 +1708,34 @@ class PostgresDB:
             cur.execute(sql, (district_name,))
             return self._fetchall_dicts(cur)
 
-    def get_salary_rules(self, district_name: str) -> Optional[Dict[str, Any]]:
-        """Return the salary rules row for a single district, or None."""
-        sql = """
-            SELECT district_name, school_year, max_entry_experience,
-                   lane_definitions, stipends, notes
-            FROM salary_rules
-            WHERE district_name = %s;
+    def get_salary_rules(
+        self, district_name: str, school_year: Optional[str] = None
+    ) -> Optional[Dict[str, Any]]:
+        """Return salary rules for a district.
+
+        If school_year is given, returns the exact year's row (or None).
+        Otherwise returns the most recently updated row across all years.
         """
+        if school_year:
+            sql = """
+                SELECT district_name, school_year, max_entry_experience,
+                       lane_definitions, stipends, notes
+                FROM salary_rules
+                WHERE district_name = %s AND school_year = %s;
+            """
+            params: tuple = (district_name, school_year)
+        else:
+            sql = """
+                SELECT district_name, school_year, max_entry_experience,
+                       lane_definitions, stipends, notes
+                FROM salary_rules
+                WHERE district_name = %s
+                ORDER BY school_year DESC
+                LIMIT 1;
+            """
+            params = (district_name,)
         with self._cursor() as cur:
-            cur.execute(sql, (district_name,))
+            cur.execute(sql, params)
             row = cur.fetchone()
             if not row:
                 return None
@@ -1728,11 +1748,38 @@ class PostgresDB:
                 "notes": row[5] or "",
             }
 
+    def get_all_salary_rules(self, district_name: str) -> List[Dict[str, Any]]:
+        """Return all salary rules rows for a district, ordered by school_year desc."""
+        sql = """
+            SELECT district_name, school_year, max_entry_experience,
+                   lane_definitions, stipends, notes, extra_rules
+            FROM salary_rules
+            WHERE district_name = %s
+            ORDER BY school_year DESC;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name,))
+            rows = cur.fetchall()
+        result = []
+        for row in rows:
+            extra = row[6] or {}
+            result.append({
+                "district_name": row[0],
+                "school_year": row[1],
+                "max_entry_experience": row[2],
+                "lane_definitions": row[3] or {},
+                "stipends": row[4] or {},
+                "notes": row[5] or "",
+                "lane_advancement_note": extra.get("lane_advancement_note") or "",
+                "placement_guarantee": extra.get("placement_guarantee") or "",
+            })
+        return result
+
     def get_audit_overrides(self, district_name: str) -> Dict[str, Any]:
-        """Return the audit_overrides dict for a district (empty dict if none)."""
+        """Return the audit_overrides dict for a district (most recent year, empty dict if none)."""
         with self._cursor() as cur:
             cur.execute(
-                "SELECT audit_overrides FROM salary_rules WHERE district_name = %s",
+                "SELECT audit_overrides FROM salary_rules WHERE district_name = %s ORDER BY school_year DESC LIMIT 1",
                 (district_name,),
             )
             row = cur.fetchone()
@@ -1829,7 +1876,8 @@ class PostgresDB:
                    lane_definitions, audit_overrides, source_file, extraction_flags,
                    extra_rules, force_import_note, effective_date, pay_model
             FROM salary_rules
-            WHERE district_name = %s;
+            WHERE district_name = %s
+            ORDER BY school_year DESC;
         """
         with self._cursor() as cur:
             cur.execute(sql_sched, (district_name,))
@@ -1845,11 +1893,11 @@ class PostgresDB:
             ]
 
             cur.execute(sql_rules, (district_name,))
-            rules_row = cur.fetchone()
+            rules_rows = cur.fetchall()
 
-        if rules_row:
+        def _parse_rules_row(rules_row: tuple) -> Dict[str, Any]:
             extra = rules_row[8] or {}
-            rules = {
+            return {
                 "school_year": rules_row[0] or "",
                 "max_entry_experience": rules_row[1],
                 "notes": rules_row[2] or "",
@@ -1866,28 +1914,42 @@ class PostgresDB:
                 "pay_model": rules_row[11] or "standard",
                 "compensation_addons": extra.get("compensation_addons") or {},
             }
-            overrides: Dict[str, Any] = rules_row[5] or {}
-        else:
-            rules = {
-                "school_year": "",
-                "max_entry_experience": None,
-                "notes": "",
-                "stipends": {},
-                "lane_definitions": {},
-                "source_file": "",
-                "extraction_flags": {},
-                "longevity_bonuses": [],
-                "lane_advancement_note": "",
-                "cola_applied": "",
-                "placement_guarantee": "",
-                "force_import_note": "",
-                "effective_date": "",
-                "pay_model": "standard",
-                "compensation_addons": {},
-            }
-            overrides = {}
 
-        return {"schedule": schedule, "rules": rules, "overrides": overrides}
+        _empty_rules: Dict[str, Any] = {
+            "school_year": "", "max_entry_experience": None, "notes": "",
+            "stipends": {}, "lane_definitions": {}, "source_file": "",
+            "extraction_flags": {}, "longevity_bonuses": [],
+            "lane_advancement_note": "", "cola_applied": "",
+            "placement_guarantee": "", "force_import_note": "",
+            "effective_date": "", "pay_model": "standard",
+            "compensation_addons": {},
+        }
+
+        # Build per-year rules map and keep latest as the default "rules" key
+        rules_by_year: Dict[str, Any] = {}
+        overrides: Dict[str, Any] = {}
+        for rr in rules_rows:
+            parsed = _parse_rules_row(rr)
+            rules_by_year[parsed["school_year"]] = parsed
+            if not overrides:  # first row (most recent) carries overrides
+                overrides = rr[5] or {}
+
+        # "rules" = entry matching the most-recent schedule year, or latest rules
+        sched_years = sorted(set(r["school_year"] for r in schedule), reverse=True)
+        rules: Dict[str, Any] = _empty_rules
+        for yr in sched_years:
+            if yr in rules_by_year:
+                rules = rules_by_year[yr]
+                break
+        if rules is _empty_rules and rules_rows:
+            rules = _parse_rules_row(rules_rows[0])
+
+        return {
+            "schedule": schedule,
+            "rules": rules,
+            "rules_by_year": rules_by_year,
+            "overrides": overrides,
+        }
 
     def wipe_district_salary_data(self, district_name: str) -> Dict[str, int]:
         """Delete all salary data for a district atomically.
