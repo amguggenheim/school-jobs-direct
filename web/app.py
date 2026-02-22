@@ -2854,15 +2854,28 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
             raise RuntimeError(f"Gemini processing failed: {state}")
 
         try:
-            response = client.models.generate_content(
-                model="gemini-2.0-flash",
-                contents=[uploaded, _SALARY_GEMINI_PROMPT],
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    max_output_tokens=8192,
-                ),
-            )
-            return _sanitize_gemini_response(_parse_gemini_json(response.text, sidecar_path))
+            last_exc = None
+            for attempt_num in range(4):  # up to 4 attempts: 0, 1, 2, 3
+                if attempt_num > 0:
+                    wait = 15 * (2 ** (attempt_num - 1))  # 15s, 30s, 60s
+                    logger.warning("[Gemini] 429 rate limit — retrying in %ds (attempt %d/4)", wait, attempt_num + 1)
+                    time.sleep(wait)
+                try:
+                    response = client.models.generate_content(
+                        model="gemini-2.0-flash",
+                        contents=[uploaded, _SALARY_GEMINI_PROMPT],
+                        config=types.GenerateContentConfig(
+                            response_mime_type="application/json",
+                            max_output_tokens=8192,
+                        ),
+                    )
+                    return _sanitize_gemini_response(_parse_gemini_json(response.text, sidecar_path))
+                except Exception as exc:
+                    last_exc = exc
+                    if "429" in str(exc) or "RESOURCE_EXHAUSTED" in str(exc):
+                        continue  # retry
+                    raise  # non-rate-limit error — fail immediately
+            raise RuntimeError(f"Gemini still rate-limited after 4 attempts: {last_exc}")
         finally:
             try:
                 client.files.delete(name=uploaded.name)
