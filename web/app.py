@@ -2748,6 +2748,15 @@ def _parse_gemini_json(text: str, sidecar_path: "Path | None" = None) -> dict:
                 else:
                     break  # no fixable quote found; stop retrying
 
+    # ── Extra data after valid JSON (Gemini appended text/brackets) ─────────
+    if first_exc and "extra data" in (first_exc.msg or "").lower():
+        try:
+            result, _ = json.JSONDecoder().raw_decode(attempt)
+            logger.warning("[Gemini] Extra data after JSON ignored — extracted first valid object")
+            return result
+        except json.JSONDecodeError:
+            pass
+
     # ── Last resort: close truncated JSON (Gemini hit output token limit) ─────
     closed = _close_truncated_json(attempt)
     if closed:
@@ -2849,6 +2858,7 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
                 model="gemini-2.0-flash",
                 contents=[uploaded, _SALARY_GEMINI_PROMPT],
                 config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
                     max_output_tokens=8192,
                 ),
             )
