@@ -3679,18 +3679,22 @@ async def salary_wizard_get_district(
 async def salary_wizard_delete_district(
     district_name: str,
     request: Request,
+    school_year: Optional[str] = Query(None),
 ):
-    """Delete all salary data for a district (schedules, rules, history)."""
+    """Delete salary data for a district. If school_year is given, deletes only that year."""
     _check_admin_key(request)
 
     try:
-        counts = await run_in_threadpool(db.wipe_district_salary_data, district_name)
+        if school_year:
+            counts = await run_in_threadpool(db.wipe_district_year_salary_data, district_name, school_year)
+        else:
+            counts = await run_in_threadpool(db.wipe_district_salary_data, district_name)
     except Exception as exc:
-        logger.error("wipe_district_salary_data failed for %s: %s", district_name, exc)
+        logger.error("wipe salary data failed for %s: %s", district_name, exc)
         raise HTTPException(status_code=500, detail=str(exc))
 
-    logger.info("Wiped salary data for %s: %s", district_name, counts)
-    return JSONResponse({"ok": True, "deleted": counts, "district_name": district_name})
+    logger.info("Wiped salary data for %s %s: %s", district_name, school_year or "all years", counts)
+    return JSONResponse({"ok": True, "deleted": counts, "district_name": district_name, "school_year": school_year})
 
 
 @app.patch("/api/admin/salary-wizard/district/{district_name}/rules")
@@ -3907,7 +3911,16 @@ async def admin_salary_coverage(request: Request):
             overrides=all_overrides.get(name, {}),
         )
         updated_at = r.get("updated_at")
-        updated_at_str = updated_at.strftime("%b %-d, %Y %-I:%M %p") if updated_at else ""
+        if updated_at:
+            from zoneinfo import ZoneInfo
+            mt = ZoneInfo("America/Denver")
+            if updated_at.tzinfo is None:
+                from datetime import timezone as _tz
+                updated_at = updated_at.replace(tzinfo=_tz.utc)
+            updated_at_local = updated_at.astimezone(mt)
+            updated_at_str = updated_at_local.strftime("%b %-d, %Y %-I:%M %p MT")
+        else:
+            updated_at_str = ""
         result.append({
             "district_name": name,
             "school_year": r["school_year"],

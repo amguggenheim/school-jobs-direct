@@ -2147,6 +2147,21 @@ class PostgresDB:
             "overrides": overrides,
         }
 
+    def wipe_district_year_salary_data(self, district_name: str, school_year: str) -> Dict[str, int]:
+        """Delete salary data for a specific district + school_year only."""
+        with self.transaction() as cur:
+            cur.execute(
+                "DELETE FROM salary_schedules WHERE district_name = %s AND school_year = %s",
+                (district_name, school_year),
+            )
+            sched = cur.rowcount
+            cur.execute(
+                "DELETE FROM salary_rules WHERE district_name = %s AND school_year = %s",
+                (district_name, school_year),
+            )
+            rules = cur.rowcount
+        return {"schedules": sched, "rules": rules}
+
     def wipe_district_salary_data(self, district_name: str) -> Dict[str, int]:
         """Delete all salary data for a district atomically.
 
