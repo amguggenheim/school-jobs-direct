@@ -2810,14 +2810,20 @@
         flagsEl.innerHTML = (flagParts.length ? `<div style="font-size:12.5px;color:#555;margin-bottom:4px;">${flagParts.join(' · ')}</div>` : '') + pdfLinkHtml;
       }
 
-      // Schedule rows (first 30 as preview)
+      // Schedule rows — 2 rows per unique lane so every lane (incl. DOC) appears in preview
       const schedule = data.schedule || [];
-      const preview = schedule.slice(0, 30);
+      const lanePreviewMap = new Map();
+      for (const r of schedule) {
+        const lane = r.education_lane;
+        if (!lanePreviewMap.has(lane)) lanePreviewMap.set(lane, []);
+        if (lanePreviewMap.get(lane).length < 2) lanePreviewMap.get(lane).push(r);
+      }
+      const preview = [...lanePreviewMap.values()].flat();
       document.getElementById('extraction-rows').innerHTML = preview.map(r => `<tr>
         <td>${r.experience_years}</td>
         <td>${esc(r.education_lane)}</td>
         <td>$${Number(r.salary_amount).toLocaleString()}</td>
-      </tr>`).join('') + (schedule.length > 30 ? `<tr><td colspan="3" style="text-align:center;color:#888;font-size:13px;">… and ${schedule.length - 30} more rows</td></tr>` : '');
+      </tr>`).join('') + (schedule.length > preview.length ? `<tr><td colspan="3" style="text-align:center;color:#888;font-size:13px;">… and ${schedule.length - preview.length} more rows (${schedule.length} total · ${lanePreviewMap.size} lanes)</td></tr>` : '');
 
       // Rules — clear fields (rules entered manually, not auto-extracted)
       _populateRulesFields({});
