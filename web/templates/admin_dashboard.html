@@ -1001,14 +1001,14 @@
                     <tbody id="extraction-rows"></tbody>
                   </table>
                 </div>
-                <!-- Editable rules / stipends -->
+                <!-- Manual rules / stipends entry -->
                 <div id="extraction-rules-section" style="margin-top:14px;border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;">
                   <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:#f7fafc;border-bottom:1px solid #e2e8f0;cursor:pointer;" onclick="_toggleRulesEdit()">
-                    <span style="font-size:12.5px;font-weight:600;color:#2d3748;">Rules &amp; Stipends</span>
-                    <span id="rules-toggle-icon" style="font-size:11px;color:#718096;">▸ edit</span>
+                    <span style="font-size:12.5px;font-weight:600;color:#2d3748;">Placement Rules &amp; Stipends <span style="font-size:11px;font-weight:400;color:#888;">(enter manually from CBA)</span></span>
+                    <span id="rules-toggle-icon" style="font-size:11px;color:#718096;">▾ close</span>
                   </div>
-                  <div id="extraction-rules" style="padding:8px 12px;font-size:13px;color:#555;"></div>
-                  <div id="rules-edit-panel" style="display:none;padding:10px 12px;border-top:1px solid #e2e8f0;background:#fff;">
+                  <div id="extraction-rules" style="display:none;"></div>
+                  <div id="rules-edit-panel" style="padding:10px 12px;background:#fff;">
                     <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;">
                       <label style="font-size:12px;color:#4a5568;">
                         Max entry credit (yrs)
@@ -1016,12 +1016,12 @@
                           style="display:block;margin-top:3px;width:80px;padding:3px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:13px;">
                       </label>
                       <label style="font-size:12px;color:#4a5568;flex:1;min-width:200px;">
-                        Notes
-                        <input id="rules-notes" type="text" placeholder="e.g. BA+30 treated as MA"
+                        Placement notes
+                        <input id="rules-notes" type="text" placeholder="e.g. Max 10 yrs credit at hire; BA+30 treated as MA"
                           style="display:block;margin-top:3px;width:100%;padding:3px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:13px;">
                       </label>
                     </div>
-                    <div style="font-size:12px;font-weight:600;color:#4a5568;margin-bottom:6px;">Stipends</div>
+                    <div style="font-size:12px;font-weight:600;color:#4a5568;margin-bottom:6px;">Credential Stipends <span style="font-weight:400;color:#999;">(NBCT, PhD, bilingual, hard-to-fill, etc.)</span></div>
                     <div id="stipends-list" style="display:flex;flex-direction:column;gap:6px;"></div>
                     <button onclick="_addStipendRow()" style="margin-top:8px;padding:3px 10px;font-size:12px;background:#ebf8ff;color:#2b6cb0;border:1px solid #90cdf4;border-radius:4px;cursor:pointer;">+ Add stipend</button>
                   </div>
@@ -2287,12 +2287,11 @@
         <td>$${Number(r.salary_amount).toLocaleString()}</td>
       </tr>`).join('') + (schedule.length > 30 ? `<tr><td colspan="3" style="text-align:center;color:#888;font-size:13px;">… and ${schedule.length - 30} more rows</td></tr>` : '');
 
-      // Rules — populate display summary and editable fields
-      const rules = data.rules || {};
-      _populateRulesFields(rules);
-      // Collapse the edit panel on fresh load
-      document.getElementById('rules-edit-panel').style.display = 'none';
-      document.getElementById('rules-toggle-icon').textContent = '▸ edit';
+      // Rules — clear fields (rules entered manually, not auto-extracted)
+      _populateRulesFields({});
+      // Keep edit panel open by default
+      document.getElementById('rules-edit-panel').style.display = 'block';
+      document.getElementById('rules-toggle-icon').textContent = '▾ close';
 
       // Import button: always enabled — live re-audit on server will gate bad data
       const importBtn = document.getElementById('import-btn');

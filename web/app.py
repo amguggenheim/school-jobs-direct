@@ -2496,15 +2496,6 @@ Return a JSON object with EXACTLY this structure — no extra keys, no markdown,
       "schedule": [
         {"experience_years": 0, "education_lane": "BA", "salary_amount": 55000}
       ],
-      "rules": {
-        "max_entry_experience": 10,
-        "stipends": {
-          "nbct": 2000,
-          "phd": 1500,
-          "bilingual": 1200
-        },
-        "notes": "Key placement rules in one sentence"
-      },
       "extraction_flags": {
         "salary_table_pages": [4, 5],
         "employee_classification": "Certified/Licensed Classroom Teacher",
@@ -2523,10 +2514,6 @@ Rules:
 - education_lane: exact lane name from document (e.g. "BA", "BA+15", "MA", "PhD")
 - salary_amount: integer dollars only, no decimals or symbols
 - Extract ALL rows from ALL lanes and ALL steps shown in each year's schedule
-- max_entry_experience: max years of prior experience credited at hire (null if not stated)
-- stipends: object containing ONLY stipends that apply to a teacher at the time of hire based on their credentials — such as doctorate/PhD degree, National Board Certification (NBCT), bilingual/EL endorsement, or hard-to-fill subject area. DO NOT include longevity bonuses or step bonuses tied to years of service in THIS district (those require prior tenure and are not applicable to new hires). DO NOT include optional activity stipends (coaching, clubs, after-school programs, etc.). Use short lowercase keys such as "nbct", "phd", "bilingual", "hard_to_fill", "doctorate", "national_board". If found in the document, place the dollar amount as the value. Use {} if no qualifying stipends are mentioned.
-- Scan the final 10% of the document specifically for longevity, anniversary, or retention increments hidden in footnotes, appendices, or amendment pages. If found, DO NOT add new keys — place them in the stipends object only (e.g. "longevity_10yr": 1200). Amounts only, no explanatory text.
-- notes: one sentence summary of key placement rules, or empty string
 - salary_table_pages: list of 1-based PDF page numbers where the salary grid appears. If it spans two pages, return both (e.g. [4, 5]). Use [] only if you cannot determine the page numbers.
 - employee_classification: "Certified/Licensed Classroom Teacher" for the standard teacher schedule, or the exact group name if it is another employee category.
 - document_status: "Adopted" / "Approved" / "Ratified" / "Proposed" / "Unknown"
@@ -2540,8 +2527,7 @@ Rules:
 
 # Keys allowed in the Gemini response.
 _GEMINI_TOP_KEYS = {"district_name", "years"}
-_GEMINI_YEAR_KEYS = {"school_year", "schedule", "rules", "extraction_flags"}
-_GEMINI_RULES_KEYS = {"max_entry_experience", "stipends", "notes"}
+_GEMINI_YEAR_KEYS = {"school_year", "schedule", "extraction_flags"}
 _GEMINI_SCHEDULE_KEYS = {"experience_years", "education_lane", "salary_amount"}
 _GEMINI_FLAGS_KEYS = {
     "salary_table_pages", "employee_classification", "document_status",
@@ -2551,8 +2537,6 @@ _GEMINI_FLAGS_KEYS = {
 
 def _sanitize_year_entry(entry: dict) -> dict:
     cleaned = {k: v for k, v in entry.items() if k in _GEMINI_YEAR_KEYS}
-    if "rules" in cleaned and isinstance(cleaned["rules"], dict):
-        cleaned["rules"] = {k: v for k, v in cleaned["rules"].items() if k in _GEMINI_RULES_KEYS}
     if "schedule" in cleaned and isinstance(cleaned["schedule"], list):
         cleaned["schedule"] = [
             {k: v for k, v in row.items() if k in _GEMINI_SCHEDULE_KEYS}
@@ -3033,7 +3017,6 @@ async def salary_wizard_extract(
 
     def _build_year(entry: dict) -> dict:
         sy = entry.get("school_year", "")
-        raw_rules = entry.get("rules") or {}
         rows: list[dict] = []
         for item in (entry.get("schedule") or []):
             try:
@@ -3046,13 +3029,8 @@ async def salary_wizard_extract(
                 })
             except (KeyError, ValueError, TypeError):
                 pass
-        raw_stipends = raw_rules.get("stipends") or {}
-        stipends = {k: _pi(v) for k, v in raw_stipends.items() if _pi(v) is not None}
-        rules = {
-            "max_entry_experience": _pi(raw_rules.get("max_entry_experience")),
-            "stipends": stipends,
-            "notes": str(raw_rules.get("notes") or "").strip(),
-        }
+        # Rules are entered manually via the admin UI — not extracted by Gemini
+        rules = {"max_entry_experience": None, "stipends": {}, "notes": ""}
         raw_flags = entry.get("extraction_flags") or {}
         extraction_flags = {
             "salary_table_pages": [int(p) for p in (raw_flags.get("salary_table_pages") or []) if str(p).isdigit()],
