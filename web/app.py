@@ -2633,6 +2633,59 @@ Rules:
 _DOC_LANE_MARKERS = {"doc", "phd", "edd", "doctorate", "dr."}
 
 
+def _pdf_table_hint(pdf_bytes: bytes) -> str:
+    """Use pdfplumber to detect the salary table dimensions and return a hint string.
+
+    Returns a short string like:
+      'HINT: The salary table has 30 rows (steps 1–30) with 13 education-lane columns: BA, BA20, BA30, …'
+
+    Returns empty string if pdfplumber isn't available or extraction fails.
+    """
+    try:
+        import io
+        import pdfplumber  # type: ignore
+
+        with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+            best_table = None
+            best_rows = 0
+            for page in pdf.pages:
+                for table in (page.extract_tables() or []):
+                    if table and len(table) > best_rows:
+                        best_rows = len(table)
+                        best_table = table
+
+            if not best_table or best_rows < 3:
+                return ""
+
+            # First row is the header
+            headers = [str(h or "").strip() for h in best_table[0]]
+            # Find the "steps" / experience column (first col)
+            data_rows = best_table[1:]
+            # Get the step range from the first numeric column
+            steps = []
+            for row in data_rows:
+                try:
+                    steps.append(int(str(row[0]).strip()))
+                except (ValueError, TypeError):
+                    pass
+
+            if not steps:
+                return ""
+
+            step_min, step_max = min(steps), max(steps)
+            lane_headers = [h for h in headers[1:] if h]
+            hint = (
+                f"HINT: pdfplumber detected the salary table has {len(data_rows)} rows "
+                f"(steps {step_min}–{step_max}) with {len(lane_headers)} education-lane columns: "
+                f"{', '.join(lane_headers[:16])}{'…' if len(lane_headers) > 16 else ''}. "
+                f"Extract ALL {len(data_rows)} rows across ALL {len(lane_headers)} lanes — "
+                f"do NOT stop before step {step_max}."
+            )
+            return hint
+    except Exception:
+        return ""
+
+
 # Keys allowed in the Gemini response.
 _GEMINI_TOP_KEYS = {"district_name", "years"}
 _GEMINI_YEAR_KEYS = {"school_year", "schedule", "extraction_flags"}
@@ -2896,10 +2949,19 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
                     raise
             raise RuntimeError(f"Gemini still rate-limited after 4 attempts: {last_exc}")
 
+        # Pre-extract table dimensions with pdfplumber to anchor the prompt
+        table_hint = _pdf_table_hint(pdf_bytes)
+        if table_hint:
+            logger.info("[Gemini] pdfplumber hint: %s", table_hint)
+
+        main_prompt = _SALARY_GEMINI_PROMPT
+        if table_hint:
+            main_prompt = main_prompt.rstrip() + f"\n\n{table_hint}\n"
+
         try:
             # ── Main extraction pass ──────────────────────────────────────────
             result = _sanitize_gemini_response(
-                _parse_gemini_json(_call_gemini(_SALARY_GEMINI_PROMPT), sidecar_path)
+                _parse_gemini_json(_call_gemini(main_prompt), sidecar_path)
             )
 
             # ── Second pass: catch missing DOC/Doctorate column ───────────────
@@ -2930,6 +2992,53 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
                             logger.info("[Gemini] Added %d DOC rows (%s)", len(doc_rows), lane_name)
                     except Exception as exc:
                         logger.warning("[Gemini] DOC follow-up failed: %s", exc)
+
+            # ── Third pass: catch missing bottom rows ─────────────────────────
+            # If pdfplumber detected more steps than Gemini extracted, request the gap.
+            if table_hint:
+                import re as _re
+                m = _re.search(r"steps (\d+)[–\-](\d+)", table_hint)
+                if m:
+                    expected_max = int(m.group(2))
+                    for year_entry in (result.get("years") or []):
+                        schedule = year_entry.get("schedule") or []
+                        if not schedule:
+                            continue
+                        extracted_max = max(
+                            (r[0] if isinstance(r, list) else r.get("experience_years", 0))
+                            for r in schedule
+                        )
+                        if extracted_max < expected_max:
+                            missing_from = extracted_max + 1
+                            logger.info(
+                                "[Gemini] Missing rows detected: extracted up to step %d, expected %d — requesting steps %d–%d",
+                                extracted_max, expected_max, missing_from, expected_max,
+                            )
+                            gap_prompt = (
+                                f"The previous extraction of this salary schedule PDF stopped at step {extracted_max} "
+                                f"but the table continues to step {expected_max}. "
+                                f"Extract ONLY the rows for steps {missing_from} through {expected_max} across ALL education lanes.\n\n"
+                                f"Return ONLY this compact JSON — no markdown, no explanation:\n"
+                                f'{{\"rows\":[[{missing_from},"BA",62000],[{missing_from},"MA",65000]]}}\n\n'
+                                f"Rules:\n"
+                                f"- rows: compact 3-element arrays [experience_step, \"lane_name\", salary_amount]\n"
+                                f"- Include ALL lanes from the table for steps {missing_from}–{expected_max}\n"
+                                f"- salary_amount: integer dollars only\n"
+                                f"- CRITICAL: Return ONLY the JSON object. No markdown fences."
+                            )
+                            try:
+                                time.sleep(2)
+                                gap_text = _call_gemini(gap_prompt, max_tokens=4096)
+                                gap_data = json.loads(gap_text)
+                                gap_rows = gap_data.get("rows") or []
+                                if gap_rows:
+                                    for r in gap_rows:
+                                        if isinstance(r, list) and len(r) >= 3:
+                                            schedule.append(r)
+                                    year_entry["schedule"] = schedule
+                                    logger.info("[Gemini] Added %d gap rows (steps %d–%d)", len(gap_rows), missing_from, expected_max)
+                            except Exception as exc:
+                                logger.warning("[Gemini] Gap row follow-up failed: %s", exc)
 
             return result
         finally:
