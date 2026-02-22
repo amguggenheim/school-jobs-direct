@@ -2614,6 +2614,24 @@ Rules:
 - CRITICAL: Output COMPACT/MINIFIED JSON — no spaces after colons or commas, no indentation, no newlines between fields. Every byte saved means more rows fit within the output limit.
 """
 
+_SALARY_GEMINI_DOC_PROMPT = """This salary schedule PDF has a Doctorate/DOC/PhD/EdD column that was missed in a previous extraction.
+
+Find the rightmost education lane column in the salary table (it may be labelled DOC, Doctorate, Ph.D., EdD, or similar).
+
+Return ONLY this compact JSON — no markdown, no explanation:
+{"lane_name":"DOC","rows":[[0,71052],[1,72073],[2,73837]]}
+
+Rules:
+- lane_name: exact column header from the document (e.g. "DOC", "Doctorate", "PhD")
+- rows: compact 2-element arrays [experience_years, salary_amount]
+- salary_amount: integer dollars only
+- Include ALL experience year rows shown in the column
+- CRITICAL: Return ONLY the JSON object. No markdown fences, no extra keys.
+- CRITICAL: Output COMPACT/MINIFIED JSON — no spaces after colons or commas.
+"""
+
+_DOC_LANE_MARKERS = {"doc", "phd", "edd", "doctorate", "dr."}
+
 
 # Keys allowed in the Gemini response.
 _GEMINI_TOP_KEYS = {"district_name", "years"}
@@ -2853,29 +2871,67 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
         if state != "ACTIVE":
             raise RuntimeError(f"Gemini processing failed: {state}")
 
-        try:
+        def _call_gemini(prompt: str, max_tokens: int = 8192) -> str:
+            """Call Gemini with retry on 429. Returns response text."""
             last_exc = None
-            for attempt_num in range(4):  # up to 4 attempts: 0, 1, 2, 3
+            for attempt_num in range(4):
                 if attempt_num > 0:
-                    wait = 15 * (2 ** (attempt_num - 1))  # 15s, 30s, 60s
-                    logger.warning("[Gemini] 429 rate limit — retrying in %ds (attempt %d/4)", wait, attempt_num + 1)
+                    wait = 15 * (2 ** (attempt_num - 1))
+                    logger.warning("[Gemini] 429 — retrying in %ds (attempt %d/4)", wait, attempt_num + 1)
                     time.sleep(wait)
                 try:
-                    response = client.models.generate_content(
+                    resp = client.models.generate_content(
                         model="gemini-2.0-flash",
-                        contents=[uploaded, _SALARY_GEMINI_PROMPT],
+                        contents=[uploaded, prompt],
                         config=types.GenerateContentConfig(
                             response_mime_type="application/json",
-                            max_output_tokens=8192,
+                            max_output_tokens=max_tokens,
                         ),
                     )
-                    return _sanitize_gemini_response(_parse_gemini_json(response.text, sidecar_path))
+                    return resp.text
                 except Exception as exc:
                     last_exc = exc
                     if "429" in str(exc) or "RESOURCE_EXHAUSTED" in str(exc):
-                        continue  # retry
-                    raise  # non-rate-limit error — fail immediately
+                        continue
+                    raise
             raise RuntimeError(f"Gemini still rate-limited after 4 attempts: {last_exc}")
+
+        try:
+            # ── Main extraction pass ──────────────────────────────────────────
+            result = _sanitize_gemini_response(
+                _parse_gemini_json(_call_gemini(_SALARY_GEMINI_PROMPT), sidecar_path)
+            )
+
+            # ── Second pass: catch missing DOC/Doctorate column ───────────────
+            for year_entry in (result.get("years") or []):
+                schedule = year_entry.get("schedule") or []
+                extracted_lanes = set()
+                for row in schedule:
+                    lane = row[1] if isinstance(row, list) else row.get("education_lane", "")
+                    extracted_lanes.add(str(lane).lower())
+
+                has_doc = any(
+                    any(m in lane for m in _DOC_LANE_MARKERS)
+                    for lane in extracted_lanes
+                )
+                if not has_doc:
+                    logger.info("[Gemini] DOC column missing — running follow-up extraction pass")
+                    try:
+                        time.sleep(2)
+                        doc_text = _call_gemini(_SALARY_GEMINI_DOC_PROMPT, max_tokens=2048)
+                        doc_data = json.loads(doc_text)
+                        lane_name = str(doc_data.get("lane_name") or "DOC").strip()
+                        doc_rows = doc_data.get("rows") or []
+                        if doc_rows:
+                            for r in doc_rows:
+                                if isinstance(r, list) and len(r) >= 2:
+                                    schedule.append([int(r[0]), lane_name, int(r[1])])
+                            year_entry["schedule"] = schedule
+                            logger.info("[Gemini] Added %d DOC rows (%s)", len(doc_rows), lane_name)
+                    except Exception as exc:
+                        logger.warning("[Gemini] DOC follow-up failed: %s", exc)
+
+            return result
         finally:
             try:
                 client.files.delete(name=uploaded.name)
