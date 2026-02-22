@@ -1193,9 +1193,9 @@
         <div class="section">
           <h2>CBA & Schedules <span style="font-size:11px;background:#fef08a;color:#854d0e;border-radius:3px;padding:2px 6px;font-weight:700;vertical-align:middle;margin-left:4px;">BETA</span></h2>
 
-          <!-- ── Hunt panel ─────────────────────────────────────────────── -->
+          <!-- ── Artemis ────────────────────────────────────────────────── -->
           <p style="font-size:13px;color:#666;margin-bottom:14px;">
-            Search Bing, DuckDuckGo, and BoardDocs to find a PDF. Results are ranked by relevance — nothing is saved until you click Save.
+            <strong style="color:#0f1d2e;">Artemis</strong> — searches Bing, DuckDuckGo, and BoardDocs to find a PDF. Results are ranked by relevance — nothing is saved until you click Save.
           </p>
 
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;">
@@ -1227,14 +1227,14 @@
             </div>
             <button id="hunt-btn" onclick="triggerHunt()"
               style="padding:8px 18px;background:#0f1d2e;color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;transition:opacity .15s;">
-              Hunt →
+              Find
             </button>
           </div>
 
           <!-- Progress / status -->
           <div id="hunt-status" style="display:none;font-size:12px;color:#64748b;padding:8px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:12px;"></div>
 
-          <!-- Hunt results -->
+          <!-- Artemis results -->
           <div id="hunt-results" style="display:none;margin-bottom:28px;">
             <div id="hunt-count" style="font-size:12px;color:#64748b;margin-bottom:10px;"></div>
             <div id="hunt-results-list" style="display:flex;flex-direction:column;gap:8px;"></div>
@@ -1472,7 +1472,7 @@
       }).join('');
     }
 
-    // ── CBA Hunt ──────────────────────────────────────────────────────────────
+    // ── Artemis ───────────────────────────────────────────────────────────────
 
     let _huntPollTimer = null;
 
@@ -1494,9 +1494,9 @@
       const countEl  = document.getElementById('hunt-count');
 
       btn.disabled = true;
-      btn.textContent = 'Hunting…';
+      btn.textContent = 'Finding…';
       statusEl.style.display = 'block';
-      statusEl.textContent = 'Starting hunt…';
+      statusEl.textContent = 'Artemis is searching…';
       resultsEl.style.display = 'none';
       listEl.innerHTML = '';
       if (_huntPollTimer) clearInterval(_huntPollTimer);
@@ -1513,9 +1513,9 @@
         const data = await resp.json();
         jobId = data.job_id;
       } catch (e) {
-        statusEl.textContent = 'Failed to start hunt: ' + esc(e.message);
+        statusEl.textContent = 'Artemis failed to start: ' + esc(e.message);
         btn.disabled = false;
-        btn.textContent = 'Hunt →';
+        btn.textContent = 'Find';
         return;
       }
 
@@ -1533,10 +1533,10 @@
             clearInterval(_huntPollTimer);
             _huntPollTimer = null;
             btn.disabled = false;
-            btn.textContent = 'Hunt →';
+            btn.textContent = 'Find';
 
             if (job.status === 'error') {
-              statusEl.textContent = '✗ Hunt failed: ' + esc(job.error || 'unknown error');
+              statusEl.textContent = '✗ Artemis failed: ' + esc(job.error || 'unknown error');
               return;
             }
 
