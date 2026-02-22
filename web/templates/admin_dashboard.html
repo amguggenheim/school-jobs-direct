@@ -1214,8 +1214,60 @@
           </div>
           <div id="cba-empty" style="display:none;text-align:center;padding:40px;color:#999;font-size:14px;">No districts match your search.</div>
 
-          <!-- Reference databases -->
+          <!-- ── Hunt panel ─────────────────────────────────────────────── -->
           <div style="margin-top:32px;padding-top:24px;border-top:1px solid #e2e8f0;">
+            <h3 style="margin:0 0 6px;font-size:14px;font-weight:700;color:#0f1d2e;">
+              Hunt for a Document
+            </h3>
+            <p style="font-size:12px;color:#64748b;margin:0 0 14px;">
+              Search Bing, DuckDuckGo, and BoardDocs to find a PDF. Results are ranked by relevance — nothing is saved until you click Save.
+            </p>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;">
+              <div style="flex:2;min-width:180px;">
+                <label style="font-size:11px;font-weight:600;color:#475569;display:block;margin-bottom:4px;">District</label>
+                <input type="text" id="hunt-district" placeholder="e.g. Denver Public Schools"
+                  style="width:100%;padding:7px 10px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;">
+              </div>
+              <div style="flex:1;min-width:120px;">
+                <label style="font-size:11px;font-weight:600;color:#475569;display:block;margin-bottom:4px;">School Year</label>
+                <select id="hunt-year" style="width:100%;padding:7px 10px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;background:#fff;">
+                  <option value="2025-2026">2025–2026</option>
+                  <option value="2024-2025" selected>2024–2025</option>
+                  <option value="2023-2024">2023–2024</option>
+                  <option value="2022-2023">2022–2023</option>
+                  <option value="2021-2022">2021–2022</option>
+                  <option value="2020-2021">2020–2021</option>
+                  <option value="2019-2020">2019–2020</option>
+                  <option value="2018-2019">2018–2019</option>
+                </select>
+              </div>
+              <div style="flex:1;min-width:120px;">
+                <label style="font-size:11px;font-weight:600;color:#475569;display:block;margin-bottom:4px;">Type</label>
+                <select id="hunt-doctype" style="width:100%;padding:7px 10px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;background:#fff;">
+                  <option value="any">Any</option>
+                  <option value="cba">CBA / Contract</option>
+                  <option value="salary">Salary Schedule</option>
+                </select>
+              </div>
+              <button id="hunt-btn" onclick="triggerHunt()"
+                style="padding:8px 18px;background:#0f1d2e;color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;transition:opacity .15s;">
+                Hunt →
+              </button>
+            </div>
+
+            <!-- Progress / status -->
+            <div id="hunt-status" style="display:none;font-size:12px;color:#64748b;padding:8px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:12px;"></div>
+
+            <!-- Results -->
+            <div id="hunt-results" style="display:none;">
+              <div id="hunt-count" style="font-size:12px;color:#64748b;margin-bottom:10px;"></div>
+              <div id="hunt-results-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+          </div>
+
+          <!-- Reference databases -->
+          <div style="margin-top:24px;padding-top:20px;border-top:1px solid #e2e8f0;">
             <a href="https://www.nctq.org/contract-database/" target="_blank" rel="noopener"
               style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;background:#fefce8;border:1px solid #fef08a;border-radius:6px;color:#854d0e;font-size:13px;font-weight:600;text-decoration:none;">
               📊 NCTQ Contract Database
@@ -1425,6 +1477,149 @@
           </div>
         </div>`;
       }).join('');
+    }
+
+    // ── CBA Hunt ──────────────────────────────────────────────────────────────
+
+    let _huntPollTimer = null;
+
+    async function triggerHunt() {
+      if (!adminKey) return;
+      const district = (document.getElementById('hunt-district').value || '').trim();
+      const year     = document.getElementById('hunt-year').value;
+      const docType  = document.getElementById('hunt-doctype').value;
+
+      if (!district) {
+        document.getElementById('hunt-district').focus();
+        return;
+      }
+
+      const btn      = document.getElementById('hunt-btn');
+      const statusEl = document.getElementById('hunt-status');
+      const resultsEl = document.getElementById('hunt-results');
+      const listEl   = document.getElementById('hunt-results-list');
+      const countEl  = document.getElementById('hunt-count');
+
+      btn.disabled = true;
+      btn.textContent = 'Hunting…';
+      statusEl.style.display = 'block';
+      statusEl.textContent = 'Starting hunt…';
+      resultsEl.style.display = 'none';
+      listEl.innerHTML = '';
+      if (_huntPollTimer) clearInterval(_huntPollTimer);
+
+      let jobId;
+      try {
+        const resp = await fetch('/api/admin/cba-hunt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+          body: JSON.stringify({ district, year, doc_type: docType }),
+        });
+        if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const data = await resp.json();
+        jobId = data.job_id;
+      } catch (e) {
+        statusEl.textContent = 'Failed to start hunt: ' + esc(e.message);
+        btn.disabled = false;
+        btn.textContent = 'Hunt →';
+        return;
+      }
+
+      // Poll every 2 s until done or error
+      _huntPollTimer = setInterval(async () => {
+        try {
+          const r = await fetch(`/api/admin/cba-hunt/${jobId}`, {
+            headers: { 'X-Admin-Key': adminKey }
+          });
+          if (!r.ok) return;
+          const job = await r.json();
+          statusEl.textContent = job.progress || '…';
+
+          if (job.status === 'done' || job.status === 'error') {
+            clearInterval(_huntPollTimer);
+            _huntPollTimer = null;
+            btn.disabled = false;
+            btn.textContent = 'Hunt →';
+
+            if (job.status === 'error') {
+              statusEl.textContent = '✗ Hunt failed: ' + esc(job.error || 'unknown error');
+              return;
+            }
+
+            const results = job.results || [];
+            if (results.length === 0) {
+              statusEl.textContent = 'No results found. Try broadening the district name or changing the year.';
+              return;
+            }
+
+            statusEl.style.display = 'none';
+            countEl.textContent = results.length + ' candidate' + (results.length === 1 ? '' : 's') + ' — click View to open, Save to link to this district\'s record.';
+            listEl.innerHTML = results.map(r => _huntResultCard(r, district, year)).join('');
+            resultsEl.style.display = 'block';
+          }
+        } catch (e) { /* ignore transient poll errors */ }
+      }, 2000);
+    }
+
+    function _huntResultCard(r, district, year) {
+      const scoreColor = r.score >= 60 ? '#16a34a' : r.score >= 35 ? '#ca8a04' : '#94a3b8';
+      const scoreBg    = r.score >= 60 ? '#f0fdf4' : r.score >= 35 ? '#fefce8' : '#f8fafc';
+      const scoreBorder = r.score >= 60 ? '#86efac' : r.score >= 35 ? '#fde68a' : '#e2e8f0';
+      const sourceTag  = { bing: '🔍 Bing', ddg: '🦆 DDG', boarddocs: '📋 BoardDocs' }[r.source] || esc(r.source);
+      const pdfBadge   = r.is_pdf ? '<span style="font-size:10px;background:#eff6ff;border:1px solid #93c5fd;color:#1d4ed8;border-radius:3px;padding:1px 5px;font-weight:600;margin-left:4px;">PDF</span>' : '';
+      const title      = r.title || r.url;
+      const snippet    = r.snippet ? `<div style="font-size:11.5px;color:#64748b;margin-top:3px;line-height:1.4;">${esc(r.snippet.slice(0, 160))}${r.snippet.length > 160 ? '…' : ''}</div>` : '';
+      const shortUrl   = r.url.length > 70 ? r.url.slice(0, 70) + '…' : r.url;
+
+      return `<div style="background:#fff;border:1px solid ${scoreBorder};border-radius:8px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start;">
+        <div style="min-width:42px;text-align:center;background:${scoreBg};border:1px solid ${scoreBorder};border-radius:6px;padding:4px 0;">
+          <div style="font-size:16px;font-weight:700;color:${scoreColor};line-height:1;">${r.score}</div>
+          <div style="font-size:9px;color:#94a3b8;text-transform:uppercase;letter-spacing:.3px;">score</div>
+        </div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:13px;font-weight:600;color:#0f1d2e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(title.slice(0,100))}${pdfBadge}</div>
+          <div style="font-size:11px;color:#94a3b8;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(r.url)}">${esc(shortUrl)}</div>
+          ${snippet}
+          <div style="margin-top:6px;font-size:10.5px;color:#94a3b8;">${sourceTag}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;flex-shrink:0;">
+          <a href="${esc(r.url)}" target="_blank" rel="noopener"
+            style="font-size:12px;padding:5px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:5px;color:#374151;text-decoration:none;font-weight:600;white-space:nowrap;">
+            View
+          </a>
+          <button onclick="huntSave(${JSON.stringify(esc(r.url))}, ${JSON.stringify(esc(district))}, ${JSON.stringify(esc(year))}, this)"
+            style="font-size:12px;padding:5px 12px;background:#0f1d2e;color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:600;white-space:nowrap;">
+            Save
+          </button>
+        </div>
+      </div>`;
+    }
+
+    async function huntSave(url, district, year, btn) {
+      if (!adminKey) return;
+      btn.disabled = true;
+      btn.textContent = '…';
+      try {
+        const r = await fetch(
+          `/api/admin/salary-wizard/district/${encodeURIComponent(district)}/source-url`,
+          {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+            body: JSON.stringify({ school_year: year, source_url: url }),
+          }
+        );
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        btn.textContent = '✓ Saved';
+        btn.style.background = '#16a34a';
+        // Refresh the district cards so the new green link appears
+        tabLoaded.cba = false;
+        await loadCBASourceUrls();
+        await searchCBA();
+      } catch (e) {
+        btn.textContent = '✗ Err';
+        btn.disabled = false;
+      }
     }
 
     window.addEventListener('hashchange', () => {

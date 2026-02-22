@@ -3220,6 +3220,65 @@ async def salary_source_urls(request: Request):
     return JSONResponse({"source_urls": by_district})
 
 
+# ---------------------------------------------------------------------------
+# CBA Hunt  —  async search for CBAs / salary schedules
+# ---------------------------------------------------------------------------
+
+import uuid as _uuid
+
+# In-memory job store: job_id → {status, progress, results, error}
+# Survives for the lifetime of the process; jobs are small and transient.
+_hunt_jobs: dict[str, dict] = {}
+
+
+@app.post("/api/admin/cba-hunt")
+async def cba_hunt_start(request: Request, background_tasks: BackgroundTasks):
+    """Start an async CBA/salary-schedule hunt. Returns {job_id} immediately."""
+    _check_admin_key(request)
+    body = await request.json()
+    district = str(body.get("district", "")).strip()
+    year = str(body.get("year", "")).strip()
+    doc_type = str(body.get("doc_type", "any")).strip()
+
+    if not district or not year:
+        raise HTTPException(status_code=422, detail="district and year are required")
+
+    job_id = _uuid.uuid4().hex[:10]
+    _hunt_jobs[job_id] = {
+        "status": "running",
+        "progress": "Starting hunt…",
+        "results": None,
+        "error": None,
+    }
+
+    def _run():
+        from web.services.cba_hunt import hunt
+        def _upd(msg: str):
+            if job_id in _hunt_jobs:
+                _hunt_jobs[job_id]["progress"] = msg
+        try:
+            results = hunt(district, year, doc_type, progress_cb=_upd)
+            _hunt_jobs[job_id]["status"] = "done"
+            _hunt_jobs[job_id]["results"] = results
+        except Exception as exc:
+            logger.error("CBA hunt failed for %s %s: %s", district, year, exc)
+            _hunt_jobs[job_id]["status"] = "error"
+            _hunt_jobs[job_id]["error"] = str(exc)
+
+    background_tasks.add_task(_run)
+    return JSONResponse({"job_id": job_id})
+
+
+@app.get("/api/admin/cba-hunt/{job_id}")
+async def cba_hunt_poll(job_id: str, request: Request):
+    """Poll status/results for a running or completed hunt job."""
+    _check_admin_key(request)
+    job = _hunt_jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Hunt job not found")
+    return JSONResponse(job)
+
+
 @app.post("/api/admin/salary-wizard/import")
 async def salary_wizard_import(
     request: Request,
