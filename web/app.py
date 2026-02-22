@@ -3885,6 +3885,32 @@ async def salary_wizard_rename_district(request: Request):
     return JSONResponse({"ok": True, "old_name": old_name, "new_name": new_name, "updated": counts})
 
 
+@app.patch("/api/admin/salary-wizard/district/{district_name}/rename-lane")
+async def salary_wizard_rename_lane(district_name: str, request: Request):
+    """Rename an education lane for a specific district+year."""
+    _check_admin_key(request)
+    body = await request.json()
+    school_year = (body.get("school_year") or "").strip()
+    old_lane = (body.get("old_lane") or "").strip()
+    new_lane = (body.get("new_lane") or "").strip()
+
+    if not old_lane or not new_lane:
+        raise HTTPException(status_code=400, detail="old_lane and new_lane are required.")
+    if old_lane == new_lane:
+        raise HTTPException(status_code=400, detail="old_lane and new_lane are the same.")
+
+    try:
+        rows = await run_in_threadpool(
+            db.rename_salary_lane, district_name, school_year, old_lane, new_lane
+        )
+    except Exception as exc:
+        logger.error("rename_lane failed %r → %r for %s: %s", old_lane, new_lane, district_name, exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    logger.info("Lane renamed: %s %s  %r → %r  (%d rows)", district_name, school_year, old_lane, new_lane, rows)
+    return JSONResponse({"ok": True, "rows_updated": rows, "old_lane": old_lane, "new_lane": new_lane})
+
+
 @app.get("/api/admin/salary-history/{district_name}")
 async def salary_history_list(
     district_name: str,

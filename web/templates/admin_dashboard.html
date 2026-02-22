@@ -3252,7 +3252,10 @@
 
       let html = '<table class="salary-pivot"><thead><tr>';
       html += '<th class="step-col">Step</th>';
-      for (const lane of lanes) html += `<th>${esc(lane)}</th>`;
+      for (const lane of lanes) {
+        const laneJs = esc(lane).replace(/'/g, "\\'");
+        html += `<th title="Double-click to rename lane" ondblclick="startLaneRename(this,'${laneJs}')" style="cursor:pointer;">${esc(lane)}</th>`;
+      }
       html += '</tr></thead><tbody>';
 
       for (const exp of experiences) {
@@ -3289,6 +3292,88 @@
 
       html += '</tbody></table>';
       document.getElementById('salary-pivot-container').innerHTML = html;
+    }
+
+    // ── Lane rename ───────────────────────────────────────────────────────────
+    const _STANDARD_LANES = [
+      { group: 'BA', lanes: ['BA', 'BA+15', 'BA+20', 'BA+30', 'BA+40', 'BA+45', 'BA+60', 'BA+75', 'BA+90', 'BA+120'] },
+      { group: 'MA', lanes: ['MA', 'MA+15', 'MA+20', 'MA+30', 'MA+45', 'MA+60', 'MA+75', 'MA+90'] },
+      { group: 'Advanced', lanes: ['EdS', 'DOC', 'Doctorate', 'PhD', 'EdD'] },
+    ];
+
+    function startLaneRename(th, currentLane) {
+      if (th.querySelector('.lane-rename-popup')) return;
+
+      const popup = document.createElement('div');
+      popup.className = 'lane-rename-popup';
+      popup.style.cssText = 'position:absolute;z-index:999;background:#fff;border:1px solid #cbd5e0;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.15);padding:12px;min-width:260px;';
+
+      let html = `<div style="font-size:12px;color:#718096;margin-bottom:8px;">Rename lane <strong>${esc(currentLane)}</strong></div>`;
+      for (const grp of _STANDARD_LANES) {
+        html += `<div style="margin-bottom:6px;"><span style="font-size:11px;color:#a0aec0;text-transform:uppercase;letter-spacing:.5px;">${grp.group}</span><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;">`;
+        for (const l of grp.lanes) {
+          const active = l === currentLane ? 'background:#3182ce;color:#fff;' : 'background:#edf2f7;color:#2d3748;';
+          html += `<button onclick="confirmLaneRename('${esc(currentLane).replace(/'/g,"\\'")}','${l}')" style="${active}border:none;border-radius:4px;padding:3px 8px;font-size:12px;cursor:pointer;">${l}</button>`;
+        }
+        html += `</div></div>`;
+      }
+      html += `<div style="margin-top:8px;display:flex;gap:6px;align-items:center;">
+        <input id="lane-rename-custom" placeholder="Custom name…" style="flex:1;border:1px solid #cbd5e0;border-radius:4px;padding:4px 6px;font-size:12px;" value="${esc(currentLane)}">
+        <button onclick="confirmLaneRename('${esc(currentLane).replace(/'/g,"\\'")}',document.getElementById('lane-rename-custom').value)" style="background:#276749;color:#fff;border:none;border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer;">Rename</button>
+        <button onclick="this.closest('.lane-rename-popup').remove()" style="background:#e2e8f0;color:#4a5568;border:none;border-radius:4px;padding:4px 8px;font-size:12px;cursor:pointer;">✕</button>
+      </div>`;
+
+      popup.innerHTML = html;
+
+      // Position below the header
+      th.style.position = 'relative';
+      th.appendChild(popup);
+
+      const input = popup.querySelector('#lane-rename-custom');
+      input.focus();
+      input.select();
+      input.onkeydown = e => {
+        if (e.key === 'Enter') confirmLaneRename(currentLane, input.value);
+        if (e.key === 'Escape') popup.remove();
+      };
+
+      // Close on outside click
+      setTimeout(() => {
+        document.addEventListener('click', function _close(e) {
+          if (!popup.contains(e.target) && e.target !== th) {
+            popup.remove();
+            document.removeEventListener('click', _close);
+          }
+        });
+      }, 100);
+    }
+
+    async function confirmLaneRename(oldLane, newLane) {
+      newLane = (newLane || '').trim();
+      if (!newLane || newLane === oldLane) {
+        document.querySelector('.lane-rename-popup')?.remove();
+        return;
+      }
+      const district = _currentDistrict;
+      const year = _currentYear;
+      if (!district) return;
+
+      try {
+        const resp = await fetch(
+          `/api/admin/salary-wizard/district/${encodeURIComponent(district)}/rename-lane`,
+          {
+            method: 'PATCH',
+            headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ school_year: year, old_lane: oldLane, new_lane: newLane }),
+          }
+        );
+        if (!resp.ok) throw new Error((await resp.json()).detail || resp.status);
+        document.querySelector('.lane-rename-popup')?.remove();
+        // Refresh the detail view
+        openSalaryDetail(district, year);
+      } catch (e) {
+        alert('Lane rename failed: ' + e.message);
+      }
     }
 
     function startCellEdit(td) {

@@ -2147,6 +2147,18 @@ class PostgresDB:
             "overrides": overrides,
         }
 
+    def rename_salary_lane(self, district_name: str, school_year: str,
+                           old_lane: str, new_lane: str) -> int:
+        """Rename an education lane for a district+year. Returns number of rows updated."""
+        with self.transaction() as cur:
+            cur.execute(
+                """UPDATE salary_schedules
+                   SET education_lane = %s
+                   WHERE district_name = %s AND school_year = %s AND education_lane = %s""",
+                (new_lane, district_name, school_year, old_lane),
+            )
+            return cur.rowcount
+
     def wipe_district_year_salary_data(self, district_name: str, school_year: str) -> Dict[str, int]:
         """Delete salary data for a specific district + school_year only."""
         with self.transaction() as cur:
