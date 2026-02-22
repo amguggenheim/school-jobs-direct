@@ -969,10 +969,24 @@
           </div>
           <div class="section">
             <h2>Daily Traffic (Last 30 Days)</h2>
+            <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
             <table>
               <thead><tr><th>Date</th><th>Page Views</th><th>Unique Visitors</th></tr></thead>
               <tbody id="daily-stats"></tbody>
             </table>
+            </div>
+          </div>
+          <div class="section">
+            <h2>Subscribers</h2>
+            <div id="subscribers-loading" style="color:#888;font-size:14px;">Loading…</div>
+            <div id="subscribers-body" style="display:none;">
+              <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
+              <table id="subscribers-table">
+                <thead><tr><th>Email</th><th>Districts</th><th>Frequency</th><th>Signed Up</th></tr></thead>
+                <tbody id="subscribers-rows"></tbody>
+              </table>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1821,11 +1835,42 @@
 
         loading.style.display = 'none';
         content.style.display = 'block';
+
+        // Load subscriber list
+        loadSubscriberList();
       } catch (e) {
         loading.style.display = 'none';
         err.style.display = 'block';
         err.textContent = e.message;
         tabLoaded.analytics = false;
+      }
+    }
+
+    async function loadSubscriberList() {
+      try {
+        const resp = await fetch('/api/admin/subscribers', { headers: { 'X-Admin-Key': adminKey } });
+        if (!resp.ok) return;
+        const subs = await resp.json();
+        const tbody = document.getElementById('subscribers-rows');
+        if (!subs.length) {
+          tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#666;">No subscribers yet</td></tr>';
+        } else {
+          tbody.innerHTML = subs.map(s => {
+            const districts = (s.districts || []).join(', ') || '–';
+            const freq = s.frequency || '–';
+            const date = s.created_at ? new Date(s.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '–';
+            return `<tr>
+              <td style="font-weight:600;">${esc(s.email)}</td>
+              <td style="font-size:12px;max-width:200px;word-break:break-word;">${esc(districts)}</td>
+              <td>${esc(freq)}</td>
+              <td style="white-space:nowrap;">${esc(date)}</td>
+            </tr>`;
+          }).join('');
+        }
+        document.getElementById('subscribers-loading').style.display = 'none';
+        document.getElementById('subscribers-body').style.display = 'block';
+      } catch (e) {
+        document.getElementById('subscribers-loading').textContent = 'Failed to load subscribers.';
       }
     }
 

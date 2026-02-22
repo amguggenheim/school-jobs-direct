@@ -1928,6 +1928,18 @@ async def analytics_district_history(
         raise HTTPException(status_code=500, detail=str(exc))
 
 
+@app.get("/api/admin/subscribers")
+async def admin_list_subscribers(request: Request):
+    """Return all active subscribers for admin view."""
+    _check_admin_key(request)
+    try:
+        rows = await run_in_threadpool(db.get_all_subscribers)
+        return JSONResponse(rows)
+    except Exception as exc:
+        logger.error("admin_list_subscribers: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
 @app.get("/api/analytics/subscriber-growth")
 async def analytics_subscriber_growth(
     request: Request,
