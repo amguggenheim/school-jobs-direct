@@ -2704,13 +2704,23 @@
         }
         const result = await resp.json();
         const issues = result.audit_issues || [];
+        const success = !issues.length;
         btn.textContent = `✓ ${result.imported} rows`;
-        btn.style.background = issues.length ? '#b45309' : '#276749';
+        btn.style.background = success ? '#276749' : '#b45309';
         if (issues.length) {
           btn.textContent += ` (${issues.length} warning${issues.length > 1 ? 's' : ''})`;
           btn.title = issues.join('\n');
         }
         btn.disabled = true;
+        // Highlight the whole row green (or amber for warnings)
+        const rowEl = document.getElementById(rowId);
+        if (rowEl) {
+          rowEl.style.background = success ? '#f0fff4' : '#fffbeb';
+          rowEl.style.borderColor = success ? '#9ae6b4' : '#f6ad55';
+          rowEl.style.borderStyle = 'solid';
+          rowEl.style.borderWidth = '1px';
+          rowEl.style.borderRadius = '6px';
+        }
       } catch (e) {
         btn.textContent = '❌ ' + e.message;
         btn.disabled = false;
@@ -2917,12 +2927,20 @@
         }
         const data = await resp.json();
         const issues = data.audit_issues || [];
+        const success = !issues.length;
         importBtn.textContent = `✓ Imported ${data.imported} rows`;
-        importBtn.style.background = '#276749';
+        importBtn.style.background = success ? '#276749' : '#b45309';
         if (issues.length) {
           importBtn.textContent += ` (${issues.length} warning${issues.length > 1 ? 's' : ''})`;
-          importBtn.style.background = '#b45309';
           importBtn.title = issues.join('\n');
+        }
+        // Highlight the extraction result card
+        const resultCard = document.getElementById('extraction-result');
+        if (resultCard) {
+          resultCard.style.background = success ? '#f0fff4' : '#fffbeb';
+          resultCard.style.borderLeft = `4px solid ${success ? '#38a169' : '#d97706'}`;
+          resultCard.style.borderRadius = '6px';
+          resultCard.style.padding = '12px';
         }
         // Refresh coverage table
         tabLoaded.salary = false;
