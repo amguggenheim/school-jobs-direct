@@ -7,6 +7,7 @@ let alertExclusions = [];
 let positionsConfig = {};
 let expandedGroups = new Set();
 let openAlertRegions = new Set();
+let openAlertStates = new Set();
 var PAGE_SIZE = 25;
 var displayedCount = 0;
 var currentSortedJobs = [];
@@ -500,52 +501,102 @@ async function loadDistricts() {
   }
 }
 
+var REGION_STATE = {
+  'Denver Metro': 'Colorado',
+  'Northern Colorado': 'Colorado',
+  'Pikes Peak': 'Colorado',
+  'Western Slope': 'Colorado',
+  'Southern Colorado': 'Colorado',
+  'Central Mountains': 'Colorado',
+  'Southwest': 'Colorado',
+  'Chicago Suburbs': 'Illinois',
+  'Boston Metro': 'Massachusetts',
+};
+
 function renderDistrictChips() {
   var container = document.getElementById('district-chips');
-  var html = '<span class="chip ' + (selectedAlertDistricts.indexOf('all') !== -1 ? 'chip-selected' : '') + '" data-district="all" onclick="toggleDistrictChip(\'all\')">All Districts</span>';
+  var html = '<span class="chip ' + (selectedAlertDistricts.indexOf('all') !== -1 ? 'chip-selected' : '') + '" data-district="all" onclick="toggleDistrictChip(\'all\')" style="margin-bottom:10px;">All Districts</span>';
 
-  // Group districts by region
-  var regionMap = {};
+  // Group districts by state → region
+  var stateMap = {};
   for (var i = 0; i < allDistricts.length; i++) {
     var d = allDistricts[i];
     var region = d.region || 'Other';
-    if (!regionMap[region]) regionMap[region] = [];
-    regionMap[region].push(d);
+    var state = REGION_STATE[region] || 'Other';
+    if (!stateMap[state]) stateMap[state] = {};
+    if (!stateMap[state][region]) stateMap[state][region] = [];
+    stateMap[state][region].push(d);
   }
 
-  var regionNames = Object.keys(regionMap).sort();
-  for (var r = 0; r < regionNames.length; r++) {
-    var region = regionNames[r];
-    var districts = regionMap[region];
-    var isOpen = openAlertRegions.has(region);
+  var stateNames = Object.keys(stateMap).sort();
+  for (var s = 0; s < stateNames.length; s++) {
+    var state = stateNames[s];
+    var regionsByState = stateMap[state];
+    var isStateOpen = openAlertStates.has(state);
+    var regionNames = Object.keys(regionsByState).sort();
 
-    // Count selected districts in this region
-    var selectedCount = 0;
-    for (var j = 0; j < districts.length; j++) {
-      if (selectedAlertDistricts.indexOf(districts[j].name || '') !== -1) {
-        selectedCount++;
+    // Count total and selected districts for this state
+    var stateTotalDistricts = 0;
+    var stateSelectedCount = 0;
+    for (var r = 0; r < regionNames.length; r++) {
+      var dists = regionsByState[regionNames[r]];
+      stateTotalDistricts += dists.length;
+      for (var j = 0; j < dists.length; j++) {
+        if (selectedAlertDistricts.indexOf(dists[j].name || '') !== -1) stateSelectedCount++;
       }
     }
-    var countBadge = selectedCount > 0 ? ' <span class="position-count">' + selectedCount + '</span>' : '';
+    var stateCountBadge = stateSelectedCount > 0 ? ' <span class="position-count">' + stateSelectedCount + '</span>' : '';
 
-    html += '<div class="alert-region-group">';
-    html += '<div class="alert-region-header" onclick="toggleAlertRegion(\'' + escapeHTML(region).replace(/'/g, "\\'") + '\')">';
-    html += '<span class="position-group-arrow">' + (isOpen ? '&#9660;' : '&#9654;') + '</span>';
-    html += '<span class="position-group-label">' + escapeHTML(region) + ' (' + districts.length + ')' + countBadge + '</span>';
+    html += '<div class="alert-state-group">';
+    html += '<div class="alert-state-header" onclick="toggleAlertState(\'' + escapeHTML(state).replace(/'/g, "\\'") + '\')">';
+    html += '<span class="position-group-arrow">' + (isStateOpen ? '&#9660;' : '&#9654;') + '</span>';
+    html += '<span class="alert-state-label">' + escapeHTML(state) + '</span>';
+    html += '<span class="alert-state-meta">' + stateTotalDistricts + ' districts' + stateCountBadge + '</span>';
     html += '</div>';
-    html += '<div class="alert-region-body" style="' + (isOpen ? '' : 'display:none') + '">';
-    html += '<div class="chips-container">';
+    html += '<div class="alert-state-body" style="' + (isStateOpen ? '' : 'display:none') + '">';
 
-    for (var j = 0; j < districts.length; j++) {
-      var name = districts[j].name || '';
-      var isSelected = selectedAlertDistricts.indexOf(name) !== -1;
-      html += '<span class="chip ' + (isSelected ? 'chip-selected' : '') + '" data-district="' + escapeHTML(name) + '" onclick="toggleDistrictChip(\'' + escapeHTML(name).replace(/'/g, "\\'") + '\')">' + escapeHTML(name) + '</span>';
+    // Regions inside this state
+    for (var r = 0; r < regionNames.length; r++) {
+      var region = regionNames[r];
+      var districts = regionsByState[region];
+      var isOpen = openAlertRegions.has(region);
+
+      var selectedCount = 0;
+      for (var j = 0; j < districts.length; j++) {
+        if (selectedAlertDistricts.indexOf(districts[j].name || '') !== -1) selectedCount++;
+      }
+      var countBadge = selectedCount > 0 ? ' <span class="position-count">' + selectedCount + '</span>' : '';
+
+      html += '<div class="alert-region-group">';
+      html += '<div class="alert-region-header" onclick="toggleAlertRegion(\'' + escapeHTML(region).replace(/'/g, "\\'") + '\')">';
+      html += '<span class="position-group-arrow">' + (isOpen ? '&#9660;' : '&#9654;') + '</span>';
+      html += '<span class="position-group-label">' + escapeHTML(region) + ' (' + districts.length + ')' + countBadge + '</span>';
+      html += '</div>';
+      html += '<div class="alert-region-body" style="' + (isOpen ? '' : 'display:none') + '">';
+      html += '<div class="chips-container">';
+
+      for (var j = 0; j < districts.length; j++) {
+        var name = districts[j].name || '';
+        var isSelected = selectedAlertDistricts.indexOf(name) !== -1;
+        html += '<span class="chip ' + (isSelected ? 'chip-selected' : '') + '" data-district="' + escapeHTML(name) + '" onclick="toggleDistrictChip(\'' + escapeHTML(name).replace(/'/g, "\\'") + '\')">' + escapeHTML(name) + '</span>';
+      }
+
+      html += '</div></div></div>';
     }
 
-    html += '</div></div></div>';
+    html += '</div></div>'; // close state-body and state-group
   }
 
   container.innerHTML = html;
+}
+
+function toggleAlertState(state) {
+  if (openAlertStates.has(state)) {
+    openAlertStates.delete(state);
+  } else {
+    openAlertStates.add(state);
+  }
+  renderDistrictChips();
 }
 
 function toggleAlertRegion(region) {
