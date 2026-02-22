@@ -806,6 +806,9 @@
       <a class="nav-link" id="nav-salary" onclick="switchTab('salary'); return false;" href="#">
         <span class="nav-icon">💰</span> Salary Data
       </a>
+      <a class="nav-link" id="nav-cba" onclick="switchTab('cba'); return false;" href="#">
+        <span class="nav-icon">📄</span> CBA Hunter
+      </a>
     </div>
   </nav>
 
@@ -945,7 +948,7 @@
 
             <!-- ── Gemini PDF extraction ── -->
             <div class="section">
-              <h2>Extract from PDF</h2>
+              <h2>Extract from PDF <span style="display:inline-block;font-size:11px;font-weight:700;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:10px;padding:2px 8px;vertical-align:middle;letter-spacing:0.4px;">BETA</span></h2>
               <p style="font-size:13px;color:#666;margin-bottom:16px;">
                 Upload a collective bargaining agreement (PDF) — Gemini will extract the full salary grid automatically.
                 Review the result before importing to the database.
@@ -1111,6 +1114,34 @@
 
       </div><!-- /#tab-salary -->
 
+      <!-- ── CBA Hunter tab ── -->
+      <div id="tab-cba" class="tab-panel">
+        <div class="section">
+          <h2>CBA Hunter</h2>
+          <p style="font-size:13px;color:#666;margin-bottom:20px;">
+            Find collective bargaining agreements for school districts. Search by district name or state.
+          </p>
+          <div style="display:flex;gap:10px;margin-bottom:24px;flex-wrap:wrap;">
+            <input type="text" id="cba-search-input" placeholder="Search district or state..." style="flex:1;min-width:200px;padding:8px 12px;border:1px solid #e2e8f0;border-radius:6px;font-size:14px;" onkeydown="if(event.key==='Enter')searchCBA()">
+            <button onclick="searchCBA()" style="padding:8px 20px;background:#1e3a5f;color:white;border:none;border-radius:6px;font-weight:600;cursor:pointer;font-size:14px;">Search</button>
+          </div>
+          <div id="cba-results" style="display:none;">
+            <div id="cba-results-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;"></div>
+          </div>
+          <div id="cba-empty" style="display:none;text-align:center;padding:40px;color:#999;font-size:14px;">No results found. Try a different search term.</div>
+
+          <div style="margin-top:32px;padding-top:24px;border-top:1px solid #e2e8f0;">
+            <h3 style="font-size:14px;font-weight:600;color:#374151;margin-bottom:12px;">Quick Links</h3>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;">
+              <a href="https://www.cba-search.com" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:6px;color:#0369a1;font-size:13px;font-weight:500;text-decoration:none;">🔗 CBA Search</a>
+              <a href="https://www.nea.org/advocating-for-change/workplace-rights/collective-bargaining" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:6px;color:#0369a1;font-size:13px;font-weight:500;text-decoration:none;">🔗 NEA CBA Resources</a>
+              <a href="https://coloradoneaeducation.org/cec/collective-bargaining/" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:6px;color:#0369a1;font-size:13px;font-weight:500;text-decoration:none;">🔗 Colorado CEA</a>
+              <a href="https://www.aft.org/union-contract-database" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:6px;color:#0369a1;font-size:13px;font-weight:500;text-decoration:none;">🔗 AFT Contract Database</a>
+            </div>
+          </div>
+        </div>
+      </div><!-- /#tab-cba -->
+
     </div><!-- /#content -->
   </div><!-- /#main -->
 
@@ -1170,7 +1201,7 @@
     }
 
     // ── Tab routing ───────────────────────────────────────────────────────────
-    const TAB_TITLES = { analytics: 'Analytics', query: 'Ask Data', scrape: 'Scrape Audit', salary: 'Salary Data' };
+    const TAB_TITLES = { analytics: 'Analytics', query: 'Ask Data', scrape: 'Scrape Audit', salary: 'Salary Data', cba: 'CBA Hunter' };
     let activeTab = null;
     const tabLoaded = {};
 
@@ -1191,6 +1222,54 @@
         if (name === 'scrape') loadScrape();
         if (name === 'salary') loadSalary();
       }
+    }
+
+    // CBA Hunter — loaded lazily when tab is opened
+    let _cbaDistricts = null;
+
+    async function loadCBADistricts() {
+      if (_cbaDistricts) return _cbaDistricts;
+      const resp = await fetch('/api/districts');
+      const data = await resp.json();
+      _cbaDistricts = (data.districts || []).map(d => ({
+        name: d.name || d.district_name || '',
+        region: d.region || '',
+        city_state: d.city_state || '',
+        url: d.url || '',
+      }));
+      return _cbaDistricts;
+    }
+
+    async function searchCBA() {
+      const q = document.getElementById('cba-search-input').value.trim().toLowerCase();
+      const resultsDiv = document.getElementById('cba-results');
+      const list = document.getElementById('cba-results-list');
+      const empty = document.getElementById('cba-empty');
+
+      const districts = await loadCBADistricts();
+      const matches = q
+        ? districts.filter(d => d.name.toLowerCase().includes(q) || (d.region||'').toLowerCase().includes(q) || (d.city_state||'').toLowerCase().includes(q))
+        : districts;
+
+      if (matches.length === 0) {
+        resultsDiv.style.display = 'none';
+        empty.style.display = 'block';
+        return;
+      }
+
+      empty.style.display = 'none';
+      resultsDiv.style.display = 'block';
+      list.innerHTML = matches.map(d => `
+        <div style="background:white;border:1px solid #e2e8f0;border-radius:8px;padding:14px;">
+          <div style="font-weight:600;color:#1e3a5f;margin-bottom:4px;">${d.name}</div>
+          <div style="font-size:12px;color:#666;margin-bottom:10px;">${d.city_state}${d.region ? ' · ' + d.region : ''}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${d.url ? `<a href="${d.url}" target="_blank" rel="noopener" style="font-size:12px;padding:4px 10px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:4px;color:#0369a1;text-decoration:none;">Job Board</a>` : ''}
+            <a href="https://www.google.com/search?q=${encodeURIComponent(d.name+' collective bargaining agreement CBA PDF')}" target="_blank" rel="noopener" style="font-size:12px;padding:4px 10px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:4px;color:#166534;text-decoration:none;">Search CBA</a>
+            <a href="https://www.google.com/search?q=${encodeURIComponent(d.name+' salary schedule 2025 2026 PDF')}" target="_blank" rel="noopener" style="font-size:12px;padding:4px 10px;background:#fefce8;border:1px solid #fef08a;border-radius:4px;color:#854d0e;text-decoration:none;">Salary Schedule</a>
+          </div>
+        </div>
+      `).join('');
     }
 
     window.addEventListener('hashchange', () => {

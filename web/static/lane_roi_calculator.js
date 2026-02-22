@@ -225,7 +225,7 @@ function displayLaneROIResults(results) {
             <th style="padding: 14px; text-align: left; font-weight: 600;">District</th>
             <th style="padding: 14px; text-align: right; font-weight: 600;">Annual Increase</th>
             <th style="padding: 14px; text-align: center; font-weight: 600;" class="hide-mobile-roi">Break-Even</th>
-            <!-- Lifetime Gain column hidden: <th style="padding: 14px; text-align: right; font-weight: 600;" class="hide-mobile-roi">Lifetime Gain</th> -->
+            <th style="padding: 14px; text-align: right; font-weight: 600;" class="hide-mobile-roi">Lifetime Gain</th>
             <th style="padding: 14px; text-align: center; font-weight: 600;">Worth It?</th>
           </tr>
         </thead>
@@ -272,14 +272,12 @@ function displayLaneROIResults(results) {
               : `${result.breakEvenYears.toFixed(1)}<div style="font-size: 0.75rem; font-weight: 400; color: #666;">years</div>`
           }
         </td>
-        <!-- Lifetime Gain cell hidden
         <td style="padding: 14px; text-align: right; font-weight: 600; color: ${result.lifetimeGain > 0 ? '#1e3a5f' : '#c53030'};" class="hide-mobile-roi">
           ${result.notRecognized
             ? '<span style="color: #c53030;">$0</span><div style="font-size: 0.8rem; color: #c53030; font-weight: 400;">Not worth it</div>'
             : `${result.lifetimeGain > 0 ? '+' : ''}$${result.lifetimeGain.toLocaleString()}<div style="font-size: 0.8rem; color: #666; font-weight: 400;">over ${result.yearsRemaining} years</div>`
           }
         </td>
-        -->
         <td style="padding: 14px; text-align: center; font-size: 1.5rem;">
           ${result.worthIt ? '✅' : '❌'}
         </td>

@@ -595,12 +595,8 @@ async function populateShareCardData(results) {
     lifetimeContextEl.textContent = `over ${years} years`;
   }
 
-  // NOTE: Lifetime earnings comparison card is temporarily hidden.
-  // The data is still calculated above (shareCardData, lifetimeDiff) for future use.
-  // document.getElementById('share-section').style.display = 'block';
-  // if (window.innerWidth <= 768) {
-  //   document.getElementById('mobile-share-sticky').style.display = 'block';
-  // }
+  // Show lifetime earnings section
+  document.getElementById('share-section').style.display = 'block';
 }
 
 /**

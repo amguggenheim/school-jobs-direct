@@ -2251,27 +2251,53 @@ input, select, button {
     margin-top: 3px !important;
   }
 
-  /* Make table scrollable if needed, but don't limit comparison card header */
-  .salary-results-table {
-    display: block;
-    overflow-y: auto;
-  }
-
-  .salary-results-table thead,
-  .salary-results-table tbody {
-    display: table;
-    width: 100%;
-    table-layout: fixed;
-  }
-
-  /* Allow full table to display without scroll on mobile */
-  .salary-results-table tbody {
-    display: table-row-group;
-  }
-
+  /* Comparison table: stack as cards on mobile, no horizontal scroll */
   .salary-results-table thead {
-    display: table-header-group;
+    display: none !important;
+  }
+
+  .salary-results-table,
+  .salary-results-table tbody {
+    display: block;
     width: 100%;
+  }
+
+  .salary-results-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    padding: 10px 12px !important;
+    border-bottom: 1px solid #e2e8f0;
+    border-left: none !important;
+  }
+
+  .salary-results-table td {
+    display: inline !important;
+    padding: 0 !important;
+    border: none !important;
+    text-align: left !important;
+  }
+
+  /* District name: full width */
+  .salary-results-table td:first-child {
+    width: 100%;
+    font-size: 14px !important;
+  }
+
+  /* Total salary: prominent */
+  .salary-results-table td:nth-child(2) {
+    font-size: 18px !important;
+    font-weight: 700;
+  }
+
+  /* Notes row: full width */
+  .salary-results-table tr td[colspan] {
+    width: 100%;
+    display: block !important;
+    font-size: 12px !important;
+    padding: 4px 0 !important;
+    color: #666;
   }
 
   /* Hide footer text to save space */

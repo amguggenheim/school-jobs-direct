@@ -26,6 +26,7 @@ associate principal
 dean of students
 dean of culture
 dean of instruction
+high school dean
 department chair
 division head
 campus administrator
@@ -384,6 +385,7 @@ migrant
 !theater worker
 !kitchen
 !gameworker
+!game worker
 !gsa
 !mock trial
 !student management
