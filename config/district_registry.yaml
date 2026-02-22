@@ -232,17 +232,15 @@ districts:
   Academy District 20:
     region: Pikes Peak
     city_state: Colorado Springs, CO
-    url: https://www.asd20.org/careers
+    url: https://asd.wd5.myworkdayjobs.com/asd20
     scraper: workday
-    notes: Workday — verify exact Workday URL before activating
-    active: false
+    notes: Workday JSON API
   Colorado Springs District 11:
     region: Pikes Peak
     city_state: Colorado Springs, CO
-    url: https://www.d11.org/careers
-    scraper: applitrack
-    notes: Frontline/AppliTrack — verify slug before activating
-    active: false
+    url: https://d11.schoolspring.com
+    scraper: schoolspring
+    notes: SchoolSpring (PowerSchool) - REST API
   Falcon School District 49:
     region: Pikes Peak
     city_state: Peyton, CO
@@ -334,31 +332,27 @@ districts:
   Summit School District:
     region: Central Mountains
     city_state: Frisco, CO
-    url: https://www.summitk12.org
+    url: https://summitsd.schoolspring.com
     scraper: schoolspring
-    notes: SchoolSpring (PowerSchool) — verify exact URL
-    active: false
+    notes: SchoolSpring (PowerSchool) - REST API
   Durango School District 9-R:
     region: Southwest
     city_state: Durango, CO
-    url: https://www.durangoschools.org
-    scraper: applitrack
-    notes: Frontline/AppliTrack — verify slug
-    active: false
+    url: https://durango.schoolspring.com
+    scraper: schoolspring
+    notes: SchoolSpring (PowerSchool) - REST API
   Canon City Schools:
     region: Southern Colorado
     city_state: Cañon City, CO
-    url: https://www.canoncityschools.org
+    url: https://jobs.redroverk12.com/org/canoncityschools
     scraper: redrover
-    notes: Red Rover K12 — verify org slug
-    active: false
+    notes: Red Rover K12
   Weld County SD RE-5J:
     region: Northern Colorado
     city_state: Johnstown, CO
     url: https://jobs.redroverk12.com/org/WeldRE5J
     scraper: redrover
     notes: Red Rover K12
-    active: false
   Woodland Park District:
     region: Pikes Peak
     city_state: Woodland Park, CO
