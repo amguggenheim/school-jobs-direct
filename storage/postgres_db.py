@@ -1544,6 +1544,41 @@ class PostgresDB:
                 for r in cur.fetchall()
             ]
 
+    def get_salary_lane_compare(
+        self, experience: int = 0, school_year: str = "2025-2026"
+    ) -> List[Dict[str, Any]]:
+        """Compare BA / MA / MA+30 / PhD salaries per district at a given experience step."""
+        sql = """
+            SELECT
+                district_name,
+                MAX(CASE WHEN LOWER(education_lane) = 'ba'  THEN salary_amount END) AS "BA",
+                MAX(CASE WHEN LOWER(education_lane) = 'ma'  THEN salary_amount END) AS "MA",
+                MAX(CASE WHEN LOWER(education_lane) IN ('ma+30','ma +30','ma + 30') THEN salary_amount END) AS "MA+30",
+                MAX(CASE WHEN LOWER(education_lane) IN ('phd','edd','doctorate')     THEN salary_amount END) AS "PhD"
+            FROM salary_schedules
+            WHERE experience_years = %s
+              AND school_year = %s
+            GROUP BY district_name
+            HAVING MAX(CASE WHEN LOWER(education_lane) = 'ba' THEN salary_amount END) IS NOT NULL
+                OR MAX(CASE WHEN LOWER(education_lane) = 'ma' THEN salary_amount END) IS NOT NULL
+            ORDER BY COALESCE(
+                MAX(CASE WHEN LOWER(education_lane) = 'ba' THEN salary_amount END),
+                MAX(CASE WHEN LOWER(education_lane) = 'ma' THEN salary_amount END)
+            ) DESC NULLS LAST;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (experience, school_year))
+            return [
+                {
+                    "district": r[0],
+                    "BA":     r[1],
+                    "MA":     r[2],
+                    "MA+30":  r[3],
+                    "PhD":    r[4],
+                }
+                for r in cur.fetchall()
+            ]
+
     def get_job_lifecycle_stats(self, district: str = None) -> Dict[str, Any]:
         """Return active/inactive job counts and average days-active per district (or all)."""
         base_where = "WHERE LOWER(district) = LOWER(%s)" if district else ""

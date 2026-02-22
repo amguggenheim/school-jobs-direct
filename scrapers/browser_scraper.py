@@ -75,18 +75,26 @@ class BrowserScraper(BaseScraper):
             page.goto(jobs_url, wait_until="networkidle", timeout=45000)
             page.wait_for_timeout(3000)
 
-            # PeopleSoft sometimes shows "cookies required" on first visit.
-            # If so, click the return link and reload — cookies are set now.
+            # PeopleSoft sometimes shows "cookies required" on first visit
+            # or redirects to a ?cmd=login&errorPg=ckreq URL.
+            # In both cases: cookies are now set, so just reload the target URL.
             body_text = page.inner_text("body")
-            if "cookies enabled" in body_text.lower():
-                logger.info(f"[{self.district_name}] Cookie gate detected, retrying")
-                try:
-                    page.click("text=Return to Sign In", timeout=5000)
-                    page.wait_for_timeout(3000)
-                except Exception:
-                    pass
+            current_url = page.url
+            on_login_page = (
+                "cookies enabled" in body_text.lower()
+                or "cmd=login" in current_url
+                or "errorpg=ckreq" in current_url.lower()
+                or "sign in" in body_text.lower()[:500]
+            )
+            if on_login_page:
+                logger.info(f"[{self.district_name}] Login/cookie gate detected at {current_url}, retrying target URL")
+                page.wait_for_timeout(2000)
                 page.goto(jobs_url, wait_until="networkidle", timeout=45000)
-                page.wait_for_timeout(3000)
+                page.wait_for_timeout(4000)
+                # If still on login page after retry, bail out
+                if "cmd=login" in page.url or "errorpg=ckreq" in page.url.lower():
+                    logger.error(f"[{self.district_name}] Still on login page after retry — skipping scrape")
+                    return []
 
             try:
                 page.click("text=View All Jobs", timeout=10000)

@@ -2042,6 +2042,17 @@ _ANALYTICS_QUERIES: dict = {
         "params": {"lane": str, "experience": int},
         "defaults": {"lane": "BA", "experience": 0},
     },
+    "salary_lane_compare": {
+        "description": (
+            "Compare BA, MA, MA+30, and PhD salaries side by side across all districts at a specific "
+            "years-of-experience step and school year. Great for showing how much a degree upgrade is worth. "
+            "Accepts: experience (int 0-35), school_year (str, default '2025-2026'). "
+            "Use this when the user asks to compare degrees/lanes against each other, asks how much a "
+            "master's degree is worth, or wants to see all lanes at once for a given experience level."
+        ),
+        "params": {"experience": int, "school_year": str},
+        "defaults": {"experience": 0, "school_year": "2025-2026"},
+    },
     "job_lifecycle": {
         "description": (
             "Active vs inactive job counts and average days a posting stays active. "
@@ -2068,6 +2079,20 @@ Rules:
 4. For district params, use the EXACT name fragment the user gave — the system
    will fuzzy-match it to the real district name. Do NOT guess the full name.
 5. Use defaults for any parameters not mentioned.
+6. Lane (education_lane) translation — always output the canonical form:
+   bachelor | bachelor's | BA | "4-year degree" | "undergrad" → "BA"
+   master | master's | MA | "graduate degree" → "MA"
+   "master's +30" | "MA+30" | "master plus 30" | "master's 30" → "MA+30"
+   PhD | doctorate | EdD | "doctoral" → "PhD"
+7. Experience (years) translation:
+   "entry" | "starting" | "year 0" | "0 years" → 0
+   "5 years" | "step 5" | "year 5" → 5
+   "10 years" | "step 10" | "10th year" → 10
+   etc.
+8. When the user wants to compare MULTIPLE lanes/degrees at one experience level,
+   use salary_lane_compare (not salary_comparison).
+9. When the user asks about year-over-year raises or compares 2024-2025 to 2025-2026,
+   use salary_yoy.
 
 Respond ONLY with a JSON object in this exact structure:
 {{
@@ -2081,14 +2106,14 @@ No markdown fences, no extra keys, no commentary outside the JSON.
 
 # Pre-built "starter questions" shown on the frontend to guide users
 ANALYTICS_STARTER_QUESTIONS = [
-    "Compare 2024-2025 vs 2025-2026 BA entry salaries across all districts",
-    "Which districts pay the most at MA step 0 in 2025-2026?",
-    "Compare MA+30 salary at step 10 across all districts in 2025-2026",
-    "Which districts gave the biggest raises from 2024-2025 to 2025-2026?",
+    "Compare BA, MA, and MA+30 entry salaries across districts in 2025-2026",
+    "Compare BA, MA, and MA+30 salaries at 10 years experience in 2025-2026",
+    "Compare 2024-2025 vs 2025-2026 BA entry salaries — who gave the biggest raises?",
+    "Which districts pay the most for a master's degree teacher at year 5?",
+    "Compare MA+30 salary at step 15 across all districts in 2025-2026",
     "Which districts posted the most jobs in the last 90 days?",
-    "What are the most common job titles this year?",
     "Show Cherry Creek's monthly posting history for the past year",
-    "What job categories are most in demand across all districts?",
+    "What are the most common job titles posted this year?",
 ]
 
 _ANALYTICS_QUERY_HANDLERS = {
@@ -2113,6 +2138,9 @@ _ANALYTICS_QUERY_HANDLERS = {
     ),
     "salary_yoy": lambda db, p: db.get_salary_yoy(
         p.get("lane", "BA"), p.get("experience", 0)
+    ),
+    "salary_lane_compare": lambda db, p: db.get_salary_lane_compare(
+        p.get("experience", 0), p.get("school_year", "2025-2026")
     ),
     "job_lifecycle": lambda db, p: db.get_job_lifecycle_stats(p.get("district")),
 }

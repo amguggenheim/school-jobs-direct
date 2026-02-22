@@ -1689,6 +1689,43 @@
             },
           },
         });
+      } else if (queryId === 'salary_lane_compare') {
+        // Grouped bar: BA / MA / MA+30 / PhD per district
+        const lanes = ['BA', 'MA', 'MA+30', 'PhD'];
+        const laneColors = {
+          'BA':    'rgba(30,58,95,0.78)',
+          'MA':    'rgba(59,130,246,0.78)',
+          'MA+30': 'rgba(16,185,129,0.78)',
+          'PhD':   'rgba(139,92,246,0.78)',
+        };
+        const labels = rows.map(r => r.district.replace(' School District','').replace(' Public Schools','').replace(' Schools',''));
+        const datasets = lanes
+          .filter(l => rows.some(r => r[l] != null))
+          .map(l => ({
+            label: l,
+            data: rows.map(r => r[l] || 0),
+            backgroundColor: laneColors[l],
+            borderRadius: 4,
+          }));
+        wrap.style.display = 'block';
+        _queryChart = new Chart(canvas, {
+          type: 'bar',
+          data: { labels, datasets },
+          options: {
+            responsive: true,
+            plugins: {
+              legend: { position: 'top' },
+              tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': $' + ctx.parsed.y.toLocaleString() } },
+            },
+            scales: {
+              y: {
+                ticks: { callback: v => '$' + v.toLocaleString() },
+                grid: { color: '#f1f5f9' },
+              },
+              x: { ticks: { maxRotation: 40, font: { size: 11 } }, grid: { display: false } },
+            },
+          },
+        });
       } else if (queryId === 'salary_comparison') {
         // Single bar sorted by salary, colored by school_year
         const years = [...new Set(rows.map(r => r.school_year))].sort();
@@ -1762,7 +1799,7 @@
       const rows = Array.isArray(data.data) ? data.data : (data.data ? [data.data] : []);
 
       // Draw chart for salary queries
-      if (rows.length > 0 && (data.query_id === 'salary_yoy' || data.query_id === 'salary_comparison')) {
+      if (rows.length > 0 && ['salary_yoy', 'salary_comparison', 'salary_lane_compare'].includes(data.query_id)) {
         _drawSalaryChart(rows, data.query_id);
       }
 
