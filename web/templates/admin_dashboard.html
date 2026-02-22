@@ -2721,6 +2721,13 @@
           rowEl.style.borderWidth = '1px';
           rowEl.style.borderRadius = '6px';
         }
+        // Open salary detail view so user can verify the import
+        const importedDistrict = result.district_name || data.district_name || '';
+        const importedYear = data.school_year || '';
+        if (importedDistrict) {
+          switchTab('salary');
+          setTimeout(() => openSalaryDetail(importedDistrict, importedYear), 400);
+        }
       } catch (e) {
         btn.textContent = '❌ ' + e.message;
         btn.disabled = false;
@@ -2942,9 +2949,16 @@
           resultCard.style.borderRadius = '6px';
           resultCard.style.padding = '12px';
         }
-        // Refresh coverage table
+        // Refresh coverage table and open the salary detail view so the user
+        // can immediately verify the imported data
         tabLoaded.salary = false;
         loadSalary(true);
+        const importedDistrict = data.district_name || payload.district_name_override || payload.district_name || '';
+        const importedYear = payload.school_year || '';
+        if (importedDistrict) {
+          switchTab('salary');
+          setTimeout(() => openSalaryDetail(importedDistrict, importedYear), 400);
+        }
       } catch (e) {
         importBtn.disabled = false;
         importBtn.textContent = 'Import to Database';
