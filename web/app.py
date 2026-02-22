@@ -2578,7 +2578,8 @@ Return a JSON object with EXACTLY this structure — no extra keys, no markdown,
     {
       "school_year": "e.g. 2025-2026",
       "schedule": [
-        {"experience_years": 0, "education_lane": "BA", "salary_amount": 55000}
+        [0, "BA", 55000],
+        [0, "MA", 58000]
       ],
       "extraction_flags": {
         "salary_table_pages": [4, 5],
@@ -2594,6 +2595,8 @@ Return a JSON object with EXACTLY this structure — no extra keys, no markdown,
 }
 
 Rules:
+- schedule rows are compact 3-element arrays: [experience_years, "education_lane", salary_amount]
+  e.g. [0,"BA",55000] — NOT objects. This compact format is REQUIRED to fit all rows in the output.
 - experience_years: integer (start at 0 or 1 depending on the document)
 - education_lane: exact lane name from document (e.g. "BA", "BA+15", "BA+30", "MA", "MA+15", "MA+30", "MA+45", "MA+60", "MA+90", "DOC", "PhD", "EdD", "Doctorate")
 - salary_amount: integer dollars only, no decimals or symbols
@@ -2625,10 +2628,13 @@ _GEMINI_FLAGS_KEYS = {
 def _sanitize_year_entry(entry: dict) -> dict:
     cleaned = {k: v for k, v in entry.items() if k in _GEMINI_YEAR_KEYS}
     if "schedule" in cleaned and isinstance(cleaned["schedule"], list):
-        cleaned["schedule"] = [
-            {k: v for k, v in row.items() if k in _GEMINI_SCHEDULE_KEYS}
-            for row in cleaned["schedule"] if isinstance(row, dict)
-        ]
+        sanitized = []
+        for row in cleaned["schedule"]:
+            if isinstance(row, list) and len(row) >= 3:
+                sanitized.append(row)  # compact [y, lane, salary] array — pass through
+            elif isinstance(row, dict):
+                sanitized.append({k: v for k, v in row.items() if k in _GEMINI_SCHEDULE_KEYS})
+        cleaned["schedule"] = sanitized
     if "extraction_flags" in cleaned and isinstance(cleaned["extraction_flags"], dict):
         cleaned["extraction_flags"] = {k: v for k, v in cleaned["extraction_flags"].items() if k in _GEMINI_FLAGS_KEYS}
     return cleaned
@@ -2750,6 +2756,18 @@ def _parse_gemini_json(text: str, sidecar_path: "Path | None" = None) -> dict:
             logger.warning("[Gemini] Repaired truncated JSON response — some trailing data may be missing")
             return result
         except json.JSONDecodeError:
+            # closed is still invalid (e.g. truncated after ':' → "salary_amount":})
+            # Strip backward to the last ',' to drop the incomplete trailing entry
+            for i in range(len(attempt) - 1, max(0, len(attempt) - 500), -1):
+                if attempt[i] == ",":
+                    reclosed = _close_truncated_json(attempt[:i])
+                    if reclosed:
+                        try:
+                            result = json.loads(reclosed)
+                            logger.warning("[Gemini] Repaired truncated JSON (stripped incomplete trailing entry)")
+                            return result
+                        except json.JSONDecodeError:
+                            continue
             pass
 
     # ── All recovery attempts failed ─────────────────────────────────────────
@@ -3117,14 +3135,22 @@ async def salary_wizard_extract(
         rows: list[dict] = []
         for item in (entry.get("schedule") or []):
             try:
+                if isinstance(item, list) and len(item) >= 3:
+                    exp_yr, edu_lane, sal_amt = item[0], item[1], item[2]
+                elif isinstance(item, dict):
+                    exp_yr = item["experience_years"]
+                    edu_lane = item["education_lane"]
+                    sal_amt = item["salary_amount"]
+                else:
+                    continue
                 rows.append({
                     "district_name": district_name,
                     "school_year": sy,
-                    "experience_years": int(item["experience_years"]),
-                    "education_lane": str(item["education_lane"]).strip(),
-                    "salary_amount": int(item["salary_amount"]),
+                    "experience_years": int(exp_yr),
+                    "education_lane": str(edu_lane).strip(),
+                    "salary_amount": int(sal_amt),
                 })
-            except (KeyError, ValueError, TypeError):
+            except (KeyError, ValueError, TypeError, IndexError):
                 pass
         # Rules are entered manually via the admin UI — not extracted by Gemini
         rules = {"max_entry_experience": None, "stipends": {}, "notes": ""}
@@ -3173,6 +3199,7 @@ async def salary_wizard_extract(
         "rules": primary["rules"],
         "extraction_flags": primary["extraction_flags"],
         "pdf_key": pdf_key,
+        "source_file": file.filename,
         "audit": primary["audit"],
         "year_schedules": year_schedules,
     })
@@ -3460,15 +3487,21 @@ async def salary_wizard_import(
     if rules:
         stipends = rules.get("stipends") or {}
         source_url = (rules.get("source_url") or "").strip()
+        # pdf_key present → this is a PDF import; preserve existing manually-entered rules.
+        # No pdf_key → this is a manual save from the detail view; write all fields.
+        is_pdf_import = bool(body.get("pdf_key"))
         try:
-            # Check if rules already exist for this district+year. If they do,
-            # only update technical/extraction metadata (source_file, extraction_flags,
-            # effective_date) and leave manually-entered fields (notes, stipends,
-            # max_entry_experience, etc.) untouched.
-            existing_rules = await run_in_threadpool(
-                db.get_salary_rules, district_name, school_year
-            )
-            if existing_rules:
+            if is_pdf_import:
+                existing_rules = await run_in_threadpool(
+                    db.get_salary_rules, district_name, school_year
+                )
+            else:
+                existing_rules = None
+
+            if is_pdf_import and existing_rules:
+                # Re-import of existing data: only update technical/extraction metadata,
+                # leave manually-entered fields (notes, stipends, max_entry_experience,
+                # pay_model, etc.) untouched.
                 await run_in_threadpool(
                     db.update_salary_rules_technical,
                     district_name,
