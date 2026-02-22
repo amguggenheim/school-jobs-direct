@@ -1761,6 +1761,43 @@ class PostgresDB:
                 source_url or "",
             ))
 
+    def update_salary_rules_technical(
+        self,
+        district_name: str,
+        school_year: str,
+        source_file: str = "",
+        extraction_flags: Optional[Dict[str, Any]] = None,
+        effective_date: str = "",
+    ) -> None:
+        """Update only technical/extraction metadata fields, preserving all manually-entered rules.
+
+        Use this when re-importing a PDF for a district+year that already has rules.
+        Fields NOT touched: max_entry_experience, notes, stipends, lane_definitions,
+        extra_rules, force_import_note, pay_model, source_url.
+        """
+        import psycopg2.extras as _extras
+        sql = """
+            INSERT INTO salary_rules
+                (district_name, school_year, source_file, extraction_flags, effective_date, updated_at)
+            VALUES (%s, %s, %s, %s, %s, NOW())
+            ON CONFLICT (district_name, school_year) DO UPDATE SET
+                source_file      = EXCLUDED.source_file,
+                extraction_flags = EXCLUDED.extraction_flags,
+                effective_date   = CASE
+                    WHEN EXCLUDED.effective_date <> '' THEN EXCLUDED.effective_date
+                    ELSE salary_rules.effective_date
+                END,
+                updated_at       = NOW();
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (
+                district_name,
+                school_year,
+                source_file or "",
+                _extras.Json(extraction_flags or {}),
+                effective_date or "",
+            ))
+
     def update_source_url(self, district_name: str, school_year: str, source_url: str) -> None:
         """Set only the source_url for a district+year, creating a rules row if none exists."""
         sql = """

@@ -2580,8 +2580,10 @@ Return a JSON object with EXACTLY this structure — no extra keys, no markdown,
 
 Rules:
 - experience_years: integer (start at 0 or 1 depending on the document)
-- education_lane: exact lane name from document (e.g. "BA", "BA+15", "MA", "PhD")
+- education_lane: exact lane name from document (e.g. "BA", "BA+15", "BA+30", "MA", "MA+15", "MA+30", "MA+45", "MA+60", "MA+90", "DOC", "PhD", "EdD", "Doctorate")
 - salary_amount: integer dollars only, no decimals or symbols
+- CRITICAL: Extract EVERY row and EVERY column from the table — do NOT stop early. If the table has 30 steps, return all 30. If it has a DOC/Doctorate/PhD column, that column MUST be included.
+- CRITICAL: The rightmost columns (Doctorate/DOC/PhD/EdD) are often missed — always include them.
 - Extract ALL rows from ALL lanes and ALL steps shown in each year's schedule
 - salary_table_pages: list of 1-based PDF page numbers where the salary grid appears. If it spans two pages, return both (e.g. [4, 5]). Use [] only if you cannot determine the page numbers.
 - employee_classification: "Certified/Licensed Classroom Teacher" for the standard teacher schedule, or the exact group name if it is another employee category.
@@ -2812,7 +2814,10 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
             response = client.models.generate_content(
                 model="gemini-2.0-flash",
                 contents=[uploaded, _SALARY_GEMINI_PROMPT],
-                config=types.GenerateContentConfig(response_mime_type="application/json"),
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    max_output_tokens=16384,
+                ),
             )
             return _sanitize_gemini_response(_parse_gemini_json(response.text, sidecar_path))
         finally:
@@ -3422,22 +3427,39 @@ async def salary_wizard_import(
         stipends = rules.get("stipends") or {}
         source_url = (rules.get("source_url") or "").strip()
         try:
-            await run_in_threadpool(
-                db.upsert_salary_rules,
-                district_name,
-                school_year,
-                rules.get("max_entry_experience"),
-                rules.get("notes") or "",
-                stipends,
-                None,
-                source_file,
-                extraction_flags,
-                extra_rules,
-                force_reason,
-                effective_date,
-                pay_model,
-                source_url,
+            # Check if rules already exist for this district+year. If they do,
+            # only update technical/extraction metadata (source_file, extraction_flags,
+            # effective_date) and leave manually-entered fields (notes, stipends,
+            # max_entry_experience, etc.) untouched.
+            existing_rules = await run_in_threadpool(
+                db.get_salary_rules, district_name, school_year
             )
+            if existing_rules:
+                await run_in_threadpool(
+                    db.update_salary_rules_technical,
+                    district_name,
+                    school_year,
+                    source_file,
+                    extraction_flags,
+                    effective_date,
+                )
+            else:
+                await run_in_threadpool(
+                    db.upsert_salary_rules,
+                    district_name,
+                    school_year,
+                    rules.get("max_entry_experience"),
+                    rules.get("notes") or "",
+                    stipends,
+                    None,
+                    source_file,
+                    extraction_flags,
+                    extra_rules,
+                    force_reason,
+                    effective_date,
+                    pay_model,
+                    source_url,
+                )
         except Exception as exc:
             logger.warning("Failed to upsert salary rules for %s: %s", district_name, exc)
 
