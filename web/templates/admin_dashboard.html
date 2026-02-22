@@ -32,6 +32,7 @@
       border-radius: 16px;
       box-shadow: 0 24px 64px rgba(0,0,0,0.35);
       width: 380px;
+      max-width: calc(100vw - 32px);
       text-align: center;
     }
     .key-form h2 { color: #0f172a; margin-bottom: 6px; font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
@@ -869,6 +870,7 @@
       .section { padding: 16px 14px; }
       table { font-size: 12px; }
       th, td { padding: 8px 10px; }
+      .key-form { padding: 32px 24px; }
     }
   </style>
 </head>
@@ -1092,10 +1094,10 @@
               <!-- Extraction result -->
               <div id="extraction-result" style="display:none;margin-top:20px;">
                 <div id="extraction-audit-box" style="margin-bottom:14px;"></div>
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                  <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+                  <div style="flex:1;min-width:0;">
                     <input type="text" id="extraction-district"
-                      style="font-weight:600;font-size:14px;border:1px solid #cbd5e0;border-radius:4px;padding:3px 7px;width:280px;"
+                      style="font-weight:600;font-size:14px;border:1px solid #cbd5e0;border-radius:4px;padding:3px 7px;width:100%;max-width:280px;"
                       title="Edit district name before importing if Gemini got it wrong">
                     <span id="extraction-year" style="color:#666;font-size:13px;margin-left:8px;"></span>
                   </div>
