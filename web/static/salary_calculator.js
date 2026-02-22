@@ -260,10 +260,10 @@ function displayResults(result) {
   const resultsDiv = document.getElementById('salary-results');
 
   let html = `
-    <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: 32px; border-radius: 8px; margin-bottom: 24px; text-align: center;">
-      <div style="font-size: 14px; opacity: 0.9; margin-bottom: 8px;">${result.district}</div>
-      <div style="font-size: 48px; font-weight: 700; margin-bottom: 4px;">$${result.total_salary.toLocaleString()}</div>
-      <div style="font-size: 16px; opacity: 0.85;">Estimated Annual Salary</div>
+    <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: clamp(16px, 5vw, 32px); border-radius: 8px; margin-bottom: 24px; text-align: center;">
+      <div style="font-size: 14px; opacity: 0.9; margin-bottom: 8px; word-break: break-word;">${result.district}</div>
+      <div style="font-size: clamp(32px, 10vw, 48px); font-weight: 700; margin-bottom: 4px;">$${result.total_salary.toLocaleString()}</div>
+      <div style="font-size: clamp(13px, 4vw, 16px); opacity: 0.85;">Estimated Annual Salary</div>
     </div>
 
     <div style="background: #f7fafc; padding: 20px; border-radius: 8px; margin-bottom: 24px;">

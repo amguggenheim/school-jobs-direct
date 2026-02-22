@@ -234,7 +234,7 @@
         <div class="timeline-section" id="share-section" style="display:none;">
           <h4 style="color: #1e3a5f; margin-bottom: 20px; font-size: 1.25rem;">Compare Over Time</h4>
 
-          <div style="background: #f7fafc; padding: 24px; border-radius: 8px; max-width: 500px; margin: 0 auto;">
+          <div style="background: #f7fafc; padding: clamp(14px, 4vw, 24px); border-radius: 8px; max-width: 500px; margin: 0 auto;">
             <label for="years-slider" style="display: block; margin-bottom: 12px; font-weight: 600; color: #2c5282;">Calculate Lifetime Earnings Over:</label>
             <input
               type="range"
@@ -258,15 +258,15 @@
             <div class="years-display" id="years-value" style="text-align: center; margin-top: 16px; font-size: 1.1rem; font-weight: 600; color: #1e3a5f;">20 years</div>
 
             <!-- Lifetime difference display -->
-            <div id="lifetime-difference-display" style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: 32px 24px; border-radius: 12px; margin-top: 24px; text-align: center; box-shadow: 0 4px 20px rgba(0,0,0,0.15);">
-              <div style="margin-bottom: 16px;">
-                <img src="/static/logo.png" alt="OneBoard" style="height: 32px; opacity: 0.95;">
+            <div id="lifetime-difference-display" style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: clamp(20px, 6vw, 32px) clamp(16px, 5vw, 24px); border-radius: 12px; margin-top: 24px; text-align: center; box-shadow: 0 4px 20px rgba(0,0,0,0.15);">
+              <div style="margin-bottom: 12px;">
+                <img src="/static/logo.png" alt="OneBoard" style="height: auto; max-height: 28px; max-width: 140px; width: 100%; opacity: 0.95;">
               </div>
-              <div style="font-size: 14px; opacity: 0.9; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px;">Lifetime Earnings Difference</div>
-              <div id="lifetime-diff-districts" style="font-size: 16px; opacity: 0.95; margin-bottom: 16px; font-weight: 500; line-height: 1.4;">Loading...</div>
-              <div id="lifetime-diff-amount" style="font-size: 48px; font-weight: 700; margin-bottom: 8px;">$0</div>
-              <div id="lifetime-diff-context" style="font-size: 16px; opacity: 0.9; margin-bottom: 16px;">over 20 years</div>
-              <div style="font-size: 13px; opacity: 0.8; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 16px; margin-top: 16px;">
+              <div style="font-size: 13px; opacity: 0.9; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px;">Lifetime Earnings Difference</div>
+              <div id="lifetime-diff-districts" style="font-size: clamp(13px, 3.5vw, 16px); opacity: 0.95; margin-bottom: 12px; font-weight: 500; line-height: 1.4; word-break: break-word;">Loading...</div>
+              <div id="lifetime-diff-amount" style="font-size: clamp(32px, 11vw, 48px); font-weight: 700; margin-bottom: 8px; line-height: 1.1;">$0</div>
+              <div id="lifetime-diff-context" style="font-size: clamp(13px, 4vw, 16px); opacity: 0.9; margin-bottom: 12px;">over 20 years</div>
+              <div style="font-size: 12px; opacity: 0.8; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 12px; margin-top: 12px;">
                 oneboardk12.com • Based on step increases
               </div>
             </div>
