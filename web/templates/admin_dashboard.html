@@ -807,7 +807,7 @@
         <span class="nav-icon">💰</span> Salary Data
       </a>
       <a class="nav-link" id="nav-cba" onclick="switchTab('cba'); return false;" href="#">
-        <span class="nav-icon">📄</span> CBA Hunter
+        <span class="nav-icon">📄</span> CBA & Schedules <span style="font-size:10px;background:#fef08a;color:#854d0e;border-radius:3px;padding:1px 5px;font-weight:700;vertical-align:middle;margin-left:3px;">BETA</span>
       </a>
     </div>
   </nav>
@@ -1124,12 +1124,12 @@
 
       </div><!-- /#tab-salary -->
 
-      <!-- ── CBA Hunter tab ── -->
+      <!-- ── CBA & Schedules tab ── -->
       <div id="tab-cba" class="tab-panel">
         <div class="section">
-          <h2>CBA Hunter</h2>
+          <h2>CBA & Schedules <span style="font-size:11px;background:#fef08a;color:#854d0e;border-radius:3px;padding:2px 6px;font-weight:700;vertical-align:middle;margin-left:4px;">BETA</span></h2>
           <p style="font-size:13px;color:#666;margin-bottom:20px;">
-            Find collective bargaining agreements and salary schedules for tracked districts. Click a result to search for the CBA or salary schedule PDF.
+            Find collective bargaining agreements and salary schedules for tracked districts. Districts with a linked PDF show a direct view button. Use Google search links to find others.
           </p>
 
           <!-- Search bar -->
@@ -1234,7 +1234,7 @@
     }
 
     // ── Tab routing ───────────────────────────────────────────────────────────
-    const TAB_TITLES = { analytics: 'Analytics', query: 'Ask Data', scrape: 'Scrape Audit', salary: 'Salary Data', cba: 'CBA Hunter' };
+    const TAB_TITLES = { analytics: 'Analytics', query: 'Ask Data', scrape: 'Scrape Audit', salary: 'Salary Data', cba: 'CBA & Schedules' };
     let activeTab = null;
     const tabLoaded = {};
 
@@ -1258,12 +1258,26 @@
       }
     }
 
-    // CBA Hunter — loaded lazily when tab is first opened
+    // CBA & Schedules — loaded lazily when tab is first opened
     let _cbaDistricts = null;
+    let _cbaSourceUrls = {};  // district_name → [{school_year, source_url}, ...]
 
     async function loadCBATab() {
       tabLoaded.cba = true;
+      // Load districts and source URLs in parallel
+      await Promise.all([loadCBADistricts(), loadCBASourceUrls()]);
       await searchCBA();
+    }
+
+    async function loadCBASourceUrls() {
+      try {
+        const resp = await fetch('/api/admin/salary-source-urls?key=' + encodeURIComponent(adminKey));
+        if (!resp.ok) return;
+        const data = await resp.json();
+        _cbaSourceUrls = data.source_urls || {};
+      } catch(e) {
+        // Non-fatal — cards will just not show direct links
+      }
     }
 
     async function loadCBADistricts() {
@@ -1279,7 +1293,6 @@
         _cbaDistricts = rows.map(d => ({
           name: d.name || d.district_name || '',
           region: d.region || '',
-          city_state: d.city_state || '',
           job_board_url: d.url || '',
         })).filter(d => d.name);
       } catch(e) {
@@ -1311,8 +1324,7 @@
       const matches = q
         ? districts.filter(d =>
             d.name.toLowerCase().includes(q) ||
-            (d.region||'').toLowerCase().includes(q) ||
-            (d.city_state||'').toLowerCase().includes(q))
+            (d.region||'').toLowerCase().includes(q))
         : districts;
 
       if (matches.length === 0) {
@@ -1327,17 +1339,30 @@
 
       list.innerHTML = matches.map(d => {
         const nameEnc = encodeURIComponent(d.name);
+        const storedDocs = _cbaSourceUrls[d.name] || [];
+        // Build direct-link buttons for each stored source URL, most recent first
+        const directLinks = storedDocs.slice().sort((a,b) => b.school_year.localeCompare(a.school_year)).map(doc => {
+          const url = doc.source_url.startsWith('/api/')
+            ? doc.source_url + '?key=' + encodeURIComponent(adminKey)
+            : doc.source_url;
+          return `<a href="${esc(url)}" target="_blank" rel="noopener"
+            style="font-size:12px;padding:4px 10px;background:#f0fdf4;border:1px solid #86efac;border-radius:4px;color:#166534;text-decoration:none;white-space:nowrap;font-weight:600;">
+            📄 ${esc(doc.school_year)}
+          </a>`;
+        }).join('');
+
         return `
-        <div style="background:white;border:1px solid #e2e8f0;border-radius:8px;padding:14px;">
+        <div style="background:white;border:1px solid #e2e8f0;border-radius:8px;padding:14px;${storedDocs.length ? 'border-color:#bbf7d0;' : ''}">
           <div style="font-weight:600;color:#1e3a5f;margin-bottom:2px;font-size:14px;">${esc(d.name)}</div>
-          <div style="font-size:12px;color:#888;margin-bottom:10px;">${esc(d.city_state)}${d.region ? ' · ' + esc(d.region) : ''}</div>
+          <div style="font-size:12px;color:#888;margin-bottom:10px;">${d.region ? esc(d.region) : '&nbsp;'}</div>
+          ${storedDocs.length ? `<div style="margin-bottom:8px;display:flex;flex-wrap:wrap;gap:5px;"><span style="font-size:11px;color:#166534;font-weight:600;align-self:center;">Stored:</span>${directLinks}</div>` : ''}
           <div style="display:flex;flex-wrap:wrap;gap:6px;">
             <a href="https://www.google.com/search?q=${nameEnc}+collective+bargaining+agreement+PDF" target="_blank" rel="noopener"
-              style="font-size:12px;padding:4px 10px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:4px;color:#166534;text-decoration:none;white-space:nowrap;">
+              style="font-size:12px;padding:4px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;color:#374151;text-decoration:none;white-space:nowrap;">
               Search CBA
             </a>
             <a href="https://www.google.com/search?q=${nameEnc}+salary+schedule+2025+2026+PDF" target="_blank" rel="noopener"
-              style="font-size:12px;padding:4px 10px;background:#fefce8;border:1px solid #fef08a;border-radius:4px;color:#854d0e;text-decoration:none;white-space:nowrap;">
+              style="font-size:12px;padding:4px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;color:#374151;text-decoration:none;white-space:nowrap;">
               Salary Schedule
             </a>
             <a href="https://www.nctq.org/contract-database/search?searchTerm=${nameEnc}" target="_blank" rel="noopener"

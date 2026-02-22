@@ -1672,6 +1672,30 @@ class PostgresDB:
                 source_url or "",
             ))
 
+    def update_source_url(self, district_name: str, school_year: str, source_url: str) -> None:
+        """Set only the source_url for a district+year, creating a rules row if none exists."""
+        sql = """
+            INSERT INTO salary_rules (district_name, school_year, source_url, updated_at)
+            VALUES (%s, %s, %s, NOW())
+            ON CONFLICT (district_name, school_year) DO UPDATE SET
+                source_url = EXCLUDED.source_url,
+                updated_at = NOW();
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name, school_year, source_url))
+
+    def get_source_urls(self) -> List[Dict[str, Any]]:
+        """Return district_name, school_year, source_url for every row that has a source_url set."""
+        sql = """
+            SELECT district_name, school_year, source_url
+            FROM salary_rules
+            WHERE source_url IS NOT NULL AND source_url <> ''
+            ORDER BY district_name, school_year DESC;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql)
+            return [{"district_name": r[0], "school_year": r[1], "source_url": r[2]} for r in cur.fetchall()]
+
     def get_salary_coverage(self) -> List[Dict[str, Any]]:
         """Return per-district salary data summary from the DB.
 

@@ -3103,6 +3103,70 @@ async def salary_wizard_serve_pdf(
     )
 
 
+@app.post("/api/admin/salary-wizard/store-pdf")
+async def salary_wizard_store_pdf(
+    request: Request,
+    file: UploadFile = File(...),
+):
+    """Store a PDF for later reference without running Gemini extraction.
+
+    Returns the pdf_key which can be used to build a source_url:
+      /api/admin/salary-wizard/pdf/{pdf_key}
+    """
+    _check_admin_key(request)
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+    pdf_bytes = await file.read()
+    if len(pdf_bytes) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="PDF must be under 50 MB.")
+    pdf_key = hashlib.md5(pdf_bytes).hexdigest()
+    pdf_path = _WIZARD_PDF_DIR / f"{pdf_key}.pdf"
+    if not pdf_path.exists():
+        pdf_path.write_bytes(pdf_bytes)
+    logger.info("Stored PDF %s (%d bytes) as key %s", file.filename, len(pdf_bytes), pdf_key)
+    return JSONResponse({
+        "pdf_key": pdf_key,
+        "url": f"/api/admin/salary-wizard/pdf/{pdf_key}",
+        "filename": file.filename,
+    })
+
+
+@app.patch("/api/admin/salary-wizard/district/{district_name}/source-url")
+async def salary_wizard_patch_source_url(district_name: str, request: Request):
+    """Update only the source_url for a district+year without touching other rules fields."""
+    _check_admin_key(request)
+    body = await request.json()
+    school_year = (body.get("school_year") or "").strip()
+    source_url = (body.get("source_url") or "").strip()
+    if not school_year:
+        raise HTTPException(status_code=400, detail="school_year is required.")
+    try:
+        await run_in_threadpool(db.update_source_url, district_name, school_year, source_url)
+    except Exception as exc:
+        logger.error("patch_source_url failed for %s %s: %s", district_name, school_year, exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+    logger.info("Source URL patched for %s %s", district_name, school_year)
+    return JSONResponse({"ok": True, "district_name": district_name, "school_year": school_year})
+
+
+@app.get("/api/admin/salary-source-urls")
+async def salary_source_urls(request: Request):
+    """Return all stored source URLs keyed by district_name → list of {school_year, source_url}."""
+    _check_admin_key(request)
+    try:
+        rows = await run_in_threadpool(db.get_source_urls)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    # Group by district
+    by_district: dict = {}
+    for r in rows:
+        by_district.setdefault(r["district_name"], []).append({
+            "school_year": r["school_year"],
+            "source_url": r["source_url"],
+        })
+    return JSONResponse({"source_urls": by_district})
+
+
 @app.post("/api/admin/salary-wizard/import")
 async def salary_wizard_import(
     request: Request,
