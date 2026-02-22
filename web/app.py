@@ -2608,6 +2608,7 @@ Rules:
 - confidence: "high" / "medium" / "low"
 - concerns: one-sentence note about anything uncertain, or empty string
 - CRITICAL: Return ONLY the JSON object above. No markdown fences, no commentary, no keys outside the structure shown.
+- CRITICAL: Output COMPACT/MINIFIED JSON — no spaces after colons or commas, no indentation, no newlines between fields. Every byte saved means more rows fit within the output limit.
 """
 
 
@@ -2830,8 +2831,7 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
                 model="gemini-2.0-flash",
                 contents=[uploaded, _SALARY_GEMINI_PROMPT],
                 config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    max_output_tokens=16384,
+                    max_output_tokens=8192,
                 ),
             )
             return _sanitize_gemini_response(_parse_gemini_json(response.text, sidecar_path))
