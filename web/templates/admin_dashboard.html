@@ -939,8 +939,8 @@
           <div class="starter-chips" id="starter-chips"></div>
           <div id="query-loading-indicator" style="display:none;" class="query-loading">Thinking…</div>
           <div class="query-result" id="query-result" style="display:none;">
-            <div id="query-chart-wrap" style="display:none;margin-bottom:20px;">
-              <canvas id="query-chart" height="320"></canvas>
+            <div id="query-chart-wrap" style="display:none;margin-bottom:16px;max-height:220px;">
+              <canvas id="query-chart" height="220"></canvas>
             </div>
             <div id="query-result-inner"></div>
           </div>
@@ -1682,13 +1682,14 @@
           },
           options: {
             responsive: true,
+            maintainAspectRatio: false,
             plugins: {
               legend: { position: 'top' },
               tooltip: { callbacks: { label: ctx => '$' + ctx.parsed.y.toLocaleString() } },
             },
             scales: {
               y: {
-                ticks: { callback: v => '$' + v.toLocaleString() },
+                ticks: { callback: v => '$' + v.toLocaleString(), font: { size: 11 } },
                 grid: { color: '#f1f5f9' },
               },
               x: { ticks: { maxRotation: 40, font: { size: 11 } }, grid: { display: false } },
@@ -1719,13 +1720,14 @@
           data: { labels, datasets },
           options: {
             responsive: true,
+            maintainAspectRatio: false,
             plugins: {
               legend: { position: 'top' },
               tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': $' + ctx.parsed.y.toLocaleString() } },
             },
             scales: {
               y: {
-                ticks: { callback: v => '$' + v.toLocaleString() },
+                ticks: { callback: v => '$' + v.toLocaleString(), font: { size: 11 } },
                 grid: { color: '#f1f5f9' },
               },
               x: { ticks: { maxRotation: 40, font: { size: 11 } }, grid: { display: false } },
@@ -1748,13 +1750,14 @@
           data: { datasets },
           options: {
             responsive: true,
+            maintainAspectRatio: false,
             plugins: {
               legend: { position: 'top' },
               tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': $' + ctx.parsed.y.toLocaleString() } },
             },
             scales: {
               y: {
-                ticks: { callback: v => '$' + v.toLocaleString() },
+                ticks: { callback: v => '$' + v.toLocaleString(), font: { size: 11 } },
                 grid: { color: '#f1f5f9' },
               },
               x: { ticks: { maxRotation: 40, font: { size: 11 } }, grid: { display: false } },
