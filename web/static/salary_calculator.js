@@ -361,6 +361,9 @@ async function displayComparisonResults(results) {
   const laneDisplay = {
     'BA': 'Bachelor\'s',
     'BA+15': 'BA + 15 credits',
+    'BA+30': 'BA + 30 credits',
+    'BA+45': 'BA + 45 credits',
+    'BA+60': 'BA + 60 credits',
     'MA': 'Master\'s',
     'MA+15': 'MA + 15 credits',
     'MA+30': 'MA + 30 credits',
@@ -493,6 +496,9 @@ async function populateShareCardData(results) {
   const laneDisplay = {
     'BA': 'Bachelor\'s',
     'BA+15': 'BA + 15 credits',
+    'BA+30': 'BA + 30 credits',
+    'BA+45': 'BA + 45 credits',
+    'BA+60': 'BA + 60 credits',
     'MA': 'Master\'s',
     'MA+15': 'MA + 15 credits',
     'MA+30': 'MA + 30 credits',

@@ -102,6 +102,12 @@ _LANE_ALIASES: dict[str, str] = {
     "ba+0": "BA", "bs+0": "BA",
     # BA+15 variants
     "ba15": "BA+15", "bs+15": "BA+15", "ba + 15": "BA+15",
+    # BA+30 variants
+    "ba30": "BA+30", "bs+30": "BA+30", "ba + 30": "BA+30",
+    # BA+45 variants
+    "ba45": "BA+45", "bs+45": "BA+45", "ba + 45": "BA+45",
+    # BA+60 variants
+    "ba60": "BA+60", "bs+60": "BA+60", "ba + 60": "BA+60",
     # MA variants
     "m": "MA", "ma/ms": "MA", "ms": "MA",
     "med": "MA", "m.ed": "MA", "m.ed.": "MA",
@@ -1290,6 +1296,10 @@ async def calculate_salary(body: dict):
                 "MA+45": ["MA+30", "MA+15", "MA"],
                 "MA+30": ["MA+15", "MA"],
                 "MA+15": ["MA"],
+                "BA+60": ["BA+45", "BA+30", "BA+15", "BA"],
+                "BA+45": ["BA+30", "BA+15", "BA"],
+                "BA+30": ["BA+15", "BA"],
+                "BA+15": ["BA"],
             }
 
             attempted_lane = lane
@@ -1594,6 +1604,9 @@ async def salary_roi(body: dict):
             # Try lane fallbacks if target not found
             if not ma_schedule:
                 fallbacks = {
+                    "BA": [], "BA+15": ["BA"], "BA+30": ["BA+15", "BA"],
+                    "BA+45": ["BA+30", "BA+15", "BA"],
+                    "BA+60": ["BA+45", "BA+30", "BA+15", "BA"],
                     "MA": [], "MA+15": ["MA"], "MA+30": ["MA+15", "MA"],
                     "MA+45": ["MA+30", "MA+15", "MA"],
                     "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
@@ -1756,6 +1769,10 @@ async def salary_compare_all(
         "MA+45": ["MA+30", "MA+15", "MA"],
         "MA+30": ["MA+15", "MA"],
         "MA+15": ["MA"],
+        "BA+60": ["BA+45", "BA+30", "BA+15", "BA"],
+        "BA+45": ["BA+30", "BA+15", "BA"],
+        "BA+30": ["BA+15", "BA"],
+        "BA+15": ["BA"],
     }
     _stipend_labels = {
         "nbct": "NBCT", "phd": "PhD", "doctorate": "PhD/EdD", "edd": "EdD",
@@ -2887,7 +2904,7 @@ Rules:
 - schedule rows are compact 3-element arrays: [experience_years, "education_lane", salary_amount]
   e.g. [0,"BA",55000] — NOT objects. This compact format is REQUIRED to fit all rows in the output.
 - experience_years: integer (start at 0 or 1 depending on the document — use whatever the table shows)
-- education_lane: normalize to the canonical name where unambiguous. Supported canonical names: BA, BA+15, MA, MA+15, MA+30, MA+45, MA+60, MA+90, PhD, EdD, DOC, EdS. Text aliases must be normalized: "Bachelors"/"Bachelor's"/"Bachelor of Arts" → "BA"; "Masters"/"Master's"/"Master of Education" → "MA"; "Doctorate"/"Doctor" → "DOC"; "Ph.D."/"Ph.D" → "PhD"; "Ed.D."/"Ed.D" → "EdD"; "Ed.S."/"Ed.S" → "EdS". For credit-hour lanes not in the supported set (e.g. "BA+30", "BA+45", "MA+20", "MA+75"), use the exact label from the document — do not guess a mapping.
+- education_lane: normalize to the canonical name where unambiguous. Supported canonical names: BA, BA+15, BA+30, BA+45, BA+60, MA, MA+15, MA+30, MA+45, MA+60, MA+90, PhD, EdD, DOC, EdS. Text aliases must be normalized: "Bachelors"/"Bachelor's"/"Bachelor of Arts" → "BA"; "Masters"/"Master's"/"Master of Education" → "MA"; "Doctorate"/"Doctor" → "DOC"; "Ph.D."/"Ph.D" → "PhD"; "Ed.D."/"Ed.D" → "EdD"; "Ed.S."/"Ed.S" → "EdS". For credit-hour lanes not in the supported set (e.g. "BA+75", "BA+90", "MA+20", "MA+75"), use the exact label from the document — do not guess a mapping.
 - salary_amount: integer dollars only, no decimals or symbols
 - CRITICAL: Extract EVERY row and EVERY column from the table — do NOT stop early. If the table has 30 steps, return all 30. If it has a DOC/Doctorate/PhD column, that column MUST be included.
 - CRITICAL: The rightmost columns (Doctorate/DOC/PhD/EdD) are often missed — always include them.

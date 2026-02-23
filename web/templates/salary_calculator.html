@@ -166,6 +166,9 @@
           <div class="chips-container" style="flex-direction: column; align-items: stretch;">
             <span class="chip chip-option" data-value="BA" onclick="selectLane('BA')">Bachelor's Degree (BA/BS)</span>
             <span class="chip chip-option" data-value="BA+15" onclick="selectLane('BA+15')">BA + 15 Graduate Credits</span>
+            <span class="chip chip-option" data-value="BA+30" onclick="selectLane('BA+30')">BA + 30 Graduate Credits</span>
+            <span class="chip chip-option" data-value="BA+45" onclick="selectLane('BA+45')">BA + 45 Graduate Credits</span>
+            <span class="chip chip-option" data-value="BA+60" onclick="selectLane('BA+60')">BA + 60 Graduate Credits</span>
             <span class="chip chip-option" data-value="MA" onclick="selectLane('MA')">Master's Degree (MA/MS)</span>
             <span class="chip chip-option" data-value="MA+15" onclick="selectLane('MA+15')">MA + 15 Credits</span>
             <span class="chip chip-option" data-value="MA+30" onclick="selectLane('MA+30')">MA + 30 Credits</span>
@@ -308,6 +311,9 @@
               <option value="">-- Select your current level --</option>
               <option value="BA">Bachelor's Degree (BA/BS)</option>
               <option value="BA+15">BA + 15 Graduate Credits</option>
+              <option value="BA+30">BA + 30 Graduate Credits</option>
+              <option value="BA+45">BA + 45 Graduate Credits</option>
+              <option value="BA+60">BA + 60 Graduate Credits</option>
               <option value="MA">Master's Degree (MA/MS)</option>
               <option value="MA+15">MA + 15 Credits</option>
               <option value="MA+30">MA + 30 Credits</option>
@@ -634,9 +640,12 @@
 
     // Degree ROI Calculator Functions
     const LANE_PATHS = {
-      'BA': ['BA+15', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
-      'BA+15': ['MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
-      'MA': ['MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'BA':    ['BA+15', 'BA+30', 'BA+45', 'BA+60', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'BA+15': ['BA+30', 'BA+45', 'BA+60', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'BA+30': ['BA+45', 'BA+60', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'BA+45': ['BA+60', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'BA+60': ['MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'MA':    ['MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
       'MA+15': ['MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
       'MA+30': ['MA+45', 'MA+60', 'MA+90', 'PhD'],
       'MA+45': ['MA+60', 'MA+90', 'PhD'],
@@ -668,6 +677,9 @@
       const labels = {
         'BA': "Bachelor's Degree (BA/BS)",
         'BA+15': "BA + 15 Graduate Credits",
+        'BA+30': "BA + 30 Graduate Credits",
+        'BA+45': "BA + 45 Graduate Credits",
+        'BA+60': "BA + 60 Graduate Credits",
         'MA': "Master's Degree (MA/MS)",
         'MA+15': "MA + 15 Credits",
         'MA+30': "MA + 30 Credits",
