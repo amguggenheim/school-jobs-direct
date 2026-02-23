@@ -3533,6 +3533,9 @@
         <input id="lane-rename-custom" placeholder="Custom name…" style="flex:1;border:1px solid #cbd5e0;border-radius:4px;padding:4px 6px;font-size:12px;" value="${esc(currentLane)}">
         <button onclick="confirmLaneRename('${esc(currentLane).replace(/'/g,"\\'")}',document.getElementById('lane-rename-custom').value)" style="background:#276749;color:#fff;border:none;border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer;">Rename</button>
         <button onclick="this.closest('.lane-rename-popup').remove()" style="background:#e2e8f0;color:#4a5568;border:none;border-radius:4px;padding:4px 8px;font-size:12px;cursor:pointer;">✕</button>
+      </div>
+      <div style="margin-top:8px;border-top:1px solid #e2e8f0;padding-top:8px;">
+        <button onclick="deleteColumn('${esc(currentLane).replace(/'/g,"\\'")}');this.closest('.lane-rename-popup').remove();" style="width:100%;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;">🗑 Delete column</button>
       </div>`;
 
       popup.innerHTML = html;
@@ -3623,6 +3626,18 @@
         openSalaryDetail(district, year);
       } catch (e) {
         alert('Lane rename failed: ' + e.message);
+      }
+    }
+
+    function deleteColumn(lane) {
+      const container = document.getElementById('salary-pivot-container');
+      // Remove header <th> — find by text content match
+      for (const th of container.querySelectorAll('thead th')) {
+        if (th.textContent.trim() === lane) { th.remove(); break; }
+      }
+      // Remove every <td> in that lane
+      for (const td of container.querySelectorAll(`td[data-lane="${CSS.escape(lane)}"]`)) {
+        td.remove();
       }
     }
 
