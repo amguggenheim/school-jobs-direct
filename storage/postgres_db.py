@@ -1831,6 +1831,27 @@ class PostgresDB:
             cur.execute(sql)
             return [{"district_name": r[0], "school_year": r[1], "source_url": r[2]} for r in cur.fetchall()]
 
+    def set_audit_cleared(self, district_name: str, school_year: str, cleared: bool) -> None:
+        """Set or remove the audit_cleared_at flag for a district+year."""
+        if cleared:
+            import json as _json
+            from datetime import datetime as _dt
+            val = _json.dumps({"audit_cleared_at": _dt.utcnow().isoformat()})
+            with self._cursor() as cur:
+                cur.execute("""
+                    INSERT INTO salary_rules (district_name, school_year, audit_overrides)
+                    VALUES (%s, %s, %s::jsonb)
+                    ON CONFLICT (district_name, school_year)
+                    DO UPDATE SET audit_overrides = salary_rules.audit_overrides || %s::jsonb;
+                """, (district_name, school_year, val, val))
+        else:
+            with self._cursor() as cur:
+                cur.execute("""
+                    UPDATE salary_rules
+                    SET audit_overrides = audit_overrides - 'audit_cleared_at'
+                    WHERE district_name = %s AND school_year = %s;
+                """, (district_name, school_year))
+
     def get_salary_coverage(self) -> List[Dict[str, Any]]:
         """Return per-district salary data summary from the DB.
 
@@ -1850,13 +1871,14 @@ class PostgresDB:
                 (sr.district_name IS NOT NULL)  AS has_rules,
                 sr.max_entry_experience,
                 sr.notes,
-                sr.updated_at
+                sr.updated_at,
+                sr.audit_overrides
             FROM salary_schedules ss
             LEFT JOIN salary_rules sr
                 ON sr.district_name = ss.district_name
                AND sr.school_year   = ss.school_year
             GROUP BY ss.district_name, ss.school_year, sr.district_name,
-                     sr.max_entry_experience, sr.notes, sr.updated_at
+                     sr.max_entry_experience, sr.notes, sr.updated_at, sr.audit_overrides
             ORDER BY ss.district_name;
         """
         with self._cursor() as cur:

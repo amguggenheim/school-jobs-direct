@@ -3946,6 +3946,7 @@ async def salary_wizard_get_district(
         "experiences": experiences,
         "rules": data["rules"],
         "overrides": overrides,
+        "audit_cleared_at": (overrides or {}).get("audit_cleared_at"),
         "audit_summary": {
             "status": "NEEDS_REVIEW" if error_count > 0 else "OK",
             "error_count": error_count,
@@ -3953,6 +3954,38 @@ async def salary_wizard_get_district(
             "verified_count": verified_count,
         },
     })
+
+
+@app.post("/api/admin/salary-wizard/district/{district_name}/clear-audit")
+async def salary_wizard_clear_audit(
+    district_name: str,
+    request: Request,
+    school_year: str = Query(...),
+):
+    """Mark the audit as manually cleared for this district+year."""
+    _check_admin_key(request)
+    try:
+        await run_in_threadpool(db.set_audit_cleared, district_name, school_year, True)
+        _response_cache.pop("salary_districts", None)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    return JSONResponse({"ok": True})
+
+
+@app.delete("/api/admin/salary-wizard/district/{district_name}/clear-audit")
+async def salary_wizard_unset_audit_cleared(
+    district_name: str,
+    request: Request,
+    school_year: str = Query(...),
+):
+    """Remove the manual audit-cleared flag for this district+year."""
+    _check_admin_key(request)
+    try:
+        await run_in_threadpool(db.set_audit_cleared, district_name, school_year, False)
+        _response_cache.pop("salary_districts", None)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    return JSONResponse({"ok": True})
 
 
 @app.delete("/api/admin/salary-wizard/district/{district_name}")
@@ -4243,6 +4276,7 @@ async def admin_salary_coverage(request: Request):
             "audit_issues": audit["issues"],
             "audit_issue_objects": audit.get("issue_objects", []),
             "audit_warnings": audit.get("warnings", []),
+            "audit_cleared_at": (r.get("audit_overrides") or {}).get("audit_cleared_at"),
         })
 
     return JSONResponse({"district_count": district_count, "districts": result})

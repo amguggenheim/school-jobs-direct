@@ -1228,6 +1228,7 @@
                 🔗 Public page
               </a>
               <button class="btn btn-success" id="detail-save-btn" onclick="saveDistrictEdits()">Save Changes</button>
+              <button class="btn" id="detail-clear-audit-btn" onclick="toggleClearAudit()" style="background:#f0fff4;color:#276749;border:1px solid #9ae6b4;">Clear Audit</button>
               <button class="btn btn-danger" onclick="confirmDeleteDistrict()">Delete District</button>
             </div>
           </div>
@@ -3095,7 +3096,9 @@
           : '<span class="badge badge-gray">–</span>';
 
         let auditBadge;
-        if (d.audit_status === 'OK') {
+        if (d.audit_cleared_at) {
+          auditBadge = '<span class="badge badge-green" title="Manually cleared">✓ Cleared</span>';
+        } else if (d.audit_status === 'OK') {
           auditBadge = '<span class="badge badge-green">OK</span>';
         } else {
           const n = (d.audit_issues || []).length;
@@ -3210,6 +3213,7 @@
         _currentSchoolYear = detail.school_year || '';
         _currentRules = detail.rules || {};
         document.getElementById('detail-school-year').textContent = _currentSchoolYear ? '(' + _currentSchoolYear + ')' : '';
+        _updateClearAuditBtn(!!(detail.audit_cleared_at));
 
         // Update "Source Schedule" button in topbar
         const srcLink = document.getElementById('detail-source-link');
@@ -3376,144 +3380,53 @@
     }
 
     function _renderAddRowForm(lanes) {
-      // Remove any existing form
       document.getElementById('add-row-form')?.remove();
-
-      const form = document.createElement('div');
-      form.id = 'add-row-form';
-      form.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding:10px 12px;background:#f7fafc;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;';
-
-      const laneOptions = lanes.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
-
-      form.innerHTML = `
-        <span style="color:#718096;font-weight:500;">Add row:</span>
-        <label style="display:flex;align-items:center;gap:4px;">
-          Step
-          <input id="add-row-step" type="number" min="0" max="99" placeholder="25"
-            style="width:60px;border:1px solid #cbd5e0;border-radius:4px;padding:3px 6px;font-size:13px;">
-        </label>
-        <label style="display:flex;align-items:center;gap:4px;">
-          Lane
-          <select id="add-row-lane" style="border:1px solid #cbd5e0;border-radius:4px;padding:3px 6px;font-size:13px;">
-            ${laneOptions}
-          </select>
-        </label>
-        <label style="display:flex;align-items:center;gap:4px;">
-          Salary $
-          <input id="add-row-salary" type="number" min="0" placeholder="45000"
-            style="width:100px;border:1px solid #cbd5e0;border-radius:4px;padding:3px 6px;font-size:13px;">
-        </label>
-        <button onclick="addRowToSchedule()" style="background:#3182ce;color:#fff;border:none;border-radius:4px;padding:4px 14px;font-size:13px;cursor:pointer;">Add</button>
-      `;
-
+      const div = document.createElement('div');
+      div.id = 'add-row-form';
+      div.style.cssText = 'margin-top:10px;';
+      div.innerHTML = '<button onclick="addNewPendingRow()" style="background:#3182ce;color:#fff;border:none;border-radius:6px;padding:7px 18px;font-size:13px;cursor:pointer;font-weight:500;">＋ Add Row</button>';
       const pivotContainer = document.getElementById('salary-pivot-container');
-      pivotContainer.parentNode.insertBefore(form, pivotContainer.nextSibling);
+      pivotContainer.parentNode.insertBefore(div, pivotContainer.nextSibling);
     }
 
-    function addRowToSchedule() {
-      const stepEl   = document.getElementById('add-row-step');
-      const laneEl   = document.getElementById('add-row-lane');
-      const salaryEl = document.getElementById('add-row-salary');
-
-      const step   = parseInt(stepEl.value, 10);
-      const lane   = laneEl.value;
-      const salary = parseInt(salaryEl.value, 10);
-
-      if (isNaN(step) || step < 0) { stepEl.focus(); return; }
-      if (!lane) { laneEl.focus(); return; }
-      if (isNaN(salary) || salary <= 0) { salaryEl.focus(); return; }
-
+    function addNewPendingRow() {
       const table = document.querySelector('#salary-pivot-container table.salary-pivot');
       if (!table) return;
 
       const headers = [...table.querySelectorAll('thead th')];
-      // headers[0] = "Step", headers[1..] = lane names
-      const colIdx = headers.findIndex((th, i) => i > 0 && th.textContent.trim() === lane);
-      if (colIdx < 0) { alert('Lane "' + lane + '" not found in table.'); return; }
+      const tbody   = table.querySelector('tbody');
 
-      const tbody = table.querySelector('tbody');
+      const newTr = document.createElement('tr');
+      newTr.className = 'new-pending-row';
+      newTr.style.background = '#f0f9ff';
 
-      // Check if this step row already exists
-      let targetRow = null;
-      for (const tr of tbody.querySelectorAll('tr')) {
-        const sc = tr.querySelector('td.step-label');
-        if (sc && parseInt(sc.textContent, 10) === step) { targetRow = tr; break; }
+      // Editable step-number cell
+      const stepTd = document.createElement('td');
+      stepTd.className = 'step-label';
+      const stepInput = document.createElement('input');
+      stepInput.type        = 'number';
+      stepInput.className   = 'step-input';
+      stepInput.min         = '0';
+      stepInput.max         = '99';
+      stepInput.placeholder = '#';
+      stepInput.style.cssText = 'width:44px;border:1.5px solid #90cdf4;border-radius:4px;padding:2px 4px;font-size:13px;text-align:center;background:#ebf8ff;';
+      stepTd.appendChild(stepInput);
+      newTr.appendChild(stepTd);
+
+      // Empty editable salary cell for each lane
+      for (let i = 1; i < headers.length; i++) {
+        const colLane = headers[i].textContent.trim();
+        const td = document.createElement('td');
+        td.className   = 'cell-new-empty';
+        td.dataset.lane = colLane;
+        td.dataset.amt  = '0';
+        td.onclick = function() { startCellEdit(this); };
+        td.innerHTML = '<div class="cell-inner"><span class="cell-value">—</span></div>';
+        newTr.appendChild(td);
       }
 
-      if (targetRow) {
-        // Make all missing cells in the row editable (in case they weren't already)
-        const cells = [...targetRow.querySelectorAll('td')];
-        for (let i = 1; i < headers.length; i++) {
-          const colLane = headers[i].textContent.trim();
-          const td = cells[i]; // cells[0] = step-label
-          if (!td) continue;
-          if (!td.dataset.exp) {
-            td.dataset.exp  = step;
-            td.dataset.lane = colLane;
-            td.dataset.amt  = td.dataset.amt || '0';
-            td.onclick = function() { startCellEdit(this); };
-            if (!td.classList.contains('cell-ok') && !td.classList.contains('cell-error') &&
-                !td.classList.contains('cell-warning') && !td.classList.contains('cell-modified')) {
-              td.className = 'cell-new-empty';
-            }
-          }
-        }
-        // Update the target cell with the entered salary
-        const cellIdx = colIdx - 1;
-        const td = cells[cellIdx];
-        if (td && parseInt(td.dataset.amt, 10) > 0) {
-          if (!confirm(`Step ${step} / ${lane} already has $${parseInt(td.dataset.amt,10).toLocaleString()}. Overwrite?`)) return;
-        }
-        if (td) {
-          td.dataset.exp  = step;
-          td.dataset.lane = lane;
-          td.dataset.amt  = salary;
-          td.className    = 'cell-modified';
-          td.removeAttribute('data-tip');
-          td.onclick = function() { startCellEdit(this); };
-          td.innerHTML = `<div class="cell-inner"><span class="cell-value">$${salary.toLocaleString()}</span></div>`;
-        }
-      } else {
-        // Build a new <tr> with a cell for each column
-        const newTr = document.createElement('tr');
-        // Step label
-        const stepTd = document.createElement('td');
-        stepTd.className = 'step-label';
-        stepTd.textContent = step;
-        newTr.appendChild(stepTd);
-
-        for (let i = 1; i < headers.length; i++) {
-          const colLane = headers[i].textContent.trim();
-          const td = document.createElement('td');
-          td.dataset.exp  = step;
-          td.dataset.lane = colLane;
-          td.onclick = function() { startCellEdit(this); };
-          if (i === colIdx) {
-            td.className   = 'cell-modified';
-            td.dataset.amt = salary;
-            td.innerHTML = `<div class="cell-inner"><span class="cell-value">$${salary.toLocaleString()}</span></div>`;
-          } else {
-            td.className   = 'cell-new-empty';
-            td.dataset.amt = '0';
-            td.innerHTML   = '<div class="cell-inner"><span class="cell-value">—</span></div>';
-          }
-          newTr.appendChild(td);
-        }
-
-        // Insert in sorted order
-        let insertBefore = null;
-        for (const tr of tbody.querySelectorAll('tr')) {
-          const sc = tr.querySelector('td.step-label');
-          if (sc && parseInt(sc.textContent, 10) > step) { insertBefore = tr; break; }
-        }
-        if (insertBefore) tbody.insertBefore(newTr, insertBefore);
-        else tbody.appendChild(newTr);
-      }
-
-      // Clear inputs for the next entry
-      stepEl.value   = '';
-      salaryEl.value = '';
-      stepEl.focus();
+      tbody.appendChild(newTr);
+      stepInput.focus();
     }
 
     // ── Lane rename ───────────────────────────────────────────────────────────
@@ -3568,6 +3481,44 @@
           }
         });
       }, 100);
+    }
+
+    let _auditCleared = false;
+
+    function _updateClearAuditBtn(cleared) {
+      _auditCleared = cleared;
+      const btn = document.getElementById('detail-clear-audit-btn');
+      if (!btn) return;
+      if (cleared) {
+        btn.textContent = '✓ Audit Cleared';
+        btn.style.background = '#276749';
+        btn.style.color = '#fff';
+        btn.style.borderColor = '#276749';
+      } else {
+        btn.textContent = 'Clear Audit';
+        btn.style.background = '#f0fff4';
+        btn.style.color = '#276749';
+        btn.style.borderColor = '#9ae6b4';
+      }
+    }
+
+    async function toggleClearAudit() {
+      const district = _currentDistrict;
+      const year     = _currentSchoolYear;
+      if (!district || !year) return;
+
+      const method = _auditCleared ? 'DELETE' : 'POST';
+      try {
+        const resp = await fetch(
+          `/api/admin/salary-wizard/district/${encodeURIComponent(district)}/clear-audit?school_year=${encodeURIComponent(year)}`,
+          { method, headers: { 'X-Admin-Key': adminKey } }
+        );
+        if (!resp.ok) throw new Error((await resp.json()).detail || resp.status);
+        _updateClearAuditBtn(!_auditCleared);
+        tabLoaded.salary = false;  // refresh list badge next time
+      } catch (e) {
+        alert('Failed: ' + e.message);
+      }
     }
 
     async function confirmLaneRename(oldLane, newLane) {
@@ -3677,24 +3628,45 @@
     }
 
     async function saveDistrictEdits() {
-      const cells = document.querySelectorAll('#salary-pivot-container td[data-exp]');
-      if (!cells.length) return;
-
       const schedule = [];
-      for (const td of cells) {
-        const exp = parseInt(td.dataset.exp, 10);
+
+      // Existing cells with data-exp already set
+      for (const td of document.querySelectorAll('#salary-pivot-container td[data-exp]')) {
+        const exp  = parseInt(td.dataset.exp, 10);
         const lane = td.dataset.lane;
-        const amt = parseInt(td.dataset.amt, 10);
+        const amt  = parseInt(td.dataset.amt, 10);
         if (!isNaN(exp) && lane && !isNaN(amt) && amt > 0) {
           schedule.push({
             district_name: _currentDistrict,
-            school_year: _currentSchoolYear,
+            school_year:   _currentSchoolYear,
             experience_years: exp,
-            education_lane: lane,
-            salary_amount: amt,
+            education_lane:   lane,
+            salary_amount:    amt,
           });
         }
       }
+
+      // Pending new rows (step number is in an <input class="step-input">)
+      for (const tr of document.querySelectorAll('#salary-pivot-container tr.new-pending-row')) {
+        const stepInput = tr.querySelector('.step-input');
+        const step = parseInt(stepInput?.value, 10);
+        if (isNaN(step) || step < 0) continue;
+        for (const td of tr.querySelectorAll('td[data-lane]')) {
+          const lane = td.dataset.lane;
+          const amt  = parseInt(td.dataset.amt, 10);
+          if (lane && !isNaN(amt) && amt > 0) {
+            schedule.push({
+              district_name: _currentDistrict,
+              school_year:   _currentSchoolYear,
+              experience_years: step,
+              education_lane:   lane,
+              salary_amount:    amt,
+            });
+          }
+        }
+      }
+
+      if (!schedule.length) { alert('Nothing to save — fill in at least one cell.'); return; }
 
       const btn = document.getElementById('detail-save-btn');
       btn.disabled = true;
