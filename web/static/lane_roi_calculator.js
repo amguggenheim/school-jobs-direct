@@ -1,6 +1,9 @@
 /**
  * Degree ROI Calculator
- * Calculate return on investment for pursuing additional education
+ * Calculate return on investment for pursuing additional education.
+ * Uses server-side compounding COLA math (default 2.5%/yr) — salaries at each
+ * future step are inflated by (1 + COLA)^n, so the break-even and lifetime gain
+ * reflect realistic purchasing-power growth, not a flat annual difference.
  */
 
 const DEGREE_COSTS = {
@@ -42,108 +45,53 @@ const DEGREE_COSTS = {
 };
 
 /**
- * Calculate Degree ROI for a specific district
+ * Calculate Degree ROI for a specific district.
+ * Delegates to /api/salary-roi which applies compounding COLA and step
+ * progression year-by-year rather than a flat annual-difference estimate.
  */
 async function calculateLaneROI(district, currentLane, targetLane, experience, degreeCost, yearsRemaining) {
   try {
-    // Fetch current lane salary
-    const currentSalary = await fetch('/api/calculate-salary', {
+    const data = await fetch('/api/salary-roi', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         district,
-        experience,
-        lane: currentLane,
-        nbct: false
+        current_lane: currentLane,
+        target_lane: targetLane,
+        current_step: experience,
+        years_left: yearsRemaining,
+        degree_cost: degreeCost,
+        // cola_rate defaults to 0.025 server-side
       })
     }).then(r => r.ok ? r.json() : null);
 
-    if (!currentSalary) {
-      return null;
-    }
+    if (!data) return null;
 
-    // Try to fetch target lane, with fallback to lower lanes if not available
-    const laneFallbacks = {
-      'PhD': ['MA+90', 'MA+60', 'MA+45', 'MA+30', 'MA+15', 'MA'],
-      'MA+90': ['MA+60', 'MA+45', 'MA+30', 'MA+15', 'MA'],
-      'MA+60': ['MA+45', 'MA+30', 'MA+15', 'MA'],
-      'MA+45': ['MA+30', 'MA+15', 'MA'],
-      'MA+30': ['MA+15', 'MA'],
-      'MA+15': ['MA'],
-      'MA': [],
-      'BA+15': ['BA'],
-      'BA': []
-    };
-
-    let targetSalary = null;
-    let actualLane = targetLane;
-    const fallbacks = [targetLane, ...(laneFallbacks[targetLane] || [])];
-
-    for (const lane of fallbacks) {
-      const result = await fetch('/api/calculate-salary', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          district,
-          experience,
-          lane: lane,
-          nbct: false
-        })
-      }).then(r => r.ok ? r.json() : null);
-
-      if (result && result.total_salary > currentSalary.total_salary) {
-        targetSalary = result;
-        actualLane = lane;
-        break;
-      }
-    }
-
-    if (!targetSalary) {
-      // No higher lane available - district doesn't recognize any upgrade
-      return {
-        district,
-        currentLane,
-        targetLane,
-        actualLane: currentLane,
-        experience,
-        currentSalary: currentSalary.total_salary,
-        targetSalary: currentSalary.total_salary,
-        annualIncrease: 0,
-        breakEvenYears: 999,
-        lifetimeGain: -degreeCost,
-        percentIncrease: 0,
-        degreeCost,
-        yearsRemaining,
-        notRecognized: true,
-        worthIt: false
-      };
-    }
-
-    const annualIncrease = targetSalary.total_salary - currentSalary.total_salary;
-    const breakEvenYears = annualIncrease > 0 ? (degreeCost / annualIncrease) : 999;
-    const lifetimeGain = (annualIncrease * yearsRemaining) - degreeCost;
-    const percentIncrease = annualIncrease > 0 ? ((annualIncrease / currentSalary.total_salary) * 100) : 0;
-
-    // Determine if degree is not recognized (no salary increase)
-    const notRecognized = annualIncrease <= 0;
-    const worthIt = !notRecognized && breakEvenYears < yearsRemaining && lifetimeGain > 0;
+    const notRecognized = data.total_ma <= data.total_ba;
+    const annualIncrease = notRecognized ? 0 : Math.round((data.total_ma - data.total_ba) / yearsRemaining);
+    const percentIncrease = annualIncrease > 0
+      ? (annualIncrease / Math.round(data.total_ba / yearsRemaining)) * 100
+      : 0;
+    const breakEvenYears = data.break_even_value ?? 999;
+    const worthIt = !notRecognized && data.verdict === 'YES' && breakEvenYears < yearsRemaining;
 
     return {
       district,
       currentLane,
       targetLane,
-      actualLane: actualLane, // What lane district actually uses
+      actualLane: data.target_lane,
       experience,
-      currentSalary: currentSalary.total_salary,
-      targetSalary: targetSalary.total_salary,
+      currentSalary: Math.round(data.total_ba / yearsRemaining),
+      targetSalary: Math.round(data.total_ma / yearsRemaining),
       annualIncrease,
       breakEvenYears,
-      lifetimeGain,
+      lifetimeGain: data.lifetime_gain,
       percentIncrease,
       degreeCost,
       yearsRemaining,
+      colaRate: data.cola_rate,
       notRecognized,
-      worthIt
+      worthIt,
     };
   } catch (error) {
     console.error('Degree ROI calculation error:', error);
@@ -327,8 +275,11 @@ function displayLaneROIResults(results) {
     </div>
 
     <div style="padding: 20px; background: #f7fafc; text-align: center; border-radius: 10px; margin-top: 16px; border-top: 1px solid #e2e8f0;">
-      <div style="font-size: 13px; color: #666; margin-bottom: 8px; font-style: italic;">
+      <div style="font-size: 13px; color: #666; margin-bottom: 6px; font-style: italic;">
         All calculations based on 2025-2026 salary schedules. Always verify with district HR.
+      </div>
+      <div style="font-size: 12px; color: #888; margin-bottom: 8px;">
+        Lifetime gain and break-even account for a ${((results[0].colaRate ?? 0.025) * 100).toFixed(1)}% annual COLA compounded on each step — salaries grow each year even when you're already at the top of the schedule.
       </div>
       <div style="font-size: 14px; color: #2c5282; font-weight: 600;">
         oneboardk12.com

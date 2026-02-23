@@ -1456,6 +1456,186 @@ async def calculate_salary(body: dict):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+def get_roi_verdict(
+    ba_json: dict,
+    ma_json: dict,
+    degree_cost: float,
+    current_step: int,
+    years_left: int,
+    cola_rate: float = 0.025,
+) -> dict:
+    """Calculate degree ROI with compounding COLA and step progression.
+
+    Args:
+        ba_json:      {experience_years: salary_amount} for the current (BA) lane.
+        ma_json:      {experience_years: salary_amount} for the target (MA) lane.
+        degree_cost:  Total out-of-pocket cost of the degree.
+        current_step: Teacher's current experience step (e.g. 5).
+        years_left:   Years remaining until retirement.
+        cola_rate:    Annual cost-of-living adjustment rate (default 2.5%).
+
+    Returns a dict with:
+        lifetime_gain     – (total MA earnings) - (total BA earnings) - degree_cost
+        break_even_year   – formatted string, e.g. "6.2 years" or "Never"
+        break_even_value  – raw float (None if never)
+        verdict           – "YES" if lifetime_gain > 0 else "NO"
+        total_ba          – projected BA earnings over the career (COLA-adjusted)
+        total_ma          – projected MA earnings over the career (COLA-adjusted)
+        cola_rate         – the rate used
+    """
+
+    def _lookup(schedule: dict, step: int) -> int:
+        """Return salary for *step*, clamping to the schedule's max step."""
+        if step in schedule:
+            return schedule[step]
+        max_step = max(schedule)
+        if step >= max_step:
+            return schedule[max_step]
+        # Step is below the schedule minimum — use the lowest available step
+        return schedule[min(schedule)]
+
+    total_ba = 0.0
+    total_ma = 0.0
+    cumulative_gap = 0.0
+    break_even_value: float | None = None
+
+    for n in range(years_left):
+        step = current_step + n
+        cola_factor = (1 + cola_rate) ** n
+
+        salary_ba = _lookup(ba_json, step) * cola_factor
+        salary_ma = _lookup(ma_json, step) * cola_factor
+
+        total_ba += salary_ba
+        total_ma += salary_ma
+
+        prev_gap = cumulative_gap
+        cumulative_gap += salary_ma - salary_ba
+
+        # Interpolate within the year where the gap crosses degree_cost
+        if break_even_value is None and cumulative_gap >= degree_cost:
+            year_diff = salary_ma - salary_ba
+            if year_diff > 0:
+                fraction = (degree_cost - prev_gap) / year_diff
+                break_even_value = n + fraction
+            else:
+                break_even_value = float(n)
+
+    lifetime_gain = total_ma - total_ba - degree_cost
+
+    if break_even_value is not None:
+        break_even_str = f"{break_even_value:.1f} years"
+    else:
+        break_even_str = "Never"
+
+    return {
+        "lifetime_gain": round(lifetime_gain),
+        "break_even_year": break_even_str,
+        "break_even_value": round(break_even_value, 2) if break_even_value is not None else None,
+        "verdict": "YES" if lifetime_gain > 0 else "NO",
+        "total_ba": round(total_ba),
+        "total_ma": round(total_ma),
+        "cola_rate": cola_rate,
+    }
+
+
+@app.post("/api/salary-roi")
+async def salary_roi(body: dict):
+    """Degree ROI with compounding COLA and step progression.
+
+    Accepts:
+        district      (str)   – canonical district name
+        current_lane  (str)   – e.g. "BA"
+        target_lane   (str)   – e.g. "MA"
+        current_step  (int)   – current experience step
+        years_left    (int)   – years remaining until retirement
+        degree_cost   (float) – total out-of-pocket degree cost
+        cola_rate     (float) – annual COLA rate, default 0.025
+    """
+    district = (body.get("district") or "").strip()
+    current_lane = (body.get("current_lane") or "BA").strip()
+    target_lane = (body.get("target_lane") or "MA").strip()
+    current_step = int(body.get("current_step", 0))
+    years_left = int(body.get("years_left", 20))
+    degree_cost = float(body.get("degree_cost", 35000))
+    cola_rate = float(body.get("cola_rate", 0.025))
+
+    if not district:
+        raise HTTPException(status_code=400, detail="district is required")
+    if years_left < 1 or years_left > 50:
+        raise HTTPException(status_code=400, detail="years_left must be 1–50")
+    if cola_rate < 0 or cola_rate > 0.15:
+        raise HTTPException(status_code=400, detail="cola_rate must be 0–15%")
+
+    try:
+        with db._cursor() as cur:
+            cur.execute(
+                "SELECT school_year FROM salary_rules WHERE district_name = %s AND school_year = %s",
+                (district, _CURRENT_SCHOOL_YEAR),
+            )
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="District salary data not found")
+            school_year = row[0]
+
+            def _fetch_lane(lane: str) -> dict:
+                cur.execute(
+                    "SELECT experience_years, salary_amount FROM salary_schedules "
+                    "WHERE district_name = %s AND school_year = %s AND education_lane = %s "
+                    "ORDER BY experience_years",
+                    (district, school_year, lane),
+                )
+                rows = cur.fetchall()
+                return {r[0]: r[1] for r in rows}
+
+            ba_schedule = _fetch_lane(current_lane)
+            ma_schedule = _fetch_lane(target_lane)
+
+            # Try lane fallbacks if target not found
+            if not ma_schedule:
+                fallbacks = {
+                    "MA": [], "MA+15": ["MA"], "MA+30": ["MA+15", "MA"],
+                    "MA+45": ["MA+30", "MA+15", "MA"],
+                    "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
+                    "MA+90": ["MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+                    "PhD": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+                    "EdD": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+                    "DOC": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+                }
+                for fb in fallbacks.get(target_lane, []):
+                    ma_schedule = _fetch_lane(fb)
+                    if ma_schedule:
+                        target_lane = fb
+                        break
+
+        if not ba_schedule:
+            raise HTTPException(status_code=404, detail=f"No schedule found for lane {current_lane!r}")
+        if not ma_schedule:
+            raise HTTPException(status_code=404, detail=f"No schedule found for lane {target_lane!r} (or fallbacks)")
+
+        result = get_roi_verdict(
+            ba_json=ba_schedule,
+            ma_json=ma_schedule,
+            degree_cost=degree_cost,
+            current_step=current_step,
+            years_left=years_left,
+            cola_rate=cola_rate,
+        )
+        result["district"] = district
+        result["current_lane"] = current_lane
+        result["target_lane"] = target_lane
+        result["school_year"] = school_year
+        result["degree_cost"] = degree_cost
+        result["years_left"] = years_left
+        return result
+
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("salary_roi failed: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
 @app.post("/api/calculate-lifetime-earnings")
 async def calculate_lifetime_earnings(body: dict):
     """Calculate lifetime earnings with step increases over time."""
