@@ -808,8 +808,12 @@ async def get_salary_districts():
         logger.error("Failed to fetch salary districts: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve salary districts.")
 
+    _SALARY_CALC_HIDDEN = {"Adams 12 Five Star Schools"}
+
     by_region: dict = {}
     for name, region in rows:
+        if name in _SALARY_CALC_HIDDEN:
+            continue
         r = region or "Other"
         by_region.setdefault(r, [])
         if name not in by_region[r]:
