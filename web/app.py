@@ -92,6 +92,41 @@ _SALARY_NAME_ALIASES: dict[str, str] = {
 }
 
 
+def _lane_sort_key(lane: str) -> tuple:
+    """Return a sort key that orders education lanes in pedagogical progression.
+
+    Order: BA < BA+N (by credits) < MA < MA+N (by credits) < EdS < DOC-family
+    Anything unrecognised sorts after DOC.
+    """
+    import re as _re
+    l = lane.strip().upper().replace(" ", "").replace(".", "")
+
+    # DOC-family — always last
+    if l in ("DOC", "DOCTORATE", "PHD", "EDD", "EDDOCTORAT"):
+        return (5, 0, lane)
+    if l in ("EDS", "EDSPEC", "EDSPECIALIST"):
+        return (4, 0, lane)
+
+    # MA+N
+    m = _re.match(r"^(?:MA|MS)[+]?(\d+)$", l)
+    if m:
+        return (3, int(m.group(1)), lane)
+    # Bare MA/MS
+    if l in ("MA", "MS", "MAMS", "MAED", "MED"):
+        return (3, 0, lane)
+
+    # BA+N / BS+N
+    m = _re.match(r"^(?:BA|BS)[+]?(\d+)$", l)
+    if m:
+        return (2, int(m.group(1)), lane)
+    # Bare BA/BS
+    if l in ("BA", "BS", "BABS", "BACHELOR", "BACHELORS"):
+        return (1, 0, lane)
+
+    # Unknown — sort after DOC
+    return (6, 0, lane)
+
+
 def _parse_filename_hint(filename: str) -> tuple:
     """Parse admin filename convention 'District Name - YYYY-YYYY.pdf'.
 
@@ -3271,7 +3306,7 @@ def _audit_salary_rows(rows: list, region: str = "", overrides: dict = None) -> 
         return {"status": "NEEDS_REVIEW", "issues": ["No rows extracted"], "warnings": [], "stats": {}}
 
     salaries = [r["salary_amount"] for r in rows]
-    lanes = sorted(set(r["education_lane"] for r in rows))
+    lanes = sorted(set(r["education_lane"] for r in rows), key=_lane_sort_key)
     experiences = sorted(set(r["experience_years"] for r in rows))
     issues = []
     warnings = []
@@ -3895,11 +3930,7 @@ async def salary_wizard_get_district(
     overrides = data["overrides"]
     annotated = _annotate_salary_rows(data["schedule"], overrides)
 
-    _doc_lanes = {"doc", "doctorate", "phd", "edd", "eds"}
-    lanes = sorted(
-        set(r["education_lane"] for r in annotated),
-        key=lambda l: (1 if l.lower() in _doc_lanes else 0, l),
-    )
+    lanes = sorted(set(r["education_lane"] for r in annotated), key=_lane_sort_key)
     experiences = sorted(set(r["experience_years"] for r in annotated))
     school_year = annotated[0]["school_year"] if annotated else ""
 
