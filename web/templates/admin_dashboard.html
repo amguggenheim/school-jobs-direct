@@ -1165,7 +1165,8 @@
               </div>
 
               <div id="extraction-loading" style="display:none;" class="loading">
-                Uploading to Gemini and extracting…
+                <div>Uploading to Gemini and extracting…</div>
+                <div id="extraction-progress" style="font-size:12px;color:#718096;margin-top:6px;min-height:18px;"></div>
               </div>
               <div id="extraction-error" class="error-box" style="display:none;margin-top:12px;"></div>
 
@@ -2501,6 +2502,27 @@
       document.getElementById('batch-results').style.display = 'none';
       _lastExtractionResult = null;
 
+      // Progress steps — timed to match the server-side extraction phases
+      const _PROGRESS_STEPS = [
+        { msg: '🔍 Scanning PDF structure…',             ms: 2500  },
+        { msg: '📤 Uploading to Gemini…',                ms: 5000  },
+        { msg: '⏳ Gemini processing file…',             ms: 5000  },
+        { msg: '📊 Extracting salary grid…',             ms: 18000 },
+        { msg: '🔎 Checking for missing columns…',       ms: 7000  },
+        { msg: '✅ Verifying row completeness…',         ms: 7000  },
+        { msg: '🏁 Finishing up…',                       ms: 99999 },
+      ];
+      const _progressEl = document.getElementById('extraction-progress');
+      let _progressIdx = 0;
+      let _progressTimer = null;
+      function _advanceProgress() {
+        if (_progressIdx >= _PROGRESS_STEPS.length) return;
+        _progressEl.textContent = _PROGRESS_STEPS[_progressIdx].msg;
+        _progressTimer = setTimeout(_advanceProgress, _PROGRESS_STEPS[_progressIdx].ms);
+        _progressIdx++;
+      }
+      _advanceProgress();
+
       try {
         const formData = new FormData();
         formData.append('file', fileInput.files[0]);
@@ -2516,9 +2538,13 @@
         }
         const data = await resp.json();
         _lastExtractionResult = data;
+        clearTimeout(_progressTimer);
+        _progressEl.textContent = '';
         loading.style.display = 'none';
         renderExtractionResult(data);
       } catch (e) {
+        clearTimeout(_progressTimer);
+        _progressEl.textContent = '';
         loading.style.display = 'none';
         errBox.style.display = 'block';
         errBox.textContent = e.message;
