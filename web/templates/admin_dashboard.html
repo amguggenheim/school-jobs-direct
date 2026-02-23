@@ -1088,7 +1088,7 @@
         <div id="salary-coverage-view">
           <div class="header-row">
             <div>
-              <div class="timestamp" id="salary-note">Teacher salary schedule database</div>
+              <div class="timestamp" id="salary-note">Teacher salary schedule database &nbsp;<a href="/admin/salary-guide" target="_blank" style="font-size:12px;font-weight:600;color:#3182ce;text-decoration:none;background:#ebf8ff;border:1px solid #bee3f8;border-radius:10px;padding:2px 9px;">📋 Data Cleaning Guide</a></div>
             </div>
             <button class="btn" onclick="loadSalary(true)">Refresh</button>
           </div>
@@ -3508,9 +3508,9 @@
 
     // ── Lane rename ───────────────────────────────────────────────────────────
     const _STANDARD_LANES = [
-      { group: 'BA', lanes: ['BA', 'BA+15', 'BA+20', 'BA+30', 'BA+40', 'BA+45', 'BA+60', 'BA+75', 'BA+90', 'BA+120'] },
-      { group: 'MA', lanes: ['MA', 'MA+15', 'MA+20', 'MA+30', 'MA+45', 'MA+60', 'MA+75', 'MA+90'] },
-      { group: 'Advanced', lanes: ['EdS', 'DOC', 'Doctorate', 'PhD', 'EdD'] },
+      { group: 'Bachelor\'s', lanes: ['BA', 'BA+15'] },
+      { group: 'Master\'s',   lanes: ['MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90'] },
+      { group: 'Doctoral',    lanes: ['PhD', 'EdD', 'DOC', 'EdS'] },
     ];
 
     function startLaneRename(th, currentLane) {

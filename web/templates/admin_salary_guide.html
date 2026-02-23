@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Salary Data Cleaning Guide — OneBoard Admin</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+      background: #f1f5f9;
+      color: #1e293b;
+      line-height: 1.6;
+    }
+
+    /* ── Layout ── */
+    .page-header {
+      background: linear-gradient(135deg, #0f1d2e 0%, #1a3450 100%);
+      color: white;
+      padding: 36px 40px 32px;
+    }
+    .page-header h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 6px; }
+    .page-header p  { font-size: 14px; color: rgba(255,255,255,0.65); }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 36px 24px 80px;
+    }
+
+    /* ── Sections ── */
+    .section {
+      background: white;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      padding: 28px 32px;
+      margin-bottom: 24px;
+    }
+    .section h2 {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .section h3 {
+      font-size: 14px;
+      font-weight: 700;
+      color: #334155;
+      margin: 18px 0 6px;
+    }
+    .section p {
+      font-size: 14px;
+      color: #475569;
+      margin-bottom: 10px;
+    }
+    .section ul, .section ol {
+      font-size: 14px;
+      color: #475569;
+      padding-left: 20px;
+      margin-bottom: 10px;
+    }
+    .section li { margin-bottom: 5px; }
+
+    /* ── Steps ── */
+    .steps { counter-reset: step; }
+    .step {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .step-num {
+      flex-shrink: 0;
+      width: 28px;
+      height: 28px;
+      background: #1e3a5f;
+      color: white;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      margin-top: 1px;
+    }
+    .step-body { flex: 1; }
+    .step-body strong { font-size: 14px; color: #0f172a; }
+    .step-body p { margin-top: 4px; font-size: 13.5px; color: #475569; }
+
+    /* ── Lane table ── */
+    .lane-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin-top: 6px;
+    }
+    .lane-table th {
+      background: #f8fafc;
+      color: #64748b;
+      font-weight: 600;
+      text-align: left;
+      padding: 8px 12px;
+      border: 1px solid #e2e8f0;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .lane-table td {
+      padding: 8px 12px;
+      border: 1px solid #e2e8f0;
+      color: #1e293b;
+    }
+    .lane-table tr:nth-child(even) td { background: #f8fafc; }
+    .tag {
+      display: inline-block;
+      background: #e0f2fe;
+      color: #0369a1;
+      border-radius: 5px;
+      padding: 1px 7px;
+      font-size: 12px;
+      font-weight: 600;
+      margin: 1px 2px;
+      font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+    }
+
+    /* ── Tips / callouts ── */
+    .callout {
+      border-left: 3px solid #3b82f6;
+      background: #eff6ff;
+      border-radius: 0 8px 8px 0;
+      padding: 12px 16px;
+      margin: 10px 0;
+      font-size: 13.5px;
+      color: #1e40af;
+    }
+    .callout.warn {
+      border-color: #f59e0b;
+      background: #fffbeb;
+      color: #92400e;
+    }
+    .callout.green {
+      border-color: #22c55e;
+      background: #f0fdf4;
+      color: #166534;
+    }
+
+    /* ── FAQ ── */
+    details {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    details summary {
+      cursor: pointer;
+      padding: 12px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #0f172a;
+      background: #f8fafc;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    details summary::-webkit-details-marker { display: none; }
+    details summary::before {
+      content: '▶';
+      font-size: 10px;
+      color: #94a3b8;
+      transition: transform 0.15s;
+    }
+    details[open] summary::before { transform: rotate(90deg); }
+    details .faq-body {
+      padding: 14px 16px;
+      font-size: 13.5px;
+      color: #475569;
+      line-height: 1.65;
+    }
+    details .faq-body p { margin-bottom: 8px; }
+    details .faq-body ul { padding-left: 18px; }
+    details .faq-body li { margin-bottom: 4px; }
+
+    /* ── Back link ── */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: #3b82f6;
+      text-decoration: none;
+      margin-bottom: 20px;
+    }
+    .back-link:hover { text-decoration: underline; }
+
+    /* ── Kbd ── */
+    kbd {
+      display: inline-block;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e0;
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 12px;
+      font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+      color: #334155;
+    }
+  </style>
+</head>
+<body>
+
+<div class="page-header">
+  <h1>📋 Salary Data Cleaning Guide</h1>
+  <p>How to upload, review, and normalize teacher salary schedules in the OneBoard admin</p>
+</div>
+
+<div class="container">
+  <a class="back-link" href="/admin">← Back to Admin Dashboard</a>
+
+  <!-- ── Overview ─────────────────────────────────────────────────────── -->
+  <div class="section">
+    <h2>Overview</h2>
+    <p>
+      The salary pipeline lets you extract a district's teacher pay schedule from a PDF, review it in a
+      spreadsheet-style editor, and save it to the database. The public <strong>Salary Calculator</strong>
+      then looks up that data so teachers can estimate their pay at any district.
+    </p>
+    <p>
+      Clean data matters because the calculator looks up salaries by <em>exact lane name</em> and
+      <em>step number</em>. A column named <code>BA+30</code> won't match if the calculator expects
+      <code>BA+15</code> — so standardizing lane names before saving is the most important step.
+    </p>
+    <div class="callout green">
+      The calculator supports a specific set of lanes (listed in the reference table below). When a
+      district uses non-standard names, rename them to the closest supported lane.
+    </div>
+  </div>
+
+  <!-- ── Upload & clean workflow ──────────────────────────────────────── -->
+  <div class="section">
+    <h2>Step-by-Step Workflow</h2>
+    <div class="steps">
+
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-body">
+          <strong>Open the district's salary detail</strong>
+          <p>In the <em>Salary</em> tab, find the district in the coverage table and click its name to open the detail panel.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-body">
+          <strong>Extract from PDF</strong>
+          <p>Paste the PDF URL (or upload the file) into the <em>Extract from PDF</em> box and click <strong>Extract</strong>. The AI model reads the table and populates the editor with raw data.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-body">
+          <strong>Review the extracted table</strong>
+          <p>Scan every column header (lane) and every row (step). Common issues to look for:</p>
+          <ul>
+            <li>Lane names the calculator doesn't support (e.g., <code>BA+30</code>, <code>BA+45</code>)</li>
+            <li>Non-numeric values in salary cells (e.g., <code>$58,240</code> — the editor should strip the <code>$</code> and commas automatically, but verify)</li>
+            <li>Missing steps or extra blank rows at the top/bottom</li>
+            <li>Step numbers that don't start at 1 (some PDFs begin at 0 or 3)</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">4</div>
+        <div class="step-body">
+          <strong>Rename lane columns to supported names</strong>
+          <p>Double-click any column header to open the rename popup. Pick the closest supported lane from the buttons, or type a custom name. Use the <a href="#lane-reference">Lane Reference table</a> below if you're unsure.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">5</div>
+        <div class="step-body">
+          <strong>Fix any cell values</strong>
+          <p>Click any salary cell to edit it inline. Press <kbd>Tab</kbd> to move right, <kbd>Enter</kbd> to move down, <kbd>Escape</kbd> to cancel.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">6</div>
+        <div class="step-body">
+          <strong>Add or delete rows if needed</strong>
+          <p>Use the <strong>+ Add Row</strong> button below the table to append a new step. To delete a row, click the row number on the left and select <em>Delete row</em>. To paste an entire row from a spreadsheet, click the row number and choose <em>Paste row</em>, then paste your clipboard data.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">7</div>
+        <div class="step-body">
+          <strong>Save the schedule</strong>
+          <p>Click <strong>Save to Database</strong>. A success banner confirms the data was written. The public calculator will reflect the update immediately.</p>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── Lane reference ───────────────────────────────────────────────── -->
+  <div class="section" id="lane-reference">
+    <h2>Lane Naming Reference</h2>
+    <p>The calculator recognizes only the lanes in this table. Use the <em>Supported Name</em> column when renaming.</p>
+
+    <table class="lane-table">
+      <thead>
+        <tr>
+          <th>Group</th>
+          <th>Supported Lane Name</th>
+          <th>Also rename from…</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td rowspan="2"><strong>Bachelor's</strong></td>
+          <td><span class="tag">BA</span></td>
+          <td>B, Bach, Bachelors, BA+0</td>
+        </tr>
+        <tr>
+          <td><span class="tag">BA+15</span></td>
+          <td>BA+15, BA15, B+15, Bach+15</td>
+        </tr>
+        <tr>
+          <td rowspan="6"><strong>Master's</strong></td>
+          <td><span class="tag">MA</span></td>
+          <td>M, Mast, Masters, MA+0</td>
+        </tr>
+        <tr>
+          <td><span class="tag">MA+15</span></td>
+          <td>MA15, M+15, Mast+15</td>
+        </tr>
+        <tr>
+          <td><span class="tag">MA+30</span></td>
+          <td>MA30, M+30, MA+30hrs</td>
+        </tr>
+        <tr>
+          <td><span class="tag">MA+45</span></td>
+          <td>MA45, M+45</td>
+        </tr>
+        <tr>
+          <td><span class="tag">MA+60</span></td>
+          <td>MA60, M+60</td>
+        </tr>
+        <tr>
+          <td><span class="tag">MA+90</span></td>
+          <td>MA90, M+90</td>
+        </tr>
+        <tr>
+          <td rowspan="4"><strong>Doctoral</strong></td>
+          <td><span class="tag">PhD</span></td>
+          <td>Ph.D., PhD, Dr.</td>
+        </tr>
+        <tr>
+          <td><span class="tag">EdD</span></td>
+          <td>Ed.D., EdD</td>
+        </tr>
+        <tr>
+          <td><span class="tag">DOC</span></td>
+          <td>Doctorate, Doc, Doctor</td>
+        </tr>
+        <tr>
+          <td><span class="tag">EdS</span></td>
+          <td>Ed.S., EdS, Specialist</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout warn" style="margin-top:14px;">
+      <strong>Non-standard lanes (BA+30, BA+45, BA+120, MA+20, MA+75, etc.):</strong> The calculator doesn't
+      support these. Map them to the closest supported lane — typically the next step up or down. When in
+      doubt, use the <em>Custom name</em> field in the rename popup, but note that a custom name won't match
+      any calculator lookup.
+    </div>
+  </div>
+
+  <!-- ── Cell editing how-to ──────────────────────────────────────────── -->
+  <div class="section">
+    <h2>Editing the Salary Table</h2>
+
+    <h3>Edit a cell</h3>
+    <p>Click any salary cell to start editing. The cell turns into an input field. Press <kbd>Tab</kbd> (next column), <kbd>Enter</kbd> (next row), or <kbd>Escape</kbd> (cancel) to finish.</p>
+
+    <h3>Add a row</h3>
+    <p>Click <strong>+ Add Row</strong> below the table. A new empty row is appended at the bottom. Fill in the step number and salary values.</p>
+
+    <h3>Paste a row from a spreadsheet</h3>
+    <p>Copy a row in Excel/Google Sheets, then click the row-number button on the left side of the row you want to replace, and choose <em>Paste row</em>. The numbers from your clipboard are pasted into the cells in order.</p>
+
+    <h3>Delete a row</h3>
+    <p>Click the row-number button on the left and choose <em>Delete row</em>. The row is removed from the editor (not saved until you click <strong>Save to Database</strong>).</p>
+
+    <h3>Rename a column header (lane)</h3>
+    <p>Double-click the column header. The rename popup appears with quick-select buttons for every supported lane, plus a custom text field. Click a button to rename, or type a custom name and press <strong>Rename</strong>.</p>
+
+    <div class="callout">
+      Changes are not saved until you click <strong>Save to Database</strong>. You can freely edit and then
+      close the panel without saving if you want to discard changes.
+    </div>
+  </div>
+
+  <!-- ── Clear Audit ──────────────────────────────────────────────────── -->
+  <div class="section">
+    <h2>When to Use "Clear Audit"</h2>
+    <p>
+      Each saved salary schedule is stamped with an audit timestamp and source. The <strong>Clear Audit</strong>
+      button resets that stamp — use it when:
+    </p>
+    <ul>
+      <li>You've made significant corrections and want the record to reflect the new save date.</li>
+      <li>A previous import was flagged as incomplete and you've now provided full data.</li>
+      <li>You're re-importing from a corrected PDF and want a clean audit trail.</li>
+    </ul>
+    <div class="callout warn">
+      Don't use Clear Audit just to update the timestamp cosmetically — only use it when the underlying data
+      genuinely changed.
+    </div>
+  </div>
+
+  <!-- ── FAQ ──────────────────────────────────────────────────────────── -->
+  <div class="section">
+    <h2>FAQ &amp; Edge Cases</h2>
+
+    <details>
+      <summary>The PDF didn't extract cleanly — columns are merged or data is missing</summary>
+      <div class="faq-body">
+        <p>Some PDFs use images instead of selectable text. In that case:</p>
+        <ul>
+          <li>Try a different PDF source (district website vs. negotiated agreement document).</li>
+          <li>If the PDF is image-only, you'll need to manually enter data into the table.</li>
+          <li>For scanned PDFs with embedded OCR layers, extraction usually works but may have stray characters — clean them up in the cell editor.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>Adams 12-style column names (e.g., "Step 1 BA", "Step 1 MA")</summary>
+      <div class="faq-body">
+        <p>Some districts label columns with both the step and lane, producing headers like <em>Step 1 BA</em> instead of a single <em>BA</em> header. When this happens:</p>
+        <ul>
+          <li>The extractor may transpose rows and columns — double-check the table orientation.</li>
+          <li>Rename the column headers to just the lane name (e.g., <em>BA</em>), and make sure step numbers are in the leftmost column.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>The district only has a few lanes (e.g., BA and MA)</summary>
+      <div class="faq-body">
+        <p>That's fine — only include the lanes that exist in the schedule. There's no requirement to fill in every supported lane. The calculator will simply show only the lanes present in the database for that district.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>Steps don't start at 1, or there's a "Year 0" row</summary>
+      <div class="faq-body">
+        <p>The calculator matches by step number as stored. If the district's schedule starts at 0 or 3, enter the step numbers exactly as the district uses them — don't renumber. Teachers searching for "Step 5" will see the correct result as long as the stored data matches the district's official numbering.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>A lane name maps to two different supported lanes (e.g., BA+30 could be BA+15 or MA)</summary>
+      <div class="faq-body">
+        <p>Use your judgement based on the salary values. If the district's BA+30 salaries are close to a neighboring district's MA salaries, map it to <span class="tag">MA</span>. If they're closer to BA+15, use <span class="tag">BA+15</span>. When truly ambiguous, use the <em>Custom name</em> field and leave a note in the district's admin comments.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>There are duplicate lane names after renaming</summary>
+      <div class="faq-body">
+        <p>If two columns end up with the same name (e.g., you accidentally rename two different columns to <em>MA</em>), the second column will overwrite the first in the database. Verify all column headers are unique before saving.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>Salary values have dollar signs or commas</summary>
+      <div class="faq-body">
+        <p>The editor automatically strips <code>$</code> and <code>,</code> when you save. If you see them persisting after extraction, click the cell and re-type the numeric value (e.g., <code>58240</code> instead of <code>$58,240</code>).</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>I saved bad data — how do I undo it?</summary>
+      <div class="faq-body">
+        <p>There's no automatic undo, but you can re-extract from the PDF and save again. If the PDF is no longer available, manually correct the cells and save. For significant data loss, contact the engineering team to restore from a database backup.</p>
+      </div>
+    </details>
+
+  </div>
+
+</div>
+</body>
+</html>

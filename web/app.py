@@ -1718,6 +1718,11 @@ async def admin_dashboard(request: Request):
     return templates.TemplateResponse("admin_dashboard.html", {"request": request})
 
 
+@app.get("/admin/salary-guide", response_class=HTMLResponse)
+async def admin_salary_guide(request: Request):
+    return templates.TemplateResponse("admin_salary_guide.html", {"request": request})
+
+
 @app.get("/admin/analytics")
 async def admin_analytics_page(request: Request):
     return RedirectResponse("/admin", status_code=302)
