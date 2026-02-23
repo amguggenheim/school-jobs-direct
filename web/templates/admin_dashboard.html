@@ -576,6 +576,16 @@
       color: #cbd5e0;
       padding: 8px;
     }
+    .salary-pivot td.cell-new-empty {
+      text-align: center;
+      color: #a0aec0;
+      padding: 8px;
+      cursor: pointer;
+      background: #fffde7;
+    }
+    .salary-pivot td.cell-new-empty:hover {
+      background: #fff9c4;
+    }
     /* Cell inner wrapper */
     .cell-inner {
       display: flex;
@@ -3393,12 +3403,27 @@
       }
 
       if (targetRow) {
-        // Update the existing cell in that column
+        // Make all missing cells in the row editable (in case they weren't already)
         const cells = [...targetRow.querySelectorAll('td')];
-        // cells[0] = step-label, cells[1..] align with headers[1..]
-        const cellIdx = colIdx - 1; // offset for step-label cell
+        for (let i = 1; i < headers.length; i++) {
+          const colLane = headers[i].textContent.trim();
+          const td = cells[i]; // cells[0] = step-label
+          if (!td) continue;
+          if (!td.dataset.exp) {
+            td.dataset.exp  = step;
+            td.dataset.lane = colLane;
+            td.dataset.amt  = td.dataset.amt || '0';
+            td.onclick = function() { startCellEdit(this); };
+            if (!td.classList.contains('cell-ok') && !td.classList.contains('cell-error') &&
+                !td.classList.contains('cell-warning') && !td.classList.contains('cell-modified')) {
+              td.className = 'cell-new-empty';
+            }
+          }
+        }
+        // Update the target cell with the entered salary
+        const cellIdx = colIdx - 1;
         const td = cells[cellIdx];
-        if (td && td.dataset.amt && parseInt(td.dataset.amt, 10) > 0) {
+        if (td && parseInt(td.dataset.amt, 10) > 0) {
           if (!confirm(`Step ${step} / ${lane} already has $${parseInt(td.dataset.amt,10).toLocaleString()}. Overwrite?`)) return;
         }
         if (td) {
@@ -3420,17 +3445,19 @@
         newTr.appendChild(stepTd);
 
         for (let i = 1; i < headers.length; i++) {
+          const colLane = headers[i].textContent.trim();
           const td = document.createElement('td');
+          td.dataset.exp  = step;
+          td.dataset.lane = colLane;
+          td.onclick = function() { startCellEdit(this); };
           if (i === colIdx) {
-            td.className    = 'cell-modified';
-            td.dataset.exp  = step;
-            td.dataset.lane = lane;
-            td.dataset.amt  = salary;
-            td.onclick = function() { startCellEdit(this); };
+            td.className   = 'cell-modified';
+            td.dataset.amt = salary;
             td.innerHTML = `<div class="cell-inner"><span class="cell-value">$${salary.toLocaleString()}</span></div>`;
           } else {
-            td.className = 'cell-missing';
-            td.innerHTML = '<div class="cell-inner"><span class="cell-value">—</span></div>';
+            td.className   = 'cell-new-empty';
+            td.dataset.amt = '0';
+            td.innerHTML   = '<div class="cell-inner"><span class="cell-value">—</span></div>';
           }
           newTr.appendChild(td);
         }
@@ -3566,8 +3593,8 @@
       if (!isNaN(newAmt) && newAmt > 0 && newAmt !== originalAmt) {
         td.dataset.amt = newAmt;
         span.textContent = '$' + newAmt.toLocaleString();
-        // Clear error/warning, mark as locally modified
-        td.classList.remove('cell-error', 'cell-warning', 'cell-verified', 'cell-ok');
+        // Clear error/warning/empty, mark as locally modified
+        td.classList.remove('cell-error', 'cell-warning', 'cell-verified', 'cell-ok', 'cell-new-empty');
         td.classList.add('cell-modified');
         td.removeAttribute('data-tip');
         const verifyBtn = td.querySelector('.cell-verify-btn');
