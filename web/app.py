@@ -91,6 +91,49 @@ _SALARY_NAME_ALIASES: dict[str, str] = {
     "saint vrain valley schools": "St Vrain Valley Schools",
 }
 
+# Lane name aliases: maps common PDF variants → canonical calculator lane names.
+# Keys are lowercase/stripped. Non-standard credit lanes (e.g. BA+30) are left
+# as-is so the human cleaner can decide which supported lane to map them to.
+_LANE_ALIASES: dict[str, str] = {
+    # BA variants
+    "b": "BA", "ba/bs": "BA", "bs": "BA", "bach": "BA",
+    "bachelor": "BA", "bachelors": "BA", "bachelor's": "BA",
+    "bachelor of arts": "BA", "bachelor of science": "BA",
+    "ba+0": "BA", "bs+0": "BA",
+    # BA+15 variants
+    "ba15": "BA+15", "bs+15": "BA+15", "ba + 15": "BA+15",
+    # MA variants
+    "m": "MA", "ma/ms": "MA", "ms": "MA",
+    "med": "MA", "m.ed": "MA", "m.ed.": "MA",
+    "mast": "MA", "masters": "MA", "master's": "MA",
+    "master of arts": "MA", "master of science": "MA",
+    "master of education": "MA",
+    "ma+0": "MA", "ms+0": "MA",
+    # MA credit variants (normalize spacing/no-plus forms)
+    "ma15": "MA+15", "ms+15": "MA+15", "ma + 15": "MA+15",
+    "ma30": "MA+30", "ms+30": "MA+30", "ma + 30": "MA+30",
+    "ma45": "MA+45", "ms+45": "MA+45", "ma + 45": "MA+45",
+    "ma60": "MA+60", "ms+60": "MA+60", "ma + 60": "MA+60",
+    "ma90": "MA+90", "ms+90": "MA+90", "ma + 90": "MA+90",
+    # Doctoral variants
+    "doc": "DOC", "doctorate": "DOC", "doctor": "DOC", "doctoral": "DOC",
+    "ph.d.": "PhD", "ph.d": "PhD",
+    "ed.d.": "EdD", "ed.d": "EdD",
+    "ed.s.": "EdS", "ed.s": "EdS", "eds": "EdS",
+    "specialist": "EdS", "education specialist": "EdS",
+}
+
+
+def _normalize_lane_name(lane: str) -> str:
+    """Map a raw PDF lane name to the closest canonical calculator lane.
+
+    Only normalises unambiguous text aliases (e.g. 'Bachelors' → 'BA').
+    Non-standard credit lanes like 'BA+30' are returned unchanged so the
+    human cleaner can decide the correct mapping.
+    """
+    key = lane.strip().lower()
+    return _LANE_ALIASES.get(key, lane.strip())
+
 
 def _lane_sort_key(lane: str) -> tuple:
     """Return a sort key that orders education lanes in pedagogical progression.
@@ -153,10 +196,13 @@ def _normalize_district_name(district_name: str) -> str:
       2. Exact case-insensitive DB match
       3. Canonical name contains the extracted name (substring)
       4. Extracted name contains the canonical name (substring)
+      5. Fuzzy difflib match against all district names (cutoff 0.6)
 
     Returns the canonical name if exactly one match is found, otherwise the
     original extracted name unchanged.
     """
+    import difflib as _difflib
+
     if not district_name:
         return district_name
     name_lower = district_name.strip().lower()
@@ -180,6 +226,18 @@ def _normalize_district_name(district_name: str) -> str:
             rows = cur.fetchall()
             if len(rows) == 1:
                 return rows[0][0]
+            # 5. Fuzzy match — handles typos and near-misses like
+            #    "St. Vrain Public Schools" → "St Vrain Valley Schools"
+            cur.execute("SELECT name FROM districts")
+            all_names = [r[0] for r in cur.fetchall()]
+        matches = _difflib.get_close_matches(
+            district_name.strip(), all_names, n=1, cutoff=0.6
+        )
+        if matches:
+            logger.info(
+                "District fuzzy match: %r → %r", district_name.strip(), matches[0]
+            )
+            return matches[0]
     except Exception:
         pass
     return district_name
@@ -2649,7 +2707,7 @@ Rules:
 - schedule rows are compact 3-element arrays: [experience_years, "education_lane", salary_amount]
   e.g. [0,"BA",55000] — NOT objects. This compact format is REQUIRED to fit all rows in the output.
 - experience_years: integer (start at 0 or 1 depending on the document — use whatever the table shows)
-- education_lane: exact lane name from document (e.g. "BA", "BA+15", "BA+30", "MA", "MA+15", "MA+30", "MA+45", "MA+60", "MA+90", "DOC", "PhD", "EdD", "Doctorate")
+- education_lane: normalize to the canonical name where unambiguous. Supported canonical names: BA, BA+15, MA, MA+15, MA+30, MA+45, MA+60, MA+90, PhD, EdD, DOC, EdS. Text aliases must be normalized: "Bachelors"/"Bachelor's"/"Bachelor of Arts" → "BA"; "Masters"/"Master's"/"Master of Education" → "MA"; "Doctorate"/"Doctor" → "DOC"; "Ph.D."/"Ph.D" → "PhD"; "Ed.D."/"Ed.D" → "EdD"; "Ed.S."/"Ed.S" → "EdS". For credit-hour lanes not in the supported set (e.g. "BA+30", "BA+45", "MA+20", "MA+75"), use the exact label from the document — do not guess a mapping.
 - salary_amount: integer dollars only, no decimals or symbols
 - CRITICAL: Extract EVERY row and EVERY column from the table — do NOT stop early. If the table has 30 steps, return all 30. If it has a DOC/Doctorate/PhD column, that column MUST be included.
 - CRITICAL: The rightmost columns (Doctorate/DOC/PhD/EdD) are often missed — always include them.
@@ -3514,7 +3572,7 @@ async def salary_wizard_extract(
                     "district_name": district_name,
                     "school_year": sy,
                     "experience_years": int(exp_yr),
-                    "education_lane": str(edu_lane).strip(),
+                    "education_lane": _normalize_lane_name(str(edu_lane)),
                     "salary_amount": int(sal_amt),
                 })
             except (KeyError, ValueError, TypeError, IndexError):
