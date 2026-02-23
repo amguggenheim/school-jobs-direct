@@ -3054,6 +3054,25 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
             # If pdfplumber detected more steps than Gemini extracted, request the gap.
             if table_hint:
                 import re as _re
+
+                def _parse_gap_response(text: str) -> list:
+                    """Parse the compact gap-row JSON, handling markdown fences and
+                    multiple possible key names / full nested format."""
+                    cleaned = text.strip()
+                    for fence in ("```json", "```JSON", "```"):
+                        if cleaned.startswith(fence):
+                            cleaned = cleaned[len(fence):].lstrip()
+                    if cleaned.endswith("```"):
+                        cleaned = cleaned[:-3].rstrip()
+                    data = json.loads(cleaned)
+                    # Compact format: {"rows": [[step, lane, salary], ...]}
+                    rows = data.get("rows") or data.get("schedule") or []
+                    # Full nested format: {"years": [{"schedule": [...]}]}
+                    if not rows and data.get("years"):
+                        for ye in (data["years"] or []):
+                            rows.extend(ye.get("schedule") or [])
+                    return rows
+
                 m = _re.search(r"steps (\d+)[–\-](\d+)", table_hint)
                 if m:
                     expected_max = int(m.group(2))
@@ -3061,43 +3080,81 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
                         schedule = year_entry.get("schedule") or []
                         if not schedule:
                             continue
-                        extracted_max = max(
+
+                        def _sched_max(sched):
+                            return max(
+                                (r[0] if isinstance(r, list) else r.get("experience_years", 0))
+                                for r in sched
+                            )
+
+                        extracted_max = _sched_max(schedule)
+                        if extracted_max >= expected_max:
+                            continue
+
+                        # Collect context so the prompt is precise
+                        extracted_steps = sorted(set(
                             (r[0] if isinstance(r, list) else r.get("experience_years", 0))
                             for r in schedule
+                        ))
+                        lane_names = sorted(set(
+                            (str(r[1]) if isinstance(r, list) else str(r.get("education_lane", "")))
+                            for r in schedule
+                        ))
+
+                        # If truncation recovery was used, back off by 1 —
+                        # the last extracted row may be incomplete/wrong
+                        missing_from = max(1, extracted_max - (1 if _was_truncated else 0))
+                        logger.info(
+                            "[Gemini] Missing rows detected: extracted up to step %d, expected %d — requesting steps %d–%d",
+                            extracted_max, expected_max, missing_from, expected_max,
                         )
-                        if extracted_max < expected_max:
-                            # If truncation recovery was used, back off by 1 —
-                            # the last extracted row may be incomplete/wrong
-                            missing_from = max(1, extracted_max - (1 if _was_truncated else 0))
-                            logger.info(
-                                "[Gemini] Missing rows detected: extracted up to step %d, expected %d — requesting steps %d–%d",
-                                extracted_max, expected_max, missing_from, expected_max,
-                            )
+
+                        for gap_attempt in range(2):   # try up to twice
                             gap_prompt = (
-                                f"The previous extraction of this salary schedule PDF stopped at step {extracted_max} "
-                                f"but the table continues to step {expected_max}. "
-                                f"Extract ONLY the rows for steps {missing_from} through {expected_max} across ALL education lanes.\n\n"
-                                f"Return ONLY this compact JSON — no markdown, no explanation:\n"
-                                f'{{\"rows\":[[{missing_from},"BA",62000],[{missing_from},"MA",65000]]}}\n\n'
+                                f"This salary schedule PDF has already been partially extracted.\n"
+                                f"Steps already captured: {extracted_steps}.\n"
+                                f"Education lane names already identified: {lane_names}.\n\n"
+                                f"The salary table CONTINUES past step {extracted_max} — it goes all the way to step {expected_max}.\n"
+                                f"Extract ONLY the rows for steps {missing_from} through {expected_max}.\n"
+                                f"Use EXACTLY these lane names (match spelling and capitalisation): {lane_names}\n\n"
+                                f"Return ONLY this compact JSON — no markdown fences, no explanation:\n"
+                                f'{{\"rows\":[[{missing_from},\"{lane_names[0] if lane_names else "BA"}\",62000]]}}\n\n'
                                 f"Rules:\n"
                                 f"- rows: compact 3-element arrays [experience_step, \"lane_name\", salary_amount]\n"
-                                f"- Include ALL lanes from the table for steps {missing_from}–{expected_max}\n"
-                                f"- salary_amount: integer dollars only\n"
-                                f"- CRITICAL: Return ONLY the JSON object. No markdown fences."
+                                f"- Include ALL lanes for EVERY step from {missing_from} to {expected_max}\n"
+                                f"- salary_amount: integer dollars, no commas\n"
+                                f"- CRITICAL: Return ONLY the JSON object."
                             )
                             try:
                                 time.sleep(2)
-                                gap_text = _call_gemini(gap_prompt, max_tokens=4096)
-                                gap_data = json.loads(gap_text)
-                                gap_rows = gap_data.get("rows") or []
+                                gap_text = _call_gemini(gap_prompt, max_tokens=8192)
+                                gap_rows = _parse_gap_response(gap_text)
                                 if gap_rows:
+                                    added = 0
                                     for r in gap_rows:
                                         if isinstance(r, list) and len(r) >= 3:
                                             schedule.append(r)
+                                            added += 1
+                                        elif isinstance(r, dict) and "experience_years" in r:
+                                            schedule.append(r)
+                                            added += 1
                                     year_entry["schedule"] = schedule
-                                    logger.info("[Gemini] Added %d gap rows (steps %d–%d)", len(gap_rows), missing_from, expected_max)
+                                    logger.info("[Gemini] Gap pass %d: added %d rows (steps %d–%d)",
+                                                gap_attempt + 1, added, missing_from, expected_max)
+                                    # Check if we still have a gap
+                                    new_max = _sched_max(schedule)
+                                    if new_max >= expected_max:
+                                        break  # done
+                                    # Still short — update missing_from and retry
+                                    missing_from = max(1, new_max)
+                                    logger.info("[Gemini] Still missing steps after gap pass %d (max=%d); retrying…",
+                                                gap_attempt + 1, new_max)
+                                else:
+                                    logger.warning("[Gemini] Gap pass %d returned no rows", gap_attempt + 1)
+                                    break
                             except Exception as exc:
-                                logger.warning("[Gemini] Gap row follow-up failed: %s", exc)
+                                logger.warning("[Gemini] Gap row pass %d failed: %s", gap_attempt + 1, exc)
+                                break
 
             return result
         finally:
