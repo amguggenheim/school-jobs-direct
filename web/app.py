@@ -99,28 +99,31 @@ def _lane_sort_key(lane: str) -> tuple:
     Anything unrecognised sorts after DOC.
     """
     import re as _re
+    # Normalise: upper, strip spaces/dots, collapse slash aliases (BA/BS → BA)
     l = lane.strip().upper().replace(" ", "").replace(".", "")
+    l = _re.sub(r"BA/BS|BS/BA", "BA", l)
+    l = _re.sub(r"MA/MS|MS/MA", "MA", l)
 
     # DOC-family — always last
-    if l in ("DOC", "DOCTORATE", "PHD", "EDD", "EDDOCTORAT"):
+    if l in ("DOC", "DOCTORATE", "PHD", "EDD", "EDDOCTORAT", "EDDDOCTORATE"):
         return (5, 0, lane)
-    if l in ("EDS", "EDSPEC", "EDSPECIALIST"):
+    if l in ("EDS", "EDSPEC", "EDSPECIALIST", "EDUCATIONSPECIALIST"):
         return (4, 0, lane)
 
-    # MA+N
-    m = _re.match(r"^(?:MA|MS)[+]?(\d+)$", l)
+    # MA+N (e.g. MA+30, MA45, MS+60)
+    m = _re.match(r"^(?:MA|MS|MED|MAED)[+]?(\d+)$", l)
     if m:
         return (3, int(m.group(1)), lane)
-    # Bare MA/MS
-    if l in ("MA", "MS", "MAMS", "MAED", "MED"):
+    # Bare MA/MS/MED
+    if l in ("MA", "MS", "MAMS", "MAED", "MED", "MAORMA"):
         return (3, 0, lane)
 
-    # BA+N / BS+N
+    # BA+N / BS+N (e.g. BA+30, BA45, BS+60)
     m = _re.match(r"^(?:BA|BS)[+]?(\d+)$", l)
     if m:
         return (2, int(m.group(1)), lane)
     # Bare BA/BS
-    if l in ("BA", "BS", "BABS", "BACHELOR", "BACHELORS"):
+    if l in ("BA", "BS", "BABS", "BACHELOR", "BACHELORS", "BACHELORSORARTSORBACHELOR"):
         return (1, 0, lane)
 
     # Unknown — sort after DOC
@@ -843,7 +846,7 @@ async def get_salary_districts():
         logger.error("Failed to fetch salary districts: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve salary districts.")
 
-    _SALARY_CALC_HIDDEN = {"Adams 12 Five Star Schools"}
+    _SALARY_CALC_HIDDEN: set = set()  # add district names here to hide from public calc
 
     by_region: dict = {}
     for name, region in rows:

@@ -565,12 +565,26 @@
       color: #4a5568;
       font-weight: 600;
       text-align: center;
-      padding: 8px 12px;
+      padding: 6px 8px;
       position: sticky;
       left: 0;
       z-index: 1;
       border-right: 2px solid #e2e8f0;
+      white-space: nowrap;
     }
+    .row-del-btn, .row-paste-btn {
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-size: 11px;
+      padding: 1px 3px;
+      border-radius: 3px;
+      opacity: 0.4;
+      transition: opacity .15s;
+      vertical-align: middle;
+    }
+    .row-del-btn:hover { opacity: 1; background: #fed7d7; color: #e53e3e; }
+    .row-paste-btn:hover { opacity: 1; background: #bee3f8; }
     .salary-pivot td.cell-missing {
       text-align: center;
       color: #cbd5e0;
@@ -3341,7 +3355,7 @@
       html += '</tr></thead><tbody>';
 
       for (const exp of experiences) {
-        html += `<tr><td class="step-label">${exp}</td>`;
+        html += `<tr><td class="step-label"><button class="row-del-btn" title="Delete row" onclick="this.closest('tr').remove()">✕</button>${exp}</td>`;
         for (const lane of lanes) {
           const row = grid[exp]?.[lane];
           if (!row) { html += '<td class="cell-missing"><div class="cell-inner"><span class="cell-value">—</span></div></td>'; continue; }
@@ -3400,9 +3414,24 @@
       newTr.className = 'new-pending-row';
       newTr.style.background = '#f0f9ff';
 
-      // Editable step-number cell
+      // Editable step-number cell with delete + paste buttons
       const stepTd = document.createElement('td');
       stepTd.className = 'step-label';
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'row-del-btn';
+      delBtn.title = 'Delete row';
+      delBtn.textContent = '✕';
+      delBtn.onclick = () => newTr.remove();
+      stepTd.appendChild(delBtn);
+
+      const pasteBtn = document.createElement('button');
+      pasteBtn.className = 'row-paste-btn';
+      pasteBtn.title = 'Paste row from clipboard (tab-separated)';
+      pasteBtn.textContent = '📋';
+      pasteBtn.onclick = () => pasteRowFromClipboard(newTr);
+      stepTd.appendChild(pasteBtn);
+
       const stepInput = document.createElement('input');
       stepInput.type        = 'number';
       stepInput.className   = 'step-input';
@@ -3410,6 +3439,13 @@
       stepInput.max         = '99';
       stepInput.placeholder = '#';
       stepInput.style.cssText = 'width:44px;border:1.5px solid #90cdf4;border-radius:4px;padding:2px 4px;font-size:13px;text-align:center;background:#ebf8ff;';
+      stepInput.onkeydown = e => {
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          const firstCell = newTr.querySelector('td[data-lane]');
+          if (firstCell) firstCell.click();
+        }
+      };
       stepTd.appendChild(stepInput);
       newTr.appendChild(stepTd);
 
@@ -3427,6 +3463,47 @@
 
       tbody.appendChild(newTr);
       stepInput.focus();
+    }
+
+    // ── Paste row from clipboard ───────────────────────────────────────────────
+    async function pasteRowFromClipboard(tr) {
+      let text;
+      try {
+        text = await navigator.clipboard.readText();
+      } catch(e) {
+        alert('Clipboard read failed. Make sure the page has clipboard permission.\n' + e.message);
+        return;
+      }
+      // Tab-separated values from a spreadsheet
+      const values = text.trim().replace(/\r/g, '').split('\t');
+      const cells = [...tr.querySelectorAll('td[data-lane]')];
+      if (!values.length || !cells.length) return;
+
+      // Auto-detect: if first value looks like a step number and count lines up, use offset
+      let offset = 0;
+      const maybeStep = parseFloat(values[0]?.replace(/[^0-9.]/g, ''));
+      if (!isNaN(maybeStep) && values.length === cells.length + 1) {
+        offset = 1;
+        const stepInput = tr.querySelector('.step-input');
+        if (stepInput) stepInput.value = Math.round(maybeStep);
+      }
+
+      let filled = 0;
+      for (let i = 0; i < cells.length; i++) {
+        const raw = (values[i + offset] || '').replace(/[$,\s]/g, '');
+        const amt = parseInt(raw, 10);
+        if (!isNaN(amt) && amt > 0) {
+          const td = cells[i];
+          td.dataset.amt = String(amt);
+          const span = td.querySelector('.cell-value');
+          if (span) span.textContent = '$' + amt.toLocaleString();
+          else td.textContent = '$' + amt.toLocaleString();
+          td.classList.remove('cell-missing', 'cell-new-empty');
+          td.classList.add('cell-modified');
+          filled++;
+        }
+      }
+      if (!filled) alert('No numeric salary values found in clipboard. Copy a row of numbers from a spreadsheet and try again.');
     }
 
     // ── Lane rename ───────────────────────────────────────────────────────────
@@ -3565,7 +3642,14 @@
       input.onkeydown = e => {
         if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
         if (e.key === 'Escape') { td.dataset.amt = amt; input.remove(); span.style.display = ''; }
-        if (e.key === 'Tab') { input.blur(); }
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          const allCells = [...document.querySelectorAll('#salary-pivot-container td[data-lane]')];
+          const idx = allCells.indexOf(td);
+          input.blur();
+          const next = e.shiftKey ? allCells[idx - 1] : allCells[idx + 1];
+          if (next) next.click();
+        }
       };
 
       span.style.display = 'none';
