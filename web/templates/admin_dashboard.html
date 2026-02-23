@@ -3121,7 +3121,11 @@
 
         const distNameJs = esc(d.district_name).replace(/'/g, "\\'");
         const yearJs = esc(d.school_year || '').replace(/'/g, "\\'");
-        return `<tr style="cursor:pointer;" onclick="openSalaryDetail('${distNameJs}', '${yearJs}')" title="Click to open visual auditor">
+        const isClean = d.audit_status === 'OK' || !!d.audit_cleared_at;
+        const rowStyle = isClean
+          ? 'cursor:pointer;border-left:3px solid #48bb78;background:#f0fdf4;'
+          : 'cursor:pointer;';
+        return `<tr style="${rowStyle}" onclick="openSalaryDetail('${distNameJs}', '${yearJs}')" title="Click to open visual auditor">
           <td><strong>${esc(d.district_name)}</strong></td>
           <td>${esc(d.school_year)}</td>
           <td>${d.row_count}</td>
@@ -3325,7 +3329,10 @@
       const { error_count, warning_count, verified_count, status } = summary;
       let html = '';
       if (status === 'OK') {
-        html = '<div class="audit-chip audit-chip-ok">✓ All cells passed</div>';
+        html = `<div style="background:#f0fdf4;border:2px solid #86efac;border-radius:8px;padding:14px 18px;display:flex;align-items:center;gap:12px;color:#15803d;font-weight:700;font-size:15px;width:100%;box-sizing:border-box;">
+          <span style="font-size:22px;line-height:1;">✅</span>
+          <span>Schedule is clean — all cells passed validation</span>
+        </div>`;
       } else {
         if (error_count > 0) html += `<div class="audit-chip audit-chip-error">● ${error_count} Error${error_count !== 1 ? 's' : ''}</div>`;
         if (warning_count > 0) html += `<div class="audit-chip audit-chip-warn">◐ ${warning_count} Warning${warning_count !== 1 ? 's' : ''}</div>`;
