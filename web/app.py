@@ -2794,6 +2794,23 @@ async def admin_rescrape_district(
     })
 
 
+@app.post("/api/admin/dismiss-stale")
+async def admin_dismiss_stale(request: Request):
+    """Remove a district from the in-memory stale list without re-scraping."""
+    _check_admin_key(request)
+    body = await request.json()
+    district = (body.get("district") or "").strip()
+    if not district:
+        raise HTTPException(status_code=400, detail="district required")
+    global _last_scrape_result
+    if _last_scrape_result is not None:
+        _last_scrape_result.stale_districts = [
+            s for s in _last_scrape_result.stale_districts if s[0] != district
+        ]
+    logger.info("Admin dismissed stale alert for: %s", district)
+    return JSONResponse({"ok": True, "district": district})
+
+
 @app.post("/api/admin/enable-district")
 async def admin_enable_district(
     request: Request,

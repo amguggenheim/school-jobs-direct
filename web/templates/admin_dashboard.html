@@ -2239,10 +2239,10 @@
       if ((data.stale_districts || []).length > 0) {
         const list = data.stale_districts.map(sd => {
           const drop = sd.previous > 0 ? Math.round((1 - sd.current / sd.previous) * 100) : 100;
-          return `<strong>${esc(sd.name)}</strong>: ${sd.previous} &rarr; ${sd.current} (&#8722;${drop}%)`;
-        }).join(', ');
+          return `<span style="white-space:nowrap;"><strong>${esc(sd.name)}</strong>: ${sd.previous} &rarr; ${sd.current} (&#8722;${drop}%) <button onclick="dismissStaleAlert('${esc(sd.name).replace(/'/g,"\\'")}',this)" style="font-size:11px;padding:1px 6px;border:1px solid #c05621;border-radius:4px;background:#fff;color:#c05621;cursor:pointer;margin-left:4px;">✕ dismiss</button></span>`;
+        }).join(' &nbsp; ');
         alertsHtml += `<div class="alert-box orange">
-          <strong>Stale Districts (&gt;50% job count drop):</strong> ${list}
+          <strong>Stale Districts (&gt;50% job count drop):</strong><br style="margin-bottom:4px;"> ${list}
         </div>`;
       }
       if ((data.url_updated_districts || []).length > 0) {
@@ -3594,10 +3594,29 @@
           { method, headers: { 'X-Admin-Key': adminKey } }
         );
         if (!resp.ok) throw new Error((await resp.json()).detail || resp.status);
-        _updateClearAuditBtn(!_auditCleared);
         tabLoaded.salary = false;  // refresh list badge next time
+        // Reload the detail view so cells and audit summary bar reflect the new state
+        await openSalaryDetail(district, year, { pushState: false });
       } catch (e) {
         alert('Failed: ' + e.message);
+      }
+    }
+
+    async function dismissStaleAlert(district, btn) {
+      try {
+        const resp = await fetch('/api/admin/dismiss-stale', {
+          method: 'POST',
+          headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ district }),
+        });
+        if (!resp.ok) throw new Error((await resp.json()).detail || resp.status);
+        // Remove just this district's entry from the alert box
+        btn.closest('span').remove();
+        // If the alert box is now empty (no more district entries), remove it too
+        const box = document.querySelector('.alert-box.orange');
+        if (box && !box.querySelector('span')) box.remove();
+      } catch (e) {
+        alert('Dismiss failed: ' + e.message);
       }
     }
 
