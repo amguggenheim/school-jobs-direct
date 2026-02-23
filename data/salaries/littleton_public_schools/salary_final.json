@@ -1,0 +1,604 @@
+{
+  "district_name": "Littleton Public Schools",
+  "school_year": "2025-26",
+  "source_file": "data/littleton_salary_schedule.csv",
+  "rules": {
+    "school_year": "2025-26",
+    "max_entry_experience": 8,
+    "nbct_stipend": null,
+    "notes": "Max 8 years experience credit (9 steps). Must be within last 10 years. HR may grant additional credit in district's best interest."
+  },
+  "schedule": [
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA",
+      "salary_amount": 58038
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA+20",
+      "salary_amount": 59779
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA+40",
+      "salary_amount": 61573
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA",
+      "salary_amount": 63420
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+15",
+      "salary_amount": 65322
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+30",
+      "salary_amount": 67282
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+45",
+      "salary_amount": 69301
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+60",
+      "salary_amount": 71380
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+90",
+      "salary_amount": 73521
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA",
+      "salary_amount": 60360
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+20",
+      "salary_amount": 62170
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+40",
+      "salary_amount": 64035
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA",
+      "salary_amount": 65957
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+15",
+      "salary_amount": 67935
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+30",
+      "salary_amount": 69973
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+45",
+      "salary_amount": 72073
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+60",
+      "salary_amount": 74235
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+90",
+      "salary_amount": 76462
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA",
+      "salary_amount": 62170
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+20",
+      "salary_amount": 64035
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+40",
+      "salary_amount": 65957
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA",
+      "salary_amount": 67935
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+15",
+      "salary_amount": 69973
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+30",
+      "salary_amount": 72073
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+45",
+      "salary_amount": 74235
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+60",
+      "salary_amount": 76462
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+90",
+      "salary_amount": 79520
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA",
+      "salary_amount": 64035
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+20",
+      "salary_amount": 65957
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+40",
+      "salary_amount": 67935
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA",
+      "salary_amount": 69973
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+15",
+      "salary_amount": 72073
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+30",
+      "salary_amount": 74235
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+45",
+      "salary_amount": 76462
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+60",
+      "salary_amount": 78756
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+90",
+      "salary_amount": 82701
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA",
+      "salary_amount": 65957
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+20",
+      "salary_amount": 67935
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+40",
+      "salary_amount": 69973
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA",
+      "salary_amount": 72073
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+15",
+      "salary_amount": 74235
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+30",
+      "salary_amount": 76462
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+45",
+      "salary_amount": 78756
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+60",
+      "salary_amount": 81118
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+90",
+      "salary_amount": 85182
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA",
+      "salary_amount": 67935
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+20",
+      "salary_amount": 69973
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+40",
+      "salary_amount": 72073
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA",
+      "salary_amount": 74235
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+15",
+      "salary_amount": 76462
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+30",
+      "salary_amount": 78756
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+45",
+      "salary_amount": 81118
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+60",
+      "salary_amount": 83552
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+90",
+      "salary_amount": 87738
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA",
+      "salary_amount": 69973
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+20",
+      "salary_amount": 72073
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+40",
+      "salary_amount": 74235
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA",
+      "salary_amount": 76462
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+15",
+      "salary_amount": 78756
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+30",
+      "salary_amount": 81118
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+45",
+      "salary_amount": 83552
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+60",
+      "salary_amount": 86059
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+90",
+      "salary_amount": 90370
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA",
+      "salary_amount": 69973
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+20",
+      "salary_amount": 74235
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+40",
+      "salary_amount": 76462
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA",
+      "salary_amount": 78756
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+15",
+      "salary_amount": 81118
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+30",
+      "salary_amount": 83552
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+45",
+      "salary_amount": 86059
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+60",
+      "salary_amount": 88640
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+90",
+      "salary_amount": 93081
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA",
+      "salary_amount": 69973
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+20",
+      "salary_amount": 75719
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+40",
+      "salary_amount": 77991
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA",
+      "salary_amount": 80331
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+15",
+      "salary_amount": 82741
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+30",
+      "salary_amount": 85223
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+45",
+      "salary_amount": 87780
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+60",
+      "salary_amount": 90413
+    },
+    {
+      "district_name": "Littleton Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+90",
+      "salary_amount": 94943
+    }
+  ],
+  "audit": {
+    "status": "OK",
+    "issues": [],
+    "stats": {
+      "total_rows": 81,
+      "lanes": [
+        "BA",
+        "BA+20",
+        "BA+40",
+        "MA",
+        "MA+15",
+        "MA+30",
+        "MA+45",
+        "MA+60",
+        "MA+90"
+      ],
+      "max_experience": 8,
+      "min_salary": 58038,
+      "max_salary": 94943,
+      "completeness_pct": 100.0
+    }
+  },
+  "generated_at": "2026-02-19T02:46:42.170324+00:00",
+  "imported": false
+}

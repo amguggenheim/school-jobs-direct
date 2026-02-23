@@ -1,0 +1,867 @@
+{
+  "district_name": "Boulder Valley School District",
+  "school_year": "2024-2026",
+  "source_file": "data/bvsd_salary_schedule.csv",
+  "rules": {
+    "school_year": "2024-2026",
+    "max_entry_experience": 15,
+    "nbct_stipend": null,
+    "notes": "Graduate credits must be from accredited institution"
+  },
+  "schedule": [
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 0,
+      "education_lane": "BA",
+      "salary_amount": 56981
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 0,
+      "education_lane": "BA+12",
+      "salary_amount": 59829
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 0,
+      "education_lane": "BA+24",
+      "salary_amount": 62819
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 0,
+      "education_lane": "BA+36",
+      "salary_amount": 65961
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 0,
+      "education_lane": "MA",
+      "salary_amount": 72723
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 0,
+      "education_lane": "MA+12",
+      "salary_amount": 76359
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 0,
+      "education_lane": "MA+24",
+      "salary_amount": 80175
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 0,
+      "education_lane": "MA+36",
+      "salary_amount": 84184
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 0,
+      "education_lane": "MA+48",
+      "salary_amount": 88394
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 0,
+      "education_lane": "MA+60",
+      "salary_amount": 92814
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 0,
+      "education_lane": "PhD",
+      "salary_amount": 97456
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 1,
+      "education_lane": "BA",
+      "salary_amount": 57977
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 1,
+      "education_lane": "BA+12",
+      "salary_amount": 60875
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 1,
+      "education_lane": "BA+24",
+      "salary_amount": 63918
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 1,
+      "education_lane": "BA+36",
+      "salary_amount": 67116
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 1,
+      "education_lane": "MA",
+      "salary_amount": 74175
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 1,
+      "education_lane": "MA+12",
+      "salary_amount": 77886
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 1,
+      "education_lane": "MA+24",
+      "salary_amount": 81781
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 1,
+      "education_lane": "MA+36",
+      "salary_amount": 85867
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 1,
+      "education_lane": "MA+48",
+      "salary_amount": 90381
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 1,
+      "education_lane": "MA+60",
+      "salary_amount": 94904
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 1,
+      "education_lane": "PhD",
+      "salary_amount": 99650
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 2,
+      "education_lane": "BA",
+      "salary_amount": 58992
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 2,
+      "education_lane": "BA+12",
+      "salary_amount": 61941
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 2,
+      "education_lane": "BA+24",
+      "salary_amount": 65036
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 2,
+      "education_lane": "BA+36",
+      "salary_amount": 68291
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 2,
+      "education_lane": "MA",
+      "salary_amount": 75659
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 2,
+      "education_lane": "MA+12",
+      "salary_amount": 79444
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 2,
+      "education_lane": "MA+24",
+      "salary_amount": 83417
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 2,
+      "education_lane": "MA+36",
+      "salary_amount": 87585
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 2,
+      "education_lane": "MA+48",
+      "salary_amount": 92415
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 2,
+      "education_lane": "MA+60",
+      "salary_amount": 97039
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 2,
+      "education_lane": "PhD",
+      "salary_amount": 101890
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 3,
+      "education_lane": "BA",
+      "salary_amount": 60025
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 3,
+      "education_lane": "BA+12",
+      "salary_amount": 63026
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 3,
+      "education_lane": "BA+24",
+      "salary_amount": 66176
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 3,
+      "education_lane": "BA+36",
+      "salary_amount": 69486
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 3,
+      "education_lane": "MA",
+      "salary_amount": 77172
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 3,
+      "education_lane": "MA+12",
+      "salary_amount": 81033
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 3,
+      "education_lane": "MA+24",
+      "salary_amount": 85084
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 3,
+      "education_lane": "MA+36",
+      "salary_amount": 89339
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 3,
+      "education_lane": "MA+48",
+      "salary_amount": 94498
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 3,
+      "education_lane": "MA+60",
+      "salary_amount": 99219
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 3,
+      "education_lane": "PhD",
+      "salary_amount": 104182
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 4,
+      "education_lane": "BA",
+      "salary_amount": 61074
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 4,
+      "education_lane": "BA+12",
+      "salary_amount": 64128
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 4,
+      "education_lane": "BA+24",
+      "salary_amount": 67333
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 4,
+      "education_lane": "BA+36",
+      "salary_amount": 70701
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 4,
+      "education_lane": "MA",
+      "salary_amount": 78717
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 4,
+      "education_lane": "MA+12",
+      "salary_amount": 82655
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 4,
+      "education_lane": "MA+24",
+      "salary_amount": 86785
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 4,
+      "education_lane": "MA+36",
+      "salary_amount": 91125
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 4,
+      "education_lane": "MA+48",
+      "salary_amount": 96625
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 4,
+      "education_lane": "MA+60",
+      "salary_amount": 101453
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 4,
+      "education_lane": "PhD",
+      "salary_amount": 106525
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 5,
+      "education_lane": "BA+12",
+      "salary_amount": 65253
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 5,
+      "education_lane": "BA+24",
+      "salary_amount": 68514
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 5,
+      "education_lane": "BA+36",
+      "salary_amount": 71941
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 5,
+      "education_lane": "MA",
+      "salary_amount": 80290
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 5,
+      "education_lane": "MA+12",
+      "salary_amount": 84306
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 5,
+      "education_lane": "MA+24",
+      "salary_amount": 88522
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 5,
+      "education_lane": "MA+36",
+      "salary_amount": 92947
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 5,
+      "education_lane": "MA+48",
+      "salary_amount": 98796
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 5,
+      "education_lane": "MA+60",
+      "salary_amount": 103737
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 5,
+      "education_lane": "PhD",
+      "salary_amount": 108924
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 6,
+      "education_lane": "BA+24",
+      "salary_amount": 69711
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 6,
+      "education_lane": "BA+36",
+      "salary_amount": 73198
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 6,
+      "education_lane": "MA",
+      "salary_amount": 81895
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 6,
+      "education_lane": "MA+12",
+      "salary_amount": 85991
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 6,
+      "education_lane": "MA+24",
+      "salary_amount": 90289
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 6,
+      "education_lane": "MA+36",
+      "salary_amount": 94806
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 6,
+      "education_lane": "MA+48",
+      "salary_amount": 101018
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 6,
+      "education_lane": "MA+60",
+      "salary_amount": 106072
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 6,
+      "education_lane": "PhD",
+      "salary_amount": 111374
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 7,
+      "education_lane": "BA+36",
+      "salary_amount": 74480
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 7,
+      "education_lane": "MA",
+      "salary_amount": 83534
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 7,
+      "education_lane": "MA+12",
+      "salary_amount": 87713
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 7,
+      "education_lane": "MA+24",
+      "salary_amount": 92097
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 7,
+      "education_lane": "MA+36",
+      "salary_amount": 96701
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 7,
+      "education_lane": "MA+48",
+      "salary_amount": 103295
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 7,
+      "education_lane": "MA+60",
+      "salary_amount": 108455
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 7,
+      "education_lane": "PhD",
+      "salary_amount": 113879
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 8,
+      "education_lane": "MA",
+      "salary_amount": 85204
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 8,
+      "education_lane": "MA+12",
+      "salary_amount": 89463
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 8,
+      "education_lane": "MA+24",
+      "salary_amount": 93940
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 8,
+      "education_lane": "MA+36",
+      "salary_amount": 98639
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 8,
+      "education_lane": "MA+48",
+      "salary_amount": 105619
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 8,
+      "education_lane": "MA+60",
+      "salary_amount": 110894
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 8,
+      "education_lane": "PhD",
+      "salary_amount": 116443
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 9,
+      "education_lane": "MA",
+      "salary_amount": 86908
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 9,
+      "education_lane": "MA+12",
+      "salary_amount": 91255
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 9,
+      "education_lane": "MA+24",
+      "salary_amount": 95819
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 9,
+      "education_lane": "MA+36",
+      "salary_amount": 100610
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 9,
+      "education_lane": "MA+48",
+      "salary_amount": 107995
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 9,
+      "education_lane": "MA+60",
+      "salary_amount": 113392
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 9,
+      "education_lane": "PhD",
+      "salary_amount": 119062
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 10,
+      "education_lane": "MA+12",
+      "salary_amount": 93079
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 10,
+      "education_lane": "MA+24",
+      "salary_amount": 97736
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 10,
+      "education_lane": "MA+36",
+      "salary_amount": 102621
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 10,
+      "education_lane": "MA+48",
+      "salary_amount": 110427
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 10,
+      "education_lane": "MA+60",
+      "salary_amount": 115943
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 10,
+      "education_lane": "PhD",
+      "salary_amount": 121740
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 11,
+      "education_lane": "MA+24",
+      "salary_amount": 99689
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 11,
+      "education_lane": "MA+36",
+      "salary_amount": 104674
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 11,
+      "education_lane": "MA+48",
+      "salary_amount": 112910
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 11,
+      "education_lane": "MA+60",
+      "salary_amount": 118551
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 11,
+      "education_lane": "PhD",
+      "salary_amount": 124479
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 12,
+      "education_lane": "MA+36",
+      "salary_amount": 106770
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 12,
+      "education_lane": "MA+48",
+      "salary_amount": 115449
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 12,
+      "education_lane": "MA+60",
+      "salary_amount": 121221
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 12,
+      "education_lane": "PhD",
+      "salary_amount": 127282
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 13,
+      "education_lane": "MA+48",
+      "salary_amount": 118049
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 13,
+      "education_lane": "MA+60",
+      "salary_amount": 123946
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 13,
+      "education_lane": "PhD",
+      "salary_amount": 130147
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 14,
+      "education_lane": "MA+60",
+      "salary_amount": 126738
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 14,
+      "education_lane": "PhD",
+      "salary_amount": 133072
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 15,
+      "education_lane": "MA+60",
+      "salary_amount": 129589
+    },
+    {
+      "district_name": "Boulder Valley School District",
+      "school_year": "2024-2026",
+      "experience_years": 15,
+      "education_lane": "PhD",
+      "salary_amount": 136067
+    }
+  ],
+  "audit": {
+    "status": "NEEDS_REVIEW",
+    "issues": [
+      "Schedule is 67% complete (118 of 176 expected cells) — some lane/step combinations may be missing"
+    ],
+    "stats": {
+      "total_rows": 118,
+      "lanes": [
+        "BA",
+        "BA+12",
+        "BA+24",
+        "BA+36",
+        "MA",
+        "MA+12",
+        "MA+24",
+        "MA+36",
+        "MA+48",
+        "MA+60",
+        "PhD"
+      ],
+      "max_experience": 15,
+      "min_salary": 56981,
+      "max_salary": 136067,
+      "completeness_pct": 67.0
+    }
+  },
+  "generated_at": "2026-02-19T02:46:42.160901+00:00",
+  "imported": false
+}

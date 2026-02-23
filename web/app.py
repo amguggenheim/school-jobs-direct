@@ -85,6 +85,10 @@ _SALARY_NAME_ALIASES: dict[str, str] = {
     "school district no. 1 in the city and county of denver, state of colorado": "Denver Public Schools",
     "school district no. 1, city and county of denver": "Denver Public Schools",
     "denver public schools district no. 1": "Denver Public Schools",
+    # St Vrain — Gemini returns all-caps; filename sometimes missing dash separator
+    "st vrain valley schools": "St Vrain Valley Schools",
+    "st. vrain valley schools": "St Vrain Valley Schools",
+    "saint vrain valley schools": "St Vrain Valley Schools",
 }
 
 
@@ -3830,7 +3834,11 @@ async def salary_wizard_get_district(
     overrides = data["overrides"]
     annotated = _annotate_salary_rows(data["schedule"], overrides)
 
-    lanes = sorted(set(r["education_lane"] for r in annotated))
+    _doc_lanes = {"doc", "doctorate", "phd", "edd", "eds"}
+    lanes = sorted(
+        set(r["education_lane"] for r in annotated),
+        key=lambda l: (1 if l.lower() in _doc_lanes else 0, l),
+    )
     experiences = sorted(set(r["experience_years"] for r in annotated))
     school_year = annotated[0]["school_year"] if annotated else ""
 

@@ -1,0 +1,1406 @@
+{
+  "district_name": "Brighton 27J School District",
+  "school_year": "2025-26",
+  "source_file": "data/brighton_salary_schedule.csv",
+  "rules": {
+    "school_year": "2025-26",
+    "max_entry_experience": 14,
+    "nbct_stipend": null,
+    "notes": "Newly employed licensed teachers placed at steps 1-14. Based on 162.5 days plus up to 36 additional hours for new hires."
+  },
+  "schedule": [
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA",
+      "salary_amount": 56131
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA+10",
+      "salary_amount": 57052
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA+20",
+      "salary_amount": 58164
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA+30",
+      "salary_amount": 58719
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA+40",
+      "salary_amount": 59290
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA",
+      "salary_amount": 59860
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+10",
+      "salary_amount": 61557
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+20",
+      "salary_amount": 63268
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+30",
+      "salary_amount": 64964
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+40",
+      "salary_amount": 66032
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+50",
+      "salary_amount": 67802
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "EdS",
+      "salary_amount": 69571
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "PhD",
+      "salary_amount": 70317
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA",
+      "salary_amount": 56131
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+10",
+      "salary_amount": 57052
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+20",
+      "salary_amount": 58164
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+30",
+      "salary_amount": 58719
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+40",
+      "salary_amount": 59290
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA",
+      "salary_amount": 59860
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+10",
+      "salary_amount": 61557
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+20",
+      "salary_amount": 63268
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+30",
+      "salary_amount": 64964
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+40",
+      "salary_amount": 66032
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+50",
+      "salary_amount": 67802
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "EdS",
+      "salary_amount": 69571
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "PhD",
+      "salary_amount": 70317
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA",
+      "salary_amount": 57345
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+10",
+      "salary_amount": 57564
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+20",
+      "salary_amount": 59860
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+30",
+      "salary_amount": 60416
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+40",
+      "salary_amount": 60986
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA",
+      "salary_amount": 61557
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+10",
+      "salary_amount": 63268
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+20",
+      "salary_amount": 64964
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+30",
+      "salary_amount": 66661
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+40",
+      "salary_amount": 67743
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+50",
+      "salary_amount": 69498
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "EdS",
+      "salary_amount": 71268
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "PhD",
+      "salary_amount": 72014
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA",
+      "salary_amount": 58017
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+10",
+      "salary_amount": 59275
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+20",
+      "salary_amount": 61557
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+30",
+      "salary_amount": 62712
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+40",
+      "salary_amount": 63268
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA",
+      "salary_amount": 63824
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+10",
+      "salary_amount": 65520
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+20",
+      "salary_amount": 67217
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+30",
+      "salary_amount": 68942
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+40",
+      "salary_amount": 69981
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+50",
+      "salary_amount": 71750
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "EdS",
+      "salary_amount": 73520
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "PhD",
+      "salary_amount": 74266
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA",
+      "salary_amount": 59860
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+10",
+      "salary_amount": 60972
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+20",
+      "salary_amount": 63268
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+30",
+      "salary_amount": 64409
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+40",
+      "salary_amount": 65535
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA",
+      "salary_amount": 66661
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+10",
+      "salary_amount": 68357
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+20",
+      "salary_amount": 70054
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+30",
+      "salary_amount": 71750
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+40",
+      "salary_amount": 72818
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+50",
+      "salary_amount": 74602
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "EdS",
+      "salary_amount": 76372
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "PhD",
+      "salary_amount": 77118
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA",
+      "salary_amount": 61703
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+10",
+      "salary_amount": 62712
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+20",
+      "salary_amount": 64964
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+30",
+      "salary_amount": 66661
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+40",
+      "salary_amount": 67802
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA",
+      "salary_amount": 68942
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+10",
+      "salary_amount": 70653
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+20",
+      "salary_amount": 72335
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+30",
+      "salary_amount": 74046
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+40",
+      "salary_amount": 75114
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+50",
+      "salary_amount": 76884
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "EdS",
+      "salary_amount": 78653
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "PhD",
+      "salary_amount": 79399
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA",
+      "salary_amount": 63560
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+10",
+      "salary_amount": 64409
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+20",
+      "salary_amount": 66661
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+30",
+      "salary_amount": 68357
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+40",
+      "salary_amount": 69776
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA",
+      "salary_amount": 71195
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+10",
+      "salary_amount": 72906
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+20",
+      "salary_amount": 74602
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+30",
+      "salary_amount": 76299
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+40",
+      "salary_amount": 77366
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+50",
+      "salary_amount": 79151
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "EdS",
+      "salary_amount": 80920
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "PhD",
+      "salary_amount": 81666
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA",
+      "salary_amount": 65403
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+10",
+      "salary_amount": 66061
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+20",
+      "salary_amount": 68357
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+30",
+      "salary_amount": 70653
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+40",
+      "salary_amount": 72350
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA",
+      "salary_amount": 74046
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+10",
+      "salary_amount": 75743
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+20",
+      "salary_amount": 77439
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+30",
+      "salary_amount": 79151
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+40",
+      "salary_amount": 80218
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+50",
+      "salary_amount": 81988
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "EdS",
+      "salary_amount": 83757
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "PhD",
+      "salary_amount": 84503
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA",
+      "salary_amount": 65930
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+10",
+      "salary_amount": 66588
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+20",
+      "salary_amount": 70200
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+30",
+      "salary_amount": 72335
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+40",
+      "salary_amount": 74617
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA",
+      "salary_amount": 76884
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+10",
+      "salary_amount": 78595
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+20",
+      "salary_amount": 80277
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+30",
+      "salary_amount": 81988
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+40",
+      "salary_amount": 83070
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+50",
+      "salary_amount": 84825
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "EdS",
+      "salary_amount": 86595
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "PhD",
+      "salary_amount": 87341
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA",
+      "salary_amount": 65930
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA+10",
+      "salary_amount": 66588
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA+20",
+      "salary_amount": 70770
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA+30",
+      "salary_amount": 74046
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA+40",
+      "salary_amount": 76869
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA",
+      "salary_amount": 79692
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+10",
+      "salary_amount": 81388
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+20",
+      "salary_amount": 83012
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+30",
+      "salary_amount": 84313
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+40",
+      "salary_amount": 85717
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+50",
+      "salary_amount": 87648
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "EdS",
+      "salary_amount": 89564
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "PhD",
+      "salary_amount": 90309
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA",
+      "salary_amount": 65930
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA+10",
+      "salary_amount": 66588
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA+20",
+      "salary_amount": 70770
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA+30",
+      "salary_amount": 74646
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA+40",
+      "salary_amount": 78302
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA",
+      "salary_amount": 82544
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+10",
+      "salary_amount": 83509
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+20",
+      "salary_amount": 85337
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+30",
+      "salary_amount": 86448
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+40",
+      "salary_amount": 87940
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+50",
+      "salary_amount": 90485
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "EdS",
+      "salary_amount": 93030
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "PhD",
+      "salary_amount": 93761
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA",
+      "salary_amount": 65930
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA+10",
+      "salary_amount": 66588
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA+20",
+      "salary_amount": 70770
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA+30",
+      "salary_amount": 74646
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA+40",
+      "salary_amount": 78946
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA",
+      "salary_amount": 83231
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+10",
+      "salary_amount": 84986
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+20",
+      "salary_amount": 87194
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+30",
+      "salary_amount": 88306
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+40",
+      "salary_amount": 89783
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+50",
+      "salary_amount": 92357
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "EdS",
+      "salary_amount": 94946
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "PhD",
+      "salary_amount": 95691
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA",
+      "salary_amount": 65930
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA+10",
+      "salary_amount": 66588
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA+20",
+      "salary_amount": 70770
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA+30",
+      "salary_amount": 74646
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA+40",
+      "salary_amount": 78946
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA",
+      "salary_amount": 83231
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+10",
+      "salary_amount": 85703
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+20",
+      "salary_amount": 87940
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+30",
+      "salary_amount": 89052
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+40",
+      "salary_amount": 92035
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+50",
+      "salary_amount": 94653
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "EdS",
+      "salary_amount": 97256
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "PhD",
+      "salary_amount": 98002
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA",
+      "salary_amount": 66690
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA+10",
+      "salary_amount": 67348
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA+20",
+      "salary_amount": 71531
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA+30",
+      "salary_amount": 75421
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA+40",
+      "salary_amount": 79706
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA",
+      "salary_amount": 83991
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+10",
+      "salary_amount": 86463
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+20",
+      "salary_amount": 88701
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+30",
+      "salary_amount": 89812
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+40",
+      "salary_amount": 92796
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+50",
+      "salary_amount": 95414
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "EdS",
+      "salary_amount": 98017
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "PhD",
+      "salary_amount": 98763
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA",
+      "salary_amount": 67451
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA+10",
+      "salary_amount": 68109
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA+20",
+      "salary_amount": 72291
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA+30",
+      "salary_amount": 76182
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA+40",
+      "salary_amount": 80467
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA",
+      "salary_amount": 84752
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+10",
+      "salary_amount": 87224
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+20",
+      "salary_amount": 89461
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+30",
+      "salary_amount": 90573
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+40",
+      "salary_amount": 93556
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+50",
+      "salary_amount": 96174
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "EdS",
+      "salary_amount": 98777
+    },
+    {
+      "district_name": "Brighton 27J School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "PhD",
+      "salary_amount": 99523
+    }
+  ],
+  "audit": {
+    "status": "OK",
+    "issues": [],
+    "stats": {
+      "total_rows": 195,
+      "lanes": [
+        "BA",
+        "BA+10",
+        "BA+20",
+        "BA+30",
+        "BA+40",
+        "EdS",
+        "MA",
+        "MA+10",
+        "MA+20",
+        "MA+30",
+        "MA+40",
+        "MA+50",
+        "PhD"
+      ],
+      "max_experience": 14,
+      "min_salary": 56131,
+      "max_salary": 99523,
+      "completeness_pct": 100.0
+    }
+  },
+  "generated_at": "2026-02-19T02:46:42.159452+00:00",
+  "imported": false
+}

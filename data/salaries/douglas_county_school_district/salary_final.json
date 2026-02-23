@@ -1,0 +1,1390 @@
+{
+  "district_name": "Douglas County School District",
+  "school_year": "2025-26",
+  "source_file": "data/dcsd_salary_schedule.csv",
+  "rules": {
+    "school_year": "2025-26",
+    "max_entry_experience": null,
+    "nbct_stipend": null,
+    "notes": "Three tracks available: General"
+  },
+  "schedule": [
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA",
+      "salary_amount": 51914
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+15",
+      "salary_amount": 53471
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+30",
+      "salary_amount": 55076
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA",
+      "salary_amount": 57003
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+15",
+      "salary_amount": 58713
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+30",
+      "salary_amount": 60475
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+45",
+      "salary_amount": 62289
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+60",
+      "salary_amount": 64158
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "PhD",
+      "salary_amount": 66724
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA",
+      "salary_amount": 53212
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+15",
+      "salary_amount": 54808
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+30",
+      "salary_amount": 56452
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA",
+      "salary_amount": 58286
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+15",
+      "salary_amount": 60034
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+30",
+      "salary_amount": 61835
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+45",
+      "salary_amount": 63690
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+60",
+      "salary_amount": 65601
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "PhD",
+      "salary_amount": 68225
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA",
+      "salary_amount": 54542
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+15",
+      "salary_amount": 56178
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+30",
+      "salary_amount": 57864
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA",
+      "salary_amount": 59597
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+15",
+      "salary_amount": 61385
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+30",
+      "salary_amount": 63227
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+45",
+      "salary_amount": 65123
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+60",
+      "salary_amount": 67077
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "PhD",
+      "salary_amount": 69760
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA",
+      "salary_amount": 55906
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+15",
+      "salary_amount": 57583
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+30",
+      "salary_amount": 59310
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA",
+      "salary_amount": 60938
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+15",
+      "salary_amount": 62766
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+30",
+      "salary_amount": 64649
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+45",
+      "salary_amount": 66589
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+60",
+      "salary_amount": 68586
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "PhD",
+      "salary_amount": 71330
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA",
+      "salary_amount": 57303
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+15",
+      "salary_amount": 59022
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+30",
+      "salary_amount": 60793
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA",
+      "salary_amount": 62309
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+15",
+      "salary_amount": 64179
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+30",
+      "salary_amount": 66104
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+45",
+      "salary_amount": 68087
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+60",
+      "salary_amount": 70130
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "PhD",
+      "salary_amount": 72935
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA",
+      "salary_amount": 58736
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+15",
+      "salary_amount": 60498
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+30",
+      "salary_amount": 62313
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA",
+      "salary_amount": 63711
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+15",
+      "salary_amount": 65623
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+30",
+      "salary_amount": 67591
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+45",
+      "salary_amount": 69619
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+60",
+      "salary_amount": 71708
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "PhD",
+      "salary_amount": 74576
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA",
+      "salary_amount": 60057
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+15",
+      "salary_amount": 61859
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+30",
+      "salary_amount": 63715
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA",
+      "salary_amount": 65145
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+15",
+      "salary_amount": 66935
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+30",
+      "salary_amount": 68943
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+45",
+      "salary_amount": 71011
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+60",
+      "salary_amount": 73142
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "PhD",
+      "salary_amount": 76067
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA",
+      "salary_amount": 61409
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+15",
+      "salary_amount": 63251
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+30",
+      "salary_amount": 65149
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA",
+      "salary_amount": 66610
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+15",
+      "salary_amount": 68274
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+30",
+      "salary_amount": 70322
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+45",
+      "salary_amount": 72432
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+60",
+      "salary_amount": 74605
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "PhD",
+      "salary_amount": 77589
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA",
+      "salary_amount": 62790
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA+15",
+      "salary_amount": 64674
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA+30",
+      "salary_amount": 66614
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA",
+      "salary_amount": 68109
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+15",
+      "salary_amount": 69639
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+30",
+      "salary_amount": 71728
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+45",
+      "salary_amount": 73880
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+60",
+      "salary_amount": 76097
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "PhD",
+      "salary_amount": 79140
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA",
+      "salary_amount": 64203
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA+15",
+      "salary_amount": 66129
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA+30",
+      "salary_amount": 68113
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA",
+      "salary_amount": 69642
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+15",
+      "salary_amount": 71032
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+30",
+      "salary_amount": 73163
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+45",
+      "salary_amount": 75358
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+60",
+      "salary_amount": 77619
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "PhD",
+      "salary_amount": 80723
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA",
+      "salary_amount": 65648
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA+15",
+      "salary_amount": 67617
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA+30",
+      "salary_amount": 69646
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA",
+      "salary_amount": 71034
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+15",
+      "salary_amount": 72453
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+30",
+      "salary_amount": 74626
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+45",
+      "salary_amount": 76865
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+60",
+      "salary_amount": 79171
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "PhD",
+      "salary_amount": 82338
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA",
+      "salary_amount": 67125
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA+15",
+      "salary_amount": 69139
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA+30",
+      "salary_amount": 71213
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA",
+      "salary_amount": 72455
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+15",
+      "salary_amount": 73902
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+30",
+      "salary_amount": 76119
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+45",
+      "salary_amount": 78402
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+60",
+      "salary_amount": 80754
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "PhD",
+      "salary_amount": 83985
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA",
+      "salary_amount": 68467
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA+15",
+      "salary_amount": 70521
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA+30",
+      "salary_amount": 72637
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA",
+      "salary_amount": 73904
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+15",
+      "salary_amount": 75380
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+30",
+      "salary_amount": 77641
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+45",
+      "salary_amount": 79970
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+60",
+      "salary_amount": 82369
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "PhD",
+      "salary_amount": 85664
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA",
+      "salary_amount": 69837
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA+15",
+      "salary_amount": 71932
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA+30",
+      "salary_amount": 74090
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA",
+      "salary_amount": 75382
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+15",
+      "salary_amount": 76887
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+30",
+      "salary_amount": 79194
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+45",
+      "salary_amount": 81570
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+60",
+      "salary_amount": 84017
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "PhD",
+      "salary_amount": 87377
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "BA",
+      "salary_amount": 71233
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "BA+15",
+      "salary_amount": 73370
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "BA+30",
+      "salary_amount": 75572
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "MA",
+      "salary_amount": 76890
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "MA+15",
+      "salary_amount": 78425
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "MA+30",
+      "salary_amount": 80778
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "MA+45",
+      "salary_amount": 83201
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "MA+60",
+      "salary_amount": 85697
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "PhD",
+      "salary_amount": 89125
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "BA",
+      "salary_amount": 72658
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "BA+15",
+      "salary_amount": 74838
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "BA+30",
+      "salary_amount": 77083
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "MA",
+      "salary_amount": 78428
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "MA+15",
+      "salary_amount": 79994
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "MA+30",
+      "salary_amount": 82393
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "MA+45",
+      "salary_amount": 84865
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "MA+60",
+      "salary_amount": 87411
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "PhD",
+      "salary_amount": 90908
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "BA",
+      "salary_amount": 74111
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "BA+15",
+      "salary_amount": 76335
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "BA+30",
+      "salary_amount": 78625
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "MA",
+      "salary_amount": 79996
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "MA+15",
+      "salary_amount": 81593
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "MA+30",
+      "salary_amount": 84041
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "MA+45",
+      "salary_amount": 86562
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "MA+60",
+      "salary_amount": 89159
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "PhD",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "BA",
+      "salary_amount": 75594
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "BA+15",
+      "salary_amount": 77861
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "BA+30",
+      "salary_amount": 80197
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "MA",
+      "salary_amount": 81596
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "MA+15",
+      "salary_amount": 83225
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "MA+30",
+      "salary_amount": 85722
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "MA+45",
+      "salary_amount": 88294
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "MA+60",
+      "salary_amount": 90942
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "PhD",
+      "salary_amount": 94580
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "BA+30",
+      "salary_amount": 79419
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "MA",
+      "salary_amount": 81801
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "MA+15",
+      "salary_amount": 83228
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "MA+30",
+      "salary_amount": 84890
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "MA+45",
+      "salary_amount": 87436
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "MA+60",
+      "salary_amount": 90060
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "PhD",
+      "salary_amount": 92761
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "PhD",
+      "salary_amount": 96472
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "MA",
+      "salary_amount": 83437
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "MA+15",
+      "salary_amount": 84893
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "MA+30",
+      "salary_amount": 86588
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "MA+45",
+      "salary_amount": 89185
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "MA+60",
+      "salary_amount": 91861
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "PhD",
+      "salary_amount": 94617
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "PhD",
+      "salary_amount": 98401
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "MA+15",
+      "salary_amount": 86591
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "MA+30",
+      "salary_amount": 88319
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "MA+45",
+      "salary_amount": 90969
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "MA+60",
+      "salary_amount": 93698
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "PhD",
+      "salary_amount": 96509
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "PhD",
+      "salary_amount": 100369
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "MA+30",
+      "salary_amount": 92788
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "MA+45",
+      "salary_amount": 95572
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "MA+60",
+      "salary_amount": 98439
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "PhD",
+      "salary_amount": 102377
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 23,
+      "education_lane": "MA+45",
+      "salary_amount": 97483
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 23,
+      "education_lane": "MA+60",
+      "salary_amount": 100408
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 23,
+      "education_lane": "PhD",
+      "salary_amount": 104424
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 24,
+      "education_lane": "MA+60",
+      "salary_amount": 102416
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 24,
+      "education_lane": "PhD",
+      "salary_amount": 106513
+    },
+    {
+      "district_name": "Douglas County School District",
+      "school_year": "2025-26",
+      "experience_years": 25,
+      "education_lane": "PhD",
+      "salary_amount": 108643
+    }
+  ],
+  "audit": {
+    "status": "NEEDS_REVIEW",
+    "issues": [
+      "Salary decreases with experience in 7 cell(s): BA+30 step 19 ($79,419 < $80,197), MA+30 step 19 ($84,890 < $85,722), MA+45 step 19 ($87,436 < $88,294), MA+60 step 19 ($90,060 < $90,942), PhD step 19 ($92,761 < $94,580)... (+2 more)"
+    ],
+    "stats": {
+      "total_rows": 193,
+      "lanes": [
+        "BA",
+        "BA+15",
+        "BA+30",
+        "MA",
+        "MA+15",
+        "MA+30",
+        "MA+45",
+        "MA+60",
+        "PhD"
+      ],
+      "max_experience": 25,
+      "min_salary": 51914,
+      "max_salary": 108643,
+      "completeness_pct": 85.8
+    }
+  },
+  "generated_at": "2026-02-19T02:46:42.164959+00:00",
+  "imported": false
+}

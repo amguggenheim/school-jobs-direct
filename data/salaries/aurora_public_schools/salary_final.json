@@ -1,0 +1,2142 @@
+{
+  "district_name": "Aurora Public Schools",
+  "school_year": "2025-26",
+  "source_file": "data/aurora_salary_schedule.csv",
+  "rules": {
+    "school_year": "2025-26",
+    "max_entry_experience": 10,
+    "nbct_stipend": null,
+    "notes": "New hires receive credit for up to 10 years of prior teaching experience."
+  },
+  "schedule": [
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA",
+      "salary_amount": 60593
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA+15",
+      "salary_amount": 60593
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA+30",
+      "salary_amount": 63227
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA+45",
+      "salary_amount": 63227
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA+60",
+      "salary_amount": 68809
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA",
+      "salary_amount": 68809
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+30",
+      "salary_amount": 71433
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+45",
+      "salary_amount": 71433
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+60",
+      "salary_amount": 74079
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+75",
+      "salary_amount": 74079
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+90",
+      "salary_amount": 76716
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "DOC",
+      "salary_amount": 90170
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA",
+      "salary_amount": 61651
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+15",
+      "salary_amount": 61651
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+30",
+      "salary_amount": 64285
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+45",
+      "salary_amount": 64285
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+60",
+      "salary_amount": 69867
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA",
+      "salary_amount": 69867
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+30",
+      "salary_amount": 72491
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+45",
+      "salary_amount": 72491
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+60",
+      "salary_amount": 75136
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+75",
+      "salary_amount": 75136
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+90",
+      "salary_amount": 77774
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "DOC",
+      "salary_amount": 91249
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA",
+      "salary_amount": 62709
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+15",
+      "salary_amount": 62709
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+30",
+      "salary_amount": 65343
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+45",
+      "salary_amount": 65343
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+60",
+      "salary_amount": 70925
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA",
+      "salary_amount": 70925
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+30",
+      "salary_amount": 73549
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+45",
+      "salary_amount": 73549
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+60",
+      "salary_amount": 76194
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+75",
+      "salary_amount": 76194
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+90",
+      "salary_amount": 78831
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "DOC",
+      "salary_amount": 92328
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA",
+      "salary_amount": 63766
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+15",
+      "salary_amount": 63766
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+30",
+      "salary_amount": 66401
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+45",
+      "salary_amount": 66401
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+60",
+      "salary_amount": 71982
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA",
+      "salary_amount": 71982
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+30",
+      "salary_amount": 74606
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+45",
+      "salary_amount": 74606
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+60",
+      "salary_amount": 77252
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+75",
+      "salary_amount": 77252
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+90",
+      "salary_amount": 79889
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "DOC",
+      "salary_amount": 93407
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA",
+      "salary_amount": 64824
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+15",
+      "salary_amount": 64824
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+30",
+      "salary_amount": 67458
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+45",
+      "salary_amount": 67458
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+60",
+      "salary_amount": 73040
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA",
+      "salary_amount": 73040
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+30",
+      "salary_amount": 75664
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+45",
+      "salary_amount": 75664
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+60",
+      "salary_amount": 78310
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+75",
+      "salary_amount": 78310
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+90",
+      "salary_amount": 80947
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "DOC",
+      "salary_amount": 94487
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA",
+      "salary_amount": 67059
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+15",
+      "salary_amount": 67059
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+30",
+      "salary_amount": 69644
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+45",
+      "salary_amount": 69644
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+60",
+      "salary_amount": 79368
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA",
+      "salary_amount": 74098
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+30",
+      "salary_amount": 76722
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+45",
+      "salary_amount": 76722
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+60",
+      "salary_amount": 79368
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+75",
+      "salary_amount": 79368
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+90",
+      "salary_amount": 82005
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "DOC",
+      "salary_amount": 95566
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA",
+      "salary_amount": 70449
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+15",
+      "salary_amount": 70449
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+30",
+      "salary_amount": 73170
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+45",
+      "salary_amount": 73170
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+60",
+      "salary_amount": 76002
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA",
+      "salary_amount": 76002
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+30",
+      "salary_amount": 78948
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+45",
+      "salary_amount": 78948
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+60",
+      "salary_amount": 82013
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+75",
+      "salary_amount": 82013
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+90",
+      "salary_amount": 83592
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "DOC",
+      "salary_amount": 98264
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA",
+      "salary_amount": 73839
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+15",
+      "salary_amount": 73839
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+30",
+      "salary_amount": 76697
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+45",
+      "salary_amount": 76697
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+60",
+      "salary_amount": 79671
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA",
+      "salary_amount": 79671
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+30",
+      "salary_amount": 82765
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+45",
+      "salary_amount": 82765
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+60",
+      "salary_amount": 85985
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+75",
+      "salary_amount": 85985
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+90",
+      "salary_amount": 87643
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "DOC",
+      "salary_amount": 100963
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA",
+      "salary_amount": 76920
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+15",
+      "salary_amount": 76920
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+30",
+      "salary_amount": 79778
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+45",
+      "salary_amount": 79778
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+60",
+      "salary_amount": 82752
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA",
+      "salary_amount": 82752
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+30",
+      "salary_amount": 85846
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+45",
+      "salary_amount": 85846
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+60",
+      "salary_amount": 89066
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+75",
+      "salary_amount": 89066
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+90",
+      "salary_amount": 90724
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "DOC",
+      "salary_amount": 103661
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA",
+      "salary_amount": 79181
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA+15",
+      "salary_amount": 79181
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA+30",
+      "salary_amount": 82129
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA+45",
+      "salary_amount": 82129
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA+60",
+      "salary_amount": 85199
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA",
+      "salary_amount": 85199
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+30",
+      "salary_amount": 88392
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+45",
+      "salary_amount": 88392
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+60",
+      "salary_amount": 91713
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+75",
+      "salary_amount": 91713
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+90",
+      "salary_amount": 93805
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "DOC",
+      "salary_amount": 106359
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA",
+      "salary_amount": 81440
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA+15",
+      "salary_amount": 81440
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA+30",
+      "salary_amount": 84482
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA+45",
+      "salary_amount": 84482
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA+60",
+      "salary_amount": 87645
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA",
+      "salary_amount": 87645
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+30",
+      "salary_amount": 90937
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+45",
+      "salary_amount": 90937
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+60",
+      "salary_amount": 94362
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+75",
+      "salary_amount": 94362
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+90",
+      "salary_amount": 96886
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "DOC",
+      "salary_amount": 109057
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA",
+      "salary_amount": 83135
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA+15",
+      "salary_amount": 83135
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA+30",
+      "salary_amount": 86244
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA+45",
+      "salary_amount": 86244
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA+60",
+      "salary_amount": 89479
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA",
+      "salary_amount": 89479
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+30",
+      "salary_amount": 92845
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+45",
+      "salary_amount": 92845
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+60",
+      "salary_amount": 96348
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+75",
+      "salary_amount": 96348
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+90",
+      "salary_amount": 98911
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "DOC",
+      "salary_amount": 111755
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA",
+      "salary_amount": 84265
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA+15",
+      "salary_amount": 84265
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA+30",
+      "salary_amount": 87420
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA+45",
+      "salary_amount": 87420
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA+60",
+      "salary_amount": 90703
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA",
+      "salary_amount": 90703
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+30",
+      "salary_amount": 94118
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+45",
+      "salary_amount": 94118
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+60",
+      "salary_amount": 97672
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+75",
+      "salary_amount": 97672
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+90",
+      "salary_amount": 100262
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "DOC",
+      "salary_amount": 114453
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA",
+      "salary_amount": 85395
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA+15",
+      "salary_amount": 85395
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA+30",
+      "salary_amount": 88596
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA+45",
+      "salary_amount": 88596
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA+60",
+      "salary_amount": 91927
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA",
+      "salary_amount": 91927
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+30",
+      "salary_amount": 95391
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+45",
+      "salary_amount": 95391
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+60",
+      "salary_amount": 98995
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+75",
+      "salary_amount": 98995
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+90",
+      "salary_amount": 101612
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "DOC",
+      "salary_amount": 117151
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA",
+      "salary_amount": 86525
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA+15",
+      "salary_amount": 86525
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA+30",
+      "salary_amount": 89771
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA+45",
+      "salary_amount": 89771
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA+60",
+      "salary_amount": 93150
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA",
+      "salary_amount": 93150
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+30",
+      "salary_amount": 96663
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+45",
+      "salary_amount": 96663
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+60",
+      "salary_amount": 100320
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+75",
+      "salary_amount": 100320
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+90",
+      "salary_amount": 102963
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "DOC",
+      "salary_amount": 119849
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "BA",
+      "salary_amount": 87655
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "BA+15",
+      "salary_amount": 87655
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "BA+30",
+      "salary_amount": 90947
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "BA+45",
+      "salary_amount": 90947
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "BA+60",
+      "salary_amount": 94372
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "MA",
+      "salary_amount": 94372
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "MA+30",
+      "salary_amount": 97937
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "MA+45",
+      "salary_amount": 97937
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "MA+60",
+      "salary_amount": 101644
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "MA+75",
+      "salary_amount": 101644
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "MA+90",
+      "salary_amount": 104313
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "DOC",
+      "salary_amount": 122547
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "BA",
+      "salary_amount": 88785
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "BA+15",
+      "salary_amount": 88785
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "BA+30",
+      "salary_amount": 92124
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "BA+45",
+      "salary_amount": 92124
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "BA+60",
+      "salary_amount": 95595
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "MA",
+      "salary_amount": 95595
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "MA+30",
+      "salary_amount": 99209
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "MA+45",
+      "salary_amount": 99209
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "MA+60",
+      "salary_amount": 102968
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "MA+75",
+      "salary_amount": 102968
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "MA+90",
+      "salary_amount": 105663
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "DOC",
+      "salary_amount": 125245
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "BA",
+      "salary_amount": 89916
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "BA+15",
+      "salary_amount": 89916
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "BA+30",
+      "salary_amount": 93299
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "BA+45",
+      "salary_amount": 93299
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "BA+60",
+      "salary_amount": 96818
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "MA",
+      "salary_amount": 96818
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "MA+30",
+      "salary_amount": 100482
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "MA+45",
+      "salary_amount": 100482
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "MA+60",
+      "salary_amount": 104292
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "MA+75",
+      "salary_amount": 104292
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "MA+90",
+      "salary_amount": 107014
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "DOC",
+      "salary_amount": 125245
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "BA",
+      "salary_amount": 90651
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "BA+15",
+      "salary_amount": 90651
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "BA+30",
+      "salary_amount": 94064
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "BA+45",
+      "salary_amount": 94064
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "BA+60",
+      "salary_amount": 97614
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "MA",
+      "salary_amount": 97614
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "MA+30",
+      "salary_amount": 101309
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "MA+45",
+      "salary_amount": 101309
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "MA+60",
+      "salary_amount": 105154
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "MA+75",
+      "salary_amount": 105154
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "MA+90",
+      "salary_amount": 107895
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "DOC",
+      "salary_amount": 125245
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "BA",
+      "salary_amount": 91386
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "BA+15",
+      "salary_amount": 91386
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "BA+30",
+      "salary_amount": 94828
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "BA+45",
+      "salary_amount": 94828
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "BA+60",
+      "salary_amount": 98411
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "MA",
+      "salary_amount": 98411
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "MA+30",
+      "salary_amount": 102137
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "MA+45",
+      "salary_amount": 102137
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "MA+60",
+      "salary_amount": 106015
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "MA+75",
+      "salary_amount": 106015
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "MA+90",
+      "salary_amount": 108771
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "DOC",
+      "salary_amount": 125245
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "BA",
+      "salary_amount": 92120
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "BA+15",
+      "salary_amount": 92120
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "BA+30",
+      "salary_amount": 95592
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "BA+45",
+      "salary_amount": 95592
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "BA+60",
+      "salary_amount": 99205
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "MA",
+      "salary_amount": 99205
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "MA+30",
+      "salary_amount": 102964
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "MA+45",
+      "salary_amount": 102964
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "MA+60",
+      "salary_amount": 106874
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "MA+75",
+      "salary_amount": 106874
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "MA+90",
+      "salary_amount": 109650
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "DOC",
+      "salary_amount": 125245
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "BA",
+      "salary_amount": 92685
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "BA+15",
+      "salary_amount": 92685
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "BA+30",
+      "salary_amount": 96181
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "BA+45",
+      "salary_amount": 96181
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "BA+60",
+      "salary_amount": 99816
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "MA",
+      "salary_amount": 99816
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "MA+30",
+      "salary_amount": 103601
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "MA+45",
+      "salary_amount": 103601
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "MA+60",
+      "salary_amount": 107537
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "MA+75",
+      "salary_amount": 107537
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "MA+90",
+      "salary_amount": 110324
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 21,
+      "education_lane": "DOC",
+      "salary_amount": 125245
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "BA",
+      "salary_amount": 93251
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "BA+15",
+      "salary_amount": 93251
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "BA+30",
+      "salary_amount": 96767
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "BA+45",
+      "salary_amount": 96767
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "BA+60",
+      "salary_amount": 100427
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "MA",
+      "salary_amount": 100427
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "MA+30",
+      "salary_amount": 104236
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "MA+45",
+      "salary_amount": 104236
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "MA+60",
+      "salary_amount": 108200
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "MA+75",
+      "salary_amount": 108200
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "MA+90",
+      "salary_amount": 111000
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 22,
+      "education_lane": "DOC",
+      "salary_amount": 125245
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 23,
+      "education_lane": "BA",
+      "salary_amount": 93814
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 23,
+      "education_lane": "BA+15",
+      "salary_amount": 93814
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 23,
+      "education_lane": "BA+30",
+      "salary_amount": 97355
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 23,
+      "education_lane": "BA+45",
+      "salary_amount": 97355
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 23,
+      "education_lane": "BA+60",
+      "salary_amount": 101040
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 23,
+      "education_lane": "MA",
+      "salary_amount": 101040
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 23,
+      "education_lane": "MA+30",
+      "salary_amount": 104873
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 23,
+      "education_lane": "MA+45",
+      "salary_amount": 104873
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 23,
+      "education_lane": "MA+60",
+      "salary_amount": 108861
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 23,
+      "education_lane": "MA+75",
+      "salary_amount": 108861
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 23,
+      "education_lane": "MA+90",
+      "salary_amount": 111674
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 23,
+      "education_lane": "DOC",
+      "salary_amount": 125245
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 24,
+      "education_lane": "BA",
+      "salary_amount": 94945
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 24,
+      "education_lane": "BA+15",
+      "salary_amount": 94945
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 24,
+      "education_lane": "BA+30",
+      "salary_amount": 98069
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 24,
+      "education_lane": "BA+45",
+      "salary_amount": 98069
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 24,
+      "education_lane": "BA+60",
+      "salary_amount": 102264
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 24,
+      "education_lane": "MA",
+      "salary_amount": 102264
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 24,
+      "education_lane": "MA+30",
+      "salary_amount": 106146
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 24,
+      "education_lane": "MA+45",
+      "salary_amount": 106146
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 24,
+      "education_lane": "MA+60",
+      "salary_amount": 110185
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 24,
+      "education_lane": "MA+75",
+      "salary_amount": 110185
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 24,
+      "education_lane": "MA+90",
+      "salary_amount": 112265
+    },
+    {
+      "district_name": "Aurora Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 24,
+      "education_lane": "DOC",
+      "salary_amount": 125245
+    }
+  ],
+  "audit": {
+    "status": "NEEDS_REVIEW",
+    "issues": [
+      "Salary decreases with experience in 1 cell(s): BA+60 step 6 ($76,002 < $79,368)"
+    ],
+    "stats": {
+      "total_rows": 300,
+      "lanes": [
+        "BA",
+        "BA+15",
+        "BA+30",
+        "BA+45",
+        "BA+60",
+        "DOC",
+        "MA",
+        "MA+30",
+        "MA+45",
+        "MA+60",
+        "MA+75",
+        "MA+90"
+      ],
+      "max_experience": 24,
+      "min_salary": 60593,
+      "max_salary": 125245,
+      "completeness_pct": 100.0
+    }
+  },
+  "generated_at": "2026-02-19T02:46:42.157364+00:00",
+  "imported": false
+}

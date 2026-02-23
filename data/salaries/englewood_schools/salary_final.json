@@ -1,0 +1,1156 @@
+{
+  "district_name": "Englewood Schools",
+  "school_year": "2025-26",
+  "source_file": "data/englewood_salary_schedule.csv",
+  "rules": {
+    "school_year": "2025-26",
+    "max_entry_experience": null,
+    "nbct_stipend": null,
+    "notes": "One step granted for each year of previous teaching experience. Base is MA Step 1: $59"
+  },
+  "schedule": [
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA",
+      "salary_amount": 53464
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+20",
+      "salary_amount": 55336
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+40",
+      "salary_amount": 57272
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA",
+      "salary_amount": 59277
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+20",
+      "salary_amount": 62241
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+40",
+      "salary_amount": 65353
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+60",
+      "salary_amount": 68621
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "PhD",
+      "salary_amount": 72052
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA",
+      "salary_amount": 54480
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+20",
+      "salary_amount": 56387
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+40",
+      "salary_amount": 58361
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA",
+      "salary_amount": 60403
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+20",
+      "salary_amount": 63423
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+40",
+      "salary_amount": 66595
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+60",
+      "salary_amount": 69924
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "PhD",
+      "salary_amount": 73421
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA",
+      "salary_amount": 55515
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+20",
+      "salary_amount": 57458
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+40",
+      "salary_amount": 59469
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA",
+      "salary_amount": 61551
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+20",
+      "salary_amount": 64628
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+40",
+      "salary_amount": 67860
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+60",
+      "salary_amount": 71253
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "PhD",
+      "salary_amount": 74816
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA",
+      "salary_amount": 56570
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+20",
+      "salary_amount": 58550
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+40",
+      "salary_amount": 60599
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA",
+      "salary_amount": 62720
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+20",
+      "salary_amount": 65856
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+40",
+      "salary_amount": 69149
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+60",
+      "salary_amount": 72607
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "PhD",
+      "salary_amount": 76237
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA",
+      "salary_amount": 57645
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+20",
+      "salary_amount": 59663
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+40",
+      "salary_amount": 61751
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA",
+      "salary_amount": 63912
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+20",
+      "salary_amount": 67108
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+40",
+      "salary_amount": 70463
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+60",
+      "salary_amount": 73986
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "PhD",
+      "salary_amount": 77686
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA",
+      "salary_amount": 58740
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+20",
+      "salary_amount": 60796
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+40",
+      "salary_amount": 62924
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA",
+      "salary_amount": 65126
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+20",
+      "salary_amount": 68383
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+40",
+      "salary_amount": 71802
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+60",
+      "salary_amount": 75392
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "PhD",
+      "salary_amount": 79162
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA",
+      "salary_amount": 59856
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+20",
+      "salary_amount": 61951
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+40",
+      "salary_amount": 64120
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA",
+      "salary_amount": 66364
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+20",
+      "salary_amount": 69682
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+40",
+      "salary_amount": 73166
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+60",
+      "salary_amount": 76824
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "PhD",
+      "salary_amount": 80666
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA",
+      "salary_amount": 60994
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+20",
+      "salary_amount": 63128
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+40",
+      "salary_amount": 65338
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA",
+      "salary_amount": 67625
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+20",
+      "salary_amount": 71006
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+40",
+      "salary_amount": 74556
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+60",
+      "salary_amount": 78284
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "PhD",
+      "salary_amount": 82198
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA",
+      "salary_amount": 62153
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA+20",
+      "salary_amount": 64328
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA+40",
+      "salary_amount": 66579
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA",
+      "salary_amount": 68910
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+20",
+      "salary_amount": 72355
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+40",
+      "salary_amount": 75973
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+60",
+      "salary_amount": 79771
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "PhD",
+      "salary_amount": 83760
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA",
+      "salary_amount": 63333
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA+20",
+      "salary_amount": 65550
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA+40",
+      "salary_amount": 67844
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA",
+      "salary_amount": 70219
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+20",
+      "salary_amount": 73730
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+40",
+      "salary_amount": 77416
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+60",
+      "salary_amount": 81287
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "PhD",
+      "salary_amount": 85351
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA",
+      "salary_amount": 64537
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA+20",
+      "salary_amount": 66796
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "BA+40",
+      "salary_amount": 69133
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA",
+      "salary_amount": 71553
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+20",
+      "salary_amount": 75131
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+40",
+      "salary_amount": 78887
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "MA+60",
+      "salary_amount": 82832
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 11,
+      "education_lane": "PhD",
+      "salary_amount": 86973
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA",
+      "salary_amount": 65763
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA+20",
+      "salary_amount": 68065
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "BA+40",
+      "salary_amount": 70447
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA",
+      "salary_amount": 72913
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+20",
+      "salary_amount": 76558
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+40",
+      "salary_amount": 80386
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "MA+60",
+      "salary_amount": 84405
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 12,
+      "education_lane": "PhD",
+      "salary_amount": 88626
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA",
+      "salary_amount": 67012
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA+20",
+      "salary_amount": 69358
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "BA+40",
+      "salary_amount": 71785
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA",
+      "salary_amount": 74298
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+20",
+      "salary_amount": 78013
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+40",
+      "salary_amount": 81913
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "MA+60",
+      "salary_amount": 86009
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 13,
+      "education_lane": "PhD",
+      "salary_amount": 90310
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA",
+      "salary_amount": 68286
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA+20",
+      "salary_amount": 70676
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "BA+40",
+      "salary_amount": 73149
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA",
+      "salary_amount": 75710
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+20",
+      "salary_amount": 79495
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+40",
+      "salary_amount": 83470
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "MA+60",
+      "salary_amount": 87643
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 14,
+      "education_lane": "PhD",
+      "salary_amount": 92025
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "BA",
+      "salary_amount": 69583
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "BA+20",
+      "salary_amount": 72019
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "BA+40",
+      "salary_amount": 74539
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "MA",
+      "salary_amount": 77148
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "MA+20",
+      "salary_amount": 81005
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "MA+40",
+      "salary_amount": 85056
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "MA+60",
+      "salary_amount": 89308
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 15,
+      "education_lane": "PhD",
+      "salary_amount": 93774
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "BA",
+      "salary_amount": 70905
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "BA+20",
+      "salary_amount": 73387
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "BA+40",
+      "salary_amount": 75955
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "MA",
+      "salary_amount": 78614
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "MA+20",
+      "salary_amount": 82545
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "MA+40",
+      "salary_amount": 86672
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "MA+60",
+      "salary_amount": 91005
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 16,
+      "education_lane": "PhD",
+      "salary_amount": 95556
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "BA",
+      "salary_amount": 72252
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "BA+20",
+      "salary_amount": 74781
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "BA+40",
+      "salary_amount": 77399
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "MA",
+      "salary_amount": 80107
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "MA+20",
+      "salary_amount": 84113
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "MA+40",
+      "salary_amount": 88319
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "MA+60",
+      "salary_amount": 92734
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 17,
+      "education_lane": "PhD",
+      "salary_amount": 97371
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "BA",
+      "salary_amount": 73625
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "BA+20",
+      "salary_amount": 76202
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "BA+40",
+      "salary_amount": 78869
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "MA",
+      "salary_amount": 81630
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "MA+20",
+      "salary_amount": 85711
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "MA+40",
+      "salary_amount": 89997
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "MA+60",
+      "salary_amount": 94496
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 18,
+      "education_lane": "PhD",
+      "salary_amount": 99221
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "BA",
+      "salary_amount": 75024
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "BA+20",
+      "salary_amount": 77650
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "BA+40",
+      "salary_amount": 80368
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "MA",
+      "salary_amount": 83181
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "MA+20",
+      "salary_amount": 87340
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "MA+40",
+      "salary_amount": 91707
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "MA+60",
+      "salary_amount": 96292
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 19,
+      "education_lane": "PhD",
+      "salary_amount": 101106
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "BA",
+      "salary_amount": 76450
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "BA+20",
+      "salary_amount": 79125
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "BA+40",
+      "salary_amount": 81895
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "MA",
+      "salary_amount": 84761
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "MA+20",
+      "salary_amount": 88999
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "MA+40",
+      "salary_amount": 93449
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "MA+60",
+      "salary_amount": 98121
+    },
+    {
+      "district_name": "Englewood Schools",
+      "school_year": "2025-26",
+      "experience_years": 20,
+      "education_lane": "PhD",
+      "salary_amount": 103027
+    }
+  ],
+  "audit": {
+    "status": "OK",
+    "issues": [],
+    "stats": {
+      "total_rows": 160,
+      "lanes": [
+        "BA",
+        "BA+20",
+        "BA+40",
+        "MA",
+        "MA+20",
+        "MA+40",
+        "MA+60",
+        "PhD"
+      ],
+      "max_experience": 20,
+      "min_salary": 53464,
+      "max_salary": 103027,
+      "completeness_pct": 100.0
+    }
+  },
+  "generated_at": "2026-02-19T02:46:42.168348+00:00",
+  "imported": false
+}

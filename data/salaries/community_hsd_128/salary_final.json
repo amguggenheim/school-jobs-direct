@@ -1,0 +1,1292 @@
+{
+  "district_name": "Community HSD 128",
+  "school_year": "2025-2026",
+  "source_file": "data/chicago_salary_schedule.csv",
+  "rules": {
+    "school_year": "2025-2026",
+    "max_entry_experience": null,
+    "nbct_stipend": null,
+    "notes": "Salary placement is at the sole discretion of the Board. While professional experience is considered, the District may not grant credit for all previous years of service."
+  },
+  "schedule": [
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "BA",
+      "salary_amount": 66328
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "BA+15",
+      "salary_amount": 69976
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA",
+      "salary_amount": 74287
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA+15",
+      "salary_amount": 78267
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA+30",
+      "salary_amount": 81584
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA+45",
+      "salary_amount": 84236
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "PhD",
+      "salary_amount": 88449
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "BA",
+      "salary_amount": 67654
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "BA+15",
+      "salary_amount": 71376
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA",
+      "salary_amount": 75773
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA+15",
+      "salary_amount": 79832
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA+30",
+      "salary_amount": 83214
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA+45",
+      "salary_amount": 85922
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "PhD",
+      "salary_amount": 90217
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "BA",
+      "salary_amount": 69008
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "BA+15",
+      "salary_amount": 72803
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA",
+      "salary_amount": 77289
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA+15",
+      "salary_amount": 81429
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA+30",
+      "salary_amount": 84879
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA+45",
+      "salary_amount": 87639
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "PhD",
+      "salary_amount": 92022
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "BA",
+      "salary_amount": 70387
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "BA+15",
+      "salary_amount": 74259
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA",
+      "salary_amount": 78834
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA+15",
+      "salary_amount": 83058
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA+30",
+      "salary_amount": 86576
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA+45",
+      "salary_amount": 89392
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "PhD",
+      "salary_amount": 93861
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "BA",
+      "salary_amount": 71795
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "BA+15",
+      "salary_amount": 75744
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA",
+      "salary_amount": 80411
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA+15",
+      "salary_amount": 84719
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA+30",
+      "salary_amount": 88308
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA+45",
+      "salary_amount": 91179
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "PhD",
+      "salary_amount": 95739
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "BA",
+      "salary_amount": 73231
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "BA+15",
+      "salary_amount": 77259
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA",
+      "salary_amount": 82019
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA+15",
+      "salary_amount": 86413
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA+30",
+      "salary_amount": 90074
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA+45",
+      "salary_amount": 93004
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "PhD",
+      "salary_amount": 97654
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "BA",
+      "salary_amount": 74696
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "BA+15",
+      "salary_amount": 78804
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA",
+      "salary_amount": 83659
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA+15",
+      "salary_amount": 88141
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA+30",
+      "salary_amount": 91876
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA+45",
+      "salary_amount": 94864
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "PhD",
+      "salary_amount": 99607
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "BA",
+      "salary_amount": 76189
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "BA+15",
+      "salary_amount": 80380
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA",
+      "salary_amount": 85333
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA+15",
+      "salary_amount": 89904
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA+30",
+      "salary_amount": 93713
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA+45",
+      "salary_amount": 96761
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "PhD",
+      "salary_amount": 101599
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "BA",
+      "salary_amount": 77713
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "BA+15",
+      "salary_amount": 81988
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA",
+      "salary_amount": 87039
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA+15",
+      "salary_amount": 91702
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA+30",
+      "salary_amount": 95587
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA+45",
+      "salary_amount": 98696
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "PhD",
+      "salary_amount": 103631
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "BA",
+      "salary_amount": 79268
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "BA+15",
+      "salary_amount": 83628
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA",
+      "salary_amount": 88780
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA+15",
+      "salary_amount": 93536
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA+30",
+      "salary_amount": 97499
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA+45",
+      "salary_amount": 100670
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "PhD",
+      "salary_amount": 105704
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "BA",
+      "salary_amount": 80854
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "BA+15",
+      "salary_amount": 85300
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA",
+      "salary_amount": 90555
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA+15",
+      "salary_amount": 95407
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA+30",
+      "salary_amount": 99449
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA+45",
+      "salary_amount": 102683
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "PhD",
+      "salary_amount": 107817
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "BA",
+      "salary_amount": 82471
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "BA+15",
+      "salary_amount": 87006
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA",
+      "salary_amount": 92367
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA+15",
+      "salary_amount": 97315
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA+30",
+      "salary_amount": 101439
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA+45",
+      "salary_amount": 104737
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "PhD",
+      "salary_amount": 109974
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "BA",
+      "salary_amount": 84120
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "BA+15",
+      "salary_amount": 88746
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA",
+      "salary_amount": 94214
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA+15",
+      "salary_amount": 99261
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA+30",
+      "salary_amount": 103467
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA+45",
+      "salary_amount": 106832
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "PhD",
+      "salary_amount": 112174
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "BA",
+      "salary_amount": 85802
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "BA+15",
+      "salary_amount": 90521
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA",
+      "salary_amount": 96098
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA+15",
+      "salary_amount": 101246
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA+30",
+      "salary_amount": 105537
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA+45",
+      "salary_amount": 108969
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "PhD",
+      "salary_amount": 114418
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "BA",
+      "salary_amount": 87518
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "BA+15",
+      "salary_amount": 92331
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA",
+      "salary_amount": 98020
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA+15",
+      "salary_amount": 103271
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA+30",
+      "salary_amount": 107647
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA+45",
+      "salary_amount": 111148
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "PhD",
+      "salary_amount": 116705
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "BA",
+      "salary_amount": 89269
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "BA+15",
+      "salary_amount": 94178
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA",
+      "salary_amount": 99981
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA+15",
+      "salary_amount": 105337
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA+30",
+      "salary_amount": 109800
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA+45",
+      "salary_amount": 113371
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "PhD",
+      "salary_amount": 119040
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "BA",
+      "salary_amount": 91054
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "BA+15",
+      "salary_amount": 96061
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA",
+      "salary_amount": 101981
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA+15",
+      "salary_amount": 107444
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA+30",
+      "salary_amount": 111996
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA+45",
+      "salary_amount": 115639
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "PhD",
+      "salary_amount": 121421
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "BA+15",
+      "salary_amount": 97983
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA",
+      "salary_amount": 104020
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA+15",
+      "salary_amount": 109593
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA+30",
+      "salary_amount": 114236
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA+45",
+      "salary_amount": 117951
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "PhD",
+      "salary_amount": 123848
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 25,
+      "education_lane": "MA",
+      "salary_amount": 119487
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 25,
+      "education_lane": "MA+15",
+      "salary_amount": 125887
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 25,
+      "education_lane": "MA+30",
+      "salary_amount": 131221
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 25,
+      "education_lane": "MA+45",
+      "salary_amount": 135489
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 25,
+      "education_lane": "PhD",
+      "salary_amount": 142263
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 35,
+      "education_lane": "MA",
+      "salary_amount": 145653
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 35,
+      "education_lane": "MA+15",
+      "salary_amount": 153456
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 35,
+      "education_lane": "MA+30",
+      "salary_amount": 159958
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 35,
+      "education_lane": "MA+45",
+      "salary_amount": 165160
+    },
+    {
+      "district_name": "Community HSD 128",
+      "school_year": "2025-2026",
+      "experience_years": 35,
+      "education_lane": "PhD",
+      "salary_amount": 193578
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "BA",
+      "salary_amount": 63876
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "MA",
+      "salary_amount": 70265
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "BA",
+      "salary_amount": 67072
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA",
+      "salary_amount": 73619
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "BA",
+      "salary_amount": 70265
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA",
+      "salary_amount": 76972
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "BA",
+      "salary_amount": 73619
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA",
+      "salary_amount": 80646
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "BA",
+      "salary_amount": 76972
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA",
+      "salary_amount": 84319
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "BA",
+      "salary_amount": 80326
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA",
+      "salary_amount": 87993
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "BA",
+      "salary_amount": 82339
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA",
+      "salary_amount": 91664
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA+30",
+      "salary_amount": 99010
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "BA",
+      "salary_amount": 84348
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA",
+      "salary_amount": 95337
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA+30",
+      "salary_amount": 102682
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA",
+      "salary_amount": 99010
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA+30",
+      "salary_amount": 106355
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA",
+      "salary_amount": 102682
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA+30",
+      "salary_amount": 110030
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA",
+      "salary_amount": 106355
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA+30",
+      "salary_amount": 113702
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA",
+      "salary_amount": 110030
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA+30",
+      "salary_amount": 117374
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA",
+      "salary_amount": 113702
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA+30",
+      "salary_amount": 121048
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA",
+      "salary_amount": 117374
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA+30",
+      "salary_amount": 124722
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA",
+      "salary_amount": 121048
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA+30",
+      "salary_amount": 128395
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA",
+      "salary_amount": 124722
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA+30",
+      "salary_amount": 132067
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA",
+      "salary_amount": 128395
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA+30",
+      "salary_amount": 135741
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA",
+      "salary_amount": 132067
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA+30",
+      "salary_amount": 139415
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA",
+      "salary_amount": 138039
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA+30",
+      "salary_amount": 146464
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "MA",
+      "salary_amount": 150881
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "MA+30",
+      "salary_amount": 150881
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 25,
+      "education_lane": "MA",
+      "salary_amount": 157168
+    },
+    {
+      "district_name": "Evanston Township HSD 202",
+      "school_year": "2025-2026",
+      "experience_years": 25,
+      "education_lane": "MA+30",
+      "salary_amount": 157168
+    }
+  ],
+  "audit": {
+    "status": "NEEDS_REVIEW",
+    "issues": [
+      "2 salary value(s) outside expected range ($35,000–$160,000): MA+45 step 35 = $165,160, PhD step 35 = $193,578",
+      "Salary decreases with experience in 36 cell(s): BA step 3 ($69,008 < $70,265), BA step 4 ($70,387 < $73,619), BA step 5 ($71,795 < $76,972), BA step 6 ($73,231 < $80,326), BA step 7 ($74,696 < $82,339)... (+31 more)",
+      "Unusually large salary jump (>20%) in 18 step(s): MA step 11→11: +22%, MA step 12→12: +23%, MA step 13→13: +25%, MA step 14→14: +26%, MA step 15→15: +27%... (+13 more)"
+    ],
+    "stats": {
+      "total_rows": 179,
+      "lanes": [
+        "BA",
+        "BA+15",
+        "MA",
+        "MA+15",
+        "MA+30",
+        "MA+45",
+        "PhD"
+      ],
+      "max_experience": 35,
+      "min_salary": 63876,
+      "max_salary": 193578,
+      "completeness_pct": 116.2
+    }
+  },
+  "generated_at": "2026-02-19T02:46:42.163390+00:00",
+  "imported": false
+}

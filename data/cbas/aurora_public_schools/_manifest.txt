@@ -1,0 +1,7 @@
+District:   Aurora Public Schools
+URL:        https://fa-epop-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1
+Hunt date:  2026-02-20 12:50:29
+Found:      0 PDF URL(s)
+Downloaded: 0 file(s)
+
+URLs:

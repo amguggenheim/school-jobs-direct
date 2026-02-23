@@ -1,0 +1,1015 @@
+{
+  "district_name": "Cherry Creek School District",
+  "school_year": "2025-2026",
+  "source_file": "data/ccsd_salary_schedule.csv",
+  "rules": {
+    "school_year": "2025-2026",
+    "max_entry_experience": 6,
+    "nbct_stipend": 2500,
+    "notes": "Must be under contract and paid on official salary schedule. Private school experience requires 6+ months full-time teaching."
+  },
+  "schedule": [
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "BA",
+      "salary_amount": 62000
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "BA+30",
+      "salary_amount": 64267
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "MA",
+      "salary_amount": 69677
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "MA+30",
+      "salary_amount": 74600
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "MA+60",
+      "salary_amount": 79522
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "MA+90",
+      "salary_amount": 84446
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "PhD",
+      "salary_amount": 90396
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "BA",
+      "salary_amount": 62753
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "BA+30",
+      "salary_amount": 65349
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA",
+      "salary_amount": 70758
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA+30",
+      "salary_amount": 75682
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA+60",
+      "salary_amount": 80604
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA+90",
+      "salary_amount": 85528
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "PhD",
+      "salary_amount": 91478
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "BA",
+      "salary_amount": 63835
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "BA+30",
+      "salary_amount": 66431
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA",
+      "salary_amount": 71841
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA+30",
+      "salary_amount": 76764
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA+60",
+      "salary_amount": 81687
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA+90",
+      "salary_amount": 86610
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "PhD",
+      "salary_amount": 92561
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "BA",
+      "salary_amount": 64916
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "BA+30",
+      "salary_amount": 67513
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA",
+      "salary_amount": 72923
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA+30",
+      "salary_amount": 77846
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA+60",
+      "salary_amount": 82769
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA+90",
+      "salary_amount": 87691
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "PhD",
+      "salary_amount": 93642
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "BA",
+      "salary_amount": 65998
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "BA+30",
+      "salary_amount": 68595
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA",
+      "salary_amount": 74005
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA+30",
+      "salary_amount": 78928
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA+60",
+      "salary_amount": 83850
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA+90",
+      "salary_amount": 88773
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "PhD",
+      "salary_amount": 94724
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "BA",
+      "salary_amount": 67080
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "BA+30",
+      "salary_amount": 69677
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA",
+      "salary_amount": 75086
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA+30",
+      "salary_amount": 80010
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA+60",
+      "salary_amount": 84932
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA+90",
+      "salary_amount": 89856
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "PhD",
+      "salary_amount": 95806
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "BA",
+      "salary_amount": 69437
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "BA+30",
+      "salary_amount": 72021
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA",
+      "salary_amount": 77404
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA+30",
+      "salary_amount": 82303
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA+60",
+      "salary_amount": 87201
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA+90",
+      "salary_amount": 92100
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "PhD",
+      "salary_amount": 98021
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "BA",
+      "salary_amount": 72129
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "BA+30",
+      "salary_amount": 74713
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA",
+      "salary_amount": 80095
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA+30",
+      "salary_amount": 84995
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA+60",
+      "salary_amount": 89892
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA+90",
+      "salary_amount": 94792
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "PhD",
+      "salary_amount": 100712
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "BA",
+      "salary_amount": 74820
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "BA+30",
+      "salary_amount": 77404
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA",
+      "salary_amount": 82787
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA+30",
+      "salary_amount": 87686
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA+60",
+      "salary_amount": 92584
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA+90",
+      "salary_amount": 97483
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "PhD",
+      "salary_amount": 103403
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "BA",
+      "salary_amount": 77512
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "BA+30",
+      "salary_amount": 80095
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA",
+      "salary_amount": 85478
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA+30",
+      "salary_amount": 90378
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA+60",
+      "salary_amount": 95275
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA+90",
+      "salary_amount": 100174
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "PhD",
+      "salary_amount": 106095
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "BA",
+      "salary_amount": 80203
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "BA+30",
+      "salary_amount": 82787
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA",
+      "salary_amount": 88170
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA+30",
+      "salary_amount": 93069
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA+60",
+      "salary_amount": 97966
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA+90",
+      "salary_amount": 102866
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "PhD",
+      "salary_amount": 108786
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "BA",
+      "salary_amount": 83723
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "BA+30",
+      "salary_amount": 85478
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA",
+      "salary_amount": 90861
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA+30",
+      "salary_amount": 95760
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA+60",
+      "salary_amount": 100658
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA+90",
+      "salary_amount": 105557
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "PhD",
+      "salary_amount": 111478
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "BA",
+      "salary_amount": 83723
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "BA+30",
+      "salary_amount": 89051
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA",
+      "salary_amount": 93552
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA+30",
+      "salary_amount": 98452
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA+60",
+      "salary_amount": 103349
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA+90",
+      "salary_amount": 108249
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "PhD",
+      "salary_amount": 114169
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "BA",
+      "salary_amount": 83723
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "BA+30",
+      "salary_amount": 89051
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA",
+      "salary_amount": 96244
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA+30",
+      "salary_amount": 101143
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA+60",
+      "salary_amount": 106041
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA+90",
+      "salary_amount": 110940
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "PhD",
+      "salary_amount": 116860
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "BA",
+      "salary_amount": 83723
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "BA+30",
+      "salary_amount": 89051
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA",
+      "salary_amount": 99925
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA+30",
+      "salary_amount": 103835
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA+60",
+      "salary_amount": 108732
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA+90",
+      "salary_amount": 113631
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "PhD",
+      "salary_amount": 119552
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "BA",
+      "salary_amount": 83723
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "BA+30",
+      "salary_amount": 89051
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA",
+      "salary_amount": 99925
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA+30",
+      "salary_amount": 107591
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA+60",
+      "salary_amount": 112538
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA+90",
+      "salary_amount": 117486
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "PhD",
+      "salary_amount": 122243
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "BA",
+      "salary_amount": 83723
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "BA+30",
+      "salary_amount": 89051
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA",
+      "salary_amount": 99925
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA+30",
+      "salary_amount": 107591
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA+60",
+      "salary_amount": 112538
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA+90",
+      "salary_amount": 117486
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "PhD",
+      "salary_amount": 126184
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "BA",
+      "salary_amount": 83723
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "BA+30",
+      "salary_amount": 89051
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA",
+      "salary_amount": 99925
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA+30",
+      "salary_amount": 107591
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA+60",
+      "salary_amount": 112538
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA+90",
+      "salary_amount": 117486
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "PhD",
+      "salary_amount": 126184
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "BA",
+      "salary_amount": 83723
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "BA+30",
+      "salary_amount": 89051
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA",
+      "salary_amount": 99925
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA+30",
+      "salary_amount": 107591
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA+60",
+      "salary_amount": 112538
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA+90",
+      "salary_amount": 117486
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "PhD",
+      "salary_amount": 126184
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "BA",
+      "salary_amount": 83723
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "BA+30",
+      "salary_amount": 89051
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "MA",
+      "salary_amount": 99925
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "MA+30",
+      "salary_amount": 107591
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "MA+60",
+      "salary_amount": 112538
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "MA+90",
+      "salary_amount": 117486
+    },
+    {
+      "district_name": "Cherry Creek School District",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "PhD",
+      "salary_amount": 126184
+    }
+  ],
+  "audit": {
+    "status": "OK",
+    "issues": [],
+    "stats": {
+      "total_rows": 140,
+      "lanes": [
+        "BA",
+        "BA+30",
+        "MA",
+        "MA+30",
+        "MA+60",
+        "MA+90",
+        "PhD"
+      ],
+      "max_experience": 19,
+      "min_salary": 62000,
+      "max_salary": 126184,
+      "completeness_pct": 100.0
+    }
+  },
+  "generated_at": "2026-02-19T02:46:42.162056+00:00",
+  "imported": false
+}

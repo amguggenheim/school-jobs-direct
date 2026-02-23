@@ -1,0 +1,1015 @@
+{
+  "district_name": "Denver Public Schools",
+  "school_year": "2025-2026",
+  "source_file": "data/dps_salary_schedule.csv",
+  "rules": {
+    "school_year": "2025-2026",
+    "max_entry_experience": 12,
+    "nbct_stipend": 3000,
+    "notes": "Additional ProComp incentives may apply - see district website for details"
+  },
+  "schedule": [
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "BA+18",
+      "salary_amount": 57666
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "BA+36",
+      "salary_amount": 60149
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "MA",
+      "salary_amount": 60149
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "MA+18",
+      "salary_amount": 63245
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "MA+36",
+      "salary_amount": 66619
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "MA+54",
+      "salary_amount": 69996
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "PhD",
+      "salary_amount": 76744
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "BA+18",
+      "salary_amount": 58979
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "BA+36",
+      "salary_amount": 62207
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA",
+      "salary_amount": 62207
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA+18",
+      "salary_amount": 65302
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA+36",
+      "salary_amount": 68757
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA+54",
+      "salary_amount": 72132
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "PhD",
+      "salary_amount": 79212
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "BA+18",
+      "salary_amount": 60897
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "BA+36",
+      "salary_amount": 64265
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA",
+      "salary_amount": 64265
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA+18",
+      "salary_amount": 67359
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA+36",
+      "salary_amount": 70894
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA+54",
+      "salary_amount": 74270
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "PhD",
+      "salary_amount": 81680
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "BA+18",
+      "salary_amount": 62820
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "BA+36",
+      "salary_amount": 66322
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA",
+      "salary_amount": 66322
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA+18",
+      "salary_amount": 69417
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA+36",
+      "salary_amount": 73032
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA+54",
+      "salary_amount": 76406
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "PhD",
+      "salary_amount": 84149
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "BA+18",
+      "salary_amount": 64743
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "BA+36",
+      "salary_amount": 68379
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA",
+      "salary_amount": 68379
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA+18",
+      "salary_amount": 71474
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA+36",
+      "salary_amount": 75170
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA+54",
+      "salary_amount": 78545
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "PhD",
+      "salary_amount": 86615
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "BA+18",
+      "salary_amount": 66663
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "BA+36",
+      "salary_amount": 70438
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA",
+      "salary_amount": 70438
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA+18",
+      "salary_amount": 73532
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA+36",
+      "salary_amount": 77304
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA+54",
+      "salary_amount": 80681
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "PhD",
+      "salary_amount": 89083
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "BA+18",
+      "salary_amount": 68586
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "BA+36",
+      "salary_amount": 72497
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA",
+      "salary_amount": 72497
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA+18",
+      "salary_amount": 75591
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA+36",
+      "salary_amount": 79446
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA+54",
+      "salary_amount": 82822
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "PhD",
+      "salary_amount": 91550
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "BA+18",
+      "salary_amount": 70505
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "BA+36",
+      "salary_amount": 74552
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA",
+      "salary_amount": 74552
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA+18",
+      "salary_amount": 77648
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA+36",
+      "salary_amount": 81584
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA+54",
+      "salary_amount": 84958
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "PhD",
+      "salary_amount": 94017
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "BA+18",
+      "salary_amount": 72428
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "BA+36",
+      "salary_amount": 76610
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA",
+      "salary_amount": 76610
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA+18",
+      "salary_amount": 79707
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA+36",
+      "salary_amount": 83719
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA+54",
+      "salary_amount": 87095
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "PhD",
+      "salary_amount": 96484
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "BA+18",
+      "salary_amount": 74349
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "BA+36",
+      "salary_amount": 78667
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA",
+      "salary_amount": 78667
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA+18",
+      "salary_amount": 81762
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA+36",
+      "salary_amount": 85856
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA+54",
+      "salary_amount": 89233
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "PhD",
+      "salary_amount": 98954
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "BA+18",
+      "salary_amount": 76271
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "BA+36",
+      "salary_amount": 80726
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA",
+      "salary_amount": 80726
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA+18",
+      "salary_amount": 83819
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA+36",
+      "salary_amount": 87995
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA+54",
+      "salary_amount": 91369
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "PhD",
+      "salary_amount": 101418
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "BA+18",
+      "salary_amount": 78192
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "BA+36",
+      "salary_amount": 82783
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA",
+      "salary_amount": 82783
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA+18",
+      "salary_amount": 85880
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA+36",
+      "salary_amount": 90132
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA+54",
+      "salary_amount": 93509
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "PhD",
+      "salary_amount": 103888
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "BA+18",
+      "salary_amount": 80114
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "BA+36",
+      "salary_amount": 84842
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA",
+      "salary_amount": 84842
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA+18",
+      "salary_amount": 87936
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA+36",
+      "salary_amount": 92270
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA+54",
+      "salary_amount": 95646
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "PhD",
+      "salary_amount": 106356
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "BA+18",
+      "salary_amount": 82035
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "BA+36",
+      "salary_amount": 86899
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA",
+      "salary_amount": 86899
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA+18",
+      "salary_amount": 89993
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA+36",
+      "salary_amount": 94409
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA+54",
+      "salary_amount": 97783
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "PhD",
+      "salary_amount": 108820
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "BA+18",
+      "salary_amount": 83957
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "BA+36",
+      "salary_amount": 88957
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA",
+      "salary_amount": 88957
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA+18",
+      "salary_amount": 92051
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA+36",
+      "salary_amount": 96549
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA+54",
+      "salary_amount": 99923
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "PhD",
+      "salary_amount": 111290
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "BA+18",
+      "salary_amount": 85880
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "BA+36",
+      "salary_amount": 91018
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA",
+      "salary_amount": 91018
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA+18",
+      "salary_amount": 94111
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA+36",
+      "salary_amount": 98683
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA+54",
+      "salary_amount": 102060
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "PhD",
+      "salary_amount": 113755
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "BA+18",
+      "salary_amount": 87801
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "BA+36",
+      "salary_amount": 93073
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA",
+      "salary_amount": 93073
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA+18",
+      "salary_amount": 96167
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA+36",
+      "salary_amount": 100823
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA+54",
+      "salary_amount": 104196
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "PhD",
+      "salary_amount": 116224
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "BA+18",
+      "salary_amount": 89721
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "BA+36",
+      "salary_amount": 95131
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA",
+      "salary_amount": 95131
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA+18",
+      "salary_amount": 98224
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA+36",
+      "salary_amount": 102960
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA+54",
+      "salary_amount": 106334
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "PhD",
+      "salary_amount": 118693
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "BA+18",
+      "salary_amount": 91643
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "BA+36",
+      "salary_amount": 97190
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA",
+      "salary_amount": 97190
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA+18",
+      "salary_amount": 100283
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA+36",
+      "salary_amount": 105096
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA+54",
+      "salary_amount": 108473
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "PhD",
+      "salary_amount": 121159
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "BA+18",
+      "salary_amount": 93564
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "BA+36",
+      "salary_amount": 99248
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "MA",
+      "salary_amount": 99248
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "MA+18",
+      "salary_amount": 102340
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "MA+36",
+      "salary_amount": 107235
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "MA+54",
+      "salary_amount": 110611
+    },
+    {
+      "district_name": "Denver Public Schools",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "PhD",
+      "salary_amount": 124233
+    }
+  ],
+  "audit": {
+    "status": "OK",
+    "issues": [],
+    "stats": {
+      "total_rows": 140,
+      "lanes": [
+        "BA+18",
+        "BA+36",
+        "MA",
+        "MA+18",
+        "MA+36",
+        "MA+54",
+        "PhD"
+      ],
+      "max_experience": 19,
+      "min_salary": 57666,
+      "max_salary": 124233,
+      "completeness_pct": 100.0
+    }
+  },
+  "generated_at": "2026-02-19T02:46:42.166781+00:00",
+  "imported": false
+}

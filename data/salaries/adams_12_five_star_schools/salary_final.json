@@ -1,0 +1,901 @@
+{
+  "district_name": "Adams 12 Five Star Schools",
+  "school_year": "2025-26",
+  "source_file": "data/adams12_salary_schedule.csv",
+  "rules": {
+    "school_year": "2025-26",
+    "max_entry_experience": 10,
+    "nbct_stipend": null,
+    "notes": "Regular teachers: max 10 years credit. Specialists (SPED"
+  },
+  "schedule": [
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA",
+      "salary_amount": 64018
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA+15",
+      "salary_amount": 64697
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA+30",
+      "salary_amount": 65982
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "BA+45",
+      "salary_amount": 66984
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA",
+      "salary_amount": 71214
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+15",
+      "salary_amount": 74040
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+30",
+      "salary_amount": 77566
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+45",
+      "salary_amount": 81093
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+60",
+      "salary_amount": 84613
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+75",
+      "salary_amount": 93074
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "MA+90",
+      "salary_amount": 101537
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 0,
+      "education_lane": "PhD",
+      "salary_amount": 101537
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA",
+      "salary_amount": 64018
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+15",
+      "salary_amount": 65503
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+30",
+      "salary_amount": 66686
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+45",
+      "salary_amount": 67829
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA",
+      "salary_amount": 71923
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+15",
+      "salary_amount": 74746
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+30",
+      "salary_amount": 78273
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+45",
+      "salary_amount": 81797
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+60",
+      "salary_amount": 85673
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+75",
+      "salary_amount": 94129
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+90",
+      "salary_amount": 102592
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "PhD",
+      "salary_amount": 102592
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA",
+      "salary_amount": 64018
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+15",
+      "salary_amount": 66133
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+30",
+      "salary_amount": 67395
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+45",
+      "salary_amount": 68681
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA",
+      "salary_amount": 72629
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+15",
+      "salary_amount": 75451
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+30",
+      "salary_amount": 78976
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+45",
+      "salary_amount": 82503
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+60",
+      "salary_amount": 86726
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+75",
+      "salary_amount": 95186
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+90",
+      "salary_amount": 103653
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "PhD",
+      "salary_amount": 103653
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA",
+      "salary_amount": 64018
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+15",
+      "salary_amount": 66769
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+30",
+      "salary_amount": 68096
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+45",
+      "salary_amount": 69522
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA",
+      "salary_amount": 73332
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+15",
+      "salary_amount": 76154
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+30",
+      "salary_amount": 79679
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+45",
+      "salary_amount": 83207
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+60",
+      "salary_amount": 87785
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+75",
+      "salary_amount": 96247
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+90",
+      "salary_amount": 104711
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "PhD",
+      "salary_amount": 104711
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA",
+      "salary_amount": 64018
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+15",
+      "salary_amount": 67411
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+30",
+      "salary_amount": 68800
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+45",
+      "salary_amount": 70368
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA",
+      "salary_amount": 74035
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+15",
+      "salary_amount": 76861
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+30",
+      "salary_amount": 80388
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+45",
+      "salary_amount": 83909
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+60",
+      "salary_amount": 88844
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+75",
+      "salary_amount": 97306
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+90",
+      "salary_amount": 105768
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "PhD",
+      "salary_amount": 105768
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA",
+      "salary_amount": 64018
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+15",
+      "salary_amount": 68061
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+30",
+      "salary_amount": 69510
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+45",
+      "salary_amount": 71218
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA",
+      "salary_amount": 74741
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+15",
+      "salary_amount": 77566
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+30",
+      "salary_amount": 81093
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+45",
+      "salary_amount": 84618
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+60",
+      "salary_amount": 89904
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+75",
+      "salary_amount": 98364
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+90",
+      "salary_amount": 106824
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "PhD",
+      "salary_amount": 106824
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+15",
+      "salary_amount": 68715
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+30",
+      "salary_amount": 70215
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+45",
+      "salary_amount": 72067
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA",
+      "salary_amount": 75445
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+15",
+      "salary_amount": 78273
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+30",
+      "salary_amount": 81796
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+45",
+      "salary_amount": 85322
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+60",
+      "salary_amount": 90956
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+75",
+      "salary_amount": 99416
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+90",
+      "salary_amount": 107881
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "PhD",
+      "salary_amount": 107881
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+30",
+      "salary_amount": 70916
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+45",
+      "salary_amount": 72909
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA",
+      "salary_amount": 76147
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+15",
+      "salary_amount": 78976
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+30",
+      "salary_amount": 82497
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+45",
+      "salary_amount": 86029
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+60",
+      "salary_amount": 92018
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+75",
+      "salary_amount": 100479
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+90",
+      "salary_amount": 108938
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "PhD",
+      "salary_amount": 108938
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+30",
+      "salary_amount": 71625
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+45",
+      "salary_amount": 73758
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA",
+      "salary_amount": 76855
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+15",
+      "salary_amount": 79680
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+30",
+      "salary_amount": 83204
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+45",
+      "salary_amount": 86733
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+60",
+      "salary_amount": 93070
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+75",
+      "salary_amount": 101536
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+90",
+      "salary_amount": 109995
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "PhD",
+      "salary_amount": 109995
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA+30",
+      "salary_amount": 72328
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA+45",
+      "salary_amount": 74600
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA",
+      "salary_amount": 77560
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+15",
+      "salary_amount": 80387
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+30",
+      "salary_amount": 83909
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+45",
+      "salary_amount": 87436
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+60",
+      "salary_amount": 94129
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+75",
+      "salary_amount": 102591
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+90",
+      "salary_amount": 111051
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "PhD",
+      "salary_amount": 111051
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA+30",
+      "salary_amount": 73030
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA+45",
+      "salary_amount": 76153
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA",
+      "salary_amount": 78267
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+15",
+      "salary_amount": 81095
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+30",
+      "salary_amount": 84749
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+45",
+      "salary_amount": 88141
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+60",
+      "salary_amount": 95188
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+75",
+      "salary_amount": 103649
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+90",
+      "salary_amount": 112106
+    },
+    {
+      "district_name": "Adams 12 Five Star Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "PhD",
+      "salary_amount": 112106
+    }
+  ],
+  "audit": {
+    "status": "OK",
+    "issues": [],
+    "stats": {
+      "total_rows": 123,
+      "lanes": [
+        "BA",
+        "BA+15",
+        "BA+30",
+        "BA+45",
+        "MA",
+        "MA+15",
+        "MA+30",
+        "MA+45",
+        "MA+60",
+        "MA+75",
+        "MA+90",
+        "PhD"
+      ],
+      "max_experience": 10,
+      "min_salary": 64018,
+      "max_salary": 112106,
+      "completeness_pct": 93.2
+    }
+  },
+  "generated_at": "2026-02-19T02:46:42.155009+00:00",
+  "imported": false
+}

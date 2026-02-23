@@ -1,0 +1,923 @@
+{
+  "district_name": "Mapleton Public Schools",
+  "school_year": "2024-26",
+  "source_file": "data/mapleton_salary_schedule.csv",
+  "rules": {
+    "school_year": "2024-26",
+    "max_entry_experience": null,
+    "nbct_stipend": null,
+    "notes": "Credit given for outside teaching experience. Incoming teachers will not receive more than in-district teachers with commensurate experience. For vocational positions: 2"
+  },
+  "schedule": [
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 1,
+      "education_lane": "BA",
+      "salary_amount": 60004
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 1,
+      "education_lane": "BA+20",
+      "salary_amount": 63004
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 1,
+      "education_lane": "MA",
+      "salary_amount": 66155
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 1,
+      "education_lane": "MA+20",
+      "salary_amount": 69462
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 1,
+      "education_lane": "MA+40",
+      "salary_amount": 72935
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 1,
+      "education_lane": "MA+60",
+      "salary_amount": 76582
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 2,
+      "education_lane": "BA",
+      "salary_amount": 61235
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 2,
+      "education_lane": "BA+20",
+      "salary_amount": 64296
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 2,
+      "education_lane": "MA",
+      "salary_amount": 67511
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 2,
+      "education_lane": "MA+20",
+      "salary_amount": 70886
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 2,
+      "education_lane": "MA+40",
+      "salary_amount": 74430
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 2,
+      "education_lane": "MA+60",
+      "salary_amount": 78151
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 3,
+      "education_lane": "BA",
+      "salary_amount": 62489
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 3,
+      "education_lane": "BA+20",
+      "salary_amount": 65614
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 3,
+      "education_lane": "MA",
+      "salary_amount": 68894
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 3,
+      "education_lane": "MA+20",
+      "salary_amount": 72339
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 3,
+      "education_lane": "MA+40",
+      "salary_amount": 75957
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 3,
+      "education_lane": "MA+60",
+      "salary_amount": 79754
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 4,
+      "education_lane": "BA",
+      "salary_amount": 63770
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 4,
+      "education_lane": "BA+20",
+      "salary_amount": 66959
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 4,
+      "education_lane": "MA",
+      "salary_amount": 70307
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 4,
+      "education_lane": "MA+20",
+      "salary_amount": 73822
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 4,
+      "education_lane": "MA+40",
+      "salary_amount": 77513
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 4,
+      "education_lane": "MA+60",
+      "salary_amount": 81388
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 5,
+      "education_lane": "BA",
+      "salary_amount": 65078
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 5,
+      "education_lane": "BA+20",
+      "salary_amount": 68332
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 5,
+      "education_lane": "MA",
+      "salary_amount": 71748
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 5,
+      "education_lane": "MA+20",
+      "salary_amount": 75335
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 5,
+      "education_lane": "MA+40",
+      "salary_amount": 79102
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 5,
+      "education_lane": "MA+60",
+      "salary_amount": 83057
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 6,
+      "education_lane": "BA",
+      "salary_amount": 66412
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 6,
+      "education_lane": "BA+20",
+      "salary_amount": 69732
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 6,
+      "education_lane": "MA",
+      "salary_amount": 73218
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 6,
+      "education_lane": "MA+20",
+      "salary_amount": 76880
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 6,
+      "education_lane": "MA+40",
+      "salary_amount": 80724
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 6,
+      "education_lane": "MA+60",
+      "salary_amount": 84760
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 7,
+      "education_lane": "BA",
+      "salary_amount": 67773
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 7,
+      "education_lane": "BA+20",
+      "salary_amount": 71161
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 7,
+      "education_lane": "MA",
+      "salary_amount": 74720
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 7,
+      "education_lane": "MA+20",
+      "salary_amount": 78456
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 7,
+      "education_lane": "MA+40",
+      "salary_amount": 82379
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 7,
+      "education_lane": "MA+60",
+      "salary_amount": 86497
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 8,
+      "education_lane": "BA",
+      "salary_amount": 69162
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 8,
+      "education_lane": "BA+20",
+      "salary_amount": 72621
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 8,
+      "education_lane": "MA",
+      "salary_amount": 76251
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 8,
+      "education_lane": "MA+20",
+      "salary_amount": 80064
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 8,
+      "education_lane": "MA+40",
+      "salary_amount": 84068
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 8,
+      "education_lane": "MA+60",
+      "salary_amount": 88271
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 9,
+      "education_lane": "BA",
+      "salary_amount": 70580
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 9,
+      "education_lane": "BA+20",
+      "salary_amount": 74109
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 9,
+      "education_lane": "MA",
+      "salary_amount": 77815
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 9,
+      "education_lane": "MA+20",
+      "salary_amount": 81705
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 9,
+      "education_lane": "MA+40",
+      "salary_amount": 85791
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 9,
+      "education_lane": "MA+60",
+      "salary_amount": 90081
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 10,
+      "education_lane": "BA",
+      "salary_amount": 72027
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 10,
+      "education_lane": "BA+20",
+      "salary_amount": 75628
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 10,
+      "education_lane": "MA",
+      "salary_amount": 79410
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 10,
+      "education_lane": "MA+20",
+      "salary_amount": 83380
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 10,
+      "education_lane": "MA+40",
+      "salary_amount": 87550
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 10,
+      "education_lane": "MA+60",
+      "salary_amount": 91927
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 11,
+      "education_lane": "BA",
+      "salary_amount": 73504
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 11,
+      "education_lane": "BA+20",
+      "salary_amount": 77179
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 11,
+      "education_lane": "MA",
+      "salary_amount": 81038
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 11,
+      "education_lane": "MA+20",
+      "salary_amount": 85090
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 11,
+      "education_lane": "MA+40",
+      "salary_amount": 89345
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 11,
+      "education_lane": "MA+60",
+      "salary_amount": 93811
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 12,
+      "education_lane": "BA",
+      "salary_amount": 75010
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 12,
+      "education_lane": "BA+20",
+      "salary_amount": 78761
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 12,
+      "education_lane": "MA",
+      "salary_amount": 82699
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 12,
+      "education_lane": "MA+20",
+      "salary_amount": 86834
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 12,
+      "education_lane": "MA+40",
+      "salary_amount": 91175
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 12,
+      "education_lane": "MA+60",
+      "salary_amount": 95261
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 13,
+      "education_lane": "BA+20",
+      "salary_amount": 80376
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 13,
+      "education_lane": "MA",
+      "salary_amount": 84395
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 13,
+      "education_lane": "MA+20",
+      "salary_amount": 88614
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 13,
+      "education_lane": "MA+40",
+      "salary_amount": 93045
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 13,
+      "education_lane": "MA+60",
+      "salary_amount": 97697
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 14,
+      "education_lane": "BA+20",
+      "salary_amount": 82023
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 14,
+      "education_lane": "MA",
+      "salary_amount": 86125
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 14,
+      "education_lane": "MA+20",
+      "salary_amount": 90431
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 14,
+      "education_lane": "MA+40",
+      "salary_amount": 94952
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 14,
+      "education_lane": "MA+60",
+      "salary_amount": 99700
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 15,
+      "education_lane": "BA+20",
+      "salary_amount": 83704
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 15,
+      "education_lane": "MA",
+      "salary_amount": 87890
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 15,
+      "education_lane": "MA+20",
+      "salary_amount": 92285
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 15,
+      "education_lane": "MA+40",
+      "salary_amount": 96899
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 15,
+      "education_lane": "MA+60",
+      "salary_amount": 101743
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 16,
+      "education_lane": "BA+20",
+      "salary_amount": 85421
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 16,
+      "education_lane": "MA",
+      "salary_amount": 89692
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 16,
+      "education_lane": "MA+20",
+      "salary_amount": 94177
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 16,
+      "education_lane": "MA+40",
+      "salary_amount": 98885
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 16,
+      "education_lane": "MA+60",
+      "salary_amount": 103830
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 17,
+      "education_lane": "BA+20",
+      "salary_amount": 87172
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 17,
+      "education_lane": "MA",
+      "salary_amount": 91530
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 17,
+      "education_lane": "MA+20",
+      "salary_amount": 96107
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 17,
+      "education_lane": "MA+40",
+      "salary_amount": 100913
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 17,
+      "education_lane": "MA+60",
+      "salary_amount": 105958
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 18,
+      "education_lane": "BA+20",
+      "salary_amount": 88959
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 18,
+      "education_lane": "MA",
+      "salary_amount": 93407
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 18,
+      "education_lane": "MA+20",
+      "salary_amount": 98077
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 18,
+      "education_lane": "MA+40",
+      "salary_amount": 102981
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 18,
+      "education_lane": "MA+60",
+      "salary_amount": 108130
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 19,
+      "education_lane": "BA+20",
+      "salary_amount": 90783
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 19,
+      "education_lane": "MA",
+      "salary_amount": 95322
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 19,
+      "education_lane": "MA+20",
+      "salary_amount": 100088
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 19,
+      "education_lane": "MA+40",
+      "salary_amount": 105092
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 19,
+      "education_lane": "MA+60",
+      "salary_amount": 110347
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 20,
+      "education_lane": "MA",
+      "salary_amount": 97276
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 20,
+      "education_lane": "MA+20",
+      "salary_amount": 102139
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 20,
+      "education_lane": "MA+40",
+      "salary_amount": 107247
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 20,
+      "education_lane": "MA+60",
+      "salary_amount": 112609
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 21,
+      "education_lane": "MA",
+      "salary_amount": 99270
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 21,
+      "education_lane": "MA+20",
+      "salary_amount": 104233
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 21,
+      "education_lane": "MA+40",
+      "salary_amount": 109445
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 21,
+      "education_lane": "MA+60",
+      "salary_amount": 114918
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 22,
+      "education_lane": "MA",
+      "salary_amount": 101306
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 22,
+      "education_lane": "MA+20",
+      "salary_amount": 106370
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 22,
+      "education_lane": "MA+40",
+      "salary_amount": 111689
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 22,
+      "education_lane": "MA+60",
+      "salary_amount": 117273
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 23,
+      "education_lane": "MA+20",
+      "salary_amount": 108551
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 23,
+      "education_lane": "MA+40",
+      "salary_amount": 113979
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 23,
+      "education_lane": "MA+60",
+      "salary_amount": 119677
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 24,
+      "education_lane": "MA+20",
+      "salary_amount": 110777
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 24,
+      "education_lane": "MA+40",
+      "salary_amount": 116315
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 24,
+      "education_lane": "MA+60",
+      "salary_amount": 122131
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 25,
+      "education_lane": "MA+40",
+      "salary_amount": 118699
+    },
+    {
+      "district_name": "Mapleton Public Schools",
+      "school_year": "2024-26",
+      "experience_years": 25,
+      "education_lane": "MA+60",
+      "salary_amount": 124634
+    }
+  ],
+  "audit": {
+    "status": "OK",
+    "issues": [],
+    "stats": {
+      "total_rows": 127,
+      "lanes": [
+        "BA",
+        "BA+20",
+        "MA",
+        "MA+20",
+        "MA+40",
+        "MA+60"
+      ],
+      "max_experience": 25,
+      "min_salary": 60004,
+      "max_salary": 124634,
+      "completeness_pct": 84.7
+    }
+  },
+  "generated_at": "2026-02-19T02:46:42.171302+00:00",
+  "imported": false
+}

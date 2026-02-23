@@ -1,0 +1,1701 @@
+{
+  "district_name": "Niles Township HSD 219",
+  "school_year": "2025-2026",
+  "source_file": "data/niles_salary_schedule.csv",
+  "rules": {
+    "school_year": "2025-2026",
+    "max_entry_experience": null,
+    "nbct_stipend": null,
+    "notes": "Credit for outside experience (including military/vocational) given at Superintendent's discretion - no hard cap"
+  },
+  "schedule": [
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "BA",
+      "salary_amount": 63704
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "BA+15",
+      "salary_amount": 70581
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "MA",
+      "salary_amount": 79500
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "MA+15",
+      "salary_amount": 81462
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "MA+30",
+      "salary_amount": 83765
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "MA+45",
+      "salary_amount": 86023
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 0,
+      "education_lane": "MA+60",
+      "salary_amount": 88411
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "BA",
+      "salary_amount": 65616
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "BA+15",
+      "salary_amount": 72702
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA",
+      "salary_amount": 81885
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA+15",
+      "salary_amount": 83904
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA+30",
+      "salary_amount": 86281
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA+45",
+      "salary_amount": 88603
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 1,
+      "education_lane": "MA+60",
+      "salary_amount": 91060
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "BA",
+      "salary_amount": 67585
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "BA+15",
+      "salary_amount": 74885
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA",
+      "salary_amount": 84342
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA+15",
+      "salary_amount": 86418
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA+30",
+      "salary_amount": 88873
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA+45",
+      "salary_amount": 91262
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 2,
+      "education_lane": "MA+60",
+      "salary_amount": 93789
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "BA",
+      "salary_amount": 69614
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "BA+15",
+      "salary_amount": 77128
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA",
+      "salary_amount": 86874
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA+15",
+      "salary_amount": 89008
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA+30",
+      "salary_amount": 91535
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA+45",
+      "salary_amount": 94004
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 3,
+      "education_lane": "MA+60",
+      "salary_amount": 96602
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "BA",
+      "salary_amount": 71703
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "BA+15",
+      "salary_amount": 79443
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA",
+      "salary_amount": 89482
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA+15",
+      "salary_amount": 91676
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA+30",
+      "salary_amount": 94283
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA+45",
+      "salary_amount": 96822
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 4,
+      "education_lane": "MA+60",
+      "salary_amount": 99498
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "BA",
+      "salary_amount": 73856
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "BA+15",
+      "salary_amount": 81826
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA",
+      "salary_amount": 92163
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA+15",
+      "salary_amount": 94428
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA+30",
+      "salary_amount": 97108
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA+45",
+      "salary_amount": 99727
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 5,
+      "education_lane": "MA+60",
+      "salary_amount": 102482
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "BA",
+      "salary_amount": 76555
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "BA+15",
+      "salary_amount": 84274
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA",
+      "salary_amount": 94911
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA+15",
+      "salary_amount": 97244
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA+30",
+      "salary_amount": 100004
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA+45",
+      "salary_amount": 102700
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 6,
+      "education_lane": "MA+60",
+      "salary_amount": 105522
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "BA",
+      "salary_amount": 80055
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "BA+15",
+      "salary_amount": 86777
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA",
+      "salary_amount": 97707
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA+15",
+      "salary_amount": 100104
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA+30",
+      "salary_amount": 102958
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA+45",
+      "salary_amount": 105731
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 7,
+      "education_lane": "MA+60",
+      "salary_amount": 108628
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "BA",
+      "salary_amount": 83889
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "BA+15",
+      "salary_amount": 89318
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA",
+      "salary_amount": 100570
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA+15",
+      "salary_amount": 103028
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA+30",
+      "salary_amount": 105981
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA+45",
+      "salary_amount": 108929
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 8,
+      "education_lane": "MA+60",
+      "salary_amount": 111810
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "BA",
+      "salary_amount": 87897
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "BA+15",
+      "salary_amount": 91909
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA",
+      "salary_amount": 103498
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA+15",
+      "salary_amount": 106007
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA+30",
+      "salary_amount": 109073
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA+45",
+      "salary_amount": 112176
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 9,
+      "education_lane": "MA+60",
+      "salary_amount": 115146
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "BA",
+      "salary_amount": 89387
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "BA+15",
+      "salary_amount": 94552
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA",
+      "salary_amount": 106465
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA+15",
+      "salary_amount": 109348
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA+30",
+      "salary_amount": 112440
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA+45",
+      "salary_amount": 115523
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 10,
+      "education_lane": "MA+60",
+      "salary_amount": 118580
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "BA",
+      "salary_amount": 90865
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "BA+15",
+      "salary_amount": 97590
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA",
+      "salary_amount": 109853
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA+15",
+      "salary_amount": 112832
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA+30",
+      "salary_amount": 115905
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA+45",
+      "salary_amount": 118969
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 11,
+      "education_lane": "MA+60",
+      "salary_amount": 122000
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "BA",
+      "salary_amount": 90865
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "BA+15",
+      "salary_amount": 99244
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA",
+      "salary_amount": 113246
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA+15",
+      "salary_amount": 116319
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA+30",
+      "salary_amount": 119367
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA+45",
+      "salary_amount": 122400
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 12,
+      "education_lane": "MA+60",
+      "salary_amount": 125517
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "BA",
+      "salary_amount": 90865
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "BA+15",
+      "salary_amount": 100886
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA",
+      "salary_amount": 116630
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA+15",
+      "salary_amount": 119802
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA+30",
+      "salary_amount": 122809
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA+45",
+      "salary_amount": 125807
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 13,
+      "education_lane": "MA+60",
+      "salary_amount": 129013
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "BA",
+      "salary_amount": 91796
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "BA+15",
+      "salary_amount": 100886
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA",
+      "salary_amount": 119998
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA+15",
+      "salary_amount": 123143
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA+30",
+      "salary_amount": 126223
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA+45",
+      "salary_amount": 129205
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 14,
+      "education_lane": "MA+60",
+      "salary_amount": 132481
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "BA",
+      "salary_amount": 91796
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "BA+15",
+      "salary_amount": 100886
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA",
+      "salary_amount": 123344
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA+15",
+      "salary_amount": 126559
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA+30",
+      "salary_amount": 129580
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA+45",
+      "salary_amount": 132673
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 15,
+      "education_lane": "MA+60",
+      "salary_amount": 135902
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "BA",
+      "salary_amount": 91796
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "BA+15",
+      "salary_amount": 101817
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA",
+      "salary_amount": 126770
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA+15",
+      "salary_amount": 129943
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA+30",
+      "salary_amount": 133018
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA+45",
+      "salary_amount": 136229
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 16,
+      "education_lane": "MA+60",
+      "salary_amount": 139284
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "BA",
+      "salary_amount": 91796
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "BA+15",
+      "salary_amount": 101817
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA",
+      "salary_amount": 130760
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA+15",
+      "salary_amount": 133989
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA+30",
+      "salary_amount": 137119
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA+45",
+      "salary_amount": 139332
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 17,
+      "education_lane": "MA+60",
+      "salary_amount": 142456
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "BA",
+      "salary_amount": 91796
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "BA+15",
+      "salary_amount": 101817
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA",
+      "salary_amount": 132977
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA+15",
+      "salary_amount": 136260
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA+30",
+      "salary_amount": 139443
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA+45",
+      "salary_amount": 143543
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 18,
+      "education_lane": "MA+60",
+      "salary_amount": 145557
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "BA",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "BA+15",
+      "salary_amount": 101817
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "MA",
+      "salary_amount": 135177
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "MA+15",
+      "salary_amount": 138514
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "MA+30",
+      "salary_amount": 141750
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "MA+45",
+      "salary_amount": 145976
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 19,
+      "education_lane": "MA+60",
+      "salary_amount": 149872
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 20,
+      "education_lane": "BA",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 20,
+      "education_lane": "BA+15",
+      "salary_amount": 101817
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 20,
+      "education_lane": "MA",
+      "salary_amount": 135177
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 20,
+      "education_lane": "MA+15",
+      "salary_amount": 138514
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 20,
+      "education_lane": "MA+30",
+      "salary_amount": 141750
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 20,
+      "education_lane": "MA+45",
+      "salary_amount": 148391
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 20,
+      "education_lane": "MA+60",
+      "salary_amount": 152412
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 21,
+      "education_lane": "BA",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 21,
+      "education_lane": "BA+15",
+      "salary_amount": 102747
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 21,
+      "education_lane": "MA",
+      "salary_amount": 135177
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 21,
+      "education_lane": "MA+15",
+      "salary_amount": 138514
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 21,
+      "education_lane": "MA+30",
+      "salary_amount": 141750
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 21,
+      "education_lane": "MA+45",
+      "salary_amount": 148391
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 21,
+      "education_lane": "MA+60",
+      "salary_amount": 154934
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 22,
+      "education_lane": "BA",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 22,
+      "education_lane": "BA+15",
+      "salary_amount": 102747
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 22,
+      "education_lane": "MA",
+      "salary_amount": 136108
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 22,
+      "education_lane": "MA+15",
+      "salary_amount": 139446
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 22,
+      "education_lane": "MA+30",
+      "salary_amount": 142679
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 22,
+      "education_lane": "MA+45",
+      "salary_amount": 148391
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 22,
+      "education_lane": "MA+60",
+      "salary_amount": 154934
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 23,
+      "education_lane": "BA",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 23,
+      "education_lane": "BA+15",
+      "salary_amount": 102747
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 23,
+      "education_lane": "MA",
+      "salary_amount": 136108
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 23,
+      "education_lane": "MA+15",
+      "salary_amount": 139446
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 23,
+      "education_lane": "MA+30",
+      "salary_amount": 142679
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 23,
+      "education_lane": "MA+45",
+      "salary_amount": 149321
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 23,
+      "education_lane": "MA+60",
+      "salary_amount": 154934
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 24,
+      "education_lane": "BA",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 24,
+      "education_lane": "BA+15",
+      "salary_amount": 102747
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 24,
+      "education_lane": "MA",
+      "salary_amount": 136108
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 24,
+      "education_lane": "MA+15",
+      "salary_amount": 139446
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 24,
+      "education_lane": "MA+30",
+      "salary_amount": 142679
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 24,
+      "education_lane": "MA+45",
+      "salary_amount": 149321
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 24,
+      "education_lane": "MA+60",
+      "salary_amount": 155867
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 25,
+      "education_lane": "BA",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 25,
+      "education_lane": "BA+15",
+      "salary_amount": 102747
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 25,
+      "education_lane": "MA",
+      "salary_amount": 136108
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 25,
+      "education_lane": "MA+15",
+      "salary_amount": 139446
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 25,
+      "education_lane": "MA+30",
+      "salary_amount": 142679
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 25,
+      "education_lane": "MA+45",
+      "salary_amount": 149321
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 25,
+      "education_lane": "MA+60",
+      "salary_amount": 155867
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 26,
+      "education_lane": "BA",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 26,
+      "education_lane": "BA+15",
+      "salary_amount": 102747
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 26,
+      "education_lane": "MA",
+      "salary_amount": 136108
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 26,
+      "education_lane": "MA+15",
+      "salary_amount": 139446
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 26,
+      "education_lane": "MA+30",
+      "salary_amount": 142679
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 26,
+      "education_lane": "MA+45",
+      "salary_amount": 149321
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 26,
+      "education_lane": "MA+60",
+      "salary_amount": 155867
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 27,
+      "education_lane": "BA",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 27,
+      "education_lane": "BA+15",
+      "salary_amount": 102747
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 27,
+      "education_lane": "MA",
+      "salary_amount": 137041
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 27,
+      "education_lane": "MA+15",
+      "salary_amount": 140375
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 27,
+      "education_lane": "MA+30",
+      "salary_amount": 143611
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 27,
+      "education_lane": "MA+45",
+      "salary_amount": 149321
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 27,
+      "education_lane": "MA+60",
+      "salary_amount": 155867
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 28,
+      "education_lane": "BA",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 28,
+      "education_lane": "BA+15",
+      "salary_amount": 102747
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 28,
+      "education_lane": "MA",
+      "salary_amount": 137041
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 28,
+      "education_lane": "MA+15",
+      "salary_amount": 140375
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 28,
+      "education_lane": "MA+30",
+      "salary_amount": 143611
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 28,
+      "education_lane": "MA+45",
+      "salary_amount": 150252
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 28,
+      "education_lane": "MA+60",
+      "salary_amount": 155867
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 29,
+      "education_lane": "BA",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 29,
+      "education_lane": "BA+15",
+      "salary_amount": 102747
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 29,
+      "education_lane": "MA",
+      "salary_amount": 137041
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 29,
+      "education_lane": "MA+15",
+      "salary_amount": 140375
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 29,
+      "education_lane": "MA+30",
+      "salary_amount": 143611
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 29,
+      "education_lane": "MA+45",
+      "salary_amount": 150252
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 29,
+      "education_lane": "MA+60",
+      "salary_amount": 156797
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 30,
+      "education_lane": "BA",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 30,
+      "education_lane": "BA+15",
+      "salary_amount": 102747
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 30,
+      "education_lane": "MA",
+      "salary_amount": 137041
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 30,
+      "education_lane": "MA+15",
+      "salary_amount": 140375
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 30,
+      "education_lane": "MA+30",
+      "salary_amount": 143611
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 30,
+      "education_lane": "MA+45",
+      "salary_amount": 150252
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 30,
+      "education_lane": "MA+60",
+      "salary_amount": 156797
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 31,
+      "education_lane": "BA",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 31,
+      "education_lane": "BA+15",
+      "salary_amount": 102747
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 31,
+      "education_lane": "MA",
+      "salary_amount": 137041
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 31,
+      "education_lane": "MA+15",
+      "salary_amount": 140375
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 31,
+      "education_lane": "MA+30",
+      "salary_amount": 143611
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 31,
+      "education_lane": "MA+45",
+      "salary_amount": 150252
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 31,
+      "education_lane": "MA+60",
+      "salary_amount": 156797
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 32,
+      "education_lane": "BA",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 32,
+      "education_lane": "BA+15",
+      "salary_amount": 102747
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 32,
+      "education_lane": "MA",
+      "salary_amount": 137041
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 32,
+      "education_lane": "MA+15",
+      "salary_amount": 140375
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 32,
+      "education_lane": "MA+30",
+      "salary_amount": 143611
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 32,
+      "education_lane": "MA+45",
+      "salary_amount": 150252
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 32,
+      "education_lane": "MA+60",
+      "salary_amount": 156797
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 33,
+      "education_lane": "BA",
+      "salary_amount": 92726
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 33,
+      "education_lane": "BA+15",
+      "salary_amount": 102747
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 33,
+      "education_lane": "MA",
+      "salary_amount": 137041
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 33,
+      "education_lane": "MA+15",
+      "salary_amount": 140375
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 33,
+      "education_lane": "MA+30",
+      "salary_amount": 143611
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 33,
+      "education_lane": "MA+45",
+      "salary_amount": 150252
+    },
+    {
+      "district_name": "Niles Township HSD 219",
+      "school_year": "2025-2026",
+      "experience_years": 33,
+      "education_lane": "MA+60",
+      "salary_amount": 156797
+    }
+  ],
+  "audit": {
+    "status": "OK",
+    "issues": [],
+    "stats": {
+      "total_rows": 238,
+      "lanes": [
+        "BA",
+        "BA+15",
+        "MA",
+        "MA+15",
+        "MA+30",
+        "MA+45",
+        "MA+60"
+      ],
+      "max_experience": 33,
+      "min_salary": 63704,
+      "max_salary": 156797,
+      "completeness_pct": 100.0
+    }
+  },
+  "generated_at": "2026-02-19T02:46:42.172693+00:00",
+  "imported": false
+}

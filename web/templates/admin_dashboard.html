@@ -3120,6 +3120,8 @@
     let _currentDistrict = '';
     let _currentSchoolYear = '';
     let _currentRules = {};
+    let _currentLanes = [];
+    let _currentExperiences = [];
 
     async function openSalaryDetail(districtName, schoolYear = '', { pushState = true } = {}) {
       _currentDistrict = districtName;
@@ -3268,6 +3270,8 @@
 
     function renderPivotTable(data) {
       const { schedule, lanes, experiences, district_name } = data;
+      _currentLanes = lanes;
+      _currentExperiences = experiences;
 
       // Build (exp, lane) → row lookup
       const grid = {};
@@ -3318,6 +3322,133 @@
 
       html += '</tbody></table>';
       document.getElementById('salary-pivot-container').innerHTML = html;
+
+      // Render "Add Row" form beneath the grid
+      _renderAddRowForm(lanes);
+    }
+
+    function _renderAddRowForm(lanes) {
+      // Remove any existing form
+      document.getElementById('add-row-form')?.remove();
+
+      const form = document.createElement('div');
+      form.id = 'add-row-form';
+      form.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding:10px 12px;background:#f7fafc;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;';
+
+      const laneOptions = lanes.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
+
+      form.innerHTML = `
+        <span style="color:#718096;font-weight:500;">Add row:</span>
+        <label style="display:flex;align-items:center;gap:4px;">
+          Step
+          <input id="add-row-step" type="number" min="0" max="99" placeholder="25"
+            style="width:60px;border:1px solid #cbd5e0;border-radius:4px;padding:3px 6px;font-size:13px;">
+        </label>
+        <label style="display:flex;align-items:center;gap:4px;">
+          Lane
+          <select id="add-row-lane" style="border:1px solid #cbd5e0;border-radius:4px;padding:3px 6px;font-size:13px;">
+            ${laneOptions}
+          </select>
+        </label>
+        <label style="display:flex;align-items:center;gap:4px;">
+          Salary $
+          <input id="add-row-salary" type="number" min="0" placeholder="45000"
+            style="width:100px;border:1px solid #cbd5e0;border-radius:4px;padding:3px 6px;font-size:13px;">
+        </label>
+        <button onclick="addRowToSchedule()" style="background:#3182ce;color:#fff;border:none;border-radius:4px;padding:4px 14px;font-size:13px;cursor:pointer;">Add</button>
+      `;
+
+      const pivotContainer = document.getElementById('salary-pivot-container');
+      pivotContainer.parentNode.insertBefore(form, pivotContainer.nextSibling);
+    }
+
+    function addRowToSchedule() {
+      const stepEl   = document.getElementById('add-row-step');
+      const laneEl   = document.getElementById('add-row-lane');
+      const salaryEl = document.getElementById('add-row-salary');
+
+      const step   = parseInt(stepEl.value, 10);
+      const lane   = laneEl.value;
+      const salary = parseInt(salaryEl.value, 10);
+
+      if (isNaN(step) || step < 0) { stepEl.focus(); return; }
+      if (!lane) { laneEl.focus(); return; }
+      if (isNaN(salary) || salary <= 0) { salaryEl.focus(); return; }
+
+      const table = document.querySelector('#salary-pivot-container table.salary-pivot');
+      if (!table) return;
+
+      const headers = [...table.querySelectorAll('thead th')];
+      // headers[0] = "Step", headers[1..] = lane names
+      const colIdx = headers.findIndex((th, i) => i > 0 && th.textContent.trim() === lane);
+      if (colIdx < 0) { alert('Lane "' + lane + '" not found in table.'); return; }
+
+      const tbody = table.querySelector('tbody');
+
+      // Check if this step row already exists
+      let targetRow = null;
+      for (const tr of tbody.querySelectorAll('tr')) {
+        const sc = tr.querySelector('td.step-label');
+        if (sc && parseInt(sc.textContent, 10) === step) { targetRow = tr; break; }
+      }
+
+      if (targetRow) {
+        // Update the existing cell in that column
+        const cells = [...targetRow.querySelectorAll('td')];
+        // cells[0] = step-label, cells[1..] align with headers[1..]
+        const cellIdx = colIdx - 1; // offset for step-label cell
+        const td = cells[cellIdx];
+        if (td && td.dataset.amt && parseInt(td.dataset.amt, 10) > 0) {
+          if (!confirm(`Step ${step} / ${lane} already has $${parseInt(td.dataset.amt,10).toLocaleString()}. Overwrite?`)) return;
+        }
+        if (td) {
+          td.dataset.exp  = step;
+          td.dataset.lane = lane;
+          td.dataset.amt  = salary;
+          td.className    = 'cell-modified';
+          td.removeAttribute('data-tip');
+          td.onclick = function() { startCellEdit(this); };
+          td.innerHTML = `<div class="cell-inner"><span class="cell-value">$${salary.toLocaleString()}</span></div>`;
+        }
+      } else {
+        // Build a new <tr> with a cell for each column
+        const newTr = document.createElement('tr');
+        // Step label
+        const stepTd = document.createElement('td');
+        stepTd.className = 'step-label';
+        stepTd.textContent = step;
+        newTr.appendChild(stepTd);
+
+        for (let i = 1; i < headers.length; i++) {
+          const td = document.createElement('td');
+          if (i === colIdx) {
+            td.className    = 'cell-modified';
+            td.dataset.exp  = step;
+            td.dataset.lane = lane;
+            td.dataset.amt  = salary;
+            td.onclick = function() { startCellEdit(this); };
+            td.innerHTML = `<div class="cell-inner"><span class="cell-value">$${salary.toLocaleString()}</span></div>`;
+          } else {
+            td.className = 'cell-missing';
+            td.innerHTML = '<div class="cell-inner"><span class="cell-value">—</span></div>';
+          }
+          newTr.appendChild(td);
+        }
+
+        // Insert in sorted order
+        let insertBefore = null;
+        for (const tr of tbody.querySelectorAll('tr')) {
+          const sc = tr.querySelector('td.step-label');
+          if (sc && parseInt(sc.textContent, 10) > step) { insertBefore = tr; break; }
+        }
+        if (insertBefore) tbody.insertBefore(newTr, insertBefore);
+        else tbody.appendChild(newTr);
+      }
+
+      // Clear inputs for the next entry
+      stepEl.value   = '';
+      salaryEl.value = '';
+      stepEl.focus();
     }
 
     // ── Lane rename ───────────────────────────────────────────────────────────

@@ -1,0 +1,454 @@
+{
+  "district_name": "Jefferson County Public Schools",
+  "school_year": "2025-26",
+  "source_file": "data/jeffco_salary_schedule.csv",
+  "rules": {
+    "school_year": "2025-26",
+    "max_entry_experience": 6,
+    "nbct_stipend": null,
+    "notes": "New hires placed up to Step 6. Above Step 6 requires HR Director approval for advanced qualifications (max Step 10). Positions with 191 days add 3.24%"
+  },
+  "schedule": [
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA",
+      "salary_amount": 56085
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "BA+18",
+      "salary_amount": 58329
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA",
+      "salary_amount": 60661
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+60",
+      "salary_amount": 63088
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+75",
+      "salary_amount": 65612
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 1,
+      "education_lane": "MA+90",
+      "salary_amount": 66924
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA",
+      "salary_amount": 57488
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "BA+18",
+      "salary_amount": 59787
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA",
+      "salary_amount": 62178
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+60",
+      "salary_amount": 64666
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+75",
+      "salary_amount": 67252
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 2,
+      "education_lane": "MA+90",
+      "salary_amount": 68597
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA",
+      "salary_amount": 58924
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "BA+18",
+      "salary_amount": 61282
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA",
+      "salary_amount": 63733
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+60",
+      "salary_amount": 66283
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+75",
+      "salary_amount": 68933
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 3,
+      "education_lane": "MA+90",
+      "salary_amount": 70312
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA",
+      "salary_amount": 60398
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "BA+18",
+      "salary_amount": 62813
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA",
+      "salary_amount": 65326
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+60",
+      "salary_amount": 67939
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+75",
+      "salary_amount": 70656
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 4,
+      "education_lane": "MA+90",
+      "salary_amount": 72069
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA",
+      "salary_amount": 61907
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "BA+18",
+      "salary_amount": 64384
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA",
+      "salary_amount": 66959
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+60",
+      "salary_amount": 69637
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+75",
+      "salary_amount": 72423
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 5,
+      "education_lane": "MA+90",
+      "salary_amount": 73872
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA",
+      "salary_amount": 63455
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "BA+18",
+      "salary_amount": 65993
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA",
+      "salary_amount": 68633
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+60",
+      "salary_amount": 71379
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+75",
+      "salary_amount": 74234
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 6,
+      "education_lane": "MA+90",
+      "salary_amount": 75718
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA",
+      "salary_amount": 65041
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "BA+18",
+      "salary_amount": 67644
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA",
+      "salary_amount": 70349
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+60",
+      "salary_amount": 73162
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+75",
+      "salary_amount": 76089
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 7,
+      "education_lane": "MA+90",
+      "salary_amount": 77611
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA",
+      "salary_amount": 66668
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "BA+18",
+      "salary_amount": 69335
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA",
+      "salary_amount": 72108
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+60",
+      "salary_amount": 74991
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+75",
+      "salary_amount": 77992
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 8,
+      "education_lane": "MA+90",
+      "salary_amount": 79552
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA",
+      "salary_amount": 68334
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "BA+18",
+      "salary_amount": 71067
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA",
+      "salary_amount": 73911
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+60",
+      "salary_amount": 76867
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+75",
+      "salary_amount": 79942
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 9,
+      "education_lane": "MA+90",
+      "salary_amount": 81541
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA",
+      "salary_amount": 70042
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "BA+18",
+      "salary_amount": 72845
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA",
+      "salary_amount": 75758
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+60",
+      "salary_amount": 78788
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+75",
+      "salary_amount": 81940
+    },
+    {
+      "district_name": "Jefferson County Public Schools",
+      "school_year": "2025-26",
+      "experience_years": 10,
+      "education_lane": "MA+90",
+      "salary_amount": 83578
+    }
+  ],
+  "audit": {
+    "status": "OK",
+    "issues": [],
+    "stats": {
+      "total_rows": 60,
+      "lanes": [
+        "BA",
+        "BA+18",
+        "MA",
+        "MA+60",
+        "MA+75",
+        "MA+90"
+      ],
+      "max_experience": 10,
+      "min_salary": 56085,
+      "max_salary": 83578,
+      "completeness_pct": 100.0
+    }
+  },
+  "generated_at": "2026-02-19T02:46:42.169524+00:00",
+  "imported": false
+}
