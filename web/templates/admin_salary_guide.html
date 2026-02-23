@@ -231,8 +231,12 @@
       <code>BA+15</code> — so standardizing lane names before saving is the most important step.
     </p>
     <div class="callout green">
-      The calculator supports a specific set of lanes (listed in the reference table below). When a
-      district uses non-standard names, rename them to the closest supported lane.
+      <strong>Auto-normalization:</strong> The extractor automatically converts unambiguous text aliases
+      to canonical lane names — e.g. "Bachelors" → <code>BA</code>, "Masters" → <code>MA</code>,
+      "Doctorate" → <code>DOC</code>, "Ph.D." → <code>PhD</code>. District names typed into the filename
+      are fuzzy-matched against the database (e.g. "St. Vrain Public Schools" resolves to
+      "St Vrain Valley Schools"). You still need to manually handle non-standard credit lanes like
+      <code>BA+30</code> or <code>MA+20</code> that don't map to a supported lane.
     </div>
   </div>
 
@@ -261,9 +265,9 @@
         <div class="step-num">3</div>
         <div class="step-body">
           <strong>Review the extracted table</strong>
-          <p>Scan every column header (lane) and every row (step). Common issues to look for:</p>
+          <p>Text aliases like "Bachelors", "Masters", "Doctorate", "Ph.D." are auto-normalized to canonical lane names. Scan the table for anything that still needs manual attention:</p>
           <ul>
-            <li>Lane names the calculator doesn't support (e.g., <code>BA+30</code>, <code>BA+45</code>)</li>
+            <li><strong>Non-standard credit lanes</strong> (e.g., <code>BA+30</code>, <code>BA+45</code>, <code>MA+20</code>) — these are kept as-is and need a manual rename</li>
             <li>Non-numeric values in salary cells (e.g., <code>$58,240</code> — the editor should strip the <code>$</code> and commas automatically, but verify)</li>
             <li>Missing steps or extra blank rows at the top/bottom</li>
             <li>Step numbers that don't start at 1 (some PDFs begin at 0 or 3)</li>
@@ -309,67 +313,67 @@
   <!-- ── Lane reference ───────────────────────────────────────────────── -->
   <div class="section" id="lane-reference">
     <h2>Lane Naming Reference</h2>
-    <p>The calculator recognizes only the lanes in this table. Use the <em>Supported Name</em> column when renaming.</p>
+    <p>The calculator recognizes only the lanes in this table. The extractor auto-normalizes common text aliases (marked ✦) — you only need to manually rename the non-standard credit lanes.</p>
 
     <table class="lane-table">
       <thead>
         <tr>
           <th>Group</th>
           <th>Supported Lane Name</th>
-          <th>Also rename from…</th>
+          <th>Auto-normalized from (✦) / also rename from…</th>
         </tr>
       </thead>
       <tbody>
         <tr>
           <td rowspan="2"><strong>Bachelor's</strong></td>
           <td><span class="tag">BA</span></td>
-          <td>B, Bach, Bachelors, BA+0</td>
+          <td>✦ Bachelors, Bachelor's, Bachelor of Arts, Bachelor of Science, BA+0 &nbsp;·&nbsp; also: B, Bach</td>
         </tr>
         <tr>
           <td><span class="tag">BA+15</span></td>
-          <td>BA+15, BA15, B+15, Bach+15</td>
+          <td>✦ BA15 &nbsp;·&nbsp; also: B+15, Bach+15</td>
         </tr>
         <tr>
           <td rowspan="6"><strong>Master's</strong></td>
           <td><span class="tag">MA</span></td>
-          <td>M, Mast, Masters, MA+0</td>
+          <td>✦ Masters, Master's, Master of Arts, Master of Education, M.Ed., MA+0 &nbsp;·&nbsp; also: M, Mast</td>
         </tr>
         <tr>
           <td><span class="tag">MA+15</span></td>
-          <td>MA15, M+15, Mast+15</td>
+          <td>✦ MA15, MS+15 &nbsp;·&nbsp; also: M+15</td>
         </tr>
         <tr>
           <td><span class="tag">MA+30</span></td>
-          <td>MA30, M+30, MA+30hrs</td>
+          <td>✦ MA30, MS+30 &nbsp;·&nbsp; also: M+30, MA+30hrs</td>
         </tr>
         <tr>
           <td><span class="tag">MA+45</span></td>
-          <td>MA45, M+45</td>
+          <td>✦ MA45, MS+45 &nbsp;·&nbsp; also: M+45</td>
         </tr>
         <tr>
           <td><span class="tag">MA+60</span></td>
-          <td>MA60, M+60</td>
+          <td>✦ MA60, MS+60 &nbsp;·&nbsp; also: M+60</td>
         </tr>
         <tr>
           <td><span class="tag">MA+90</span></td>
-          <td>MA90, M+90</td>
+          <td>✦ MA90, MS+90 &nbsp;·&nbsp; also: M+90</td>
         </tr>
         <tr>
           <td rowspan="4"><strong>Doctoral</strong></td>
           <td><span class="tag">PhD</span></td>
-          <td>Ph.D., PhD, Dr.</td>
+          <td>✦ Ph.D., Ph.D &nbsp;·&nbsp; also: Dr.</td>
         </tr>
         <tr>
           <td><span class="tag">EdD</span></td>
-          <td>Ed.D., EdD</td>
+          <td>✦ Ed.D., Ed.D</td>
         </tr>
         <tr>
           <td><span class="tag">DOC</span></td>
-          <td>Doctorate, Doc, Doctor</td>
+          <td>✦ Doctorate, Doctor, Doctoral &nbsp;·&nbsp; also: Doc</td>
         </tr>
         <tr>
           <td><span class="tag">EdS</span></td>
-          <td>Ed.S., EdS, Specialist</td>
+          <td>✦ Ed.S., Ed.S, Education Specialist &nbsp;·&nbsp; also: Specialist</td>
         </tr>
       </tbody>
     </table>
