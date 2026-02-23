@@ -260,10 +260,10 @@ function displayResults(result) {
   const resultsDiv = document.getElementById('salary-results');
 
   let html = `
-    <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: clamp(16px, 5vw, 32px); border-radius: 8px; margin-bottom: 24px; text-align: center;">
-      <div style="font-size: 14px; opacity: 0.9; margin-bottom: 8px; word-break: break-word;">${result.district}</div>
-      <div style="font-size: clamp(32px, 10vw, 48px); font-weight: 700; margin-bottom: 4px;">$${result.total_salary.toLocaleString()}</div>
-      <div style="font-size: clamp(13px, 4vw, 16px); opacity: 0.85;">Estimated Annual Salary</div>
+    <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: clamp(12px, 4vw, 24px); border-radius: 8px; margin-bottom: 20px; text-align: center;">
+      <div style="font-size: clamp(12px, 3vw, 14px); opacity: 0.85; margin-bottom: 4px; word-break: break-word;">${result.district}</div>
+      <div style="font-size: clamp(28px, 9vw, 44px); font-weight: 700; margin-bottom: 2px; line-height: 1.1;">$${result.total_salary.toLocaleString()}</div>
+      <div style="font-size: clamp(12px, 3vw, 14px); opacity: 0.8;">Estimated Annual Salary</div>
     </div>
 
     <div style="background: #f7fafc; padding: 20px; border-radius: 8px; margin-bottom: 24px;">
@@ -374,26 +374,23 @@ async function displayComparisonResults(results) {
     <!-- Screenshot-worthy comparison card -->
     <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.1); margin-bottom: 24px;">
       <!-- OneBoard branded header -->
-      <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: clamp(16px, 5vw, 32px); text-align: center;">
-        <div style="margin-bottom: 16px;">
-          <img src="/static/logo.png" alt="OneBoard" style="height: auto; max-width: 200px; width: 100%; max-height: 40px; opacity: 0.95;">
+      <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: clamp(12px, 4vw, 24px); text-align: center;">
+        <div style="margin-bottom: 6px;">
+          <img src="/static/logo.png" alt="OneBoard" style="height: auto; max-width: 120px; width: 100%; max-height: 24px; opacity: 0.95;">
         </div>
-        <div style="font-size: 14px; opacity: 0.9; margin-bottom: 8px; letter-spacing: 0.5px;">SALARY COMPARISON</div>
-        <div style="font-size: 15px; opacity: 0.85; margin-bottom: 12px; line-height: 1.5;">
-          Comparing ${results.length} Districts: ${results.map(r => r.district).join(', ')}
-        </div>
-        <div style="font-size: clamp(13px, 3vw, 15px); font-weight: 600; opacity: 0.95; margin-bottom: 24px; line-height: 1.4;">${wizardData.experience} years of teaching experience<br class="mobile-break"><span style="display: inline-block; margin: 0 8px;">•</span>${laneDisplay[wizardData.lane] || wizardData.lane}</div>
+        <div style="font-size: 11px; opacity: 0.8; margin-bottom: 4px; letter-spacing: 0.5px; text-transform: uppercase;">Salary Comparison</div>
+        <div style="font-size: clamp(12px, 3vw, 14px); font-weight: 600; opacity: 0.95; line-height: 1.3;">${wizardData.experience} yrs experience &nbsp;•&nbsp; ${laneDisplay[wizardData.lane] || wizardData.lane}</div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: clamp(10px, 3vw, 20px); margin-top: 24px;">
-          <div style="background: rgba(255,255,255,0.1); padding: clamp(10px, 3vw, 18px); border-radius: 8px; backdrop-filter: blur(10px);">
-            <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Highest</div>
-            <div style="font-size: clamp(18px, 5vw, 28px); font-weight: 700; margin-bottom: 4px;">$${highest.toLocaleString()}</div>
-            <div style="font-size: 13px; opacity: 0.9; word-wrap: break-word;">${results[0].district}</div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: clamp(8px, 2vw, 16px); margin-top: 12px;">
+          <div style="background: rgba(255,255,255,0.12); padding: clamp(8px, 2vw, 14px); border-radius: 8px;">
+            <div style="font-size: 11px; opacity: 0.8; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px;">Highest</div>
+            <div style="font-size: clamp(16px, 5vw, 24px); font-weight: 700; margin-bottom: 2px;">$${highest.toLocaleString()}</div>
+            <div style="font-size: clamp(11px, 2.5vw, 12px); opacity: 0.9; word-wrap: break-word;">${results[0].district}</div>
           </div>
-          <div style="background: rgba(255,255,255,0.1); padding: clamp(10px, 3vw, 18px); border-radius: 8px; backdrop-filter: blur(10px);">
-            <div style="font-size: 12px; opacity: 0.85; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Lowest</div>
-            <div style="font-size: clamp(18px, 5vw, 28px); font-weight: 700; margin-bottom: 4px;">$${lowest.toLocaleString()}</div>
-            <div style="font-size: 13px; opacity: 0.9; word-wrap: break-word;">${results[results.length - 1].district}</div>
+          <div style="background: rgba(255,255,255,0.12); padding: clamp(8px, 2vw, 14px); border-radius: 8px;">
+            <div style="font-size: 11px; opacity: 0.8; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px;">Lowest</div>
+            <div style="font-size: clamp(16px, 5vw, 24px); font-weight: 700; margin-bottom: 2px;">$${lowest.toLocaleString()}</div>
+            <div style="font-size: clamp(11px, 2.5vw, 12px); opacity: 0.9; word-wrap: break-word;">${results[results.length - 1].district}</div>
           </div>
         </div>
       </div>
