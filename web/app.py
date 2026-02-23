@@ -248,6 +248,28 @@ def _normalize_district_name(district_name: str) -> str:
         pass
     return district_name
 
+
+def _district_to_slug(name: str) -> str:
+    """Convert a district name to a URL-safe slug."""
+    slug = name.lower().strip()
+    slug = re.sub(r"[^a-z0-9]+", "-", slug)
+    return slug.strip("-")
+
+
+def _slug_to_district(slug: str) -> Optional[str]:
+    """Reverse a slug back to the canonical district name, or None if not found."""
+    try:
+        with db._cursor() as cur:
+            cur.execute("SELECT DISTINCT district_name FROM salary_schedules")
+            all_names = [r[0] for r in cur.fetchall()]
+        for name in all_names:
+            if _district_to_slug(name) == slug:
+                return name
+    except Exception:
+        pass
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Last scrape result (in-memory, for admin audit dashboard)
 # ---------------------------------------------------------------------------
@@ -472,6 +494,7 @@ def _cache_clear() -> None:
 _WEB_DIR = Path(__file__).resolve().parent
 app.mount("/static", StaticFiles(directory=str(_WEB_DIR / "static")), name="static")
 templates = Jinja2Templates(directory=str(_WEB_DIR / "templates"))
+templates.env.filters["salary"] = lambda v: f"${int(v):,}" if v else "—"
 
 # ---------------------------------------------------------------------------
 # JSON serialization helper
@@ -807,26 +830,47 @@ async def robots_txt():
     return (
         "User-agent: *\n"
         "Allow: /\n"
+        "Disallow: /admin\n"
         f"Sitemap: {BASE_URL}/sitemap.xml\n"
     )
 
 
 @app.get("/sitemap.xml")
 async def sitemap_xml():
-    """Serve a basic XML sitemap."""
+    """Serve an XML sitemap including per-district salary ghost pages."""
     last_scrape = db.get_last_scrape_time()
     lastmod = last_scrape.strftime("%Y-%m-%d") if last_scrape else datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    xml = (
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        "  <url>\n"
-        f"    <loc>{BASE_URL}/</loc>\n"
-        f"    <lastmod>{lastmod}</lastmod>\n"
-        "    <changefreq>daily</changefreq>\n"
-        "  </url>\n"
-        "</urlset>\n"
-    )
-    return Response(content=xml, media_type="application/xml")
+
+    try:
+        with db._cursor() as cur:
+            cur.execute("SELECT DISTINCT district_name FROM salary_schedules")
+            salary_districts = sorted(r[0] for r in cur.fetchall())
+    except Exception:
+        salary_districts = []
+
+    urls = [
+        (f"{BASE_URL}/", lastmod, "daily", "1.0"),
+        (f"{BASE_URL}/salary-calculator", lastmod, "weekly", "0.9"),
+        (f"{BASE_URL}/ethics", lastmod, "monthly", "0.5"),
+    ]
+    for name in salary_districts:
+        urls.append((f"{BASE_URL}/salary/{_district_to_slug(name)}", lastmod, "monthly", "0.8"))
+
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ]
+    for loc, lm, freq, pri in urls:
+        lines.append(
+            f"  <url>\n"
+            f"    <loc>{loc}</loc>\n"
+            f"    <lastmod>{lm}</lastmod>\n"
+            f"    <changefreq>{freq}</changefreq>\n"
+            f"    <priority>{pri}</priority>\n"
+            f"  </url>"
+        )
+    lines.append("</urlset>")
+    return Response(content="\n".join(lines), media_type="application/xml")
 
 
 @app.get("/api/jobs")
@@ -1217,6 +1261,20 @@ async def salary_calculator_page(request: Request):
 async def ethics_page(request: Request):
     """Serve the data ethics and privacy page."""
     return templates.TemplateResponse("ethics.html", {"request": request})
+
+
+@app.get("/salary/{district_slug}", response_class=HTMLResponse)
+async def salary_district_page(request: Request, district_slug: str):
+    """Ghost SEO page for a specific district — minimal CTA to the calculator."""
+    district_name = await run_in_threadpool(_slug_to_district, district_slug)
+    if not district_name:
+        raise HTTPException(status_code=404, detail="District not found")
+    return templates.TemplateResponse("salary_district.html", {
+        "request": request,
+        "district_name": district_name,
+        "district_slug": district_slug,
+        "base_url": BASE_URL,
+    })
 
 
 @app.get("/api/salary-rules/{district}")

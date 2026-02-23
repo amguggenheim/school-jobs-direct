@@ -3350,7 +3350,7 @@
       html += '<th class="step-col">Step</th>';
       for (const lane of lanes) {
         const laneJs = esc(lane).replace(/'/g, "\\'");
-        html += `<th title="Double-click to rename lane" ondblclick="startLaneRename(this,'${laneJs}')" style="cursor:pointer;">${esc(lane)}</th>`;
+        html += `<th data-lanes="${esc(lane)}" title="Double-click to manage lane tags" ondblclick="startLaneRename(this,'${laneJs}')" style="cursor:pointer;"><span class="lane-badge-wrap" style="display:inline-flex;gap:3px;flex-wrap:wrap;justify-content:center;">${_renderLaneBadges(lane)}</span></th>`;
       }
       html += '</tr></thead><tbody>';
 
@@ -3513,44 +3513,116 @@
       { group: 'Doctoral',    lanes: ['PhD', 'EdD', 'DOC', 'EdS'] },
     ];
 
+    // Render comma-separated lane names as styled chip badges
+    function _renderLaneBadges(lanesStr) {
+      return (lanesStr || '').split(',').filter(Boolean).map(l =>
+        `<span style="display:inline-block;background:#ebf8ff;color:#2b6cb0;border:1px solid #bee3f8;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:600;white-space:nowrap;">${esc(l)}</span>`
+      ).join(' ');
+    }
+
+    // Add a lane chip to the th identified by data-lrp-id
+    function _addLaneChip(thLrpId, lane) {
+      lane = (lane || '').trim();
+      if (!lane) return;
+      const th = document.querySelector(`[data-lrp-id="${CSS.escape(thLrpId)}"]`);
+      if (!th) return;
+      const lanes = (th.dataset.lanes || '').split(',').filter(Boolean);
+      if (!lanes.includes(lane)) lanes.push(lane);
+      th.dataset.lanes = lanes.join(',');
+      const wrap = th.querySelector('.lane-badge-wrap');
+      if (wrap) wrap.innerHTML = _renderLaneBadges(th.dataset.lanes);
+    }
+
+    // Remove a lane chip (won't remove the last chip)
+    function _removeLaneChip(thLrpId, lane) {
+      const th = document.querySelector(`[data-lrp-id="${CSS.escape(thLrpId)}"]`);
+      if (!th) return;
+      let lanes = (th.dataset.lanes || '').split(',').filter(Boolean);
+      if (lanes.length <= 1) return;
+      lanes = lanes.filter(l => l !== lane);
+      th.dataset.lanes = lanes.join(',');
+      const wrap = th.querySelector('.lane-badge-wrap');
+      if (wrap) wrap.innerHTML = _renderLaneBadges(th.dataset.lanes);
+    }
+
     function startLaneRename(th, currentLane) {
       if (th.querySelector('.lane-rename-popup')) return;
 
+      // Assign a stable ID to this th for chip helpers to look it up
+      const thId = 'lrp-' + Math.random().toString(36).slice(2);
+      th.dataset.lrpId = thId;
+
       const popup = document.createElement('div');
       popup.className = 'lane-rename-popup';
-      popup.style.cssText = 'position:absolute;z-index:999;background:#fff;border:1px solid #cbd5e0;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.15);padding:12px;min-width:260px;';
+      popup.style.cssText = 'position:absolute;z-index:999;background:#fff;border:1px solid #cbd5e0;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.15);padding:12px;min-width:280px;';
 
-      let html = `<div style="font-size:12px;color:#718096;margin-bottom:8px;">Rename lane <strong>${esc(currentLane)}</strong></div>`;
-      for (const grp of _STANDARD_LANES) {
-        html += `<div style="margin-bottom:6px;"><span style="font-size:11px;color:#a0aec0;text-transform:uppercase;letter-spacing:.5px;">${grp.group}</span><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;">`;
-        for (const l of grp.lanes) {
-          const active = l === currentLane ? 'background:#3182ce;color:#fff;' : 'background:#edf2f7;color:#2d3748;';
-          html += `<button onclick="confirmLaneRename('${esc(currentLane).replace(/'/g,"\\'")}','${l}')" style="${active}border:none;border-radius:4px;padding:3px 8px;font-size:12px;cursor:pointer;">${l}</button>`;
+      function buildHtml() {
+        const active = (th.dataset.lanes || '').split(',').filter(Boolean);
+        const primaryLane = active[0] || currentLane;
+        const primJs = primaryLane.replace(/'/g, "\\'");
+
+        let h = `<div style="font-size:12px;color:#718096;margin-bottom:6px;">Lane tags for this column</div>`;
+
+        // Current chips with remove buttons
+        h += `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;min-height:22px;">`;
+        for (const l of active) {
+          const lJs = l.replace(/'/g, "\\'");
+          h += `<span style="display:inline-flex;align-items:center;gap:2px;background:#ebf8ff;color:#2b6cb0;border:1px solid #bee3f8;border-radius:4px;padding:2px 6px;font-size:12px;font-weight:600;">
+            ${esc(l)}
+            <button onclick="_removeLaneChip('${thId}','${lJs}');this.closest('.lane-rename-popup').__refresh()" style="background:none;border:none;cursor:pointer;color:#63b3ed;font-size:11px;padding:0 0 0 2px;line-height:1;" title="Remove tag">✕</button>
+          </span>`;
         }
-        html += `</div></div>`;
-      }
-      html += `<div style="margin-top:8px;display:flex;gap:6px;align-items:center;">
-        <input id="lane-rename-custom" placeholder="Custom name…" style="flex:1;border:1px solid #cbd5e0;border-radius:4px;padding:4px 6px;font-size:12px;" value="${esc(currentLane)}">
-        <button onclick="confirmLaneRename('${esc(currentLane).replace(/'/g,"\\'")}',document.getElementById('lane-rename-custom').value)" style="background:#276749;color:#fff;border:none;border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer;">Rename</button>
-        <button onclick="this.closest('.lane-rename-popup').remove()" style="background:#e2e8f0;color:#4a5568;border:none;border-radius:4px;padding:4px 8px;font-size:12px;cursor:pointer;">✕</button>
-      </div>
-      <div style="margin-top:8px;border-top:1px solid #e2e8f0;padding-top:8px;">
-        <button onclick="deleteColumn('${esc(currentLane).replace(/'/g,"\\'")}');this.closest('.lane-rename-popup').remove();" style="width:100%;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;">🗑 Delete column</button>
-      </div>`;
+        h += `</div>`;
 
-      popup.innerHTML = html;
+        // Add a tag — standard lane buttons
+        h += `<div style="font-size:10px;color:#a0aec0;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">Add tag</div>`;
+        for (const grp of _STANDARD_LANES) {
+          h += `<div style="margin-bottom:5px;"><span style="font-size:10px;color:#cbd5e0;">${grp.group}</span><div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:2px;">`;
+          for (const l of grp.lanes) {
+            const lJs = l.replace(/'/g, "\\'");
+            const isActive = active.includes(l);
+            const style = isActive ? 'background:#3182ce;color:#fff;opacity:.55;cursor:default;' : 'background:#edf2f7;color:#2d3748;cursor:pointer;';
+            const click = isActive ? '' : `_addLaneChip('${thId}','${lJs}');this.closest('.lane-rename-popup').__refresh()`;
+            h += `<button onclick="${click}" style="${style}border:none;border-radius:4px;padding:2px 7px;font-size:11px;">${l}</button>`;
+          }
+          h += `</div></div>`;
+        }
+
+        // Custom input
+        h += `<div style="margin-top:6px;display:flex;gap:5px;align-items:center;">
+          <input id="lane-rename-custom" placeholder="Custom tag…" style="flex:1;border:1px solid #cbd5e0;border-radius:4px;padding:4px 6px;font-size:12px;">
+          <button onclick="_addLaneChip('${thId}',document.getElementById('lane-rename-custom').value);this.closest('.lane-rename-popup').__refresh()" style="background:#276749;color:#fff;border:none;border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer;">Add</button>
+          <button onclick="this.closest('.lane-rename-popup').remove()" style="background:#e2e8f0;color:#4a5568;border:none;border-radius:4px;padding:4px 8px;font-size:12px;cursor:pointer;">✕</button>
+        </div>
+        <div style="margin-top:8px;border-top:1px solid #e2e8f0;padding-top:8px;">
+          <button onclick="deleteColumn('${primJs}');this.closest('.lane-rename-popup').remove();" style="width:100%;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;">🗑 Delete column</button>
+        </div>`;
+        return h;
+      }
+
+      popup.__refresh = function() {
+        popup.innerHTML = buildHtml();
+        const inp = popup.querySelector('#lane-rename-custom');
+        if (inp) inp.onkeydown = e => {
+          if (e.key === 'Enter') { _addLaneChip(thId, inp.value); popup.__refresh(); }
+          if (e.key === 'Escape') popup.remove();
+        };
+      };
+
+      popup.innerHTML = buildHtml();
 
       // Position below the header
       th.style.position = 'relative';
       th.appendChild(popup);
 
       const input = popup.querySelector('#lane-rename-custom');
-      input.focus();
-      input.select();
-      input.onkeydown = e => {
-        if (e.key === 'Enter') confirmLaneRename(currentLane, input.value);
-        if (e.key === 'Escape') popup.remove();
-      };
+      if (input) {
+        input.focus();
+        input.onkeydown = e => {
+          if (e.key === 'Enter') { _addLaneChip(thId, input.value); popup.__refresh(); }
+          if (e.key === 'Escape') popup.remove();
+        };
+      }
 
       // Close on outside click
       setTimeout(() => {
@@ -3650,11 +3722,12 @@
 
     function deleteColumn(lane) {
       const container = document.getElementById('salary-pivot-container');
-      // Remove header <th> — find by text content match
+      // Remove header <th> that has this lane in data-lanes (or falls back to text content)
       for (const th of container.querySelectorAll('thead th')) {
-        if (th.textContent.trim() === lane) { th.remove(); break; }
+        const thLanes = (th.dataset.lanes || '').split(',').filter(Boolean);
+        if (thLanes.includes(lane) || th.textContent.trim() === lane) { th.remove(); break; }
       }
-      // Remove every <td> in that lane
+      // Remove every <td> whose primary data-lane matches
       for (const td of container.querySelectorAll(`td[data-lane="${CSS.escape(lane)}"]`)) {
         td.remove();
       }
@@ -3748,12 +3821,24 @@
     async function saveDistrictEdits() {
       const schedule = [];
 
+      // Build column-index → lanes array from thead (supports multi-chip columns)
+      const _container = document.getElementById('salary-pivot-container');
+      const _thRow = _container?.querySelector('thead tr');
+      const _colLanesMap = {}; // colIndex (0-based) → string[]
+      if (_thRow) {
+        Array.from(_thRow.querySelectorAll('th')).forEach((th, i) => {
+          if (th.dataset.lanes) _colLanesMap[i] = th.dataset.lanes.split(',').filter(Boolean);
+        });
+      }
+
       // Existing cells with data-exp already set
       for (const td of document.querySelectorAll('#salary-pivot-container td[data-exp]')) {
-        const exp  = parseInt(td.dataset.exp, 10);
-        const lane = td.dataset.lane;
-        const amt  = parseInt(td.dataset.amt, 10);
-        if (!isNaN(exp) && lane && !isNaN(amt) && amt > 0) {
+        const exp = parseInt(td.dataset.exp, 10);
+        const amt = parseInt(td.dataset.amt, 10);
+        if (isNaN(exp) || isNaN(amt) || amt <= 0) continue;
+        const colIdx = Array.from(td.parentElement.children).indexOf(td);
+        const lanes = _colLanesMap[colIdx] || (td.dataset.lane ? [td.dataset.lane] : []);
+        for (const lane of lanes) {
           schedule.push({
             district_name: _currentDistrict,
             school_year:   _currentSchoolYear,
@@ -3770,9 +3855,11 @@
         const step = parseInt(stepInput?.value, 10);
         if (isNaN(step) || step < 0) continue;
         for (const td of tr.querySelectorAll('td[data-lane]')) {
-          const lane = td.dataset.lane;
-          const amt  = parseInt(td.dataset.amt, 10);
-          if (lane && !isNaN(amt) && amt > 0) {
+          const amt = parseInt(td.dataset.amt, 10);
+          if (isNaN(amt) || amt <= 0) continue;
+          const colIdx = Array.from(td.parentElement.children).indexOf(td);
+          const lanes = _colLanesMap[colIdx] || (td.dataset.lane ? [td.dataset.lane] : []);
+          for (const lane of lanes) {
             schedule.push({
               district_name: _currentDistrict,
               school_year:   _currentSchoolYear,

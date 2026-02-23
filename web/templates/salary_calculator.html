@@ -575,6 +575,18 @@
             });
           }
         })
+        .then(() => {
+          // Auto-select district from ?district= URL param (ghost page CTA links here)
+          const districtParam = new URLSearchParams(window.location.search).get('district');
+          if (districtParam) {
+            const sel = document.getElementById('calc-district');
+            sel.value = districtParam;
+            if (sel.value === districtParam) {
+              wizardData.district = districtParam;
+              updateSingleDistrictButton();
+            }
+          }
+        })
         .catch(err => {
           console.error('Failed to load salary districts:', err);
           document.getElementById('calc-district').innerHTML =
