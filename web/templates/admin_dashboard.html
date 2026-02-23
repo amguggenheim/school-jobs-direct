@@ -3041,7 +3041,21 @@
     }
 
     function renderSalary(data) {
-      const districts = data.districts || [];
+      _lastSalaryData = data;
+      // Sort districts
+      const districts = [...(data.districts || [])].sort((a, b) => {
+        let av = a[_salarySortCol], bv = b[_salarySortCol];
+        // Parse date strings for updated_at
+        if (_salarySortCol === 'updated_at') {
+          av = av ? new Date(av.replace(' MT', '')) : new Date(0);
+          bv = bv ? new Date(bv.replace(' MT', '')) : new Date(0);
+        }
+        if (av == null) av = _salarySortDir === 'asc' ? Infinity : -Infinity;
+        if (bv == null) bv = _salarySortDir === 'asc' ? Infinity : -Infinity;
+        if (av < bv) return _salarySortDir === 'asc' ? -1 : 1;
+        if (av > bv) return _salarySortDir === 'asc' ? 1 : -1;
+        return 0;
+      });
       const districtCount = data.district_count || 0;
       const totalRows = districts.reduce((s, d) => s + (d.row_count || 0), 0);
       const issueCount = districts.filter(d => d.audit_status !== 'OK').length;
@@ -3105,25 +3119,49 @@
         </tr>`;
       }).join('');
 
+      const _si = (col) => {
+        if (_salarySortCol !== col) return '<span style="color:#cbd5e0;margin-left:3px;">⇅</span>';
+        return _salarySortDir === 'asc'
+          ? '<span style="color:#4299e1;margin-left:3px;">▲</span>'
+          : '<span style="color:#4299e1;margin-left:3px;">▼</span>';
+      };
+      const _th = (col, label) =>
+        `<th style="cursor:pointer;user-select:none;white-space:nowrap;" onclick="sortSalaryTable('${col}')">${label}${_si(col)}</th>`;
+
       document.getElementById('salary-district-body').innerHTML = `
         <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
         <table style="min-width:640px;">
           <thead><tr>
-            <th>District</th>
-            <th>Year</th>
-            <th>Rows</th>
-            <th>Lanes</th>
-            <th>Max Exp</th>
-            <th>Max Entry</th>
-            <th>Salary Range</th>
-            <th>Rules</th>
-            <th>Audit</th>
-            <th>Updated</th>
+            ${_th('district_name','District')}
+            ${_th('school_year','Year')}
+            ${_th('row_count','Rows')}
+            ${_th('lane_count','Lanes')}
+            ${_th('max_experience','Max Exp')}
+            ${_th('max_entry_experience','Max Entry')}
+            ${_th('min_salary','Salary Range')}
+            ${_th('has_rules','Rules')}
+            ${_th('audit_status','Audit')}
+            ${_th('updated_at','Updated')}
             <th></th>
           </tr></thead>
           <tbody>${rows}</tbody>
         </table>
         </div>`;
+    }
+
+    // ── Salary table sort state ───────────────────────────────────────────────
+    let _lastSalaryData = null;
+    let _salarySortCol = 'updated_at';
+    let _salarySortDir = 'desc';
+
+    function sortSalaryTable(col) {
+      if (_salarySortCol === col) {
+        _salarySortDir = _salarySortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        _salarySortCol = col;
+        _salarySortDir = col === 'updated_at' ? 'desc' : 'asc';
+      }
+      if (_lastSalaryData) renderSalary(_lastSalaryData);
     }
 
     // ── Visual Salary Auditor ─────────────────────────────────────────────────
