@@ -108,6 +108,8 @@ _LANE_ALIASES: dict[str, str] = {
     "ba45": "BA+45", "bs+45": "BA+45", "ba + 45": "BA+45",
     # BA+60 variants
     "ba60": "BA+60", "bs+60": "BA+60", "ba + 60": "BA+60",
+    # BA+90 variants
+    "ba90": "BA+90", "bs+90": "BA+90", "ba + 90": "BA+90",
     # MA variants
     "m": "MA", "ma/ms": "MA", "ms": "MA",
     "med": "MA", "m.ed": "MA", "m.ed.": "MA",
@@ -1354,6 +1356,7 @@ async def calculate_salary(body: dict):
                 "MA+45": ["MA+30", "MA+15", "MA"],
                 "MA+30": ["MA+15", "MA"],
                 "MA+15": ["MA"],
+                "BA+90": ["BA+60", "BA+45", "BA+30", "BA+15", "BA"],
                 "BA+60": ["BA+45", "BA+30", "BA+15", "BA"],
                 "BA+45": ["BA+30", "BA+15", "BA"],
                 "BA+30": ["BA+15", "BA"],
@@ -1665,6 +1668,7 @@ async def salary_roi(body: dict):
                     "BA": [], "BA+15": ["BA"], "BA+30": ["BA+15", "BA"],
                     "BA+45": ["BA+30", "BA+15", "BA"],
                     "BA+60": ["BA+45", "BA+30", "BA+15", "BA"],
+                    "BA+90": ["BA+60", "BA+45", "BA+30", "BA+15", "BA"],
                     "MA": [], "MA+15": ["MA"], "MA+30": ["MA+15", "MA"],
                     "MA+45": ["MA+30", "MA+15", "MA"],
                     "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
@@ -1827,6 +1831,7 @@ async def salary_compare_all(
         "MA+45": ["MA+30", "MA+15", "MA"],
         "MA+30": ["MA+15", "MA"],
         "MA+15": ["MA"],
+        "BA+90": ["BA+60", "BA+45", "BA+30", "BA+15", "BA"],
         "BA+60": ["BA+45", "BA+30", "BA+15", "BA"],
         "BA+45": ["BA+30", "BA+15", "BA"],
         "BA+30": ["BA+15", "BA"],

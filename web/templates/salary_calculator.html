@@ -169,6 +169,7 @@
             <span class="chip chip-option" data-value="BA+30" onclick="selectLane('BA+30')">BA + 30 Graduate Credits</span>
             <span class="chip chip-option" data-value="BA+45" onclick="selectLane('BA+45')">BA + 45 Graduate Credits</span>
             <span class="chip chip-option" data-value="BA+60" onclick="selectLane('BA+60')">BA + 60 Graduate Credits</span>
+            <span class="chip chip-option" data-value="BA+90" onclick="selectLane('BA+90')">BA + 90 Graduate Credits</span>
             <span class="chip chip-option" data-value="MA" onclick="selectLane('MA')">Master's Degree (MA/MS)</span>
             <span class="chip chip-option" data-value="MA+15" onclick="selectLane('MA+15')">MA + 15 Credits</span>
             <span class="chip chip-option" data-value="MA+30" onclick="selectLane('MA+30')">MA + 30 Credits</span>
@@ -314,6 +315,7 @@
               <option value="BA+30">BA + 30 Graduate Credits</option>
               <option value="BA+45">BA + 45 Graduate Credits</option>
               <option value="BA+60">BA + 60 Graduate Credits</option>
+              <option value="BA+90">BA + 90 Graduate Credits</option>
               <option value="MA">Master's Degree (MA/MS)</option>
               <option value="MA+15">MA + 15 Credits</option>
               <option value="MA+30">MA + 30 Credits</option>
@@ -652,11 +654,12 @@
 
     // Degree ROI Calculator Functions
     const LANE_PATHS = {
-      'BA':    ['BA+15', 'BA+30', 'BA+45', 'BA+60', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
-      'BA+15': ['BA+30', 'BA+45', 'BA+60', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
-      'BA+30': ['BA+45', 'BA+60', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
-      'BA+45': ['BA+60', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
-      'BA+60': ['MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'BA':    ['BA+15', 'BA+30', 'BA+45', 'BA+60', 'BA+90', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'BA+15': ['BA+30', 'BA+45', 'BA+60', 'BA+90', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'BA+30': ['BA+45', 'BA+60', 'BA+90', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'BA+45': ['BA+60', 'BA+90', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'BA+60': ['BA+90', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
+      'BA+90': ['MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
       'MA':    ['MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
       'MA+15': ['MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
       'MA+30': ['MA+45', 'MA+60', 'MA+90', 'PhD'],
