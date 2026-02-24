@@ -404,8 +404,8 @@ async function displayComparisonResults(results) {
         <thead>
           <tr style="background: #2c5282; color: white;">
             <th style="padding: 12px; text-align: left; font-weight: 600;">District</th>
-            <th style="padding: 12px; text-align: right; font-weight: 600; white-space: nowrap;">Total Salary</th>
-            <th style="padding: 12px; text-align: right; font-weight: 600;" class="hide-mobile">Base Salary</th>
+            <th style="padding: 12px; text-align: right; font-weight: 600; white-space: nowrap;">Total Salary <span title="Base salary + any credential stipends you selected (e.g. NBCT, bilingual, SpEd). If no stipends apply, Total = Base." style="cursor:help;opacity:0.75;font-size:12px;">ℹ</span></th>
+            <th style="padding: 12px; text-align: right; font-weight: 600;" class="hide-mobile">Base Salary <span title="Schedule salary for your experience step and education lane only, before stipends." style="cursor:help;opacity:0.75;font-size:12px;">ℹ</span></th>
             <th style="padding: 12px; text-align: center; font-weight: 600;" class="hide-mobile">Experience</th>
             <th style="padding: 12px; text-align: center; font-weight: 600;" class="hide-mobile">Lane</th>
           </tr>
@@ -434,6 +434,9 @@ async function displayComparisonResults(results) {
         </td>
         <td style="padding: 12px; text-align: right; font-weight: 700; font-size: 18px; color: #2d3748;">
           $${result.total_salary.toLocaleString()}
+          ${result.stipends && result.stipends.length > 0
+            ? `<div style="font-size: 11px; font-weight: 400; color: #718096; margin-top: 3px; line-height: 1.4;">${result.stipends.map(s => `+$${s.amount.toLocaleString()} ${s.name}`).join('<br>')}</div>`
+            : ''}
           <div class="mobile-details" style="display: none; font-size: 12px; font-weight: 400; margin-top: 4px; color: #666;">
             Base: $${result.base_salary.toLocaleString()}
           </div>
@@ -465,6 +468,11 @@ async function displayComparisonResults(results) {
   html += `
         </tbody>
       </table>
+
+      <!-- Stipend explainer note -->
+      <div style="padding: 12px 16px; background: #f0f9ff; border-top: 1px solid #bae6fd; font-size: 12px; color: #0369a1; line-height: 1.5;">
+        <strong>Total Salary vs. Base Salary:</strong> Base Salary is what the district's schedule pays for your experience step and education lane. Total Salary adds any credential stipends you selected — such as National Board Certification (NBCT), bilingual/EL, SpEd, or doctoral bonuses. If no stipends apply, the two numbers are the same.
+      </div>
 
       <!-- OneBoard footer -->
       <div style="padding: 24px; background: #f7fafc; text-align: center; border-top: 1px solid #e2e8f0;">
