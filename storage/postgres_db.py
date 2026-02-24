@@ -368,6 +368,10 @@ class PostgresDB:
                 ALTER TABLE salary_rules
                 ADD COLUMN IF NOT EXISTS source_url TEXT DEFAULT '';
             """)
+            cur.execute("""
+                ALTER TABLE salary_rules
+                ADD COLUMN IF NOT EXISTS rule_citations JSONB DEFAULT '{}';
+            """)
 
             # Jobs lifecycle columns
             cur.execute("""

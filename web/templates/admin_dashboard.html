@@ -1101,35 +1101,62 @@
             <!-- ── Gemini PDF extraction ── -->
             <div class="section">
               <h2>Extract from PDF <span style="display:inline-block;font-size:11px;font-weight:700;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:10px;padding:2px 8px;vertical-align:middle;letter-spacing:0.4px;">BETA</span></h2>
-              <p style="font-size:13px;color:#666;margin-bottom:16px;">
-                Upload a salary schedule PDF — Gemini extracts the salary grid only. Placement rules and stipends are entered manually after import.
-              </p>
-              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-                <label style="
-                  display:inline-flex;align-items:center;gap:8px;
-                  padding:8px 14px;background:#f7fafc;border:1px solid #cbd5e0;
-                  border-radius:6px;cursor:pointer;font-size:14px;color:#4a5568;">
-                  <span>📄</span>
-                  <span id="pdf-filename">Choose PDF(s)…</span>
-                  <input type="file" id="pdf-upload" accept=".pdf" multiple style="display:none;"
-                         onchange="onPdfFilesChosen(this)">
-                </label>
-                <button class="btn" id="extract-btn" onclick="extractSalaryPDF()">
-                  Extract with Gemini
-                </button>
-              </div>
-              <!-- Folder drop zone -->
-              <div id="pdf-drop-zone"
-                ondragover="event.preventDefault();this.classList.add('dz-over')"
-                ondragleave="this.classList.remove('dz-over')"
-                ondrop="_onFolderDrop(event)"
-                style="margin-top:10px;padding:12px 18px;border:2px dashed #cbd5e0;border-radius:8px;
-                       font-size:13px;color:#718096;cursor:default;text-align:center;transition:border-color .15s,background .15s;">
-                📁 Drop a folder here to extract all PDFs inside
-              </div>
-              <style>
-                #pdf-drop-zone.dz-over { border-color:#4299e1; background:#ebf8ff; color:#2b6cb0; }
-              </style>
+
+              <!-- Two-column upload areas -->
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:4px;">
+
+                <!-- Left: Salary Schedule -->
+                <div style="border:1px solid #e2e8f0;border-radius:8px;padding:14px;background:#fafbfc;">
+                  <div style="font-size:12px;font-weight:700;color:#2d3748;margin-bottom:10px;letter-spacing:.3px;">
+                    📄 SALARY SCHEDULE
+                  </div>
+                  <p style="font-size:12px;color:#666;margin:0 0 10px;">
+                    Upload the salary grid PDF — Gemini extracts the step/lane table.
+                  </p>
+                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <label style="display:inline-flex;align-items:center;gap:8px;padding:7px 12px;background:#f7fafc;border:1px solid #cbd5e0;border-radius:6px;cursor:pointer;font-size:13px;color:#4a5568;">
+                      <span id="pdf-filename">Choose PDF(s)…</span>
+                      <input type="file" id="pdf-upload" accept=".pdf" multiple style="display:none;" onchange="onPdfFilesChosen(this)">
+                    </label>
+                    <button class="btn" id="extract-btn" onclick="extractSalaryPDF()" style="font-size:13px;padding:7px 14px;">
+                      Extract with Gemini
+                    </button>
+                  </div>
+                  <!-- Folder drop zone -->
+                  <div id="pdf-drop-zone"
+                    ondragover="event.preventDefault();this.classList.add('dz-over')"
+                    ondragleave="this.classList.remove('dz-over')"
+                    ondrop="_onFolderDrop(event)"
+                    style="margin-top:10px;padding:10px 14px;border:2px dashed #cbd5e0;border-radius:8px;font-size:12px;color:#718096;cursor:default;text-align:center;transition:border-color .15s,background .15s;">
+                    📁 Drop a folder to batch extract
+                  </div>
+                  <style>#pdf-drop-zone.dz-over { border-color:#4299e1; background:#ebf8ff; color:#2b6cb0; }</style>
+                </div>
+
+                <!-- Right: CBA / Rules -->
+                <div style="border:1px solid #e2e8f0;border-radius:8px;padding:14px;background:#fafbfc;">
+                  <div style="font-size:12px;font-weight:700;color:#2d3748;margin-bottom:10px;letter-spacing:.3px;">
+                    📋 CBA / RULES DOCUMENT
+                  </div>
+                  <p style="font-size:12px;color:#666;margin:0 0 10px;">
+                    Upload the full CBA — Gemini extracts stipends, longevity, max entry credit with citations.
+                  </p>
+                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <label style="display:inline-flex;align-items:center;gap:8px;padding:7px 12px;background:#f7fafc;border:1px solid #cbd5e0;border-radius:6px;cursor:pointer;font-size:13px;color:#4a5568;">
+                      <span id="cba-filename">Choose PDF…</span>
+                      <input type="file" id="cba-upload" accept=".pdf" style="display:none;" onchange="document.getElementById('cba-filename').textContent=this.files[0]?.name||'Choose PDF…'">
+                    </label>
+                    <button class="btn" id="cba-extract-btn" onclick="extractCBARules()" style="font-size:13px;padding:7px 14px;background:#553c9a;">
+                      Extract Rules
+                    </button>
+                  </div>
+                  <div id="cba-extract-loading" style="display:none;font-size:12px;color:#718096;margin-top:8px;">
+                    Uploading to Gemini and extracting rules…
+                  </div>
+                  <div id="cba-extract-error" style="display:none;font-size:12px;color:#c53030;margin-top:8px;"></div>
+                </div>
+
+              </div><!-- end grid -->
 
               <!-- Extraction result -->
               <div id="extraction-result" style="display:none;margin-top:20px;">
@@ -1168,9 +1195,12 @@
                           style="display:block;margin-top:3px;width:80px;padding:3px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:13px;">
                       </label>
                       <label style="font-size:12px;color:#4a5568;flex:1;min-width:200px;">
-                        Placement notes
-                        <input id="rules-notes" type="text" placeholder="e.g. Max 10 yrs credit at hire; BA+30 treated as MA"
-                          style="display:block;margin-top:3px;width:100%;padding:3px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:13px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                          Placement notes
+                          <button type="button" id="copy-cba-to-notes-btn" onclick="_copyCBAToNotes()" style="display:none;padding:2px 8px;font-size:11px;background:#f3e8ff;border:1px solid #d6bcfa;border-radius:10px;color:#6b21a8;cursor:pointer;font-weight:600;">← Copy from CBA</button>
+                        </div>
+                        <textarea id="rules-notes" rows="4" placeholder="e.g. Max 10 yrs credit at hire; BA+30 treated as MA&#10;&#10;Tip: Run CBA extraction above to auto-fill this."
+                          style="display:block;margin-top:3px;width:100%;padding:4px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:12px;resize:vertical;line-height:1.5;box-sizing:border-box;"></textarea>
                       </label>
                     </div>
                     <div style="font-size:12px;font-weight:600;color:#4a5568;margin-bottom:6px;">Credential Stipends</div>
@@ -1199,6 +1229,30 @@
                 <div style="font-weight:600;font-size:13px;color:#2d3748;margin-bottom:8px;">Batch Results</div>
                 <div id="batch-results-list"></div>
               </div>
+
+              <!-- CBA extraction result -->
+              <div id="cba-extraction-result" style="display:none;margin-top:20px;border:1px solid #d6bcfa;border-radius:8px;overflow:hidden;">
+                <div style="background:#f3e8ff;border-bottom:1px solid #d6bcfa;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
+                  <span style="font-size:13px;font-weight:700;color:#553c9a;">📋 CBA Extraction Result</span>
+                  <span id="cba-result-district" style="font-size:12px;color:#6b21a8;"></span>
+                </div>
+                <div style="padding:14px;">
+                  <!-- Extracted values with citations -->
+                  <div id="cba-result-fields" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;"></div>
+                  <!-- Confidence + concerns -->
+                  <div id="cba-result-confidence" style="margin-bottom:14px;"></div>
+                  <!-- Formatted notes block -->
+                  <div style="border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;">
+                    <div style="background:#f7fafc;border-bottom:1px solid #e2e8f0;padding:7px 12px;display:flex;justify-content:space-between;align-items:center;">
+                      <span style="font-size:12px;font-weight:600;color:#4a5568;">Generated Notes <span style="font-weight:400;color:#888;">(edit before saving)</span></span>
+                      <button onclick="_copyCBAToNotes()" style="padding:3px 10px;font-size:11px;background:#553c9a;color:white;border:none;border-radius:6px;cursor:pointer;font-weight:600;">Copy to Notes Field ↑</button>
+                    </div>
+                    <textarea id="cba-formatted-notes" rows="8"
+                      style="width:100%;padding:10px 12px;border:none;font-size:12px;font-family:monospace;line-height:1.6;resize:vertical;box-sizing:border-box;background:white;color:#333;outline:none;"></textarea>
+                  </div>
+                </div>
+              </div>
+
             </div>
 
             <div class="section">
@@ -2457,6 +2511,156 @@
       document.getElementById('extract-btn').textContent =
         n > 1 ? `Extract ${n} PDFs` : 'Extract with Gemini';
     }
+
+    // ── CBA Rules Extraction ───────────────────────────────────────────────
+
+    let _cbaFormattedNotes = '';   // holds the last formatted notes block
+
+    async function extractCBARules() {
+      const fileInput = document.getElementById('cba-upload');
+      if (!fileInput.files.length) { alert('Choose a CBA PDF first.'); return; }
+      const adminKey = document.getElementById('admin-key-input')?.value.trim() || localStorage.getItem('adminKey') || '';
+      if (!adminKey) { alert('Enter your admin key first.'); return; }
+
+      const loadEl = document.getElementById('cba-extract-loading');
+      const errEl  = document.getElementById('cba-extract-error');
+      const btn    = document.getElementById('cba-extract-btn');
+      const resultEl = document.getElementById('cba-extraction-result');
+
+      loadEl.style.display = 'block';
+      errEl.style.display  = 'none';
+      resultEl.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = 'Extracting…';
+
+      try {
+        const fd = new FormData();
+        fd.append('file', fileInput.files[0]);
+        const resp = await fetch('/api/admin/cba-rules-extract', {
+          method: 'POST',
+          headers: { 'X-Admin-Key': adminKey },
+          body: fd,
+        });
+        if (!resp.ok) {
+          const msg = await resp.text();
+          throw new Error(msg || resp.statusText);
+        }
+        const data = await resp.json();
+        _renderCBAResult(data);
+      } catch (err) {
+        errEl.textContent = 'CBA extraction failed: ' + err.message;
+        errEl.style.display = 'block';
+      } finally {
+        loadEl.style.display = 'none';
+        btn.disabled = false;
+        btn.textContent = 'Extract Rules';
+      }
+    }
+
+    function _renderCBAResult(data) {
+      const rules = data.rules || {};
+      const meta  = data.meta  || {};
+      const conf  = data.extraction_confidence || {};
+
+      document.getElementById('cba-result-district').textContent =
+        [meta.district, meta.effective_years].filter(Boolean).join(' · ');
+
+      // Build field cards
+      const fields = [
+        { label: 'Max Entry Credit', key: 'max_entry_experience',
+          fmt: r => r.v != null ? `${r.v} years` : null },
+        { label: 'NBCT Stipend', key: 'nbct_stipend',
+          fmt: r => r.v != null ? (r.is_pct ? `${r.v}% of base` : `$${Number(r.v).toLocaleString()}/yr`) : null },
+        { label: 'Bilingual/EL Stipend', key: 'bilingual_stipend',
+          fmt: r => r.v != null ? `$${Number(r.v).toLocaleString()}/yr` : null },
+        { label: 'Hard-to-Fill Stipend', key: 'hard_to_fill_stipend',
+          fmt: r => r.v != null ? `$${Number(r.v).toLocaleString()}/yr` + (r.roles?.length ? ` (${r.roles.join(', ')})` : '') : null },
+        { label: 'PhD/DOC', key: 'phd_stipend',
+          fmt: r => r.is_lane ? 'Grid column (not a stipend)' : r.v != null ? `$${Number(r.v).toLocaleString()}/yr stipend` : null },
+        { label: 'Hiring Bonus', key: 'hiring_bonus',
+          fmt: r => r.v != null ? `$${Number(r.v).toLocaleString()} (one-time)` : null },
+      ];
+
+      const esc2 = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+      let fieldsHtml = fields.map(f => {
+        const r = rules[f.key] || {};
+        const val = f.fmt(r);
+        if (!val) return '';
+        const citation = r.c ? `<div style="font-size:11px;color:#718096;margin-top:4px;line-height:1.4;font-style:italic;">"${esc2(r.c)}"</div>` : '';
+        return `<div style="border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;background:white;">
+          <div style="font-size:11px;font-weight:700;color:#553c9a;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px;">${f.label}</div>
+          <div style="font-size:13px;font-weight:600;color:#2d3748;">${esc2(val)}</div>
+          ${citation}
+        </div>`;
+      }).join('');
+
+      // Longevity bonuses
+      const longevity = rules.longevity_bonuses || [];
+      if (longevity.length) {
+        const rows = longevity.map(b => {
+          const recur = b.recurring ? 'recurring' : 'one-time';
+          const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;
+          return `<div style="font-size:12px;color:#333;padding:3px 0;">• After ${b.years_threshold} yrs: +${typ}/yr (${recur})${b.c ? ` <span style="color:#718096;font-style:italic;">"${esc2(b.c)}"</span>` : ''}</div>`;
+        }).join('');
+        fieldsHtml += `<div style="border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;background:white;grid-column:1/-1;">
+          <div style="font-size:11px;font-weight:700;color:#553c9a;text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px;">Longevity Bonuses</div>
+          ${rows}
+        </div>`;
+      }
+
+      // Other direct stipends
+      const others = rules.other_direct_stipends || [];
+      if (others.length) {
+        const rows = others.map(s => {
+          const val2 = s.is_pct ? `${s.v}% of base` : `$${Number(s.v).toLocaleString()}/yr`;
+          return `<div style="font-size:12px;color:#333;padding:3px 0;">• ${esc2(s.name)}: +${val2}${s.c ? ` <span style="color:#718096;font-style:italic;">"${esc2(s.c)}"</span>` : ''}</div>`;
+        }).join('');
+        fieldsHtml += `<div style="border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;background:white;grid-column:1/-1;">
+          <div style="font-size:11px;font-weight:700;color:#553c9a;text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px;">Other Stipends</div>
+          ${rows}
+        </div>`;
+      }
+
+      if (!fieldsHtml) {
+        fieldsHtml = '<div style="color:#718096;font-size:13px;grid-column:1/-1;">No direct compensation rules found in this document.</div>';
+      }
+
+      document.getElementById('cba-result-fields').innerHTML = fieldsHtml;
+
+      // Confidence
+      const overall = conf.overall || 'unknown';
+      const color = overall === 'high' ? '#276749' : overall === 'medium' ? '#c05621' : '#c53030';
+      const missing = (conf.fields_not_found || []).join(', ');
+      let confHtml = `<span style="font-size:12px;font-weight:600;color:${color};">Confidence: ${overall}</span>`;
+      if (missing) confHtml += `<span style="font-size:12px;color:#718096;margin-left:12px;">Not found: ${esc2(missing)}</span>`;
+      if (conf.concerns) confHtml += `<div style="font-size:12px;color:#c05621;margin-top:4px;">⚠ ${esc2(conf.concerns)}</div>`;
+      document.getElementById('cba-result-confidence').innerHTML = confHtml;
+
+      // Formatted notes
+      _cbaFormattedNotes = data.formatted_notes || '';
+      document.getElementById('cba-formatted-notes').value = _cbaFormattedNotes;
+
+      // Show copy button in rules panel
+      const copyBtn = document.getElementById('copy-cba-to-notes-btn');
+      if (copyBtn) copyBtn.style.display = 'inline-block';
+
+      document.getElementById('cba-extraction-result').style.display = 'block';
+      document.getElementById('cba-extraction-result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function _copyCBAToNotes() {
+      const notesText = document.getElementById('cba-formatted-notes')?.value || _cbaFormattedNotes;
+      const notesEl = document.getElementById('rules-notes') || document.getElementById('detail-rules-notes');
+      if (!notesEl) return;
+      notesEl.value = notesText;
+      // Fire oninput so _currentRules.notes stays in sync in detail view
+      notesEl.dispatchEvent(new Event('input'));
+      notesEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      notesEl.focus();
+    }
+
+    // ── end CBA Rules Extraction ───────────────────────────────────────────
 
     // Recursively collect all File objects under a FileSystemEntry
     async function _collectPdfs(entry) {
@@ -4066,11 +4270,10 @@
           </div>
           <div class="rule-item" style="grid-column:1/-1">
             <label>Placement Notes</label>
-            <input id="detail-rules-notes" type="text"
-              value="${esc(notesVal)}"
+            <textarea id="detail-rules-notes" rows="5"
               placeholder="e.g. Max 10 yrs credit at hire; BA+30 treated as MA"
-              style="width:100%;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;"
-              oninput="_currentRules.notes = this.value">
+              style="width:100%;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
+              oninput="_currentRules.notes = this.value">${esc(notesVal)}</textarea>
           </div>
           ${sourceHtml}
           ${sourceUrlHtml}

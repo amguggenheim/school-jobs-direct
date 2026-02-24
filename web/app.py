@@ -4002,6 +4002,197 @@ async def salary_wizard_store_pdf(
     })
 
 
+_CBA_RULES_GEMINI_PROMPT = """You are a JSON-only Labor Auditor specializing in K-12 Collective Bargaining Agreements.
+
+CRITICAL RULES:
+1. Extract ONLY values explicitly stated in the document.
+2. If a value is not found, return null — never guess or infer.
+3. For every non-null value, provide a "c" field: exact quote or close paraphrase from the CBA, including article/section number and page number if visible.
+4. Do not calculate, estimate, or assume any values.
+5. Return valid JSON only. No markdown, no commentary, no keys outside the schema below.
+6. Output COMPACT/MINIFIED JSON — no spaces after colons or commas, no indentation.
+
+Return ONLY this JSON structure:
+{"meta":{"district":"string","effective_years":"string","document_title":"string","bargaining_unit":"string"},"rules":{"max_entry_experience":{"v":null,"c":null},"nbct_stipend":{"v":null,"is_pct":false,"c":null},"bilingual_stipend":{"v":null,"c":null},"hard_to_fill_stipend":{"v":null,"roles":null,"c":null},"phd_stipend":{"v":null,"is_lane":false,"c":null},"longevity_bonuses":[],"other_direct_stipends":[],"hiring_bonus":{"v":null,"c":null}},"extraction_confidence":{"overall":"high","fields_not_found":[],"concerns":null}}
+
+Field definitions:
+- max_entry_experience.v: integer — maximum years of prior teaching experience credited at hire (null if not stated)
+- nbct_stipend.v: number — National Board Certified Teacher stipend; is_pct true if it is a percentage of base salary
+- bilingual_stipend.v: dollar amount for bilingual/EL/dual-language endorsement stipend
+- hard_to_fill_stipend.v: dollar amount for hard-to-fill/shortage subject stipend; roles: array of qualifying job titles (e.g. ["SpEd","Math","Science"])
+- phd_stipend.v: dollar amount added on top of base for doctorate/PhD/EdD; is_lane true if PhD/DOC is its own column in the salary grid (and therefore NOT a separate stipend — set v to null in that case)
+- longevity_bonuses: array of {"years_threshold":int,"amount":number,"type":"flat|percent","recurring":boolean,"c":"citation"}; recurring true = paid every year after threshold, false = one-time
+- other_direct_stipends: catch-all for any other stipend that directly increases a classroom teacher's annual compensation (NOT coaching, clubs, extra duties). Each: {"name":"string","v":number,"is_pct":boolean,"c":"string"}
+- hiring_bonus.v: one-time new-hire/signing bonus paid to ALL incoming teachers regardless of subject (null if only paid conditionally to specific roles)
+- extraction_confidence.fields_not_found: list of field names where the document did not contain the information
+- extraction_confidence.concerns: any ambiguity, contradictions, or footnotes that affect interpretation
+
+IMPORTANT: Only include other_direct_stipends for stipends that affect every teacher in the bargaining unit or clearly identified credential-based additions to base pay. Exclude coaching, athletic director, club advisor, extracurricular, department chair, or per-diem supplements.
+"""
+
+
+def _run_cba_gemini(pdf_bytes: bytes, filename: str) -> dict:
+    """Upload CBA PDF to Gemini, extract rules with citations. Synchronous."""
+    import tempfile
+    import time
+
+    try:
+        from google import genai
+        from google.genai import types
+    except ImportError:
+        raise HTTPException(status_code=503, detail="google-genai package not installed.")
+
+    api_key = os.environ.get("GOOGLE_API_KEY")
+    if not api_key:
+        raise HTTPException(status_code=503, detail="GOOGLE_API_KEY not configured.")
+
+    client = genai.Client(api_key=api_key)
+
+    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+        tmp.write(pdf_bytes)
+        tmp_path = Path(tmp.name)
+
+    try:
+        uploaded = client.files.upload(
+            file=str(tmp_path),
+            config=types.UploadFileConfig(mime_type="application/pdf", display_name=filename),
+        )
+
+        def _state(f):
+            s = f.state
+            return s.name if hasattr(s, "name") else str(s)
+
+        start = time.time()
+        while _state(uploaded) == "PROCESSING":
+            if time.time() - start > 120:
+                raise RuntimeError("Gemini file processing timed out.")
+            time.sleep(3)
+            uploaded = client.files.get(name=uploaded.name)
+
+        if _state(uploaded) != "ACTIVE":
+            raise RuntimeError(f"Gemini processing failed: {_state(uploaded)}")
+
+        last_exc = None
+        for attempt in range(4):
+            if attempt > 0:
+                wait = 15 * (2 ** (attempt - 1))
+                time.sleep(wait)
+            try:
+                resp = client.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=[uploaded, _CBA_RULES_GEMINI_PROMPT],
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        max_output_tokens=8192,
+                        thinking_config=types.ThinkingConfig(thinking_budget=0),
+                    ),
+                )
+                return json.loads(resp.text)
+            except Exception as exc:
+                last_exc = exc
+                if "429" in str(exc) or "RESOURCE_EXHAUSTED" in str(exc):
+                    continue
+                raise
+        raise RuntimeError(f"Gemini rate-limited after 4 attempts: {last_exc}")
+    finally:
+        try:
+            client.files.delete(name=uploaded.name)
+        except Exception:
+            pass
+        tmp_path.unlink(missing_ok=True)
+
+
+def _format_cba_notes(data: dict) -> str:
+    """Turn Gemini CBA extraction into a human-readable bullet-point notes block."""
+    rules = data.get("rules") or {}
+    lines = []
+
+    def _fmt_citation(c):
+        return f" ({c})" if c else ""
+
+    r = rules.get("max_entry_experience") or {}
+    if r.get("v") is not None:
+        lines.append(f"• Max entry credit: {r['v']} yrs{_fmt_citation(r.get('c'))}")
+
+    r = rules.get("nbct_stipend") or {}
+    if r.get("v") is not None:
+        val = f"{r['v']}% of base" if r.get("is_pct") else f"${int(r['v']):,}/yr"
+        lines.append(f"• NBCT: +{val}{_fmt_citation(r.get('c'))}")
+
+    r = rules.get("bilingual_stipend") or {}
+    if r.get("v") is not None:
+        lines.append(f"• Bilingual/EL endorsement: +${int(r['v']):,}/yr{_fmt_citation(r.get('c'))}")
+
+    r = rules.get("hard_to_fill_stipend") or {}
+    if r.get("v") is not None:
+        roles_str = f" ({', '.join(r['roles'])})" if r.get("roles") else ""
+        lines.append(f"• Hard-to-fill{roles_str}: +${int(r['v']):,}/yr{_fmt_citation(r.get('c'))}")
+
+    r = rules.get("phd_stipend") or {}
+    if r.get("is_lane"):
+        lines.append("• PhD/Doctorate: salary grid column (not a separate stipend)")
+    elif r.get("v") is not None:
+        lines.append(f"• PhD/Doctorate stipend: +${int(r['v']):,}/yr{_fmt_citation(r.get('c'))}")
+
+    r = rules.get("hiring_bonus") or {}
+    if r.get("v") is not None:
+        lines.append(f"• New hire signing bonus: ${int(r['v']):,} (one-time){_fmt_citation(r.get('c'))}")
+
+    for bonus in (rules.get("longevity_bonuses") or []):
+        try:
+            recur = "recurring" if bonus.get("recurring") else "one-time"
+            typ = "%" if bonus.get("type") == "percent" else f"${int(bonus['amount']):,}"
+            lines.append(f"• Longevity after {bonus['years_threshold']} yrs: +{typ}/yr ({recur}){_fmt_citation(bonus.get('c'))}")
+        except (KeyError, TypeError, ValueError):
+            pass
+
+    for s in (rules.get("other_direct_stipends") or []):
+        try:
+            val = f"{s['v']}% of base" if s.get("is_pct") else f"${int(s['v']):,}/yr"
+            lines.append(f"• {s['name']}: +{val}{_fmt_citation(s.get('c'))}")
+        except (KeyError, TypeError, ValueError):
+            pass
+
+    conf = data.get("extraction_confidence") or {}
+    if conf.get("concerns"):
+        lines.append(f"\nNote: {conf['concerns']}")
+
+    return "\n".join(lines)
+
+
+@app.post("/api/admin/cba-rules-extract")
+async def cba_rules_extract(
+    request: Request,
+    file: UploadFile = File(...),
+):
+    """Upload a CBA PDF, extract rules with citations via Gemini."""
+    _check_admin_key(request)
+
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+
+    pdf_bytes = await file.read()
+    if len(pdf_bytes) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="PDF must be under 50 MB.")
+
+    try:
+        raw = await run_in_threadpool(_run_cba_gemini, pdf_bytes, file.filename)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("CBA Gemini extraction failed: %s", exc)
+        raise HTTPException(status_code=500, detail=f"CBA extraction failed: {exc}")
+
+    formatted_notes = _format_cba_notes(raw)
+
+    return JSONResponse({
+        "meta": raw.get("meta") or {},
+        "rules": raw.get("rules") or {},
+        "extraction_confidence": raw.get("extraction_confidence") or {},
+        "formatted_notes": formatted_notes,
+    })
+
+
 @app.patch("/api/admin/salary-wizard/district/{district_name}/source-url")
 async def salary_wizard_patch_source_url(district_name: str, request: Request):
     """Update only the source_url for a district+year without touching other rules fields."""
