@@ -2597,7 +2597,7 @@ def _run_query_picker(question: str) -> dict:
 
     client = genai.Client(api_key=api_key)
     response = client.models.generate_content(
-        model="gemini-1.5-flash",
+        model="gemini-2.5-flash",
         contents=[prompt],
     )
     raw_text = response.text.strip()
@@ -3385,7 +3385,7 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
                     time.sleep(wait)
                 try:
                     resp = client.models.generate_content(
-                        model="gemini-1.5-flash",
+                        model="gemini-2.5-flash",
                         contents=[uploaded, prompt],
                         config=types.GenerateContentConfig(
                             response_mime_type="application/json",
