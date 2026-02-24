@@ -4075,7 +4075,10 @@
           ${sourceUrlHtml}
         </div>
         <div style="margin-top:16px;">
-          <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:8px;">Credential Stipends</label>
+          <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:6px;">Credential Stipends</label>
+          <div style="font-size:11px;color:#718096;margin-bottom:8px;padding:6px 10px;background:#f0f9ff;border-radius:6px;border:1px solid #bae6fd;">
+            <strong style="color:#0369a1;">CO state NBCT: $1,600</strong> is automatically included for all NBCT-certified teachers. Only enter a district bonus below if the district pays <em>additional</em> NBCT compensation.
+          </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
             ${['NBCT','PhD','Bilingual/EL','SpEd','Hard-to-fill'].map(n =>
               `<button type="button" onclick="_addDetailStipendRow('${n.toLowerCase().replace('/','_').replace('-','_')}')"

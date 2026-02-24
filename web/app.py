@@ -64,6 +64,10 @@ _WIZARD_PDF_DIR = Path(_PROJECT_ROOT) / "data" / "wizard_pdfs"
 _WIZARD_PDF_DIR.mkdir(parents=True, exist_ok=True)
 _CURRENT_SCHOOL_YEAR = "2025-2026"  # year shown in the salary calculator
 
+# Colorado state NBCT stipend — paid by the state to all National Board certified
+# teachers regardless of district. Added automatically on top of any district bonus.
+_CO_NBCT_STATE_STIPEND = 1_600
+
 # Performance-based districts (e.g. Falcon D49) use non-standard education lane names.
 # This map converts any standard lane selector to the nearest performance lane name.
 _PERF_LANE_MAP: dict[str, str] = {
@@ -1418,15 +1422,19 @@ async def calculate_salary(body: dict):
                 "special_ed": "Special Education Stipend",
                 "special_education": "Special Education Stipend",
             }
+            if nbct:
+                # Colorado state NBCT stipend — always included for certified teachers
+                total_salary += _CO_NBCT_STATE_STIPEND
+                applied_stipends.append({"name": "CO State NBCT Stipend", "amount": _CO_NBCT_STATE_STIPEND})
             if nbct and "nbct" in stipends:
                 nbct_amount = int(stipends["nbct"])
                 total_salary += nbct_amount
-                applied_stipends.append({"name": "NBCT Certification", "amount": nbct_amount})
+                applied_stipends.append({"name": "NBCT District Bonus", "amount": nbct_amount})
             if nbct and "nbct_pct" in stipends:
                 pct = float(stipends["nbct_pct"])
                 pct_amount = int(base_salary * pct / 100)
                 total_salary += pct_amount
-                applied_stipends.append({"name": f"NBCT ({pct:.0f}% of base)", "amount": pct_amount})
+                applied_stipends.append({"name": f"NBCT District Bonus ({pct:.0f}% of base)", "amount": pct_amount})
 
             # PhD/doctoral stipend applies if the user is in the PhD lane
             if lane == "PhD" or attempted_lane == "PhD":
@@ -1780,6 +1788,8 @@ async def calculate_lifetime_earnings(body: dict):
 
                 # Add applicable stipends (same logic as calculate_salary)
                 base_this_year = annual_salary
+                if nbct:
+                    annual_salary += _CO_NBCT_STATE_STIPEND
                 if nbct and "nbct" in stipends:
                     annual_salary += int(stipends["nbct"])
                 if nbct and "nbct_pct" in stipends:
