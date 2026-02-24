@@ -1422,6 +1422,11 @@ async def calculate_salary(body: dict):
                 nbct_amount = int(stipends["nbct"])
                 total_salary += nbct_amount
                 applied_stipends.append({"name": "NBCT Certification", "amount": nbct_amount})
+            if nbct and "nbct_pct" in stipends:
+                pct = float(stipends["nbct_pct"])
+                pct_amount = int(base_salary * pct / 100)
+                total_salary += pct_amount
+                applied_stipends.append({"name": f"NBCT ({pct:.0f}% of base)", "amount": pct_amount})
 
             # PhD/doctoral stipend applies if the user is in the PhD lane
             if lane == "PhD" or attempted_lane == "PhD":
@@ -1774,8 +1779,11 @@ async def calculate_lifetime_earnings(body: dict):
                         annual_salary = salary_schedule[min(salary_schedule.keys())]
 
                 # Add applicable stipends (same logic as calculate_salary)
+                base_this_year = annual_salary
                 if nbct and "nbct" in stipends:
                     annual_salary += int(stipends["nbct"])
+                if nbct and "nbct_pct" in stipends:
+                    annual_salary += int(base_this_year * float(stipends["nbct_pct"]) / 100)
                 if lane == "PhD":
                     for phd_key in ("phd", "doctorate", "edd"):
                         if phd_key in stipends:
