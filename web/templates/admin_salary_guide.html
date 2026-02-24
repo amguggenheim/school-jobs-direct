@@ -182,6 +182,35 @@
     details .faq-body ul { padding-left: 18px; }
     details .faq-body li { margin-bottom: 4px; }
 
+    /* ── Prompt block ── */
+    .prompt-block {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 18px 20px;
+      font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+      font-size: 12.5px;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 14px 0;
+      position: relative;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: #334155;
+      color: #94a3b8;
+      border: none;
+      border-radius: 5px;
+      padding: 4px 10px;
+      font-size: 11px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .copy-btn:hover { background: #475569; color: #e2e8f0; }
+
     /* ── Back link ── */
     .back-link {
       display: inline-flex;
@@ -438,6 +467,75 @@
     <div class="callout warn">
       Don't use Clear Audit just to update the timestamp cosmetically — only use it when the underlying data
       genuinely changed.
+    </div>
+  </div>
+
+  <!-- ── CBA Auditor Prompt ───────────────────────────────────────────── -->
+  <div class="section">
+    <h2>Extracting Rules from a CBA with Gemini</h2>
+    <p>
+      Salary schedules only tell half the story. The district's Collective Bargaining Agreement (CBA) or Master Agreement
+      contains the rules that govern how teachers are actually placed — experience caps, stipend eligibility, and fine print.
+      Use the prompt below to quickly extract the four key rule fields the admin panel needs:
+      <strong>experience cap, PhD stipend, NBCT stipend, hard-to-hire differential, and bilingual stipend.</strong>
+    </p>
+
+    <div class="callout">
+      <strong>How to use:</strong> Upload the full CBA PDF to Gemini. Fill in the two bracketed fields in the User Profile section, then paste the full prompt and run. Copy the output table into the district's rules panel.
+    </div>
+
+    <h3>Fill in before running:</h3>
+    <ul>
+      <li><strong>[INSERT TOTAL YEARS]</strong> — the teacher's total years of experience</li>
+      <li><strong>[INSERT e.g., Special Education, SLP, Bilingual]</strong> — the teacher's endorsement or role</li>
+    </ul>
+
+    <div style="position:relative;">
+      <pre class="prompt-block" id="cba-prompt">Role: You are a Senior Labor Relations Auditor and Forensic Compensation Analyst.
+
+Task: Perform a "Realized Earning Audit" by searching the attached Master Agreement/CBA to identify the maximum possible earnings based on the user's profile.
+
+User Profile for Audit:
+Degree: PhD / Doctorate
+Years of Experience: [INSERT TOTAL YEARS]
+Endorsements/Role: [INSERT e.g., Special Education, SLP, Bilingual]
+
+Step 1: Identify the "Experience Trap"
+Search the CBA for "Initial Placement," "Experience Credit," or "Salary Placement."
+- The Cap: Identify the maximum entry step or years of credit allowed for new hires (e.g., if the district caps at 8 years).
+- The Logic Trace: State clearly how many years of the user's total experience will be "lost" or capped, and what their resulting Entry Step will be (e.g., Step 1 + 8 years credit = Step 9).
+
+Step 2: Audit for Specific Recurring Stipends
+Search the CBA and all Appendices for "Stipends," "Differentials," or "Additional Pay." Extract ONLY the following recurring annual payments (ignore one-time signing bonuses):
+
+- PhD/Doctorate: Is there a flat dollar stipend paid annually on top of the salary? (Note: If the benefit is only a higher lane placement and $0 stipend, state that clearly).
+- NBCT: Search for "National Board." What is the local district-paid annual recurring amount or percentage?
+- Hard-to-Hire/Specialist: Is there a recurring annual differential for [INSERT ROLE]? (e.g., SLP, Psych, Nurse, CTE). Search for "Specialist Stipend" or "License Stipend."
+- Bilingual: Search for "Bilingual" or "ESL." Is there a flat annual stipend for bilingual certification or for teaching in a bilingual classroom?
+
+Step 3: Final Audit Output (Table Format)
+Provide the final results in this exact table format:
+
+| Audit Category                | Findings & Logic Trace          | Source (Article/Page) |
+|-------------------------------|---------------------------------|-----------------------|
+| Max Entry Credit Allowed      | [X] Years                       |                       |
+| Final Calculated Entry Step   | Step [X]                        |                       |
+| PhD Recurring Stipend         | $[Amount] or "Built into Lane"  |                       |
+| NBCT Recurring Stipend        | $[Amount]                       |                       |
+| Specialist/Hard-to-Hire       | $[Amount]                       |                       |
+| Bilingual Stipend             | $[Amount]                       |                       |
+
+Auditor's Forensic Notes:
+Highlight any "fine print" such as specific license requirements (LCSW, NCSP), evaluation rating requirements to keep the stipend, or if a stipend is a percentage of a base step rather than a flat fee.</pre>
+      <button class="copy-btn" onclick="
+        navigator.clipboard.writeText(document.getElementById('cba-prompt').textContent);
+        this.textContent='Copied!';
+        setTimeout(()=>this.textContent='Copy',1500);
+      ">Copy</button>
+    </div>
+
+    <div class="callout warn">
+      <strong>Hard-to-hire bonus:</strong> The amount and eligible roles vary by district and change annually. Always verify in the current year's contract — don't assume last year's amount still applies.
     </div>
   </div>
 
