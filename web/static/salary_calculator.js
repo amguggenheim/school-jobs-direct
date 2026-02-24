@@ -1,5 +1,45 @@
 // Salary Calculator Wizard Logic
 
+// ── Salary info tooltip (ℹ button) ──────────────────────────────────────────
+const _SALARY_TOOLTIP_TEXT = '<strong>Total Salary vs. Base Salary</strong><br><br>'
+  + 'Base Salary is what the district\'s schedule pays for your experience step and education lane.<br><br>'
+  + 'Total Salary adds any credential stipends you selected — such as National Board Certification (NBCT), bilingual/EL, SpEd, or doctoral bonuses.<br><br>'
+  + 'If no stipends apply, the two numbers are the same.';
+
+function showSalaryInfoTooltip(event) {
+  event.stopPropagation();
+  let popup = document.getElementById('_salary-info-popup');
+  if (!popup) {
+    popup = document.createElement('div');
+    popup.id = '_salary-info-popup';
+    popup.style.cssText = [
+      'position:fixed',
+      'z-index:9999',
+      'background:#1e3a5f',
+      'color:#fff',
+      'padding:16px 18px',
+      'border-radius:10px',
+      'font-size:13px',
+      'line-height:1.6',
+      'max-width:310px',
+      'box-shadow:0 6px 24px rgba(0,0,0,0.35)',
+      'display:none',
+    ].join(';');
+    document.body.appendChild(popup);
+    document.addEventListener('click', () => { popup.style.display = 'none'; });
+  }
+  popup.innerHTML = _SALARY_TOOLTIP_TEXT;
+  popup.style.display = 'block';
+  // Position below (or above) the ℹ icon
+  const r = event.target.getBoundingClientRect();
+  let left = Math.max(8, Math.min(r.left, window.innerWidth - 326));
+  let top = r.bottom + 8;
+  if (top + 180 > window.innerHeight) top = r.top - 188;
+  popup.style.left = left + 'px';
+  popup.style.top = top + 'px';
+}
+// ────────────────────────────────────────────────────────────────────────────
+
 let calculatorMode = 'single'; // 'single' or 'compare'
 let wizardData = {
   district: '',
@@ -404,8 +444,8 @@ async function displayComparisonResults(results) {
         <thead>
           <tr style="background: #2c5282; color: white;">
             <th style="padding: 10px 12px; text-align: left; font-weight: 600;">District</th>
-            <th style="padding: 10px 12px; text-align: right; font-weight: 600; white-space: nowrap;">Total Salary <span title="Base salary + any credential stipends you selected (e.g. NBCT, bilingual, SpEd). If no stipends apply, Total = Base." style="cursor:help;opacity:0.75;font-size:12px;">ℹ</span></th>
-            <th style="padding: 10px 12px; text-align: right; font-weight: 600;" class="hide-mobile">Base Salary <span title="Schedule salary for your experience step and education lane only, before stipends." style="cursor:help;opacity:0.75;font-size:12px;">ℹ</span></th>
+            <th style="padding: 10px 12px; text-align: right; font-weight: 600; white-space: nowrap;">Total Salary <span onclick="showSalaryInfoTooltip(event)" style="cursor:pointer;opacity:0.75;font-size:13px;user-select:none;">ℹ</span></th>
+            <th style="padding: 10px 12px; text-align: right; font-weight: 600;" class="hide-mobile">Base Salary <span onclick="showSalaryInfoTooltip(event)" style="cursor:pointer;opacity:0.75;font-size:13px;user-select:none;">ℹ</span></th>
             <th style="padding: 10px 8px; text-align: center; font-weight: 600;" class="hide-mobile">Exp.</th>
             <th style="padding: 10px 8px; text-align: center; font-weight: 600;" class="hide-mobile">Lane</th>
           </tr>
@@ -468,11 +508,6 @@ async function displayComparisonResults(results) {
   html += `
         </tbody>
       </table>
-
-      <!-- Stipend explainer note -->
-      <div style="padding: 12px 16px; background: #f0f9ff; border-top: 1px solid #bae6fd; font-size: 12px; color: #0369a1; line-height: 1.5;">
-        <strong>Total Salary vs. Base Salary:</strong> Base Salary is what the district's schedule pays for your experience step and education lane. Total Salary adds any credential stipends you selected — such as National Board Certification (NBCT), bilingual/EL, SpEd, or doctoral bonuses. If no stipends apply, the two numbers are the same.
-      </div>
 
       <!-- OneBoard footer -->
       <div style="padding: 24px; background: #f7fafc; text-align: center; border-top: 1px solid #e2e8f0;">
