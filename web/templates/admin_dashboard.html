@@ -3678,9 +3678,10 @@
           { method, headers: { 'X-Admin-Key': adminKey } }
         );
         if (!resp.ok) throw new Error((await resp.json()).detail || resp.status);
-        tabLoaded.salary = false;  // refresh list badge next time
         // Reload the detail view so cells and audit summary bar reflect the new state
         await openSalaryDetail(district, year, { pushState: false });
+        // Also reload the coverage list in the background so the badge is fresh when user goes back
+        loadSalary(true);
       } catch (e) {
         alert('Failed: ' + e.message);
       }
@@ -4078,6 +4079,9 @@
           <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:6px;">Credential Stipends</label>
           <div style="font-size:11px;color:#718096;margin-bottom:8px;padding:6px 10px;background:#f0f9ff;border-radius:6px;border:1px solid #bae6fd;">
             <strong style="color:#0369a1;">CO state NBCT: $1,600</strong> is automatically included for all NBCT-certified teachers. Only enter a district bonus below if the district pays <em>additional</em> NBCT compensation.
+          </div>
+          <div style="font-size:11px;color:#718096;margin-bottom:8px;padding:6px 10px;background:#fffbeb;border-radius:6px;border:1px solid #fde68a;">
+            <strong style="color:#92400e;">Hard-to-fill bonus:</strong> amount and eligible subjects vary by district and year. Typically covers SpEd, Math, and Science but changes annually — verify in the current contract.
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
             ${['NBCT','PhD','Bilingual/EL','SpEd','Hard-to-fill'].map(n =>
