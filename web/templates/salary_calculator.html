@@ -90,28 +90,26 @@
     <div id="salary-calculator-section">
       <h1 style="color: #1e3a5f; margin-bottom: 8px;">Teacher Salary Calculator - Compare School District Pay <span style="display:inline-block;font-size:12px;font-weight:600;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:4px;padding:2px 8px;vertical-align:middle;margin-left:8px;letter-spacing:0.5px;">BETA</span></h1>
 
-      <!-- Explainer -->
-      <div style="background: #f7fafc; border-left: 4px solid #4299e1; padding: 20px; margin-bottom: 32px; border-radius: 4px;">
-        <p style="margin: 0 0 12px; color: #333; line-height: 1.6;">
-          Compare teacher salaries across 50+ school districts in Colorado, Illinois, and Massachusetts. This free salary calculator uses official 2025-26 salary schedules to show exactly what you'd earn based on your experience, education level (BA, MA, PhD), and certifications.
-        </p>
-        <p style="margin: 0 0 12px; color: #333; line-height: 1.6;"><strong>How the teacher salary calculator works:</strong><br>
-          Enter your years of teaching experience, education lane (Bachelor's, Master's, MA+15, MA+30, etc.), and certifications like National Board Certification. The calculator will estimate your annual salary and show lifetime earnings comparisons across multiple districts.
-        </p>
-        <p style="margin: 0 0 12px; color: #333; line-height: 1.6;"><strong>Important notes:</strong></p>
-        <ul style="margin: 0 0 12px 20px; color: #333; line-height: 1.6;">
-          <li><strong>New hire rules apply</strong>: Most districts limit how many years of experience you can transfer in (typically 10-15 years max). This is factored into the estimate.</li>
-          <li><strong>Lane placement matters</strong>: Your degree and graduate credits determine which "lane" you're placed in (BA, BA+15, MA, etc.). Make sure you meet the district's requirements.</li>
-          <li><strong>Stipends included</strong>: Bonuses for National Board Certification (NBCT), doctoral degrees, and other qualifying credentials are added.</li>
-          <li><strong>Teachers only (for now)</strong>: This calculator currently works with licensed teacher salaries. Administrator salary ranges will be added in future updates.</li>
-        </ul>
-        <p style="margin: 0; color: #666; font-size: 13px; font-style: italic;">
-          <strong>Important:</strong> Salary schedules are updated annually and rules can vary. Always verify final salary details with the district's HR department before accepting a position.
-        </p>
-        <p style="margin: 10px 0 0; color: #666; font-size: 13px; font-style: italic;">
-          <strong>Estimates only:</strong> District salary schedules use many different lane names and structures. We standardize them so you can compare across districts — but your actual placement may differ depending on how a specific district counts your credits or degree type. Think of these numbers as a strong starting point, not a guarantee.
-        </p>
-      </div>
+      <!-- Explainer accordion -->
+      <details style="background: #f7fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 32px; overflow: hidden;">
+        <summary style="padding: 14px 20px; font-weight: 600; color: #2c5282; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; font-size: 15px;">
+          How this calculator works
+          <span style="font-size: 18px; line-height: 1; color: #a0aec0;">＋</span>
+        </summary>
+        <div style="padding: 0 20px 20px; border-top: 1px solid #e2e8f0;">
+          <p style="margin: 16px 0 12px; color: #333; line-height: 1.6;">
+            Compare teacher salaries across 50+ school districts in Colorado, Illinois, and Massachusetts. This free salary calculator uses official 2025-26 salary schedules to show exactly what you'd earn based on your experience, education level (BA, MA, PhD), and certifications.
+          </p>
+          <p style="margin: 0 0 12px; color: #333; line-height: 1.6;"><strong>How it works:</strong> Enter your years of teaching experience, education lane (Bachelor's, Master's, MA+15, MA+30, etc.), and certifications like National Board Certification. The calculator will estimate your annual salary and show lifetime earnings comparisons across multiple districts.</p>
+          <p style="margin: 0 0 8px; color: #333; line-height: 1.6;"><strong>Important notes:</strong></p>
+          <ul style="margin: 0 0 12px 20px; color: #333; line-height: 1.6;">
+            <li><strong>New hire rules apply</strong>: Most districts limit how many years of experience you can transfer in (typically 10–15 years max). This is factored into the estimate.</li>
+            <li><strong>Lane placement matters</strong>: Your degree and graduate credits determine which "lane" you're placed in (BA, BA+15, MA, etc.).</li>
+            <li><strong>Stipends included</strong>: Bonuses for NBCT, doctoral degrees, and other qualifying credentials are added.</li>
+            <li><strong>Estimates only</strong>: Salary schedules are standardized for comparison — your actual placement may differ. Always verify with district HR.</li>
+          </ul>
+        </div>
+      </details>
 
     <!-- Mode Toggle -->
     <div style="margin-bottom: 24px; text-align: center;">
@@ -290,18 +288,22 @@
     <div id="lane-roi-section" style="display: none;">
       <h1 style="color: #1e3a5f; margin-bottom: 8px;">Degree ROI Calculator for Teachers</h1>
 
-      <!-- Explainer -->
-      <div style="background: #f0fdf4; border-left: 4px solid #48bb78; padding: 20px; margin-bottom: 32px; border-radius: 4px;">
-        <p style="margin: 0 0 12px; color: #333; line-height: 1.6;">
-          <strong>Is pursuing additional education worth it for teachers?</strong> This degree ROI calculator shows the financial return on investment of pursuing additional education (BA to MA, MA to MA+30, MA+30 to PhD, etc.) across different school districts.
-        </p>
-        <p style="margin: 0 0 12px; color: #333; line-height: 1.6;"><strong>How the degree ROI calculator works:</strong><br>
-          Select your current education level (BA, MA, MA+30, etc.) and target education level. Enter your years of teaching experience, estimated degree or credit cost, and years until retirement. The calculator will show break-even time, annual salary increase, and lifetime earnings gain across multiple districts.
-        </p>
-        <p style="margin: 0; color: #666; font-size: 13px; font-style: italic;">
-          <strong>Example:</strong> A Master's degree costs $35,000 but could increase your salary by $8,000/year in some districts. That's a 4.4-year payback period and $200,000+ in additional lifetime earnings over a 25-year career.
-        </p>
-      </div>
+      <!-- Explainer accordion -->
+      <details style="background: #f7fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 32px; overflow: hidden;">
+        <summary style="padding: 14px 20px; font-weight: 600; color: #2c5282; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; font-size: 15px;">
+          How this calculator works
+          <span style="font-size: 18px; line-height: 1; color: #a0aec0;">＋</span>
+        </summary>
+        <div style="padding: 0 20px 20px; border-top: 1px solid #e2e8f0;">
+          <p style="margin: 16px 0 12px; color: #333; line-height: 1.6;">
+            Is pursuing additional education worth it for teachers? This degree ROI calculator shows the financial return on investment of going from BA to MA, MA to MA+30, MA+30 to PhD, etc. — across different school districts.
+          </p>
+          <p style="margin: 0 0 12px; color: #333; line-height: 1.6;"><strong>How it works:</strong> Select your current and target education level, enter your experience, estimated degree cost, and years until retirement. The calculator shows break-even time, annual salary increase, and lifetime earnings gain across the districts you choose.</p>
+          <p style="margin: 0; color: #666; font-size: 13px; font-style: italic;">
+            <strong>Example:</strong> A Master's degree costs $35,000 but could increase your salary by $8,000/year in some districts — a 4.4-year payback period and $200,000+ in additional lifetime earnings over a 25-year career.
+          </p>
+        </div>
+      </details>
 
       <!-- ROI Wizard -->
       <div class="salary-wizard">
