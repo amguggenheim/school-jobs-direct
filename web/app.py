@@ -1342,11 +1342,22 @@ async def calculate_salary(body: dict):
                 (district, _CURRENT_SCHOOL_YEAR)
             )
             rules = cur.fetchone()
-            if not rules:
-                raise HTTPException(status_code=404, detail="District salary data not found")
-
-            max_exp, stipends_json, school_year = rules
-            stipends = stipends_json or {}
+            if rules:
+                max_exp, stipends_json, school_year = rules
+                stipends = stipends_json or {}
+            else:
+                # No rules row — fall back to salary_schedules for school year
+                cur.execute(
+                    "SELECT school_year FROM salary_schedules WHERE district_name = %s "
+                    "ORDER BY (school_year = %s) DESC, school_year DESC LIMIT 1",
+                    (district, _CURRENT_SCHOOL_YEAR),
+                )
+                sched_row = cur.fetchone()
+                if not sched_row:
+                    raise HTTPException(status_code=404, detail="District salary data not found")
+                school_year = sched_row[0]
+                max_exp = None
+                stipends = {}
 
             # Apply max experience rule
             credited_exp = min(experience, max_exp) if max_exp else experience
