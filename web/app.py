@@ -3375,7 +3375,7 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
         if state != "ACTIVE":
             raise RuntimeError(f"Gemini processing failed: {state}")
 
-        def _call_gemini(prompt: str, max_tokens: int = 8192) -> str:
+        def _call_gemini(prompt: str, max_tokens: int = 32768) -> str:
             """Call Gemini with retry on 429. Returns response text."""
             last_exc = None
             for attempt_num in range(4):
@@ -3390,6 +3390,9 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
                         config=types.GenerateContentConfig(
                             response_mime_type="application/json",
                             max_output_tokens=max_tokens,
+                            # Disable thinking tokens — extraction tasks don't benefit
+                            # from reasoning and thinking eats into the output budget.
+                            thinking_config=types.ThinkingConfig(thinking_budget=0),
                         ),
                     )
                     return resp.text
@@ -3433,7 +3436,7 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
                     logger.info("[Gemini] DOC column missing — running follow-up extraction pass")
                     try:
                         time.sleep(2)
-                        doc_text = _call_gemini(_SALARY_GEMINI_DOC_PROMPT, max_tokens=2048)
+                        doc_text = _call_gemini(_SALARY_GEMINI_DOC_PROMPT, max_tokens=4096)
                         doc_data = json.loads(doc_text)
                         lane_name = str(doc_data.get("lane_name") or "DOC").strip()
                         doc_rows = doc_data.get("rows") or []
