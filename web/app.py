@@ -4637,7 +4637,7 @@ async def admin_salary_coverage(request: Request):
             "audit_issues": audit["issues"],
             "audit_issue_objects": audit.get("issue_objects", []),
             "audit_warnings": audit.get("warnings", []),
-            "audit_cleared_at": (r.get("audit_overrides") or {}).get("audit_cleared_at"),
+            "audit_cleared_at": all_overrides.get(name, {}).get("audit_cleared_at"),
         })
 
     return JSONResponse({"district_count": district_count, "districts": result})

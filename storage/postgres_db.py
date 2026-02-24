@@ -2029,10 +2029,13 @@ class PostgresDB:
 
     def get_all_audit_overrides(self) -> Dict[str, Any]:
         """Return audit overrides for all districts as {district_name: overrides_dict}."""
-        sql = "SELECT district_name, audit_overrides FROM salary_rules WHERE audit_overrides IS NOT NULL AND audit_overrides != '{}'::jsonb"
+        sql = "SELECT district_name, audit_overrides FROM salary_rules WHERE audit_overrides IS NOT NULL AND audit_overrides != '{}'::jsonb ORDER BY school_year DESC"
         with self._cursor() as cur:
             cur.execute(sql)
-            return {row[0]: (row[1] or {}) for row in cur.fetchall()}
+            result: Dict[str, Any] = {}
+            for row in cur.fetchall():
+                result.setdefault(row[0], row[1] or {})
+            return result
 
     def get_all_salary_schedules(self) -> List[Dict[str, Any]]:
         """Return every row in salary_schedules, ordered by district then experience."""

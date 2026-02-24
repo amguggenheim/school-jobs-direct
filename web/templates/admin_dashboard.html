@@ -4190,8 +4190,9 @@
         div.innerHTML = `
           <input class="detail-stipend-key" type="text" placeholder="key (e.g. nbct)"
             style="width:110px;padding:4px 7px;border:1px solid #e2e8f0;border-radius:5px;font-size:12px;">
-          <span style="color:#718096;font-size:12px;">$</span>
-          <input class="detail-stipend-val" type="number" min="0" placeholder="amount"
+          <button type="button" onclick="toggleStipendType(this)" data-type="flat"
+            style="padding:2px 8px;font-size:12px;background:#f0fff4;color:#276749;border:1px solid #9ae6b4;border-radius:4px;cursor:pointer;font-weight:600;" title="Toggle between flat $ and % of base salary">$</button>
+          <input class="detail-stipend-val" type="number" min="0" step="1" placeholder="amount"
             style="width:100px;padding:4px 7px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;">
           <button type="button" onclick="this.closest('div').remove()"
             style="padding:2px 8px;font-size:12px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">✕</button>`;
