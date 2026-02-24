@@ -379,11 +379,11 @@ async function displayComparisonResults(results) {
     <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.1); margin-bottom: 24px;">
       <!-- OneBoard branded header -->
       <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: clamp(12px, 4vw, 24px); text-align: center;">
-        <div style="margin-bottom: 6px;">
+        <div style="margin-bottom: 8px;">
           <img src="/static/logo.png" alt="OneBoard" style="height: auto; max-width: 120px; width: 100%; max-height: 24px; opacity: 0.95;">
         </div>
-        <div style="font-size: 11px; opacity: 0.8; margin-bottom: 4px; letter-spacing: 0.5px; text-transform: uppercase;">Salary Comparison</div>
-        <div style="font-size: clamp(12px, 3vw, 14px); font-weight: 600; opacity: 0.95; line-height: 1.3;">${wizardData.experience} yrs experience &nbsp;•&nbsp; ${laneDisplay[wizardData.lane] || wizardData.lane}</div>
+        <div style="font-size: clamp(22px, 6vw, 32px); font-weight: 800; letter-spacing: -0.5px; margin-bottom: 4px;">Salary Comparison</div>
+        <div style="font-size: clamp(12px, 3vw, 14px); font-weight: 500; opacity: 0.85; line-height: 1.3;">${wizardData.experience} yrs experience &nbsp;•&nbsp; ${laneDisplay[wizardData.lane] || wizardData.lane}</div>
 
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: clamp(8px, 2vw, 16px); margin-top: 12px;">
           <div style="background: rgba(255,255,255,0.12); padding: clamp(8px, 2vw, 14px); border-radius: 8px;">
@@ -399,15 +399,15 @@ async function displayComparisonResults(results) {
         </div>
       </div>
 
-    <div style="overflow-x: auto; -webkit-overflow-scrolling: touch;">
+    <div>
       <table class="salary-results-table" style="width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
         <thead>
           <tr style="background: #2c5282; color: white;">
-            <th style="padding: 12px; text-align: left; font-weight: 600;">District</th>
-            <th style="padding: 12px; text-align: right; font-weight: 600; white-space: nowrap;">Total Salary <span title="Base salary + any credential stipends you selected (e.g. NBCT, bilingual, SpEd). If no stipends apply, Total = Base." style="cursor:help;opacity:0.75;font-size:12px;">ℹ</span></th>
-            <th style="padding: 12px; text-align: right; font-weight: 600;" class="hide-mobile">Base Salary <span title="Schedule salary for your experience step and education lane only, before stipends." style="cursor:help;opacity:0.75;font-size:12px;">ℹ</span></th>
-            <th style="padding: 12px; text-align: center; font-weight: 600;" class="hide-mobile">Experience</th>
-            <th style="padding: 12px; text-align: center; font-weight: 600;" class="hide-mobile">Lane</th>
+            <th style="padding: 10px 12px; text-align: left; font-weight: 600;">District</th>
+            <th style="padding: 10px 12px; text-align: right; font-weight: 600; white-space: nowrap;">Total Salary <span title="Base salary + any credential stipends you selected (e.g. NBCT, bilingual, SpEd). If no stipends apply, Total = Base." style="cursor:help;opacity:0.75;font-size:12px;">ℹ</span></th>
+            <th style="padding: 10px 12px; text-align: right; font-weight: 600;" class="hide-mobile">Base Salary <span title="Schedule salary for your experience step and education lane only, before stipends." style="cursor:help;opacity:0.75;font-size:12px;">ℹ</span></th>
+            <th style="padding: 10px 8px; text-align: center; font-weight: 600;" class="hide-mobile">Exp.</th>
+            <th style="padding: 10px 8px; text-align: center; font-weight: 600;" class="hide-mobile">Lane</th>
           </tr>
         </thead>
         <tbody>
@@ -421,33 +421,33 @@ async function displayComparisonResults(results) {
 
     html += `
       <tr style="background: ${bgColor}; border-left: ${borderLeft};">
-        <td style="padding: 12px; font-weight: 600; color: #2d3748;">
+        <td style="padding: 10px 12px; font-weight: 600; color: #2d3748; font-size: 14px;">
           ${result.district}
-          ${isHighest ? '<span style="color: #48bb78; font-size: 12px; margin-left: 8px;">HIGHEST</span>' : ''}
-          ${isLowest && results.length > 2 ? '<span style="color: #f56565; font-size: 12px; margin-left: 8px;">LOWEST</span>' : ''}
+          ${isHighest ? '<span style="color: #48bb78; font-size: 11px; margin-left: 6px;">HIGHEST</span>' : ''}
+          ${isLowest && results.length > 2 ? '<span style="color: #f56565; font-size: 11px; margin-left: 6px;">LOWEST</span>' : ''}
           ${result.signon_bonuses && result.signon_bonuses.length > 0
-            ? `<div style="font-size: 11px; color: #d97706; margin-top: 3px;">⭐ ${result.signon_bonuses.map(b => `$${b.amount.toLocaleString()} ${b.name}`).join(' · ')} (one-time sign-on)</div>`
+            ? `<div style="font-size: 11px; color: #d97706; margin-top: 2px;">⭐ ${result.signon_bonuses.map(b => `$${b.amount.toLocaleString()} ${b.name}`).join(' · ')} (one-time)</div>`
             : ''}
-          <div class="mobile-details" style="display: none; font-size: 12px; font-weight: 400; margin-top: 6px; color: #666;">
+          <div class="mobile-details" style="display: none; font-size: 12px; font-weight: 400; margin-top: 4px; color: #666;">
             ${result.credited_experience} yrs • ${result.lane}
           </div>
         </td>
-        <td style="padding: 12px; text-align: right; font-weight: 700; font-size: 18px; color: #2d3748;">
+        <td style="padding: 10px 12px; text-align: right; font-weight: 700; font-size: 17px; color: #2d3748;">
           $${result.total_salary.toLocaleString()}
           ${result.stipends && result.stipends.length > 0
-            ? `<div style="font-size: 11px; font-weight: 400; color: #718096; margin-top: 3px; line-height: 1.4;">${result.stipends.map(s => `+$${s.amount.toLocaleString()} ${s.name}`).join('<br>')}</div>`
+            ? `<div style="font-size: 11px; font-weight: 400; color: #718096; margin-top: 2px; line-height: 1.4;">${result.stipends.map(s => `+$${s.amount.toLocaleString()} ${s.name}`).join('<br>')}</div>`
             : ''}
-          <div class="mobile-details" style="display: none; font-size: 12px; font-weight: 400; margin-top: 4px; color: #666;">
+          <div class="mobile-details" style="display: none; font-size: 12px; font-weight: 400; margin-top: 3px; color: #666;">
             Base: $${result.base_salary.toLocaleString()}
           </div>
         </td>
-        <td style="padding: 12px; text-align: right; color: #666;" class="hide-mobile">
+        <td style="padding: 10px 12px; text-align: right; color: #666; font-size: 14px;" class="hide-mobile">
           $${result.base_salary.toLocaleString()}
         </td>
-        <td style="padding: 12px; text-align: center; color: #666;" class="hide-mobile">
-          ${result.credited_experience} years
+        <td style="padding: 10px 8px; text-align: center; color: #666; font-size: 14px;" class="hide-mobile">
+          ${result.credited_experience} yrs
         </td>
-        <td style="padding: 12px; text-align: center; color: #666;" class="hide-mobile">
+        <td style="padding: 10px 8px; text-align: center; color: #666; font-size: 14px;" class="hide-mobile">
           ${result.lane}
         </td>
       </tr>
