@@ -1653,8 +1653,10 @@ async def salary_roi(body: dict):
 
     try:
         with db._cursor() as cur:
+            # Prefer the current school year; fall back to the most recent available year.
             cur.execute(
-                "SELECT school_year FROM salary_rules WHERE district_name = %s AND school_year = %s",
+                "SELECT school_year FROM salary_schedules WHERE district_name = %s "
+                "ORDER BY (school_year = %s) DESC, school_year DESC LIMIT 1",
                 (district, _CURRENT_SCHOOL_YEAR),
             )
             row = cur.fetchone()
