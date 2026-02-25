@@ -378,14 +378,19 @@ function displayResults(result) {
       const thresh = b.years_threshold ?? b.step ?? '?';
       const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;
       const recur = b.recurring === false ? 'one-time' : 'per year';
-      return `<li style="margin-bottom:4px;">After <strong>${thresh} years</strong> at this district: +${typ} (${recur})</li>`;
+      return `<li style="margin-bottom:4px;">After <strong>${thresh} years</strong>: +${typ} (${recur})</li>`;
     }).join('');
     html += `
-      <div style="background:#fefce8;border:1px solid #fde68a;border-radius:8px;padding:14px 16px;margin-bottom:20px;">
-        <div style="font-size:12px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">📌 Longevity Bonuses</div>
-        <div style="font-size:12px;color:#92400e;margin-bottom:8px;">Not included in the salary figure above — paid based on years at <em>this district specifically</em>.</div>
-        <ul style="margin:0;padding-left:18px;font-size:13px;color:#78350f;line-height:1.6;">${longevityLines}</ul>
-      </div>
+      <details style="background:#fefce8;border:1px solid #fde68a;border-radius:8px;margin-bottom:20px;">
+        <summary style="padding:10px 14px;font-size:12px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.5px;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+          <span>📌</span> Longevity Bonuses
+          <span style="margin-left:auto;font-size:11px;font-weight:400;text-transform:none;letter-spacing:0;color:#a16207;">not included in salary above</span>
+        </summary>
+        <div style="padding:0 14px 12px;">
+          <div style="font-size:12px;color:#92400e;margin-bottom:8px;">Paid based on years at <em>this district specifically</em>.</div>
+          <ul style="margin:0;padding-left:18px;font-size:13px;color:#78350f;line-height:1.6;">${longevityLines}</ul>
+        </div>
+      </details>
     `;
   }
 
@@ -540,17 +545,22 @@ async function displayComparisonResults(results) {
       return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#2d3748;border-bottom:1px solid #f0e68c;">${name}</td><td style="padding:8px 12px;font-size:13px;color:#78350f;border-bottom:1px solid #f0e68c;">${lines}</td></tr>`;
     }).join('');
     longevitySection = `
-      <div style="border-top:2px solid #fde68a;background:#fefce8;padding:14px 16px;">
-        <div style="font-size:12px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;">📌 Longevity &amp; Retention Bonuses</div>
-        <div style="font-size:11px;color:#92400e;margin-bottom:10px;">Not included in salary figures above — paid based on years at that specific district.</div>
-        <table style="width:100%;border-collapse:collapse;">
-          <thead><tr style="background:#fef9c3;">
-            <th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.4px;">District</th>
-            <th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.4px;">Longevity Bonuses</th>
-          </tr></thead>
-          <tbody>${longevityRows}</tbody>
-        </table>
-      </div>`;
+      <details style="border-top:2px solid #fde68a;background:#fefce8;">
+        <summary style="padding:10px 16px;font-size:12px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.5px;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+          <span>📌</span> Longevity &amp; Retention Bonuses
+          <span style="margin-left:auto;font-size:11px;font-weight:400;text-transform:none;letter-spacing:0;color:#a16207;">not included in salary figures above</span>
+        </summary>
+        <div style="padding:0 16px 14px;">
+          <div style="font-size:11px;color:#92400e;margin-bottom:10px;">Paid based on years at that specific district.</div>
+          <table style="width:100%;border-collapse:collapse;">
+            <thead><tr style="background:#fef9c3;">
+              <th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.4px;">District</th>
+              <th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.4px;">Longevity Bonuses</th>
+            </tr></thead>
+            <tbody>${longevityRows}</tbody>
+          </table>
+        </div>
+      </details>`;
   }
 
   html += `

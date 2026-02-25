@@ -4029,7 +4029,7 @@ Return ONLY this JSON structure:
 
 Field definitions:
 - max_entry_experience.v: integer — maximum years of prior teaching experience credited at hire (null if not stated)
-- nbct_stipend.v: number — district-paid National Board Certified Teacher stipend (NOT the CO state $1,600); is_pct true if it is a percentage of base salary
+- nbct_stipend.v: number — district-paid National Board Certified Teacher stipend (NOT the CO state $1,600); is_pct true if it is a percentage of base salary. This benefit appears under many names — search the ENTIRE document for ALL of these: "NBCT", "National Board", "National Board Certification", "National Board Certified Teacher", "NBPTS", "National Board for Professional Teaching Standards", "nationally board certified".
 - bilingual_stipend.v: dollar amount for bilingual/EL/dual-language endorsement stipend (recurring annual)
 - masters_stipend.v: flat dollar add-on for holding a Master's degree, paid on top of base salary regardless of lane placement (null if MA is only reflected as a salary grid lane column with no separate add-on)
 - hard_to_fill_stipend.v: dollar amount for hard-to-fill/shortage subject stipend; roles: JSON array of qualifying subjects/titles e.g. ["SpEd","Math","Science"] — MUST be an array, never a string
