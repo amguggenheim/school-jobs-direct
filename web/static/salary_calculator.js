@@ -362,7 +362,7 @@ function displayResults(result) {
 
   const _notesHtml = _buildNotesHtml(result);
   const _notesIcon = _notesHtml
-    ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(_notesHtml).replace(/'/g, '&#39;')})" title="Longevity &amp; incentives notes" style="cursor:pointer;font-size:18px;opacity:0.8;user-select:none;vertical-align:middle;">📌</span>`
+    ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(_notesHtml).replace(/"/g, '&quot;')})" title="Longevity &amp; incentives notes" style="cursor:pointer;font-size:18px;opacity:0.8;user-select:none;vertical-align:middle;">📌</span>`
     : '';
 
   let html = `
@@ -539,7 +539,7 @@ async function displayComparisonResults(results) {
           </div>
         </td>
         <td style="padding: 10px 12px; text-align: right; font-weight: 700; font-size: 17px; color: #2d3748;">
-          $${result.total_salary.toLocaleString()}${(() => { const n = _buildNotesHtml(result); return n ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(n).replace(/'/g, '&#39;')})" title="Longevity &amp; incentives notes" style="cursor:pointer;font-size:14px;opacity:0.65;user-select:none;">📌</span>` : ''; })()}
+          $${result.total_salary.toLocaleString()}${(() => { const n = _buildNotesHtml(result); return n ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(n).replace(/"/g, '&quot;')})" title="Longevity &amp; incentives notes" style="cursor:pointer;font-size:14px;opacity:0.65;user-select:none;">📌</span>` : ''; })()}
           ${result.stipends && result.stipends.length > 0
             ? `<div style="font-size: 11px; font-weight: 400; color: #718096; margin-top: 2px; line-height: 1.4;">${result.stipends.map(s => `+$${s.amount.toLocaleString()} ${s.name}`).join('<br>')}</div>`
             : ''}
@@ -740,7 +740,9 @@ async function recalculateComparison() {
             lane: wizardData.lane,
             years_remaining: years,
             nbct: wizardData.nbct || false,
-            bilingual: wizardData.bilingual || false
+            bilingual: wizardData.bilingual || false,
+            sped: wizardData.sped || false,
+            hard_to_fill: wizardData.hard_to_fill || false,
           })
         }).then(r => r.ok ? r.json() : null),
 
@@ -753,7 +755,9 @@ async function recalculateComparison() {
             lane: wizardData.lane,
             years_remaining: years,
             nbct: wizardData.nbct || false,
-            bilingual: wizardData.bilingual || false
+            bilingual: wizardData.bilingual || false,
+            sped: wizardData.sped || false,
+            hard_to_fill: wizardData.hard_to_fill || false,
           })
         }).then(r => r.ok ? r.json() : null)
       ]);
