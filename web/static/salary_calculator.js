@@ -372,6 +372,23 @@ function displayResults(result) {
     `;
   }
 
+  // Longevity footnote — informational only, never added to salary total
+  if (result.longevity_bonuses && result.longevity_bonuses.length > 0) {
+    const longevityLines = result.longevity_bonuses.map(b => {
+      const thresh = b.years_threshold ?? b.step ?? '?';
+      const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;
+      const recur = b.recurring === false ? 'one-time' : 'per year';
+      return `<li style="margin-bottom:4px;">After <strong>${thresh} years</strong> at this district: +${typ} (${recur})</li>`;
+    }).join('');
+    html += `
+      <div style="background:#fefce8;border:1px solid #fde68a;border-radius:8px;padding:14px 16px;margin-bottom:20px;">
+        <div style="font-size:12px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">📌 Longevity Bonuses</div>
+        <div style="font-size:12px;color:#92400e;margin-bottom:8px;">Not included in the salary figure above — paid based on years at <em>this district specifically</em>.</div>
+        <ul style="margin:0;padding-left:18px;font-size:13px;color:#78350f;line-height:1.6;">${longevityLines}</ul>
+      </div>
+    `;
+  }
+
   html += `
     <div style="font-size: 13px; color: #666; font-style: italic;">
       Based on the ${result.school_year} salary schedule. Always verify with the district's HR department.
@@ -505,9 +522,41 @@ async function displayComparisonResults(results) {
     }
   });
 
+  // Build longevity section for districts that have bonus data
+  const districtsWithLongevity = results.filter(r => r.longevity_bonuses && r.longevity_bonuses.length > 0);
+  let longevitySection = '';
+  if (districtsWithLongevity.length > 0) {
+    let longevityRows = results.map(r => {
+      const name = r.district;
+      if (!r.longevity_bonuses || r.longevity_bonuses.length === 0) {
+        return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#2d3748;border-bottom:1px solid #f0e68c;">${name}</td><td style="padding:8px 12px;font-size:12px;color:#a0aec0;border-bottom:1px solid #f0e68c;">No longevity data on file</td></tr>`;
+      }
+      const lines = r.longevity_bonuses.map(b => {
+        const thresh = b.years_threshold ?? b.step ?? '?';
+        const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;
+        const recur = b.recurring === false ? 'one-time' : '/yr';
+        return `After ${thresh} yrs: +${typ}${recur}`;
+      }).join(' &nbsp;·&nbsp; ');
+      return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#2d3748;border-bottom:1px solid #f0e68c;">${name}</td><td style="padding:8px 12px;font-size:13px;color:#78350f;border-bottom:1px solid #f0e68c;">${lines}</td></tr>`;
+    }).join('');
+    longevitySection = `
+      <div style="border-top:2px solid #fde68a;background:#fefce8;padding:14px 16px;">
+        <div style="font-size:12px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;">📌 Longevity &amp; Retention Bonuses</div>
+        <div style="font-size:11px;color:#92400e;margin-bottom:10px;">Not included in salary figures above — paid based on years at that specific district.</div>
+        <table style="width:100%;border-collapse:collapse;">
+          <thead><tr style="background:#fef9c3;">
+            <th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.4px;">District</th>
+            <th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.4px;">Longevity Bonuses</th>
+          </tr></thead>
+          <tbody>${longevityRows}</tbody>
+        </table>
+      </div>`;
+  }
+
   html += `
         </tbody>
       </table>
+      ${longevitySection}
 
       <!-- OneBoard footer -->
       <div style="padding: 24px; background: #f7fafc; text-align: center; border-top: 1px solid #e2e8f0;">

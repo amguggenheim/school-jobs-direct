@@ -1337,14 +1337,15 @@ async def calculate_salary(body: dict):
         # Get rules — always use the current school year for salary calculations
         with db._cursor() as cur:
             cur.execute(
-                "SELECT max_entry_experience, stipends, school_year FROM salary_rules "
+                "SELECT max_entry_experience, stipends, school_year, extra_rules FROM salary_rules "
                 "WHERE district_name = %s AND school_year = %s",
                 (district, _CURRENT_SCHOOL_YEAR)
             )
             rules = cur.fetchone()
             if rules:
-                max_exp, stipends_json, school_year = rules
+                max_exp, stipends_json, school_year, extra_rules_json = rules
                 stipends = stipends_json or {}
+                extra_rules = extra_rules_json or {}
             else:
                 # No rules row — fall back to salary_schedules for school year
                 cur.execute(
@@ -1358,6 +1359,7 @@ async def calculate_salary(body: dict):
                 school_year = sched_row[0]
                 max_exp = None
                 stipends = {}
+                extra_rules = {}
 
             # Apply max experience rule
             credited_exp = min(experience, max_exp) if max_exp else experience
@@ -1492,6 +1494,9 @@ async def calculate_salary(body: dict):
 
             # Collect sign-on bonuses — displayed separately, never added to annual salary
             signon_bonuses = []
+            # General hiring bonus applies to all incoming teachers unconditionally
+            if "hiring_bonus" in stipends and int(stipends.get("hiring_bonus") or 0) > 0:
+                signon_bonuses.append({"name": "New Teacher Hiring Bonus", "amount": int(stipends["hiring_bonus"])})
             _SIGNON_CHECKS = [
                 (sped, ("sped_signon", "special_ed_signon"), "SpEd Sign-On Bonus"),
                 (bilingual, ("bilingual_signon",), "Bilingual Sign-On Bonus"),
@@ -1530,6 +1535,7 @@ async def calculate_salary(body: dict):
                 "stipends": applied_stipends,
                 "total_salary": total_salary,
                 "signon_bonuses": signon_bonuses,
+                "longevity_bonuses": extra_rules.get("longevity_bonuses") or [],
                 "notes": notes
             }
 
@@ -1877,15 +1883,16 @@ async def salary_compare_all(
     try:
         with db._cursor() as cur:
             cur.execute(
-                "SELECT district_name, max_entry_experience, stipends, school_year "
+                "SELECT district_name, max_entry_experience, stipends, school_year, extra_rules "
                 "FROM salary_rules WHERE school_year = %s ORDER BY district_name",
                 (_CURRENT_SCHOOL_YEAR,)
             )
             districts = cur.fetchall()
 
             results = []
-            for d_name, max_exp, stipends_json, school_year in districts:
+            for d_name, max_exp, stipends_json, school_year, extra_rules_json in districts:
                 stipends = stipends_json or {}
+                extra_rules = extra_rules_json or {}
                 credited_exp = min(experience, max_exp) if max_exp else experience
 
                 # Find salary with lane fallback
@@ -1981,6 +1988,8 @@ async def salary_compare_all(
 
                 # Collect sign-on bonuses — shown in results but not counted in salary
                 signon_bonuses = []
+                if "hiring_bonus" in stipends and int(stipends.get("hiring_bonus") or 0) > 0:
+                    signon_bonuses.append({"name": "New Teacher Hiring Bonus", "amount": int(stipends["hiring_bonus"])})
                 _signon_checks = [
                     (sped, ("sped_signon", "special_ed_signon"), "SpEd Sign-On"),
                     (bilingual, ("bilingual_signon",), "Bilingual Sign-On"),
@@ -2023,6 +2032,7 @@ async def salary_compare_all(
                     "stipends_applied": applied_stipends,
                     "stipends_available": available_stipends,
                     "signon_bonuses": signon_bonuses,
+                    "longevity_bonuses": extra_rules.get("longevity_bonuses") or [],
                     "notes": notes,
                 })
 
