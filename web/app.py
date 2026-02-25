@@ -1535,6 +1535,7 @@ async def calculate_salary(body: dict):
                 "stipends": applied_stipends,
                 "total_salary": total_salary,
                 "signon_bonuses": signon_bonuses,
+                "longevity_notes": extra_rules.get("longevity_notes") or "",
                 "longevity_bonuses": extra_rules.get("longevity_bonuses") or [],
                 "notes": notes
             }
@@ -2032,6 +2033,7 @@ async def salary_compare_all(
                     "stipends_applied": applied_stipends,
                     "stipends_available": available_stipends,
                     "signon_bonuses": signon_bonuses,
+                    "longevity_notes": extra_rules.get("longevity_notes") or "",
                     "longevity_bonuses": extra_rules.get("longevity_bonuses") or [],
                     "notes": notes,
                 })
@@ -4034,7 +4036,7 @@ Field definitions:
 - masters_stipend.v: flat dollar add-on for holding a Master's degree, paid on top of base salary regardless of lane placement (null if MA is only reflected as a salary grid lane column with no separate add-on)
 - hard_to_fill_stipend.v: dollar amount for hard-to-fill/shortage subject stipend; roles: JSON array of qualifying subjects/titles e.g. ["SpEd","Math","Science"] — MUST be an array, never a string
 - phd_stipend.v: dollar amount added on top of base for doctorate/PhD/EdD; is_lane true if PhD/DOC is its own column in the salary grid (and therefore NOT a separate stipend — set v to null in that case)
-- longevity_bonuses: array of {"years_threshold":int,"amount":number,"type":"flat|percent","recurring":boolean,"c":"citation"}; years_threshold is YEARS OF SERVICE (not step number); recurring true = paid every year after threshold, false = one-time bonus
+- longevity_bonuses: array of {"years_threshold":int,"amount":number,"type":"flat|percent","recurring":boolean,"c":"citation"}; years_threshold is YEARS OF SERVICE (not step number); recurring true = paid every year after threshold, false = one-time bonus. ALSO capture "maximum salary bonus" or "top-of-schedule bonus" — a bonus paid to teachers who have reached the maximum step or maximum lane — as a longevity entry with years_threshold set to the minimum years required (if stated) or 0 if paid to all max-step teachers.
 - other_direct_stipends: catch-all for any other stipend or one-time bonus that directly increases a classroom teacher's compensation — INCLUDING role-specific sign-on/recruitment bonuses (e.g. "$5,000 SpEd sign-on bonus", "$3,000 bilingual recruitment bonus"). Each: {"name":"string","v":number,"is_pct":boolean,"one_time":boolean,"c":"string"}. Set one_time true for bonuses paid once at hire, false for recurring annual stipends.
 - hiring_bonus.v: one-time signing/recruitment bonus paid to ALL incoming teachers regardless of subject or credential (null if it only applies to specific positions — those go in other_direct_stipends instead)
 - extraction_confidence.fields_not_found: list of field names where the document did not contain the information
@@ -4418,6 +4420,7 @@ async def salary_wizard_import(
     pay_model = str(rules.get("pay_model") or "standard").strip().lower() or "standard"
     force_reason = body.get("force_reason", "").strip()
     extra_rules = {
+        "longevity_notes": rules.get("longevity_notes") or "",
         "longevity_bonuses": rules.get("longevity_bonuses") or [],
         "lane_advancement_note": rules.get("lane_advancement_note") or "",
         "cola_applied": rules.get("cola_applied") or "",
@@ -4700,6 +4703,7 @@ async def salary_wizard_patch_rules(district_name: str, request: Request):
     rules = body.get("rules") or {}
     stipends = {k: _pi(v) for k, v in (rules.get("stipends") or {}).items() if _pi(v) is not None}
     extra_rules = {
+        "longevity_notes": rules.get("longevity_notes") or "",
         "longevity_bonuses": rules.get("longevity_bonuses") or [],
         "lane_advancement_note": rules.get("lane_advancement_note") or "",
         "cola_applied": rules.get("cola_applied") or "",

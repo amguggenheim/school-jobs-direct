@@ -373,13 +373,15 @@ function displayResults(result) {
   }
 
   // Longevity footnote — informational only, never added to salary total
-  if (result.longevity_bonuses && result.longevity_bonuses.length > 0) {
-    const longevityLines = result.longevity_bonuses.map(b => {
-      const thresh = b.years_threshold ?? b.step ?? '?';
-      const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;
-      const recur = b.recurring === false ? 'one-time' : 'per year';
-      return `<li style="margin-bottom:4px;">After <strong>${thresh} years</strong>: +${typ} (${recur})</li>`;
-    }).join('');
+  const longevityText = result.longevity_notes || (result.longevity_bonuses && result.longevity_bonuses.length > 0
+    ? result.longevity_bonuses.map(b => {
+        const thresh = b.years_threshold ?? b.step ?? '?';
+        const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;
+        const recur = b.recurring === false ? 'one-time' : '/yr';
+        return `After ${thresh} yrs: +${typ} (${recur})`;
+      }).join('; ')
+    : '');
+  if (longevityText) {
     html += `
       <details style="background:#fefce8;border:1px solid #fde68a;border-radius:8px;margin-bottom:20px;">
         <summary style="padding:10px 14px;font-size:12px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.5px;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
@@ -387,8 +389,8 @@ function displayResults(result) {
           <span style="margin-left:auto;font-size:11px;font-weight:400;text-transform:none;letter-spacing:0;color:#a16207;">not included in salary above</span>
         </summary>
         <div style="padding:0 14px 12px;">
-          <div style="font-size:12px;color:#92400e;margin-bottom:8px;">Paid based on years at <em>this district specifically</em>.</div>
-          <ul style="margin:0;padding-left:18px;font-size:13px;color:#78350f;line-height:1.6;">${longevityLines}</ul>
+          <div style="font-size:12px;color:#92400e;margin-bottom:6px;">Paid based on years at <em>this district specifically</em>.</div>
+          <div style="font-size:13px;color:#78350f;line-height:1.6;white-space:pre-line;">${longevityText}</div>
         </div>
       </details>
     `;
@@ -528,21 +530,25 @@ async function displayComparisonResults(results) {
   });
 
   // Build longevity section for districts that have bonus data
-  const districtsWithLongevity = results.filter(r => r.longevity_bonuses && r.longevity_bonuses.length > 0);
+  const districtsWithLongevity = results.filter(r =>
+    (r.longevity_notes && r.longevity_notes.trim()) || (r.longevity_bonuses && r.longevity_bonuses.length > 0)
+  );
   let longevitySection = '';
   if (districtsWithLongevity.length > 0) {
     let longevityRows = results.map(r => {
       const name = r.district;
-      if (!r.longevity_bonuses || r.longevity_bonuses.length === 0) {
+      const text = r.longevity_notes || (r.longevity_bonuses && r.longevity_bonuses.length > 0
+        ? r.longevity_bonuses.map(b => {
+            const thresh = b.years_threshold ?? b.step ?? '?';
+            const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;
+            const recur = b.recurring === false ? 'one-time' : '/yr';
+            return `After ${thresh} yrs: +${typ}${recur}`;
+          }).join(' · ')
+        : '');
+      if (!text) {
         return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#2d3748;border-bottom:1px solid #f0e68c;">${name}</td><td style="padding:8px 12px;font-size:12px;color:#a0aec0;border-bottom:1px solid #f0e68c;">No longevity data on file</td></tr>`;
       }
-      const lines = r.longevity_bonuses.map(b => {
-        const thresh = b.years_threshold ?? b.step ?? '?';
-        const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;
-        const recur = b.recurring === false ? 'one-time' : '/yr';
-        return `After ${thresh} yrs: +${typ}${recur}`;
-      }).join(' &nbsp;·&nbsp; ');
-      return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#2d3748;border-bottom:1px solid #f0e68c;">${name}</td><td style="padding:8px 12px;font-size:13px;color:#78350f;border-bottom:1px solid #f0e68c;">${lines}</td></tr>`;
+      return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#2d3748;border-bottom:1px solid #f0e68c;">${name}</td><td style="padding:8px 12px;font-size:13px;color:#78350f;white-space:pre-line;border-bottom:1px solid #f0e68c;">${text}</td></tr>`;
     }).join('');
     longevitySection = `
       <details style="border-top:2px solid #fde68a;background:#fefce8;">
