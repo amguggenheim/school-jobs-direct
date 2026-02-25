@@ -2042,7 +2042,9 @@ class PostgresDB:
         overrides = self.get_audit_overrides(district_name)
         if not overrides:
             return 0
-        orphaned = [k for k in overrides if k not in set(valid_keys)]
+        # Exclude special metadata keys that are not lane_step overrides
+        _SPECIAL_KEYS = {"audit_cleared_at"}
+        orphaned = [k for k in overrides if k not in set(valid_keys) and k not in _SPECIAL_KEYS]
         if not orphaned:
             return 0
         # JSONB subtraction with a text[] array removes all listed keys atomically

@@ -4099,7 +4099,7 @@ CRITICAL RULES:
 7. Multi-year CBAs: if the agreement covers multiple years (e.g. 2023-24, 2024-25, 2025-26), extract values for the MOST RECENT year only. Note the year in extraction_confidence.concerns if ambiguous.
 
 Return ONLY this JSON structure:
-{"meta":{"district":"string","effective_years":"string","document_title":"string","bargaining_unit":"string"},"rules":{"max_entry_experience":{"v":null,"c":null},"hard_to_fill_max_experience":{"v":null,"roles":[],"c":null},"new_hire_placement":{"max_experience_credited":null,"out_of_field_credit_pct":null,"notes":"","c":null},"bilingual_stipend":{"v":null,"c":null},"masters_stipend":{"v":null,"c":null},"hard_to_fill_stipend":{"v":null,"roles":[],"c":null},"longevity_bonuses":[],"other_direct_stipends":[],"hiring_bonus":{"v":null,"c":null},"further_incentives_notes":""},"extraction_confidence":{"overall":"high","fields_not_found":[],"concerns":null}}
+{"meta":{"district":"string","effective_years":"string","document_title":"string","bargaining_unit":"string"},"rules":{"max_entry_experience":{"v":null,"c":null},"hard_to_fill_max_experience":{"v":null,"roles":[],"c":null},"new_hire_placement":{"max_experience_credited":null,"out_of_field_credit_pct":null,"notes":"","c":null},"bilingual_stipend":{"v":null,"c":null},"masters_stipend":{"v":null,"c":null},"doctorate_stipend":{"v":null,"c":null},"hard_to_fill_stipend":{"v":null,"roles":[],"c":null},"longevity_bonuses":[],"other_direct_stipends":[],"hiring_bonus":{"v":null,"c":null},"further_incentives_notes":""},"extraction_confidence":{"overall":"high","fields_not_found":[],"concerns":null}}
 
 Field definitions:
 - max_entry_experience.v: integer — maximum years of prior teaching experience credited at hire for GENERAL roles (null if not stated)
@@ -4111,6 +4111,7 @@ Field definitions:
   - c: citation from the CBA
 - bilingual_stipend.v: dollar amount for bilingual/EL/dual-language endorsement stipend (recurring annual)
 - masters_stipend.v: flat dollar add-on for holding a Master's degree, paid on top of base salary regardless of lane placement (null if MA is only reflected as a salary grid lane column with no separate add-on)
+- doctorate_stipend.v: flat dollar add-on for holding a Doctorate (PhD, EdD, or equivalent), paid on top of base salary regardless of lane placement. Look for footnotes on the salary schedule as well as in the CBA body — these are frequently listed as footnotes like "Doctorate: +$X,XXX". null if not stated or if doctoral pay is only reflected as a salary grid lane column with no separate add-on.
 - hard_to_fill_stipend.v: dollar amount for hard-to-fill/shortage subject stipend; roles: JSON array of qualifying subjects/titles e.g. ["SpEd","Math","Science"] — MUST be an array, never a string
 - longevity_bonuses: array of {"years_threshold":int,"amount":number,"type":"flat|percent","recurring":boolean,"c":"citation"}; years_threshold is YEARS OF SERVICE (not step number); recurring true = paid every year after threshold, false = one-time bonus. ALSO capture "maximum salary bonus" or "top-of-schedule bonus" — a bonus paid to teachers who have reached the maximum step or maximum lane — as a longevity entry with years_threshold set to the minimum years required (if stated) or 0 if paid to all max-step teachers.
 - other_direct_stipends: catch-all for any other stipend or one-time payment that directly increases a classroom teacher's compensation — INCLUDING role-specific sign-on/recruitment bonuses AND contract-year one-time payments (e.g. "1.2% one-time salary payment", "lump sum of $500"). Each: {"name":"string","v":number,"is_pct":boolean,"one_time":boolean,"c":"string"}. Set one_time true for non-recurring payments, false for recurring annual stipends. is_pct true if expressed as a percentage of base salary.
@@ -4142,7 +4143,7 @@ def _normalize_cba_result(data: dict) -> dict:
             return None
 
     # Scalar stipend fields
-    for field in ("bilingual_stipend", "masters_stipend", "hiring_bonus"):
+    for field in ("bilingual_stipend", "masters_stipend", "doctorate_stipend", "hiring_bonus"):
         r = rules.get(field)
         if isinstance(r, dict):
             r["v"] = _to_num(r.get("v"))
@@ -4338,6 +4339,10 @@ def _format_cba_notes(data: dict) -> str:
     r = rules.get("masters_stipend") or {}
     if r.get("v") is not None:
         lines.append(f"• MA add-on: +${int(r['v']):,}/yr{_c(r.get('c'))}")
+
+    r = rules.get("doctorate_stipend") or {}
+    if r.get("v") is not None:
+        lines.append(f"• Doctorate add-on: +${int(r['v']):,}/yr{_c(r.get('c'))}")
 
     r = rules.get("hard_to_fill_stipend") or {}
     if r.get("v") is not None:
