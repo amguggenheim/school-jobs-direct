@@ -360,15 +360,10 @@ function displayResults(result) {
 
   const resultsDiv = document.getElementById('salary-results');
 
-  const _notesHtml = _buildNotesHtml(result);
-  const _notesIcon = _notesHtml
-    ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(_notesHtml).replace(/"/g, '&quot;')})" title="Longevity &amp; incentives notes" style="cursor:pointer;opacity:0.6;font-size:14px;user-select:none;vertical-align:middle;font-style:normal;">ℹ</span>`
-    : '';
-
   let html = `
     <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: clamp(12px, 4vw, 24px); border-radius: 8px; margin-bottom: 20px; text-align: center;">
       <div style="font-size: clamp(12px, 3vw, 14px); opacity: 0.85; margin-bottom: 4px; word-break: break-word;">${result.district}</div>
-      <div style="font-size: clamp(28px, 9vw, 44px); font-weight: 700; margin-bottom: 2px; line-height: 1.1;">$${result.total_salary.toLocaleString()}${_notesIcon}</div>
+      <div style="font-size: clamp(28px, 9vw, 44px); font-weight: 700; margin-bottom: 2px; line-height: 1.1;">$${result.total_salary.toLocaleString()}</div>
       <div style="font-size: clamp(12px, 3vw, 14px); opacity: 0.8;">Estimated Annual Salary</div>
     </div>
 
@@ -380,7 +375,7 @@ function displayResults(result) {
           <td style="padding: 12px 0; text-align: right; font-weight: 600;">$${result.base_salary.toLocaleString()}</td>
         </tr>
         <tr style="border-bottom: 1px solid #e2e8f0;">
-          <td style="padding: 12px 0; color: #555;">Experience Step</td>
+          <td style="padding: 12px 0; color: #555;">Experience Step${result.notes ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(result.notes).replace(/"/g, '&quot;')})" style="cursor:pointer;color:#a0aec0;font-size:12px;user-select:none;" title="Placement note">ℹ</span>` : ''}</td>
           <td style="padding: 12px 0; text-align: right;">${result.credited_experience} years</td>
         </tr>
         <tr style="border-bottom: 1px solid #e2e8f0;">
@@ -398,14 +393,6 @@ function displayResults(result) {
         </tr>
       `;
     });
-  }
-
-  if (result.notes) {
-    html += `
-        <tr>
-          <td colspan="2" style="padding: 10px 0 2px; font-size: 12px; color: #a0aec0; font-style: italic;">${result.notes}</td>
-        </tr>
-    `;
   }
 
   html += `
@@ -436,6 +423,43 @@ function displayResults(result) {
       `;
     }
     html += `</div>`;
+  }
+
+  const longevityText = result.longevity_notes || (result.longevity_bonuses && result.longevity_bonuses.length > 0
+    ? result.longevity_bonuses.map(b => {
+        const thresh = b.years_threshold ?? b.step ?? '?';
+        const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;
+        const recur = b.recurring === false ? ' (one-time)' : '/yr';
+        return `After ${thresh} yrs: +${typ}${recur}`;
+      }).join('\n')
+    : '');
+  if (longevityText) {
+    html += `
+      <details style="background:#f7fafc;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:16px;">
+        <summary style="padding:10px 14px;font-size:13px;font-weight:600;color:#4a5568;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+          Longevity Bonuses
+          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#a0aec0;">not included in salary above</span>
+        </summary>
+        <div style="padding:0 14px 12px;">
+          <div style="font-size:12px;color:#718096;margin-bottom:6px;">Based on years at this district specifically.</div>
+          <div style="font-size:13px;color:#4a5568;line-height:1.6;white-space:pre-line;">${longevityText}</div>
+        </div>
+      </details>
+    `;
+  }
+
+  if (result.further_incentives_notes && result.further_incentives_notes.trim()) {
+    html += `
+      <details style="background:#f7fafc;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:16px;">
+        <summary style="padding:10px 14px;font-size:13px;font-weight:600;color:#4a5568;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+          Further Incentives
+          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#a0aec0;">school-type / location bonuses — verify with district</span>
+        </summary>
+        <div style="padding:0 14px 12px;">
+          <div style="font-size:13px;color:#4a5568;line-height:1.6;white-space:pre-line;">${result.further_incentives_notes.trim()}</div>
+        </div>
+      </details>
+    `;
   }
 
   html += `
@@ -539,7 +563,7 @@ async function displayComparisonResults(results) {
           </div>
         </td>
         <td style="padding: 10px 12px; text-align: right; font-weight: 700; font-size: 17px; color: #2d3748;">
-          $${result.total_salary.toLocaleString()}${(() => { const n = _buildNotesHtml(result); return n ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(n).replace(/"/g, '&quot;')})" title="Longevity &amp; incentives notes" style="cursor:pointer;opacity:0.55;font-size:12px;user-select:none;font-style:normal;">ℹ</span>` : ''; })()}
+          $${result.total_salary.toLocaleString()}
           ${result.stipends && result.stipends.length > 0
             ? `<div style="font-size: 11px; font-weight: 400; color: #718096; margin-top: 2px; line-height: 1.4;">${result.stipends.map(s => `+$${s.amount.toLocaleString()} ${s.name}`).join('<br>')}</div>`
             : ''}
@@ -551,7 +575,7 @@ async function displayComparisonResults(results) {
           $${result.base_salary.toLocaleString()}
         </td>
         <td style="padding: 10px 8px; text-align: center; color: #666; font-size: 14px;" class="hide-mobile">
-          ${result.credited_experience} yrs
+          ${result.credited_experience} yrs${result.notes ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(result.notes).replace(/"/g, '&quot;')})" style="cursor:pointer;color:#a0aec0;font-size:11px;user-select:none;" title="Placement note">ℹ</span>` : ''}
         </td>
         <td style="padding: 10px 8px; text-align: center; color: #666; font-size: 14px;" class="hide-mobile">
           ${result.lane}
@@ -559,21 +583,69 @@ async function displayComparisonResults(results) {
       </tr>
     `;
 
-    // Show notes if any
-    if (result.notes) {
-      html += `
-        <tr style="background: ${bgColor};">
-          <td colspan="5" style="padding: 4px 12px 8px; font-size: 11px; color: #a0aec0; font-style: italic;">
-            ${result.notes}
-          </td>
-        </tr>
-      `;
-    }
   });
+
+  // Longevity section
+  const districtsWithLongevity = results.filter(r =>
+    (r.longevity_notes && r.longevity_notes.trim()) || (r.longevity_bonuses && r.longevity_bonuses.length > 0)
+  );
+  let longevitySection = '';
+  if (districtsWithLongevity.length > 0) {
+    const longevityRows = results.map(r => {
+      const text = r.longevity_notes || (r.longevity_bonuses && r.longevity_bonuses.length > 0
+        ? r.longevity_bonuses.map(b => {
+            const thresh = b.years_threshold ?? b.step ?? '?';
+            const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;
+            const recur = b.recurring === false ? ' (one-time)' : '/yr';
+            return `After ${thresh} yrs: +${typ}${recur}`;
+          }).join(' · ')
+        : '');
+      if (!text) return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#4a5568;border-bottom:1px solid #e2e8f0;">${r.district}</td><td style="padding:8px 12px;font-size:12px;color:#a0aec0;border-bottom:1px solid #e2e8f0;">No data on file</td></tr>`;
+      return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#4a5568;border-bottom:1px solid #e2e8f0;">${r.district}</td><td style="padding:8px 12px;font-size:13px;color:#4a5568;white-space:pre-line;border-bottom:1px solid #e2e8f0;">${text}</td></tr>`;
+    }).join('');
+    longevitySection = `
+      <details style="border-top:1px solid #e2e8f0;background:#f7fafc;">
+        <summary style="padding:10px 16px;font-size:13px;font-weight:600;color:#4a5568;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+          Longevity Bonuses
+          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#a0aec0;">not included in salary figures above</span>
+        </summary>
+        <div style="padding:0 16px 14px;">
+          <div style="font-size:11px;color:#718096;margin-bottom:10px;">Based on years at that specific district.</div>
+          <table style="width:100%;border-collapse:collapse;">
+            <thead><tr style="background:#edf2f7;"><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#4a5568;text-transform:uppercase;letter-spacing:.4px;">District</th><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#4a5568;text-transform:uppercase;letter-spacing:.4px;">Longevity Bonuses</th></tr></thead>
+            <tbody>${longevityRows}</tbody>
+          </table>
+        </div>
+      </details>`;
+  }
+
+  // Further incentives section
+  const districtsWithFI = results.filter(r => r.further_incentives_notes && r.further_incentives_notes.trim());
+  let furtherIncentivesSection = '';
+  if (districtsWithFI.length > 0) {
+    const fiRows = districtsWithFI.map(r =>
+      `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#4a5568;border-bottom:1px solid #e2e8f0;">${r.district}</td><td style="padding:8px 12px;font-size:13px;color:#4a5568;white-space:pre-line;border-bottom:1px solid #e2e8f0;">${r.further_incentives_notes.trim()}</td></tr>`
+    ).join('');
+    furtherIncentivesSection = `
+      <details style="border-top:1px solid #e2e8f0;background:#f7fafc;">
+        <summary style="padding:10px 16px;font-size:13px;font-weight:600;color:#4a5568;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+          Further Incentives
+          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#a0aec0;">school-type / location bonuses — verify with district</span>
+        </summary>
+        <div style="padding:0 16px 14px;">
+          <table style="width:100%;border-collapse:collapse;">
+            <thead><tr style="background:#edf2f7;"><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#4a5568;text-transform:uppercase;letter-spacing:.4px;">District</th><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#4a5568;text-transform:uppercase;letter-spacing:.4px;">Further Incentives</th></tr></thead>
+            <tbody>${fiRows}</tbody>
+          </table>
+        </div>
+      </details>`;
+  }
 
   html += `
         </tbody>
       </table>
+      ${longevitySection}
+      ${furtherIncentivesSection}
 
       <!-- OneBoard footer -->
       <div style="padding: 24px; background: #f7fafc; text-align: center; border-top: 1px solid #e2e8f0;">
