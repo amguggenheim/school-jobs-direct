@@ -1201,10 +1201,7 @@
                           style="display:block;margin-top:3px;width:80px;padding:3px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:13px;">
                       </label>
                       <label style="font-size:12px;color:#4a5568;flex:1;min-width:200px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;">
-                          Placement notes
-                          <button type="button" id="copy-cba-to-notes-btn" onclick="_copyCBAToNotes()" style="display:none;padding:2px 8px;font-size:11px;background:#f3e8ff;border:1px solid #d6bcfa;border-radius:10px;color:#6b21a8;cursor:pointer;font-weight:600;">← Copy from CBA</button>
-                        </div>
+                        Placement notes
                         <textarea id="rules-notes" rows="4" placeholder="e.g. Max 10 yrs credit at hire; BA+30 treated as MA&#10;&#10;Tip: Run CBA extraction above to auto-fill this."
                           style="display:block;margin-top:3px;width:100%;padding:4px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:12px;resize:vertical;line-height:1.5;box-sizing:border-box;"></textarea>
                       </label>
@@ -1249,9 +1246,8 @@
                   <div id="cba-result-confidence" style="margin-bottom:14px;"></div>
                   <!-- Formatted notes block -->
                   <div style="border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;">
-                    <div style="background:#f7fafc;border-bottom:1px solid #e2e8f0;padding:7px 12px;display:flex;justify-content:space-between;align-items:center;">
+                    <div style="background:#f7fafc;border-bottom:1px solid #e2e8f0;padding:7px 12px;">
                       <span style="font-size:12px;font-weight:600;color:#4a5568;">Generated Notes <span style="font-weight:400;color:#888;">(edit before saving)</span></span>
-                      <button onclick="_copyCBAToNotes()" style="padding:3px 10px;font-size:11px;background:#553c9a;color:white;border:none;border-radius:6px;cursor:pointer;font-weight:600;">Copy to Notes Field ↑</button>
                     </div>
                     <textarea id="cba-formatted-notes" rows="8"
                       style="width:100%;padding:10px 12px;border:none;font-size:12px;font-family:monospace;line-height:1.6;resize:vertical;box-sizing:border-box;background:white;color:#333;outline:none;"></textarea>
@@ -1297,10 +1293,18 @@
                 style="display:none;align-items:center;gap:4px;padding:5px 10px;font-size:12px;background:#f0fff4;color:#276749;border:1px solid #9ae6b4;border-radius:4px;text-decoration:none;white-space:nowrap;">
                 📄 Source Schedule
               </a>
+              <label title="Attach salary schedule PDF manually" style="cursor:pointer;padding:5px 8px;font-size:12px;background:#f0fff4;color:#276749;border:1px solid #9ae6b4;border-radius:4px;white-space:nowrap;">
+                📎
+                <input type="file" accept=".pdf" style="display:none;" onchange="_attachSourcePdf(this)">
+              </label>
               <a id="detail-cba-link" href="#" target="_blank" rel="noopener"
                 style="display:none;align-items:center;gap:4px;padding:5px 10px;font-size:12px;background:#faf5ff;color:#553c9a;border:1px solid #d6bcfa;border-radius:4px;text-decoration:none;white-space:nowrap;">
                 📋 CBA
               </a>
+              <label title="Attach CBA PDF manually" style="cursor:pointer;padding:5px 8px;font-size:12px;background:#faf5ff;color:#553c9a;border:1px solid #d6bcfa;border-radius:4px;white-space:nowrap;">
+                📎
+                <input type="file" accept=".pdf" style="display:none;" onchange="_attachCbaPdf(this)">
+              </label>
               <a id="detail-public-link" href="#" target="_blank"
                 style="display:inline-flex;align-items:center;gap:4px;padding:5px 10px;font-size:12px;background:#ebf8ff;color:#2b6cb0;border:1px solid #90cdf4;border-radius:4px;text-decoration:none;white-space:nowrap;">
                 🔗 Public page
@@ -2720,10 +2724,6 @@
         if (fiEl) { fiEl.value = fiNotes; _currentRules.further_incentives_notes = fiNotes; }
       }
 
-      // Show copy button in rules panel
-      const copyBtn = document.getElementById('copy-cba-to-notes-btn');
-      if (copyBtn) copyBtn.style.display = 'inline-block';
-
       document.getElementById('cba-extraction-result').style.display = 'block';
       document.getElementById('cba-extraction-result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
@@ -2740,6 +2740,80 @@
     }
 
     // ── end CBA Rules Extraction ───────────────────────────────────────────
+
+    // ── Manual PDF attach (topbar 📎 buttons) ──────────────────────────────
+
+    async function _attachSourcePdf(input) {
+      const file = input.files[0];
+      if (!file) return;
+      input.value = '';
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const resp = await fetch('/api/admin/salary-wizard/store-pdf', {
+          method: 'POST', headers: { 'X-Admin-Key': adminKey }, body: fd,
+        });
+        if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
+        const data = await resp.json();
+        // Update topbar link
+        const srcLink = document.getElementById('detail-source-link');
+        if (srcLink) {
+          srcLink.href = `/api/admin/salary-wizard/pdf/${data.pdf_key}?key=${encodeURIComponent(adminKey)}`;
+          srcLink.style.display = 'inline-flex';
+        }
+        if (_currentRules) _currentRules.source_url = data.url;
+        // Persist to DB immediately
+        if (_currentDistrict && _currentSchoolYear) {
+          await fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(_currentDistrict)}/source-url`, {
+            method: 'PATCH',
+            headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ source_url: data.url, school_year: _currentSchoolYear }),
+          });
+        }
+        showToast('📄 Salary schedule attached', 'success');
+      } catch(e) {
+        showToast('Attach failed: ' + e.message, 'error');
+      }
+    }
+
+    async function _attachCbaPdf(input) {
+      const file = input.files[0];
+      if (!file) return;
+      input.value = '';
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const resp = await fetch('/api/admin/cba/store-pdf', {
+          method: 'POST', headers: { 'X-Admin-Key': adminKey }, body: fd,
+        });
+        if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
+        const data = await resp.json();
+        // Update topbar link
+        const cbaLink = document.getElementById('detail-cba-link');
+        if (cbaLink) {
+          cbaLink.href = `/api/admin/cba/pdf/${data.cba_pdf_key}?key=${encodeURIComponent(adminKey)}`;
+          cbaLink.style.display = 'inline-flex';
+        }
+        if (_currentRules) {
+          _currentRules.cba_pdf_key = data.cba_pdf_key;
+          // Persist only the rules (no schedule rebuild needed)
+          if (_currentDistrict) {
+            const domRules = _readDetailRulesFromDOM();
+            const merged = { ..._currentRules, ...domRules };
+            await fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(_currentDistrict)}/rules`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+              body: JSON.stringify({ rules: merged, school_year: _currentSchoolYear }),
+            });
+          }
+        }
+        showToast('📋 CBA attached', 'success');
+      } catch(e) {
+        showToast('Attach failed: ' + e.message, 'error');
+      }
+    }
+
+    // ── end manual PDF attach ──────────────────────────────────────────────
 
     // Recursively collect all File objects under a FileSystemEntry
     async function _collectPdfs(entry) {
@@ -4526,6 +4600,7 @@
                📄 PDF</a>`
           : '';
         return `<tr>
+          <td><input type="checkbox" class="history-row-cb" value="${s.id}" onchange="_updateHistoryBatchBtn()"></td>
           <td>${s.id}</td>
           <td>${esc(s.school_year || '—')}</td>
           <td>${date}</td>
@@ -4534,10 +4609,49 @@
       }).join('');
 
       document.getElementById('detail-history').innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+          <label style="font-size:12px;color:#4a5568;cursor:pointer;display:flex;align-items:center;gap:5px;">
+            <input type="checkbox" id="history-select-all" onchange="_toggleSelectAllHistory(this)"> Select all
+          </label>
+          <button id="history-batch-delete-btn" onclick="confirmBatchDeleteSnapshots()"
+            style="display:none;padding:4px 12px;font-size:12px;background:#fff5f5;color:#c53030;border:1px solid #feb2b2;border-radius:4px;cursor:pointer;font-weight:600;">
+            Delete Selected
+          </button>
+        </div>
         <table class="history-table">
-          <thead><tr><th>ID</th><th>School Year</th><th>Saved At</th><th></th></tr></thead>
+          <thead><tr><th></th><th>ID</th><th>School Year</th><th>Saved At</th><th></th></tr></thead>
           <tbody>${rows}</tbody>
         </table>`;
+    }
+
+    function _toggleSelectAllHistory(cb) {
+      document.querySelectorAll('.history-row-cb').forEach(c => c.checked = cb.checked);
+      _updateHistoryBatchBtn();
+    }
+
+    function _updateHistoryBatchBtn() {
+      const checked = document.querySelectorAll('.history-row-cb:checked').length;
+      const btn = document.getElementById('history-batch-delete-btn');
+      if (btn) btn.style.display = checked > 0 ? 'inline-block' : 'none';
+      // Sync select-all checkbox
+      const all = document.querySelectorAll('.history-row-cb').length;
+      const selAll = document.getElementById('history-select-all');
+      if (selAll) selAll.checked = checked === all && all > 0;
+    }
+
+    async function confirmBatchDeleteSnapshots() {
+      const checked = Array.from(document.querySelectorAll('.history-row-cb:checked')).map(c => parseInt(c.value));
+      if (!checked.length) return;
+      if (!confirm(`Delete ${checked.length} version snapshot${checked.length > 1 ? 's' : ''}? This cannot be undone.`)) return;
+      try {
+        await Promise.all(checked.map(id =>
+          fetch(`/api/admin/salary-history/${id}`, { method: 'DELETE', headers: { 'X-Admin-Key': adminKey } })
+        ));
+        const histResp = await fetch(`/api/admin/salary-history/${encodeURIComponent(_currentDistrict)}`, { headers: { 'X-Admin-Key': adminKey } });
+        if (histResp.ok) { const hd = await histResp.json(); renderHistoryList(hd.snapshots || []); }
+      } catch(e) {
+        alert('Delete failed: ' + e.message);
+      }
     }
 
     async function confirmDeleteSnapshot(snapshotId) {
@@ -4545,7 +4659,6 @@
       try {
         const resp = await fetch(`/api/admin/salary-history/${snapshotId}`, { method: 'DELETE', headers: { 'X-Admin-Key': adminKey } });
         if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
-        // Reload history in-place
         const histResp = await fetch(`/api/admin/salary-history/${encodeURIComponent(_currentDistrict)}`, { headers: { 'X-Admin-Key': adminKey } });
         if (histResp.ok) { const hd = await histResp.json(); renderHistoryList(hd.snapshots || []); }
       } catch(e) {

@@ -4040,6 +4040,34 @@ async def cba_serve_pdf(
     )
 
 
+@app.post("/api/admin/cba/store-pdf")
+async def cba_store_pdf(
+    request: Request,
+    file: UploadFile = File(...),
+):
+    """Store a CBA PDF for later reference without running Gemini extraction.
+
+    Returns the cba_pdf_key which can be used to view:
+      /api/admin/cba/pdf/{cba_pdf_key}
+    """
+    _check_admin_key(request)
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+    pdf_bytes = await file.read()
+    if len(pdf_bytes) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="PDF must be under 50 MB.")
+    cba_pdf_key = hashlib.md5(pdf_bytes).hexdigest()
+    pdf_path = _WIZARD_PDF_DIR / f"cba_{cba_pdf_key}.pdf"
+    if not pdf_path.exists():
+        pdf_path.write_bytes(pdf_bytes)
+    logger.info("Stored CBA PDF %s (%d bytes) as key %s", file.filename, len(pdf_bytes), cba_pdf_key)
+    return JSONResponse({
+        "cba_pdf_key": cba_pdf_key,
+        "url": f"/api/admin/cba/pdf/{cba_pdf_key}",
+        "filename": file.filename,
+    })
+
+
 @app.post("/api/admin/salary-wizard/store-pdf")
 async def salary_wizard_store_pdf(
     request: Request,
@@ -4274,7 +4302,7 @@ def _run_cba_gemini(pdf_bytes: bytes, filename: str) -> dict:
                         thinking_config=types.ThinkingConfig(thinking_budget=1024),
                     ),
                 )
-                return _normalize_cba_result(json.loads(resp.text))
+                return _normalize_cba_result(_parse_gemini_json(resp.text))
             except Exception as exc:
                 last_exc = exc
                 if "429" in str(exc) or "RESOURCE_EXHAUSTED" in str(exc):

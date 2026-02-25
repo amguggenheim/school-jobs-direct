@@ -79,7 +79,7 @@
     <div class="hero">
       <div class="hero-inner">
         <h1>K-12 School District Jobs</h1>
-        <p class="hero-subtitle">Every district has its own careers page. I pull them all into one place — updated twice daily — so you don't have to check each one yourself.</p>
+        <p class="hero-subtitle">All district job boards in one place — updated twice daily.</p>
         <div class="hero-stats">
           <div class="stat">
             <span class="stat-number" id="stat-districts">--</span>
@@ -158,12 +158,12 @@
         <div class="form-group">
           <label for="alert-email">Email Address</label>
           <input type="email" id="alert-email" placeholder="you@example.com" autocomplete="email" required>
-          <div class="email-hint">Using a school email? Check your spam folder or use a personal Gmail to ensure you get the alert.</div>
+          <div class="email-hint">School email? Check your spam folder or use personal Gmail.</div>
         </div>
 
         <div class="form-group">
           <label>Districts</label>
-          <p class="form-hint">Select a state to choose specific districts.</p>
+          <p class="form-hint">Select a state to filter by district.</p>
           <div id="district-chips">
             <span class="chip chip-selected" data-district="all" onclick="toggleDistrictChip('all')">All Districts</span>
           </div>
@@ -171,7 +171,7 @@
 
         <div class="form-group">
           <label>Positions</label>
-          <p class="form-hint">Select the specific position types you want alerts for. Leave blank for all jobs.</p>
+          <p class="form-hint">Leave blank for all positions.</p>
           <div id="position-picker">
             <div class="loading-indicator">Loading positions...</div>
           </div>
@@ -179,7 +179,7 @@
 
         <div class="form-group">
           <label for="exclusion-input">Exclude Keywords (Optional)</label>
-          <p class="form-hint">Add keywords to exclude from alerts (e.g. "substitute", "coach"). Press Enter to add.</p>
+          <p class="form-hint">Press Enter to add (e.g. "substitute", "coach").</p>
           <input type="text" id="exclusion-input" placeholder="Add keyword to exclude..." onkeydown="handleExclusionKeydown(event)">
           <div id="exclusion-chips" style="margin-top: 8px;"></div>
         </div>
@@ -254,7 +254,7 @@
       <details class="faq-item">
         <summary>What is this site?</summary>
         <div class="faq-item-body"><div>
-        <p>Searching for jobs sucks, especially when you have to check 20+ district career pages a day or wade through clunky, ad-filled sites chock-full of features you don't need. OneBoard keeps it simple: it aggregates job postings from school district career pages into one searchable site. You click on a listing and it takes you to the district site — that's it. No need to post a haiku on LinkedIn proclaiming your educational expertise. You can also set email alerts so you get the jobs you're looking for straight to your inbox. I keep it simple and you get your time back.</p>
+        <p>OneBoard aggregates job postings from district career pages into one searchable site. Click a listing, go to the district — that's it. Set email alerts to get matching jobs straight to your inbox.</p>
         </div></div>
       </details>
 
@@ -292,7 +292,7 @@
       <details class="faq-item">
         <summary>Can I add a district that isn't listed?</summary>
         <div class="faq-item-body"><div>
-        <p>Yes! Go to the <a href="javascript:void(0)" onclick="showView('add-district')" role="button">Add District</a> page and submit the district's careers page URL. If it's a supported platform, I'll add it as soon as possible. If you're feeling ambitious (and kind), feel free to drop links to all the job sites in the metro area you want added in the <a href="javascript:void(0)" onclick="showView('faq')" role="button">Contact</a> section. All I need is the link to the front page of each job board and boom — well, not exactly that fast, but you get the idea — I can get a new metro up pretty quick.</p>
+        <p>Yes! Go to <a href="javascript:void(0)" onclick="showView('add-district')" role="button">Add District</a> and submit the careers page URL. If it's a supported platform, I'll add it promptly. Drop multiple links in the <a href="javascript:void(0)" onclick="showView('faq')" role="button">Contact</a> section and I can get a whole metro up quickly.</p>
         </div></div>
       </details>
 
@@ -337,7 +337,7 @@
   <div id="view-support" class="view" style="display:none">
     <div class="page-section support-section">
       <h2>Support OneBoard</h2>
-      <p class="section-subtitle">OneBoard is free and built by a high school English teacher. If it saved you time this week, consider helping keep the scrapers running.</p>
+      <p class="section-subtitle">OneBoard is free. If it saved you time, consider helping keep the scrapers running.</p>
 
       <div class="support-card">
         <div class="support-icon">&#9889;</div>
@@ -361,7 +361,7 @@
   <div id="gratitude-modal" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-card">
       <h2 id="modal-title">Alerts are active! &#x1F514;</h2>
-      <p>This was built by a fellow high school English teacher because district job boards are a total pain in the neck. This tool is free, but if it saves you a headache this week, would you consider supporting the job board to keep the scrapers running?</p>
+      <p>OneBoard is free — if it saved you time, consider supporting it to keep the scrapers running.</p>
       <div class="modal-actions">
         <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener" class="btn btn-primary btn-lg" onclick="closeGratitudeModal()">Support OneBoard</a>
         <button type="button" class="btn btn-outline btn-lg" onclick="dismissGratitudeModal()">Maybe later</button>
@@ -373,7 +373,7 @@
   <div id="view-privacy" class="view" style="display:none">
     <div class="page-section">
       <h2>Privacy &amp; Ethics</h2>
-      <p class="section-subtitle"><strong>The Short Version:</strong> This was built by a high school English teacher, not a data broker. This tool exists to make your life easier, not to profit off your information.</p>
+      <p class="section-subtitle">Built to make your life easier — not to profit off your information.</p>
 
       <div class="privacy-items">
         <div class="privacy-item">
@@ -443,7 +443,7 @@
           Support OneBoard
         </a>
       </p>
-      <p class="footer-disclaimer">This board is an independent resource and is not affiliated with or endorsed by any school district. While I strive for accuracy, please verify all postings on the official district website before applying.</p>
+      <p class="footer-disclaimer">Independent resource — not affiliated with any district. Verify postings on the official district site before applying.</p>
     </div>
   </footer>
 
