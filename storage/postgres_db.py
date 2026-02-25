@@ -10,6 +10,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -65,6 +66,27 @@ _DATE_COALESCE_SQL = """
         first_seen::date
     )
 """.strip()
+
+
+def _parse_lane(lane: str) -> tuple[str, int | None]:
+    """Parse a canonical education lane string into (base_degree, credits_above_base).
+
+    Examples:
+        'BA'    → ('BA', None)
+        'BA+15' → ('BA', 15)
+        'BA+24' → ('BA', 24)
+        'MA+30' → ('MA', 30)
+        'PhD'   → ('PhD', None)
+        'DOC'   → ('DOC', None)
+
+    Unrecognised strings return (lane, None).
+    """
+    m = re.match(r'^(BA|MA|PhD|EdD|EdS|DOC)(?:\+(\d+))?$', lane.strip())
+    if not m:
+        return lane.strip(), None
+    base = m.group(1)
+    credits = int(m.group(2)) if m.group(2) else None
+    return base, credits
 
 
 # ---------------------------------------------------------------------------
@@ -485,6 +507,35 @@ class PostgresDB:
                 UPDATE jobs SET closing_date = NULL
                 WHERE closing_date = '';
             """)
+
+            # 6. Lane precision columns for floor-match salary lookup
+            cur.execute("""
+                ALTER TABLE salary_schedules
+                ADD COLUMN IF NOT EXISTS base_degree TEXT;
+            """)
+            cur.execute("""
+                ALTER TABLE salary_schedules
+                ADD COLUMN IF NOT EXISTS lane_credits INTEGER;
+            """)
+
+            # 7. Backfill base_degree / lane_credits for rows that pre-date these columns
+            cur.execute("""
+                UPDATE salary_schedules
+                SET base_degree = CASE
+                    WHEN education_lane ~ '^(BA|MA|PhD|EdD|EdS|DOC)(\+\d+)?$'
+                        THEN regexp_replace(education_lane, '\+.*$', '')
+                    ELSE education_lane
+                END,
+                lane_credits = CASE
+                    WHEN education_lane ~ '^(BA|MA|PhD|EdD|EdS|DOC)\+(\d+)$'
+                        THEN CAST(regexp_replace(education_lane, '^[^+]+\+', '') AS INTEGER)
+                    ELSE NULL
+                END
+                WHERE base_degree IS NULL;
+            """)
+            if cur.rowcount:
+                logger.info("Lane backfill: populated base_degree/lane_credits for %d rows.", cur.rowcount)
+
         logger.info("Database tables verified / created.")
 
     def _fetchall_dicts(self, cur) -> List[Dict[str, Any]]:
@@ -1649,15 +1700,21 @@ class PostgresDB:
         salary_amount: int,
     ) -> None:
         """Insert or update a single salary schedule cell."""
+        lane = str(education_lane).strip()
+        base_deg, lane_cred = _parse_lane(lane)
         sql = """
             INSERT INTO salary_schedules
-                (district_name, school_year, experience_years, education_lane, salary_amount)
-            VALUES (%s, %s, %s, %s, %s)
+                (district_name, school_year, experience_years, education_lane, salary_amount,
+                 base_degree, lane_credits)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (district_name, school_year, experience_years, education_lane)
-            DO UPDATE SET salary_amount = EXCLUDED.salary_amount;
+            DO UPDATE SET salary_amount = EXCLUDED.salary_amount,
+                          base_degree   = EXCLUDED.base_degree,
+                          lane_credits  = EXCLUDED.lane_credits;
         """
         with self._cursor() as cur:
-            cur.execute(sql, (district_name, school_year, experience_years, education_lane, salary_amount))
+            cur.execute(sql, (district_name, school_year, experience_years, lane, salary_amount,
+                               base_deg, lane_cred))
 
     def replace_salary_schedule(
         self,
@@ -1683,18 +1740,25 @@ class PostgresDB:
             )
             count = 0
             for row in deduped.values():
+                lane = str(row["education_lane"]).strip()
+                base_deg, lane_cred = _parse_lane(lane)
                 cur.execute(
                     """INSERT INTO salary_schedules
-                        (district_name, school_year, experience_years, education_lane, salary_amount)
-                       VALUES (%s, %s, %s, %s, %s)
+                        (district_name, school_year, experience_years, education_lane, salary_amount,
+                         base_degree, lane_credits)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s)
                        ON CONFLICT (district_name, school_year, experience_years, education_lane)
-                       DO UPDATE SET salary_amount = EXCLUDED.salary_amount""",
+                       DO UPDATE SET salary_amount = EXCLUDED.salary_amount,
+                                     base_degree   = EXCLUDED.base_degree,
+                                     lane_credits  = EXCLUDED.lane_credits""",
                     (
                         district_name,
                         school_year,
                         int(row["experience_years"]),
-                        str(row["education_lane"]).strip(),
+                        lane,
                         int(row["salary_amount"]),
+                        base_deg,
+                        lane_cred,
                     ),
                 )
                 count += 1
@@ -1924,6 +1988,44 @@ class PostgresDB:
         with self._cursor() as cur:
             cur.execute(sql, (district_name,))
             return self._fetchall_dicts(cur)
+
+    def resolve_floor_match_lane(
+        self,
+        district_name: str,
+        school_year: str,
+        base_degree: str,
+        credits: int | None,
+    ) -> str | None:
+        """Return the best-matching education_lane using a floor-match on credits.
+
+        Finds the lane with the highest credit threshold that does not exceed
+        the user's actual graduate credits. For doctoral degrees (PhD, EdD, etc.)
+        credits should be None and the base lane is returned directly.
+
+        Examples:
+            User has BA+22 credits → matches BA+18 (if that's the highest ≤ 22)
+            User has MA+50 credits → matches MA+45 (if that's the highest ≤ 50)
+            User has PhD, credits=None → matches PhD
+
+        Returns None if no qualifying lane exists for this district/year/degree.
+        """
+        effective_credits = credits if credits is not None else 0
+        with self._cursor() as cur:
+            cur.execute(
+                """
+                SELECT education_lane
+                FROM salary_schedules
+                WHERE district_name = %s
+                  AND school_year = %s
+                  AND base_degree = %s
+                  AND (lane_credits IS NULL OR lane_credits <= %s)
+                ORDER BY lane_credits DESC NULLS LAST
+                LIMIT 1
+                """,
+                (district_name, school_year, base_degree, effective_credits),
+            )
+            row = cur.fetchone()
+            return row[0] if row else None
 
     def get_salary_rules(
         self, district_name: str, school_year: Optional[str] = None

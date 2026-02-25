@@ -27,7 +27,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, validator
 from starlette.concurrency import run_in_threadpool
 
-from storage.postgres_db import PostgresDB, _generate_job_id
+from storage.postgres_db import PostgresDB, _generate_job_id, _parse_lane
 from storage.models import JobListing
 from utils.sender import send_email as _brevo_send
 
@@ -92,24 +92,26 @@ _SALARY_NAME_ALIASES: dict[str, str] = {
     "saint vrain valley schools": "St Vrain Valley Schools",
 }
 
-# Lane name aliases: maps common PDF variants → canonical calculator lane names.
-# Keys are lowercase/stripped. Non-standard credit lanes (e.g. BA+30) are left
-# as-is so the human cleaner can decide which supported lane to map them to.
+# Lane name aliases: maps common PDF variants → canonical lane names.
+# Keys are lowercase/stripped. Spacing/no-plus variants (e.g. "ba30", "ba + 30")
+# are normalised to their canonical form (e.g. "BA+30"). Truly unrecognised
+# strings pass through unchanged so the human cleaner can decide.
 _LANE_ALIASES: dict[str, str] = {
     # BA variants
     "b": "BA", "ba/bs": "BA", "bs": "BA", "bach": "BA",
     "bachelor": "BA", "bachelors": "BA", "bachelor's": "BA",
     "bachelor of arts": "BA", "bachelor of science": "BA",
     "ba+0": "BA", "bs+0": "BA",
-    # BA+15 variants
+    # BA+N variants (spacing / no-plus forms)
+    "ba12": "BA+12", "bs+12": "BA+12", "ba + 12": "BA+12",
     "ba15": "BA+15", "bs+15": "BA+15", "ba + 15": "BA+15",
-    # BA+30 variants
+    "ba18": "BA+18", "bs+18": "BA+18", "ba + 18": "BA+18",
+    "ba24": "BA+24", "bs+24": "BA+24", "ba + 24": "BA+24",
+    "ba27": "BA+27", "bs+27": "BA+27", "ba + 27": "BA+27",
     "ba30": "BA+30", "bs+30": "BA+30", "ba + 30": "BA+30",
-    # BA+45 variants
+    "ba36": "BA+36", "bs+36": "BA+36", "ba + 36": "BA+36",
     "ba45": "BA+45", "bs+45": "BA+45", "ba + 45": "BA+45",
-    # BA+60 variants
     "ba60": "BA+60", "bs+60": "BA+60", "ba + 60": "BA+60",
-    # BA+90 variants
     "ba90": "BA+90", "bs+90": "BA+90", "ba + 90": "BA+90",
     # MA variants
     "m": "MA", "ma/ms": "MA", "ms": "MA",
@@ -118,8 +120,10 @@ _LANE_ALIASES: dict[str, str] = {
     "master of arts": "MA", "master of science": "MA",
     "master of education": "MA",
     "ma+0": "MA", "ms+0": "MA",
-    # MA credit variants (normalize spacing/no-plus forms)
+    # MA+N variants (spacing / no-plus forms)
     "ma15": "MA+15", "ms+15": "MA+15", "ma + 15": "MA+15",
+    "ma18": "MA+18", "ms+18": "MA+18", "ma + 18": "MA+18",
+    "ma24": "MA+24", "ms+24": "MA+24", "ma + 24": "MA+24",
     "ma30": "MA+30", "ms+30": "MA+30", "ma + 30": "MA+30",
     "ma45": "MA+45", "ms+45": "MA+45", "ma + 45": "MA+45",
     "ma60": "MA+60", "ms+60": "MA+60", "ma + 60": "MA+60",
@@ -1334,6 +1338,9 @@ async def calculate_salary(body: dict):
     district = body.get("district")
     experience = int(body.get("experience", 0))
     lane = body.get("lane")
+    credits = body.get("credits")  # exact graduate credits — enables floor-match when present
+    if credits is not None:
+        credits = int(credits)
     nbct = body.get("nbct", False)
     bilingual = body.get("bilingual", False)
     sped = body.get("sped", False)
@@ -1383,6 +1390,15 @@ async def calculate_salary(body: dict):
             effective_max = htf_max if (htf_max is not None and isinstance(htf_max, (int, float))) else max_exp
             credited_exp = min(experience, effective_max) if effective_max else experience
             credited_exp = _apply_experience_to_step(credited_exp, extra_rules)
+
+            # Floor-match lane: when the caller supplies exact graduate credits,
+            # resolve to the highest lane whose threshold ≤ user's credits.
+            # E.g. user has BA+22 → matches BA+18 if that's the highest ≤ 22 available.
+            if credits is not None:
+                base_deg, _ = _parse_lane(lane)
+                matched_lane = db.resolve_floor_match_lane(district, school_year, base_deg, credits)
+                if matched_lane:
+                    lane = matched_lane
 
             # Get base salary with fallback for unavailable lanes
             # If PhD not available, try MA+90, then MA+60, etc.
@@ -1767,6 +1783,9 @@ async def calculate_lifetime_earnings(body: dict):
     district = body.get("district")
     current_experience = int(body.get("experience", 0))
     lane = body.get("lane")
+    credits = body.get("credits")  # exact graduate credits — enables floor-match when present
+    if credits is not None:
+        credits = int(credits)
     years_remaining = int(body.get("years_remaining", 20))
     nbct = body.get("nbct", False)
     bilingual = body.get("bilingual", False)
@@ -1790,6 +1809,13 @@ async def calculate_lifetime_earnings(body: dict):
 
             max_exp, stipends_json, school_year = rules
             stipends = stipends_json or {}
+
+            # Floor-match lane resolution (same logic as calculate_salary)
+            if credits is not None:
+                base_deg, _ = _parse_lane(lane)
+                matched_lane = db.resolve_floor_match_lane(district, school_year, base_deg, credits)
+                if matched_lane:
+                    lane = matched_lane
 
             # Get all salary data for this district and lane
             cur.execute(
