@@ -81,7 +81,7 @@ def _parse_lane(lane: str) -> tuple[str, int | None]:
 
     Unrecognised strings return (lane, None).
     """
-    m = re.match(r'^(BA|MA|PhD|EdD|EdS|DOC)(?:\+(\d+))?$', lane.strip())
+    m = re.match(r'^(BA|MA|PhD|EdD|EdS|DOC)(?:\+?(\d+))?$', lane.strip())
     if not m:
         return lane.strip(), None
     base = m.group(1)

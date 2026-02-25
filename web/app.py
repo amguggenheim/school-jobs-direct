@@ -140,12 +140,19 @@ _LANE_ALIASES: dict[str, str] = {
 def _normalize_lane_name(lane: str) -> str:
     """Map a raw PDF lane name to the closest canonical calculator lane.
 
-    Only normalises unambiguous text aliases (e.g. 'Bachelors' → 'BA').
-    Non-standard credit lanes like 'BA+30' are returned unchanged so the
-    human cleaner can decide the correct mapping.
+    Handles text aliases ('Bachelors' → 'BA'), spacing variants ('BA + 30' →
+    'BA+30'), and no-plus compact forms ('BA140' → 'BA+140', 'MA80' → 'MA+80').
     """
     key = lane.strip().lower()
-    return _LANE_ALIASES.get(key, lane.strip())
+    if key in _LANE_ALIASES:
+        return _LANE_ALIASES[key]
+    # Compact no-plus form: "BA140", "MA80", etc. → "BA+140", "MA+80"
+    m = re.match(r'^(BA|BS|MA|MS|PhD|EdD|EdS|DOC)(\d+)$', lane.strip(), re.IGNORECASE)
+    if m:
+        base = m.group(1).upper()
+        base = {"BS": "BA", "MS": "MA"}.get(base, base)
+        return f"{base}+{m.group(2)}"
+    return lane.strip()
 
 
 def _apply_experience_to_step(experience: int, extra_rules: dict) -> int:
