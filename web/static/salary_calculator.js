@@ -396,6 +396,20 @@ function displayResults(result) {
     `;
   }
 
+  if (result.further_incentives_notes && result.further_incentives_notes.trim()) {
+    html += `
+      <details style="background:#fefce8;border:1px solid #fde68a;border-radius:8px;margin-bottom:20px;">
+        <summary style="padding:10px 14px;font-size:12px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.5px;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+          <span>🏫</span> Further Incentives
+          <span style="margin-left:auto;font-size:11px;font-weight:400;text-transform:none;letter-spacing:0;color:#a16207;">school-type / location bonuses — verify with district</span>
+        </summary>
+        <div style="padding:0 14px 12px;">
+          <div style="font-size:13px;color:#78350f;line-height:1.6;white-space:pre-line;">${result.further_incentives_notes.trim()}</div>
+        </div>
+      </details>
+    `;
+  }
+
   html += `
     <div style="font-size: 13px; color: #666; font-style: italic;">
       Based on the ${result.school_year} salary schedule. Always verify with the district's HR department.
@@ -569,10 +583,36 @@ async function displayComparisonResults(results) {
       </details>`;
   }
 
+  // Build further incentives section for districts that have data
+  const districtsWithFI = results.filter(r => r.further_incentives_notes && r.further_incentives_notes.trim());
+  let furtherIncentivesSection = '';
+  if (districtsWithFI.length > 0) {
+    let fiRows = districtsWithFI.map(r =>
+      `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#2d3748;border-bottom:1px solid #f0e68c;">${r.district}</td><td style="padding:8px 12px;font-size:13px;color:#78350f;white-space:pre-line;border-bottom:1px solid #f0e68c;">${r.further_incentives_notes.trim()}</td></tr>`
+    ).join('');
+    furtherIncentivesSection = `
+      <details style="border-top:2px solid #fde68a;background:#fefce8;">
+        <summary style="padding:10px 16px;font-size:12px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.5px;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+          <span>🏫</span> Further Incentives
+          <span style="margin-left:auto;font-size:11px;font-weight:400;text-transform:none;letter-spacing:0;color:#a16207;">school-type / location bonuses — verify with district</span>
+        </summary>
+        <div style="padding:0 16px 14px;">
+          <table style="width:100%;border-collapse:collapse;">
+            <thead><tr style="background:#fef9c3;">
+              <th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.4px;">District</th>
+              <th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#78350f;text-transform:uppercase;letter-spacing:.4px;">Further Incentives</th>
+            </tr></thead>
+            <tbody>${fiRows}</tbody>
+          </table>
+        </div>
+      </details>`;
+  }
+
   html += `
         </tbody>
       </table>
       ${longevitySection}
+      ${furtherIncentivesSection}
 
       <!-- OneBoard footer -->
       <div style="padding: 24px; background: #f7fafc; text-align: center; border-top: 1px solid #e2e8f0;">

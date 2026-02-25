@@ -124,6 +124,37 @@
       font-family: ui-monospace, 'SF Mono', Menlo, monospace;
     }
 
+    /* ── Field reference table ── */
+    .field-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin-top: 10px;
+    }
+    .field-table th {
+      background: #f8fafc;
+      color: #64748b;
+      font-weight: 600;
+      text-align: left;
+      padding: 8px 12px;
+      border: 1px solid #e2e8f0;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .field-table td {
+      padding: 9px 12px;
+      border: 1px solid #e2e8f0;
+      color: #334155;
+      vertical-align: top;
+    }
+    .field-table td:first-child {
+      font-weight: 600;
+      color: #0f172a;
+      white-space: nowrap;
+    }
+    .field-table tr:nth-child(even) td { background: #f8fafc; }
+
     /* ── Tips / callouts ── */
     .callout {
       border-left: 3px solid #3b82f6;
@@ -182,35 +213,6 @@
     details .faq-body ul { padding-left: 18px; }
     details .faq-body li { margin-bottom: 4px; }
 
-    /* ── Prompt block ── */
-    .prompt-block {
-      background: #0f172a;
-      color: #e2e8f0;
-      border-radius: 8px;
-      padding: 18px 20px;
-      font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-      font-size: 12.5px;
-      line-height: 1.7;
-      white-space: pre-wrap;
-      word-break: break-word;
-      margin: 14px 0;
-      position: relative;
-    }
-    .copy-btn {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      background: #334155;
-      color: #94a3b8;
-      border: none;
-      border-radius: 5px;
-      padding: 4px 10px;
-      font-size: 11px;
-      cursor: pointer;
-      font-family: inherit;
-    }
-    .copy-btn:hover { background: #475569; color: #e2e8f0; }
-
     /* ── Back link ── */
     .back-link {
       display: inline-flex;
@@ -240,7 +242,7 @@
 
 <div class="page-header">
   <h1>📋 Salary Data Cleaning Guide</h1>
-  <p>How to upload, review, and normalize teacher salary schedules in the OneBoard admin</p>
+  <p>How to upload, extract, and normalize teacher salary schedules and CBA rules in the OneBoard admin</p>
 </div>
 
 <div class="container">
@@ -250,43 +252,34 @@
   <div class="section">
     <h2>Overview</h2>
     <p>
-      The salary pipeline lets you extract a district's teacher pay schedule from a PDF, review it in a
-      spreadsheet-style editor, and save it to the database. The public <strong>Salary Calculator</strong>
-      then looks up that data so teachers can estimate their pay at any district.
+      The salary pipeline has two parts: <strong>the salary schedule</strong> (the pay grid — base salary by lane and step) and <strong>the CBA rules</strong> (the contract terms — experience caps, stipends, hiring bonuses). Both are needed for the public Salary Calculator to give accurate results.
     </p>
     <p>
-      Clean data matters because the calculator looks up salaries by <em>exact lane name</em> and
-      <em>step number</em>. A column named <code>BA+30</code> won't match if the calculator expects
-      <code>BA+15</code> — so standardizing lane names before saving is the most important step.
+      Clean data matters because the calculator looks up salaries by <em>exact lane name</em> and <em>step number</em>. A column named <code>BA+30</code> won't match if the calculator expects <code>BA</code> — so standardizing lane names before saving is the most important step.
     </p>
     <div class="callout green">
-      <strong>Auto-normalization:</strong> The extractor automatically converts unambiguous text aliases
-      to canonical lane names — e.g. "Bachelors" → <code>BA</code>, "Masters" → <code>MA</code>,
-      "Doctorate" → <code>DOC</code>, "Ph.D." → <code>PhD</code>. District names typed into the filename
-      are fuzzy-matched against the database (e.g. "St. Vrain Public Schools" resolves to
-      "St Vrain Valley Schools"). You still need to manually handle non-standard credit lanes like
-      <code>BA+30</code> or <code>MA+20</code> that don't map to a supported lane.
+      <strong>Auto-normalization:</strong> The AI extractor automatically converts common text aliases to canonical lane names — e.g. "Bachelors" → <code>BA</code>, "Masters" → <code>MA</code>, "Doctorate" → <code>DOC</code>, "Ph.D." → <code>PhD</code>. District names typed into the filename are fuzzy-matched against the database. You still need to manually handle non-standard credit lanes.
     </div>
   </div>
 
-  <!-- ── Upload & clean workflow ──────────────────────────────────────── -->
+  <!-- ── Salary Schedule Workflow ─────────────────────────────────────── -->
   <div class="section">
-    <h2>Step-by-Step Workflow</h2>
+    <h2>Part 1: Salary Schedule Upload &amp; Cleaning</h2>
     <div class="steps">
 
       <div class="step">
         <div class="step-num">1</div>
         <div class="step-body">
-          <strong>Open the district's salary detail</strong>
-          <p>In the <em>Salary</em> tab, find the district in the coverage table and click its name to open the detail panel.</p>
+          <strong>Go to the CBA &amp; Schedules tab</strong>
+          <p>In the admin dashboard, click the <em>CBA &amp; Schedules</em> tab. Find the district card or search for it. Open the district's detail panel from the <em>Salary</em> tab if you want to view existing data first.</p>
         </div>
       </div>
 
       <div class="step">
         <div class="step-num">2</div>
         <div class="step-body">
-          <strong>Extract from PDF</strong>
-          <p>Paste the PDF URL (or upload the file) into the <em>Extract from PDF</em> box and click <strong>Extract</strong>. The AI model reads the table and populates the editor with raw data.</p>
+          <strong>Upload the salary schedule PDF</strong>
+          <p>Drag and drop the PDF (or click to browse) into the salary schedule upload box. The AI model reads the table and populates the editor with raw data. The source PDF is automatically stored and linked — you'll see a <strong>📄 Source Schedule</strong> button appear in the topbar once uploaded.</p>
         </div>
       </div>
 
@@ -294,12 +287,12 @@
         <div class="step-num">3</div>
         <div class="step-body">
           <strong>Review the extracted table</strong>
-          <p>Text aliases like "Bachelors", "Masters", "Doctorate", "Ph.D." are auto-normalized to canonical lane names. Scan the table for anything that still needs manual attention:</p>
+          <p>Check the editor for anything that needs attention:</p>
           <ul>
-            <li><strong>Non-standard credit lanes</strong> (e.g., <code>BA+30</code>, <code>BA+45</code>, <code>MA+20</code>) — these are kept as-is and need a manual rename</li>
-            <li>Non-numeric values in salary cells (e.g., <code>$58,240</code> — the editor should strip the <code>$</code> and commas automatically, but verify)</li>
+            <li><strong>Non-standard credit lanes</strong> (e.g., <code>BA+30</code>, <code>MA+20</code>) — these need a manual rename to the closest supported lane</li>
+            <li>Non-numeric values in salary cells (the editor strips <code>$</code> and commas automatically, but verify)</li>
             <li>Missing steps or extra blank rows at the top/bottom</li>
-            <li>Step numbers that don't start at 1 (some PDFs begin at 0 or 3)</li>
+            <li>Step numbers that don't start at 0 or 1 (some PDFs begin at 3)</li>
           </ul>
         </div>
       </div>
@@ -308,41 +301,129 @@
         <div class="step-num">4</div>
         <div class="step-body">
           <strong>Rename lane columns to supported names</strong>
-          <p>Double-click any column header to open the rename popup. Pick the closest supported lane from the buttons, or type a custom name. Use the <a href="#lane-reference">Lane Reference table</a> below if you're unsure.</p>
+          <p>Double-click any column header to open the rename popup. Click a supported lane button or type a custom name. Use the <a href="#lane-reference">Lane Reference table</a> below if you're unsure which lane to map to.</p>
         </div>
       </div>
 
       <div class="step">
         <div class="step-num">5</div>
         <div class="step-body">
-          <strong>Fix any cell values</strong>
-          <p>Click any salary cell to edit it inline. Press <kbd>Tab</kbd> to move right, <kbd>Enter</kbd> to move down, <kbd>Escape</kbd> to cancel.</p>
+          <strong>Fix any cell values as needed</strong>
+          <p>Click any salary cell to edit it inline. Press <kbd>Tab</kbd> to move right, <kbd>Enter</kbd> to move down, <kbd>Escape</kbd> to cancel. Use <strong>+ Add Row</strong> or the row-number context menu to add, paste, or delete rows.</p>
         </div>
       </div>
 
       <div class="step">
         <div class="step-num">6</div>
         <div class="step-body">
-          <strong>Add or delete rows if needed</strong>
-          <p>Use the <strong>+ Add Row</strong> button below the table to append a new step. To delete a row, click the row number on the left and select <em>Delete row</em>. To paste an entire row from a spreadsheet, click the row number and choose <em>Paste row</em>, then paste your clipboard data.</p>
-        </div>
-      </div>
-
-      <div class="step">
-        <div class="step-num">7</div>
-        <div class="step-body">
-          <strong>Save the schedule</strong>
-          <p>Click <strong>Save to Database</strong>. A success banner confirms the data was written. The public calculator will reflect the update immediately.</p>
+          <strong>Import to Database</strong>
+          <p>Click <strong>Import to Database</strong>. The admin switches to the detail view for that district so you can immediately verify the imported data. A version history snapshot is automatically saved — you can roll back if needed.</p>
         </div>
       </div>
 
     </div>
   </div>
 
+  <!-- ── CBA Rules Workflow ─────────────────────────────────────────────── -->
+  <div class="section">
+    <h2>Part 2: CBA Rules Extraction</h2>
+    <p>
+      After the salary grid is imported, upload the district's Collective Bargaining Agreement or Master Agreement to extract the rules that govern pay placement. This is done from the district's detail panel.
+    </p>
+    <div class="steps">
+
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-body">
+          <strong>Open the district detail panel</strong>
+          <p>In the <em>Salary</em> tab, click the district name. In the <em>Rules &amp; Stipends</em> section, find the <em>📋 CBA / Rules Document</em> upload area.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-body">
+          <strong>Upload the CBA PDF</strong>
+          <p>Click <strong>Upload CBA PDF &amp; Extract Rules</strong>. Gemini reads the entire document — including appendices and side letters — and extracts all relevant fields. A progress bar shows while it runs (usually 15–30 seconds). The CBA PDF is stored and a <strong>📋 CBA</strong> button appears in the topbar.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-body">
+          <strong>Review the extraction result</strong>
+          <p>Each extracted field is shown as a card with the dollar amount and a citation directly from the document. Review the citations to verify correctness. The formatted summary is auto-copied to the <em>Placement Notes</em> field.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">4</div>
+        <div class="step-body">
+          <strong>Verify and adjust the editable fields</strong>
+          <p>The rules panel below the extraction result has editable fields that are auto-populated from the extraction. Review and correct each one — see the <a href="#rules-reference">Rules Field Reference</a> below for what each field means.</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">5</div>
+        <div class="step-body">
+          <strong>Save Changes</strong>
+          <p>Click <strong>Save Changes</strong> in the topbar. All editable rule fields are saved to the database. The public calculator will use the updated rules immediately.</p>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="callout warn">
+      <strong>Multi-year CBAs:</strong> The extractor always pulls values for the most recent year. If it flags ambiguity in the extraction confidence section, double-check the notes field against the source document.
+    </div>
+  </div>
+
+  <!-- ── Rules Field Reference ─────────────────────────────────────────── -->
+  <div class="section" id="rules-reference">
+    <h2>Rules Field Reference</h2>
+    <p>These fields appear in the <em>Rules &amp; Stipends</em> panel in the district detail view. All are optional — leave blank if the district's CBA doesn't address that item.</p>
+
+    <table class="field-table">
+      <thead>
+        <tr>
+          <th>Field</th>
+          <th>What it means</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Max Entry Credit (yrs) — general</td>
+          <td>Maximum years of prior teaching experience a new hire can receive credit for (applies to all teachers). E.g. if set to 12, a teacher with 20 years is placed at step 12.</td>
+        </tr>
+        <tr>
+          <td>Hard-to-Fill Max Entry (yrs)</td>
+          <td>Higher experience cap for shortage/hard-to-fill roles (e.g. SpEd, Math, Science). When the "Hard-to-fill" toggle is checked in the calculator, this cap is used instead of the general one.</td>
+        </tr>
+        <tr>
+          <td>Placement Notes</td>
+          <td>Free-text field for any other new-hire placement rules — e.g. "military service counts as teaching experience," "negotiated placement above Step 5 possible," or CBA article numbers for reference. Auto-populated from CBA extraction.</td>
+        </tr>
+        <tr>
+          <td>Credential Stipends</td>
+          <td>Annual dollar amounts added to base salary for specific credentials or roles: bilingual/EL endorsement, hard-to-fill subject, master's degree add-on, hiring bonus, etc. These are added to the salary total in the calculator.</td>
+        </tr>
+        <tr>
+          <td>Longevity Bonuses</td>
+          <td>Footnote only — bonuses paid after a teacher reaches a certain number of years at that specific district. Not added to the salary total in the calculator; shown as a collapsible tooltip instead.</td>
+        </tr>
+        <tr>
+          <td>Further Incentives</td>
+          <td>Footnote only — school-type or location-based incentives such as Title I school bonuses, high-needs building stipends, or turnaround school pay. Not added to the salary total; shown as a collapsible tooltip.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
   <!-- ── Lane reference ───────────────────────────────────────────────── -->
   <div class="section" id="lane-reference">
     <h2>Lane Naming Reference</h2>
-    <p>The calculator recognizes only the lanes in this table. The extractor auto-normalizes common text aliases (marked ✦) — you only need to manually rename the non-standard credit lanes.</p>
+    <p>The calculator recognizes the lanes in this table. The extractor auto-normalizes common text aliases (marked ✦) — you only need to manually rename lanes the extractor doesn't handle.</p>
 
     <table class="lane-table">
       <thead>
@@ -354,25 +435,13 @@
       </thead>
       <tbody>
         <tr>
-          <td rowspan="5"><strong>Bachelor's</strong></td>
+          <td rowspan="2"><strong>Bachelor's</strong></td>
           <td><span class="tag">BA</span></td>
           <td>✦ Bachelors, Bachelor's, Bachelor of Arts, Bachelor of Science, BA+0 &nbsp;·&nbsp; also: B, Bach</td>
         </tr>
         <tr>
           <td><span class="tag">BA+15</span></td>
           <td>✦ BA15 &nbsp;·&nbsp; also: B+15, Bach+15</td>
-        </tr>
-        <tr>
-          <td><span class="tag">BA+30</span></td>
-          <td>✦ BA30 &nbsp;·&nbsp; also: B+30</td>
-        </tr>
-        <tr>
-          <td><span class="tag">BA+45</span></td>
-          <td>✦ BA45 &nbsp;·&nbsp; also: B+45</td>
-        </tr>
-        <tr>
-          <td><span class="tag">BA+60</span></td>
-          <td>✦ BA60 &nbsp;·&nbsp; also: B+60</td>
         </tr>
         <tr>
           <td rowspan="6"><strong>Master's</strong></td>
@@ -402,7 +471,7 @@
         <tr>
           <td rowspan="4"><strong>Doctoral</strong></td>
           <td><span class="tag">PhD</span></td>
-          <td>✦ Ph.D., Ph.D &nbsp;·&nbsp; also: Dr.</td>
+          <td>✦ Ph.D., Ph.D &nbsp;·&nbsp; also: Dr., doctorate (if PhD-specific lane)</td>
         </tr>
         <tr>
           <td><span class="tag">EdD</span></td>
@@ -410,7 +479,7 @@
         </tr>
         <tr>
           <td><span class="tag">DOC</span></td>
-          <td>✦ Doctorate, Doctor, Doctoral &nbsp;·&nbsp; also: Doc</td>
+          <td>✦ Doctorate, Doctor, Doctoral &nbsp;·&nbsp; also: Doc (combined PhD/EdD lane)</td>
         </tr>
         <tr>
           <td><span class="tag">EdS</span></td>
@@ -420,10 +489,11 @@
     </table>
 
     <div class="callout warn" style="margin-top:14px;">
-      <strong>Non-standard lanes (BA+30, BA+45, BA+120, MA+20, MA+75, etc.):</strong> The calculator doesn't
-      support these. Map them to the closest supported lane — typically the next step up or down. When in
-      doubt, use the <em>Custom name</em> field in the rename popup, but note that a custom name won't match
-      any calculator lookup.
+      <strong>Non-standard credit lanes (BA+30, MA+20, MA+75, etc.):</strong> If a district has these, map them to the closest supported lane — typically the next step up or down. For example, a BA+30 column with salaries close to MA values → rename to <span class="tag">MA</span>. When truly ambiguous, pick the lower lane to be conservative.
+    </div>
+
+    <div class="callout" style="margin-top:10px;">
+      <strong>PhD vs. DOC vs. EdD:</strong> Some districts have one combined doctoral lane, others have separate PhD and EdD columns. Use <span class="tag">DOC</span> for a single combined doctoral lane, <span class="tag">PhD</span> and <span class="tag">EdD</span> for separate columns. The calculator falls back from PhD → MA+90 → MA+60 etc. if the district only has an MA+90 lane.
     </div>
   </div>
 
@@ -438,17 +508,33 @@
     <p>Click <strong>+ Add Row</strong> below the table. A new empty row is appended at the bottom. Fill in the step number and salary values.</p>
 
     <h3>Paste a row from a spreadsheet</h3>
-    <p>Copy a row in Excel/Google Sheets, then click the row-number button on the left side of the row you want to replace, and choose <em>Paste row</em>. The numbers from your clipboard are pasted into the cells in order.</p>
+    <p>Copy a row in Excel or Google Sheets, then click the row-number button on the left side of the target row and choose <em>Paste row</em>. The numbers from your clipboard are pasted into the cells in order.</p>
 
     <h3>Delete a row</h3>
-    <p>Click the row-number button on the left and choose <em>Delete row</em>. The row is removed from the editor (not saved until you click <strong>Save to Database</strong>).</p>
+    <p>Click the row-number button on the left and choose <em>Delete row</em>. The row is removed from the editor but not saved until you click <strong>Import to Database</strong>.</p>
 
     <h3>Rename a column header (lane)</h3>
-    <p>Double-click the column header. The rename popup appears with quick-select buttons for every supported lane, plus a custom text field. Click a button to rename, or type a custom name and press <strong>Rename</strong>.</p>
+    <p>Double-click the column header. The rename popup appears with quick-select buttons for every supported lane. Click a button to rename, or type a custom name and press <strong>Rename</strong>.</p>
 
     <div class="callout">
-      Changes are not saved until you click <strong>Save to Database</strong>. You can freely edit and then
-      close the panel without saving if you want to discard changes.
+      Changes in the extraction editor are not saved until you click <strong>Import to Database</strong>. You can freely edit and then close the panel without saving if you want to discard changes.
+    </div>
+  </div>
+
+  <!-- ── Version History & PDFs ────────────────────────────────────────── -->
+  <div class="section">
+    <h2>Version History &amp; PDF Access</h2>
+    <p>
+      Every time you import a salary schedule, a snapshot of the previous data is saved automatically. You can view and restore past versions from the <em>Version History</em> section in the district detail panel.
+    </p>
+    <ul>
+      <li>Each history row shows the import date, school year, and row count.</li>
+      <li>If the import included a PDF upload, a <strong>📄 PDF</strong> button links directly to the source file.</li>
+      <li>The current salary schedule PDF is also accessible via the <strong>📄 Source Schedule</strong> button in the detail topbar.</li>
+      <li>The extracted CBA PDF is accessible via the <strong>📋 CBA</strong> button in the detail topbar (appears after CBA extraction).</li>
+    </ul>
+    <div class="callout warn">
+      PDFs are stored on the server. If a district re-uploads the same PDF (identical bytes), it reuses the existing stored file. Each unique PDF gets its own storage key.
     </div>
   </div>
 
@@ -465,77 +551,7 @@
       <li>You're re-importing from a corrected PDF and want a clean audit trail.</li>
     </ul>
     <div class="callout warn">
-      Don't use Clear Audit just to update the timestamp cosmetically — only use it when the underlying data
-      genuinely changed.
-    </div>
-  </div>
-
-  <!-- ── CBA Auditor Prompt ───────────────────────────────────────────── -->
-  <div class="section">
-    <h2>Extracting Rules from a CBA with Gemini</h2>
-    <p>
-      Salary schedules only tell half the story. The district's Collective Bargaining Agreement (CBA) or Master Agreement
-      contains the rules that govern how teachers are actually placed — experience caps, stipend eligibility, and fine print.
-      Use the prompt below to quickly extract the four key rule fields the admin panel needs:
-      <strong>experience cap, PhD stipend, NBCT stipend, hard-to-hire differential, and bilingual stipend.</strong>
-    </p>
-
-    <div class="callout">
-      <strong>How to use:</strong> Upload the full CBA PDF to Gemini. Fill in the two bracketed fields in the User Profile section, then paste the full prompt and run. Copy the output table into the district's rules panel.
-    </div>
-
-    <h3>Fill in before running:</h3>
-    <ul>
-      <li><strong>[INSERT TOTAL YEARS]</strong> — the teacher's total years of experience</li>
-      <li><strong>[INSERT e.g., Special Education, SLP, Bilingual]</strong> — the teacher's endorsement or role</li>
-    </ul>
-
-    <div style="position:relative;">
-      <pre class="prompt-block" id="cba-prompt">Role: You are a Senior Labor Relations Auditor and Forensic Compensation Analyst.
-
-Task: Perform a "Realized Earning Audit" by searching the attached Master Agreement/CBA to identify the maximum possible earnings based on the user's profile.
-
-User Profile for Audit:
-Degree: PhD / Doctorate
-Years of Experience: [INSERT TOTAL YEARS]
-Endorsements/Role: [INSERT e.g., Special Education, SLP, Bilingual]
-
-Step 1: Identify the "Experience Trap"
-Search the CBA for "Initial Placement," "Experience Credit," or "Salary Placement."
-- The Cap: Identify the maximum entry step or years of credit allowed for new hires (e.g., if the district caps at 8 years).
-- The Logic Trace: State clearly how many years of the user's total experience will be "lost" or capped, and what their resulting Entry Step will be (e.g., Step 1 + 8 years credit = Step 9).
-
-Step 2: Audit for Specific Recurring Stipends
-Search the CBA and all Appendices for "Stipends," "Differentials," or "Additional Pay." Extract ONLY the following recurring annual payments (ignore one-time signing bonuses):
-
-- PhD/Doctorate: Is there a flat dollar stipend paid annually on top of the salary? (Note: If the benefit is only a higher lane placement and $0 stipend, state that clearly).
-- NBCT: Search for "National Board." What is the local district-paid annual recurring amount or percentage?
-- Hard-to-Hire/Specialist: Is there a recurring annual differential for [INSERT ROLE]? (e.g., SLP, Psych, Nurse, CTE). Search for "Specialist Stipend" or "License Stipend."
-- Bilingual: Search for "Bilingual" or "ESL." Is there a flat annual stipend for bilingual certification or for teaching in a bilingual classroom?
-
-Step 3: Final Audit Output (Table Format)
-Provide the final results in this exact table format:
-
-| Audit Category                | Findings & Logic Trace          | Source (Article/Page) |
-|-------------------------------|---------------------------------|-----------------------|
-| Max Entry Credit Allowed      | [X] Years                       |                       |
-| Final Calculated Entry Step   | Step [X]                        |                       |
-| PhD Recurring Stipend         | $[Amount] or "Built into Lane"  |                       |
-| NBCT Recurring Stipend        | $[Amount]                       |                       |
-| Specialist/Hard-to-Hire       | $[Amount]                       |                       |
-| Bilingual Stipend             | $[Amount]                       |                       |
-
-Auditor's Forensic Notes:
-Highlight any "fine print" such as specific license requirements (LCSW, NCSP), evaluation rating requirements to keep the stipend, or if a stipend is a percentage of a base step rather than a flat fee.</pre>
-      <button class="copy-btn" onclick="
-        navigator.clipboard.writeText(document.getElementById('cba-prompt').textContent);
-        this.textContent='Copied!';
-        setTimeout(()=>this.textContent='Copy',1500);
-      ">Copy</button>
-    </div>
-
-    <div class="callout warn">
-      <strong>Hard-to-hire bonus:</strong> The amount and eligible roles vary by district and change annually. Always verify in the current year's contract — don't assume last year's amount still applies.
+      Don't use Clear Audit just to update the timestamp cosmetically — only use it when the underlying data genuinely changed.
     </div>
   </div>
 
@@ -556,6 +572,15 @@ Highlight any "fine print" such as specific license requirements (LCSW, NCSP), e
     </details>
 
     <details>
+      <summary>The district uses experience bands instead of individual steps (e.g., Boulder Valley)</summary>
+      <div class="faq-body">
+        <p>Some districts (like Boulder Valley) label their rows "Lane A / Lane B / Lane C / Lane D" meaning experience bands (e.g., 0–7 yrs, 8–14 yrs, 15–21 yrs, 22+ yrs) instead of individual year steps. Education credential columns are still normal.</p>
+        <p>For these districts, an <strong>experience-to-step mapping</strong> is stored in the database. A teacher entering "10 years" is automatically mapped to the correct band row. If you need to set this up for a new district, contact engineering — it requires a one-time database config.</p>
+        <p>When entering the salary grid, use step numbers 0, 1, 2, 3 for the four bands (not the year ranges).</p>
+      </div>
+    </details>
+
+    <details>
       <summary>Adams 12-style column names (e.g., "Step 1 BA", "Step 1 MA")</summary>
       <div class="faq-body">
         <p>Some districts label columns with both the step and lane, producing headers like <em>Step 1 BA</em> instead of a single <em>BA</em> header. When this happens:</p>
@@ -567,23 +592,41 @@ Highlight any "fine print" such as specific license requirements (LCSW, NCSP), e
     </details>
 
     <details>
-      <summary>The district only has a few lanes (e.g., BA and MA)</summary>
+      <summary>The district only has a few lanes (e.g., BA and MA only)</summary>
       <div class="faq-body">
-        <p>That's fine — only include the lanes that exist in the schedule. There's no requirement to fill in every supported lane. The calculator will simply show only the lanes present in the database for that district.</p>
+        <p>That's fine — only include the lanes that exist in the schedule. The calculator will show only the lanes present in the database for that district. The PhD fallback chain (PhD → MA+90 → MA+60 → … → MA) ensures users selecting a doctoral lane still get a result.</p>
       </div>
     </details>
 
     <details>
       <summary>Steps don't start at 1, or there's a "Year 0" row</summary>
       <div class="faq-body">
-        <p>The calculator matches by step number as stored. If the district's schedule starts at 0 or 3, enter the step numbers exactly as the district uses them — don't renumber. Teachers searching for "Step 5" will see the correct result as long as the stored data matches the district's official numbering.</p>
+        <p>The calculator matches by step number as stored. If the district's schedule starts at 0 or 3, enter the step numbers exactly as the district uses them — don't renumber. A teacher with 5 years of experience gets placed at step 5, so make sure the stored steps match the district's official numbering.</p>
       </div>
     </details>
 
     <details>
-      <summary>A lane name maps to two different supported lanes (e.g., BA+30 could be BA+15 or MA)</summary>
+      <summary>The CBA extractor missed a stipend or got the wrong value</summary>
       <div class="faq-body">
-        <p>Use your judgement based on the salary values. If the district's BA+30 salaries are close to a neighboring district's MA salaries, map it to <span class="tag">MA</span>. If they're closer to BA+15, use <span class="tag">BA+15</span>. When truly ambiguous, use the <em>Custom name</em> field and leave a note in the district's admin comments.</p>
+        <p>The extractor scans the entire document including appendices and MOUs, but it can miss unusual phrasing. If you notice an error:</p>
+        <ul>
+          <li>Check the citation shown on each extracted field — it quotes the source text.</li>
+          <li>Manually correct the value in the stipends panel (click the field and type the correct amount).</li>
+          <li>If a stipend is completely missing, add it manually using the <em>+ Add Stipend</em> button.</li>
+          <li>Use the key names listed in the panel (e.g., <code>hard_to_fill</code>, <code>bilingual</code>) — these must match exactly for the calculator to pick them up.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details>
+      <summary>The CBA has a higher max entry credit for hard-to-fill roles</summary>
+      <div class="faq-body">
+        <p>Some districts credit up to 17 years for SpEd, Math, or Science teachers vs. a general cap of 12 years. The extractor captures both in separate fields:</p>
+        <ul>
+          <li><strong>Max Entry Credit (yrs) — general:</strong> the standard cap for all teachers</li>
+          <li><strong>Hard-to-Fill Max Entry (yrs):</strong> the higher cap for shortage roles</li>
+        </ul>
+        <p>In the calculator, when a user checks "Hard-to-fill role," the backend automatically uses the higher cap instead of the general one. Enter the number of <em>years</em> (not steps) in both fields.</p>
       </div>
     </details>
 
@@ -595,16 +638,9 @@ Highlight any "fine print" such as specific license requirements (LCSW, NCSP), e
     </details>
 
     <details>
-      <summary>Salary values have dollar signs or commas</summary>
-      <div class="faq-body">
-        <p>The editor automatically strips <code>$</code> and <code>,</code> when you save. If you see them persisting after extraction, click the cell and re-type the numeric value (e.g., <code>58240</code> instead of <code>$58,240</code>).</p>
-      </div>
-    </details>
-
-    <details>
       <summary>I saved bad data — how do I undo it?</summary>
       <div class="faq-body">
-        <p>There's no automatic undo, but you can re-extract from the PDF and save again. If the PDF is no longer available, manually correct the cells and save. For significant data loss, contact the engineering team to restore from a database backup.</p>
+        <p>Check the <em>Version History</em> section in the district detail panel. Previous snapshots are saved automatically on every import. If the previous version is correct, re-upload the old PDF or contact engineering to restore a specific snapshot to the live data.</p>
       </div>
     </details>
 

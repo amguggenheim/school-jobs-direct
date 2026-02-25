@@ -147,6 +147,24 @@ def _normalize_lane_name(lane: str) -> str:
     return _LANE_ALIASES.get(key, lane.strip())
 
 
+def _apply_experience_to_step(experience: int, extra_rules: dict) -> int:
+    """If the district maps experience bands to step numbers, translate here.
+
+    Districts like Boulder Valley label rows as steps 0-3 (Lanes A-D) rather
+    than storing each individual year. extra_rules.experience_to_step is an
+    array of {"min": int, "max": int, "step": int} sorted ascending by min.
+    Returns the original experience if no mapping is configured.
+    """
+    mapping = extra_rules.get("experience_to_step")
+    if not mapping:
+        return experience
+    for band in mapping:
+        if band.get("min", 0) <= experience <= band.get("max", 999):
+            return band["step"]
+    # If beyond all bands, return the last band's step
+    return mapping[-1]["step"]
+
+
 def _lane_sort_key(lane: str) -> tuple:
     """Return a sort key that orders education lanes in pedagogical progression.
 
@@ -1361,8 +1379,13 @@ async def calculate_salary(body: dict):
                 stipends = {}
                 extra_rules = {}
 
-            # Apply max experience rule
-            credited_exp = min(experience, max_exp) if max_exp else experience
+            # Apply max experience rule — use hard-to-fill max if eligible
+            htf_max = extra_rules.get("hard_to_fill_max_experience") if hard_to_fill else None
+            if isinstance(htf_max, dict):
+                htf_max = htf_max.get("v")
+            effective_max = htf_max if (htf_max is not None and isinstance(htf_max, (int, float))) else max_exp
+            credited_exp = min(experience, effective_max) if effective_max else experience
+            credited_exp = _apply_experience_to_step(credited_exp, extra_rules)
 
             # Get base salary with fallback for unavailable lanes
             # If PhD not available, try MA+90, then MA+60, etc.
@@ -1537,6 +1560,7 @@ async def calculate_salary(body: dict):
                 "signon_bonuses": signon_bonuses,
                 "longevity_notes": extra_rules.get("longevity_notes") or "",
                 "longevity_bonuses": extra_rules.get("longevity_bonuses") or [],
+                "further_incentives_notes": extra_rules.get("further_incentives_notes") or "",
                 "notes": notes
             }
 
@@ -1894,7 +1918,12 @@ async def salary_compare_all(
             for d_name, max_exp, stipends_json, school_year, extra_rules_json in districts:
                 stipends = stipends_json or {}
                 extra_rules = extra_rules_json or {}
-                credited_exp = min(experience, max_exp) if max_exp else experience
+                htf_max = extra_rules.get("hard_to_fill_max_experience") if hard_to_fill else None
+                if isinstance(htf_max, dict):
+                    htf_max = htf_max.get("v")
+                eff_max = htf_max if (htf_max is not None and isinstance(htf_max, (int, float))) else max_exp
+                credited_exp = min(experience, eff_max) if eff_max else experience
+                credited_exp = _apply_experience_to_step(credited_exp, extra_rules)
 
                 # Find salary with lane fallback
                 salary_amount = None
@@ -2035,6 +2064,7 @@ async def salary_compare_all(
                     "signon_bonuses": signon_bonuses,
                     "longevity_notes": extra_rules.get("longevity_notes") or "",
                     "longevity_bonuses": extra_rules.get("longevity_bonuses") or [],
+                    "further_incentives_notes": extra_rules.get("further_incentives_notes") or "",
                     "notes": notes,
                 })
 
@@ -4048,26 +4078,25 @@ CRITICAL RULES:
 5. Return valid JSON only. No markdown, no commentary, no keys outside the schema below.
 6. Output COMPACT/MINIFIED JSON — no spaces after colons or commas, no indentation.
 7. Multi-year CBAs: if the agreement covers multiple years (e.g. 2023-24, 2024-25, 2025-26), extract values for the MOST RECENT year only. Note the year in extraction_confidence.concerns if ambiguous.
-8. NBCT: extract only the DISTRICT-paid supplement. Colorado state separately pays $1,600 to NBCT teachers — do NOT capture that as the district amount. If the document only references the state payment, set nbct_stipend.v to null.
 
 Return ONLY this JSON structure:
-{"meta":{"district":"string","effective_years":"string","document_title":"string","bargaining_unit":"string"},"rules":{"max_entry_experience":{"v":null,"c":null},"new_hire_placement":{"max_experience_credited":null,"out_of_field_credit_pct":null,"notes":"","c":null},"nbct_stipend":{"v":null,"is_pct":false,"c":null},"bilingual_stipend":{"v":null,"c":null},"masters_stipend":{"v":null,"c":null},"hard_to_fill_stipend":{"v":null,"roles":[],"c":null},"phd_stipend":{"v":null,"is_lane":false,"c":null},"longevity_bonuses":[],"other_direct_stipends":[],"hiring_bonus":{"v":null,"c":null}},"extraction_confidence":{"overall":"high","fields_not_found":[],"concerns":null}}
+{"meta":{"district":"string","effective_years":"string","document_title":"string","bargaining_unit":"string"},"rules":{"max_entry_experience":{"v":null,"c":null},"hard_to_fill_max_experience":{"v":null,"roles":[],"c":null},"new_hire_placement":{"max_experience_credited":null,"out_of_field_credit_pct":null,"notes":"","c":null},"bilingual_stipend":{"v":null,"c":null},"masters_stipend":{"v":null,"c":null},"hard_to_fill_stipend":{"v":null,"roles":[],"c":null},"longevity_bonuses":[],"other_direct_stipends":[],"hiring_bonus":{"v":null,"c":null},"further_incentives_notes":""},"extraction_confidence":{"overall":"high","fields_not_found":[],"concerns":null}}
 
 Field definitions:
-- max_entry_experience.v: integer — maximum years of prior teaching experience credited at hire (null if not stated)
+- max_entry_experience.v: integer — maximum years of prior teaching experience credited at hire for GENERAL roles (null if not stated)
+- hard_to_fill_max_experience.v: integer — higher max years of experience credited at hire for hard-to-fill/shortage roles (e.g. 17 for SpEd, Math, Science when the general max is 12); roles: JSON array of qualifying subjects/titles e.g. ["SpEd","Math","Science"]; null if the district does not offer elevated credit for specific roles
 - new_hire_placement: rules governing where new hires are placed on the salary schedule:
-  - max_experience_credited: integer — same as max_entry_experience (repeat here for clarity)
+  - max_experience_credited: integer — same as max_entry_experience for general roles (repeat here for clarity)
   - out_of_field_credit_pct: number — if out-of-field experience is credited at a reduced rate, the percentage credited (e.g. 50 means 50% credit). null if not stated or if all experience is credited equally.
   - notes: free-text summary of any other placement rules (e.g. "new hires may negotiate placement above step 5 with approval", "military service counts as teaching experience", "experience from accredited private schools accepted")
   - c: citation from the CBA
-- nbct_stipend.v: number — district-paid National Board Certified Teacher stipend (NOT the CO state $1,600); is_pct true if it is a percentage of base salary. This benefit appears under many names — search the ENTIRE document for ALL of these: "NBCT", "National Board", "National Board Certification", "National Board Certified Teacher", "NBPTS", "National Board for Professional Teaching Standards", "nationally board certified".
 - bilingual_stipend.v: dollar amount for bilingual/EL/dual-language endorsement stipend (recurring annual)
 - masters_stipend.v: flat dollar add-on for holding a Master's degree, paid on top of base salary regardless of lane placement (null if MA is only reflected as a salary grid lane column with no separate add-on)
 - hard_to_fill_stipend.v: dollar amount for hard-to-fill/shortage subject stipend; roles: JSON array of qualifying subjects/titles e.g. ["SpEd","Math","Science"] — MUST be an array, never a string
-- phd_stipend.v: dollar amount added on top of base for doctorate/PhD/EdD; is_lane true if PhD/DOC is its own column in the salary grid (and therefore NOT a separate stipend — set v to null in that case)
 - longevity_bonuses: array of {"years_threshold":int,"amount":number,"type":"flat|percent","recurring":boolean,"c":"citation"}; years_threshold is YEARS OF SERVICE (not step number); recurring true = paid every year after threshold, false = one-time bonus. ALSO capture "maximum salary bonus" or "top-of-schedule bonus" — a bonus paid to teachers who have reached the maximum step or maximum lane — as a longevity entry with years_threshold set to the minimum years required (if stated) or 0 if paid to all max-step teachers.
 - other_direct_stipends: catch-all for any other stipend or one-time payment that directly increases a classroom teacher's compensation — INCLUDING role-specific sign-on/recruitment bonuses AND contract-year one-time payments (e.g. "1.2% one-time salary payment", "lump sum of $500"). Each: {"name":"string","v":number,"is_pct":boolean,"one_time":boolean,"c":"string"}. Set one_time true for non-recurring payments, false for recurring annual stipends. is_pct true if expressed as a percentage of base salary.
 - hiring_bonus.v: one-time signing/recruitment bonus paid to ALL incoming teachers regardless of subject or credential (null if it only applies to specific positions — those go in other_direct_stipends instead)
+- further_incentives_notes: free-text description of any school-type or location-based incentives — e.g. Title I school bonuses, high-needs school supplements, hard-to-staff building stipends, turnaround school pay. Include dollar amounts if stated. Empty string if none found.
 - extraction_confidence.fields_not_found: list of field names where the document did not contain the information
 - extraction_confidence.concerns: any ambiguity, contradictions, multi-year values used, or footnotes that affect interpretation
 
@@ -4094,17 +4123,28 @@ def _normalize_cba_result(data: dict) -> dict:
             return None
 
     # Scalar stipend fields
-    for field in ("nbct_stipend", "bilingual_stipend", "masters_stipend", "phd_stipend", "hiring_bonus"):
+    for field in ("bilingual_stipend", "masters_stipend", "hiring_bonus"):
         r = rules.get(field)
         if isinstance(r, dict):
             r["v"] = _to_num(r.get("v"))
         elif r is not None:
             rules[field] = {"v": _to_num(r), "c": None}
 
-    for field in ("bilingual_stipend",):
-        r = rules.get(field)
-        if isinstance(r, (int, float, str)):
-            rules[field] = {"v": _to_num(r), "c": None}
+    # hard_to_fill_max_experience normalization
+    htfme = rules.get("hard_to_fill_max_experience")
+    if isinstance(htfme, dict):
+        if htfme.get("v") is not None:
+            try:
+                htfme["v"] = int(htfme["v"])
+            except (ValueError, TypeError):
+                htfme["v"] = None
+        roles = htfme.get("roles")
+        if isinstance(roles, str):
+            htfme["roles"] = [r.strip() for r in roles.split(",") if r.strip()]
+        elif roles is None:
+            htfme["roles"] = []
+    elif htfme is not None:
+        rules["hard_to_fill_max_experience"] = {"v": None, "roles": [], "c": None}
 
     # new_hire_placement numeric fields
     nhp = rules.get("new_hire_placement")
@@ -4261,16 +4301,16 @@ def _format_cba_notes(data: dict) -> str:
     if r.get("v") is not None:
         lines.append(f"• Max entry credit: {r['v']} yrs{_fmt_citation(r.get('c'))}")
 
+    r = rules.get("hard_to_fill_max_experience") or {}
+    if r.get("v") is not None:
+        roles_str = f" ({', '.join(r['roles'])})" if r.get("roles") else ""
+        lines.append(f"• Hard-to-fill max entry credit{roles_str}: {r['v']} yrs{_fmt_citation(r.get('c'))}")
+
     nhp = rules.get("new_hire_placement") or {}
     if nhp.get("out_of_field_credit_pct") is not None:
         lines.append(f"• Out-of-field experience credited at {nhp['out_of_field_credit_pct']}%{_fmt_citation(nhp.get('c'))}")
     if nhp.get("notes"):
         lines.append(f"• Hire placement: {nhp['notes']}")
-
-    r = rules.get("nbct_stipend") or {}
-    if r.get("v") is not None:
-        val = f"{r['v']}% of base" if r.get("is_pct") else f"${int(r['v']):,}/yr"
-        lines.append(f"• NBCT: +{val}{_fmt_citation(r.get('c'))}")
 
     r = rules.get("bilingual_stipend") or {}
     if r.get("v") is not None:
@@ -4284,12 +4324,6 @@ def _format_cba_notes(data: dict) -> str:
     if r.get("v") is not None:
         roles_str = f" ({', '.join(r['roles'])})" if r.get("roles") else ""
         lines.append(f"• Hard-to-fill{roles_str}: +${int(r['v']):,}/yr{_fmt_citation(r.get('c'))}")
-
-    r = rules.get("phd_stipend") or {}
-    if r.get("is_lane"):
-        lines.append("• PhD/Doctorate: salary grid column (not a separate stipend)")
-    elif r.get("v") is not None:
-        lines.append(f"• PhD/Doctorate stipend: +${int(r['v']):,}/yr{_fmt_citation(r.get('c'))}")
 
     r = rules.get("hiring_bonus") or {}
     if r.get("v") is not None:
@@ -4309,6 +4343,10 @@ def _format_cba_notes(data: dict) -> str:
             lines.append(f"• {s['name']}: +{val}{_fmt_citation(s.get('c'))}")
         except (KeyError, TypeError, ValueError):
             pass
+
+    fi = rules.get("further_incentives_notes") or ""
+    if fi.strip():
+        lines.append(f"• School/location incentives: {fi.strip()}")
 
     conf = data.get("extraction_confidence") or {}
     if conf.get("concerns"):
@@ -4484,6 +4522,8 @@ async def salary_wizard_import(
         "placement_guarantee": rules.get("placement_guarantee") or "",
         "compensation_addons": rules.get("compensation_addons") or {},
         "cba_pdf_key": rules.get("cba_pdf_key") or "",
+        "hard_to_fill_max_experience": rules.get("hard_to_fill_max_experience"),
+        "further_incentives_notes": rules.get("further_incentives_notes") or "",
     }
 
     if not district_name or not schedule:
@@ -4769,6 +4809,8 @@ async def salary_wizard_patch_rules(district_name: str, request: Request):
         "placement_guarantee": rules.get("placement_guarantee") or "",
         "compensation_addons": rules.get("compensation_addons") or {},
         "cba_pdf_key": rules.get("cba_pdf_key") or "",
+        "hard_to_fill_max_experience": rules.get("hard_to_fill_max_experience"),
+        "further_incentives_notes": rules.get("further_incentives_notes") or "",
     }
     source_url = (rules.get("source_url") or "").strip()
     try:

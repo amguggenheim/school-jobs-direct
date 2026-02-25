@@ -381,6 +381,20 @@ class PostgresDB:
                 ADD COLUMN IF NOT EXISTS cba_pdf_key TEXT DEFAULT '';
             """)
 
+            # Boulder Valley: store experience→step mapping in extra_rules
+            # Their grid rows are steps 0-3 (Lanes A-D), not individual years.
+            # Idempotent: only writes if the key is missing.
+            cur.execute("""
+                UPDATE salary_rules
+                SET extra_rules = jsonb_set(
+                    COALESCE(extra_rules, '{}'),
+                    '{experience_to_step}',
+                    '[{"min":0,"max":7,"step":0},{"min":8,"max":14,"step":1},{"min":15,"max":21,"step":2},{"min":22,"max":99,"step":3}]'::jsonb
+                )
+                WHERE district_name = 'Boulder Valley School District'
+                  AND (extra_rules IS NULL OR extra_rules->>'experience_to_step' IS NULL);
+            """)
+
             # Jobs lifecycle columns
             cur.execute("""
                 ALTER TABLE jobs
@@ -2150,6 +2164,8 @@ class PostgresDB:
                 "compensation_addons": extra.get("compensation_addons") or {},
                 "source_url": rules_row[12] or "",
                 "cba_pdf_key": extra.get("cba_pdf_key") or "",
+                "hard_to_fill_max_experience": extra.get("hard_to_fill_max_experience"),
+                "further_incentives_notes": extra.get("further_incentives_notes") or "",
             }
 
         _empty_rules: Dict[str, Any] = {
@@ -2160,6 +2176,7 @@ class PostgresDB:
             "placement_guarantee": "", "force_import_note": "",
             "effective_date": "", "pay_model": "standard",
             "compensation_addons": {}, "source_url": "",
+            "hard_to_fill_max_experience": None, "further_incentives_notes": "",
         }
 
         # Build per-year rules map and keep latest as the default "rules" key

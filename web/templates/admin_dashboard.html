@@ -2605,6 +2605,8 @@
       const fields = [
         { label: 'Max Entry Credit', key: 'max_entry_experience',
           fmt: r => r.v != null ? `${r.v} years` : null },
+        { label: 'Hard-to-Fill Max Entry Credit', key: 'hard_to_fill_max_experience',
+          fmt: r => r.v != null ? `${r.v} years` + (r.roles?.length ? ` (${r.roles.join(', ')})` : '') : null },
         { label: 'New Hire Placement', key: 'new_hire_placement',
           fmt: r => {
             const parts = [];
@@ -2613,16 +2615,12 @@
             if (r.notes) parts.push(r.notes);
             return parts.length ? parts.join(' · ') : null;
           }},
-        { label: 'NBCT Stipend', key: 'nbct_stipend',
-          fmt: r => r.v != null ? (r.is_pct ? `${r.v}% of base` : `$${Number(r.v).toLocaleString()}/yr`) : null },
         { label: 'Bilingual/EL Stipend', key: 'bilingual_stipend',
           fmt: r => r.v != null ? `$${Number(r.v).toLocaleString()}/yr` : null },
         { label: "Master's Stipend", key: 'masters_stipend',
           fmt: r => r.v != null ? `$${Number(r.v).toLocaleString()}/yr` : null },
         { label: 'Hard-to-Fill Stipend', key: 'hard_to_fill_stipend',
           fmt: r => r.v != null ? `$${Number(r.v).toLocaleString()}/yr` + (r.roles?.length ? ` (${r.roles.join(', ')})` : '') : null },
-        { label: 'PhD/DOC', key: 'phd_stipend',
-          fmt: r => r.is_lane ? 'Grid column (not a stipend)' : r.v != null ? `$${Number(r.v).toLocaleString()}/yr stipend` : null },
         { label: 'Hiring Bonus', key: 'hiring_bonus',
           fmt: r => r.v != null ? `$${Number(r.v).toLocaleString()} (one-time)` : null },
       ];
@@ -2687,8 +2685,15 @@
       _cbaFormattedNotes = data.formatted_notes || '';
       document.getElementById('cba-formatted-notes').value = _cbaFormattedNotes;
 
-      // Store CBA pdf_key in current rules so it's saved with the district
-      if (data.cba_pdf_key) _currentRules.cba_pdf_key = data.cba_pdf_key;
+      // Store CBA pdf_key in current rules and immediately show the topbar link
+      if (data.cba_pdf_key) {
+        _currentRules.cba_pdf_key = data.cba_pdf_key;
+        const cbaLink = document.getElementById('detail-cba-link');
+        if (cbaLink) {
+          cbaLink.href = `/api/admin/cba/pdf/${data.cba_pdf_key}?key=${encodeURIComponent(adminKey)}`;
+          cbaLink.style.display = 'inline-flex';
+        }
+      }
 
       // Auto-populate longevity textarea from extracted bonuses
       const lonEl = document.getElementById('detail-longevity-notes');
@@ -2699,6 +2704,20 @@
           return `After ${b.years_threshold} yrs: +${typ}${recur}`;
         }).join('; ');
         lonEl.dispatchEvent(new Event('input'));
+      }
+
+      // Auto-populate hard-to-fill max entry from CBA
+      const htfMaxCBA = rules.hard_to_fill_max_experience;
+      if (htfMaxCBA?.v != null) {
+        const htfMaxEl = document.getElementById('detail-rules-htf-max-entry');
+        if (htfMaxEl) { htfMaxEl.value = htfMaxCBA.v; _currentRules.hard_to_fill_max_experience = htfMaxCBA.v; }
+      }
+
+      // Auto-populate further incentives textarea from CBA
+      const fiNotes = rules.further_incentives_notes;
+      if (fiNotes) {
+        const fiEl = document.getElementById('detail-further-incentives-notes');
+        if (fiEl) { fiEl.value = fiNotes; _currentRules.further_incentives_notes = fiNotes; }
       }
 
       // Show copy button in rules panel
@@ -3274,6 +3293,16 @@
           resultCard.style.borderLeft = `4px solid ${success ? '#38a169' : '#d97706'}`;
           resultCard.style.borderRadius = '6px';
           resultCard.style.padding = '12px';
+        }
+        // Immediately show the "📄 Source Schedule" topbar link if a PDF was imported
+        if (payload.pdf_key) {
+          const srcLink = document.getElementById('detail-source-link');
+          if (srcLink) {
+            const pdfHref = `/api/admin/salary-wizard/pdf/${payload.pdf_key}?key=${encodeURIComponent(adminKey)}`;
+            srcLink.href = pdfHref;
+            srcLink.style.display = 'inline-flex';
+            if (_currentRules) _currentRules.source_url = `/api/admin/salary-wizard/pdf/${payload.pdf_key}`;
+          }
         }
         // Refresh coverage table and open the salary detail view so the user
         // can immediately verify the imported data
@@ -4253,21 +4282,7 @@
         : '';
 
       const sourceUrl = rules.source_url || '';
-      const openHref = sourceUrl.startsWith('/api/') ? sourceUrl + '?key=' + encodeURIComponent(adminKey) : sourceUrl;
-      const sourceUrlHtml = `<div class="rule-item" style="grid-column:1/-1">
-        <label>Salary Schedule / CBA URL</label>
-        <div style="display:flex;align-items:center;gap:7px;margin-top:4px;">
-          <input id="source-url-input" type="url"
-            value="${esc(sourceUrl)}"
-            placeholder="https://district.org/salary-schedule-2024-25.pdf"
-            style="flex:1;padding:6px 10px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;color:#2d3748;"
-            oninput="_currentRules.source_url = this.value; const sl = document.getElementById('detail-source-link'); const v=this.value.trim(); if(v){const h=v.startsWith('/api/')?v+'?key='+encodeURIComponent(adminKey):v;sl.href=h;sl.style.display='inline-flex';}else{sl.style.display='none';}">
-          ${sourceUrl ? `<a href="${esc(openHref)}" target="_blank" rel="noopener"
-            id="source-url-open-btn"
-            style="flex-shrink:0;padding:5px 12px;background:#f0fff4;color:#276749;border:1px solid #9ae6b4;border-radius:5px;font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap;">
-            Open ↗</a>` : ''}
-        </div>
-      </div>`;
+      const sourceUrlHtml = '';
 
       // ── Extraction quality flags ──────────────────────────────────────
       const flags = rules.extraction_flags || {};
@@ -4326,6 +4341,7 @@
         : '';
 
       const maxEntryVal = rules.max_entry_experience != null ? rules.max_entry_experience : '';
+      const htfMaxVal = rules.hard_to_fill_max_experience != null ? rules.hard_to_fill_max_experience : '';
       const notesVal = rules.notes || '';
       const stipendEntries = Object.entries(stipends).filter(([,v]) => v);
 
@@ -4334,11 +4350,18 @@
         ${flagsHtml}
         <div class="rules-grid">
           <div class="rule-item">
-            <label>Max Entry Credit (yrs)</label>
+            <label>Max Entry Credit (yrs) <span style="font-weight:400;color:#999;font-size:10px;">general</span></label>
             <input id="detail-rules-max-entry" type="number" min="0" max="30"
               value="${esc(String(maxEntryVal))}" placeholder="—"
               style="width:80px;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:14px;font-weight:600;color:#1e3a5f;margin-top:4px;"
               oninput="_currentRules.max_entry_experience = this.value !== '' ? parseInt(this.value,10) : null">
+          </div>
+          <div class="rule-item">
+            <label>Hard-to-Fill Max Entry (yrs) <span style="font-weight:400;color:#999;font-size:10px;">SpEd/shortage roles</span></label>
+            <input id="detail-rules-htf-max-entry" type="number" min="0" max="30"
+              value="${esc(String(htfMaxVal))}" placeholder="—"
+              style="width:80px;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:14px;font-weight:600;color:#1e3a5f;margin-top:4px;"
+              oninput="_currentRules.hard_to_fill_max_experience = this.value !== '' ? parseInt(this.value,10) : null">
           </div>
           <div class="rule-item" style="grid-column:1/-1">
             <label>Placement Notes</label>
@@ -4377,6 +4400,13 @@
             placeholder="e.g. After 10 yrs: +$1,200/yr; After 15 yrs: +$1,800/yr"
             style="width:100%;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
             oninput="_currentRules.longevity_notes = this.value">${esc(rules.longevity_notes || _longevityBonusesToText(rules.longevity_bonuses))}</textarea>
+        </div>
+        <div style="margin-top:16px;">
+          <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:6px;">Further Incentives <span style="font-weight:400;color:#aaa;text-transform:none;">(footnote — e.g. Title I school bonus, high-needs building stipend)</span></label>
+          <textarea id="detail-further-incentives-notes" rows="3"
+            placeholder="e.g. Title I school teachers receive +$2,500/yr additional stipend"
+            style="width:100%;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
+            oninput="_currentRules.further_incentives_notes = this.value">${esc(rules.further_incentives_notes || '')}</textarea>
         </div>`;
     }
 
@@ -4458,8 +4488,8 @@
 
     function _readDetailRulesFromDOM() {
       const maxEl = document.getElementById('detail-rules-max-entry');
+      const htfMaxEl = document.getElementById('detail-rules-htf-max-entry');
       const notesEl = document.getElementById('detail-rules-notes');
-      const srcUrlEl = document.getElementById('source-url-input');
       const stipendRows = document.querySelectorAll('#detail-stipends-list > div');
       const stipends = {};
       stipendRows.forEach(row => {
@@ -4471,12 +4501,14 @@
         if (k && !isNaN(v) && v > 0) stipends[k] = v;
       });
       const longevityEl = document.getElementById('detail-longevity-notes');
+      const furtherEl = document.getElementById('detail-further-incentives-notes');
       return {
         max_entry_experience: maxEl?.value !== '' && maxEl?.value != null ? parseInt(maxEl.value, 10) : null,
+        hard_to_fill_max_experience: htfMaxEl?.value !== '' && htfMaxEl?.value != null ? parseInt(htfMaxEl.value, 10) : null,
         notes: notesEl?.value.trim() || '',
         stipends,
-        source_url: srcUrlEl?.value.trim() || '',
         longevity_notes: longevityEl?.value.trim() || '',
+        further_incentives_notes: furtherEl?.value.trim() || '',
       };
     }
 
