@@ -4042,8 +4042,9 @@ Field definitions:
 - extraction_confidence.fields_not_found: list of field names where the document did not contain the information
 - extraction_confidence.concerns: any ambiguity, contradictions, multi-year values used, or footnotes that affect interpretation
 
-IMPORTANT: Include in other_direct_stipends any credential-based additions to base pay AND any role-specific recruitment or sign-on bonuses for classroom teachers.
-EXCLUDE from all fields: coaching, athletic director, club advisor, department chair, extracurricular supplements, per-diem payments, vehicle/transportation certifications (e.g. MFSAB driver, CDL, bus certification), one-time NBCT certification reimbursements or test-fee payments (these are not ongoing stipends), and any pay for duties outside the classroom teaching role.
+SCOPE: Extract ONLY compensation for licensed classroom teachers (K-12 instructional staff). Do NOT extract stipends or bonuses specific to: Special Services Providers (SSPs), school psychologists, counselors, social workers, physical therapists, occupational therapists, speech-language pathologists, nurses, or other non-teaching licensed staff — even if they are in the same bargaining unit.
+INCLUDE in other_direct_stipends: credential-based additions and role-specific recruitment or sign-on bonuses that apply to classroom teachers.
+EXCLUDE from all fields: coaching, athletic director, club advisor, department chair, extracurricular supplements, per-diem payments, vehicle/transportation certifications (e.g. MFSAB driver, CDL, bus certification), one-time NBCT certification reimbursements or test-fee payments (not ongoing stipends), SSP/support staff national certification stipends, and any pay for duties outside classroom instruction.
 SCAN THE ENTIRE DOCUMENT including appendices, side letters, and memoranda of understanding — stipends and bonuses are often buried in appendices far from the main salary article.
 """
 
