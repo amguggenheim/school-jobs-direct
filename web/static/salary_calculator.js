@@ -70,8 +70,8 @@ function switchMode(mode) {
 
   // Update step title
   document.getElementById('step1-title').textContent = mode === 'single'
-    ? 'Step 1: Select District'
-    : 'Step 1: Select Districts to Compare';
+    ? 'Select District'
+    : 'Select Districts to Compare';
 
   // Reset wizard to step 1
   document.querySelectorAll('#salary-calculator-section .wizard-step').forEach(step => step.style.display = 'none');
@@ -117,11 +117,10 @@ document.getElementById('calc-district').addEventListener('change', function(e) 
 document.getElementById('calc-experience').addEventListener('input', function(e) {
   let experience = parseInt(e.target.value) || 0;
 
-  // Cap at 35 years
+  // Cap at 35 years silently
   if (experience > 35) {
     e.target.value = 35;
     experience = 35;
-    showToast('Experience capped at 35 years', 'warning');
   }
 
   wizardData.experience = experience;

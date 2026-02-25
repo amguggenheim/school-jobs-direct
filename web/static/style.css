@@ -293,6 +293,21 @@ input, select, button {
   margin-top: 4px;
 }
 
+.stat-skeleton {
+  display: inline-block;
+  width: 48px;
+  height: 1em;
+  background: rgba(255,255,255,0.2);
+  border-radius: 4px;
+  animation: stat-pulse 1.4s ease-in-out infinite;
+  vertical-align: middle;
+}
+
+@keyframes stat-pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.9; }
+}
+
 /* ===== Search Section ===== */
 .search-section {
   max-width: 960px;

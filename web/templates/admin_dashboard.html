@@ -1289,22 +1289,6 @@
               </span>
             </div>
             <div class="detail-actions">
-              <a id="detail-source-link" href="#" target="_blank" rel="noopener"
-                style="display:none;align-items:center;gap:4px;padding:5px 10px;font-size:12px;background:#f0fff4;color:#276749;border:1px solid #9ae6b4;border-radius:4px;text-decoration:none;white-space:nowrap;">
-                📄 Source Schedule
-              </a>
-              <label title="Attach salary schedule PDF manually" style="cursor:pointer;padding:5px 8px;font-size:12px;background:#f0fff4;color:#276749;border:1px solid #9ae6b4;border-radius:4px;white-space:nowrap;">
-                📎
-                <input type="file" accept=".pdf" style="display:none;" onchange="_attachSourcePdf(this)">
-              </label>
-              <a id="detail-cba-link" href="#" target="_blank" rel="noopener"
-                style="display:none;align-items:center;gap:4px;padding:5px 10px;font-size:12px;background:#faf5ff;color:#553c9a;border:1px solid #d6bcfa;border-radius:4px;text-decoration:none;white-space:nowrap;">
-                📋 CBA
-              </a>
-              <label title="Attach CBA PDF manually" style="cursor:pointer;padding:5px 8px;font-size:12px;background:#faf5ff;color:#553c9a;border:1px solid #d6bcfa;border-radius:4px;white-space:nowrap;">
-                📎
-                <input type="file" accept=".pdf" style="display:none;" onchange="_attachCbaPdf(this)">
-              </label>
               <a id="detail-public-link" href="#" target="_blank"
                 style="display:inline-flex;align-items:center;gap:4px;padding:5px 10px;font-size:12px;background:#ebf8ff;color:#2b6cb0;border:1px solid #90cdf4;border-radius:4px;text-decoration:none;white-space:nowrap;">
                 🔗 Public page
@@ -1336,9 +1320,10 @@
             <div id="detail-rules"></div>
           </div>
 
-          <!-- Version history -->
+          <!-- Source Files -->
           <div class="section">
-            <h2>Version History</h2>
+            <h2>Source Files</h2>
+            <div id="detail-source-files" style="margin-bottom:16px;"></div>
             <div id="detail-history"><div class="loading">Loading history…</div></div>
           </div>
 
@@ -2689,14 +2674,10 @@
       _cbaFormattedNotes = data.formatted_notes || '';
       document.getElementById('cba-formatted-notes').value = _cbaFormattedNotes;
 
-      // Store CBA pdf_key in current rules and immediately show the topbar link
+      // Store CBA pdf_key in current rules and refresh source files section
       if (data.cba_pdf_key) {
         _currentRules.cba_pdf_key = data.cba_pdf_key;
-        const cbaLink = document.getElementById('detail-cba-link');
-        if (cbaLink) {
-          cbaLink.href = `/api/admin/cba/pdf/${data.cba_pdf_key}?key=${encodeURIComponent(adminKey)}`;
-          cbaLink.style.display = 'inline-flex';
-        }
+        renderSourceFiles(_currentRules);
       }
 
       // Auto-populate longevity textarea from extracted bonuses
@@ -2755,13 +2736,8 @@
         });
         if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
         const data = await resp.json();
-        // Update topbar link
-        const srcLink = document.getElementById('detail-source-link');
-        if (srcLink) {
-          srcLink.href = `/api/admin/salary-wizard/pdf/${data.pdf_key}?key=${encodeURIComponent(adminKey)}`;
-          srcLink.style.display = 'inline-flex';
-        }
         if (_currentRules) _currentRules.source_url = data.url;
+        renderSourceFiles(_currentRules);
         // Persist to DB immediately
         if (_currentDistrict && _currentSchoolYear) {
           await fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(_currentDistrict)}/source-url`, {
@@ -2788,14 +2764,9 @@
         });
         if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
         const data = await resp.json();
-        // Update topbar link
-        const cbaLink = document.getElementById('detail-cba-link');
-        if (cbaLink) {
-          cbaLink.href = `/api/admin/cba/pdf/${data.cba_pdf_key}?key=${encodeURIComponent(adminKey)}`;
-          cbaLink.style.display = 'inline-flex';
-        }
         if (_currentRules) {
           _currentRules.cba_pdf_key = data.cba_pdf_key;
+          renderSourceFiles(_currentRules);
           // Persist only the rules (no schedule rebuild needed)
           if (_currentDistrict) {
             const domRules = _readDetailRulesFromDOM();
@@ -3368,15 +3339,10 @@
           resultCard.style.borderRadius = '6px';
           resultCard.style.padding = '12px';
         }
-        // Immediately show the "📄 Source Schedule" topbar link if a PDF was imported
+        // Refresh source files section if a PDF was imported
         if (payload.pdf_key) {
-          const srcLink = document.getElementById('detail-source-link');
-          if (srcLink) {
-            const pdfHref = `/api/admin/salary-wizard/pdf/${payload.pdf_key}?key=${encodeURIComponent(adminKey)}`;
-            srcLink.href = pdfHref;
-            srcLink.style.display = 'inline-flex';
-            if (_currentRules) _currentRules.source_url = `/api/admin/salary-wizard/pdf/${payload.pdf_key}`;
-          }
+          if (_currentRules) _currentRules.source_url = `/api/admin/salary-wizard/pdf/${payload.pdf_key}`;
+          renderSourceFiles(_currentRules || {});
         }
         // Refresh coverage table and open the salary detail view so the user
         // can immediately verify the imported data
@@ -3605,35 +3571,10 @@
         document.getElementById('detail-school-year').textContent = _currentSchoolYear ? '(' + _currentSchoolYear + ')' : '';
         _updateClearAuditBtn(!!(detail.audit_cleared_at));
 
-        // Update "Source Schedule" button in topbar
-        const srcLink = document.getElementById('detail-source-link');
-        const srcUrl = (_currentRules.source_url || '').trim();
-        if (srcLink) {
-          if (srcUrl) {
-            // Internal admin PDF routes need the admin key appended for direct link
-            const href = srcUrl.startsWith('/api/') ? srcUrl + '?key=' + encodeURIComponent(adminKey) : srcUrl;
-            srcLink.href = href;
-            srcLink.style.display = 'inline-flex';
-          } else {
-            srcLink.style.display = 'none';
-          }
-        }
-
-        // Update "CBA" button in topbar
-        const cbaLink = document.getElementById('detail-cba-link');
-        const cbaKey = (_currentRules.cba_pdf_key || '').trim();
-        if (cbaLink) {
-          if (cbaKey) {
-            cbaLink.href = `/api/admin/cba/pdf/${cbaKey}?key=${encodeURIComponent(adminKey)}`;
-            cbaLink.style.display = 'inline-flex';
-          } else {
-            cbaLink.style.display = 'none';
-          }
-        }
-
         renderAuditSummary(detail.audit_summary);
         renderPivotTable(detail);
         renderDetailRules(detail.rules);
+        renderSourceFiles(_currentRules);
         renderHistoryList(histData.snapshots || []);
       } catch(e) {
         document.getElementById('salary-pivot-container').innerHTML = '';
@@ -4449,9 +4390,6 @@
         </div>
         <div style="margin-top:16px;">
           <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:6px;">Credential Stipends</label>
-          <div style="font-size:11px;color:#718096;margin-bottom:8px;padding:6px 10px;background:#f0f9ff;border-radius:6px;border:1px solid #bae6fd;">
-            <strong style="color:#0369a1;">CO state NBCT: $1,600</strong> is automatically included for all NBCT-certified teachers. Only enter a district bonus below if the district pays <em>additional</em> NBCT compensation.
-          </div>
           <div style="font-size:11px;color:#718096;margin-bottom:8px;padding:6px 10px;background:#fffbeb;border-radius:6px;border:1px solid #fde68a;">
             <strong style="color:#92400e;">Hard-to-fill bonus:</strong> amount and eligible subjects vary by district and year. Typically covers SpEd, Math, and Science but changes annually — verify in the current contract.
           </div>
@@ -4584,6 +4522,34 @@
         longevity_notes: longevityEl?.value.trim() || '',
         further_incentives_notes: furtherEl?.value.trim() || '',
       };
+    }
+
+    function renderSourceFiles(rules) {
+      const el = document.getElementById('detail-source-files');
+      if (!el) return;
+      const srcUrl = (rules.source_url || '').trim();
+      const cbaKey = (rules.cba_pdf_key || '').trim();
+      const srcHref = srcUrl
+        ? (srcUrl.startsWith('/api/') ? srcUrl + '?key=' + encodeURIComponent(adminKey) : srcUrl)
+        : '';
+      const cbaHref = cbaKey
+        ? `/api/admin/cba/pdf/${cbaKey}?key=${encodeURIComponent(adminKey)}`
+        : '';
+      const row = (icon, label, href, attachHandler) => `
+        <div style="display:flex;align-items:center;gap:10px;padding:9px 12px;background:#f7fafc;border:1px solid #e2e8f0;border-radius:6px;">
+          <span style="font-size:13px;font-weight:600;color:#4a5568;min-width:130px;">${icon} ${label}</span>
+          ${href
+            ? `<a href="${href}" target="_blank" style="font-size:12px;color:#2b6cb0;text-decoration:underline;">View PDF</a>`
+            : '<span style="font-size:12px;color:#a0aec0;">Not attached</span>'}
+          <label style="margin-left:auto;cursor:pointer;padding:3px 10px;font-size:12px;background:#fff;color:#4a5568;border:1px solid #e2e8f0;border-radius:4px;white-space:nowrap;">
+            📎 Attach PDF
+            <input type="file" accept=".pdf" style="display:none;" onchange="${attachHandler}(this)">
+          </label>
+        </div>`;
+      el.innerHTML = `<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
+        ${row('📄', 'Salary Schedule', srcHref, '_attachSourcePdf')}
+        ${row('📋', 'CBA', cbaHref, '_attachCbaPdf')}
+      </div>`;
     }
 
     function renderHistoryList(snapshots) {

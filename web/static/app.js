@@ -313,7 +313,7 @@ function loadMoreJobs() {
     var btn = document.createElement('button');
     btn.id = 'load-more-btn';
     btn.className = 'btn btn-outline load-more-btn';
-    btn.textContent = 'Load More (' + remaining + ' remaining)';
+    btn.textContent = 'Show ' + remaining + ' more';
     btn.onclick = loadMoreJobs;
     jobsList.appendChild(btn);
   }
@@ -374,7 +374,7 @@ function jobCardHTML(job) {
 
   var viewBtn = '';
   if (job.url) {
-    viewBtn = '<a href="' + escapeHTML(job.url) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline">View</a>';
+    viewBtn = '<a href="' + escapeHTML(job.url) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline">Apply</a>';
   }
 
   return (
@@ -647,6 +647,9 @@ async function loadPositions() {
     var resp = await fetch('/api/positions');
     if (!resp.ok) throw new Error('Failed to load positions');
     positionsConfig = await resp.json();
+    // Auto-expand the first category so users immediately see what's available
+    var firstKey = Object.keys(positionsConfig)[0];
+    if (firstKey) expandedGroups.add(firstKey);
     renderPositionPicker();
   } catch (err) {
     console.error('Error loading positions:', err);
