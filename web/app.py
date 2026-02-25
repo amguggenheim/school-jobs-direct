@@ -4092,7 +4092,7 @@ _CBA_RULES_GEMINI_PROMPT = """You are a JSON-only Labor Auditor specializing in 
 CRITICAL RULES:
 1. Extract ONLY values explicitly stated in the document.
 2. If a value is not found, return null — never guess or infer.
-3. For every non-null value, provide a "c" field: exact quote or close paraphrase from the CBA, including article/section number and page number if visible.
+3. For every non-null value, provide a "c" field — a SHORT citation: article/section + page number. FORMAT: "Art. X.Y, p. N" or "§X.Y (p. N)". Count page numbers from the PDF viewer. DO NOT quote the full sentence. Max 70 characters.
 4. Do not calculate, estimate, or assume any values.
 5. Return valid JSON only. No markdown, no commentary, no keys outside the schema below.
 6. Output COMPACT/MINIFIED JSON — no spaces after colons or commas, no indentation.
@@ -4309,63 +4309,64 @@ def _run_cba_gemini(pdf_bytes: bytes, filename: str) -> dict:
 
 
 def _format_cba_notes(data: dict) -> str:
-    """Turn Gemini CBA extraction into a human-readable bullet-point notes block."""
+    """Turn Gemini CBA extraction into a compact human-readable notes block."""
     rules = data.get("rules") or {}
     lines = []
 
-    def _fmt_citation(c):
-        return f" ({c})" if c else ""
+    def _c(c):
+        return f" [{c}]" if c else ""
 
     r = rules.get("max_entry_experience") or {}
     if r.get("v") is not None:
-        lines.append(f"• Max entry credit: {r['v']} yrs{_fmt_citation(r.get('c'))}")
+        lines.append(f"• Max entry: {r['v']} yrs{_c(r.get('c'))}")
 
     r = rules.get("hard_to_fill_max_experience") or {}
     if r.get("v") is not None:
         roles_str = f" ({', '.join(r['roles'])})" if r.get("roles") else ""
-        lines.append(f"• Hard-to-fill max entry credit{roles_str}: {r['v']} yrs{_fmt_citation(r.get('c'))}")
+        lines.append(f"• HTF max entry{roles_str}: {r['v']} yrs{_c(r.get('c'))}")
 
     nhp = rules.get("new_hire_placement") or {}
     if nhp.get("out_of_field_credit_pct") is not None:
-        lines.append(f"• Out-of-field experience credited at {nhp['out_of_field_credit_pct']}%{_fmt_citation(nhp.get('c'))}")
+        lines.append(f"• Out-of-field credit: {nhp['out_of_field_credit_pct']}%{_c(nhp.get('c'))}")
     if nhp.get("notes"):
-        lines.append(f"• Hire placement: {nhp['notes']}")
+        lines.append(f"• Placement: {nhp['notes']}")
 
     r = rules.get("bilingual_stipend") or {}
     if r.get("v") is not None:
-        lines.append(f"• Bilingual/EL endorsement: +${int(r['v']):,}/yr{_fmt_citation(r.get('c'))}")
+        lines.append(f"• Bilingual/EL: +${int(r['v']):,}/yr{_c(r.get('c'))}")
 
     r = rules.get("masters_stipend") or {}
     if r.get("v") is not None:
-        lines.append(f"• Master's degree add-on: +${int(r['v']):,}/yr{_fmt_citation(r.get('c'))}")
+        lines.append(f"• MA add-on: +${int(r['v']):,}/yr{_c(r.get('c'))}")
 
     r = rules.get("hard_to_fill_stipend") or {}
     if r.get("v") is not None:
         roles_str = f" ({', '.join(r['roles'])})" if r.get("roles") else ""
-        lines.append(f"• Hard-to-fill{roles_str}: +${int(r['v']):,}/yr{_fmt_citation(r.get('c'))}")
+        lines.append(f"• HTF stipend{roles_str}: +${int(r['v']):,}/yr{_c(r.get('c'))}")
 
     r = rules.get("hiring_bonus") or {}
     if r.get("v") is not None:
-        lines.append(f"• New hire signing bonus: ${int(r['v']):,} (one-time){_fmt_citation(r.get('c'))}")
+        lines.append(f"• Signing bonus: ${int(r['v']):,}{_c(r.get('c'))}")
 
     for bonus in (rules.get("longevity_bonuses") or []):
         try:
-            recur = "recurring" if bonus.get("recurring") else "one-time"
-            typ = "%" if bonus.get("type") == "percent" else f"${int(bonus['amount']):,}"
-            lines.append(f"• Longevity after {bonus['years_threshold']} yrs: +{typ}/yr ({recur}){_fmt_citation(bonus.get('c'))}")
+            recur = "" if bonus.get("recurring") else " (one-time)"
+            typ = f"{bonus['amount']}%" if bonus.get("type") == "percent" else f"${int(bonus['amount']):,}"
+            lines.append(f"• Longevity @{bonus['years_threshold']} yrs: +{typ}/yr{recur}{_c(bonus.get('c'))}")
         except (KeyError, TypeError, ValueError):
             pass
 
     for s in (rules.get("other_direct_stipends") or []):
         try:
-            val = f"{s['v']}% of base" if s.get("is_pct") else f"${int(s['v']):,}/yr"
-            lines.append(f"• {s['name']}: +{val}{_fmt_citation(s.get('c'))}")
+            val = f"{s['v']}% of base" if s.get("is_pct") else f"${int(s['v']):,}"
+            tag = "" if s.get("one_time") else "/yr"
+            lines.append(f"• {s['name']}: +{val}{tag}{_c(s.get('c'))}")
         except (KeyError, TypeError, ValueError):
             pass
 
     fi = rules.get("further_incentives_notes") or ""
     if fi.strip():
-        lines.append(f"• School/location incentives: {fi.strip()}")
+        lines.append(f"• Location incentives: {fi.strip()}")
 
     conf = data.get("extraction_confidence") or {}
     if conf.get("concerns"):
