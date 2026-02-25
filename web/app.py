@@ -4021,24 +4021,117 @@ CRITICAL RULES:
 4. Do not calculate, estimate, or assume any values.
 5. Return valid JSON only. No markdown, no commentary, no keys outside the schema below.
 6. Output COMPACT/MINIFIED JSON — no spaces after colons or commas, no indentation.
+7. Multi-year CBAs: if the agreement covers multiple years (e.g. 2023-24, 2024-25, 2025-26), extract values for the MOST RECENT year only. Note the year in extraction_confidence.concerns if ambiguous.
+8. NBCT: extract only the DISTRICT-paid supplement. Colorado state separately pays $1,600 to NBCT teachers — do NOT capture that as the district amount. If the document only references the state payment, set nbct_stipend.v to null.
 
 Return ONLY this JSON structure:
-{"meta":{"district":"string","effective_years":"string","document_title":"string","bargaining_unit":"string"},"rules":{"max_entry_experience":{"v":null,"c":null},"nbct_stipend":{"v":null,"is_pct":false,"c":null},"bilingual_stipend":{"v":null,"c":null},"hard_to_fill_stipend":{"v":null,"roles":null,"c":null},"phd_stipend":{"v":null,"is_lane":false,"c":null},"longevity_bonuses":[],"other_direct_stipends":[],"hiring_bonus":{"v":null,"c":null}},"extraction_confidence":{"overall":"high","fields_not_found":[],"concerns":null}}
+{"meta":{"district":"string","effective_years":"string","document_title":"string","bargaining_unit":"string"},"rules":{"max_entry_experience":{"v":null,"c":null},"nbct_stipend":{"v":null,"is_pct":false,"c":null},"bilingual_stipend":{"v":null,"c":null},"masters_stipend":{"v":null,"c":null},"hard_to_fill_stipend":{"v":null,"roles":[],"c":null},"phd_stipend":{"v":null,"is_lane":false,"c":null},"longevity_bonuses":[],"other_direct_stipends":[],"hiring_bonus":{"v":null,"c":null}},"extraction_confidence":{"overall":"high","fields_not_found":[],"concerns":null}}
 
 Field definitions:
 - max_entry_experience.v: integer — maximum years of prior teaching experience credited at hire (null if not stated)
-- nbct_stipend.v: number — National Board Certified Teacher stipend; is_pct true if it is a percentage of base salary
-- bilingual_stipend.v: dollar amount for bilingual/EL/dual-language endorsement stipend
-- hard_to_fill_stipend.v: dollar amount for hard-to-fill/shortage subject stipend; roles: array of qualifying job titles (e.g. ["SpEd","Math","Science"])
+- nbct_stipend.v: number — district-paid National Board Certified Teacher stipend (NOT the CO state $1,600); is_pct true if it is a percentage of base salary
+- bilingual_stipend.v: dollar amount for bilingual/EL/dual-language endorsement stipend (recurring annual)
+- masters_stipend.v: flat dollar add-on for holding a Master's degree, paid on top of base salary regardless of lane placement (null if MA is only reflected as a salary grid lane column with no separate add-on)
+- hard_to_fill_stipend.v: dollar amount for hard-to-fill/shortage subject stipend; roles: JSON array of qualifying subjects/titles e.g. ["SpEd","Math","Science"] — MUST be an array, never a string
 - phd_stipend.v: dollar amount added on top of base for doctorate/PhD/EdD; is_lane true if PhD/DOC is its own column in the salary grid (and therefore NOT a separate stipend — set v to null in that case)
-- longevity_bonuses: array of {"years_threshold":int,"amount":number,"type":"flat|percent","recurring":boolean,"c":"citation"}; recurring true = paid every year after threshold, false = one-time
+- longevity_bonuses: array of {"years_threshold":int,"amount":number,"type":"flat|percent","recurring":boolean,"c":"citation"}; years_threshold is YEARS OF SERVICE (not step number); recurring true = paid every year after threshold, false = one-time bonus
 - other_direct_stipends: catch-all for any other stipend or one-time bonus that directly increases a classroom teacher's compensation — INCLUDING role-specific sign-on/recruitment bonuses (e.g. "$5,000 SpEd sign-on bonus", "$3,000 bilingual recruitment bonus"). Each: {"name":"string","v":number,"is_pct":boolean,"one_time":boolean,"c":"string"}. Set one_time true for bonuses paid once at hire, false for recurring annual stipends.
 - hiring_bonus.v: one-time signing/recruitment bonus paid to ALL incoming teachers regardless of subject or credential (null if it only applies to specific positions — those go in other_direct_stipends instead)
 - extraction_confidence.fields_not_found: list of field names where the document did not contain the information
-- extraction_confidence.concerns: any ambiguity, contradictions, or footnotes that affect interpretation
+- extraction_confidence.concerns: any ambiguity, contradictions, multi-year values used, or footnotes that affect interpretation
 
 IMPORTANT: Include in other_direct_stipends any credential-based additions to base pay AND any role-specific recruitment or sign-on bonuses for classroom teachers. Exclude: coaching, athletic director, club advisor, department chair, extracurricular supplements, per-diem payments, and any pay for duties outside the classroom teaching role.
+SCAN THE ENTIRE DOCUMENT including appendices, side letters, and memoranda of understanding — stipends and bonuses are often buried in appendices far from the main salary article.
 """
+
+
+def _normalize_cba_result(data: dict) -> dict:
+    """Coerce Gemini CBA output to correct types so downstream code never silently fails."""
+    rules = data.get("rules") or {}
+
+    def _to_num(v):
+        """Coerce string numbers like '$5,000' or '5000' to float."""
+        if v is None:
+            return None
+        if isinstance(v, (int, float)):
+            return v
+        try:
+            return float(str(v).replace("$", "").replace(",", "").strip())
+        except (ValueError, TypeError):
+            return None
+
+    # Scalar stipend fields
+    for field in ("nbct_stipend", "bilingual_stipend", "masters_stipend", "phd_stipend", "hiring_bonus"):
+        r = rules.get(field)
+        if isinstance(r, dict):
+            r["v"] = _to_num(r.get("v"))
+        elif r is not None:
+            rules[field] = {"v": _to_num(r), "c": None}
+
+    for field in ("bilingual_stipend",):
+        r = rules.get(field)
+        if isinstance(r, (int, float, str)):
+            rules[field] = {"v": _to_num(r), "c": None}
+
+    # hard_to_fill roles must be an array
+    htf = rules.get("hard_to_fill_stipend")
+    if isinstance(htf, dict):
+        htf["v"] = _to_num(htf.get("v"))
+        roles = htf.get("roles")
+        if isinstance(roles, str):
+            htf["roles"] = [r.strip() for r in roles.split(",") if r.strip()]
+        elif roles is None:
+            htf["roles"] = []
+
+    # longevity_bonuses — ensure array of proper dicts
+    lon = rules.get("longevity_bonuses")
+    if not isinstance(lon, list):
+        rules["longevity_bonuses"] = []
+    else:
+        clean = []
+        for b in lon:
+            if not isinstance(b, dict):
+                continue
+            yrs = b.get("years_threshold") or b.get("step")
+            amt = _to_num(b.get("amount"))
+            if yrs is None or amt is None:
+                continue
+            try:
+                yrs = int(yrs)
+            except (ValueError, TypeError):
+                continue
+            clean.append({
+                "years_threshold": yrs,
+                "amount": amt,
+                "type": b.get("type", "flat") if b.get("type") in ("flat", "percent") else "flat",
+                "recurring": b.get("recurring", True) if isinstance(b.get("recurring"), bool) else True,
+                "c": b.get("c"),
+            })
+        rules["longevity_bonuses"] = clean
+
+    # other_direct_stipends — ensure array of proper dicts
+    ods = rules.get("other_direct_stipends")
+    if not isinstance(ods, list):
+        rules["other_direct_stipends"] = []
+    else:
+        clean = []
+        for s in ods:
+            if not isinstance(s, dict):
+                continue
+            v = _to_num(s.get("v"))
+            if not s.get("name") or v is None:
+                continue
+            clean.append({
+                "name": str(s["name"]),
+                "v": v,
+                "is_pct": bool(s.get("is_pct", False)),
+                "one_time": bool(s.get("one_time", False)),
+                "c": s.get("c"),
+            })
+        rules["other_direct_stipends"] = clean
+
+    data["rules"] = rules
+    return data
 
 
 def _run_cba_gemini(pdf_bytes: bytes, filename: str) -> dict:
@@ -4093,11 +4186,11 @@ def _run_cba_gemini(pdf_bytes: bytes, filename: str) -> dict:
                     contents=[uploaded, _CBA_RULES_GEMINI_PROMPT],
                     config=types.GenerateContentConfig(
                         response_mime_type="application/json",
-                        max_output_tokens=8192,
-                        thinking_config=types.ThinkingConfig(thinking_budget=0),
+                        max_output_tokens=16384,
+                        thinking_config=types.ThinkingConfig(thinking_budget=1024),
                     ),
                 )
-                return json.loads(resp.text)
+                return _normalize_cba_result(json.loads(resp.text))
             except Exception as exc:
                 last_exc = exc
                 if "429" in str(exc) or "RESOURCE_EXHAUSTED" in str(exc):
@@ -4132,6 +4225,10 @@ def _format_cba_notes(data: dict) -> str:
     r = rules.get("bilingual_stipend") or {}
     if r.get("v") is not None:
         lines.append(f"• Bilingual/EL endorsement: +${int(r['v']):,}/yr{_fmt_citation(r.get('c'))}")
+
+    r = rules.get("masters_stipend") or {}
+    if r.get("v") is not None:
+        lines.append(f"• Master's degree add-on: +${int(r['v']):,}/yr{_fmt_citation(r.get('c'))}")
 
     r = rules.get("hard_to_fill_stipend") or {}
     if r.get("v") is not None:
