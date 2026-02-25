@@ -54,14 +54,14 @@ function _buildNotesHtml(result) {
     : '');
 
   if (longevityText) {
-    lines.push('<strong>📌 Longevity Bonuses</strong>');
-    lines.push('<span style="font-size:11px;opacity:0.75;">Based on years at this district specifically — not included in salary above.</span>');
+    lines.push('<strong>Longevity Bonuses</strong>');
+    lines.push('<span style="font-size:11px;opacity:0.75;">Based on years at this district — not included in salary above.</span>');
     lines.push(longevityText.replace(/\n/g, '<br>'));
   }
 
   if (result.further_incentives_notes && result.further_incentives_notes.trim()) {
     if (lines.length) lines.push('<hr style="border:none;border-top:1px solid rgba(255,255,255,0.2);margin:8px 0;">');
-    lines.push('<strong>🏫 Further Incentives</strong>');
+    lines.push('<strong>Further Incentives</strong>');
     lines.push('<span style="font-size:11px;opacity:0.75;">School-type / location bonuses — verify with district.</span>');
     lines.push(result.further_incentives_notes.trim().replace(/\n/g, '<br>'));
   }
@@ -362,7 +362,7 @@ function displayResults(result) {
 
   const _notesHtml = _buildNotesHtml(result);
   const _notesIcon = _notesHtml
-    ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(_notesHtml).replace(/"/g, '&quot;')})" title="Longevity &amp; incentives notes" style="cursor:pointer;font-size:18px;opacity:0.8;user-select:none;vertical-align:middle;">📌</span>`
+    ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(_notesHtml).replace(/"/g, '&quot;')})" title="Longevity &amp; incentives notes" style="cursor:pointer;opacity:0.6;font-size:14px;user-select:none;vertical-align:middle;font-style:normal;">ℹ</span>`
     : '';
 
   let html = `
@@ -400,6 +400,14 @@ function displayResults(result) {
     });
   }
 
+  if (result.notes) {
+    html += `
+        <tr>
+          <td colspan="2" style="padding: 10px 0 2px; font-size: 12px; color: #a0aec0; font-style: italic;">${result.notes}</td>
+        </tr>
+    `;
+  }
+
   html += `
       </table>
     </div>
@@ -428,14 +436,6 @@ function displayResults(result) {
       `;
     }
     html += `</div>`;
-  }
-
-  if (result.notes) {
-    html += `
-      <div style="background: #fff3cd; border-left: 4px solid #ffc107; padding: 16px; border-radius: 4px; margin-bottom: 24px;">
-        <strong style="color: #856404;">Note:</strong> <span style="color: #856404;">${result.notes}</span>
-      </div>
-    `;
   }
 
   html += `
@@ -539,7 +539,7 @@ async function displayComparisonResults(results) {
           </div>
         </td>
         <td style="padding: 10px 12px; text-align: right; font-weight: 700; font-size: 17px; color: #2d3748;">
-          $${result.total_salary.toLocaleString()}${(() => { const n = _buildNotesHtml(result); return n ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(n).replace(/"/g, '&quot;')})" title="Longevity &amp; incentives notes" style="cursor:pointer;font-size:14px;opacity:0.65;user-select:none;">📌</span>` : ''; })()}
+          $${result.total_salary.toLocaleString()}${(() => { const n = _buildNotesHtml(result); return n ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(n).replace(/"/g, '&quot;')})" title="Longevity &amp; incentives notes" style="cursor:pointer;opacity:0.55;font-size:12px;user-select:none;font-style:normal;">ℹ</span>` : ''; })()}
           ${result.stipends && result.stipends.length > 0
             ? `<div style="font-size: 11px; font-weight: 400; color: #718096; margin-top: 2px; line-height: 1.4;">${result.stipends.map(s => `+$${s.amount.toLocaleString()} ${s.name}`).join('<br>')}</div>`
             : ''}
@@ -563,8 +563,8 @@ async function displayComparisonResults(results) {
     if (result.notes) {
       html += `
         <tr style="background: ${bgColor};">
-          <td colspan="5" style="padding: 8px 12px; font-size: 13px; color: #666; border-top: 1px solid #e2e8f0;">
-            <strong>Note:</strong> ${result.notes}
+          <td colspan="5" style="padding: 4px 12px 8px; font-size: 11px; color: #a0aec0; font-style: italic;">
+            ${result.notes}
           </td>
         </tr>
       `;
