@@ -3986,6 +3986,30 @@ async def salary_wizard_serve_pdf(
     )
 
 
+@app.get("/api/admin/cba/pdf/{cba_pdf_key}")
+async def cba_serve_pdf(
+    cba_pdf_key: str,
+    request: Request,
+    key: str = Query(None),
+):
+    """Serve a stored CBA PDF by its MD5 key."""
+    import secrets as _secrets
+    provided_key = request.headers.get("x-admin-key", "") or (key or "")
+    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
+    if not admin_api_key or not _secrets.compare_digest(provided_key, admin_api_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    if not all(c in "0123456789abcdef" for c in cba_pdf_key.lower()) or len(cba_pdf_key) != 32:
+        raise HTTPException(status_code=400, detail="Invalid PDF key.")
+    pdf_path = _WIZARD_PDF_DIR / f"cba_{cba_pdf_key}.pdf"
+    if not pdf_path.exists():
+        raise HTTPException(status_code=404, detail="CBA PDF not found. Re-upload the file.")
+    return FileResponse(
+        str(pdf_path),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"inline; filename=cba_{cba_pdf_key}.pdf"},
+    )
+
+
 @app.post("/api/admin/salary-wizard/store-pdf")
 async def salary_wizard_store_pdf(
     request: Request,
@@ -4027,23 +4051,28 @@ CRITICAL RULES:
 8. NBCT: extract only the DISTRICT-paid supplement. Colorado state separately pays $1,600 to NBCT teachers — do NOT capture that as the district amount. If the document only references the state payment, set nbct_stipend.v to null.
 
 Return ONLY this JSON structure:
-{"meta":{"district":"string","effective_years":"string","document_title":"string","bargaining_unit":"string"},"rules":{"max_entry_experience":{"v":null,"c":null},"nbct_stipend":{"v":null,"is_pct":false,"c":null},"bilingual_stipend":{"v":null,"c":null},"masters_stipend":{"v":null,"c":null},"hard_to_fill_stipend":{"v":null,"roles":[],"c":null},"phd_stipend":{"v":null,"is_lane":false,"c":null},"longevity_bonuses":[],"other_direct_stipends":[],"hiring_bonus":{"v":null,"c":null}},"extraction_confidence":{"overall":"high","fields_not_found":[],"concerns":null}}
+{"meta":{"district":"string","effective_years":"string","document_title":"string","bargaining_unit":"string"},"rules":{"max_entry_experience":{"v":null,"c":null},"new_hire_placement":{"max_experience_credited":null,"out_of_field_credit_pct":null,"notes":"","c":null},"nbct_stipend":{"v":null,"is_pct":false,"c":null},"bilingual_stipend":{"v":null,"c":null},"masters_stipend":{"v":null,"c":null},"hard_to_fill_stipend":{"v":null,"roles":[],"c":null},"phd_stipend":{"v":null,"is_lane":false,"c":null},"longevity_bonuses":[],"other_direct_stipends":[],"hiring_bonus":{"v":null,"c":null}},"extraction_confidence":{"overall":"high","fields_not_found":[],"concerns":null}}
 
 Field definitions:
 - max_entry_experience.v: integer — maximum years of prior teaching experience credited at hire (null if not stated)
+- new_hire_placement: rules governing where new hires are placed on the salary schedule:
+  - max_experience_credited: integer — same as max_entry_experience (repeat here for clarity)
+  - out_of_field_credit_pct: number — if out-of-field experience is credited at a reduced rate, the percentage credited (e.g. 50 means 50% credit). null if not stated or if all experience is credited equally.
+  - notes: free-text summary of any other placement rules (e.g. "new hires may negotiate placement above step 5 with approval", "military service counts as teaching experience", "experience from accredited private schools accepted")
+  - c: citation from the CBA
 - nbct_stipend.v: number — district-paid National Board Certified Teacher stipend (NOT the CO state $1,600); is_pct true if it is a percentage of base salary. This benefit appears under many names — search the ENTIRE document for ALL of these: "NBCT", "National Board", "National Board Certification", "National Board Certified Teacher", "NBPTS", "National Board for Professional Teaching Standards", "nationally board certified".
 - bilingual_stipend.v: dollar amount for bilingual/EL/dual-language endorsement stipend (recurring annual)
 - masters_stipend.v: flat dollar add-on for holding a Master's degree, paid on top of base salary regardless of lane placement (null if MA is only reflected as a salary grid lane column with no separate add-on)
 - hard_to_fill_stipend.v: dollar amount for hard-to-fill/shortage subject stipend; roles: JSON array of qualifying subjects/titles e.g. ["SpEd","Math","Science"] — MUST be an array, never a string
 - phd_stipend.v: dollar amount added on top of base for doctorate/PhD/EdD; is_lane true if PhD/DOC is its own column in the salary grid (and therefore NOT a separate stipend — set v to null in that case)
 - longevity_bonuses: array of {"years_threshold":int,"amount":number,"type":"flat|percent","recurring":boolean,"c":"citation"}; years_threshold is YEARS OF SERVICE (not step number); recurring true = paid every year after threshold, false = one-time bonus. ALSO capture "maximum salary bonus" or "top-of-schedule bonus" — a bonus paid to teachers who have reached the maximum step or maximum lane — as a longevity entry with years_threshold set to the minimum years required (if stated) or 0 if paid to all max-step teachers.
-- other_direct_stipends: catch-all for any other stipend or one-time bonus that directly increases a classroom teacher's compensation — INCLUDING role-specific sign-on/recruitment bonuses (e.g. "$5,000 SpEd sign-on bonus", "$3,000 bilingual recruitment bonus"). Each: {"name":"string","v":number,"is_pct":boolean,"one_time":boolean,"c":"string"}. Set one_time true for bonuses paid once at hire, false for recurring annual stipends.
+- other_direct_stipends: catch-all for any other stipend or one-time payment that directly increases a classroom teacher's compensation — INCLUDING role-specific sign-on/recruitment bonuses AND contract-year one-time payments (e.g. "1.2% one-time salary payment", "lump sum of $500"). Each: {"name":"string","v":number,"is_pct":boolean,"one_time":boolean,"c":"string"}. Set one_time true for non-recurring payments, false for recurring annual stipends. is_pct true if expressed as a percentage of base salary.
 - hiring_bonus.v: one-time signing/recruitment bonus paid to ALL incoming teachers regardless of subject or credential (null if it only applies to specific positions — those go in other_direct_stipends instead)
 - extraction_confidence.fields_not_found: list of field names where the document did not contain the information
 - extraction_confidence.concerns: any ambiguity, contradictions, multi-year values used, or footnotes that affect interpretation
 
 SCOPE: Extract ONLY compensation for licensed classroom teachers (K-12 instructional staff). Do NOT extract stipends or bonuses specific to: Special Services Providers (SSPs), school psychologists, counselors, social workers, physical therapists, occupational therapists, speech-language pathologists, nurses, or other non-teaching licensed staff — even if they are in the same bargaining unit.
-INCLUDE in other_direct_stipends: credential-based additions and role-specific recruitment or sign-on bonuses that apply to classroom teachers.
+INCLUDE in other_direct_stipends: credential-based additions, role-specific recruitment/sign-on bonuses, and contract-year one-time salary payments that apply to classroom teachers.
 EXCLUDE from all fields: coaching, athletic director, club advisor, department chair, extracurricular supplements, per-diem payments, vehicle/transportation certifications (e.g. MFSAB driver, CDL, bus certification), one-time NBCT certification reimbursements or test-fee payments (not ongoing stipends), SSP/support staff national certification stipends, and any pay for duties outside classroom instruction.
 SCAN THE ENTIRE DOCUMENT including appendices, side letters, and memoranda of understanding — stipends and bonuses are often buried in appendices far from the main salary article.
 """
@@ -4076,6 +4105,17 @@ def _normalize_cba_result(data: dict) -> dict:
         r = rules.get(field)
         if isinstance(r, (int, float, str)):
             rules[field] = {"v": _to_num(r), "c": None}
+
+    # new_hire_placement numeric fields
+    nhp = rules.get("new_hire_placement")
+    if isinstance(nhp, dict):
+        if nhp.get("max_experience_credited") is not None:
+            try:
+                nhp["max_experience_credited"] = int(nhp["max_experience_credited"])
+            except (ValueError, TypeError):
+                nhp["max_experience_credited"] = None
+        if nhp.get("out_of_field_credit_pct") is not None:
+            nhp["out_of_field_credit_pct"] = _to_num(nhp.get("out_of_field_credit_pct"))
 
     # hard_to_fill roles must be an array
     htf = rules.get("hard_to_fill_stipend")
@@ -4221,6 +4261,12 @@ def _format_cba_notes(data: dict) -> str:
     if r.get("v") is not None:
         lines.append(f"• Max entry credit: {r['v']} yrs{_fmt_citation(r.get('c'))}")
 
+    nhp = rules.get("new_hire_placement") or {}
+    if nhp.get("out_of_field_credit_pct") is not None:
+        lines.append(f"• Out-of-field experience credited at {nhp['out_of_field_credit_pct']}%{_fmt_citation(nhp.get('c'))}")
+    if nhp.get("notes"):
+        lines.append(f"• Hire placement: {nhp['notes']}")
+
     r = rules.get("nbct_stipend") or {}
     if r.get("v") is not None:
         val = f"{r['v']}% of base" if r.get("is_pct") else f"${int(r['v']):,}/yr"
@@ -4286,6 +4332,13 @@ async def cba_rules_extract(
     if len(pdf_bytes) > 50 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="PDF must be under 50 MB.")
 
+    # Persist the CBA PDF to disk (same bucket as salary PDFs)
+    import hashlib as _hashlib
+    cba_pdf_key = _hashlib.md5(pdf_bytes).hexdigest()
+    cba_pdf_path = _WIZARD_PDF_DIR / f"cba_{cba_pdf_key}.pdf"
+    if not cba_pdf_path.exists():
+        cba_pdf_path.write_bytes(pdf_bytes)
+
     try:
         raw = await run_in_threadpool(_run_cba_gemini, pdf_bytes, file.filename)
     except HTTPException:
@@ -4301,6 +4354,7 @@ async def cba_rules_extract(
         "rules": raw.get("rules") or {},
         "extraction_confidence": raw.get("extraction_confidence") or {},
         "formatted_notes": formatted_notes,
+        "cba_pdf_key": cba_pdf_key,
     })
 
 
@@ -4417,6 +4471,7 @@ async def salary_wizard_import(
     schedule = body.get("schedule", [])
     rules = body.get("rules") or {}
     source_file = body.get("source_file", "").strip()
+    pdf_key = body.get("pdf_key", "").strip()
     extraction_flags = body.get("extraction_flags") or {}
     effective_date = (extraction_flags.get("effective_date") or "").strip()
     pay_model = str(rules.get("pay_model") or "standard").strip().lower() or "standard"
@@ -4428,6 +4483,7 @@ async def salary_wizard_import(
         "cola_applied": rules.get("cola_applied") or "",
         "placement_guarantee": rules.get("placement_guarantee") or "",
         "compensation_addons": rules.get("compensation_addons") or {},
+        "cba_pdf_key": rules.get("cba_pdf_key") or "",
     }
 
     if not district_name or not schedule:
@@ -4511,6 +4567,7 @@ async def salary_wizard_import(
                 existing_rules_row.get("school_year", school_year) if existing_rules_row else school_year,
                 existing_rows,
                 existing_rules_row or {},
+                pdf_key,
             )
     except Exception as exc:
         logger.warning("Could not save salary history snapshot for %s: %s", district_name, exc)
@@ -4711,6 +4768,7 @@ async def salary_wizard_patch_rules(district_name: str, request: Request):
         "cola_applied": rules.get("cola_applied") or "",
         "placement_guarantee": rules.get("placement_guarantee") or "",
         "compensation_addons": rules.get("compensation_addons") or {},
+        "cba_pdf_key": rules.get("cba_pdf_key") or "",
     }
     source_url = (rules.get("source_url") or "").strip()
     try:

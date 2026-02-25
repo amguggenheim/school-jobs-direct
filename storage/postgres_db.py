@@ -372,6 +372,14 @@ class PostgresDB:
                 ALTER TABLE salary_rules
                 ADD COLUMN IF NOT EXISTS rule_citations JSONB DEFAULT '{}';
             """)
+            cur.execute("""
+                ALTER TABLE salary_history
+                ADD COLUMN IF NOT EXISTS pdf_key TEXT DEFAULT '';
+            """)
+            cur.execute("""
+                ALTER TABLE salary_rules
+                ADD COLUMN IF NOT EXISTS cba_pdf_key TEXT DEFAULT '';
+            """)
 
             # Jobs lifecycle columns
             cur.execute("""
@@ -1684,6 +1692,7 @@ class PostgresDB:
         school_year: str,
         schedule_rows: list,
         rules_dict: dict,
+        pdf_key: str = "",
     ) -> None:
         """Save a versioned snapshot of a district's salary data.
 
@@ -1692,8 +1701,8 @@ class PostgresDB:
         (district_name, school_year, imported_at).
         """
         sql = """
-            INSERT INTO salary_history (district_name, school_year, schedule, rules)
-            VALUES (%s, %s, %s::jsonb, %s::jsonb)
+            INSERT INTO salary_history (district_name, school_year, schedule, rules, pdf_key)
+            VALUES (%s, %s, %s::jsonb, %s::jsonb, %s)
         """
         with self._cursor() as cur:
             cur.execute(sql, (
@@ -1701,6 +1710,7 @@ class PostgresDB:
                 school_year,
                 json.dumps(schedule_rows),
                 json.dumps(rules_dict),
+                pdf_key or "",
             ))
 
     def save_scrape_summary(self, data: dict) -> None:
@@ -2129,6 +2139,7 @@ class PostgresDB:
                 "lane_definitions": rules_row[4] or {},
                 "source_file": rules_row[6] or "",
                 "extraction_flags": rules_row[7] or {},
+                "longevity_notes": extra.get("longevity_notes") or "",
                 "longevity_bonuses": extra.get("longevity_bonuses") or [],
                 "lane_advancement_note": extra.get("lane_advancement_note") or "",
                 "cola_applied": extra.get("cola_applied") or "",
@@ -2138,6 +2149,7 @@ class PostgresDB:
                 "pay_model": rules_row[11] or "standard",
                 "compensation_addons": extra.get("compensation_addons") or {},
                 "source_url": rules_row[12] or "",
+                "cba_pdf_key": extra.get("cba_pdf_key") or "",
             }
 
         _empty_rules: Dict[str, Any] = {
@@ -2220,7 +2232,7 @@ class PostgresDB:
     def get_salary_history_snapshots(self, district_name: str) -> List[Dict[str, Any]]:
         """Return metadata for all history snapshots for a district (no schedule blob)."""
         sql = """
-            SELECT id, district_name, school_year, imported_at
+            SELECT id, district_name, school_year, imported_at, pdf_key
             FROM salary_history
             WHERE district_name = %s
             ORDER BY imported_at DESC;
@@ -2233,6 +2245,7 @@ class PostgresDB:
                     "district_name": r[1],
                     "school_year": r[2],
                     "imported_at": r[3].isoformat() if r[3] else None,
+                    "pdf_key": r[4] or "",
                 }
                 for r in cur.fetchall()
             ]

@@ -1151,8 +1151,13 @@
                     </button>
                   </div>
                   <div id="cba-extract-loading" style="display:none;margin-top:8px;">
-                    <span id="cba-status-text" style="font-size:12px;color:#718096;">Uploading PDF…</span>
-                    <span style="display:inline-block;margin-left:6px;font-size:12px;color:#553c9a;animation:spin 1.2s linear infinite;vertical-align:middle;">⟳</span>
+                    <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                      <span id="cba-status-text" style="font-size:12px;color:#718096;">Uploading PDF…</span>
+                      <span id="cba-pct-text" style="font-size:12px;font-weight:600;color:#553c9a;">0%</span>
+                    </div>
+                    <div style="height:6px;background:#e9d8fd;border-radius:3px;overflow:hidden;width:100%;">
+                      <div id="cba-progress-bar" style="height:100%;width:0%;background:#553c9a;border-radius:3px;transition:width 0.4s ease;"></div>
+                    </div>
                   </div>
                   <div id="cba-extract-error" style="display:none;font-size:12px;color:#c53030;margin-top:8px;"></div>
                 </div>
@@ -1291,6 +1296,10 @@
               <a id="detail-source-link" href="#" target="_blank" rel="noopener"
                 style="display:none;align-items:center;gap:4px;padding:5px 10px;font-size:12px;background:#f0fff4;color:#276749;border:1px solid #9ae6b4;border-radius:4px;text-decoration:none;white-space:nowrap;">
                 📄 Source Schedule
+              </a>
+              <a id="detail-cba-link" href="#" target="_blank" rel="noopener"
+                style="display:none;align-items:center;gap:4px;padding:5px 10px;font-size:12px;background:#faf5ff;color:#553c9a;border:1px solid #d6bcfa;border-radius:4px;text-decoration:none;white-space:nowrap;">
+                📋 CBA
               </a>
               <a id="detail-public-link" href="#" target="_blank"
                 style="display:inline-flex;align-items:center;gap:4px;padding:5px 10px;font-size:12px;background:#ebf8ff;color:#2b6cb0;border:1px solid #90cdf4;border-radius:4px;text-decoration:none;white-space:nowrap;">
@@ -2527,33 +2536,54 @@
       const btn    = document.getElementById('cba-extract-btn');
       const resultEl = document.getElementById('cba-extraction-result');
 
-      const statusEl = document.getElementById('cba-status-text');
-      const setStatus = t => { if (statusEl) statusEl.textContent = t; };
+      const statusEl  = document.getElementById('cba-status-text');
+      const pctEl     = document.getElementById('cba-pct-text');
+      const barEl     = document.getElementById('cba-progress-bar');
+      const setProgress = (pct, label) => {
+        if (barEl)    barEl.style.width = pct + '%';
+        if (pctEl)    pctEl.textContent  = pct + '%';
+        if (statusEl) statusEl.textContent = label;
+      };
 
       loadEl.style.display = 'block';
       errEl.style.display  = 'none';
       resultEl.style.display = 'none';
       btn.disabled = true;
       btn.textContent = 'Extracting…';
-      setStatus('Uploading PDF to Gemini…');
+      setProgress(5, 'Uploading PDF to Gemini…');
+
+      // Simulate progress during Gemini processing (crawls to 85% then waits)
+      let _simPct = 5;
+      const _sim = setInterval(() => {
+        if (_simPct < 85) {
+          _simPct += _simPct < 30 ? 5 : _simPct < 60 ? 3 : 1;
+          const label = _simPct < 20 ? 'Uploading PDF to Gemini…'
+                      : _simPct < 50 ? 'PDF uploaded — Gemini processing…'
+                      : 'Gemini analysing contract…';
+          setProgress(_simPct, label);
+        }
+      }, 800);
 
       try {
         const fd = new FormData();
         fd.append('file', fileInput.files[0]);
-        setStatus('PDF uploaded — waiting for Gemini to process…');
         const resp = await fetch('/api/admin/cba-rules-extract', {
           method: 'POST',
           headers: { 'X-Admin-Key': adminKey },
           body: fd,
         });
-        setStatus('Gemini analysis complete — parsing results…');
+        clearInterval(_sim);
+        setProgress(95, 'Parsing results…');
         if (!resp.ok) {
           const msg = await resp.text();
           throw new Error(msg || resp.statusText);
         }
         const data = await resp.json();
+        setProgress(100, 'Done');
         _renderCBAResult(data);
       } catch (err) {
+        clearInterval(_sim);
+        setProgress(0, '');
         errEl.textContent = 'CBA extraction failed: ' + err.message;
         errEl.style.display = 'block';
       } finally {
@@ -2575,9 +2605,19 @@
       const fields = [
         { label: 'Max Entry Credit', key: 'max_entry_experience',
           fmt: r => r.v != null ? `${r.v} years` : null },
+        { label: 'New Hire Placement', key: 'new_hire_placement',
+          fmt: r => {
+            const parts = [];
+            if (r.max_experience_credited != null) parts.push(`Max ${r.max_experience_credited} yrs credited`);
+            if (r.out_of_field_credit_pct != null) parts.push(`Out-of-field: ${r.out_of_field_credit_pct}% credit`);
+            if (r.notes) parts.push(r.notes);
+            return parts.length ? parts.join(' · ') : null;
+          }},
         { label: 'NBCT Stipend', key: 'nbct_stipend',
           fmt: r => r.v != null ? (r.is_pct ? `${r.v}% of base` : `$${Number(r.v).toLocaleString()}/yr`) : null },
         { label: 'Bilingual/EL Stipend', key: 'bilingual_stipend',
+          fmt: r => r.v != null ? `$${Number(r.v).toLocaleString()}/yr` : null },
+        { label: "Master's Stipend", key: 'masters_stipend',
           fmt: r => r.v != null ? `$${Number(r.v).toLocaleString()}/yr` : null },
         { label: 'Hard-to-Fill Stipend', key: 'hard_to_fill_stipend',
           fmt: r => r.v != null ? `$${Number(r.v).toLocaleString()}/yr` + (r.roles?.length ? ` (${r.roles.join(', ')})` : '') : null },
@@ -2646,6 +2686,9 @@
       // Formatted notes
       _cbaFormattedNotes = data.formatted_notes || '';
       document.getElementById('cba-formatted-notes').value = _cbaFormattedNotes;
+
+      // Store CBA pdf_key in current rules so it's saved with the district
+      if (data.cba_pdf_key) _currentRules.cba_pdf_key = data.cba_pdf_key;
 
       // Auto-populate longevity textarea from extracted bonuses
       const lonEl = document.getElementById('detail-longevity-notes');
@@ -3470,6 +3513,18 @@
             srcLink.style.display = 'inline-flex';
           } else {
             srcLink.style.display = 'none';
+          }
+        }
+
+        // Update "CBA" button in topbar
+        const cbaLink = document.getElementById('detail-cba-link');
+        const cbaKey = (_currentRules.cba_pdf_key || '').trim();
+        if (cbaLink) {
+          if (cbaKey) {
+            cbaLink.href = `/api/admin/cba/pdf/${cbaKey}?key=${encodeURIComponent(adminKey)}`;
+            cbaLink.style.display = 'inline-flex';
+          } else {
+            cbaLink.style.display = 'none';
           }
         }
 
@@ -4433,11 +4488,16 @@
 
       const rows = snapshots.map(s => {
         const date = s.imported_at ? new Date(s.imported_at).toLocaleString() : '—';
+        const pdfBtn = s.pdf_key
+          ? `<a href="/api/admin/salary-wizard/pdf/${s.pdf_key}?key=${encodeURIComponent(adminKey)}" target="_blank"
+               style="padding:2px 8px;font-size:11px;background:#ebf8ff;color:#2b6cb0;border:1px solid #bee3f8;border-radius:4px;text-decoration:none;font-weight:600;white-space:nowrap;">
+               📄 PDF</a>`
+          : '';
         return `<tr>
           <td>${s.id}</td>
           <td>${esc(s.school_year || '—')}</td>
           <td>${date}</td>
-          <td><button class="history-delete-btn" onclick="confirmDeleteSnapshot(${s.id})">Delete</button></td>
+          <td style="display:flex;gap:6px;align-items:center;">${pdfBtn}<button class="history-delete-btn" onclick="confirmDeleteSnapshot(${s.id})">Delete</button></td>
         </tr>`;
       }).join('');
 
