@@ -132,7 +132,7 @@
         <h3 style="color: #2c5282; margin-bottom: 16px;">Years of Experience</h3>
         <div class="form-group">
           <label for="calc-experience">Years of teaching experience</label>
-          <input type="number" id="calc-experience" min="0" max="35" placeholder="10" class="form-control">
+          <input type="number" id="calc-experience" min="0" max="40" placeholder="10" class="form-control">
           <p class="form-hint" id="experience-hint" style="display:none; color: #718096; margin-top: 8px;"></p>
         </div>
         <div style="display: flex; gap: 12px;">
@@ -293,12 +293,12 @@
 
           <div class="form-group">
             <label for="roi-experience">Years of experience</label>
-            <input type="number" id="roi-experience" min="0" max="35" placeholder="10" class="form-control">
+            <input type="number" id="roi-experience" min="0" max="40" placeholder="10" class="form-control">
           </div>
 
           <div class="form-group">
             <label for="roi-degree-cost">Estimated degree / credit cost</label>
-            <input type="number" id="roi-degree-cost" min="0" step="1000" placeholder="35000" class="form-control">
+            <input type="number" id="roi-degree-cost" min="0" max="250000" step="1000" placeholder="35000" class="form-control">
             <p class="form-hint" id="degree-cost-hint" style="margin-top: 8px; color: #666; font-size: 13px;"></p>
           </div>
 
@@ -684,9 +684,11 @@
         const yearsInput = document.getElementById('roi-years-remaining');
 
         const validateROIStep2 = () => {
-          const exp = parseInt(experienceInput.value);
-          const cost = parseInt(costInput.value);
+          let exp = parseInt(experienceInput.value);
+          let cost = parseInt(costInput.value);
           const years = parseInt(yearsInput.value);
+          if (exp > 40) { experienceInput.value = 40; exp = 40; }
+          if (cost > 250000) { costInput.value = 250000; cost = 250000; }
           document.getElementById('roi-step2-next').disabled = !(exp >= 0 && cost > 0 && years > 0);
         };
 

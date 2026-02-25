@@ -179,10 +179,10 @@ document.getElementById('calc-district').addEventListener('change', function(e) 
 document.getElementById('calc-experience').addEventListener('input', function(e) {
   let experience = parseInt(e.target.value) || 0;
 
-  // Cap at 35 years silently
-  if (experience > 35) {
-    e.target.value = 35;
-    experience = 35;
+  // Hard cap at 40 years
+  if (experience > 40) {
+    e.target.value = 40;
+    experience = 40;
   }
 
   wizardData.experience = experience;
