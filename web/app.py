@@ -4042,7 +4042,8 @@ Field definitions:
 - extraction_confidence.fields_not_found: list of field names where the document did not contain the information
 - extraction_confidence.concerns: any ambiguity, contradictions, multi-year values used, or footnotes that affect interpretation
 
-IMPORTANT: Include in other_direct_stipends any credential-based additions to base pay AND any role-specific recruitment or sign-on bonuses for classroom teachers. Exclude: coaching, athletic director, club advisor, department chair, extracurricular supplements, per-diem payments, and any pay for duties outside the classroom teaching role.
+IMPORTANT: Include in other_direct_stipends any credential-based additions to base pay AND any role-specific recruitment or sign-on bonuses for classroom teachers.
+EXCLUDE from all fields: coaching, athletic director, club advisor, department chair, extracurricular supplements, per-diem payments, vehicle/transportation certifications (e.g. MFSAB driver, CDL, bus certification), one-time NBCT certification reimbursements or test-fee payments (these are not ongoing stipends), and any pay for duties outside the classroom teaching role.
 SCAN THE ENTIRE DOCUMENT including appendices, side letters, and memoranda of understanding — stipends and bonuses are often buried in appendices far from the main salary article.
 """
 
