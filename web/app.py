@@ -4032,12 +4032,12 @@ Field definitions:
 - hard_to_fill_stipend.v: dollar amount for hard-to-fill/shortage subject stipend; roles: array of qualifying job titles (e.g. ["SpEd","Math","Science"])
 - phd_stipend.v: dollar amount added on top of base for doctorate/PhD/EdD; is_lane true if PhD/DOC is its own column in the salary grid (and therefore NOT a separate stipend — set v to null in that case)
 - longevity_bonuses: array of {"years_threshold":int,"amount":number,"type":"flat|percent","recurring":boolean,"c":"citation"}; recurring true = paid every year after threshold, false = one-time
-- other_direct_stipends: catch-all for any other stipend that directly increases a classroom teacher's annual compensation (NOT coaching, clubs, extra duties). Each: {"name":"string","v":number,"is_pct":boolean,"c":"string"}
-- hiring_bonus.v: one-time new-hire/signing bonus paid to ALL incoming teachers regardless of subject (null if only paid conditionally to specific roles)
+- other_direct_stipends: catch-all for any other stipend or one-time bonus that directly increases a classroom teacher's compensation — INCLUDING role-specific sign-on/recruitment bonuses (e.g. "$5,000 SpEd sign-on bonus", "$3,000 bilingual recruitment bonus"). Each: {"name":"string","v":number,"is_pct":boolean,"one_time":boolean,"c":"string"}. Set one_time true for bonuses paid once at hire, false for recurring annual stipends.
+- hiring_bonus.v: one-time signing/recruitment bonus paid to ALL incoming teachers regardless of subject or credential (null if it only applies to specific positions — those go in other_direct_stipends instead)
 - extraction_confidence.fields_not_found: list of field names where the document did not contain the information
 - extraction_confidence.concerns: any ambiguity, contradictions, or footnotes that affect interpretation
 
-IMPORTANT: Only include other_direct_stipends for stipends that affect every teacher in the bargaining unit or clearly identified credential-based additions to base pay. Exclude coaching, athletic director, club advisor, extracurricular, department chair, or per-diem supplements.
+IMPORTANT: Include in other_direct_stipends any credential-based additions to base pay AND any role-specific recruitment or sign-on bonuses for classroom teachers. Exclude: coaching, athletic director, club advisor, department chair, extracurricular supplements, per-diem payments, and any pay for duties outside the classroom teaching role.
 """
 
 
