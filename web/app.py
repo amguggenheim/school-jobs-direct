@@ -138,6 +138,12 @@ _LANE_ALIASES: dict[str, str] = {
 }
 
 
+# =============================================================================
+# ### UTILITY FUNCTIONS ###
+# Lane normalization, district name matching, slug helpers, email builder,
+# Pydantic request models, rate-limit helpers, misc pure functions.
+# =============================================================================
+
 def _normalize_lane_name(lane: str) -> str:
     """Map a raw PDF lane name to the closest canonical calculator lane.
 
@@ -778,6 +784,11 @@ BASE_URL = os.environ.get("BASE_URL", "https://oneboardk12.com")
 _EMAIL_PHYSICAL_ADDRESS = os.environ.get("EMAIL_PHYSICAL_ADDRESS", "OneBoard, Denver, CO")
 
 
+# =============================================================================
+# ### PUBLIC ROUTES ###
+# /  /health  /robots.txt  /sitemap.xml  /salary-calculator  /ethics  /privacy
+# =============================================================================
+
 @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def index(request: Request):
     """Serve the single-page frontend."""
@@ -848,6 +859,12 @@ async def sitemap_xml():
     lines.append("</urlset>")
     return Response(content="\n".join(lines), media_type="application/xml")
 
+
+# =============================================================================
+# ### JOB BOARD API ###
+# /api/jobs  /api/districts  /api/positions  /api/subscribers  /api/contact
+# /api/unsubscribe  /api/districts/detect  /api/districts/request
+# =============================================================================
 
 @app.get("/api/jobs")
 async def get_jobs(
@@ -1223,9 +1240,12 @@ async def submit_contact(body: ContactMessage):
     return JSONResponse(content={"message": "Thanks for your feedback!"}, status_code=201)
 
 
-# ---------------------------------------------------------------------------
-# Salary Calculator
-# ---------------------------------------------------------------------------
+# =============================================================================
+# ### SALARY CALCULATOR ###
+# /api/salary-rules/{district}  /api/calculate-salary  /api/salary-roi
+# /api/calculate-lifetime-earnings  /api/salary-compare
+# Floor-match lane logic, step-band conversion, experience cap, stipends.
+# =============================================================================
 
 @app.get("/salary-calculator")
 async def salary_calculator_page(request: Request):
@@ -2076,6 +2096,13 @@ def _send_district_request_email(name: str, url: str, region: str, platform: str
         logger.info("Sent district request email for %s to %s.", name, admin_email)
 
 
+# =============================================================================
+# ### ADMIN PANEL ###
+# /admin  /admin/analytics  /admin/scrape  /admin/salary-guide
+# /api/admin/scrape-health  /api/admin/scrape-audit  /api/admin/analytics
+# /api/admin/trigger-scrape  /api/admin/rescrape  /api/admin/scrape-test
+# =============================================================================
+
 @app.get("/admin", response_class=HTMLResponse)
 async def admin_dashboard(request: Request):
     """Serve the unified admin dashboard."""
@@ -2255,9 +2282,13 @@ async def admin_analytics(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-# ---------------------------------------------------------------------------
-# Pre-built analytics endpoints  /api/analytics/*
-# ---------------------------------------------------------------------------
+# =============================================================================
+# ### ANALYTICS API ###
+# /api/analytics/jobs-by-district  /api/analytics/posting-trends
+# /api/analytics/top-titles  /api/analytics/top-categories
+# /api/analytics/salary-comparison  /api/analytics/job-lifecycle
+# /api/analytics/ask  (Gemini-powered NL query)
+# =============================================================================
 
 def _check_admin_key(request: Request) -> None:
     import secrets as _secrets
@@ -3829,6 +3860,15 @@ def _audit_salary_rows(rows: list, region: str = "", overrides: dict = None) -> 
     }
 
 
+# =============================================================================
+# ### SALARY WIZARD ###
+# Gemini PDF extraction pipeline + admin review/import endpoints.
+# /api/admin/salary-wizard  /api/admin/salary-wizard/import
+# /api/admin/salary-wizard/district/{name}  /api/admin/cba-rules-extract
+# /api/admin/salary-coverage  /api/admin/salary-history/{district}
+# Extraction jobs tracked in _extract_jobs (in-memory, lost on restart).
+# =============================================================================
+
 _extract_jobs: dict[str, dict] = {}
 
 
@@ -4469,9 +4509,13 @@ async def salary_source_urls(request: Request):
     return JSONResponse({"source_urls": by_district})
 
 
-# ---------------------------------------------------------------------------
-# CBA Hunt  —  async search for CBAs / salary schedules
-# ---------------------------------------------------------------------------
+# =============================================================================
+# ### CBA HUNT ###
+# Multi-source async search for CBAs and salary schedule PDFs.
+# /api/admin/cba-hunt  /api/admin/cba-hunt/{job_id}
+# Sources: Bing filetype:pdf, DuckDuckGo, BoardDocs JSON API.
+# Hunt jobs tracked in _hunt_jobs (in-memory, lost on restart).
+# =============================================================================
 
 import uuid as _uuid
 
@@ -5129,6 +5173,13 @@ async def get_stats():
     _cache_set("stats", result)
     return JSONResponse(content=result)
 
+
+# =============================================================================
+# ### BACKGROUND JOBS & STARTUP ###
+# APScheduler cron jobs: scrape, exclusion audit, subscriber emails, stats email.
+# on_event("startup"): DB init, district seed, scheduler launch.
+# on_event("shutdown"): graceful scheduler stop.
+# =============================================================================
 
 # ---------------------------------------------------------------------------
 # Seed districts from YAML on startup
