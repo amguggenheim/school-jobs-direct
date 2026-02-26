@@ -1750,6 +1750,7 @@
           // Map progress message → percentage
           const _pct = {
             'Artemis is on the hunt': 5,
+            'Searching Tavily':       10,
             'Searching Google':       10,
             'Searching Brave':        10,
             'Searching Bing':         50,
@@ -1787,7 +1788,9 @@
             if (results.length === 0) {
               fill.style.background = '#94a3b8';
               let msg = 'Artemis came back empty-handed.';
-              if (job.meta?.google_used) {
+              if (job.meta?.tavily_used) {
+                msg += ' Try broadening the district name or changing the year.';
+              } else if (job.meta?.google_used) {
                 msg += ' Google CSE returned nothing — check: (1) Custom Search API enabled at console.cloud.google.com, (2) CSE configured to search the entire web (not specific sites only).';
               } else if (bingBlocked && !braveUsed) {
                 msg += ' Bing is blocked from this server — add a BRAVE_SEARCH_KEY env var to enable reliable search.';
@@ -1802,9 +1805,10 @@
 
             statusEl.style.display = 'none';
             let countNote = results.length + ' candidate' + (results.length === 1 ? '' : 's') + ' — click View to open, Save to link to this district\'s record.';
-            if (job.meta?.google_used) countNote += '  ✓ Google';
-            else if (braveUsed) countNote += '  ✓ Brave Search';
-            else if (bingBlocked && !braveUsed) countNote += '  ⚠️ Bing blocked — BoardDocs only.';
+            if (job.meta?.tavily_used) countNote += '  ✓ Tavily';
+            else if (job.meta?.google_used) countNote += '  ✓ Google';
+            else if (braveUsed) countNote += '  ✓ Brave';
+            else if (bingBlocked) countNote += '  ⚠️ Bing blocked — BoardDocs only.';
             countEl.textContent = countNote;
             listEl.innerHTML = results.map(r => _huntResultCard(r, district, year)).join('');
             resultsEl.style.display = 'block';

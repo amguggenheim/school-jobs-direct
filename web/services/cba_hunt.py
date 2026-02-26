@@ -269,6 +269,38 @@ def _search_ddg(query: str, session: requests.Session,
         return []
 
 
+def _search_tavily(queries: list[str], api_key: str,
+                   max_results: int = _MAX_RESULTS) -> list[dict]:
+    """Tavily Search API — reliable from server IPs, 1000 free req/month."""
+    results = []
+    seen: set[str] = set()
+    try:
+        for query in queries:
+            resp = requests.post(
+                "https://api.tavily.com/search",
+                json={"api_key": api_key, "query": query,
+                      "search_depth": "basic", "max_results": min(max_results, 10)},
+                timeout=_TIMEOUT,
+            )
+            if resp.status_code != 200:
+                logger.warning("Tavily error %s: %s", resp.status_code, resp.text[:200])
+                continue
+            for item in (resp.json().get("results") or []):
+                url = item.get("url", "")
+                if url and url not in seen:
+                    seen.add(url)
+                    results.append({
+                        "url": url,
+                        "title": item.get("title", ""),
+                        "snippet": item.get("content", ""),
+                        "source": "tavily",
+                    })
+            time.sleep(0.3)
+    except Exception as exc:
+        logger.warning("Tavily error: %s", exc)
+    return results
+
+
 def _search_google_cse(query: str, session: requests.Session,
                        api_key: str, cse_id: str,
                        max_results: int = _MAX_RESULTS) -> list[dict]:
@@ -476,6 +508,7 @@ def hunt(
         relevance score (highest first), and meta is {"bing_blocked": bool,
         "brave_used": bool}.
     """
+    tavily_key = os.environ.get("TAVILY_API_KEY", "")
     brave_key  = os.environ.get("BRAVE_SEARCH_KEY", "")
     # GOOGLE_CSE_KEY takes priority (dedicated key with no restrictions)
     # Falls back to GOOGLE_API_KEY (shared with Gemini — needs CSE added to allowed APIs)
@@ -531,9 +564,16 @@ def hunt(
         f'site:nctq.org "{district}" {year_start}',
     ]
 
-    # ── Google CSE (primary — best quality) ───────────────────────────────────
+    # ── Tavily (primary — reliable from server IPs, 1k free/month) ───────────
+    tavily_used = False
+    if tavily_key:
+        _prog("Searching Tavily…")
+        _add(_search_tavily(search_queries[:4], tavily_key))
+        tavily_used = True
+
+    # ── Google CSE (secondary) ─────────────────────────────────────────────────
     google_used = False
-    if google_key and google_cse:
+    if google_key and google_cse and not tavily_used:
         _prog("Searching Google…")
         for q in search_queries[:4]:
             res = _search_google_cse(q, session, google_key, google_cse)
@@ -541,8 +581,8 @@ def hunt(
             time.sleep(0.3)
         google_used = True
 
-    # ── Brave (secondary — reliable from server, good fallback) ───────────────
-    if brave_key and not google_used:
+    # ── Brave (tertiary) ──────────────────────────────────────────────────────
+    if brave_key and not tavily_used and not google_used:
         _prog("Searching Brave…")
         for q in search_queries[:4]:
             _add(_search_brave(q, session, brave_key))
@@ -558,11 +598,11 @@ def hunt(
         time.sleep(1.2)
     bing_blocked = (bing_hit_count == 0)
 
-    if bing_blocked and not google_used and not brave_key:
-        _prog("Bing blocked — add BRAVE_SEARCH_KEY or enable Google CSE. BoardDocs only.")
+    if bing_blocked and not tavily_used and not google_used and not brave_key:
+        _prog("Bing blocked — add TAVILY_API_KEY for reliable search. BoardDocs only.")
 
     # ── DDG (fallback scraping) ────────────────────────────────────────────────
-    if not google_used and not brave_key:
+    if not tavily_used and not google_used and not brave_key:
         _prog("Searching DuckDuckGo…")
         for q in [
             f'"{district}" {year_start} {doc_terms[0]} filetype:pdf',
@@ -595,7 +635,8 @@ def hunt(
     _prog(f"Done — {len(filtered)} relevant result(s) found")
     meta = {
         "bing_blocked": bing_blocked,
-        "brave_used": bool(brave_key) and not google_used,
+        "tavily_used": tavily_used,
         "google_used": google_used,
+        "brave_used": bool(brave_key) and not tavily_used and not google_used,
     }
     return filtered[:20], meta
