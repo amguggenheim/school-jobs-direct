@@ -14,10 +14,13 @@ Returns list[dict]:
 """
 from __future__ import annotations
 
+import csv as _csv
 import logging
+import os
 import re
 import time
 import urllib.parse
+from pathlib import Path
 from typing import Callable, Optional
 
 import requests
@@ -64,6 +67,44 @@ _BOARDDOCS_RE = re.compile(
 _TIMEOUT = 15
 _MAX_RESULTS = 10
 _MAX_BOARDDOCS_MEETINGS = 60
+
+
+# ---------------------------------------------------------------------------
+# Known BoardDocs portals (loaded from colorado_districts.csv at import time)
+# Lets Artemis skip Bing portal discovery for districts we already know.
+# ---------------------------------------------------------------------------
+
+_KNOWN_PORTALS: dict[str, str] = {}  # lowercase district name → portal URL
+_SKIP_WORDS = {"school", "district", "public", "schools", "unified", "county", "the", "of", "city"}
+
+def _load_known_portals() -> None:
+    csv_path = Path(__file__).resolve().parent.parent.parent / "data" / "colorado_districts.csv"
+    if not csv_path.exists():
+        return
+    with open(csv_path, newline="", encoding="utf-8") as f:
+        for row in _csv.DictReader(f):
+            portal = (row.get("boarddocs_url") or "").strip()
+            district = (row.get("district") or "").strip()
+            if portal and district:
+                _KNOWN_PORTALS[district.lower()] = portal
+
+_load_known_portals()
+
+
+def _portal_fuzzy_match(district: str) -> Optional[str]:
+    """Return BoardDocs portal for a district by fuzzy name match against known portals."""
+    words = [w for w in district.lower().split() if len(w) > 3 and w not in _SKIP_WORDS]
+    if not words:
+        return None
+    for known_name, portal_url in _KNOWN_PORTALS.items():
+        if any(word in known_name for word in words):
+            url = portal_url.rstrip("/")
+            if url.endswith("/Public"):
+                url = url[:-7]
+            if not url.startswith("http"):
+                url = "https://" + url
+            return url
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -228,19 +269,64 @@ def _search_ddg(query: str, session: requests.Session,
         return []
 
 
+def _search_brave(query: str, session: requests.Session, api_key: str,
+                  max_results: int = _MAX_RESULTS) -> list[dict]:
+    """Brave Search API — reliable from server IPs, free tier 2000 req/month."""
+    try:
+        resp = session.get(
+            "https://api.search.brave.com/res/v1/web/search",
+            params={"q": query, "count": min(max_results + 2, 20), "search_lang": "en"},
+            headers={
+                "Accept": "application/json",
+                "Accept-Encoding": "gzip",
+                "X-Subscription-Token": api_key,
+            },
+            timeout=_TIMEOUT,
+        )
+        if resp.status_code in (401, 403, 429):
+            logger.warning("Brave Search API status %s for: %s", resp.status_code, query[:60])
+            return []
+        resp.raise_for_status()
+        data = resp.json()
+        results = []
+        for item in (data.get("web", {}).get("results") or []):
+            results.append({
+                "url": item.get("url", ""),
+                "title": item.get("title", ""),
+                "snippet": item.get("description", ""),
+                "source": "brave",
+            })
+            if len(results) >= max_results:
+                break
+        return results
+    except Exception as exc:
+        logger.warning("Brave Search error: %s", exc)
+        return []
+
+
 # ---------------------------------------------------------------------------
 # BoardDocs
 # ---------------------------------------------------------------------------
 
-def _find_boarddocs_portal(district: str, session: requests.Session) -> Optional[str]:
+def _find_boarddocs_portal(district: str, session: requests.Session,
+                           brave_key: str = "") -> Optional[str]:
     """Return the BoardDocs portal base URL for a district, or None."""
+    # Check known portals first — no network request needed
+    known = _portal_fuzzy_match(district)
+    if known:
+        logger.info("BoardDocs: known portal for %s → %s", district, known)
+        return known
+
+    # Fall back to search engine discovery
     queries = [
         f'"{district}" site:go.boarddocs.com',
         f'{district} boarddocs go.boarddocs.com',
     ]
     for q in queries:
-        results = _search_bing(q, session, max_results=6)
-        time.sleep(1.5)
+        # Try Brave first (works from server IPs), then Bing
+        results = (_search_brave(q, session, brave_key, max_results=6) if brave_key
+                   else _search_bing(q, session, max_results=6))
+        time.sleep(1.0)
         for r in results:
             m = _BOARDDOCS_RE.search(r["url"])
             if m:
@@ -249,11 +335,12 @@ def _find_boarddocs_portal(district: str, session: requests.Session) -> Optional
 
 
 def _search_boarddocs(district: str, year: str, session: requests.Session,
-                      progress_cb: Optional[Callable] = None) -> list[dict]:
+                      progress_cb: Optional[Callable] = None,
+                      brave_key: str = "") -> list[dict]:
     if progress_cb:
         progress_cb("Locating BoardDocs portal…")
 
-    portal = _find_boarddocs_portal(district, session)
+    portal = _find_boarddocs_portal(district, session, brave_key=brave_key)
     if not portal:
         logger.info("BoardDocs: no portal found for %s", district)
         return []
@@ -341,7 +428,7 @@ def hunt(
     year: str,
     doc_type: str = "any",
     progress_cb: Optional[Callable[[str], None]] = None,
-) -> list[dict]:
+) -> tuple[list[dict], dict]:
     """
     Hunt for a CBA or salary schedule.
 
@@ -352,9 +439,11 @@ def hunt(
         progress_cb: Optional callable(str) for live status updates
 
     Returns:
-        List of candidate dicts sorted by relevance score (highest first).
-        Each dict: {url, title, snippet, source, score, is_pdf}
+        (results, meta) where results is a list of candidate dicts sorted by
+        relevance score (highest first), and meta is {"bing_blocked": bool,
+        "brave_used": bool}.
     """
+    brave_key = os.environ.get("BRAVE_SEARCH_KEY", "")
     def _prog(msg: str):
         logger.info("[CBAHunt] %s %s — %s", district, year, msg)
         if progress_cb:
@@ -396,36 +485,53 @@ def hunt(
             '"negotiated agreement"',
         ]
 
-    # ── Bing (primary) ────────────────────────────────────────────────────────
-    _prog("Searching Bing…")
-    bing_queries = [
+    search_queries = [
         f'"{district}" {year_start}-{year_short} {doc_terms[0]} filetype:pdf',
         f'"{district}" {year_start} {doc_terms[0]} filetype:pdf',
         f'"{district}" {year_start} {doc_terms[1] if len(doc_terms) > 1 else doc_terms[0]} filetype:pdf',
-        # Broader fallback — catches districts where union posts the doc
         f'"{district}" education association {year_start} agreement filetype:pdf',
         f'"{district}" {year_start} agreement salary site:.org OR site:.edu OR site:k12.co.us filetype:pdf',
         f'site:nctq.org "{district}" {year_start}',
     ]
-    for q in bing_queries:
-        _add(_search_bing(q, session))
+
+    # ── Brave (primary when key is set — reliable from server IPs) ────────────
+    if brave_key:
+        _prog("Searching Brave…")
+        for q in search_queries[:4]:
+            _add(_search_brave(q, session, brave_key))
+            time.sleep(0.5)
+
+    # ── Bing (primary when no Brave key) ──────────────────────────────────────
+    _prog("Searching Bing…")
+    bing_hit_count = 0
+    for q in search_queries:
+        res = _search_bing(q, session)
+        bing_hit_count += len(res)
+        _add(res)
         time.sleep(1.2)
+    bing_blocked = (bing_hit_count == 0)
+
+    if bing_blocked and not brave_key:
+        _prog("Bing blocked — no Brave key set. BoardDocs only.")
+    elif bing_blocked:
+        _prog("Bing blocked — Brave Search already ran.")
 
     # ── DDG (secondary) ───────────────────────────────────────────────────────
-    _prog("Searching DuckDuckGo…")
-    ddg_queries = [
-        f'"{district}" {year_start} {doc_terms[0]} filetype:pdf',
-        f'"{district}" {year_start} salary schedule filetype:pdf',
-    ]
-    for q in ddg_queries:
-        results = _search_ddg(q, session)
-        if results:   # DDG often rate-limits from server IPs; skip silently if empty
-            _add(results)
-        time.sleep(2.0)
+    if not brave_key:
+        _prog("Searching DuckDuckGo…")
+        ddg_queries = [
+            f'"{district}" {year_start} {doc_terms[0]} filetype:pdf',
+            f'"{district}" {year_start} salary schedule filetype:pdf',
+        ]
+        for q in ddg_queries:
+            res = _search_ddg(q, session)
+            if res:
+                _add(res)
+            time.sleep(2.0)
 
     # ── BoardDocs ─────────────────────────────────────────────────────────────
     _prog("Checking BoardDocs…")
-    _add(_search_boarddocs(district, year, session, _prog))
+    _add(_search_boarddocs(district, year, session, _prog, brave_key=brave_key))
 
     # ── Score, filter, sort ───────────────────────────────────────────────────
     _prog(f"Scoring {len(all_results)} candidates…")
@@ -443,4 +549,8 @@ def hunt(
     filtered.sort(key=lambda r: r["score"], reverse=True)
 
     _prog(f"Done — {len(filtered)} relevant result(s) found")
-    return filtered[:20]
+    meta = {
+        "bing_blocked": bing_blocked,
+        "brave_used": bool(brave_key),
+    }
+    return filtered[:20], meta

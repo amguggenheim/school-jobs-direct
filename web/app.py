@@ -4550,9 +4550,10 @@ async def cba_hunt_start(request: Request, background_tasks: BackgroundTasks):
             if job_id in _hunt_jobs:
                 _hunt_jobs[job_id]["progress"] = msg
         try:
-            results = hunt(district, year, doc_type, progress_cb=_upd)
+            results, meta = hunt(district, year, doc_type, progress_cb=_upd)
             _hunt_jobs[job_id]["status"] = "done"
             _hunt_jobs[job_id]["results"] = results
+            _hunt_jobs[job_id]["meta"] = meta
         except Exception as exc:
             logger.error("CBA hunt failed for %s %s: %s", district, year, exc)
             _hunt_jobs[job_id]["status"] = "error"

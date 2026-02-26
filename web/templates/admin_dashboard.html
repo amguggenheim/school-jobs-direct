@@ -1751,13 +1751,25 @@
             }
 
             const results = job.results || [];
+            const bingBlocked = job.meta?.bing_blocked;
+            const braveUsed   = job.meta?.brave_used;
+
             if (results.length === 0) {
-              statusEl.textContent = 'Artemis came back empty-handed. Try broadening the district name or changing the year.';
+              let msg = 'Artemis came back empty-handed.';
+              if (bingBlocked && !braveUsed) {
+                msg += ' Bing is blocked from this server — add a BRAVE_SEARCH_KEY env var to enable reliable search.';
+              } else {
+                msg += ' Try using the full official district name or changing the year.';
+              }
+              statusEl.textContent = msg;
               return;
             }
 
             statusEl.style.display = 'none';
-            countEl.textContent = results.length + ' candidate' + (results.length === 1 ? '' : 's') + ' — click View to open, Save to link to this district\'s record.';
+            let countNote = results.length + ' candidate' + (results.length === 1 ? '' : 's') + ' — click View to open, Save to link to this district\'s record.';
+            if (bingBlocked && !braveUsed) countNote += '  ⚠️ Bing blocked — BoardDocs only. Add BRAVE_SEARCH_KEY for full search.';
+            else if (braveUsed) countNote += '  ✓ Brave Search';
+            countEl.textContent = countNote;
             listEl.innerHTML = results.map(r => _huntResultCard(r, district, year)).join('');
             resultsEl.style.display = 'block';
           }
