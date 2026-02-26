@@ -472,7 +472,9 @@ def hunt(
         "brave_used": bool}.
     """
     brave_key  = os.environ.get("BRAVE_SEARCH_KEY", "")
-    google_key = os.environ.get("GOOGLE_API_KEY", "")
+    # GOOGLE_CSE_KEY takes priority (dedicated key with no restrictions)
+    # Falls back to GOOGLE_API_KEY (shared with Gemini — needs CSE added to allowed APIs)
+    google_key = os.environ.get("GOOGLE_CSE_KEY", "") or os.environ.get("GOOGLE_API_KEY", "")
     google_cse = os.environ.get("GOOGLE_CSE_ID", "5395e20e0cee3445d")
     def _prog(msg: str):
         logger.info("[CBAHunt] %s %s — %s", district, year, msg)
