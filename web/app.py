@@ -4713,6 +4713,19 @@ async def cba_hunt_start(request: Request, background_tasks: BackgroundTasks):
                 except Exception as exc:
                     logger.warning("[Hunt:%s] BoardDocs: %s", job_id, exc)
 
+                _upd(f"Browser-scanning BoardDocs for {d_name}…")
+                try:
+                    from scripts.boarddocs_playwright import harvest_district_browser
+                    bd_pw = harvest_district_browser(
+                        d_name, bd_url, target_years=[y0, y0 + 1],
+                        dry_run=True, vault_root=_DIG_VAULT_DIR,
+                    )
+                    results.extend(
+                        _entry_to_hunt_result(e, d_name, year, doc_type) for e in bd_pw
+                    )
+                except Exception as exc:
+                    logger.warning("[Hunt:%s] BoardDocs Browser: %s", job_id, exc)
+
                 # Deduplicate by URL and sort by score descending
                 _upd("Scoring…")
                 seen: set = set()
