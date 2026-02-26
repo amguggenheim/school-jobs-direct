@@ -12,7 +12,7 @@ Hosted on Render.com (Docker + PostgreSQL). Deployed via git push.
 
 - **Do not refactor and add features at the same time.** Fix bugs in isolation. Add features in isolation.
 - **Run the test suite after every non-trivial change.** `cd /path/to/project && python -m pytest tests/ -q`
-- **88 tests, all must pass.** If a test breaks, fix it before shipping.
+- **148 tests, all must pass.** If a test breaks, fix it before shipping.
 - **app.py is 5,700 lines.** Do not split it without explicit discussion — the risk outweighs the benefit at current scale.
 - **No over-engineering.** Don't add abstractions for one-time use. Don't add error handling for scenarios that can't happen.
 
@@ -57,7 +57,7 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `config/job_titles.txt` | Category patterns + exclusions (lines starting with `!`) |
 | `config/district_registry.yaml` | All districts: name, URL, scraper type, region |
 | `data/*.csv` | Salary schedule CSVs (one per district) |
-| `tests/` | 88 pytest tests across 4 files |
+| `tests/` | 148 pytest tests across 5 files |
 
 ---
 
@@ -252,9 +252,9 @@ The scraper cron will NOT run locally unless `RUN_SCRAPER=true`. Safe to omit.
 ## Testing
 
 ```bash
-python -m pytest tests/ -q        # all 88 tests
-python -m pytest tests/ -v        # verbose
-python -m pytest tests/test_scrapers.py -v   # specific file
+python3 -m pytest tests/ -q        # all 148 tests
+python3 -m pytest tests/ -v        # verbose
+python3 -m pytest tests/test_scrapers.py -v   # specific file
 ```
 
 | Test file | Covers |
@@ -263,8 +263,9 @@ python -m pytest tests/test_scrapers.py -v   # specific file
 | `test_email_services.py` | Email generation, subscriber matching, digest formatting (347 lines) |
 | `test_salary_validator.py` | Salary sanity bound checks (177 lines) |
 | `test_scrape_orchestrator.py` | Orchestrator dedup + upsert logic (167 lines) |
+| `test_salary_utils.py` | Step-band conversion, lane sort, filename parsing, `_parse_lane`, `_generate_job_id`, title categorization, exclusion logic |
 
-**Gaps**: No tests for salary calculation logic (step lookup, experience cap, fallback chain, stipends, step-band conversion). This is the highest-risk untested area.
+**Remaining gaps**: `resolve_floor_match_lane()` (requires live DB), salary endpoint integration tests (experience cap + stipend + step-band end-to-end).
 
 ---
 
