@@ -4566,9 +4566,9 @@ async def salary_wizard_import(
     school_year = body.get("school_year", "").strip()
     schedule = body.get("schedule", [])
     rules = body.get("rules") or {}
-    source_file = body.get("source_file", "").strip()
+    source_file = (body.get("source_file") or rules.get("source_file") or "").strip()
     pdf_key = body.get("pdf_key", "").strip()
-    extraction_flags = body.get("extraction_flags") or {}
+    extraction_flags = body.get("extraction_flags") or rules.get("extraction_flags") or {}
     effective_date = (extraction_flags.get("effective_date") or "").strip()
     pay_model = str(rules.get("pay_model") or "standard").strip().lower() or "standard"
     force_reason = body.get("force_reason", "").strip()
@@ -4722,7 +4722,8 @@ async def salary_wizard_import(
                     source_url,
                 )
         except Exception as exc:
-            logger.warning("Failed to upsert salary rules for %s: %s", district_name, exc)
+            logger.error("Failed to upsert salary rules for %s: %s", district_name, exc)
+            raise HTTPException(status_code=500, detail=f"Salary rules save failed: {exc}")
 
     # Prune overrides whose lane_step key no longer exists in the new schedule
     try:
