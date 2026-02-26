@@ -3656,7 +3656,7 @@
       html += '<th class="step-col">Step</th>';
       for (const lane of lanes) {
         const laneJs = esc(lane).replace(/'/g, "\\'");
-        html += `<th data-lanes="${esc(lane)}" title="Double-click to manage lane tags" ondblclick="startLaneRename(this,'${laneJs}')" style="cursor:pointer;"><span class="lane-badge-wrap" style="display:inline-flex;gap:3px;flex-wrap:wrap;justify-content:center;">${_renderLaneBadges(lane)}</span></th>`;
+        html += `<th data-lanes="${esc(lane)}" draggable="true" ondragstart="_colDragStart(event,this)" ondragover="_colDragOver(event,this)" ondragleave="_colDragLeave(this)" ondrop="_colDrop(event,this)" ondragend="_colDragEnd(this)" title="Double-click to manage lane tags · Drag to reorder columns" ondblclick="startLaneRename(this,'${laneJs}')" style="cursor:grab;"><span class="lane-badge-wrap" style="display:inline-flex;gap:3px;flex-wrap:wrap;justify-content:center;">${_renderLaneBadges(lane)}</span></th>`;
       }
       html += '</tr></thead><tbody>';
 
@@ -3697,6 +3697,63 @@
 
       // Render "Add Row" form beneath the grid
       _renderAddRowForm(lanes);
+    }
+
+    // ── Column drag-to-reorder ────────────────────────────────────────────────
+    let _dragColIdx = null;
+
+    function _colDragStart(e, th) {
+      _dragColIdx = Array.from(th.parentElement.children).indexOf(th);
+      e.dataTransfer.effectAllowed = 'move';
+      th.style.opacity = '0.45';
+    }
+
+    function _colDragOver(e, th) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      th.style.background = '#ebf8ff';
+      th.style.outline = '2px dashed #90cdf4';
+    }
+
+    function _colDragLeave(th) {
+      th.style.background = '';
+      th.style.outline = '';
+    }
+
+    function _colDrop(e, th) {
+      e.preventDefault();
+      th.style.background = '';
+      th.style.outline = '';
+      const toIdx = Array.from(th.parentElement.children).indexOf(th);
+      if (_dragColIdx === null || _dragColIdx === toIdx) return;
+      _moveColumn(_dragColIdx, toIdx);
+      _dragColIdx = null;
+    }
+
+    function _colDragEnd(th) {
+      th.style.opacity = '';
+      document.querySelectorAll('#salary-pivot-container thead th').forEach(t => {
+        t.style.background = '';
+        t.style.outline = '';
+      });
+    }
+
+    function _moveColumn(fromIdx, toIdx) {
+      const table = document.querySelector('#salary-pivot-container table.salary-pivot');
+      if (!table) return;
+      const headerRow = table.querySelector('thead tr');
+      const ths = Array.from(headerRow.children);
+      const fromTh = ths[fromIdx];
+      const toTh   = ths[toIdx];
+      if (fromIdx < toIdx) headerRow.insertBefore(fromTh, toTh.nextSibling);
+      else                 headerRow.insertBefore(fromTh, toTh);
+      for (const tr of table.querySelectorAll('tbody tr')) {
+        const cells  = Array.from(tr.children);
+        const fromTd = cells[fromIdx];
+        const toTd   = cells[toIdx];
+        if (fromIdx < toIdx) tr.insertBefore(fromTd, toTd.nextSibling);
+        else                 tr.insertBefore(fromTd, toTd);
+      }
     }
 
     function _renderAddRowForm(lanes) {
