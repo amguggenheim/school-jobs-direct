@@ -99,14 +99,16 @@ class BrowserScraper(BaseScraper):
             try:
                 page.click("text=View All Jobs", timeout=10000)
                 page.wait_for_timeout(5000)
-            except Exception:
-                pass
+            except Exception as exc:
+                # Button may not exist on all PeopleSoft versions — not an error
+                logger.debug("[%s] 'View All Jobs' button not found or click failed: %s", self.district_name, exc)
 
             try:
                 page.click("text=Search Jobs", timeout=5000)
                 page.wait_for_timeout(5000)
-            except Exception:
-                pass
+            except Exception as exc:
+                # Button may not exist on all PeopleSoft versions — not an error
+                logger.debug("[%s] 'Search Jobs' button not found or click failed: %s", self.district_name, exc)
 
             all_listings: list[JobListing] = []
             for page_num in range(1, _MAX_PAGES + 1):
@@ -166,10 +168,12 @@ class BrowserScraper(BaseScraper):
             for frame in page.frames[1:]:  # skip main frame
                 try:
                     parts.append(frame.inner_text("body"))
-                except Exception:
-                    pass
-        except Exception:
-            pass
+                except Exception as exc:
+                    # Cross-origin or detached frames are expected — log at debug only
+                    logger.debug("[%s] Could not extract text from iframe: %s", self.district_name, exc)
+        except Exception as exc:
+            # page.frames access itself failed — log so we know iframe collection is broken
+            logger.warning("[%s] Failed to iterate page frames: %s", self.district_name, exc)
 
         combined = "\n".join(parts)
         logger.debug(

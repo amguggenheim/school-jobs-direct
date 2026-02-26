@@ -276,8 +276,9 @@ def _normalize_district_name(district_name: str) -> str:
                 "District fuzzy match: %r → %r", district_name.strip(), matches[0]
             )
             return matches[0]
-    except Exception:
-        pass
+    except Exception as exc:
+        # Falls back to the original name — log so we know matching is broken
+        logger.warning("Fuzzy district name match failed for %r: %s", district_name, exc)
     return district_name
 
 
@@ -2693,11 +2694,16 @@ def _run_query_picker(question: str) -> dict:
     )
 
     client = genai.Client(api_key=api_key)
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=[prompt],
-    )
-    raw_text = response.text.strip()
+    try:
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=[prompt],
+        )
+        raw_text = response.text.strip()
+    except Exception as exc:
+        # Gemini API failure (rate limit, network, quota) — surface as 502 not 500
+        logger.error("Gemini query picker API call failed: %s", exc)
+        raise HTTPException(status_code=502, detail="Analytics query service unavailable. Please try again.")
 
     # Strip markdown fences if present
     if raw_text.startswith("```"):
@@ -3949,15 +3955,17 @@ async def salary_wizard_extract(
                     _row = _cur.fetchone()
                     if _row:
                         region = _row[0] or ""
-            except Exception:
-                pass
+            except Exception as exc:
+                # Non-fatal: region defaults to "" but salary audit rules may be wrong
+                logger.warning("Failed to load district region for %s: %s", district_name, exc)
 
             overrides = {}
             if district_name:
                 try:
                     overrides = await run_in_threadpool(db.get_audit_overrides, district_name)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    # Non-fatal: overrides default to {} but salary adjustments will be skipped
+                    logger.warning("Failed to load audit overrides for %s: %s", district_name, exc)
 
             def _build_year(entry: dict) -> dict:
                 sy = entry.get("school_year", "")
@@ -5111,15 +5119,17 @@ async def admin_salary_coverage(request: Request):
             _cur.execute("SELECT name, region FROM districts")
             for _drow in _cur.fetchall():
                 district_regions[_drow[0]] = _drow[1] or ""
-    except Exception:
-        pass
+    except Exception as exc:
+        # Non-fatal: coverage view will show empty regions, audit flags may be wrong
+        logger.warning("Failed to load district regions for coverage view: %s", exc)
 
     # Load all audit overrides in one query
     all_overrides: dict = {}
     try:
         all_overrides = await run_in_threadpool(db.get_all_audit_overrides)
-    except Exception:
-        pass
+    except Exception as exc:
+        # Non-fatal: salary audit overrides will be skipped for all districts
+        logger.warning("Failed to load audit overrides for coverage view: %s", exc)
 
     result = []
     for r in summary_rows:
