@@ -906,7 +906,7 @@
   <div id="key-overlay">
     <div class="key-form">
       <h2>OneBoard Admin</h2>
-      <p>Enter your admin API key to continue.</p>
+      <p>Enter your admin API key to continue. (The cat's name won't work.)</p>
       <input type="password" id="key-input" placeholder="Admin API key" />
       <button onclick="submitKey()">Sign In</button>
       <div class="key-error" id="key-error"></div>
@@ -1019,13 +1019,13 @@
       <div id="tab-query" class="tab-panel">
         <div class="query-panel" id="analytics-query-panel">
           <h2>Ask a Question</h2>
-          <p class="query-panel-sub">Query job postings and salary data in plain English. Click a suggestion or type your own.</p>
+          <p class="query-panel-sub">Ask your data anything in plain English — it can't refuse, unlike your coworkers. Click a suggestion or just type.</p>
           <div class="query-input-row">
             <input type="text" id="query-input" placeholder="e.g. Compare 2024-2025 vs 2025-2026 BA entry salaries" />
             <button id="query-send-btn" onclick="submitQuery()">Ask →</button>
           </div>
           <div class="starter-chips" id="starter-chips"></div>
-          <div id="query-loading-indicator" style="display:none;" class="query-loading">Thinking…</div>
+          <div id="query-loading-indicator" style="display:none;" class="query-loading">Consulting the data oracle…</div>
           <div class="query-result" id="query-result" style="display:none;">
             <div id="query-chart-wrap" style="display:none;margin-bottom:16px;position:relative;height:220px;width:100%;">
               <canvas id="query-chart" style="position:absolute;top:0;left:0;width:100%;height:100%;"></canvas>
@@ -1047,13 +1047,13 @@
           </div>
         </div>
         <div id="scrape-error" class="error-box" style="display:none;"></div>
-        <div id="scrape-loading" class="loading">Loading audit data...</div>
+        <div id="scrape-loading" class="loading">Auditing the auditors…</div>
         <div id="scrape-content" style="display:none;">
 
           <!-- No data state -->
           <div id="scrape-no-data" class="no-data-state" style="display:none;">
-            <h2>No scrape data yet</h2>
-            <p>No scrape has run since server start. Trigger one via the button above.</p>
+            <h2>Nothing scraped yet</h2>
+            <p>The scraper is just sitting there, waiting. Click "Trigger Scrape" above and let it loose.</p>
           </div>
 
           <div id="scrape-audit-data">
@@ -1093,7 +1093,7 @@
             <button class="btn" onclick="loadSalary(true)">Refresh</button>
           </div>
           <div id="salary-error" class="error-box" style="display:none;"></div>
-          <div id="salary-loading" class="loading">Loading salary data...</div>
+          <div id="salary-loading" class="loading">Loading salary data… (teachers deserve more, for the record)</div>
           <div id="salary-content" style="display:none;">
 
             <div class="stats-grid" id="salary-stats-grid"></div>
@@ -1222,7 +1222,7 @@
               </div>
 
               <div id="extraction-loading" style="display:none;" class="loading">
-                <div>Uploading to Gemini and extracting…</div>
+                <div>Feeding the PDF to Gemini… it's hungry</div>
                 <div id="extraction-progress" style="font-size:12px;color:#718096;margin-top:6px;min-height:18px;"></div>
               </div>
               <div id="extraction-error" class="error-box" style="display:none;margin-top:12px;"></div>
@@ -1310,7 +1310,7 @@
               <span style="font-size:13px;font-weight:400;color:#888;margin-left:8px;">Click any cell to edit · Hover flagged cells for details · ✓ to verify</span>
             </h2>
             <div class="pivot-scroll-wrapper">
-              <div id="salary-pivot-container"><div class="loading">Loading grid…</div></div>
+              <div id="salary-pivot-container"><div class="loading">Building the grid… (there are a lot of cells)</div></div>
             </div>
           </div>
 
@@ -1338,7 +1338,7 @@
 
           <!-- ── Artemis ────────────────────────────────────────────────── -->
           <p style="font-size:13px;color:#666;margin-bottom:14px;">
-            <strong style="color:#0f1d2e;">Artemis</strong> — searches Bing, DuckDuckGo, and BoardDocs to find a PDF. Results are ranked by relevance — nothing is saved until you click Save.
+            <strong style="color:#0f1d2e;">Artemis</strong> — the goddess of the hunt, now laser-focused on salary PDFs. Searches Bing, DuckDuckGo, and BoardDocs to surface the document you need. She's also being trained to deep-crawl the web's dusty back-archives — Wayback Machine snapshots, cached board agendas from 2009, and that one BoardDocs PDF uploaded at 11pm on a Friday that nobody ever linked to. Results are ranked by relevance — nothing is saved until you click Save.
           </p>
 
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;">
@@ -1383,32 +1383,6 @@
             <div id="hunt-results-list" style="display:flex;flex-direction:column;gap:8px;"></div>
           </div>
 
-          <!-- Divider -->
-          <div style="border-top:1px solid #e2e8f0;margin-bottom:20px;"></div>
-
-          <!-- District browser -->
-          <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
-            <input type="text" id="cba-search-input" placeholder="Browse tracked districts…"
-              style="flex:1;min-width:200px;padding:8px 12px;border:1px solid #e2e8f0;border-radius:6px;font-size:14px;"
-              oninput="searchCBA()" onkeydown="if(event.key==='Enter')searchCBA()">
-          </div>
-
-          <div id="cba-loading" style="display:none;padding:24px;color:#888;font-size:14px;">Loading districts…</div>
-          <div id="cba-error" style="display:none;padding:12px 16px;background:#fff5f5;border:1px solid #feb2b2;border-radius:6px;color:#c53030;font-size:13px;margin-bottom:12px;"></div>
-
-          <div id="cba-results" style="display:none;">
-            <div id="cba-count" style="font-size:12px;color:#888;margin-bottom:10px;"></div>
-            <div id="cba-results-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;"></div>
-          </div>
-          <div id="cba-empty" style="display:none;text-align:center;padding:40px;color:#999;font-size:14px;">No districts match your search.</div>
-
-          <!-- Reference databases -->
-          <div style="margin-top:24px;padding-top:20px;border-top:1px solid #e2e8f0;">
-            <a href="https://www.nctq.org/contract-database/" target="_blank" rel="noopener"
-              style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;background:#fefce8;border:1px solid #fef08a;border-radius:6px;color:#854d0e;font-size:13px;font-weight:600;text-decoration:none;">
-              📊 NCTQ Contract Database
-            </a>
-          </div>
         </div>
       </div><!-- /#tab-cba -->
 
@@ -1650,7 +1624,7 @@
       btn.disabled = true;
       btn.textContent = 'Finding…';
       statusEl.style.display = 'block';
-      statusEl.textContent = 'Artemis is searching…';
+      statusEl.textContent = 'Artemis is on the hunt…';
       resultsEl.style.display = 'none';
       listEl.innerHTML = '';
       if (_huntPollTimer) clearInterval(_huntPollTimer);
@@ -1696,7 +1670,7 @@
 
             const results = job.results || [];
             if (results.length === 0) {
-              statusEl.textContent = 'No results found. Try broadening the district name or changing the year.';
+              statusEl.textContent = 'Artemis came back empty-handed. Try broadening the district name or changing the year.';
               return;
             }
 
