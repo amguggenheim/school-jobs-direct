@@ -1438,15 +1438,32 @@
             </div>
           </div>
 
-          <!-- Live log -->
-          <div id="dig-log-wrap" style="display:none;margin-top:4px;">
-            <div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:4px;">Live log</div>
-            <pre id="dig-log"
-              style="background:#0f1d2e;color:#a3e635;font-size:11px;padding:12px;border-radius:6px;max-height:260px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;"></pre>
-          </div>
+          <!-- Progress board (shown while running + after complete) -->
+          <div id="dig-board" style="display:none;margin-top:16px;">
 
-          <!-- Summary table -->
-          <div id="dig-summary" style="display:none;margin-top:14px;font-size:13px;"></div>
+            <!-- Header row -->
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
+              <div id="dig-pb-header" style="font-size:13px;font-weight:600;color:#0f1d2e;"></div>
+              <div id="dig-pb-elapsed" style="font-size:11px;color:#64748b;font-variant-numeric:tabular-nums;"></div>
+            </div>
+
+            <!-- Progress bar -->
+            <div style="background:#e2e8f0;border-radius:4px;height:6px;margin-bottom:14px;overflow:hidden;">
+              <div id="dig-pb-fill" style="height:100%;background:#0f1d2e;border-radius:4px;width:0%;transition:width .5s ease;"></div>
+            </div>
+
+            <!-- Per-district rows -->
+            <div id="dig-pb-districts" style="display:flex;flex-direction:column;gap:5px;"></div>
+
+            <!-- Collapsible raw log -->
+            <details id="dig-log-details" style="margin-top:14px;">
+              <summary style="cursor:pointer;font-size:11px;font-weight:600;color:#64748b;user-select:none;list-style:none;display:flex;align-items:center;gap:5px;">
+                <span id="dig-log-toggle-icon">▶</span> Raw log
+              </summary>
+              <pre id="dig-log"
+                style="background:#0f1d2e;color:#a3e635;font-size:11px;padding:12px;border-radius:6px;max-height:220px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;margin-top:6px;"></pre>
+            </details>
+          </div>
 
         </div>
       </div><!-- /#tab-cba -->
@@ -1854,12 +1871,33 @@
       btn.disabled = true;
       btn.textContent = 'Digging…';
 
-      const logWrap = document.getElementById('dig-log-wrap');
-      const logEl = document.getElementById('dig-log');
-      const summaryEl = document.getElementById('dig-summary');
-      logWrap.style.display = 'block';
-      logEl.textContent = 'Starting dig…\n';
-      summaryEl.style.display = 'none';
+      // Show & reset board
+      const board = document.getElementById('dig-board');
+      const logEl  = document.getElementById('dig-log');
+      board.style.display = 'block';
+      logEl.textContent = '';
+      document.getElementById('dig-pb-fill').style.width = '0%';
+      document.getElementById('dig-pb-header').textContent = 'Starting…';
+      document.getElementById('dig-pb-elapsed').textContent = '';
+      _renderDigRows(districts, null, {}, autoSubmit);
+
+      // Flip log toggle icon when <details> opens/closes
+      const details = document.getElementById('dig-log-details');
+      const toggleIcon = document.getElementById('dig-log-toggle-icon');
+      details.addEventListener('toggle', () => {
+        toggleIcon.textContent = details.open ? '▼' : '▶';
+      });
+
+      const startedAt = Date.now() / 1000;
+
+      // Elapsed timer
+      const elapsedEl = document.getElementById('dig-pb-elapsed');
+      const _elapsedTimer = setInterval(() => {
+        const s = Math.round(Date.now() / 1000 - startedAt);
+        const mm = String(Math.floor(s / 60)).padStart(2, '0');
+        const ss = String(s % 60).padStart(2, '0');
+        elapsedEl.textContent = mm + ':' + ss;
+      }, 1000);
 
       try {
         const startResp = await fetch('/api/admin/bulk-dig', {
@@ -1870,7 +1908,7 @@
         if (!startResp.ok) throw new Error('HTTP ' + startResp.status);
         const { job_id } = await startResp.json();
 
-        // Poll for progress
+        // Poll for progress every 2.5 s
         let lastLogLen = 0;
         await new Promise((resolve, reject) => {
           const poll = setInterval(async () => {
@@ -1881,17 +1919,18 @@
               if (!r.ok) return;
               const job = await r.json();
 
-              // Append new log lines
+              // Append new log lines (raw log inside <details>)
               if (job.log && job.log.length > lastLogLen) {
-                const newLines = job.log.slice(lastLogLen).join('\n');
-                logEl.textContent += newLines + '\n';
+                logEl.textContent += job.log.slice(lastLogLen).join('\n') + '\n';
                 logEl.scrollTop = logEl.scrollHeight;
                 lastLogLen = job.log.length;
               }
 
+              // Update progress board on every poll
+              _updateDigBoard(job, districts, autoSubmit);
+
               if (job.status === 'done') {
                 clearInterval(poll);
-                _renderDigSummary(job.summary, summaryEl, autoSubmit);
                 resolve();
               } else if (job.status === 'error') {
                 clearInterval(poll);
@@ -1908,21 +1947,72 @@
         logEl.textContent += `\nFailed: ${e.message}\n`;
         btn.textContent = 'Start Dig';
         btn.disabled = false;
+      } finally {
+        clearInterval(_elapsedTimer);
       }
     }
 
-    function _renderDigSummary(summary, el, autoSubmit) {
-      if (!summary || !Object.keys(summary).length) return;
-      let html = '<div style="font-size:12px;font-weight:600;color:#475569;margin-bottom:8px;">Vault summary</div>';
-      html += '<table style="width:100%;border-collapse:collapse;font-size:12px;">';
-      html += '<tr style="background:#f8fafc;"><th style="text-align:left;padding:5px 8px;border:1px solid #e2e8f0;">District</th><th style="padding:5px 8px;border:1px solid #e2e8f0;">Wayback</th><th style="padding:5px 8px;border:1px solid #e2e8f0;">BoardDocs</th>' + (autoSubmit ? '<th style="padding:5px 8px;border:1px solid #e2e8f0;">Queued</th>' : '') + '</tr>';
-      for (const [district, counts] of Object.entries(summary)) {
-        html += `<tr><td style="padding:5px 8px;border:1px solid #e2e8f0;">${esc(district)}</td><td style="text-align:center;padding:5px 8px;border:1px solid #e2e8f0;">${counts.wayback}</td><td style="text-align:center;padding:5px 8px;border:1px solid #e2e8f0;">${counts.boarddocs}</td>${autoSubmit ? `<td style="text-align:center;padding:5px 8px;border:1px solid #e2e8f0;">${counts.queued||0}</td>` : ''}</tr>`;
+    // Update the visual progress board from a poll response
+    function _updateDigBoard(job, districts, autoSubmit) {
+      const total = job.districts_total || districts.length;
+      const done  = job.districts_done || 0;
+      const pct   = total > 0 ? Math.round((done / total) * 100) : 0;
+
+      // Progress bar
+      document.getElementById('dig-pb-fill').style.width = pct + '%';
+
+      // Header text
+      const isDone = job.status === 'done';
+      const isErr  = job.status === 'error';
+      if (isDone) {
+        const total_pdfs = Object.values(job.summary || {}).reduce((s, v) => s + (v.wayback||0) + (v.boarddocs||0), 0);
+        document.getElementById('dig-pb-header').textContent =
+          `Dig complete — ${total_pdfs} PDF${total_pdfs !== 1 ? 's' : ''} found across ${total} district${total !== 1 ? 's' : ''}`;
+        document.getElementById('dig-pb-fill').style.background = '#16a34a';
+      } else if (isErr) {
+        document.getElementById('dig-pb-header').textContent = 'Dig failed';
+        document.getElementById('dig-pb-fill').style.background = '#dc2626';
+      } else {
+        document.getElementById('dig-pb-header').textContent =
+          `Running — ${done} / ${total} district${total !== 1 ? 's' : ''} complete`;
       }
-      html += '</table>';
-      if (autoSubmit) html += '<p style="font-size:11px;color:#64748b;margin-top:6px;">Queued PDFs are processing in the Salary Wizard tab.</p>';
-      el.innerHTML = html;
-      el.style.display = 'block';
+
+      _renderDigRows(districts, job.current_district, job.summary || {}, autoSubmit, isDone || isErr);
+    }
+
+    // Render per-district status rows
+    function _renderDigRows(districts, currentDistrict, summary, autoSubmit, allDone) {
+      const container = document.getElementById('dig-pb-districts');
+      const rows = districts.map(d => {
+        const name = d.district;
+        const counts = summary[name];
+        const isCurrent = !allDone && currentDistrict === name;
+        const isDone = !!counts;
+
+        let icon, iconColor, bg, statusText;
+        if (isDone) {
+          const wb = counts.wayback || 0;
+          const bd = counts.boarddocs || 0;
+          const total = wb + bd;
+          icon = '✓'; iconColor = '#16a34a'; bg = '#f0fdf4';
+          statusText = total > 0
+            ? `WB: ${wb} · BD: ${bd}${autoSubmit ? ` · Q: ${counts.queued||0}` : ''}`
+            : 'No PDFs found';
+        } else if (isCurrent) {
+          icon = '◌'; iconColor = '#2563eb'; bg = '#eff6ff';
+          statusText = 'Scanning…';
+        } else {
+          icon = '·'; iconColor = '#cbd5e1'; bg = '#f8fafc';
+          statusText = 'Pending';
+        }
+
+        return `<div style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:${bg};border-radius:6px;font-size:12px;">
+          <span style="color:${iconColor};font-size:15px;width:16px;text-align:center;flex-shrink:0;line-height:1;">${icon}</span>
+          <span style="font-weight:600;color:#0f1d2e;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(name)}</span>
+          <span style="color:#64748b;white-space:nowrap;font-size:11px;">${statusText}</span>
+        </div>`;
+      });
+      container.innerHTML = rows.join('');
     }
 
     window.addEventListener('hashchange', () => {

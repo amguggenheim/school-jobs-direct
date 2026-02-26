@@ -4604,6 +4604,10 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
         "log": [],
         "summary": {},
         "error": None,
+        "current_district": None,
+        "districts_done": 0,
+        "districts_total": len(districts),
+        "started_at": time.time(),
     }
 
     def _run():
@@ -4622,6 +4626,7 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
             for row in districts:
                 name = row["district"]
                 summary[name] = {"wayback": 0, "boarddocs": 0, "queued": 0}
+                _dig_jobs[job_id]["current_district"] = name
 
                 if source in ("wayback", "both"):
                     _log(f"[{name}] Wayback: scanning archived PDFs…")
@@ -4713,6 +4718,11 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
                     summary[name]["queued"] = queued
                     _log(f"[{name}] {queued} PDFs queued for wizard extraction")
 
+                # Write partial progress after each district
+                _dig_jobs[job_id]["districts_done"] += 1
+                _dig_jobs[job_id]["summary"] = dict(summary)
+
+            _dig_jobs[job_id]["current_district"] = None
             _dig_jobs[job_id]["status"] = "done"
             _dig_jobs[job_id]["summary"] = summary
             total = sum(v["wayback"] + v["boarddocs"] for v in summary.values())
