@@ -1166,6 +1166,9 @@
 
               <!-- Extraction result -->
               <div id="extraction-result" style="display:none;margin-top:20px;">
+                <div style="display:flex;justify-content:flex-end;margin-bottom:6px;">
+                  <button onclick="document.getElementById('extraction-result').style.display='none';document.getElementById('pdf-upload').value='';document.getElementById('pdf-filename').textContent='Choose PDF(s)…';" style="background:none;border:1px solid #e2e8f0;border-radius:4px;padding:3px 10px;font-size:12px;color:#718096;cursor:pointer;" title="Clear extraction">✕ Clear</button>
+                </div>
                 <div id="extraction-audit-box" style="margin-bottom:14px;"></div>
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
                   <div style="flex:1;min-width:0;">
@@ -2829,48 +2832,46 @@
       document.getElementById('batch-results').style.display = 'none';
       _lastExtractionResult = null;
 
-      // Progress steps — timed to match the server-side extraction phases
-      const _PROGRESS_STEPS = [
-        { msg: '🔍 Scanning PDF structure…',             ms: 2500  },
-        { msg: '📤 Uploading to Gemini…',                ms: 5000  },
-        { msg: '⏳ Gemini processing file…',             ms: 5000  },
-        { msg: '📊 Extracting salary grid…',             ms: 18000 },
-        { msg: '🔎 Checking for missing columns…',       ms: 7000  },
-        { msg: '✅ Verifying row completeness…',         ms: 7000  },
-        { msg: '🏁 Finishing up…',                       ms: 99999 },
-      ];
       const _progressEl = document.getElementById('extraction-progress');
-      let _progressIdx = 0;
-      let _progressTimer = null;
-      function _advanceProgress() {
-        if (_progressIdx >= _PROGRESS_STEPS.length) return;
-        _progressEl.textContent = _PROGRESS_STEPS[_progressIdx].msg;
-        _progressTimer = setTimeout(_advanceProgress, _PROGRESS_STEPS[_progressIdx].ms);
-        _progressIdx++;
-      }
-      _advanceProgress();
 
       try {
+        // Submit job — returns immediately with a job_id
         const formData = new FormData();
         formData.append('file', fileInput.files[0]);
-        const resp = await fetch('/api/admin/salary-wizard', {
+        const submitResp = await fetch('/api/admin/salary-wizard', {
           method: 'POST',
           headers: { 'X-Admin-Key': adminKey },
           body: formData,
         });
-        if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
-        if (!resp.ok) {
-          const err = await resp.json().catch(() => ({ detail: 'HTTP ' + resp.status }));
-          throw new Error(err.detail || 'HTTP ' + resp.status);
+        if (submitResp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+        if (!submitResp.ok) {
+          const err = await submitResp.json().catch(() => ({ detail: 'HTTP ' + submitResp.status }));
+          throw new Error(err.detail || 'HTTP ' + submitResp.status);
         }
-        const data = await resp.json();
+        const { job_id } = await submitResp.json();
+
+        // Poll until done
+        _progressEl.textContent = '📤 Uploaded — Gemini is working…';
+        const data = await new Promise((resolve, reject) => {
+          const interval = setInterval(async () => {
+            try {
+              const r = await fetch(`/api/admin/salary-wizard/job/${job_id}`, {
+                headers: { 'X-Admin-Key': adminKey },
+              });
+              if (!r.ok) return;
+              const job = await r.json();
+              if (job.progress) _progressEl.textContent = job.progress;
+              if (job.status === 'done') { clearInterval(interval); resolve(job.result); }
+              else if (job.status === 'error') { clearInterval(interval); reject(new Error(job.error || 'Extraction failed')); }
+            } catch (_) { /* keep polling */ }
+          }, 2500);
+        });
+
         _lastExtractionResult = data;
-        clearTimeout(_progressTimer);
         _progressEl.textContent = '';
         loading.style.display = 'none';
         renderExtractionResult(data);
       } catch (e) {
-        clearTimeout(_progressTimer);
         _progressEl.textContent = '';
         loading.style.display = 'none';
         errBox.style.display = 'block';

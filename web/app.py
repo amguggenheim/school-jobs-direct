@@ -3405,7 +3405,7 @@ def _parse_gemini_json(text: str, sidecar_path: "Path | None" = None,
     ) from exc
 
 
-def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | None" = None) -> dict:
+def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | None" = None, progress_cb=None) -> dict:
     """Upload PDF bytes to Gemini, extract salary data, return raw parsed dict.
 
     Runs synchronously — call via run_in_threadpool from async context.
@@ -3456,6 +3456,9 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
         if state != "ACTIVE":
             raise RuntimeError(f"Gemini processing failed: {state}")
 
+        if progress_cb:
+            progress_cb("📊 Extracting salary grid…")
+
         def _call_gemini(prompt: str, max_tokens: int = 32768) -> str:
             """Call Gemini with retry on 429. Returns response text."""
             last_exc = None
@@ -3501,6 +3504,9 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
             )
             _was_truncated = bool(_truncated)
 
+            if progress_cb:
+                progress_cb("🔎 Checking for missing columns…")
+
             # ── Second pass: catch missing DOC/Doctorate column ───────────────
             for year_entry in (result.get("years") or []):
                 schedule = year_entry.get("schedule") or []
@@ -3529,6 +3535,9 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
                             logger.info("[Gemini] Added %d DOC rows (%s)", len(doc_rows), lane_name)
                     except Exception as exc:
                         logger.warning("[Gemini] DOC follow-up failed: %s", exc)
+
+            if progress_cb:
+                progress_cb("✅ Verifying row completeness…")
 
             # ── Third pass: catch missing bottom rows ─────────────────────────
             # If pdfplumber detected more steps than Gemini extracted, request the gap.
@@ -3868,12 +3877,16 @@ def _audit_salary_rows(rows: list, region: str = "", overrides: dict = None) -> 
     }
 
 
+_extract_jobs: dict[str, dict] = {}
+
+
 @app.post("/api/admin/salary-wizard")
 async def salary_wizard_extract(
     request: Request,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
 ):
-    """Upload a salary schedule PDF, extract with Gemini, return audited JSON."""
+    """Upload a salary schedule PDF, start async Gemini extraction, return {job_id}."""
     _check_admin_key(request)
 
     if not file.filename.lower().endswith(".pdf"):
@@ -3890,123 +3903,133 @@ async def salary_wizard_extract(
         pdf_storage_path.write_bytes(pdf_bytes)
     sidecar_path = _WIZARD_PDF_DIR / f"{pdf_key}.raw.txt"
 
-    try:
-        raw = await run_in_threadpool(_run_salary_gemini, pdf_bytes, file.filename, sidecar_path)
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.error("Gemini salary extraction failed: %s", exc)
-        raise HTTPException(status_code=500, detail=f"Gemini extraction failed: {exc}")
+    filename = file.filename
+    job_id = _uuid.uuid4().hex[:10]
+    _extract_jobs[job_id] = {"status": "running", "progress": "📤 Uploading to Gemini…", "result": None, "error": None}
 
-    district_name = raw.get("district_name", "").strip()
-    year_entries = raw.get("years") or []
-    all_years = [e.get("school_year", "") for e in year_entries if e.get("school_year")]
-
-    # If the filename follows the admin naming convention "District Name - YYYY-YYYY.pdf",
-    # use it as the primary source of truth — overrides Gemini's extraction.
-    fn_district, fn_year = _parse_filename_hint(file.filename)
-    if fn_district:
-        normalized = _normalize_district_name(fn_district)
-        district_name = normalized or fn_district
-        logger.info("Filename hint: district=%r → normalized=%r, year=%r", fn_district, district_name, fn_year)
-
-    # Look up district region and audit overrides once (shared across all years)
-    region = ""
-    try:
-        with db._cursor() as _cur:
-            _cur.execute("SELECT region FROM districts WHERE LOWER(name) = LOWER(%s)", (district_name,))
-            _row = _cur.fetchone()
-            if _row:
-                region = _row[0] or ""
-    except Exception:
-        pass
-
-    overrides = {}
-    if district_name:
+    async def _run():
         try:
-            overrides = await run_in_threadpool(db.get_audit_overrides, district_name)
-        except Exception:
-            pass
+            def _cb(msg: str):
+                _extract_jobs[job_id]["progress"] = msg
 
-    def _pi(v):
-        try:
-            return int(str(v).strip().replace(",", "")) if v else None
-        except (ValueError, TypeError):
-            return None
+            raw = await run_in_threadpool(_run_salary_gemini, pdf_bytes, filename, sidecar_path, _cb)
 
-    def _build_year(entry: dict) -> dict:
-        sy = entry.get("school_year", "")
-        rows: list[dict] = []
-        for item in (entry.get("schedule") or []):
+            _extract_jobs[job_id]["progress"] = "🏁 Wrapping up…"
+
+            district_name = raw.get("district_name", "").strip()
+            year_entries = raw.get("years") or []
+            all_years = [e.get("school_year", "") for e in year_entries if e.get("school_year")]
+
+            fn_district, fn_year = _parse_filename_hint(filename)
+            if fn_district:
+                normalized = _normalize_district_name(fn_district)
+                district_name = normalized or fn_district
+                logger.info("Filename hint: district=%r → normalized=%r, year=%r", fn_district, district_name, fn_year)
+
+            region = ""
             try:
-                if isinstance(item, list) and len(item) >= 3:
-                    exp_yr, edu_lane, sal_amt = item[0], item[1], item[2]
-                elif isinstance(item, dict):
-                    exp_yr = item["experience_years"]
-                    edu_lane = item["education_lane"]
-                    sal_amt = item["salary_amount"]
-                else:
-                    continue
-                rows.append({
-                    "district_name": district_name,
-                    "school_year": sy,
-                    "experience_years": int(exp_yr),
-                    "education_lane": _normalize_lane_name(str(edu_lane)),
-                    "salary_amount": int(sal_amt),
-                })
-            except (KeyError, ValueError, TypeError, IndexError):
+                with db._cursor() as _cur:
+                    _cur.execute("SELECT region FROM districts WHERE LOWER(name) = LOWER(%s)", (district_name,))
+                    _row = _cur.fetchone()
+                    if _row:
+                        region = _row[0] or ""
+            except Exception:
                 pass
-        # Rules are entered manually via the admin UI — not extracted by Gemini
-        rules = {"max_entry_experience": None, "stipends": {}, "notes": ""}
-        raw_flags = entry.get("extraction_flags") or {}
-        extraction_flags = {
-            "salary_table_pages": [int(p) for p in (raw_flags.get("salary_table_pages") or []) if str(p).isdigit()],
-            "employee_classification": str(raw_flags.get("employee_classification") or "").strip(),
-            "document_status": str(raw_flags.get("document_status") or "Unknown").strip(),
-            "effective_date": str(raw_flags.get("effective_date") or "").strip(),
-            "board_approval_date": str(raw_flags.get("board_approval_date") or "").strip(),
-            "confidence": str(raw_flags.get("confidence") or "high").strip(),
-            "concerns": str(raw_flags.get("concerns") or "").strip(),
-        }
-        return {
-            "school_year": sy,
-            "schedule": rows,
-            "rules": rules,
-            "audit": _audit_salary_rows(rows, region=region, overrides=overrides),
-            "extraction_flags": extraction_flags,
-        }
 
-    year_schedules = [_build_year(e) for e in year_entries]
+            overrides = {}
+            if district_name:
+                try:
+                    overrides = await run_in_threadpool(db.get_audit_overrides, district_name)
+                except Exception:
+                    pass
 
-    # Primary year for top-level fields: filename year > current school year > last entry
-    primary = None
-    if fn_year:
-        primary = next((y for y in year_schedules if y["school_year"] == fn_year), None)
-        if primary is None and year_schedules:
-            # Filename year not in extracted years — create a stub for it so the
-            # import targets the correct year even if Gemini labelled it differently
-            stub = dict(year_schedules[-1]) if year_schedules else {"schedule": [], "rules": {}, "audit": {}, "extraction_flags": {}}
-            stub["school_year"] = fn_year
-            year_schedules.append(stub)
-            primary = stub
-    if primary is None:
-        primary = next((y for y in year_schedules if y["school_year"] == _CURRENT_SCHOOL_YEAR), None)
-    if primary is None and year_schedules:
-        primary = year_schedules[-1]
-    primary = primary or {"school_year": "", "schedule": [], "rules": {}, "audit": {}, "extraction_flags": {}}
+            def _build_year(entry: dict) -> dict:
+                sy = entry.get("school_year", "")
+                rows: list[dict] = []
+                for item in (entry.get("schedule") or []):
+                    try:
+                        if isinstance(item, list) and len(item) >= 3:
+                            exp_yr, edu_lane, sal_amt = item[0], item[1], item[2]
+                        elif isinstance(item, dict):
+                            exp_yr = item["experience_years"]
+                            edu_lane = item["education_lane"]
+                            sal_amt = item["salary_amount"]
+                        else:
+                            continue
+                        rows.append({
+                            "district_name": district_name,
+                            "school_year": sy,
+                            "experience_years": int(exp_yr),
+                            "education_lane": _normalize_lane_name(str(edu_lane)),
+                            "salary_amount": int(sal_amt),
+                        })
+                    except (KeyError, ValueError, TypeError, IndexError):
+                        pass
+                rules = {"max_entry_experience": None, "stipends": {}, "notes": ""}
+                raw_flags = entry.get("extraction_flags") or {}
+                extraction_flags = {
+                    "salary_table_pages": [int(p) for p in (raw_flags.get("salary_table_pages") or []) if str(p).isdigit()],
+                    "employee_classification": str(raw_flags.get("employee_classification") or "").strip(),
+                    "document_status": str(raw_flags.get("document_status") or "Unknown").strip(),
+                    "effective_date": str(raw_flags.get("effective_date") or "").strip(),
+                    "board_approval_date": str(raw_flags.get("board_approval_date") or "").strip(),
+                    "confidence": str(raw_flags.get("confidence") or "high").strip(),
+                    "concerns": str(raw_flags.get("concerns") or "").strip(),
+                }
+                return {
+                    "school_year": sy,
+                    "schedule": rows,
+                    "rules": rules,
+                    "audit": _audit_salary_rows(rows, region=region, overrides=overrides),
+                    "extraction_flags": extraction_flags,
+                }
 
-    return JSONResponse({
-        "district_name": district_name,
-        "school_year": primary["school_year"],
-        "all_years": all_years,
-        "schedule": primary["schedule"],
-        "rules": primary["rules"],
-        "extraction_flags": primary["extraction_flags"],
-        "pdf_key": pdf_key,
-        "source_file": file.filename,
-        "audit": primary["audit"],
-        "year_schedules": year_schedules,
-    })
+            year_schedules = [_build_year(e) for e in year_entries]
+
+            primary = None
+            if fn_year:
+                primary = next((y for y in year_schedules if y["school_year"] == fn_year), None)
+                if primary is None and year_schedules:
+                    stub = dict(year_schedules[-1]) if year_schedules else {"schedule": [], "rules": {}, "audit": {}, "extraction_flags": {}}
+                    stub["school_year"] = fn_year
+                    year_schedules.append(stub)
+                    primary = stub
+            if primary is None:
+                primary = next((y for y in year_schedules if y["school_year"] == _CURRENT_SCHOOL_YEAR), None)
+            if primary is None and year_schedules:
+                primary = year_schedules[-1]
+            primary = primary or {"school_year": "", "schedule": [], "rules": {}, "audit": {}, "extraction_flags": {}}
+
+            _extract_jobs[job_id]["status"] = "done"
+            _extract_jobs[job_id]["result"] = {
+                "district_name": district_name,
+                "school_year": primary["school_year"],
+                "all_years": all_years,
+                "schedule": primary["schedule"],
+                "rules": primary["rules"],
+                "extraction_flags": primary["extraction_flags"],
+                "pdf_key": pdf_key,
+                "source_file": filename,
+                "audit": primary["audit"],
+                "year_schedules": year_schedules,
+            }
+        except Exception as exc:
+            logger.error("Gemini salary extraction failed: %s", exc)
+            _extract_jobs[job_id]["status"] = "error"
+            _extract_jobs[job_id]["error"] = str(exc)
+
+    background_tasks.add_task(_run)
+    return JSONResponse({"job_id": job_id})
+
+
+@app.get("/api/admin/salary-wizard/job/{job_id}")
+async def salary_wizard_job_status(job_id: str, request: Request):
+    """Poll the status of an async salary extraction job."""
+    _check_admin_key(request)
+    job = _extract_jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return JSONResponse(job)
 
 
 @app.get("/api/admin/salary-wizard/pdf/{pdf_key}")
