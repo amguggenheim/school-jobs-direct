@@ -170,6 +170,12 @@ def harvest_district(
             pass
     existing_digests = {e["digest"] for e in existing_manifest}
 
+    try:
+        from scripts.scraper_brain import ScraperBrain
+        brain: ScraperBrain | None = ScraperBrain()
+    except Exception:
+        brain = None
+
     logger.info("[%s] Querying Wayback CDX for domain: %s", district, domain)
     snapshots = _cdx_search(domain, session)
     logger.info("[%s] CDX returned %d snapshots", district, len(snapshots))
@@ -226,10 +232,43 @@ def harvest_district(
             existing_digests.add(digest)
             continue
 
+        # ScraperBrain pre-download filter
+        title = raw_filename
+        decision = brain.should_download(original_url, title) if brain else "YES"
+        if decision == "NO":
+            logger.debug("[%s] ScraperBrain skipped %s (NO)", district, original_url[:80])
+            continue
+
         dl_url = _wayback_download_url(timestamp, original_url)
         logger.info("[%s] Downloading %s → %s (score=%d)", district, original_url, dest_filename, score)
         ok = _download_pdf(dl_url, dest, session)
         entry["downloaded"] = ok
+
+        if not ok:
+            new_entries.append(entry)
+            existing_digests.add(digest)
+            time.sleep(_RATE_LIMIT_S)
+            continue
+
+        # MAYBE: verify with first 2 pages
+        if decision == "MAYBE" and brain:
+            pdf_bytes = dest.read_bytes()
+            if not brain.verify_maybe(pdf_bytes):
+                logger.debug("[%s] ScraperBrain verify_maybe rejected %s", district, dest_filename)
+                dest.unlink(missing_ok=True)
+                entry["downloaded"] = False
+                new_entries.append(entry)
+                existing_digests.add(digest)
+                time.sleep(_RATE_LIMIT_S)
+                continue
+
+        # Post-confirm metadata extraction
+        if brain:
+            pdf_bytes = dest.read_bytes()
+            meta = brain.extract_metadata(pdf_bytes)
+            if meta:
+                entry.update(meta)
+
         new_entries.append(entry)
         existing_digests.add(digest)
         time.sleep(_RATE_LIMIT_S)

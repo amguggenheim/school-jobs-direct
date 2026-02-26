@@ -4581,6 +4581,61 @@ def _entry_to_hunt_result(entry: dict, district: str, year: str, doc_type: str) 
     }
 
 
+# ---------------------------------------------------------------------------
+# LLM re-ranking for CBA hunt results
+# ---------------------------------------------------------------------------
+
+def _llm_rerank(results: list, district: str, year: str, doc_type: str) -> list:
+    """Re-rank top-20 hunt results using Gemini relevance scores (0–100).
+
+    Blends LLM score with heuristic score: final = orig*0.4 + llm*0.6
+    Returns results unchanged on any error or if no API key is set.
+    """
+    if not results:
+        return results
+    api_key = os.environ.get("GOOGLE_API_KEY", "")
+    if not api_key:
+        return results
+    try:
+        from google import genai
+        from google.genai import types
+        import json as _json
+
+        top = results[:20]
+        numbered = "\n".join(
+            f"{i+1}. {r.get('title', '')} | {r.get('url', '')} | {r.get('snippet', '')[:100]}"
+            for i, r in enumerate(top)
+        )
+        prompt = (
+            f"Score each result 0-100: how likely is this to be {district}'s teacher salary "
+            f"schedule or CBA for {year}?\n\n{numbered}\n\n"
+            "Respond ONLY with a JSON array of integers, one per result."
+        )
+        client = genai.Client(api_key=api_key)
+        resp = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                thinking_config=types.ThinkingConfig(thinking_budget=0)
+            ),
+        )
+        raw = (resp.text or "").strip()
+        if raw.startswith("```"):
+            raw = raw.split("\n", 1)[-1].rsplit("```", 1)[0]
+        scores = _json.loads(raw)
+        if not isinstance(scores, list) or len(scores) != len(top):
+            return results
+        for i, r in enumerate(top):
+            llm = int(scores[i])
+            orig = r.get("score", 0)
+            r["score"] = round(orig * 0.4 + llm * 0.6)
+        top.sort(key=lambda r: r["score"], reverse=True)
+        return top + results[20:]
+    except Exception as exc:
+        logger.warning("LLM re-rank failed: %s", exc)
+        return results
+
+
 # In-memory job store: job_id → {status, progress, results, error}
 # Survives for the lifetime of the process; jobs are small and transient.
 _hunt_jobs: dict[str, dict] = {}
@@ -4669,6 +4724,9 @@ async def cba_hunt_start(request: Request, background_tasks: BackgroundTasks):
                         deduped.append(r)
                 deduped.sort(key=lambda r: r["score"], reverse=True)
 
+                _upd("Re-ranking with AI…")
+                deduped = _llm_rerank(deduped, d_name, year, doc_type)
+
                 _hunt_jobs[job_id]["status"]  = "done"
                 _hunt_jobs[job_id]["results"] = deduped
                 _hunt_jobs[job_id]["meta"]    = {
@@ -4679,6 +4737,8 @@ async def cba_hunt_start(request: Request, background_tasks: BackgroundTasks):
             else:
                 # Unknown district — fall back to web search
                 results, meta = hunt(district, year, doc_type, progress_cb=_upd)
+                _upd("Re-ranking with AI…")
+                results = _llm_rerank(results, district, year, doc_type)
                 _hunt_jobs[job_id]["status"]  = "done"
                 _hunt_jobs[job_id]["results"] = results
                 _hunt_jobs[job_id]["meta"]    = meta

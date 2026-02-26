@@ -203,6 +203,12 @@ def mine_district(
             pass
     existing_unids = {e["unid"] for e in existing_manifest if "unid" in e}
 
+    try:
+        from scripts.scraper_brain import ScraperBrain
+        brain: ScraperBrain | None = ScraperBrain()
+    except Exception:
+        brain = None
+
     logger.info("[%s] Fetching meeting list from %s", district, portal)
     all_meetings = _get_meetings(portal, session)
     time.sleep(_RATE_LIMIT_S)
@@ -281,11 +287,41 @@ def mine_district(
                 existing_unids.add(unid)
                 continue
 
+            # ScraperBrain pre-download filter
+            decision = brain.should_download(att["url"], att["title"]) if brain else "YES"
+            if decision == "NO":
+                logger.debug("[%s] ScraperBrain skipped %s (NO)", district, att["filename"])
+                continue
+
             logger.info("[%s] Downloading %s → %s", district, att["filename"], dest_filename)
             ok = _download_pdf(att["url"], dest, session)
             entry["downloaded"] = ok
             if not ok:
                 logger.warning("[%s] Failed to download %s", district, att["url"])
+                new_entries.append(entry)
+                existing_unids.add(unid)
+                time.sleep(_RATE_LIMIT_S)
+                continue
+
+            # MAYBE: verify with first 2 pages
+            if decision == "MAYBE" and brain:
+                pdf_bytes = dest.read_bytes()
+                if not brain.verify_maybe(pdf_bytes):
+                    logger.debug("[%s] ScraperBrain verify_maybe rejected %s", district, dest_filename)
+                    dest.unlink(missing_ok=True)
+                    entry["downloaded"] = False
+                    new_entries.append(entry)
+                    existing_unids.add(unid)
+                    time.sleep(_RATE_LIMIT_S)
+                    continue
+
+            # Post-confirm metadata extraction
+            if brain:
+                pdf_bytes = dest.read_bytes()
+                meta = brain.extract_metadata(pdf_bytes)
+                if meta:
+                    entry.update(meta)
+
             new_entries.append(entry)
             existing_unids.add(unid)
             time.sleep(_RATE_LIMIT_S)

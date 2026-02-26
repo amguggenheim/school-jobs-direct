@@ -42,6 +42,39 @@ _RATE_LIMIT_S  = 0.4
 
 
 # ---------------------------------------------------------------------------
+# LLM extra query generation
+# ---------------------------------------------------------------------------
+
+def _llm_extra_queries(district: str, year: str, doc_type: str) -> list[str]:
+    """Generate 4 extra district-specific search queries using Gemini."""
+    api_key = os.environ.get("GOOGLE_API_KEY", "")
+    if not api_key:
+        return []
+    try:
+        from google import genai
+        from google.genai import types
+        client = genai.Client(api_key=api_key)
+        prompt = (
+            f"Generate 4 search queries for {district}'s teacher salary schedule or CBA for {year}. "
+            "Document may be called: salary schedule, salary grid, negotiated agreement, "
+            "master agreement, professional agreement, compensation schedule, pay plan. "
+            "Return ONLY 4 queries, one per line."
+        )
+        resp = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                thinking_config=types.ThinkingConfig(thinking_budget=0)
+            ),
+        )
+        lines = [l.strip() for l in (resp.text or "").splitlines() if l.strip()]
+        return lines[:4]
+    except Exception as exc:
+        logger.debug("LLM extra queries error: %s", exc)
+        return []
+
+
+# ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
@@ -58,7 +91,7 @@ def _load_districts(csv_path: Path, only: str | None = None) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 def _tavily_dork(district: str, domain: str, year: str,
-                 api_key: str) -> list[dict]:
+                 api_key: str, extra_queries: list = ()) -> list[dict]:
     """Use Tavily include_domains to restrict search to the district's site."""
     year_start = year.split("-")[0] if "-" in year else year
     queries = [
@@ -69,6 +102,7 @@ def _tavily_dork(district: str, domain: str, year: str,
         f"{district} master agreement licensed staff {year_start}",
         f"{district} compensation schedule certified {year_start}",
     ]
+    queries.extend(extra_queries)
     results: list[dict] = []
     seen: set[str] = set()
     for query in queries:
@@ -104,7 +138,7 @@ def _tavily_dork(district: str, domain: str, year: str,
 
 
 def _google_dork(district: str, domain: str, year: str,
-                 api_key: str, cse_id: str) -> list[dict]:
+                 api_key: str, cse_id: str, extra_queries: list = ()) -> list[dict]:
     """Use Google CSE siteSearch to restrict search to the district's domain."""
     year_start = year.split("-")[0] if "-" in year else year
     queries = [
@@ -114,6 +148,7 @@ def _google_dork(district: str, domain: str, year: str,
         f'"negotiated agreement" OR "master agreement" {year_start} filetype:pdf',
         f'"compensation schedule" OR "pay schedule" teacher {year_start} filetype:pdf',
     ]
+    queries.extend(extra_queries)
     results: list[dict] = []
     seen: set[str] = set()
     session = requests.Session()
@@ -186,10 +221,12 @@ def dork_district(
 
     logger.info("[%s] Dorking %s for %s…", district, domain, year)
 
+    extra = _llm_extra_queries(district, year, doc_type)
+
     if tavily_key:
-        raw = _tavily_dork(district, domain, year, tavily_key)
+        raw = _tavily_dork(district, domain, year, tavily_key, extra_queries=extra)
     else:
-        raw = _google_dork(district, domain, year, google_key, google_cse)
+        raw = _google_dork(district, domain, year, google_key, google_cse, extra_queries=extra)
 
     # Score and mark PDFs
     for r in raw:
