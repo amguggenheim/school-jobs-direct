@@ -70,7 +70,7 @@ All queries use parameterized statements. Tables are created/migrated on startup
 
 | Table | Purpose |
 |-------|---------|
-| `jobs` | Scraped job listings; `is_active` flag; `job_id` = MD5 hash of district+title+url |
+| `jobs` | Scraped job listings; `is_active` flag; `job_id` = SHA-256 of district+title+location (URL intentionally excluded) |
 | `salary_schedules` | Step-and-lane salary grids; unique on (district, school_year, experience_years, lane) |
 | `salary_rules` | Per-district rules: `max_entry_experience`, `stipends` JSONB, `extra_rules` JSONB |
 | `districts` | District registry: name, URL, scraper type, `is_active` |
