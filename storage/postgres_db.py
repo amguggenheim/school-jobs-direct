@@ -518,7 +518,7 @@ class PostgresDB:
             """)
 
             # 7. Backfill base_degree / lane_credits for rows that pre-date these columns
-            cur.execute("""
+            cur.execute(r"""
                 UPDATE salary_schedules
                 SET base_degree = CASE
                     WHEN education_lane ~ '^(BA|MA|PhD|EdD|EdS|DOC)(\+\d+)?$'
