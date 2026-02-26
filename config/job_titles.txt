@@ -517,6 +517,8 @@ migrant
 !occupational therapist
 !media specialist
 !facilitator
+!hourly itinerant
+!behavior program facilitator
 !director of musical
 !health office assistant
 !health/office assistant

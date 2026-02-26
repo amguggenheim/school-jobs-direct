@@ -535,6 +535,20 @@ class PostgresDB:
             if cur.rowcount:
                 logger.info("Lane backfill: populated base_degree/lane_credits for %d rows.", cur.rowcount)
 
+            # Deactivate jobs that match newly-added exclusion patterns.
+            # Idempotent — only affects currently-active rows.
+            _new_exclusions = [
+                "%hourly itinerant%",
+                "%behavior program facilitator%",
+            ]
+            for pat in _new_exclusions:
+                cur.execute(
+                    "UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE %s",
+                    (pat,),
+                )
+                if cur.rowcount:
+                    logger.info("Deactivated %d job(s) matching exclusion pattern '%s'.", cur.rowcount, pat)
+
         logger.info("Database tables verified / created.")
 
     def _fetchall_dicts(self, cur) -> List[Dict[str, Any]]:

@@ -43,6 +43,11 @@ def matches_any_title(
             if term in title_lower:
                 return category
 
+    # Phase 1.5: Explicit category overrides — beat the general priority order.
+    for pattern, forced_cat in _CATEGORY_OVERRIDES:
+        if pattern in title_lower:
+            return forced_cat
+
     # Phase 2: Check combined title+location for school-level categories
     # so that location indicators (e.g. "Elementary School") contribute.
     priority = [
@@ -75,6 +80,14 @@ def matches_any_title(
                 return category
 
     return None
+
+
+# Patterns that always map to a specific category regardless of priority order.
+# Used when a title would otherwise be miscategorized due to competing patterns.
+# Phase 1 (admin/coach) still takes precedence — these only override phase 2+.
+_CATEGORY_OVERRIDES: list[tuple[str, str]] = [
+    ("dual language", "elementary"),
+]
 
 
 _ALLOWLIST = [
