@@ -379,6 +379,16 @@ _RATE_LIMITS = {
         "endpoints": ("/api/subscribers", "/api/contact", "/api/districts/detect",
                      "/api/districts/request", "/api/unsubscribe"),
     },
+    # Salary calculator endpoints (compute-heavy DB + occasional Gemini calls)
+    "calc": {
+        "limit": 30,
+        "endpoints": (
+            "/api/calculate-salary",
+            "/api/calculate-lifetime-earnings",
+            "/api/salary-roi",
+            "/api/salary-compare",
+        ),
+    },
     # Sensitive endpoints (email sending, strict limits)
     "sensitive": {
         "limit": 5,
@@ -1265,12 +1275,13 @@ async def submit_contact(body: ContactMessage):
         logger.info("Contact message from %s (ADMIN_EMAIL not set): %s", from_label, body.message)
         return JSONResponse(content={"message": "Thanks for your feedback!"}, status_code=201)
 
+    from html import escape as _html_escape
     html_body = (
         f"<html><body>"
         f"<h2>OneBoard Feedback</h2>"
-        f"<p><strong>From:</strong> {from_label}</p>"
+        f"<p><strong>From:</strong> {_html_escape(from_label)}</p>"
         f"<p><strong>Message:</strong></p>"
-        f"<p style='white-space:pre-wrap;'>{body.message}</p>"
+        f"<p style='white-space:pre-wrap;'>{_html_escape(body.message)}</p>"
         f"</body></html>"
     )
 
@@ -1785,8 +1796,8 @@ async def salary_roi(body: dict):
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("salary_roi failed: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        logger.error("salary_roi failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Calculation failed. Please try again.")
 
 
 @app.post("/api/calculate-lifetime-earnings")
@@ -2102,8 +2113,8 @@ async def salary_compare_all(
         results.sort(key=lambda x: x["total_salary"], reverse=True)
         return JSONResponse({"results": results, "count": len(results)})
     except Exception as exc:
-        logger.error("salary_compare_all failed: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        logger.error("salary_compare_all failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Comparison failed. Please try again.")
 
 
 def _send_district_request_email(name: str, url: str, region: str, platform: str) -> None:
