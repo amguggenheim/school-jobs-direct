@@ -107,6 +107,7 @@ let wizardData = {
   district: '',
   experience: 0,
   lane: '',
+  credits: null,
   nbct: false,
   bilingual: false,
   sped: false,
@@ -197,13 +198,37 @@ document.getElementById('calc-experience').addEventListener('keypress', function
   }
 });
 
-// Education lane selection
-function selectLane(lane) {
-  wizardData.lane = lane;
+// Education lane / degree selection
+function selectLane(degree) {
+  wizardData.lane = degree;
+  wizardData.credits = null;
+
   document.querySelectorAll('.chip-option').forEach(chip => chip.classList.remove('chip-selected'));
-  document.querySelector(`[data-value="${lane}"]`).classList.add('chip-selected');
-  document.getElementById('calc-lane').value = lane;
+  document.querySelector(`[data-value="${degree}"]`).classList.add('chip-selected');
+  document.getElementById('calc-lane').value = degree;
   document.getElementById('step3-next').disabled = false;
+
+  const showSlider = degree === 'BA' || degree === 'MA';
+  const sliderSection = document.getElementById('credits-slider-section');
+  sliderSection.style.display = showSlider ? 'block' : 'none';
+  if (showSlider) {
+    document.getElementById('credits-slider').value = 0;
+    wizardData.credits = 0;
+    _updateCreditsDisplay(degree, 0);
+  }
+}
+
+function updateCredits(value) {
+  const credits = parseInt(value);
+  wizardData.credits = credits;
+  _updateCreditsDisplay(wizardData.lane, credits);
+}
+
+function _updateCreditsDisplay(degree, credits) {
+  document.getElementById('credits-display').textContent = credits === 0 ? '0' : credits;
+  document.getElementById('credits-hint').textContent = credits === 0
+    ? `${degree} base lane — no additional credits`
+    : `${degree} + ${credits} credits — we'll find the best matching column per district`;
 }
 
 // Wizard navigation
@@ -310,7 +335,7 @@ async function calculateComparison() {
         const response = await fetch('/api/calculate-salary', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ district, experience, lane, nbct, bilingual, sped, hard_to_fill })
+          body: JSON.stringify({ district, experience, lane, nbct, bilingual, sped, hard_to_fill, credits: wizardData.credits })
         });
 
         if (!response.ok) {

@@ -148,22 +148,27 @@
         <div class="form-group">
           <label>Highest education level</label>
           <div class="chips-container" style="flex-direction: column; align-items: stretch;">
-            <span class="chip chip-option" data-value="BA" onclick="selectLane('BA')">Bachelor's Degree (BA/BS)</span>
-            <span class="chip chip-option" data-value="BA+15" onclick="selectLane('BA+15')">BA + 15 Graduate Credits</span>
-            <span class="chip chip-option" data-value="BA+30" onclick="selectLane('BA+30')">BA + 30 Graduate Credits</span>
-            <span class="chip chip-option" data-value="BA+45" onclick="selectLane('BA+45')">BA + 45 Graduate Credits</span>
-            <span class="chip chip-option" data-value="BA+60" onclick="selectLane('BA+60')">BA + 60 Graduate Credits</span>
-            <span class="chip chip-option" data-value="BA+90" onclick="selectLane('BA+90')">BA + 90 Graduate Credits</span>
-            <span class="chip chip-option" data-value="MA" onclick="selectLane('MA')">Master's Degree (MA/MS)</span>
-            <span class="chip chip-option" data-value="MA+15" onclick="selectLane('MA+15')">MA + 15 Credits</span>
-            <span class="chip chip-option" data-value="MA+30" onclick="selectLane('MA+30')">MA + 30 Credits</span>
-            <span class="chip chip-option" data-value="MA+45" onclick="selectLane('MA+45')">MA + 45 Credits</span>
-            <span class="chip chip-option" data-value="MA+60" onclick="selectLane('MA+60')">MA + 60 Credits</span>
-            <span class="chip chip-option" data-value="MA+90" onclick="selectLane('MA+90')">MA + 90 Credits</span>
+            <span class="chip chip-option" data-value="BA"  onclick="selectLane('BA')">Bachelor's Degree (BA/BS)</span>
+            <span class="chip chip-option" data-value="MA"  onclick="selectLane('MA')">Master's Degree (MA/MS)</span>
             <span class="chip chip-option" data-value="PhD" onclick="selectLane('PhD')">Doctoral Degree (PhD)</span>
             <span class="chip chip-option" data-value="EdD" onclick="selectLane('EdD')">Doctoral Degree (EdD)</span>
           </div>
           <input type="hidden" id="calc-lane" value="">
+
+          <!-- Graduate credit slider — shown only for BA / MA -->
+          <div id="credits-slider-section" style="display:none; margin-top:20px; padding:16px; background:#f7fafc; border:1px solid #e2e8f0; border-radius:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px;">
+              <label style="font-size:14px; font-weight:600; color:#2d3748; margin:0;">Graduate credits beyond your degree</label>
+              <span id="credits-display" style="font-size:16px; font-weight:700; color:#2c5282;">0</span>
+            </div>
+            <input type="range" id="credits-slider" min="0" max="90" step="1" value="0"
+              style="width:100%; accent-color:#2c5282; cursor:pointer;"
+              oninput="updateCredits(this.value)">
+            <div style="display:flex; justify-content:space-between; font-size:11px; color:#a0aec0; margin-top:4px;">
+              <span>0</span><span>15</span><span>30</span><span>45</span><span>60</span><span>75</span><span>90</span>
+            </div>
+            <p style="font-size:12px; color:#718096; margin:10px 0 0;" id="credits-hint"></p>
+          </div>
         </div>
         <div class="form-group" style="margin-top: 20px;">
           <label>Credentials</label>
