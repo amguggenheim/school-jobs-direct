@@ -1767,8 +1767,9 @@
 
             statusEl.style.display = 'none';
             let countNote = results.length + ' candidate' + (results.length === 1 ? '' : 's') + ' — click View to open, Save to link to this district\'s record.';
-            if (bingBlocked && !braveUsed) countNote += '  ⚠️ Bing blocked — BoardDocs only. Add BRAVE_SEARCH_KEY for full search.';
+            if (job.meta?.google_used) countNote += '  ✓ Google';
             else if (braveUsed) countNote += '  ✓ Brave Search';
+            else if (bingBlocked && !braveUsed) countNote += '  ⚠️ Bing blocked — BoardDocs only.';
             countEl.textContent = countNote;
             listEl.innerHTML = results.map(r => _huntResultCard(r, district, year)).join('');
             resultsEl.style.display = 'block';

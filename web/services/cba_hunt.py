@@ -269,6 +269,34 @@ def _search_ddg(query: str, session: requests.Session,
         return []
 
 
+def _search_google_cse(query: str, session: requests.Session,
+                       api_key: str, cse_id: str,
+                       max_results: int = _MAX_RESULTS) -> list[dict]:
+    """Google Programmable Search Engine — best quality, 100 free queries/day."""
+    try:
+        resp = session.get(
+            "https://www.googleapis.com/customsearch/v1",
+            params={"key": api_key, "cx": cse_id, "q": query, "num": min(max_results, 10)},
+            timeout=_TIMEOUT,
+        )
+        if resp.status_code in (429, 403):
+            logger.warning("Google CSE rate-limited (%s)", resp.status_code)
+            return []
+        resp.raise_for_status()
+        results = []
+        for item in (resp.json().get("items") or []):
+            results.append({
+                "url": item.get("link", ""),
+                "title": item.get("title", ""),
+                "snippet": item.get("snippet", ""),
+                "source": "google",
+            })
+        return results
+    except Exception as exc:
+        logger.warning("Google CSE error: %s", exc)
+        return []
+
+
 def _search_brave(query: str, session: requests.Session, api_key: str,
                   max_results: int = _MAX_RESULTS) -> list[dict]:
     """Brave Search API — reliable from server IPs, free tier 2000 req/month."""
@@ -443,7 +471,9 @@ def hunt(
         relevance score (highest first), and meta is {"bing_blocked": bool,
         "brave_used": bool}.
     """
-    brave_key = os.environ.get("BRAVE_SEARCH_KEY", "")
+    brave_key  = os.environ.get("BRAVE_SEARCH_KEY", "")
+    google_key = os.environ.get("GOOGLE_API_KEY", "")
+    google_cse = os.environ.get("GOOGLE_CSE_ID", "5395e20e0cee3445d")
     def _prog(msg: str):
         logger.info("[CBAHunt] %s %s — %s", district, year, msg)
         if progress_cb:
@@ -494,14 +524,24 @@ def hunt(
         f'site:nctq.org "{district}" {year_start}',
     ]
 
-    # ── Brave (primary when key is set — reliable from server IPs) ────────────
-    if brave_key:
+    # ── Google CSE (primary — best quality) ───────────────────────────────────
+    google_used = False
+    if google_key and google_cse:
+        _prog("Searching Google…")
+        for q in search_queries[:4]:
+            res = _search_google_cse(q, session, google_key, google_cse)
+            _add(res)
+            time.sleep(0.3)
+        google_used = True
+
+    # ── Brave (secondary — reliable from server, good fallback) ───────────────
+    if brave_key and not google_used:
         _prog("Searching Brave…")
         for q in search_queries[:4]:
             _add(_search_brave(q, session, brave_key))
             time.sleep(0.5)
 
-    # ── Bing (primary when no Brave key) ──────────────────────────────────────
+    # ── Bing (fallback scraping — often blocked from server IPs) ──────────────
     _prog("Searching Bing…")
     bing_hit_count = 0
     for q in search_queries:
@@ -511,19 +551,16 @@ def hunt(
         time.sleep(1.2)
     bing_blocked = (bing_hit_count == 0)
 
-    if bing_blocked and not brave_key:
-        _prog("Bing blocked — no Brave key set. BoardDocs only.")
-    elif bing_blocked:
-        _prog("Bing blocked — Brave Search already ran.")
+    if bing_blocked and not google_used and not brave_key:
+        _prog("Bing blocked — add BRAVE_SEARCH_KEY or enable Google CSE. BoardDocs only.")
 
-    # ── DDG (secondary) ───────────────────────────────────────────────────────
-    if not brave_key:
+    # ── DDG (fallback scraping) ────────────────────────────────────────────────
+    if not google_used and not brave_key:
         _prog("Searching DuckDuckGo…")
-        ddg_queries = [
+        for q in [
             f'"{district}" {year_start} {doc_terms[0]} filetype:pdf',
             f'"{district}" {year_start} salary schedule filetype:pdf',
-        ]
-        for q in ddg_queries:
+        ]:
             res = _search_ddg(q, session)
             if res:
                 _add(res)
@@ -551,6 +588,7 @@ def hunt(
     _prog(f"Done — {len(filtered)} relevant result(s) found")
     meta = {
         "bing_blocked": bing_blocked,
-        "brave_used": bool(brave_key),
+        "brave_used": bool(brave_key) and not google_used,
+        "google_used": google_used,
     }
     return filtered[:20], meta
