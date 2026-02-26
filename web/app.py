@@ -1410,7 +1410,8 @@ async def calculate_salary(body: dict):
             # Get base salary with fallback for unavailable lanes
             # If PhD not available, try MA+90, then MA+60, etc.
             lane_fallbacks = {
-                "PhD": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+                "PhD": ["EdD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+                "EdD": ["PhD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
                 "MA+90": ["MA+60", "MA+45", "MA+30", "MA+15", "MA"],
                 "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
                 "MA+45": ["MA+30", "MA+15", "MA"],
@@ -1911,7 +1912,8 @@ async def salary_compare_all(
 ):
     """Compare salary across all districts for given credentials."""
     lane_fallbacks = {
-        "PhD": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+        "PhD": ["EdD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+        "EdD": ["PhD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
         "MA+90": ["MA+60", "MA+45", "MA+30", "MA+15", "MA"],
         "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
         "MA+45": ["MA+30", "MA+15", "MA"],

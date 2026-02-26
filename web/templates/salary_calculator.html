@@ -160,7 +160,8 @@
             <span class="chip chip-option" data-value="MA+45" onclick="selectLane('MA+45')">MA + 45 Credits</span>
             <span class="chip chip-option" data-value="MA+60" onclick="selectLane('MA+60')">MA + 60 Credits</span>
             <span class="chip chip-option" data-value="MA+90" onclick="selectLane('MA+90')">MA + 90 Credits</span>
-            <span class="chip chip-option" data-value="PhD" onclick="selectLane('PhD')">Doctoral Degree (PhD/EdD)</span>
+            <span class="chip chip-option" data-value="PhD" onclick="selectLane('PhD')">Doctoral Degree (PhD)</span>
+            <span class="chip chip-option" data-value="EdD" onclick="selectLane('EdD')">Doctoral Degree (EdD)</span>
           </div>
           <input type="hidden" id="calc-lane" value="">
         </div>
@@ -273,6 +274,8 @@
               <option value="MA+45">MA + 45 Credits</option>
               <option value="MA+60">MA + 60 Credits</option>
               <option value="MA+90">MA + 90 Credits</option>
+              <option value="PhD">Doctoral Degree (PhD)</option>
+              <option value="EdD">Doctoral Degree (EdD)</option>
             </select>
           </div>
 
@@ -581,18 +584,18 @@
 
     // Degree ROI Calculator Functions
     const LANE_PATHS = {
-      'BA':    ['BA+15', 'BA+30', 'BA+45', 'BA+60', 'BA+90', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
-      'BA+15': ['BA+30', 'BA+45', 'BA+60', 'BA+90', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
-      'BA+30': ['BA+45', 'BA+60', 'BA+90', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
-      'BA+45': ['BA+60', 'BA+90', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
-      'BA+60': ['BA+90', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
-      'BA+90': ['MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
-      'MA':    ['MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
-      'MA+15': ['MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'],
-      'MA+30': ['MA+45', 'MA+60', 'MA+90', 'PhD'],
-      'MA+45': ['MA+60', 'MA+90', 'PhD'],
-      'MA+60': ['MA+90', 'PhD'],
-      'MA+90': ['PhD']
+      'BA':    ['BA+15', 'BA+30', 'BA+45', 'BA+60', 'BA+90', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD', 'EdD'],
+      'BA+15': ['BA+30', 'BA+45', 'BA+60', 'BA+90', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD', 'EdD'],
+      'BA+30': ['BA+45', 'BA+60', 'BA+90', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD', 'EdD'],
+      'BA+45': ['BA+60', 'BA+90', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD', 'EdD'],
+      'BA+60': ['BA+90', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD', 'EdD'],
+      'BA+90': ['MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD', 'EdD'],
+      'MA':    ['MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD', 'EdD'],
+      'MA+15': ['MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD', 'EdD'],
+      'MA+30': ['MA+45', 'MA+60', 'MA+90', 'PhD', 'EdD'],
+      'MA+45': ['MA+60', 'MA+90', 'PhD', 'EdD'],
+      'MA+60': ['MA+90', 'PhD', 'EdD'],
+      'MA+90': ['PhD', 'EdD']
     };
 
     function updateDegreePathOptions() {
@@ -628,7 +631,8 @@
         'MA+45': "MA + 45 Credits",
         'MA+60': "MA + 60 Credits",
         'MA+90': "MA + 90 Credits",
-        'PhD': "Doctoral Degree (PhD/EdD)"
+        'PhD': "Doctoral Degree (PhD)",
+        'EdD': "Doctoral Degree (EdD)"
       };
       return labels[lane] || lane;
     }
