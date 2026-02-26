@@ -450,7 +450,7 @@ function displayResults(result) {
     html += `</div>`;
   }
 
-  const longevityText = result.longevity_notes || (result.longevity_bonuses && result.longevity_bonuses.length > 0
+  const longevityText = (result.longevity_notes || '').trim() || (result.longevity_bonuses && result.longevity_bonuses.length > 0
     ? result.longevity_bonuses.map(b => {
         const thresh = b.years_threshold ?? b.step ?? '?';
         const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;

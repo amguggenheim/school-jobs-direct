@@ -1396,6 +1396,7 @@ async def calculate_salary(body: dict):
                 htf_max = htf_max.get("v")
             effective_max = htf_max if (htf_max is not None and isinstance(htf_max, (int, float))) else max_exp
             credited_exp = min(experience, effective_max) if effective_max else experience
+            years_credited = credited_exp  # save year-based cap before step conversion
             credited_exp = _apply_experience_to_step(credited_exp, extra_rules)
 
             # Floor-match lane: when the caller supplies exact graduate credits,
@@ -1553,8 +1554,8 @@ async def calculate_salary(body: dict):
 
             # Build notes
             notes = ""
-            if experience > credited_exp:
-                notes = f"Experience capped at {max_exp} years for new hires. Your {experience} years of experience will be credited as {credited_exp} years."
+            if experience > years_credited:
+                notes = f"Experience capped at {max_exp} years for new hires. Your {experience} years of experience will be credited as {years_credited} years."
 
             # Add note if lane was adjusted
             if attempted_lane != lane:
@@ -1949,6 +1950,7 @@ async def salary_compare_all(
                     htf_max = htf_max.get("v")
                 eff_max = htf_max if (htf_max is not None and isinstance(htf_max, (int, float))) else max_exp
                 credited_exp = min(experience, eff_max) if eff_max else experience
+                years_credited = credited_exp  # save year-based cap before step conversion
                 credited_exp = _apply_experience_to_step(credited_exp, extra_rules)
 
                 # Find salary with lane fallback
@@ -2072,7 +2074,7 @@ async def salary_compare_all(
                 ]
 
                 notes = ""
-                if experience > credited_exp:
+                if experience > years_credited:
                     notes = f"Exp capped at {max_exp} yrs"
                 if actual_lane != lane:
                     n = f"Placed in {actual_lane}"
