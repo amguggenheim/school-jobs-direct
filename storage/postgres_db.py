@@ -403,18 +403,17 @@ class PostgresDB:
                 ADD COLUMN IF NOT EXISTS cba_pdf_key TEXT DEFAULT '';
             """)
 
-            # Boulder Valley: store experience→step mapping in extra_rules
-            # Their grid rows are steps 0-3 (Lanes A-D), not individual years.
-            # Idempotent: only writes if the key is missing.
+            # Boulder Valley: step-band salary grid (Steps 0-3, not individual years).
+            # Always enforce correct mapping and clear any stale year-based cap.
             cur.execute("""
                 UPDATE salary_rules
                 SET extra_rules = jsonb_set(
                     COALESCE(extra_rules, '{}'),
                     '{experience_to_step}',
-                    '[{"min":0,"max":7,"step":0},{"min":8,"max":14,"step":1},{"min":15,"max":21,"step":2},{"min":22,"max":99,"step":3}]'::jsonb
-                )
-                WHERE district_name = 'Boulder Valley School District'
-                  AND (extra_rules IS NULL OR extra_rules->>'experience_to_step' IS NULL);
+                    '[{"min":0,"max":7,"step":0},{"min":8,"max":14,"step":1},{"min":15,"max":21,"step":2},{"min":22,"max":999,"step":3}]'::jsonb
+                ),
+                max_entry_experience = NULL
+                WHERE district_name = 'Boulder Valley School District';
             """)
 
             # Jobs lifecycle columns
