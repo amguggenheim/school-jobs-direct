@@ -185,6 +185,23 @@ def _score(url: str, title: str, snippet: str,
     if "substitute" in title_lower and "teacher" not in title_lower:
         score -= 30
 
+    # Penalise non-K12 labor agreements (window cleaners, janitors, hotels, etc.)
+    non_k12_sectors = [
+        "window clean", "janitorial", "hotel", "restaurant", "retail",
+        "airport", "hospital", "healthcare", "nursing", "security guard",
+        "building service", "maintenance worker", "parking", "grocery",
+        "staffing, llc", "staffing llc", "temp agenc",
+    ]
+    if any(k in text for k in non_k12_sectors):
+        score -= 50
+
+    # Reward results that explicitly mention teachers / schools / K-12
+    k12_signals = ["teacher", "certified staff", "licensed staff", "teaching",
+                   "elementary", "secondary", "k-12", "k12", "classroom",
+                   "educator", "instructional"]
+    if any(k in text for k in k12_signals):
+        score += 15
+
     # Penalise known irrelevant domains
     bad = {"indeed.com", "glassdoor.com", "linkedin.com", "ziprecruiter.com",
            "salary.com", "niche.com", "greatschools.org", "s3.amazonaws.com"}
@@ -555,6 +572,7 @@ def hunt(
             '"negotiated agreement"',
         ]
 
+    # Standard queries (Bing/Google/Brave — filetype:pdf operator supported)
     search_queries = [
         f'"{district}" {year_start}-{year_short} {doc_terms[0]} filetype:pdf',
         f'"{district}" {year_start} {doc_terms[0]} filetype:pdf',
@@ -563,12 +581,19 @@ def hunt(
         f'"{district}" {year_start} agreement salary site:.org OR site:.edu OR site:k12.co.us filetype:pdf',
         f'site:nctq.org "{district}" {year_start}',
     ]
+    # Tavily queries — no filetype: operator, add explicit K-12 context
+    tavily_queries = [
+        f'"{district}" {year_start} teacher {doc_terms[0]} PDF',
+        f'"{district}" {year_start} teacher {doc_terms[1] if len(doc_terms) > 1 else doc_terms[0]} PDF',
+        f'"{district}" {year_start} certified staff salary schedule PDF',
+        f'"{district}" teachers union {year_start} agreement PDF',
+    ]
 
     # ── Tavily (primary — reliable from server IPs, 1k free/month) ───────────
     tavily_used = False
     if tavily_key:
         _prog("Searching Tavily…")
-        _add(_search_tavily(search_queries[:4], tavily_key))
+        _add(_search_tavily(tavily_queries, tavily_key))
         tavily_used = True
 
     # ── Google CSE (secondary) ─────────────────────────────────────────────────
