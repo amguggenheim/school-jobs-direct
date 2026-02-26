@@ -279,8 +279,13 @@ def _search_google_cse(query: str, session: requests.Session,
             params={"key": api_key, "cx": cse_id, "q": query, "num": min(max_results, 10)},
             timeout=_TIMEOUT,
         )
-        if resp.status_code in (429, 403):
-            logger.warning("Google CSE rate-limited (%s)", resp.status_code)
+        if resp.status_code != 200:
+            try:
+                err = resp.json().get("error", {})
+                logger.warning("Google CSE error %s: %s — %s",
+                               resp.status_code, err.get("status", ""), err.get("message", resp.text[:200]))
+            except Exception:
+                logger.warning("Google CSE error %s: %s", resp.status_code, resp.text[:200])
             return []
         resp.raise_for_status()
         results = []
