@@ -143,13 +143,21 @@ def _download_pdf(url: str, dest: Path, session: requests.Session) -> bool:
 # Main harvester
 # ---------------------------------------------------------------------------
 
-def harvest_district(district: str, domain: str, dry_run: bool = False) -> list[dict]:
+def harvest_district(
+    district: str,
+    domain: str,
+    dry_run: bool = False,
+    vault_root: Path | None = None,
+) -> list[dict]:
     """
     Harvest historical salary PDFs for one district from Wayback Machine.
     Returns list of manifest entries.
+
+    vault_root: override the default ~/Desktop/OneBoard_Vault (e.g. for server-side use).
     """
+    root = vault_root or _VAULT_ROOT
     safe = _safe_name(district)
-    out_dir = _VAULT_ROOT / safe / "wayback"
+    out_dir = root / safe / "wayback"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     session = requests.Session()

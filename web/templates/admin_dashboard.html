@@ -1386,6 +1386,68 @@
             <div id="hunt-results-list" style="display:flex;flex-direction:column;gap:8px;"></div>
           </div>
 
+          <!-- ── Historical Dig ─────────────────────────────────────────── -->
+          <hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0 20px;">
+          <h3 style="font-size:14px;font-weight:700;color:#0f1d2e;margin:0 0 6px;">
+            Historical Dig
+            <span style="font-size:11px;background:#dbeafe;color:#1e40af;border-radius:3px;padding:2px 6px;font-weight:700;vertical-align:middle;margin-left:6px;">BULK</span>
+          </h3>
+          <p style="font-size:13px;color:#666;margin:0 0 16px;">
+            Runs Artemis's Wayback Machine + BoardDocs harvesters across all target districts in bulk.
+            PDFs land in the server vault. Check <strong>Auto-submit to Wizard</strong> to queue them
+            for Gemini extraction automatically.
+          </p>
+
+          <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-bottom:14px;">
+
+            <!-- District list -->
+            <div style="flex:2;min-width:220px;">
+              <div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:6px;">Districts</div>
+              <div id="dig-district-list" style="display:flex;flex-direction:column;gap:4px;font-size:13px;">
+                <!-- populated by JS -->
+              </div>
+            </div>
+
+            <!-- Options -->
+            <div style="flex:1;min-width:160px;display:flex;flex-direction:column;gap:10px;">
+              <div>
+                <div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:6px;">Source</div>
+                <select id="dig-source" style="width:100%;padding:7px 10px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;background:#fff;">
+                  <option value="both">Both (Wayback + BoardDocs)</option>
+                  <option value="wayback">Wayback only</option>
+                  <option value="boarddocs">BoardDocs only</option>
+                </select>
+              </div>
+              <div>
+                <div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:6px;">Year range</div>
+                <select id="dig-years" style="width:100%;padding:7px 10px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;background:#fff;">
+                  <option value="all">2020 – 2026 (all)</option>
+                  <option value="recent">2023 – 2026 (recent)</option>
+                  <option value="2024">2024 only</option>
+                  <option value="2025">2025 only</option>
+                </select>
+              </div>
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#374151;cursor:pointer;">
+                <input type="checkbox" id="dig-auto-submit" style="width:14px;height:14px;">
+                Auto-submit to Wizard
+              </label>
+              <button id="dig-btn" onclick="startHistoricalDig()"
+                style="padding:8px 18px;background:#0f1d2e;color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">
+                Start Dig
+              </button>
+            </div>
+          </div>
+
+          <!-- Live log -->
+          <div id="dig-log-wrap" style="display:none;margin-top:4px;">
+            <div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:4px;">Live log</div>
+            <pre id="dig-log"
+              style="background:#0f1d2e;color:#a3e635;font-size:11px;padding:12px;border-radius:6px;max-height:260px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;"></pre>
+          </div>
+
+          <!-- Summary table -->
+          <div id="dig-summary" style="display:none;margin-top:14px;font-size:13px;"></div>
+
         </div>
       </div><!-- /#tab-cba -->
 
@@ -1744,6 +1806,123 @@
         btn.textContent = '✗ Err';
         btn.disabled = false;
       }
+    }
+
+    // ── Historical Dig ────────────────────────────────────────────────────
+
+    const _DIG_DISTRICTS = [
+      { district: 'Denver Public Schools',  domain: 'dpsk12.org',                  boarddocs_url: 'https://go.boarddocs.com/co/dpsk12/Board.nsf' },
+      { district: 'Jeffco Public Schools',  domain: 'jeffcopublicschools.org',      boarddocs_url: 'https://go.boarddocs.com/co/jeffco/Board.nsf' },
+      { district: 'Douglas County SD',      domain: 'dcsdk12.org',                 boarddocs_url: 'https://go.boarddocs.com/co/dcsd/Board.nsf' },
+      { district: 'Cherry Creek Schools',   domain: 'cherrycreekschools.org',       boarddocs_url: 'https://go.boarddocs.com/co/ccsd/Board.nsf' },
+      { district: 'Aurora Public Schools',  domain: 'aurorak12.org',               boarddocs_url: 'https://go.boarddocs.com/co/aurora/Board.nsf' },
+      { district: 'Adams 12 Five Star',     domain: 'adams12.org',                 boarddocs_url: 'https://go.boarddocs.com/co/ad12/Board.nsf' },
+      { district: 'Boulder Valley SD',      domain: 'bvsd.org',                    boarddocs_url: 'https://go.boarddocs.com/co/bvsd/Board.nsf' },
+      { district: 'Poudre School District', domain: 'psdschools.org',              boarddocs_url: 'https://go.boarddocs.com/co/psd/Board.nsf' },
+    ];
+
+    // Populate district checkboxes on page load
+    (function () {
+      const wrap = document.getElementById('dig-district-list');
+      if (!wrap) return;
+      _DIG_DISTRICTS.forEach(d => {
+        const lbl = document.createElement('label');
+        lbl.style.cssText = 'display:flex;align-items:center;gap:7px;cursor:pointer;';
+        lbl.innerHTML = `<input type="checkbox" checked data-district='${JSON.stringify(d).replace(/'/g,"&#39;")}' style="width:13px;height:13px;"> ${d.district}`;
+        wrap.appendChild(lbl);
+      });
+    })();
+
+    async function startHistoricalDig() {
+      if (!adminKey) { alert('Admin key required'); return; }
+
+      const checked = [...document.querySelectorAll('#dig-district-list input[type=checkbox]:checked')];
+      if (!checked.length) { alert('Select at least one district'); return; }
+
+      const districts = checked.map(cb => JSON.parse(cb.getAttribute('data-district')));
+
+      const yearSel = document.getElementById('dig-years').value;
+      let years;
+      if (yearSel === 'all')    years = [2020,2021,2022,2023,2024,2025,2026];
+      else if (yearSel === 'recent') years = [2023,2024,2025,2026];
+      else years = [parseInt(yearSel)];
+
+      const source = document.getElementById('dig-source').value;
+      const autoSubmit = document.getElementById('dig-auto-submit').checked;
+
+      const btn = document.getElementById('dig-btn');
+      btn.disabled = true;
+      btn.textContent = 'Digging…';
+
+      const logWrap = document.getElementById('dig-log-wrap');
+      const logEl = document.getElementById('dig-log');
+      const summaryEl = document.getElementById('dig-summary');
+      logWrap.style.display = 'block';
+      logEl.textContent = 'Starting dig…\n';
+      summaryEl.style.display = 'none';
+
+      try {
+        const startResp = await fetch('/api/admin/bulk-dig', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+          body: JSON.stringify({ districts, years, source, auto_submit: autoSubmit }),
+        });
+        if (!startResp.ok) throw new Error('HTTP ' + startResp.status);
+        const { job_id } = await startResp.json();
+
+        // Poll for progress
+        let lastLogLen = 0;
+        await new Promise((resolve, reject) => {
+          const poll = setInterval(async () => {
+            try {
+              const r = await fetch(`/api/admin/bulk-dig/${job_id}`, {
+                headers: { 'X-Admin-Key': adminKey },
+              });
+              if (!r.ok) return;
+              const job = await r.json();
+
+              // Append new log lines
+              if (job.log && job.log.length > lastLogLen) {
+                const newLines = job.log.slice(lastLogLen).join('\n');
+                logEl.textContent += newLines + '\n';
+                logEl.scrollTop = logEl.scrollHeight;
+                lastLogLen = job.log.length;
+              }
+
+              if (job.status === 'done') {
+                clearInterval(poll);
+                _renderDigSummary(job.summary, summaryEl, autoSubmit);
+                resolve();
+              } else if (job.status === 'error') {
+                clearInterval(poll);
+                logEl.textContent += `\nERROR: ${job.error}\n`;
+                reject(new Error(job.error));
+              }
+            } catch (_) { /* keep polling */ }
+          }, 2500);
+        });
+
+        btn.textContent = 'Dig complete ✓';
+        btn.style.background = '#16a34a';
+      } catch (e) {
+        logEl.textContent += `\nFailed: ${e.message}\n`;
+        btn.textContent = 'Start Dig';
+        btn.disabled = false;
+      }
+    }
+
+    function _renderDigSummary(summary, el, autoSubmit) {
+      if (!summary || !Object.keys(summary).length) return;
+      let html = '<div style="font-size:12px;font-weight:600;color:#475569;margin-bottom:8px;">Vault summary</div>';
+      html += '<table style="width:100%;border-collapse:collapse;font-size:12px;">';
+      html += '<tr style="background:#f8fafc;"><th style="text-align:left;padding:5px 8px;border:1px solid #e2e8f0;">District</th><th style="padding:5px 8px;border:1px solid #e2e8f0;">Wayback</th><th style="padding:5px 8px;border:1px solid #e2e8f0;">BoardDocs</th>' + (autoSubmit ? '<th style="padding:5px 8px;border:1px solid #e2e8f0;">Queued</th>' : '') + '</tr>';
+      for (const [district, counts] of Object.entries(summary)) {
+        html += `<tr><td style="padding:5px 8px;border:1px solid #e2e8f0;">${esc(district)}</td><td style="text-align:center;padding:5px 8px;border:1px solid #e2e8f0;">${counts.wayback}</td><td style="text-align:center;padding:5px 8px;border:1px solid #e2e8f0;">${counts.boarddocs}</td>${autoSubmit ? `<td style="text-align:center;padding:5px 8px;border:1px solid #e2e8f0;">${counts.queued||0}</td>` : ''}</tr>`;
+      }
+      html += '</table>';
+      if (autoSubmit) html += '<p style="font-size:11px;color:#64748b;margin-top:6px;">Queued PDFs are processing in the Salary Wizard tab.</p>';
+      el.innerHTML = html;
+      el.style.display = 'block';
     }
 
     window.addEventListener('hashchange', () => {

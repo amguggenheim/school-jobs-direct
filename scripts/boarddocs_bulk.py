@@ -178,13 +178,17 @@ def mine_district(
     boarddocs_url: str,
     target_years: list[int],
     dry_run: bool = False,
+    vault_root: Path | None = None,
 ) -> list[dict]:
     """
     Mine BoardDocs for one district across all target years.
     Returns list of manifest entries.
+
+    vault_root: override the default ~/Desktop/OneBoard_Vault (e.g. for server-side use).
     """
+    root = vault_root or _VAULT_ROOT
     safe = _safe_name(district)
-    out_dir = _VAULT_ROOT / safe / "boarddocs"
+    out_dir = root / safe / "boarddocs"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     portal = _normalize_portal(boarddocs_url)

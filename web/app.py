@@ -4572,6 +4572,174 @@ async def cba_hunt_poll(job_id: str, request: Request):
     return JSONResponse(job)
 
 
+# ---------------------------------------------------------------------------
+# Historical Dig  —  bulk vault harvester (Wayback + BoardDocs)
+# Wires the CLI scripts into the admin UI as a background job.
+# ---------------------------------------------------------------------------
+
+_DIG_VAULT_DIR = _WIZARD_PDF_DIR.parent / "vault"
+_DIG_VAULT_DIR.mkdir(parents=True, exist_ok=True)
+
+_dig_jobs: dict[str, dict] = {}
+
+
+@app.post("/api/admin/bulk-dig")
+async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
+    """Start a historical salary vault dig (Wayback + BoardDocs bulk harvest)."""
+    _check_admin_key(request)
+
+    body = await request.json()
+    districts = body.get("districts", [])      # list of {district, domain, boarddocs_url}
+    years = [int(y) for y in body.get("years", list(range(2020, 2027)))]
+    source = body.get("source", "both")        # "both" | "wayback" | "boarddocs"
+    auto_submit = bool(body.get("auto_submit", False))
+
+    if not districts:
+        raise HTTPException(status_code=400, detail="No districts specified")
+
+    import uuid as _uuid
+    job_id = _uuid.uuid4().hex[:10]
+    _dig_jobs[job_id] = {
+        "status": "running",
+        "log": [],
+        "summary": {},
+        "error": None,
+    }
+
+    def _run():
+        import sys as _sys
+        _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from scripts.wayback_harvester import harvest_district
+        from scripts.boarddocs_bulk import mine_district
+
+        def _log(msg: str):
+            logger.info("[BulkDig:%s] %s", job_id, msg)
+            if job_id in _dig_jobs:
+                _dig_jobs[job_id]["log"].append(msg)
+
+        summary = {}
+        try:
+            for row in districts:
+                name = row["district"]
+                summary[name] = {"wayback": 0, "boarddocs": 0, "queued": 0}
+
+                if source in ("wayback", "both"):
+                    _log(f"[{name}] Wayback: scanning archived PDFs…")
+                    try:
+                        entries = harvest_district(
+                            name, row["domain"],
+                            dry_run=False, vault_root=_DIG_VAULT_DIR,
+                        )
+                        n = sum(1 for e in entries if e.get("downloaded") is True)
+                        summary[name]["wayback"] = n
+                        _log(f"[{name}] Wayback: {n} PDFs downloaded")
+                    except Exception as exc:
+                        _log(f"[{name}] Wayback error: {exc}")
+
+                if source in ("boarddocs", "both"):
+                    _log(f"[{name}] BoardDocs: scanning meetings {min(years)}–{max(years)}…")
+                    try:
+                        entries = mine_district(
+                            name, row["boarddocs_url"],
+                            target_years=years,
+                            dry_run=False, vault_root=_DIG_VAULT_DIR,
+                        )
+                        n = sum(1 for e in entries if e.get("downloaded") is True)
+                        summary[name]["boarddocs"] = n
+                        _log(f"[{name}] BoardDocs: {n} PDFs downloaded")
+                    except Exception as exc:
+                        _log(f"[{name}] BoardDocs error: {exc}")
+
+                # Auto-submit to wizard extraction queue
+                if auto_submit:
+                    _log(f"[{name}] Queuing PDFs for Gemini extraction…")
+                    queued = 0
+                    for src_name in ("wayback", "boarddocs"):
+                        vault_src_dir = _DIG_VAULT_DIR / _safe_vault_name(name) / src_name
+                        if not vault_src_dir.exists():
+                            continue
+                        manifest_path = vault_src_dir / "manifest.json"
+                        if not manifest_path.exists():
+                            continue
+                        try:
+                            manifest = json.loads(manifest_path.read_text())
+                        except Exception:
+                            continue
+                        for entry in manifest:
+                            if not entry.get("downloaded") is True:
+                                continue
+                            if entry.get("wizard_queued"):
+                                continue
+                            if entry.get("score", 0) < 35:
+                                continue
+                            pdf_path = vault_src_dir / entry["filename"]
+                            if not pdf_path.exists():
+                                continue
+                            try:
+                                pdf_bytes = pdf_path.read_bytes()
+                                wiz_job_id = _uuid.uuid4().hex[:10]
+                                _extract_jobs[wiz_job_id] = {
+                                    "status": "running",
+                                    "progress": "Queued from historical dig…",
+                                    "result": None,
+                                    "error": None,
+                                }
+
+                                def _extract(wjid=wiz_job_id, pb=pdf_bytes, fn=entry["filename"]):
+                                    def _upd(msg):
+                                        if wjid in _extract_jobs:
+                                            _extract_jobs[wjid]["progress"] = msg
+                                    try:
+                                        result = _run_salary_gemini(pb, fn, progress_cb=_upd)
+                                        _extract_jobs[wjid]["status"] = "done"
+                                        _extract_jobs[wjid]["result"] = result
+                                    except Exception as exc:
+                                        _extract_jobs[wjid]["status"] = "error"
+                                        _extract_jobs[wjid]["error"] = str(exc)
+
+                                import threading
+                                threading.Thread(target=_extract, daemon=True).start()
+                                entry["wizard_queued"] = True
+                                entry["wizard_job_id"] = wiz_job_id
+                                queued += 1
+                            except Exception as exc:
+                                _log(f"[{name}] Queue error for {entry['filename']}: {exc}")
+
+                        try:
+                            manifest_path.write_text(json.dumps(manifest, indent=2))
+                        except Exception:
+                            pass
+
+                    summary[name]["queued"] = queued
+                    _log(f"[{name}] {queued} PDFs queued for wizard extraction")
+
+            _dig_jobs[job_id]["status"] = "done"
+            _dig_jobs[job_id]["summary"] = summary
+            total = sum(v["wayback"] + v["boarddocs"] for v in summary.values())
+            _log(f"Dig complete — {total} total PDFs harvested across {len(districts)} districts")
+
+        except Exception as exc:
+            logger.error("Bulk dig job %s failed: %s", job_id, exc, exc_info=True)
+            _dig_jobs[job_id]["status"] = "error"
+            _dig_jobs[job_id]["error"] = str(exc)
+
+    def _safe_vault_name(n: str) -> str:
+        return "".join(c if c.isalnum() or c in " -_" else "_" for c in n).strip()
+
+    background_tasks.add_task(_run)
+    return JSONResponse({"job_id": job_id})
+
+
+@app.get("/api/admin/bulk-dig/{job_id}")
+async def bulk_dig_poll(job_id: str, request: Request):
+    """Poll status and live log for a running or completed dig job."""
+    _check_admin_key(request)
+    job = _dig_jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Dig job not found")
+    return JSONResponse(job)
+
+
 @app.post("/api/admin/salary-wizard/import")
 async def salary_wizard_import(
     request: Request,
