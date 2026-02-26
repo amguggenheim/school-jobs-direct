@@ -1,0 +1,279 @@
+# OneBoard K12 — Architecture Guide for Claude
+
+## What Is This
+
+OneBoard (oneboardk12.com) is a K-12 teacher job board aggregator. It scrapes job listings from 100+ school districts across multiple ATS platforms, normalizes them, and serves a public job board + salary calculator. Teachers can subscribe to email alerts. An admin panel handles scrape monitoring, salary data ingestion, and analytics.
+
+Hosted on Render.com (Docker + PostgreSQL). Deployed via git push.
+
+---
+
+## Ground Rules
+
+- **Do not refactor and add features at the same time.** Fix bugs in isolation. Add features in isolation.
+- **Run the test suite after every non-trivial change.** `cd /path/to/project && python -m pytest tests/ -q`
+- **88 tests, all must pass.** If a test breaks, fix it before shipping.
+- **app.py is 5,700 lines.** Do not split it without explicit discussion — the risk outweighs the benefit at current scale.
+- **No over-engineering.** Don't add abstractions for one-time use. Don't add error handling for scenarios that can't happen.
+
+---
+
+## Architecture
+
+```
+Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
+                              → APScheduler (scrape cron, email cron)
+                              → Scrapers (8+ ATS adapters)
+                              → Gemini API (CBA/salary PDF extraction)
+                              → Brevo API (transactional email)
+```
+
+### Key services (all in-process)
+- **APScheduler**: runs scrapes at configured times (`SCRAPE_TIMES` env var, default 04:00 + 20:00) and daily email jobs (07:00 stats, 08:30 subscriber alerts)
+- **ScrapeOrchestrator** (`web/services/scrape_orchestrator.py`): fan-out scraper, dedup, upsert
+- **EmailService** (`web/services/email_service.py`): daily digest + subscriber alerts via Brevo
+- **CBA hunter** (`web/services/cba_hunt.py`): multi-source PDF search (Bing + DDG + BoardDocs)
+- **Gemini salary extraction** (`web/app.py` ~line 3430): PDF → structured salary grid via `gemini-2.5-flash`
+
+---
+
+## File Map
+
+| Path | Purpose |
+|------|---------|
+| `web/app.py` | Everything: FastAPI routes, salary calculation, CBA extraction, admin panel (~5,700 lines) |
+| `web/static/salary_calculator.js` | Salary wizard frontend — multi-step, comparison, ROI |
+| `web/static/app.js` | Job board frontend |
+| `web/templates/` | Jinja2 templates (index, salary_calculator, admin_dashboard, admin_scrape, etc.) |
+| `web/services/salary_validator.py` | Sanity bounds for salary amounts/experience |
+| `web/services/cba_hunt.py` | CBA PDF search (Bing + DDG + BoardDocs) |
+| `web/services/email_report_builder.py` | HTML for daily stats email |
+| `web/services/scrape_orchestrator.py` | Fan-out scrape + upsert logic |
+| `storage/postgres_db.py` | All SQL — ~1,800 lines, psycopg2 ThreadedConnectionPool |
+| `storage/models.py` | `JobListing` dataclass |
+| `scrapers/` | One file per ATS platform; all extend `BaseScraper` |
+| `utils/text_match.py` | Job title categorization + exclusion logic |
+| `utils/sender.py` | Brevo API wrapper for transactional email |
+| `config/job_titles.txt` | Category patterns + exclusions (lines starting with `!`) |
+| `config/district_registry.yaml` | All districts: name, URL, scraper type, region |
+| `data/*.csv` | Salary schedule CSVs (one per district) |
+| `tests/` | 88 pytest tests across 4 files |
+
+---
+
+## Database
+
+`postgres_db.py` uses `psycopg2.pool.ThreadedConnectionPool` (min=1, max=10).
+All queries use parameterized statements. Tables are created/migrated on startup via `_create_tables()`.
+
+### Key tables
+
+| Table | Purpose |
+|-------|---------|
+| `jobs` | Scraped job listings; `is_active` flag; `job_id` = MD5 hash of district+title+url |
+| `salary_schedules` | Step-and-lane salary grids; unique on (district, school_year, experience_years, lane) |
+| `salary_rules` | Per-district rules: `max_entry_experience`, `stipends` JSONB, `extra_rules` JSONB |
+| `districts` | District registry: name, URL, scraper type, `is_active` |
+| `subscribers` | Email subscribers: positions/districts/categories JSONB prefs |
+| `scrape_runs` | Per-run history; `scraper_failures` for structured error tracking |
+| `pageviews` | IP-hashed visits for analytics |
+
+### `extra_rules` JSONB (in `salary_rules`)
+
+This column carries special district behavior that doesn't fit flat columns:
+
+| Key | Used by | Meaning |
+|-----|---------|---------|
+| `experience_to_step` | BVSD, D49-style | Band list `[{min, max, step}]` — maps years range → salary table row |
+| `hard_to_fill_max_experience` | some districts | Override max experience for hard-to-fill roles |
+| `longevity_notes` | display | Text shown in salary tooltip longevity section |
+| `longevity_bonuses` | display | List of `{years, amount}` objects for longevity table |
+| `further_incentives_notes` | display | Extra text below salary result |
+
+---
+
+## Salary Calculator Deep Dive
+
+### Flow (`/api/calculate-salary`, `/api/salary-compare`)
+
+1. **Input validation** — `salary_validator.py` checks bounds
+2. **Load rules** — `salary_rules` table: `max_entry_experience`, `stipends`, `extra_rules`
+3. **Cap experience** — `credited_exp = min(experience, max_entry_experience)`
+   → **Snapshot `years_credited = credited_exp` here** before step conversion
+4. **Step-band conversion** — `_apply_experience_to_step(credited_exp, extra_rules)` — for districts like BVSD that store salary rows as step numbers (0, 1, 2, 3) rather than year counts
+5. **Lane fallback** — if requested lane not in DB, walk fallback chain: `PhD → MA+90 → MA+60 → MA+45 → MA+30 → MA`
+6. **Graduate credit floor match** — `db.resolve_floor_match_lane(district, year, base_deg, credits)` — picks the highest lane the user qualifies for given their credits
+7. **Salary lookup** — `salary_schedules` table
+8. **Add stipends** — NBCT, bilingual, etc. from `stipends` JSONB
+9. **Final validation** — sanity bounds again
+10. **Return** — base salary, total with stipends, lane used, note string (includes `years_credited` for experience cap note)
+
+### BVSD step-band system
+
+BVSD stores salary rows at rows 0–3 (not years 0–30+). `experience_to_step` bands:
+```json
+[
+  {"min": 0,  "max": 7,   "step": 0},
+  {"min": 8,  "max": 14,  "step": 1},
+  {"min": 15, "max": 21,  "step": 2},
+  {"min": 22, "max": 999, "step": 3}
+]
+```
+There is NO year cap (`max_entry_experience = NULL`). The step conversion IS the cap.
+
+### CBA extraction (Salary Wizard)
+
+Admin uploads a salary schedule PDF → stored in `data/wizard_pdfs/` → sent to `gemini-2.5-flash` with a structured prompt → JSON response parsed/validated → admin reviews/edits → `replace_salary_schedule()` writes to DB.
+
+Extraction jobs are tracked in `_extract_jobs: dict[str, dict]` (in-memory, lost on restart).
+CBA search jobs are tracked in `_hunt_jobs: dict[str, dict]` (also in-memory).
+
+---
+
+## Job Categorization
+
+`utils/text_match.py` categorizes jobs into buckets (elementary, secondary, sped/interventionist, school_admin, etc.) and applies exclusions.
+
+### Priority order in `matches_any_title()`
+
+1. **Phase 1**: Title-only, admin/coach categories win first (`executive`, `senior_admin`, `school_admin`, `instructional_coach`, `summer_school`, `student_support`)
+2. **Phase 1.5**: `_CATEGORY_OVERRIDES` — hardcoded pattern → category overrides (e.g. `"dual language" → "elementary"`)
+3. **Phase 2**: Combined title+location, school-level categories (`early_childhood`, `sped`, `elementary`, `secondary`)
+4. **Phase 3**: Combined text for remaining categories
+
+### Exclusions
+
+Lines in `config/job_titles.txt` starting with `!` are exclusion terms. Matched against `title + " " + location` (case-insensitive substring).
+`_ALLOWLIST` in `text_match.py` overrides exclusions for specific phrases (e.g. `"instructional coach"` overrides `!coaching`).
+
+### Adding exclusions
+
+1. Add `!term` line to `config/job_titles.txt`
+2. Add startup migration in `postgres_db.py` `_create_tables()` to deactivate existing matching jobs:
+   ```sql
+   UPDATE jobs SET is_active = FALSE WHERE LOWER(title) LIKE '%term%'
+   ```
+
+---
+
+## Scraper Architecture
+
+All scrapers extend `BaseScraper` (`scrapers/base.py`) and implement `fetch_listings() -> list[JobListing]`.
+
+| Scraper | File | Type |
+|---------|------|------|
+| AppliTrack/Frontline | `applitrack.py` | REST API (most common) |
+| RedRover K12 | `redrover.py` | Playwright (React SPA) |
+| SchoolSpring | `schoolspring.py` | REST API |
+| Oracle HCM | `oracle_hcm.py` | Playwright |
+| Workday | `workday.py` | JSON API |
+| PeopleSoft | `browser_scraper.py` | Playwright |
+| EdJoin | `edjoin.py` | REST API |
+| Infor/Paradox | `infor_paradox.py` | Preloaded JSON |
+| Generic HTML | `generic_html.py` | BeautifulSoup |
+
+Playwright scrapers share a single browser instance managed by `BaseScraper._get_browser()` / `_new_context()`.
+
+Scraper failures are logged to `scraper_failures` table and surfaced in the admin scrape dashboard with error badges. Silent failures (3 consecutive zero-job runs) get an orange badge.
+
+---
+
+## Rate Limiting
+
+Four tiers, enforced via in-memory token bucket middleware:
+
+| Tier | Routes | Limit |
+|------|--------|-------|
+| `read` | `/api/jobs`, `/api/districts`, `/api/positions` | 60/min |
+| `calc` | `/api/calculate-salary`, `/api/salary-roi`, `/api/salary-compare`, `/api/calculate-lifetime-earnings` | 30/min |
+| `write` | `/api/subscribers`, `/api/contact` | 15/min |
+| `sensitive` | `/api/preview-alert`, `/api/test-alert` | 5/min |
+
+---
+
+## Email
+
+Brevo (formerly Sendinblue) is used for all outbound email. Set `BREVO_API_KEY` env var. Gmail vars (`GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`) are in render.yaml but **Brevo is the active sender** (`utils/sender.py`).
+
+Contact form input is escaped with `html.escape()` before being included in email body.
+
+---
+
+## Real IP Behind Render Proxy
+
+`request.client.host` always returns the proxy IP on Render. Use `X-Forwarded-For` header:
+
+```python
+ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or request.client.host
+```
+
+---
+
+## Environment Variables
+
+| Variable | Required | Purpose |
+|----------|----------|---------|
+| `DATABASE_URL` | Yes | PostgreSQL connection string |
+| `ADMIN_API_KEY` | Yes | Admin endpoint auth |
+| `GOOGLE_API_KEY` | Yes | Gemini API (salary extraction + analytics ask) |
+| `BREVO_API_KEY` | Yes | Transactional email |
+| `ADMIN_EMAIL` | Yes | Where daily stats emails go |
+| `BASE_URL` | Yes | `https://oneboardk12.com` in prod, `http://localhost:8000` locally |
+| `RUN_SCRAPER` | Prod | Set `true` to enable APScheduler scrape cron |
+| `SCRAPE_TIMES` | Prod | Comma-separated 24h times, e.g. `04:00,20:00` |
+| `EMAIL_PHYSICAL_ADDRESS` | No | Footer address in emails |
+| `KOFI_PAGE_ID` | No | Ko-fi donation widget |
+
+---
+
+## Running Locally
+
+```bash
+# Install dependencies
+pip install -r requirements.txt
+playwright install chromium
+
+# Set env vars (or export them manually)
+export DATABASE_URL="postgresql://..."
+export ADMIN_API_KEY="dev-key"
+export GOOGLE_API_KEY="..."
+export BREVO_API_KEY="..."
+export ADMIN_EMAIL="you@example.com"
+export BASE_URL="http://localhost:8000"
+
+# Run
+uvicorn web.app:app --reload --host 0.0.0.0 --port 8000
+```
+
+The scraper cron will NOT run locally unless `RUN_SCRAPER=true`. Safe to omit.
+
+---
+
+## Testing
+
+```bash
+python -m pytest tests/ -q        # all 88 tests
+python -m pytest tests/ -v        # verbose
+python -m pytest tests/test_scrapers.py -v   # specific file
+```
+
+| Test file | Covers |
+|-----------|--------|
+| `test_scrapers.py` | Scraper HTML parsing for each ATS platform (630 lines) |
+| `test_email_services.py` | Email generation, subscriber matching, digest formatting (347 lines) |
+| `test_salary_validator.py` | Salary sanity bound checks (177 lines) |
+| `test_scrape_orchestrator.py` | Orchestrator dedup + upsert logic (167 lines) |
+
+**Gaps**: No tests for salary calculation logic (step lookup, experience cap, fallback chain, stipends, step-band conversion). This is the highest-risk untested area.
+
+---
+
+## Known Complexity / Gotchas
+
+- **`app.py` is 5,700 lines** — it IS the router, business logic, salary calculator, and admin panel all in one. A future refactor could extract salary logic and admin routes into separate modules, but don't do this casually.
+- **`_extract_jobs` and `_hunt_jobs`** are plain dicts in process memory. Lost on restart/redeploy. Running salary wizard jobs will show as missing after a deploy.
+- **Single Gemini key** — if it's rotated or rate-limited, salary wizard and analytics "Ask" both break simultaneously.
+- **`experience_to_step` vs `max_entry_experience`** — these are mutually exclusive patterns. BVSD uses step-band (no year cap). Most districts use a year cap. Don't set both.
+- **`years_credited` must be snapshotted BEFORE `_apply_experience_to_step()`** — the function returns a step number, not years. The note string must use the pre-conversion value.
+- **PostgreSQL regex in SQL** — use raw strings (`r"""`) for any SQL containing `\d`, `\+`, etc. to avoid deprecation warnings.
+- **No staging environment** — changes go straight to production. Test locally and verify with existing test suite before shipping.
