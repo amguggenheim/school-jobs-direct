@@ -1787,7 +1787,9 @@
             if (results.length === 0) {
               fill.style.background = '#94a3b8';
               let msg = 'Artemis came back empty-handed.';
-              if (bingBlocked && !braveUsed) {
+              if (job.meta?.google_used) {
+                msg += ' Google CSE returned nothing — check: (1) Custom Search API enabled at console.cloud.google.com, (2) CSE configured to search the entire web (not specific sites only).';
+              } else if (bingBlocked && !braveUsed) {
                 msg += ' Bing is blocked from this server — add a BRAVE_SEARCH_KEY env var to enable reliable search.';
               } else {
                 msg += ' Try using the full official district name or changing the year.';
