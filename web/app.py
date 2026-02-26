@@ -4135,12 +4135,12 @@ Return ONLY this JSON structure:
 {"meta":{"district":"string","effective_years":"string","document_title":"string","bargaining_unit":"string"},"rules":{"max_entry_experience":{"v":null,"c":null},"hard_to_fill_max_experience":{"v":null,"roles":[],"c":null},"new_hire_placement":{"max_experience_credited":null,"out_of_field_credit_pct":null,"notes":"","c":null},"bilingual_stipend":{"v":null,"c":null},"masters_stipend":{"v":null,"c":null},"doctorate_stipend":{"v":null,"c":null},"hard_to_fill_stipend":{"v":null,"roles":[],"c":null},"longevity_bonuses":[],"other_direct_stipends":[],"hiring_bonus":{"v":null,"c":null},"further_incentives_notes":""},"extraction_confidence":{"overall":"high","fields_not_found":[],"concerns":null}}
 
 Field definitions:
-- max_entry_experience.v: integer — maximum years of prior teaching experience credited at hire for GENERAL roles (null if not stated)
+- max_entry_experience.v: integer — maximum years of prior teaching experience credited at hire for GENERAL roles (null if not stated OR if credit is granted "at the district's discretion" with no stated cap — discretionary/unlimited credit = null, not a large number)
 - hard_to_fill_max_experience.v: integer — higher max years of experience credited at hire for hard-to-fill/shortage roles (e.g. 17 for SpEd, Math, Science when the general max is 12); roles: JSON array of qualifying subjects/titles e.g. ["SpEd","Math","Science"]; null if the district does not offer elevated credit for specific roles
 - new_hire_placement: rules governing where new hires are placed on the salary schedule:
   - max_experience_credited: integer — same as max_entry_experience for general roles (repeat here for clarity)
   - out_of_field_credit_pct: number — if out-of-field experience is credited at a reduced rate, the percentage credited (e.g. 50 means 50% credit). null if not stated or if all experience is credited equally.
-  - notes: free-text summary of any other placement rules (e.g. "new hires may negotiate placement above step 5 with approval", "military service counts as teaching experience", "experience from accredited private schools accepted")
+  - notes: free-text summary of any other placement rules (e.g. "new hires may negotiate placement above step 5 with approval", "military service counts as teaching experience", "experience from accredited private schools accepted", "outside experience credited at district's discretion — no stated maximum")
   - c: citation from the CBA
 - bilingual_stipend.v: dollar amount for bilingual/EL/dual-language endorsement stipend (recurring annual)
 - masters_stipend.v: flat dollar add-on for holding a Master's degree, paid on top of base salary regardless of lane placement (null if MA is only reflected as a salary grid lane column with no separate add-on)
