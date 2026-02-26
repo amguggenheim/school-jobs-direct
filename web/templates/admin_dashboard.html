@@ -1378,7 +1378,12 @@
           </div>
 
           <!-- Progress / status -->
-          <div id="hunt-status" style="display:none;font-size:12px;color:#64748b;padding:8px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:12px;"></div>
+          <div id="hunt-status" style="display:none;font-size:12px;color:#64748b;padding:8px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:8px;"></div>
+          <div id="hunt-progress-wrap" style="display:none;margin-bottom:12px;">
+            <div style="background:#e2e8f0;border-radius:4px;height:5px;overflow:hidden;">
+              <div id="hunt-progress-fill" style="height:100%;background:#0f1d2e;border-radius:4px;width:0%;transition:width .4s ease;"></div>
+            </div>
+          </div>
 
           <!-- Artemis results -->
           <div id="hunt-results" style="display:none;margin-bottom:28px;">
@@ -1709,6 +1714,9 @@
       statusEl.textContent = 'Artemis is on the hunt…';
       resultsEl.style.display = 'none';
       listEl.innerHTML = '';
+      document.getElementById('hunt-progress-wrap').style.display = 'block';
+      document.getElementById('hunt-progress-fill').style.width = '0%';
+      document.getElementById('hunt-progress-fill').style.background = '#0f1d2e';
       if (_huntPollTimer) clearInterval(_huntPollTimer);
 
       let jobId;
@@ -1739,13 +1747,35 @@
           const job = await r.json();
           statusEl.textContent = job.progress || '…';
 
+          // Map progress message → percentage
+          const _pct = {
+            'Artemis is on the hunt': 5,
+            'Searching Google':       10,
+            'Searching Brave':        10,
+            'Searching Bing':         50,
+            'Bing blocked':           60,
+            'Searching DuckDuckGo':   65,
+            'Checking BoardDocs':     72,
+            'Locating BoardDocs':     78,
+            'BoardDocs portal found': 84,
+            'Scoring':                94,
+            'Done':                   100,
+          };
+          const prog = job.progress || '';
+          const pct = Object.entries(_pct).find(([k]) => prog.startsWith(k))?.[1] ?? null;
+          if (pct !== null) document.getElementById('hunt-progress-fill').style.width = pct + '%';
+
           if (job.status === 'done' || job.status === 'error') {
             clearInterval(_huntPollTimer);
             _huntPollTimer = null;
             btn.disabled = false;
             btn.textContent = 'Find';
 
+            const fill = document.getElementById('hunt-progress-fill');
+            fill.style.width = '100%';
+
             if (job.status === 'error') {
+              fill.style.background = '#dc2626';
               statusEl.textContent = '✗ Artemis failed: ' + esc(job.error || 'unknown error');
               return;
             }
@@ -1755,6 +1785,7 @@
             const braveUsed   = job.meta?.brave_used;
 
             if (results.length === 0) {
+              fill.style.background = '#94a3b8';
               let msg = 'Artemis came back empty-handed.';
               if (bingBlocked && !braveUsed) {
                 msg += ' Bing is blocked from this server — add a BRAVE_SEARCH_KEY env var to enable reliable search.';
@@ -1764,6 +1795,8 @@
               statusEl.textContent = msg;
               return;
             }
+
+            fill.style.background = '#16a34a';
 
             statusEl.style.display = 'none';
             let countNote = results.length + ' candidate' + (results.length === 1 ? '' : 's') + ' — click View to open, Save to link to this district\'s record.';
