@@ -5465,6 +5465,40 @@ def send_daily_stats_email() -> None:
             )
             new_signups_today = cur.fetchone()[0]
 
+        # Scraper health — errors and silent failures from recent runs
+        intel = db.get_district_intelligence()
+        error_rows = ""
+        for name, info in sorted(intel.items()):
+            err = (getattr(_last_scrape_result, "district_errors", {}) or {}).get(name, "")
+            silent = info.get("silent_failure", False)
+            if err:
+                error_rows += (
+                    f"<tr>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;font-weight:600;color:#c53030;'>{name}</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;font-family:monospace;font-size:12px;color:#c53030;'>{err}</td>"
+                    f"</tr>"
+                )
+            elif silent:
+                error_rows += (
+                    f"<tr>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;font-weight:600;color:#b7791f;'>{name}</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;font-size:12px;color:#b7791f;'>Silent failure — 3 successful runs returning 0 jobs</td>"
+                    f"</tr>"
+                )
+
+        scraper_health_section = ""
+        if error_rows:
+            scraper_health_section = (
+                f"<h3 style='color:#c53030;margin-top:20px;'>⚠️ Scraper Issues</h3>"
+                f"<table style='border-collapse:collapse;width:100%;margin-bottom:24px;'>"
+                f"<tr style='background:#fff5f5;'>"
+                f"<th style='padding:6px 10px;text-align:left;'>District</th>"
+                f"<th style='padding:6px 10px;text-align:left;'>Error</th>"
+                f"</tr>"
+                f"{error_rows}"
+                f"</table>"
+            )
+
         # Per-district breakdown
         districts = db.get_districts()
         district_rows = ""
@@ -5506,6 +5540,7 @@ def send_daily_stats_email() -> None:
             f"<tr><td style='padding:8px 16px;font-weight:600;'>Active Districts</td>"
             f"<td style='padding:8px 16px;'>{total_districts}</td></tr>"
             f"</table>"
+            f"{scraper_health_section}"
             f"<h3 style='color:#1e3a5f;'>Districts ({len(districts)})</h3>"
             f"<table style='border-collapse:collapse;width:100%;'>"
             f"<tr style='background:#f5f5f5;'>"
@@ -5518,7 +5553,7 @@ def send_daily_stats_email() -> None:
             f"</body></html>"
         )
 
-        subject = f"OneBoard Daily Stats - {today_str}"
+        subject = f"{'⚠️ ' if error_rows else ''}OneBoard Daily Stats - {today_str}"
         if _brevo_send(admin_email, subject, html_body):
             logger.info("Sent daily stats email to %s.", admin_email)
     except Exception as exc:

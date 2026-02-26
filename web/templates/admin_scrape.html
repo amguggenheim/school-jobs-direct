@@ -353,14 +353,22 @@
       } else {
         const rows = health.map(d => {
           let statusBadge = '<span class="badge badge-green">OK</span>';
-          if (d.disabled) statusBadge = '<span class="badge badge-red">Disabled</span>';
-          else if (d.stale) statusBadge = '<span class="badge badge-orange">Stale</span>';
-          else if (d.zero) statusBadge = '<span class="badge badge-red">Zero</span>';
+          if (d.error)           statusBadge = '<span class="badge badge-red">Error</span>';
+          else if (d.disabled)   statusBadge = '<span class="badge badge-red">Disabled</span>';
+          else if (d.silent_failure) statusBadge = '<span class="badge badge-orange">Silent</span>';
+          else if (d.stale)      statusBadge = '<span class="badge badge-orange">Stale</span>';
+          else if (d.zero)       statusBadge = '<span class="badge badge-red">Zero</span>';
 
           let changeCls = 'change-zero';
           let changeStr = d.change === 0 ? '–' : (d.change > 0 ? `+${d.change}` : `${d.change}`);
           if (d.change > 0) changeCls = 'change-positive';
           if (d.change < 0) changeCls = 'change-negative';
+
+          const errorRow = d.error
+            ? `<tr style="background:#fff5f5;"><td colspan="6" style="padding:4px 12px 8px 24px;font-size:12px;color:#c53030;font-family:monospace;">${escHtml(d.error)}</td></tr>`
+            : (d.silent_failure
+              ? `<tr style="background:#fffaf0;"><td colspan="6" style="padding:4px 12px 8px 24px;font-size:12px;color:#b7791f;">3 consecutive successful runs with 0 jobs — scraper may be broken silently</td></tr>`
+              : '');
 
           return `<tr>
             <td>${escHtml(d.name)}</td>
@@ -369,7 +377,7 @@
             <td class="${changeCls}">${changeStr}</td>
             <td><span class="badge badge-gray">${escHtml(d.scraper || '–')}</span></td>
             <td>${statusBadge}</td>
-          </tr>`;
+          </tr>${errorRow}`;
         }).join('');
         document.getElementById('district-health-body').innerHTML = `
           <table>
