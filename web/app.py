@@ -4136,7 +4136,7 @@ Return ONLY this JSON structure:
 
 Field definitions:
 - max_entry_experience.v: integer — maximum years of prior teaching experience credited at hire for GENERAL roles (null if not stated OR if credit is granted "at the district's discretion" with no stated cap — discretionary/unlimited credit = null, not a large number)
-- hard_to_fill_max_experience.v: integer — higher max years of experience credited at hire for hard-to-fill/shortage roles (e.g. 17 for SpEd, Math, Science when the general max is 12); roles: JSON array of qualifying subjects/titles e.g. ["SpEd","Math","Science"]; null if the district does not offer elevated credit for specific roles
+- hard_to_fill_max_experience.v: integer — higher max years of experience CREDITED at hire for hard-to-fill/shortage roles (e.g. 17 for SpEd, Math, Science when the general max is 12); roles: JSON array of qualifying subjects/titles e.g. ["SpEd","Math","Science"]; null if the district does not offer elevated credit for specific roles. IMPORTANT: this field is strictly about years of experience credited — do NOT use it for placement flexibility rules (e.g. "may be placed above step 8 for hard-to-fill positions") — those go in new_hire_placement.notes instead.
 - new_hire_placement: rules governing where new hires are placed on the salary schedule:
   - max_experience_credited: integer — same as max_entry_experience for general roles (repeat here for clarity)
   - out_of_field_credit_pct: number — if out-of-field experience is credited at a reduced rate, the percentage credited (e.g. 50 means 50% credit). null if not stated or if all experience is credited equally.
