@@ -42,6 +42,7 @@ sys.path.insert(0, str(_PROJECT_ROOT))
 
 from scripts.wayback_harvester import harvest_district, _load_districts, _safe_name
 from scripts.boarddocs_bulk import mine_district, _TARGET_YEARS
+from scripts.google_dorker import dork_district
 
 logger = logging.getLogger(__name__)
 
@@ -171,8 +172,9 @@ def main():
     parser.add_argument("--dry-run", action="store_true",
                         help="List candidates without downloading")
     parser.add_argument("--district", help="Only process this district (exact name)")
-    parser.add_argument("--source", choices=["wayback", "boarddocs", "both"], default="both",
-                        help="Which source(s) to run (default: both)")
+    parser.add_argument("--source", choices=["wayback", "boarddocs", "dorker", "both", "all"],
+                        default="both",
+                        help="Which source(s) to run (default: both = wayback+boarddocs; all = all three)")
     parser.add_argument("--years", nargs="+", type=int, default=_TARGET_YEARS,
                         help="Years for BoardDocs (default: 2020-2026)")
     parser.add_argument("--submit", action="store_true",
@@ -192,6 +194,7 @@ def main():
 
     total_wb = 0
     total_bd = 0
+    total_dk = 0
 
     for i, row in enumerate(districts, 1):
         district = row["district"]
@@ -199,7 +202,7 @@ def main():
         print("-" * 50)
 
         # ── Wayback ────────────────────────────────────────────────────────────
-        if args.source in ("wayback", "both"):
+        if args.source in ("wayback", "both", "all"):
             print(f"  → Wayback Machine…")
             wb_entries = harvest_district(district, row["domain"], dry_run=args.dry_run)
             wb_new = sum(1 for e in wb_entries if e.get("downloaded") is True)
@@ -207,7 +210,7 @@ def main():
             print(f"  ✓ Wayback: {wb_new} new PDFs")
 
         # ── BoardDocs ──────────────────────────────────────────────────────────
-        if args.source in ("boarddocs", "both"):
+        if args.source in ("boarddocs", "both", "all"):
             print(f"  → BoardDocs JSON API…")
             bd_entries = mine_district(
                 district,
@@ -218,6 +221,19 @@ def main():
             bd_new = sum(1 for e in bd_entries if e.get("downloaded") is True)
             total_bd += bd_new
             print(f"  ✓ BoardDocs: {bd_new} new PDFs")
+
+        # ── Google Dorker ──────────────────────────────────────────────────────
+        if args.source in ("dorker", "all"):
+            print(f"  → Google Dorker (domain-restricted search)…")
+            for yr in args.years:
+                dk_results = dork_district(district, row["domain"], str(yr))
+                dk_pdfs = sum(1 for r in dk_results if r.get("is_pdf"))
+                total_dk += dk_pdfs
+                if dk_results:
+                    print(f"  ✓ Dorker {yr}: {len(dk_results)} candidates ({dk_pdfs} PDFs)")
+                    for r in dk_results[:5]:  # show top 5
+                        print(f"    [{r['score']:>3}] {r['title'][:60]}")
+                        print(f"          {r['url']}")
 
     # ── Vault summary ──────────────────────────────────────────────────────────
     _print_vault_summary()

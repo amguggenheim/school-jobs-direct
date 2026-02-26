@@ -4519,6 +4519,68 @@ async def salary_source_urls(request: Request):
 
 import uuid as _uuid
 
+# ---------------------------------------------------------------------------
+# District registry helpers — targeted Artemis scraper mode.
+# Lets Artemis run surgical scrapers (dorker + wayback + boarddocs) for any
+# district in colorado_districts.csv, falling back to web search for others.
+# ---------------------------------------------------------------------------
+
+_DISTRICT_REGISTRY: list | None = None
+_DISTRICT_REGISTRY_CSV = Path(__file__).resolve().parent.parent / "data" / "colorado_districts.csv"
+_HUNT_SKIP_WORDS = {"school", "district", "public", "schools", "unified", "county", "the", "of", "city"}
+
+
+def _load_district_registry() -> list:
+    global _DISTRICT_REGISTRY
+    if _DISTRICT_REGISTRY is not None:
+        return _DISTRICT_REGISTRY
+    try:
+        import csv as _c
+        with open(_DISTRICT_REGISTRY_CSV, newline="", encoding="utf-8") as f:
+            _DISTRICT_REGISTRY = list(_c.DictReader(f))
+    except Exception:
+        _DISTRICT_REGISTRY = []
+    return _DISTRICT_REGISTRY
+
+
+def _match_district_row(name: str) -> dict | None:
+    """Fuzzy-match a typed district name against the CSV registry. Returns the row or None."""
+    rows = _load_district_registry()
+    name_lower = name.lower().strip()
+    # Exact match first
+    for row in rows:
+        if row["district"].lower() == name_lower:
+            return row
+    # Fuzzy: any meaningful word from input appears in the known name
+    words = [w for w in name_lower.split() if len(w) > 3 and w not in _HUNT_SKIP_WORDS]
+    if not words:
+        return None
+    for row in rows:
+        known = row["district"].lower()
+        if any(word in known for word in words):
+            return row
+    return None
+
+
+def _entry_to_hunt_result(entry: dict, district: str, year: str, doc_type: str) -> dict:
+    """Convert a wayback/boarddocs manifest entry into hunt() result shape."""
+    from web.services.cba_hunt import _score as _hs, _is_pdf_url
+    url     = entry.get("url", "")
+    title   = entry.get("title", entry.get("filename", ""))
+    snippet = entry.get("snippet", "")
+    score   = entry.get("score")
+    if score is None:
+        score = _hs(url, title, snippet, district, year, doc_type)
+    return {
+        "url":     url,
+        "title":   title,
+        "snippet": snippet,
+        "source":  entry.get("source", "unknown"),
+        "score":   score,
+        "is_pdf":  _is_pdf_url(url),
+    }
+
+
 # In-memory job store: job_id → {status, progress, results, error}
 # Survives for the lifetime of the process; jobs are small and transient.
 _hunt_jobs: dict[str, dict] = {}
@@ -4545,19 +4607,86 @@ async def cba_hunt_start(request: Request, background_tasks: BackgroundTasks):
     }
 
     def _run():
+        import sys as _sys
+        _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
         from web.services.cba_hunt import hunt
+
         def _upd(msg: str):
             if job_id in _hunt_jobs:
                 _hunt_jobs[job_id]["progress"] = msg
+
         try:
-            results, meta = hunt(district, year, doc_type, progress_cb=_upd)
-            _hunt_jobs[job_id]["status"] = "done"
-            _hunt_jobs[job_id]["results"] = results
-            _hunt_jobs[job_id]["meta"] = meta
+            row = _match_district_row(district)
+            if row:
+                # Known district — run all three targeted scrapers
+                d_name = row["district"]
+                domain = row.get("domain", "")
+                bd_url = row.get("boarddocs_url", "")
+                results: list = []
+
+                # 1. Google Dorker — domain-restricted web search
+                _upd(f"Dorking {d_name}'s website…")
+                try:
+                    from scripts.google_dorker import dork_district
+                    results.extend(dork_district(d_name, domain, year, doc_type))
+                except Exception as exc:
+                    logger.warning("[Hunt:%s] Dorker: %s", job_id, exc)
+
+                # 2. Wayback Machine — archived/deleted files
+                _upd(f"Scanning Wayback Machine for {d_name}…")
+                try:
+                    from scripts.wayback_harvester import harvest_district
+                    wb = harvest_district(d_name, domain, dry_run=True,
+                                         vault_root=_DIG_VAULT_DIR)
+                    results.extend(
+                        _entry_to_hunt_result(e, d_name, year, doc_type) for e in wb
+                    )
+                except Exception as exc:
+                    logger.warning("[Hunt:%s] Wayback: %s", job_id, exc)
+
+                # 3. BoardDocs — official board meeting attachments
+                _upd(f"Scanning BoardDocs for {d_name}…")
+                try:
+                    from scripts.boarddocs_bulk import mine_district
+                    y0 = int(year.split("-")[0]) if "-" in year else int(year)
+                    bd = mine_district(d_name, bd_url,
+                                      target_years=[y0, y0 + 1],
+                                      dry_run=True, vault_root=_DIG_VAULT_DIR)
+                    results.extend(
+                        _entry_to_hunt_result(e, d_name, year, doc_type) for e in bd
+                    )
+                except Exception as exc:
+                    logger.warning("[Hunt:%s] BoardDocs: %s", job_id, exc)
+
+                # Deduplicate by URL and sort by score descending
+                _upd("Scoring…")
+                seen: set = set()
+                deduped = []
+                for r in results:
+                    u = r.get("url", "")
+                    if u and u not in seen:
+                        seen.add(u)
+                        deduped.append(r)
+                deduped.sort(key=lambda r: r["score"], reverse=True)
+
+                _hunt_jobs[job_id]["status"]  = "done"
+                _hunt_jobs[job_id]["results"] = deduped
+                _hunt_jobs[job_id]["meta"]    = {
+                    "bing_blocked":    False,
+                    "known_district":  True,
+                    "matched_name":    d_name,
+                }
+            else:
+                # Unknown district — fall back to web search
+                results, meta = hunt(district, year, doc_type, progress_cb=_upd)
+                _hunt_jobs[job_id]["status"]  = "done"
+                _hunt_jobs[job_id]["results"] = results
+                _hunt_jobs[job_id]["meta"]    = meta
+
         except Exception as exc:
             logger.error("CBA hunt failed for %s %s: %s", district, year, exc)
             _hunt_jobs[job_id]["status"] = "error"
-            _hunt_jobs[job_id]["error"] = str(exc)
+            _hunt_jobs[job_id]["error"]  = str(exc)
 
     background_tasks.add_task(_run)
     return JSONResponse({"job_id": job_id})

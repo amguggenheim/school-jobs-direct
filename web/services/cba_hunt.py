@@ -52,11 +52,21 @@ _DDG_HEADERS = {
 _GENERIC_HEADERS = {"User-Agent": _UA_DESKTOP}
 
 _CBA_KEYWORDS = [
+    # CBA / contract forms
     "collective bargaining", "negotiated agreement", "master agreement",
-    "master contract", "salary schedule", "pay schedule", "compensation schedule",
+    "master contract", "professional agreement", "educator agreement",
+    "teacher agreement", "teacher contract", "cba", "mou",
+    "tentative agreement", "ratified agreement", "employee agreement",
+    "classified agreement", "support staff agreement",
+    # Salary / compensation documents
+    "salary schedule", "salary grid", "salary matrix", "salary guide",
+    "salary placement", "salary scale",
+    "pay schedule", "pay plan", "pay scale",
+    "compensation schedule", "compensation guide", "compensation manual",
+    "wage schedule",
     "teacher salary", "certified salary", "licensed salary", "classified salary",
-    "cba", "mou", "tentative agreement", "ratified agreement",
-    "employee agreement", "teacher contract", "step and grade", "base salary",
+    "base salary", "step and grade", "step and lane", "lane placement",
+    "step schedule", "stipend schedule", "initial placement",
 ]
 
 _BOARDDOCS_RE = re.compile(
@@ -145,12 +155,21 @@ def _score(url: str, title: str, snippet: str,
 
     # Doc-type keyword match
     if doc_type == "cba":
-        if any(k in text for k in ["collective bargaining", "negotiated agreement",
-                                    "master agreement", "master contract", "cba"]):
+        if any(k in text for k in [
+            "collective bargaining", "negotiated agreement",
+            "master agreement", "master contract", "professional agreement",
+            "educator agreement", "teacher agreement", "teacher contract",
+            "classified agreement", "cba", "mou", "tentative agreement",
+        ]):
             score += 20
     elif doc_type == "salary":
-        if any(k in text for k in ["salary schedule", "pay schedule",
-                                    "compensation schedule", "salary guide"]):
+        if any(k in text for k in [
+            "salary schedule", "salary grid", "salary matrix", "salary guide",
+            "salary scale", "salary placement",
+            "pay schedule", "pay plan", "pay scale",
+            "compensation schedule", "compensation guide", "wage schedule",
+            "step and lane", "step and grade", "lane placement",
+        ]):
             score += 20
     else:
         if _is_cba_related(text):

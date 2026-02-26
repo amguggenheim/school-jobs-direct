@@ -1340,14 +1340,20 @@
           <h2>CBA & Schedules <span style="font-size:11px;background:#fef08a;color:#854d0e;border-radius:3px;padding:2px 6px;font-weight:700;vertical-align:middle;margin-left:4px;">BETA</span></h2>
 
           <!-- ── Artemis ────────────────────────────────────────────────── -->
-          <p style="font-size:13px;color:#666;margin-bottom:14px;">
-            <strong style="color:#0f1d2e;">Artemis</strong> — the goddess of the hunt, now laser-focused on salary PDFs. Searches Bing, DuckDuckGo, and BoardDocs to surface the document you need. She's also being trained to deep-crawl the web's dusty back-archives — Wayback Machine snapshots, cached board agendas from 2009, and that one BoardDocs PDF uploaded at 11pm on a Friday that nobody ever linked to. Results are ranked by relevance — nothing is saved until you click Save.
+          <p style="font-size:13px;color:#666;margin-bottom:10px;">
+            <strong style="color:#0f1d2e;">Artemis</strong> — for known districts, runs all three targeted scrapers: domain-restricted site search, Wayback Machine archives, and BoardDocs board meetings. For any other district it falls back to web search. Results are ranked by relevance — nothing is saved until you click Save.
           </p>
+          <div style="font-size:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:10px 14px;margin-bottom:14px;color:#475569;line-height:1.6;">
+            <strong style="color:#0f1d2e;">Search tips</strong><br>
+            · Short names work: <em>Poudre</em>, <em>Denver</em>, <em>Cherry Creek</em> — no need for "School District".<br>
+            · The year dropdown controls which school year to target.<br>
+            · <strong>Type → Any</strong> searches for all document types at once: salary schedules, salary grids, CBAs, negotiated agreements, master agreements, professional agreements, and compensation guides.
+          </div>
 
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;">
             <div style="flex:2;min-width:180px;">
               <label style="font-size:11px;font-weight:600;color:#475569;display:block;margin-bottom:4px;">District</label>
-              <input type="text" id="hunt-district" placeholder="e.g. Denver Public Schools"
+              <input type="text" id="hunt-district" placeholder="e.g. Denver, Poudre, Cherry Creek"
                 style="width:100%;padding:7px 10px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;">
             </div>
             <div style="flex:1;min-width:120px;">
@@ -1749,6 +1755,11 @@
 
           // Map progress message → percentage
           const _pct = {
+            // Known-district targeted path
+            'Dorking':                10,
+            'Scanning Wayback':       35,
+            'Scanning BoardDocs':     62,
+            // Unknown-district web-search fallback
             'Artemis is on the hunt': 5,
             'Searching Tavily':       10,
             'Searching Google':       10,
@@ -1759,6 +1770,7 @@
             'Checking BoardDocs':     72,
             'Locating BoardDocs':     78,
             'BoardDocs portal found': 84,
+            // Shared
             'Scoring':                94,
             'Done':                   100,
           };
@@ -1785,17 +1797,22 @@
             const bingBlocked = job.meta?.bing_blocked;
             const braveUsed   = job.meta?.brave_used;
 
+            const knownDistrict = job.meta?.known_district;
+            const matchedName   = job.meta?.matched_name || '';
+
             if (results.length === 0) {
               fill.style.background = '#94a3b8';
               let msg = 'Artemis came back empty-handed.';
-              if (job.meta?.tavily_used) {
-                msg += ' Try broadening the district name or changing the year.';
+              if (knownDistrict) {
+                msg += ` Scraped ${matchedName || 'known district'} directly — no salary documents found for this year. Try a different year or check the Historical Dig.`;
+              } else if (job.meta?.tavily_used) {
+                msg += ' Try a shorter district name (e.g. "Poudre" not "Poudre School District") or change the year.';
               } else if (job.meta?.google_used) {
-                msg += ' Google CSE returned nothing — check: (1) Custom Search API enabled at console.cloud.google.com, (2) CSE configured to search the entire web (not specific sites only).';
+                msg += ' Google CSE returned nothing — check: (1) Custom Search API enabled at console.cloud.google.com, (2) CSE configured to search the entire web.';
               } else if (bingBlocked && !braveUsed) {
                 msg += ' Bing is blocked from this server — add a BRAVE_SEARCH_KEY env var to enable reliable search.';
               } else {
-                msg += ' Try using the full official district name or changing the year.';
+                msg += ' Try a shorter district name or change the year.';
               }
               statusEl.textContent = msg;
               return;
@@ -1805,7 +1822,8 @@
 
             statusEl.style.display = 'none';
             let countNote = results.length + ' candidate' + (results.length === 1 ? '' : 's') + ' — click View to open, Save to link to this district\'s record.';
-            if (job.meta?.tavily_used) countNote += '  ✓ Tavily';
+            if (knownDistrict) countNote += `  🎯 Targeted scan (${matchedName})`;
+            else if (job.meta?.tavily_used) countNote += '  ✓ Tavily';
             else if (job.meta?.google_used) countNote += '  ✓ Google';
             else if (braveUsed) countNote += '  ✓ Brave';
             else if (bingBlocked) countNote += '  ⚠️ Bing blocked — BoardDocs only.';
@@ -1821,7 +1839,11 @@
       const scoreColor = r.score >= 60 ? '#16a34a' : r.score >= 35 ? '#ca8a04' : '#94a3b8';
       const scoreBg    = r.score >= 60 ? '#f0fdf4' : r.score >= 35 ? '#fefce8' : '#f8fafc';
       const scoreBorder = r.score >= 60 ? '#86efac' : r.score >= 35 ? '#fde68a' : '#e2e8f0';
-      const sourceTag  = { bing: '🔍 Bing', ddg: '🦆 DDG', boarddocs: '📋 BoardDocs' }[r.source] || esc(r.source);
+      const sourceTag  = {
+        bing: '🔍 Bing', ddg: '🦆 DDG', boarddocs: '📋 BoardDocs',
+        wayback: '📼 Wayback', dorker: '🎯 District site',
+        tavily: '🔎 Tavily', google: '🔎 Google', brave: '🦁 Brave',
+      }[r.source] || esc(r.source);
       const pdfBadge   = r.is_pdf ? '<span style="font-size:10px;background:#eff6ff;border:1px solid #93c5fd;color:#1d4ed8;border-radius:3px;padding:1px 5px;font-weight:600;margin-left:4px;">PDF</span>' : '';
       const title      = r.title || r.url;
       const snippet    = r.snippet ? `<div style="font-size:11.5px;color:#64748b;margin-top:3px;line-height:1.4;">${esc(r.snippet.slice(0, 160))}${r.snippet.length > 160 ? '…' : ''}</div>` : '';
