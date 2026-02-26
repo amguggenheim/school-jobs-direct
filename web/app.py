@@ -418,8 +418,11 @@ async def log_pageviews(request: Request, call_next):
         request.url.path in ["/", "/index.html"] and
         request.method == "GET"):
         try:
-            # Hash IP for privacy
-            client_ip = request.client.host if request.client else "unknown"
+            # Use X-Forwarded-For (set by Render's proxy) for the real client IP
+            forwarded_for = request.headers.get("x-forwarded-for", "")
+            client_ip = forwarded_for.split(",")[0].strip() if forwarded_for else (
+                request.client.host if request.client else "unknown"
+            )
             ip_hash = hashlib.sha256(client_ip.encode()).hexdigest()[:16]
             user_agent = request.headers.get("user-agent", "")[:500]
 
