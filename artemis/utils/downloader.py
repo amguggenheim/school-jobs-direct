@@ -1,0 +1,138 @@
+"""Artemis shared PDF downloader.
+
+Every scraper calls download_pdf() — it handles:
+  - URL-first dedup check (skip if already in manifest)
+  - Download with timeout + retries
+  - SHA-256 hash computation
+  - Hash-based dedup check (same file, different source)
+  - Saving to vault with correct filename
+  - Manifest append on success
+  - Error logging on failure
+
+File naming convention:
+  {source}_{date}_{sanitized_name}.pdf
+  source: boarddocs | wayback | google | direct
+  date: YYYY-MM-DD or "unknown"
+  sanitized_name: urllib.parse.unquote → spaces=underscores → strip special
+                  chars → truncate to MAX_FILENAME_LENGTH chars
+"""
+from __future__ import annotations
+
+import hashlib
+import logging
+import time
+import urllib.parse
+import re
+from pathlib import Path
+from typing import Optional
+
+import requests
+
+from artemis.config import (
+    DOWNLOAD_TIMEOUT_S, DOWNLOAD_RETRIES, MIN_PDF_BYTES, MAX_FILENAME_LENGTH
+)
+from artemis.utils.manifest import Manifest
+
+logger = logging.getLogger("artemis")
+
+_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    )
+}
+
+
+def sanitize_filename(raw: str) -> str:
+    """Decode percent-encoding, replace spaces with underscores, strip junk.
+
+    >>> sanitize_filename("Certified%20Salary%20Schedule%202023-24%20(final).pdf")
+    'Certified_Salary_Schedule_2023-24_final_'
+    """
+    decoded = urllib.parse.unquote(raw)
+    # Strip extension — we'll add .pdf back
+    stem = decoded
+    for ext in (".pdf", ".PDF"):
+        if stem.lower().endswith(ext.lower()):
+            stem = stem[: -len(ext)]
+            break
+    # Spaces → underscores; keep alphanumeric, dash, dot, underscore
+    stem = re.sub(r"\s+", "_", stem)
+    stem = re.sub(r"[^\w.\-]", "_", stem)
+    # Collapse multiple underscores
+    stem = re.sub(r"_+", "_", stem).strip("_")
+    # Truncate
+    return stem[:MAX_FILENAME_LENGTH]
+
+
+def build_filename(source: str, date_str: str, url: str) -> str:
+    """Return the final filename for a PDF."""
+    raw_name = url.rstrip("/").split("/")[-1] or "document"
+    safe_name = sanitize_filename(raw_name)
+    safe_date = re.sub(r"[^\d\-]", "", date_str)[:10] or "unknown"
+    return f"{source}_{safe_date}_{safe_name}.pdf"
+
+
+def download_pdf(
+    url: str,
+    district: str,
+    source: str,
+    dest_dir: Path,
+    manifest: Manifest,
+    date_str: str = "unknown",
+    session: Optional[requests.Session] = None,
+) -> bool:
+    """Download a PDF and record it in the manifest.
+
+    Returns True if newly downloaded, False if skipped or failed.
+    """
+    # URL-first dedup
+    if manifest.already_have_url(url):
+        logger.debug("[%s] Skipping already-recorded URL: %s", district, url[:80])
+        return False
+
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    filename = build_filename(source, date_str, url)
+    dest = dest_dir / filename
+
+    # Try to download (with retries)
+    data: Optional[bytes] = None
+    sess = session or requests.Session()
+    for attempt in range(1, DOWNLOAD_RETRIES + 2):
+        try:
+            resp = sess.get(url, headers=_HEADERS, timeout=DOWNLOAD_TIMEOUT_S, stream=True)
+            resp.raise_for_status()
+            data = resp.content
+            break
+        except Exception as exc:
+            if attempt <= DOWNLOAD_RETRIES:
+                time.sleep(2 ** attempt)
+            else:
+                logger.warning("[%s] Download failed (attempt %d): %s — %s",
+                               district, attempt, url[:80], exc)
+                return False
+
+    if data is None:
+        return False
+
+    # Validate — must be a real PDF of reasonable size
+    if len(data) < MIN_PDF_BYTES:
+        logger.debug("[%s] Too small (%d bytes), skipping: %s", district, len(data), url[:80])
+        return False
+    if not data[:4] == b"%PDF":
+        logger.debug("[%s] Not a PDF (bad magic), skipping: %s", district, url[:80])
+        return False
+
+    # Hash-based dedup
+    sha256 = hashlib.sha256(data).hexdigest()
+    if manifest.already_have_hash(district, sha256):
+        logger.debug("[%s] Duplicate content (hash match), skipping: %s", district, url[:80])
+        # Still record the URL so we don't check again
+        manifest.record(district, source, url, filename, len(data), sha256)
+        return False
+
+    # Save to vault
+    dest.write_bytes(data)
+    manifest.record(district, source, url, filename, len(data), sha256)
+    logger.info("[%s] %s  ✓  %s  (%d KB)", district, source, filename[:60], len(data) // 1024)
+    return True

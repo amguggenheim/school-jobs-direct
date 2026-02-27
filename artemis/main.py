@@ -1,0 +1,223 @@
+"""Artemis — Bulk PDF Acquisition Tool for OneBoard K12.
+
+Runs four scrapers in sequence for every Colorado district:
+  1. BoardDocs   — board meeting agendas (Playwright)
+  2. Wayback     — Internet Archive snapshots (requests + CDX API)
+  3. Google      — Custom Search API PDF queries (requests)
+  4. Direct      — HR page crawl (requests + BeautifulSoup)
+
+Philosophy:
+  Grab everything, sort later. No LLM, no ranking, no content filtering
+  beyond URL/title keyword matching. False positives are cheap; false
+  negatives are not.
+
+Output:
+  ~/Desktop/OneBoard_Vault/
+  ├── manifest.csv          — every downloaded file
+  ├── error.log             — every failure
+  ├── Denver_Public_Schools/
+  │   ├── boarddocs/        — boarddocs_YYYY-MM-DD_<name>.pdf
+  │   ├── wayback/          — wayback_YYYY-MM-DD_<name>.pdf
+  │   ├── google/           — google_unknown_<name>.pdf
+  │   └── direct/           — direct_unknown_<name>.pdf
+  └── Jeffco_Public_Schools/
+      └── ...
+
+Usage:
+  # Full run — all 40 districts, all four scrapers
+  python3 -m artemis.main
+
+  # Single district
+  python3 -m artemis.main --district "Denver Public Schools"
+
+  # Specific scrapers only
+  python3 -m artemis.main --scrapers boarddocs wayback
+
+  # Dry-run: show what would be scraped without downloading
+  python3 -m artemis.main --dry-run
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import re
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+# Ensure project root is importable
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_PROJECT_ROOT))
+
+from artemis import config as cfg
+from artemis.utils.logger import setup as setup_logger
+from artemis.utils.manifest import Manifest
+
+import logging
+logger = logging.getLogger("artemis")
+
+
+# ---------------------------------------------------------------------------
+# District loader
+# ---------------------------------------------------------------------------
+
+def load_districts(only: str | None = None) -> list[dict]:
+    districts = []
+    with open(cfg.DISTRICTS_CSV, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            # Support both 'district' and 'district_name' column names
+            name = (row.get("district") or row.get("district_name") or "").strip()
+            if not name:
+                continue
+            if only and name.lower() != only.lower():
+                continue
+            districts.append({
+                "name": name,
+                "domain": row.get("domain", "").strip(),
+                "boarddocs_url": row.get("boarddocs_url", "").strip(),
+                "website_url": row.get("website_url", "").strip(),
+            })
+    return districts
+
+
+# ---------------------------------------------------------------------------
+# Per-district runner
+# ---------------------------------------------------------------------------
+
+def run_district(d: dict, manifest: Manifest, scrapers: list[str],
+                 dry_run: bool) -> dict:
+    name = d["name"]
+    totals: dict[str, dict] = {}
+
+    if dry_run:
+        logger.info("DRY RUN [%s] — would run scrapers: %s", name, ", ".join(scrapers))
+        return {s: {"downloaded": 0, "errors": 0} for s in scrapers}
+
+    # ---- BoardDocs --------------------------------------------------------
+    if "boarddocs" in scrapers and d["boarddocs_url"]:
+        logger.info("[%s] ── BoardDocs ──────────────────────────", name)
+        try:
+            from artemis.scrapers.boarddocs import run as bd_run
+            totals["boarddocs"] = bd_run(name, d["boarddocs_url"], manifest)
+        except Exception as exc:
+            logger.error("[%s] BoardDocs fatal: %s", name, exc)
+            totals["boarddocs"] = {"downloaded": 0, "errors": 1}
+
+    # ---- Wayback ----------------------------------------------------------
+    if "wayback" in scrapers and d["domain"]:
+        logger.info("[%s] ── Wayback ──────────────────────────", name)
+        try:
+            from artemis.scrapers.wayback import run as wb_run
+            totals["wayback"] = wb_run(name, d["domain"], manifest)
+        except Exception as exc:
+            logger.error("[%s] Wayback fatal: %s", name, exc)
+            totals["wayback"] = {"downloaded": 0, "errors": 1}
+
+    # ---- Google -----------------------------------------------------------
+    if "google" in scrapers and d["domain"]:
+        logger.info("[%s] ── Google ──────────────────────────", name)
+        try:
+            from artemis.scrapers.google_search import run as goog_run
+            totals["google"] = goog_run(name, d["domain"], manifest)
+        except Exception as exc:
+            logger.error("[%s] Google fatal: %s", name, exc)
+            totals["google"] = {"downloaded": 0, "errors": 1}
+
+    # ---- Direct -----------------------------------------------------------
+    if "direct" in scrapers and d["website_url"]:
+        logger.info("[%s] ── Direct crawl ────────────────────", name)
+        try:
+            from artemis.scrapers.direct_crawl import run as dc_run
+            totals["direct"] = dc_run(name, d["website_url"], manifest)
+        except Exception as exc:
+            logger.error("[%s] Direct fatal: %s", name, exc)
+            totals["direct"] = {"downloaded": 0, "errors": 1}
+
+    return totals
+
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Artemis — bulk K-12 salary/CBA PDF acquisition"
+    )
+    parser.add_argument(
+        "--district", metavar="NAME",
+        help="Run only this district (exact name from CSV)",
+    )
+    parser.add_argument(
+        "--scrapers", nargs="+",
+        choices=["boarddocs", "wayback", "google", "direct"],
+        default=["boarddocs", "wayback", "google", "direct"],
+        help="Which scrapers to run (default: all four)",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true",
+        help="Print what would be scraped without downloading",
+    )
+    args = parser.parse_args(argv)
+
+    # Setup output directories and logger
+    cfg.VAULT_ROOT.mkdir(parents=True, exist_ok=True)
+    log = setup_logger(cfg.ERROR_LOG_PATH)
+    manifest = Manifest(cfg.MANIFEST_PATH)
+
+    log.info("=" * 60)
+    log.info("Artemis — OneBoard K12 Bulk PDF Acquisition")
+    log.info("Vault:    %s", cfg.VAULT_ROOT)
+    log.info("Manifest: %s", cfg.MANIFEST_PATH)
+    log.info("Scrapers: %s", ", ".join(args.scrapers))
+    log.info("=" * 60)
+
+    districts = load_districts(only=args.district)
+    if not districts:
+        log.error("No districts found. Check %s", cfg.DISTRICTS_CSV)
+        sys.exit(1)
+
+    log.info("Districts: %d", len(districts))
+
+    grand_totals: dict[str, int] = defaultdict(int)
+    per_district: dict[str, dict] = {}
+
+    run_start = time.time()
+
+    for i, d in enumerate(districts, 1):
+        log.info("")
+        log.info("── [%d/%d] %s ─────────────────────", i, len(districts), d["name"])
+        result = run_district(d, manifest, args.scrapers, args.dry_run)
+        per_district[d["name"]] = result
+
+        for scraper, counts in result.items():
+            grand_totals["downloaded"] += counts.get("downloaded", 0)
+            grand_totals["errors"]     += counts.get("errors", 0)
+
+    elapsed = time.time() - run_start
+    m, s = divmod(int(elapsed), 60)
+
+    # ---- Summary ----------------------------------------------------------
+    log.info("")
+    log.info("=" * 60)
+    log.info("ARTEMIS COMPLETE — %02d:%02d elapsed", m, s)
+    log.info("=" * 60)
+    log.info("Total PDFs downloaded : %d", grand_totals["downloaded"])
+    log.info("Total errors          : %d", grand_totals["errors"])
+    log.info("")
+    log.info("Per-district breakdown:")
+    for dname, result in per_district.items():
+        total_dl = sum(c.get("downloaded", 0) for c in result.values())
+        total_er = sum(c.get("errors", 0) for c in result.values())
+        if total_dl or total_er:
+            log.info("  %-40s  %3d PDFs  %2d errors", dname[:40], total_dl, total_er)
+
+    log.info("")
+    log.info("Vault location: %s", cfg.VAULT_ROOT)
+    log.info("Manifest:       %s", cfg.MANIFEST_PATH)
+    log.info("Error log:      %s", cfg.ERROR_LOG_PATH)
+
+
+if __name__ == "__main__":
+    main()

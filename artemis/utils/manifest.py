@@ -1,0 +1,86 @@
+"""Artemis manifest — thread-safe CSV reader/writer for the download log.
+
+Manifest columns:
+  district, source, url, filename, download_date, file_size_bytes, sha256_hash
+
+Deduplication keys:
+  1. URL  — skip if same URL already recorded (avoid re-downloading same link)
+  2. (district, sha256_hash) — skip if same file already saved for this district
+     from a different source (boarddocs vs google vs wayback same PDF)
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import threading
+from datetime import date
+from pathlib import Path
+from typing import Optional
+
+_FIELDNAMES = [
+    "district", "source", "url", "filename",
+    "download_date", "file_size_bytes", "sha256_hash",
+]
+
+_lock = threading.Lock()
+
+
+class Manifest:
+    def __init__(self, path: Path):
+        self.path = path
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._urls: set[str] = set()
+        self._hashes: dict[str, set[str]] = {}  # district → set of hashes
+        self._load()
+
+    # ------------------------------------------------------------------ load
+
+    def _load(self) -> None:
+        if not self.path.exists():
+            with open(self.path, "w", newline="", encoding="utf-8") as f:
+                csv.DictWriter(f, fieldnames=_FIELDNAMES).writeheader()
+            return
+
+        with open(self.path, newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                url = row.get("url", "").strip()
+                if url:
+                    self._urls.add(url)
+                district = row.get("district", "").strip()
+                h = row.get("sha256_hash", "").strip()
+                if district and h:
+                    self._hashes.setdefault(district, set()).add(h)
+
+    # ---------------------------------------------------------------- check
+
+    def already_have_url(self, url: str) -> bool:
+        return url in self._urls
+
+    def already_have_hash(self, district: str, sha256: str) -> bool:
+        return sha256 in self._hashes.get(district, set())
+
+    # ---------------------------------------------------------------- append
+
+    def record(
+        self,
+        district: str,
+        source: str,
+        url: str,
+        filename: str,
+        file_size_bytes: int,
+        sha256_hash: str,
+    ) -> None:
+        with _lock:
+            row = {
+                "district": district,
+                "source": source,
+                "url": url,
+                "filename": filename,
+                "download_date": date.today().isoformat(),
+                "file_size_bytes": file_size_bytes,
+                "sha256_hash": sha256_hash,
+            }
+            with open(self.path, "a", newline="", encoding="utf-8") as f:
+                csv.DictWriter(f, fieldnames=_FIELDNAMES).writerow(row)
+            self._urls.add(url)
+            self._hashes.setdefault(district, set()).add(sha256_hash)

@@ -1,0 +1,141 @@
+"""Artemis configuration — paths, keywords, delays, date ranges.
+
+Artemis is the bulk PDF acquisition tool for OneBoard.
+It grabs salary schedules and CBAs from four sources:
+  boarddocs | wayback | google | direct
+
+Output vault: ~/Desktop/OneBoard_Vault/
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+# ---------------------------------------------------------------------------
+# Vault / output paths
+# ---------------------------------------------------------------------------
+
+VAULT_ROOT = Path.home() / "Desktop" / "OneBoard_Vault"
+MANIFEST_PATH = VAULT_ROOT / "manifest.csv"
+ERROR_LOG_PATH = VAULT_ROOT / "error.log"
+
+# Districts CSV (top 40 Colorado districts)
+DISTRICTS_CSV = Path(__file__).resolve().parent.parent / "data" / "colorado_districts.csv"
+
+# ---------------------------------------------------------------------------
+# File naming convention
+# {source}_{date}_{sanitized_name}.pdf
+# source: boarddocs | wayback | google | direct
+# date: YYYY-MM-DD or "unknown"
+# ---------------------------------------------------------------------------
+
+MAX_FILENAME_LENGTH = 80  # characters for the original-name portion only
+
+# ---------------------------------------------------------------------------
+# Target date range: July 2019 → June 2025 (school years 2019-20 through 2024-25)
+# ---------------------------------------------------------------------------
+
+DATE_FROM = "20190701"   # Wayback CDX "from" param
+DATE_TO   = "20250630"   # Wayback CDX "to" param
+
+# Meetings months: July 2019 – June 2025
+import datetime
+_start = datetime.date(2019, 7, 1)
+_end   = datetime.date(2025, 6, 30)
+
+def iter_months():
+    """Yield (year, month) tuples from July 2019 to June 2025 inclusive."""
+    cur = _start.replace(day=1)
+    while cur <= _end:
+        yield cur.year, cur.month
+        # advance one month
+        if cur.month == 12:
+            cur = cur.replace(year=cur.year + 1, month=1)
+        else:
+            cur = cur.replace(month=cur.month + 1)
+
+TARGET_YEARS = list(range(2019, 2026))  # 2019-2025
+
+# ---------------------------------------------------------------------------
+# Keyword matching — agenda item titles / PDF URLs must contain at least one
+# ---------------------------------------------------------------------------
+
+AGENDA_KEYWORDS = [
+    "salary",
+    "cba",
+    "negotiated",
+    "agreement",
+    "licensed",
+    "certified",
+    "personnel",
+    "compensation",
+    "schedule",
+    "stipend",
+    "collective bargaining",
+    "teacher pay",
+    "classified",
+    "wage",
+    "ratification",
+    "ratified",
+    "human resources",
+    "financial services",
+    "master agreement",
+    "mou",
+]
+
+# Used for Wayback URL path filtering and Google search queries
+URL_KEYWORDS = [
+    "salary", "schedule", "cba", "negotiated", "agreement",
+    "compensation", "certified", "licensed", "teacher", "stipend",
+    "pay", "wage", "bargaining",
+]
+
+# Google Custom Search queries per district (site:{domain} filetype:pdf "{term}")
+GOOGLE_SEARCH_TERMS = [
+    "salary schedule",
+    "negotiated agreement",
+    "collective bargaining",
+    "teacher compensation",
+    "certified salary",
+    "licensed personnel salary",
+]
+
+# ---------------------------------------------------------------------------
+# Rate limits / timeouts
+# ---------------------------------------------------------------------------
+
+BOARDDOCS_DELAY_S   = 2.0   # between meeting page loads
+WAYBACK_DELAY_S     = 1.0   # between CDX API requests
+WAYBACK_BACKOFF_S   = 60.0  # sleep on 429
+GOOGLE_DELAY_S      = 2.0   # between search API calls
+DIRECT_DELAY_S      = 1.0   # between page fetches
+
+DOWNLOAD_TIMEOUT_S  = 30    # PDF download timeout
+DOWNLOAD_RETRIES    = 2
+NAV_TIMEOUT_MS      = 45_000   # Playwright navigation timeout
+
+GOOGLE_MAX_RESULTS  = 20    # per query
+
+WAYBACK_CDX_LIMIT   = 500   # initial CDX request limit; paginate if more
+
+# ---------------------------------------------------------------------------
+# Minimum PDF size (bytes) — smaller files are probably error pages
+# ---------------------------------------------------------------------------
+
+MIN_PDF_BYTES = 10_000
+
+# ---------------------------------------------------------------------------
+# Playwright browser args
+# ---------------------------------------------------------------------------
+
+PLAYWRIGHT_ARGS = [
+    "--no-sandbox",
+    "--disable-dev-shm-usage",
+    "--disable-blink-features=AutomationControlled",
+]
+
+USER_AGENTS = [
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
+]

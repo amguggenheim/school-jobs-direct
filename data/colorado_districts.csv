@@ -1,9 +1,41 @@
-district,domain,boarddocs_url
-Denver Public Schools,dpsk12.org,https://go.boarddocs.com/co/dpsk12/Board.nsf
-Jeffco Public Schools,jeffcopublicschools.org,https://go.boarddocs.com/co/jeffco/Board.nsf
-Douglas County SD,dcsdk12.org,https://go.boarddocs.com/co/dcsd/Board.nsf
-Cherry Creek Schools,cherrycreekschools.org,https://go.boarddocs.com/co/ccsd/Board.nsf
-Aurora Public Schools,aurorak12.org,https://go.boarddocs.com/co/aurora/Board.nsf
-Adams 12 Five Star,adams12.org,https://go.boarddocs.com/co/ad12/Board.nsf
-Boulder Valley SD,bvsd.org,https://go.boarddocs.com/co/bvsd/Board.nsf
-Poudre School District,psdschools.org,https://go.boarddocs.com/co/psd/Board.nsf
+district,domain,boarddocs_url,website_url
+Denver Public Schools,dpsk12.org,https://go.boarddocs.com/co/dpsk12/Board.nsf,https://www.dpsk12.org
+Jeffco Public Schools,jeffcopublicschools.org,https://go.boarddocs.com/co/jeffco/Board.nsf,https://www.jeffcopublicschools.org
+Cherry Creek Schools,cherrycreekschools.org,https://go.boarddocs.com/co/ccsd/Board.nsf,https://www.cherrycreekschools.org
+Douglas County SD,dcsdk12.org,https://go.boarddocs.com/co/dcsd/Board.nsf,https://www.dcsdk12.org
+Aurora Public Schools,aurorak12.org,https://go.boarddocs.com/co/aurora/Board.nsf,https://www.aurorak12.org
+Adams 12 Five Star,adams12.org,https://go.boarddocs.com/co/ad12/Board.nsf,https://www.adams12.org
+Boulder Valley SD,bvsd.org,https://go.boarddocs.com/co/bvsd/Board.nsf,https://www.bvsd.org
+Poudre School District,psdschools.org,https://go.boarddocs.com/co/psd/Board.nsf,https://www.psdschools.org
+St. Vrain Valley SD,svvsd.org,https://go.boarddocs.com/co/stvrain/Board.nsf,https://www.svvsd.org
+Thompson School District,thompsonschools.org,https://go.boarddocs.com/co/tsd/Board.nsf,https://www.thompsonschools.org
+Academy SD 20,asd20.org,https://go.boarddocs.com/co/acs20/Board.nsf,https://www.asd20.org
+Greeley-Evans District 6,greeleyschools.org,https://go.boarddocs.com/co/greeley/Board.nsf,https://www.greeleyschools.org
+Mesa County Valley SD 51,mesaschools.org,https://go.boarddocs.com/co/mesa51/Board.nsf,https://www.mesaschools.org
+Littleton Public Schools,littletonpublicschools.net,https://go.boarddocs.com/co/lps/Board.nsf,https://www.littletonpublicschools.net
+Brighton SD 27J,sd27j.org,https://go.boarddocs.com/co/bsd27j/Board.nsf,https://www.sd27j.org
+Pueblo City Schools D60,pueblocityschools.us,https://go.boarddocs.com/co/pueblod60/Board.nsf,https://www.pueblocityschools.us
+Colorado Springs SD 11,d11.org,https://go.boarddocs.com/co/d11/Board.nsf,https://www.d11.org
+Falcon SD 49,d49.org,https://go.boarddocs.com/co/d49/Board.nsf,https://www.d49.org
+Harrison SD 2,hsd2.org,https://go.boarddocs.com/co/hsd2/Board.nsf,https://www.hsd2.org
+Cheyenne Mountain SD 12,cmsd12.org,https://go.boarddocs.com/co/cmsd12/Board.nsf,https://www.cmsd12.org
+Widefield SD 3,wsd3.org,,https://www.wsd3.org
+Fountain-Fort Carson SD 8,fountainschools.org,https://go.boarddocs.com/co/ffc8/Board.nsf,https://www.fountainschools.org
+Pueblo County SD 70,pueblod70.org,https://go.boarddocs.com/co/pueblod70/Board.nsf,https://www.pueblod70.org
+Adams County SD 14,adams14.org,https://go.boarddocs.com/co/ac14/Board.nsf,https://www.adams14.org
+Westminster Public Schools,westminsterpublicschools.org,,https://www.westminsterpublicschools.org
+Mapleton Public Schools,mapleton.us,https://go.boarddocs.com/co/mapleton/Board.nsf,https://www.mapleton.us
+Englewood Schools,englewoodschools.net,https://go.boarddocs.com/co/eps/Board.nsf,https://www.englewoodschools.net
+Montrose County SD RE-1J,montrose.k12.co.us,https://go.boarddocs.com/co/montrose/Board.nsf,https://www.montrose.k12.co.us
+Delta County SD 50J,deltaschools.com,https://go.boarddocs.com/co/delta/Board.nsf,https://www.deltaschools.com
+Eagle County Schools RE-50J,eagleschools.net,https://go.boarddocs.com/co/eagle/Board.nsf,https://www.eagleschools.net
+Summit SD RE-1,summitk12.org,https://go.boarddocs.com/co/summit/Board.nsf,https://www.summitk12.org
+Roaring Fork SD RE-1,rfsd.k12.co.us,https://go.boarddocs.com/co/rfsd/Board.nsf,https://www.rfsd.k12.co.us
+Steamboat Springs SD RE-2,steamboatsprings.net,https://go.boarddocs.com/co/ssd/Board.nsf,https://www.steamboatsprings.net
+Durango SD 9-R,durangoschools.org,https://go.boarddocs.com/co/durango/Board.nsf,https://www.durangoschools.org
+Gunnison Watershed SD RE-1J,gunnisonschools.net,,https://www.gunnisonschools.net
+Woodland Park RE-2,wpark.org,https://go.boarddocs.com/co/wpre2/Board.nsf,https://www.wpark.org
+Elizabeth SD C-1,elizabethschools.org,https://go.boarddocs.com/co/esd/Board.nsf,https://www.elizabethschools.org
+Aspen SD 1,aspenk12.net,,https://www.aspenk12.net
+Telluride SD R-1,telluride-co.k12.co.us,,https://www.telluride-co.k12.co.us
+Grand Valley SD 35J,grnd.k12.co.us,,https://www.grnd.k12.co.us

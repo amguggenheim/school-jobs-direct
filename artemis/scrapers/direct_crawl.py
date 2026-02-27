@@ -1,0 +1,194 @@
+"""Artemis — Direct website crawl scraper.
+
+Finds HR/Employment pages on district websites and downloads any PDFs
+linked from those pages. One level of depth only (HR page → linked
+subpage → PDFs). Uses requests + BeautifulSoup; no JavaScript required.
+
+Respects robots.txt via urllib.robotparser.
+"""
+from __future__ import annotations
+
+import logging
+import re
+import time
+import urllib.parse
+import urllib.robotparser
+from pathlib import Path
+from typing import Optional
+
+import requests
+from bs4 import BeautifulSoup
+
+from artemis.config import DIRECT_DELAY_S, VAULT_ROOT
+from artemis.utils.downloader import download_pdf
+from artemis.utils.manifest import Manifest
+from artemis.utils.logger import log_error
+
+logger = logging.getLogger("artemis")
+
+_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    )
+}
+
+# Link text / href patterns that indicate HR pages
+_HR_PATTERNS = [
+    "human resources", "hr", "employment", "careers",
+    "jobs", "staff", "salary", "compensation", "benefits",
+]
+
+# Keywords that suggest a page or PDF link is about salary/CBA
+_CONTENT_KEYWORDS = [
+    "salary", "compensation", "benefits", "cba", "agreement",
+    "negotiated", "collective", "certified", "licensed",
+]
+
+
+def _robots_allows(base_url: str, path: str) -> bool:
+    try:
+        rp = urllib.robotparser.RobotFileParser()
+        rp.set_url(urllib.parse.urljoin(base_url, "/robots.txt"))
+        rp.read()
+        return rp.can_fetch(_HEADERS["User-Agent"], urllib.parse.urljoin(base_url, path))
+    except Exception:
+        return True  # if robots.txt unreadable, proceed
+
+
+def _is_pdf_link(href: str) -> bool:
+    return href.lower().endswith(".pdf") or "pdf" in urllib.parse.urlparse(href).query.lower()
+
+
+def _is_hr_link(href: str, text: str) -> bool:
+    combined = (href + " " + text).lower()
+    return any(pat in combined for pat in _HR_PATTERNS)
+
+
+def _is_salary_link(href: str, text: str) -> bool:
+    combined = (href + " " + text).lower()
+    return any(kw in combined for kw in _CONTENT_KEYWORDS)
+
+
+def _fetch_html(url: str, session: requests.Session) -> Optional[str]:
+    try:
+        resp = session.get(url, headers=_HEADERS, timeout=15)
+        resp.raise_for_status()
+        return resp.text
+    except Exception:
+        return None
+
+
+def _collect_pdf_links(html: str, base_url: str) -> list[str]:
+    """Return absolute PDF URLs from a page that look salary-related."""
+    soup = BeautifulSoup(html, "html.parser")
+    found = []
+    for tag in soup.find_all("a", href=True):
+        href = tag["href"].strip()
+        text = tag.get_text(strip=True)
+        abs_href = urllib.parse.urljoin(base_url, href)
+        if _is_pdf_link(abs_href) and _is_salary_link(abs_href, text):
+            found.append(abs_href)
+    return found
+
+
+def run(district: str, website_url: str, manifest: Manifest) -> dict:
+    """Run direct crawl for one district. Returns {downloaded, errors}."""
+    if not website_url:
+        return {"downloaded": 0, "errors": 0}
+
+    counts = {"downloaded": 0, "errors": 0}
+    dest_dir = VAULT_ROOT / _safe_slug(district) / "direct"
+    session = requests.Session()
+
+    # ----------------------------------------------------------------
+    # Step 1: Fetch the district home page and find HR/Employment links
+    # ----------------------------------------------------------------
+    html = _fetch_html(website_url, session)
+    if not html:
+        logger.debug("[%s] Direct: could not fetch home page", district)
+        return counts
+
+    soup = BeautifulSoup(html, "html.parser")
+    hr_links: list[str] = []
+    for tag in soup.find_all("a", href=True):
+        href = tag["href"].strip()
+        text = tag.get_text(strip=True)
+        abs_href = urllib.parse.urljoin(website_url, href)
+        if abs_href.startswith("http") and _is_hr_link(abs_href, text):
+            hr_links.append(abs_href)
+
+    # Deduplicate, keep same domain only
+    parsed_base = urllib.parse.urlparse(website_url)
+    hr_links = list({
+        l for l in hr_links
+        if urllib.parse.urlparse(l).netloc == parsed_base.netloc
+    })[:10]  # cap at 10 HR pages
+
+    logger.info("[%s] Direct: %d HR/employment pages found", district, len(hr_links))
+
+    # Also collect PDFs directly from the home page
+    pdf_urls: set[str] = set(_collect_pdf_links(html, website_url))
+
+    # ----------------------------------------------------------------
+    # Step 2: Visit each HR page (and one sub-level) for PDF links
+    # ----------------------------------------------------------------
+    visited: set[str] = {website_url}
+    for hr_url in hr_links:
+        if not _robots_allows(website_url, urllib.parse.urlparse(hr_url).path):
+            logger.debug("[%s] robots.txt blocked: %s", district, hr_url)
+            continue
+
+        time.sleep(DIRECT_DELAY_S)
+        hr_html = _fetch_html(hr_url, session)
+        if not hr_html:
+            continue
+        visited.add(hr_url)
+
+        # Collect PDFs from this HR page
+        pdf_urls.update(_collect_pdf_links(hr_html, hr_url))
+
+        # One level deeper: sub-links from HR page that are salary-related
+        hr_soup = BeautifulSoup(hr_html, "html.parser")
+        for tag in hr_soup.find_all("a", href=True):
+            sub_href = urllib.parse.urljoin(hr_url, tag["href"].strip())
+            sub_text = tag.get_text(strip=True)
+            if (
+                sub_href not in visited
+                and urllib.parse.urlparse(sub_href).netloc == parsed_base.netloc
+                and _is_salary_link(sub_href, sub_text)
+                and not _is_pdf_link(sub_href)
+            ):
+                time.sleep(DIRECT_DELAY_S)
+                sub_html = _fetch_html(sub_href, session)
+                if sub_html:
+                    pdf_urls.update(_collect_pdf_links(sub_html, sub_href))
+                visited.add(sub_href)
+
+    logger.info("[%s] Direct: %d salary PDFs discovered", district, len(pdf_urls))
+
+    # ----------------------------------------------------------------
+    # Step 3: Download
+    # ----------------------------------------------------------------
+    for url in pdf_urls:
+        try:
+            ok = download_pdf(
+                url=url,
+                district=district,
+                source="direct",
+                dest_dir=dest_dir,
+                manifest=manifest,
+                date_str="unknown",
+                session=session,
+            )
+            if ok:
+                counts["downloaded"] += 1
+        except Exception as exc:
+            log_error(logger, district, "direct", url, str(exc))
+            counts["errors"] += 1
+
+    return counts
+
+
+def _safe_slug(name: str) -> str:
+    return re.sub(r"[^\w\-]", "_", name).strip("_")

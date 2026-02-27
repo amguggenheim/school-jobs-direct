@@ -6,6 +6,69 @@ A comprehensive K-12 teacher job board aggregator that scrapes, normalizes, and 
 
 ---
 
+## ⚡ The Greek Fleet — Internal Codenames
+
+These names are used throughout the codebase and in Claude conversations. When referencing these systems, use the codename.
+
+| Codename | What It Is | Key Files |
+|----------|-----------|-----------|
+| **Artemis** | Salary/CBA document hunter — multi-source PDF scraper (BoardDocs, Wayback, Google, direct crawl) and the admin dashboard hunt tool | `artemis/` (bulk offline scraper) · `web/services/cba_hunt.py` (real-time hunt) · `scripts/boarddocs_bulk.py` · `scripts/boarddocs_playwright.py` · `scripts/wayback_harvester.py` · `scripts/google_dorker.py` |
+| **Hermes** | AI document processor — sends PDFs to Gemini, extracts structured salary schedule data and CBA metadata | `web/app.py` ~line 3430 (salary extraction endpoint) · `scripts/scraper_brain.py` (pre/post download LLM filter) |
+| **Athena** | Salary calculator UI — multi-step wizard, district comparison, ROI calculator | `web/static/salary_calculator.js` · `web/templates/salary_calculator.html` · `web/app.py` `/api/calculate-salary` |
+
+### Artemis — Bulk PDF Vault Structure
+
+When Artemis runs offline (the `artemis/` package), it writes to:
+
+```
+~/Desktop/OneBoard_Vault/
+├── manifest.csv                          ← every downloaded file + SHA-256 hash
+├── error.log                             ← every failure with timestamp
+│
+├── Denver_Public_Schools/
+│   ├── boarddocs/
+│   │   ├── boarddocs_2024-05-15_Licensed_Personnel_Ratification.pdf
+│   │   └── boarddocs_2023-11-14_Certified_Salary_Schedule_2023_2024.pdf
+│   ├── wayback/
+│   │   └── wayback_2022-09-01_DPS_Teacher_CBA_2022_2023.pdf
+│   ├── google/
+│   │   └── google_unknown_Salary_Schedule_2024.pdf
+│   └── direct/
+│       └── direct_unknown_HR_Salary_Guide.pdf
+│
+├── Jeffco_Public_Schools/
+│   └── ...
+└── Cherry_Creek_Schools/
+    └── ...
+```
+
+**File naming:** `{source}_{YYYY-MM-DD}_{sanitized_original_name}.pdf`
+- `source` → `boarddocs` | `wayback` | `google` | `direct`
+- `date` → ISO date if known from BoardDocs meeting date or Wayback timestamp; `unknown` otherwise
+- `sanitized_name` → URL-decoded (`%20` → `_`), special chars stripped, truncated to 80 chars
+
+### Running Artemis
+
+```bash
+# Full run — all 40 districts, all four scrapers (run overnight)
+python3 -m artemis.main
+
+# Single district
+python3 -m artemis.main --district "Denver Public Schools"
+
+# BoardDocs + Wayback only (skip Google/direct)
+python3 -m artemis.main --scrapers boarddocs wayback
+
+# Dry run — show what would be scraped
+python3 -m artemis.main --dry-run
+
+# Required env vars for Google scraper:
+export GOOGLE_API_KEY="..."
+export GOOGLE_CSE_ID="..."   # Custom Search Engine ID
+```
+
+---
+
 ## 📐 Architecture Overview
 
 ```
