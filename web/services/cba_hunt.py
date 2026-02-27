@@ -241,6 +241,10 @@ def _score(url: str, title: str, snippet: str,
         "audit report", "budget", "substitute handbook", "newsletter",
         "board minutes", "meeting minutes", "agenda", "acfr",
         "facilities", "transportation", "food service",
+        # Non-salary "schedule" documents
+        "rental fee", "facility rental", "fee schedule",
+        "assessment schedule", "bell schedule", "game schedule",
+        "event schedule", "community requester",
     ]):
         score -= 40
 

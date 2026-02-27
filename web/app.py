@@ -4719,14 +4719,21 @@ async def cba_hunt_start(request: Request, background_tasks: BackgroundTasks):
                 except Exception as exc:
                     logger.warning("[Hunt:%s] BoardDocs: %s", job_id, exc)
 
-                # Deduplicate by URL and sort by score descending
+                # Deduplicate, apply score threshold, and sort by score descending.
+                # Mirror the same filter used in hunt() for the unknown-district path.
                 _upd("Scoring…")
+                from web.services.cba_hunt import _is_cba_related, _is_pdf_url as _is_pdf
                 seen: set = set()
                 deduped = []
                 for r in results:
                     u = r.get("url", "")
-                    if u and u not in seen:
-                        seen.add(u)
+                    if not u or u in seen:
+                        continue
+                    seen.add(u)
+                    s = r.get("score", 0)
+                    text = u + " " + r.get("title", "") + " " + r.get("snippet", "")
+                    # Keep if it scores well OR is a PDF with CBA-related content
+                    if s >= 30 or (_is_pdf(u) and _is_cba_related(text)):
                         deduped.append(r)
                 deduped.sort(key=lambda r: r["score"], reverse=True)
 

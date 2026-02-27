@@ -23,7 +23,12 @@ import re
 
 _URL_HOLY_GRAIL   = ("certified", "teacher", "cba", "negotiated")
 _URL_STRONG_MATCH = ("salary", "schedule")
-_URL_KILL_SWITCH  = ("classified", "mental", "bus", "substitute", "admin", "minutes")
+_URL_KILL_SWITCH  = (
+    "classified", "mental", "bus", "substitute", "admin", "minutes",
+    # Non-salary "schedule" documents — "schedule" alone (+100) would otherwise pass
+    "facility", "facilities", "rental", "assessment", "requester",
+    "bell_schedule", "game_schedule", "event_schedule",
+)
 
 # ---------------------------------------------------------------------------
 # Rich-tier constants
@@ -31,7 +36,10 @@ _URL_KILL_SWITCH  = ("classified", "mental", "bus", "substitute", "admin", "minu
 
 _RICH_HOLY_GRAIL   = ("certified", "teacher", "cba", "negotiated", "licensed", "ratif")
 _RICH_STRONG_MATCH = ("salary", "schedule", "agreement", "compensation")
-_RICH_KILL_SWITCH  = ("classified", "mental", "bus", "substitute", "admin", "minutes")
+_RICH_KILL_SWITCH  = (
+    "classified", "mental", "bus", "substitute", "admin", "minutes",
+    "facility", "facilities", "rental", "assessment", "requester",
+)
 
 # doc-type phrases that confirm this is the right document type
 _DOC_TYPE_PHRASES = (
