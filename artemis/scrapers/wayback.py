@@ -277,8 +277,11 @@ def discover(district: str, domain: str) -> list[dict]:
         year = timestamp[:4]
         s = score_url(original_url)
         filename = original_url.rstrip("/").split("/")[-1] or "document.pdf"
+        # Use the Wayback archive URL so BigDig downloads from the archive,
+        # not the dead live URL (id_ = original bytes, no Wayback HTML wrapper)
+        wayback_url = f"https://web.archive.org/web/{timestamp}id_/{original_url}"
         candidates.append({
-            "url":     original_url,
+            "url":     wayback_url,
             "title":   filename,
             "snippet": f"Wayback Machine archive from {year}",
             "source":  "wayback",

@@ -54,21 +54,23 @@ def _ddg_query(query: str, max_results: int = 10) -> list[dict]:
         return []
     results = []
     try:
-        with DDGS() as ddgs:
-            for r in ddgs.text(
-                query,
-                region="wt-wt",
-                safesearch="off",
-                max_results=max_results,
-            ):
-                url = r.get("href", "")
-                if url:
-                    results.append({
-                        "url":     url,
-                        "title":   r.get("title", ""),
-                        "snippet": r.get("body", ""),
-                        "source":  "ddg",
-                    })
+        # Do not use 'with DDGS()' context manager — triggers RuntimeWarning
+        # in duckduckgo_search v6+ due to async internals.
+        ddgs = DDGS(timeout=20)
+        for r in ddgs.text(
+            query,
+            region="wt-wt",
+            safesearch="off",
+            max_results=max_results,
+        ):
+            url = r.get("href", "")
+            if url:
+                results.append({
+                    "url":     url,
+                    "title":   r.get("title", ""),
+                    "snippet": r.get("body", ""),
+                    "source":  "ddg",
+                })
     except Exception as exc:
         logger.debug("DDG query failed (%s): %s", query[:60], exc)
     return results
@@ -89,18 +91,20 @@ def _ddg_search(domain: str, term: str, max_results: int = 10) -> list[dict]:
     query = f'site:{domain} "{term}" filetype:pdf'
     results = []
     try:
-        with DDGS() as ddgs:
-            for r in ddgs.text(
-                query,
-                region="wt-wt",
-                safesearch="off",
-                max_results=max_results,
-            ):
-                results.append({
-                    "url":     r.get("href", ""),
-                    "title":   r.get("title", ""),
-                    "snippet": r.get("body", ""),
-                })
+        # Do not use 'with DDGS()' context manager — triggers RuntimeWarning
+        # in duckduckgo_search v6+ due to async internals.
+        ddgs = DDGS(timeout=20)
+        for r in ddgs.text(
+            query,
+            region="wt-wt",
+            safesearch="off",
+            max_results=max_results,
+        ):
+            results.append({
+                "url":     r.get("href", ""),
+                "title":   r.get("title", ""),
+                "snippet": r.get("body", ""),
+            })
     except Exception as exc:
         logger.debug("DDG query failed (%s): %s", query[:60], exc)
     return results

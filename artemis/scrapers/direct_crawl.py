@@ -104,7 +104,15 @@ def _robots_allows(base_url: str, path: str) -> bool:
 
 
 def _is_pdf_link(href: str) -> bool:
-    return href.lower().endswith(".pdf") or "pdf" in urllib.parse.urlparse(href).query.lower()
+    lower = href.lower()
+    if lower.endswith(".pdf"):
+        return True
+    if "pdf" in urllib.parse.urlparse(href).query.lower():
+        return True
+    # Streaming PDF endpoints (Mesa County SD51 and similar CMS portals)
+    if re.search(r"displayfile\.aspx", lower):
+        return True
+    return False
 
 
 def _extract_year(text: str) -> str:

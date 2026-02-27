@@ -1903,8 +1903,10 @@ async def salary_compare_all(
     try:
         with db._cursor() as cur:
             cur.execute(
-                "SELECT district_name, max_entry_experience, stipends, school_year, extra_rules "
-                "FROM salary_rules WHERE school_year = %s ORDER BY district_name",
+                "SELECT DISTINCT ON (district_name) "
+                "district_name, max_entry_experience, stipends, school_year, extra_rules "
+                "FROM salary_rules "
+                "ORDER BY district_name, (school_year = %s) DESC, school_year DESC",
                 (_CURRENT_SCHOOL_YEAR,)
             )
             districts = cur.fetchall()
@@ -1973,6 +1975,11 @@ async def salary_compare_all(
                     amt = int(stipends["nbct"])
                     total += amt
                     applied_stipends.append({"key": "nbct", "name": "NBCT", "amount": amt})
+                if nbct and "nbct_pct" in stipends:
+                    pct = float(stipends["nbct_pct"])
+                    amt = int(int(salary_amount) * pct / 100)
+                    total += amt
+                    applied_stipends.append({"key": "nbct_pct", "name": f"NBCT ({pct:.0f}% of base)", "amount": amt})
 
                 # PhD stipend applies if user selected PhD lane
                 if lane == "PhD":

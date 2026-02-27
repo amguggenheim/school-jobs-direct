@@ -275,10 +275,6 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
         logger.info("[%s] [%s_FOUND] score=%d  %s",
                     name, source.upper(), s, (cand.get("title") or url)[:80])
 
-        if best_overall >= cfg.INSTANT_WIN_SCORE:
-            logger.info("[%s] INSTANT WIN (score=%d) — vault is satisfied", name, best_overall)
-            break
-
         dest_dir = cfg.VAULT_ROOT / safe_slug(name) / source
         try:
             ok = download_pdf(
@@ -295,6 +291,11 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
         except Exception as exc:
             _log_error(logger, name, source, url, str(exc))
             counts[source]["errors"] += 1
+
+        # INSTANT WIN: stop after downloading the trigger file
+        if best_overall >= cfg.INSTANT_WIN_SCORE:
+            logger.info("[%s] INSTANT WIN (score=%d) — vault is satisfied", name, best_overall)
+            break
 
     return counts
 

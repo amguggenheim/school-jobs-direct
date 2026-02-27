@@ -343,6 +343,33 @@
         <!-- ROI Results -->
         <div class="wizard-step" id="roi-results" style="display:none;">
           <div id="lane-roi-results"></div>
+
+          <!-- Career length slider — same pattern as salary calc -->
+          <div id="roi-years-section" style="background: #f7fafc; padding: clamp(14px, 4vw, 24px); border-radius: 8px; max-width: 500px; margin: 24px auto 0;">
+            <label for="roi-years-slider" style="display: block; margin-bottom: 12px; font-weight: 600; color: #2c5282;">Recalculate for Different Career Length:</label>
+            <input
+              type="range"
+              id="roi-years-slider"
+              class="timeline-slider"
+              min="5"
+              max="35"
+              step="5"
+              value="25"
+              oninput="updateROIYearsSlider(this.value)"
+              style="width: 100%;"
+            >
+            <div style="display: flex; justify-content: space-between; margin-top: 8px; font-size: 0.85rem; color: #666;">
+              <span>5yr</span>
+              <span>10yr</span>
+              <span>15yr</span>
+              <span>20yr</span>
+              <span>25yr</span>
+              <span>30yr</span>
+              <span>35yr</span>
+            </div>
+            <div id="roi-years-value" style="text-align: center; margin-top: 12px; font-size: 1.1rem; font-weight: 600; color: #1e3a5f;">25 years</div>
+          </div>
+
           <button class="btn btn-outline" onclick="resetROICalculator()" style="margin-top: 24px;">Calculate Another</button>
         </div>
       </div>
@@ -777,6 +804,15 @@
           return;
         }
 
+        // Save state for slider recalculation
+        window.roiCalcState = { districts: selectedDistricts, currentLane, targetLane, experience, degreeCost };
+
+        // Sync slider to the years the user entered in Step 2
+        const slider = document.getElementById('roi-years-slider');
+        if (slider) slider.value = yearsRemaining;
+        const yrsEl = document.getElementById('roi-years-value');
+        if (yrsEl) yrsEl.textContent = `${yearsRemaining} years`;
+
         // Hide step 3, show results
         document.getElementById('roi-step-3').style.display = 'none';
         document.getElementById('roi-results').style.display = 'block';
@@ -792,7 +828,23 @@
       }
     }
 
+    async function updateROIYearsSlider(years) {
+      const yrs = parseInt(years);
+      const yrsEl = document.getElementById('roi-years-value');
+      if (yrsEl) yrsEl.textContent = `${yrs} years`;
+
+      if (!window.roiCalcState) return;
+      const { districts, currentLane, targetLane, experience, degreeCost } = window.roiCalcState;
+
+      const container = document.getElementById('lane-roi-results');
+      if (container) container.innerHTML = '<p style="text-align:center;padding:40px;color:#666;">Recalculating...</p>';
+
+      const results = await calculateMultiDistrictROI(districts, currentLane, targetLane, experience, degreeCost, yrs);
+      displayLaneROIResults(results);
+    }
+
     function resetROICalculator() {
+      window.roiCalcState = null;
       // Reset all inputs
       document.getElementById('roi-current-lane').value = '';
       document.getElementById('roi-target-lane').value = '';
