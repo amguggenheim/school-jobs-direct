@@ -8,13 +8,25 @@ Output vault: ~/Desktop/OneBoard_Vault/
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
 # Vault / output paths
+#
+# Priority:
+#   1. ARTEMIS_VAULT_PATH env var (explicit override — set this on Render)
+#   2. ~/Desktop/OneBoard_Vault  (Mac development — Desktop exists)
+#   3. <cwd>/OneBoard_Vault      (Render / any Linux server — no Desktop)
 # ---------------------------------------------------------------------------
 
-VAULT_ROOT = Path.home() / "Desktop" / "OneBoard_Vault"
+_vault_env = os.getenv("ARTEMIS_VAULT_PATH")
+if _vault_env:
+    VAULT_ROOT = Path(_vault_env)
+elif (Path.home() / "Desktop").exists():
+    VAULT_ROOT = Path.home() / "Desktop" / "OneBoard_Vault"
+else:
+    VAULT_ROOT = Path(os.getcwd()) / "OneBoard_Vault"
 MANIFEST_PATH = VAULT_ROOT / "manifest.csv"
 ERROR_LOG_PATH = VAULT_ROOT / "error.log"
 ARTEMIS_LOG_PATH = VAULT_ROOT / "artemis.log"  # INFO+ full log (used by tuner)
@@ -125,7 +137,7 @@ MAX_WORKERS         = 5
 # Maximum concurrent Wayback CDX requests across all worker threads.
 # Wayback rate-limits by IP; keeping this at 2 prevents synchronized 429 bursts
 # even when MAX_WORKERS=5 districts all reach the Wayback phase simultaneously.
-WAYBACK_MAX_CONCURRENT = 2
+WAYBACK_MAX_CONCURRENT = 1  # 1 = polite sequential CDX; avoids 503 from Wayback rate-limiter
 
 # Site-response timeout (seconds). If a server doesn't respond in time,
 # Artemis cuts the connection. Separate from DOWNLOAD_TIMEOUT_S (full read).

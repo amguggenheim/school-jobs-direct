@@ -63,6 +63,61 @@ logger = logging.getLogger("artemis")
 # District loader
 # ---------------------------------------------------------------------------
 
+def _dna_check(d: dict) -> dict:
+    """DNA Check — validate portal URLs and infer portal_type.
+
+    The CSV may have URLs in the wrong column (e.g. a Diligent URL stored
+    under boarddocs_url).  This function detects cross-contamination via
+    URL fingerprinting and returns a corrected copy of the district dict
+    with a portal_type key set to one of: 'boarddocs' | 'diligent' |
+    'boardbook' | None.
+
+    Fingerprints:
+      go.boarddocs.com             → BoardDocs
+      community.highbond.com       → Diligent
+      community.diligentoneplatform.com → Diligent
+      meetings.boardbook.org       → BoardBook
+    """
+    d = dict(d)  # don't mutate caller's dict
+    bdu = (d.get("boarddocs_url") or "").lower()
+    dlu = (d.get("diligent_url") or "").lower()
+    bbu = (d.get("boardbook_url") or "").lower()
+
+    _BOARDDOCS_FINGERPRINT = "go.boarddocs.com"
+    _DILIGENT_FINGERPRINTS = ("community.highbond.com", "community.diligentoneplatform.com")
+    _BOARDBOOK_FINGERPRINT  = "meetings.boardbook.org"
+
+    # Cross-contamination fix: Diligent URL sitting in boarddocs_url column
+    if any(fp in bdu for fp in _DILIGENT_FINGERPRINTS):
+        logger.warning(
+            "[%s] DNA check: Diligent URL found in boarddocs_url column — routing to diligent",
+            d.get("name", "?"),
+        )
+        d["diligent_url"] = d["diligent_url"] or d["boarddocs_url"]
+        d["boarddocs_url"] = ""
+
+    # Cross-contamination fix: BoardDocs URL sitting in diligent_url column
+    if _BOARDDOCS_FINGERPRINT in dlu:
+        logger.warning(
+            "[%s] DNA check: BoardDocs URL found in diligent_url column — routing to boarddocs",
+            d.get("name", "?"),
+        )
+        d["boarddocs_url"] = d["boarddocs_url"] or d["diligent_url"]
+        d["diligent_url"] = ""
+
+    # Infer portal_type from validated URLs
+    if _BOARDDOCS_FINGERPRINT in (d.get("boarddocs_url") or "").lower():
+        d["portal_type"] = "boarddocs"
+    elif any(fp in (d.get("diligent_url") or "").lower() for fp in _DILIGENT_FINGERPRINTS):
+        d["portal_type"] = "diligent"
+    elif _BOARDBOOK_FINGERPRINT in (d.get("boardbook_url") or "").lower():
+        d["portal_type"] = "boardbook"
+    else:
+        d["portal_type"] = None  # unknown / no portal — use wayback + ddg + direct only
+
+    return d
+
+
 def load_districts(only: str | None = None) -> list[dict]:
     districts = []
     with open(cfg.DISTRICTS_CSV, newline="", encoding="utf-8") as f:
@@ -73,14 +128,15 @@ def load_districts(only: str | None = None) -> list[dict]:
                 continue
             if only and name.lower() != only.lower():
                 continue
-            districts.append({
+            d = {
                 "name": name,
                 "domain": row.get("domain", "").strip(),
                 "boarddocs_url": row.get("boarddocs_url", "").strip(),
                 "diligent_url": row.get("diligent_url", "").strip(),
                 "boardbook_url": row.get("boardbook_url", "").strip(),
                 "website_url": row.get("website_url", "").strip(),
-            })
+            }
+            districts.append(_dna_check(d))
     return districts
 
 
@@ -116,30 +172,44 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
     # Phase 1: Scout — collect ALL candidates from ALL scrapers into one pool
     # ─────────────────────────────────────────────────────────────────────────
     all_candidates: list[dict] = []
+    portal_type = d.get("portal_type")  # set by _dna_check() in load_districts()
 
-    if "boarddocs" in scrapers and d.get("boarddocs_url"):
-        logger.info("[%s] ── Scout: BoardDocs ─────────────────────", name)
+    # ── Board portal scrapers — run ONLY the portal that matches portal_type ──
+    # This prevents firing BoardDocs for Diligent districts (and vice versa),
+    # which caused 404s when the wrong scraper hit the wrong URL.
+
+    if "boarddocs" in scrapers and portal_type == "boarddocs" and d.get("boarddocs_url"):
+        logger.info("[%s] ── Scout: BoardDocs [portal_type=boarddocs] ────", name)
         try:
             from artemis.scrapers.boarddocs import discover as _disc
             all_candidates.extend(_disc(name, d["boarddocs_url"], session))
         except Exception as exc:
             logger.error("[%s] BoardDocs scout error: %s", name, exc)
 
-    if "diligent" in scrapers and d.get("diligent_url"):
-        logger.info("[%s] ── Scout: Diligent ──────────────────────", name)
+    if "diligent" in scrapers and portal_type == "diligent" and d.get("diligent_url"):
+        logger.info("[%s] ── Scout: Diligent [portal_type=diligent] ──────", name)
         try:
             from artemis.scrapers.diligent import discover as _disc
             all_candidates.extend(_disc(name, d["diligent_url"], session))
         except Exception as exc:
             logger.error("[%s] Diligent scout error: %s", name, exc)
 
-    if "boardbook" in scrapers and d.get("boardbook_url"):
-        logger.info("[%s] ── Scout: BoardBook ─────────────────────", name)
+    if "boardbook" in scrapers and portal_type == "boardbook" and d.get("boardbook_url"):
+        logger.info("[%s] ── Scout: BoardBook [portal_type=boardbook] ────", name)
         try:
             from artemis.scrapers.boardbook import discover as _disc
             all_candidates.extend(_disc(name, d["boardbook_url"], session))
         except Exception as exc:
             logger.error("[%s] BoardBook scout error: %s", name, exc)
+
+    if portal_type is None and any(
+        d.get(k) for k in ("boarddocs_url", "diligent_url", "boardbook_url")
+    ):
+        logger.warning(
+            "[%s] portal_type=None — no board portal URL matched a known fingerprint; "
+            "skipping all board portal scrapers",
+            name,
+        )
 
     if "wayback" in scrapers and d.get("domain"):
         logger.info("[%s] ── Scout: Wayback ──────────────────────", name)

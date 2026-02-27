@@ -133,20 +133,33 @@ def _meeting_year(m: dict) -> int:
 # ---------------------------------------------------------------------------
 
 def _get_committees(base: str, session: requests.Session) -> list[dict]:
-    """GET /Public page and parse committee IDs from the dropdown.
+    """GET /Public page (with fallback to base URL) and parse committee IDs.
 
     Returns list of {"id": "AB2MAN5A5366", "name": "Main Governing Board"}.
+
+    Some districts return 404 on the /Public path; in that case we retry
+    against the bare Board.nsf URL, which may serve the same HTML.
     """
-    try:
-        r = session.get(
-            f"{base}/Public",
-            headers={k: v for k, v in _GENERIC_HEADERS.items()
-                     if k not in ("X-Requested-With", "Content-Type")},
-            timeout=_TIMEOUT,
-        )
-        r.raise_for_status()
-    except Exception as exc:
-        logger.warning("BoardDocs: could not fetch Public page %s: %s", base, exc)
+    _page_headers = {k: v for k, v in _GENERIC_HEADERS.items()
+                     if k not in ("X-Requested-With", "Content-Type")}
+    candidates = [f"{base}/Public", base]
+
+    r = None
+    for url in candidates:
+        try:
+            resp = session.get(url, headers=_page_headers, timeout=_TIMEOUT)
+            if resp.status_code == 404 and url.endswith("/Public"):
+                logger.debug("BoardDocs /Public 404 at %s — retrying base URL", url)
+                continue
+            resp.raise_for_status()
+            r = resp
+            break
+        except Exception as exc:
+            if url == candidates[-1]:
+                logger.warning("BoardDocs: could not fetch committees page %s: %s", url, exc)
+                return []
+
+    if r is None:
         return []
 
     soup = BeautifulSoup(r.text, "html.parser")

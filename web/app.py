@@ -1771,10 +1771,12 @@ async def calculate_lifetime_earnings(body: dict):
 
     try:
         with db._cursor() as cur:
-            # Get rules — always use the current school year
+            # Prefer the current school year; fall back to the most recent available.
+            # Prevents 404 for districts whose salary_rules only have older years loaded.
             cur.execute(
                 "SELECT max_entry_experience, stipends, school_year FROM salary_rules "
-                "WHERE district_name = %s AND school_year = %s",
+                "WHERE district_name = %s "
+                "ORDER BY (school_year = %s) DESC, school_year DESC LIMIT 1",
                 (district, _CURRENT_SCHOOL_YEAR)
             )
             rules = cur.fetchone()
@@ -1843,7 +1845,8 @@ async def calculate_lifetime_earnings(body: dict):
                             break
                     for pct_key in ("sped_pct", "special_ed_pct"):
                         if pct_key in stipends:
-                            annual_salary += int(annual_salary * float(stipends[pct_key]) / 100)
+                            # Use base_this_year (not annual_salary) to avoid double-counting
+                            annual_salary += int(base_this_year * float(stipends[pct_key]) / 100)
                             break
                 if hard_to_fill and "hard_to_fill" in stipends:
                     annual_salary += int(stipends["hard_to_fill"])

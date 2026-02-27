@@ -18,8 +18,10 @@ Key behaviours:
 """
 from __future__ import annotations
 
+import json
 import logging
 import random
+import re
 import threading
 import time
 from pathlib import Path
@@ -57,6 +59,39 @@ CDX_HEADERS = {
 # Cap downloads per district to respect the Wayback API and save time.
 # 15 covers a district with 6+ school years of archived schedules plus CBA variants.
 _MAX_DOWNLOADS_PER_DISTRICT = 15
+
+# CDX cache TTL — avoid re-hitting Wayback for the same domain within one hour.
+_CDX_CACHE_TTL_S = 3600
+
+
+def _cdx_cache_path(domain: str) -> Path:
+    cache_dir = VAULT_ROOT / "cdx_cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    safe = re.sub(r"[^\w.-]", "_", domain)
+    return cache_dir / f"{safe}.json"
+
+
+def _load_cdx_cache(domain: str) -> list | None:
+    """Return cached CDX rows if the cache file is younger than TTL."""
+    p = _cdx_cache_path(domain)
+    if not p.exists():
+        return None
+    age = time.time() - p.stat().st_mtime
+    if age > _CDX_CACHE_TTL_S:
+        return None
+    try:
+        rows = json.loads(p.read_text(encoding="utf-8"))
+        logger.debug("Wayback CDX cache hit for %s (age=%.0fs)", domain, age)
+        return rows
+    except Exception:
+        return None
+
+
+def _save_cdx_cache(domain: str, rows: list) -> None:
+    try:
+        _cdx_cache_path(domain).write_text(json.dumps(rows), encoding="utf-8")
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -159,10 +194,18 @@ def _cdx_fetch(
                 continue
 
             if resp.status_code == 503:
+                if attempt < 2:
+                    wait = (attempt + 1) * 5  # 5 s first retry, 10 s second
+                    logger.warning(
+                        "Wayback CDX 503 — backing off %.0fs before retry (attempt %d/3)",
+                        wait, attempt + 1,
+                    )
+                    time.sleep(wait)
+                    continue
                 logger.warning(
-                    "Wayback CDX 503 — server overloaded, skipping district"
+                    "Wayback CDX 503 — server still overloaded after retries, skipping district"
                 )
-                return []  # Caller treats empty list as zero results; district skipped
+                return []
 
             resp.raise_for_status()
             rows = resp.json()
@@ -185,36 +228,46 @@ def discover(district: str, domain: str) -> list[dict]:
 
     Returns list of {url, title, snippet, source, year, score} dicts sorted
     by score descending.  Used by cba_hunt (Scout) and main.py's unified pipeline.
+
+    CDX results are cached in VAULT_ROOT/cdx_cache/ for _CDX_CACHE_TTL_S seconds
+    to avoid hammering Wayback when the same district is queried multiple times.
     """
     if not domain:
         return []
 
-    all_rows: list[list[str]] = []
-    resume_key: Optional[str] = None
+    # Check local CDX cache first
+    cached = _load_cdx_cache(domain)
+    if cached is not None:
+        logger.info("[%s] Wayback discover: using CDX cache (%d rows)", district, len(cached))
+        all_rows = cached
+    else:
+        all_rows: list[list[str]] = []
+        resume_key: Optional[str] = None
 
-    while True:
-        try:
-            time.sleep(WAYBACK_DELAY_S)
-            rows = _cdx_fetch(domain, resume_key=resume_key)
-        except Exception as exc:
-            logger.warning("[%s] Wayback discover: CDX error: %s", district, exc)
-            break
+        while True:
+            try:
+                time.sleep(WAYBACK_DELAY_S)
+                rows = _cdx_fetch(domain, resume_key=resume_key)
+            except Exception as exc:
+                logger.warning("[%s] Wayback discover: CDX error: %s", district, exc)
+                break
 
-        if not rows or len(rows) <= 1:
-            break
+            if not rows or len(rows) <= 1:
+                break
 
-        data_rows = rows[1:]
-        resume_key = None
-        if data_rows and len(data_rows[-1]) == 1:
-            resume_key = data_rows[-1][0]
-            data_rows = data_rows[:-1]
+            data_rows = rows[1:]
+            resume_key = None
+            if data_rows and len(data_rows[-1]) == 1:
+                resume_key = data_rows[-1][0]
+                data_rows = data_rows[:-1]
 
-        all_rows.extend(data_rows)
+            all_rows.extend(data_rows)
 
-        if resume_key is None or len(data_rows) < WAYBACK_CDX_LIMIT:
-            break
+            if resume_key is None or len(data_rows) < WAYBACK_CDX_LIMIT:
+                break
 
-    logger.info("[%s] Wayback discover: %d CDX rows", district, len(all_rows))
+        _save_cdx_cache(domain, all_rows)
+        logger.info("[%s] Wayback discover: %d CDX rows (cached)", district, len(all_rows))
 
     candidates: list[dict] = []
     for row in all_rows:
