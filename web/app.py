@@ -2124,6 +2124,74 @@ async def admin_scrape_page(request: Request):
     return RedirectResponse("/admin", status_code=302)
 
 
+@app.get("/api/admin/artemis-log")
+async def artemis_error_log(request: Request, lines: int = 200):
+    """Return recent entries from the Artemis error.log and in-memory dig logs."""
+    _check_admin_key(request)
+    _err_path = Path.home() / "Desktop" / "OneBoard_Vault" / "error.log"
+
+    file_entries: list[dict] = []
+    file_info: dict = {"exists": False, "size": 0, "last_modified": None, "total_lines": 0}
+    summary: dict[str, int] = {}
+
+    if _err_path.exists():
+        stat = _err_path.stat()
+        file_info["exists"] = True
+        file_info["size"] = stat.st_size
+        file_info["last_modified"] = datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()
+
+        with open(_err_path, encoding="utf-8", errors="replace") as fh:
+            all_lines = fh.readlines()
+        file_info["total_lines"] = len(all_lines)
+
+        for raw in all_lines[-lines:]:
+            raw = raw.strip()
+            if not raw:
+                continue
+            parts = raw.split("\t")
+            # log_error() format: timestamp  artemis  district  source  url  error
+            if len(parts) >= 5:
+                src = parts[3].lower() if len(parts) > 3 else "unknown"
+                summary[src] = summary.get(src, 0) + 1
+                file_entries.append({
+                    "timestamp": parts[0],
+                    "district":  parts[2] if len(parts) > 2 else "",
+                    "source":    parts[3] if len(parts) > 3 else "",
+                    "url":       parts[4] if len(parts) > 4 else "",
+                    "error":     "\t".join(parts[5:]) if len(parts) > 5 else "",
+                    "kind":      "error",
+                })
+            else:
+                # Plain warning line
+                file_entries.append({
+                    "timestamp": parts[0] if parts else "",
+                    "district":  "",
+                    "source":    "",
+                    "url":       "",
+                    "error":     raw,
+                    "kind":      "warning",
+                })
+
+    # Recent dig job logs (last 5 jobs, newest first)
+    recent_digs = [
+        {
+            "job_id":           jid,
+            "status":           job.get("status"),
+            "districts_done":   job.get("districts_done", 0),
+            "total_districts":  job.get("total_districts", 0),
+            "log_tail":         job.get("log", [])[-100:],
+        }
+        for jid, job in list(_dig_jobs.items())[-5:]
+    ]
+
+    return JSONResponse({
+        "file":        file_info,
+        "entries":     file_entries,
+        "summary":     summary,
+        "recent_digs": recent_digs,
+    })
+
+
 @app.get("/api/admin/scrape-health")
 async def admin_scrape_health(request: Request):
     """Lightweight health status for the last scrape run (used by admin dashboard badge)."""

@@ -938,6 +938,9 @@
       <a class="nav-link" id="nav-cba" onclick="switchTab('cba'); return false;" href="#">
         <span class="nav-icon">📄</span> CBA & Schedules <span style="font-size:10px;background:#fef08a;color:#854d0e;border-radius:3px;padding:1px 5px;font-weight:700;vertical-align:middle;margin-left:3px;">BETA</span>
       </a>
+      <a class="nav-link" id="nav-errorlog" onclick="switchTab('errorlog'); return false;" href="#">
+        <span class="nav-icon">🪲</span> Error Log
+      </a>
     </div>
   </nav>
 
@@ -1479,6 +1482,57 @@
         </div>
       </div><!-- /#tab-cba -->
 
+      <!-- ── Error Log tab ─────────────────────────────────────────────────── -->
+      <div id="tab-errorlog" class="tab-panel">
+        <div class="header-row">
+          <div>
+            <div class="timestamp" id="errorlog-meta">Loading…</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <label style="font-size:13px;color:#64748b;display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="errorlog-autorefresh" onchange="toggleErrorLogRefresh(this.checked)">
+              Auto-refresh (10s)
+            </label>
+            <button class="btn" onclick="loadErrorLog(true)">Refresh</button>
+          </div>
+        </div>
+        <div id="errorlog-error" class="error-box" style="display:none;"></div>
+
+        <!-- Summary badges -->
+        <div id="errorlog-summary" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;"></div>
+
+        <!-- Dig job logs -->
+        <div id="errorlog-digs" style="margin-bottom:20px;"></div>
+
+        <!-- File error log -->
+        <div id="errorlog-file-section">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <h2 style="font-size:15px;font-weight:600;color:#1e293b;">artemis error.log</h2>
+            <span id="errorlog-fileinfo" style="font-size:12px;color:#94a3b8;"></span>
+          </div>
+          <div id="errorlog-loading" class="loading">Loading error log…</div>
+          <div id="errorlog-content" style="display:none;">
+            <div id="errorlog-empty" style="display:none;text-align:center;padding:40px;color:#94a3b8;font-size:14px;">
+              No error log entries found. The artemis CLI hasn't run yet, or no errors occurred.
+            </div>
+            <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
+              <table id="errorlog-table" style="width:100%;border-collapse:collapse;font-size:12px;">
+                <thead>
+                  <tr style="background:#f8fafc;text-align:left;">
+                    <th style="padding:8px 12px;color:#64748b;font-weight:600;white-space:nowrap;border-bottom:1px solid #e2e8f0;">Time</th>
+                    <th style="padding:8px 12px;color:#64748b;font-weight:600;white-space:nowrap;border-bottom:1px solid #e2e8f0;">District</th>
+                    <th style="padding:8px 12px;color:#64748b;font-weight:600;white-space:nowrap;border-bottom:1px solid #e2e8f0;">Scraper</th>
+                    <th style="padding:8px 12px;color:#64748b;font-weight:600;border-bottom:1px solid #e2e8f0;">Error</th>
+                    <th style="padding:8px 12px;color:#64748b;font-weight:600;border-bottom:1px solid #e2e8f0;">URL</th>
+                  </tr>
+                </thead>
+                <tbody id="errorlog-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div><!-- /#tab-errorlog -->
+
     </div><!-- /#content -->
   </div><!-- /#main -->
 
@@ -1538,7 +1592,7 @@
     }
 
     // ── Tab routing ───────────────────────────────────────────────────────────
-    const TAB_TITLES = { analytics: 'Analytics', query: 'Ask Data', scrape: 'Scrape Audit', salary: 'Salary Data', cba: 'CBA & Schedules' };
+    const TAB_TITLES = { analytics: 'Analytics', query: 'Ask Data', scrape: 'Scrape Audit', salary: 'Salary Data', cba: 'CBA & Schedules', errorlog: 'Error Log' };
     let activeTab = null;
     const tabLoaded = {};
 
@@ -1570,6 +1624,7 @@
         if (name === 'scrape') loadScrape();
         if (name === 'salary') loadSalary();
         if (name === 'cba') loadCBATab();
+        if (name === 'errorlog') loadErrorLog();
       }
     }
 
@@ -5120,6 +5175,129 @@
         btn.textContent = 'Verify';
         alert('Error: ' + e.message);
       }
+    }
+
+    // ── Error Log ─────────────────────────────────────────────────────────────
+    let _errorlogTimer = null;
+
+    const _SCRAPER_COLORS = {
+      boarddocs:  { bg: '#dbeafe', text: '#1d4ed8' },
+      wayback:    { bg: '#d1fae5', text: '#065f46' },
+      ddg:        { bg: '#fce7f3', text: '#9d174d' },
+      direct:     { bg: '#fef9c3', text: '#854d0e' },
+      diligent:   { bg: '#ede9fe', text: '#5b21b6' },
+      boardbook:  { bg: '#fee2e2', text: '#991b1b' },
+      google:     { bg: '#f0fdf4', text: '#166534' },
+    };
+
+    function _scraperBadge(src) {
+      const c = _SCRAPER_COLORS[src.toLowerCase()] || { bg: '#f1f5f9', text: '#475569' };
+      return `<span style="background:${c.bg};color:${c.text};border-radius:4px;padding:1px 7px;font-size:11px;font-weight:600;">${esc(src)}</span>`;
+    }
+
+    async function loadErrorLog(force) {
+      if (!force && tabLoaded['errorlog']) return;
+      tabLoaded['errorlog'] = true;
+
+      document.getElementById('errorlog-loading').style.display = 'block';
+      document.getElementById('errorlog-content').style.display  = 'none';
+      document.getElementById('errorlog-error').style.display    = 'none';
+
+      try {
+        const resp = await fetch('/api/admin/artemis-log', {
+          headers: { 'X-Admin-Key': adminKey },
+        });
+        if (!resp.ok) throw new Error(resp.statusText);
+        const data = await resp.json();
+
+        // Meta line
+        const fi = data.file;
+        let metaText = fi.exists
+          ? `${fi.total_lines} lines · ${(fi.size / 1024).toFixed(1)} KB · last modified ${new Date(fi.last_modified).toLocaleString()}`
+          : 'error.log not found — run artemis CLI to generate it';
+        document.getElementById('errorlog-meta').textContent = metaText;
+
+        // Summary badges
+        const sumEl = document.getElementById('errorlog-summary');
+        sumEl.innerHTML = '';
+        const total = Object.values(data.summary).reduce((a, b) => a + b, 0);
+        if (total > 0) {
+          sumEl.innerHTML = `<span style="font-size:13px;color:#64748b;margin-right:4px;">Errors by scraper:</span>`;
+          for (const [src, cnt] of Object.entries(data.summary)) {
+            const c = _SCRAPER_COLORS[src] || { bg: '#f1f5f9', text: '#475569' };
+            sumEl.innerHTML += `<span style="background:${c.bg};color:${c.text};border-radius:20px;padding:3px 10px;font-size:12px;font-weight:600;">${esc(src)} ${cnt}</span>`;
+          }
+        } else {
+          sumEl.innerHTML = `<span style="font-size:13px;color:#22c55e;font-weight:600;">✓ No errors recorded in log file</span>`;
+        }
+
+        // Dig job logs
+        const digsEl = document.getElementById('errorlog-digs');
+        digsEl.innerHTML = '';
+        const digs = (data.recent_digs || []).filter(d => d.log_tail && d.log_tail.length > 0);
+        if (digs.length > 0) {
+          digsEl.innerHTML = `<h2 style="font-size:15px;font-weight:600;color:#1e293b;margin-bottom:10px;">Recent Big Dig Sessions</h2>`;
+          for (const dig of digs.reverse()) {
+            const statusColor = dig.status === 'done' ? '#22c55e' : dig.status === 'error' ? '#ef4444' : '#f59e0b';
+            const logHtml = dig.log_tail.map(line => {
+              let rowColor = '#1e293b';
+              if (line.includes('[DISCARDED_NOISE]')) rowColor = '#94a3b8';
+              else if (line.includes('ERROR') || line.includes('error')) rowColor = '#ef4444';
+              else if (line.includes('_FOUND]') || line.includes('downloaded')) rowColor = '#16a34a';
+              else if (line.includes('INSTANT WIN')) rowColor = '#7c3aed';
+              return `<div style="font-size:11px;font-family:monospace;line-height:1.5;color:${rowColor};">${esc(line)}</div>`;
+            }).join('');
+            digsEl.innerHTML += `
+              <details style="border:1px solid #e2e8f0;border-radius:8px;margin-bottom:10px;overflow:hidden;" open>
+                <summary style="padding:10px 14px;background:#f8fafc;cursor:pointer;font-size:13px;font-weight:600;color:#1e293b;list-style:none;display:flex;align-items:center;gap:8px;">
+                  <span style="width:8px;height:8px;border-radius:50%;background:${statusColor};display:inline-block;flex-shrink:0;"></span>
+                  Job ${esc(dig.job_id.slice(0,8))}…
+                  <span style="font-weight:400;color:#64748b;font-size:12px;">${dig.districts_done}/${dig.total_districts} districts · ${esc(dig.status)}</span>
+                </summary>
+                <div style="padding:12px 14px;background:#0f172a;max-height:280px;overflow-y:auto;">${logHtml}</div>
+              </details>`;
+          }
+        }
+
+        // File table
+        document.getElementById('errorlog-loading').style.display = 'none';
+        document.getElementById('errorlog-content').style.display = 'block';
+
+        const entries = data.entries || [];
+        const tbody = document.getElementById('errorlog-tbody');
+        if (entries.length === 0) {
+          document.getElementById('errorlog-empty').style.display = 'block';
+          document.getElementById('errorlog-table').style.display = 'none';
+        } else {
+          document.getElementById('errorlog-empty').style.display = 'none';
+          document.getElementById('errorlog-table').style.display = 'table';
+          tbody.innerHTML = entries.slice().reverse().map(e => {
+            const rowBg = e.kind === 'error' ? '' : 'background:#fffbeb;';
+            return `<tr style="${rowBg}border-bottom:1px solid #f1f5f9;">
+              <td style="padding:7px 12px;white-space:nowrap;color:#64748b;font-family:monospace;font-size:11px;">${esc(e.timestamp)}</td>
+              <td style="padding:7px 12px;font-size:12px;white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis;" title="${esc(e.district)}">${esc(e.district || '—')}</td>
+              <td style="padding:7px 12px;">${e.source ? _scraperBadge(e.source) : '—'}</td>
+              <td style="padding:7px 12px;color:#ef4444;font-size:12px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(e.error)}">${esc(e.error || '—')}</td>
+              <td style="padding:7px 12px;font-size:11px;color:#94a3b8;font-family:monospace;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(e.url)}">
+                ${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener" style="color:#3b82f6;text-decoration:none;">${esc(e.url.replace(/^https?:\/\//, '').slice(0,60))}…</a>` : '—'}
+              </td>
+            </tr>`;
+          }).join('');
+        }
+
+        const fileInfoEl = document.getElementById('errorlog-fileinfo');
+        fileInfoEl.textContent = fi.exists ? `showing last 200 of ${fi.total_lines} lines` : '';
+
+      } catch (err) {
+        document.getElementById('errorlog-loading').style.display = 'none';
+        document.getElementById('errorlog-error').textContent = 'Failed to load error log: ' + err.message;
+        document.getElementById('errorlog-error').style.display = 'block';
+      }
+    }
+
+    function toggleErrorLogRefresh(on) {
+      if (_errorlogTimer) { clearInterval(_errorlogTimer); _errorlogTimer = null; }
+      if (on) _errorlogTimer = setInterval(() => loadErrorLog(true), 10000);
     }
 
     // ── Utility ───────────────────────────────────────────────────────────────
