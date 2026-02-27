@@ -134,7 +134,7 @@ class DistrictScraper:
                         if "cannot schedule new futures after" in str(e):
                             # Graceful shutdown - interpreter is closing
                             logger.info("Scrape interrupted by shutdown for %s", self.name)
-                            return []
+                            return (None, [], 0.0)
                         raise
                 break  # Success
             except FuturesTimeoutError:

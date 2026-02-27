@@ -129,30 +129,10 @@ class TestBrowserScraperPath:
 
 class TestGracefulShutdownPath:
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "BUG (scrape_orchestrator.py line 137): scrape_with_retry() returns [] "
-            "on graceful shutdown instead of a 3-tuple. "
-            "Caller at line 298 does: scraper_obj, raw_listings, duration = scrape_with_retry() "
-            "and raises ValueError unpacking []. "
-            "Fix: change `return []` to `return (None, [], 0.0)`."
-        ),
-    )
     def test_graceful_shutdown_returns_wrong_type(self):
-        """
-        BUG CANARY: scrape_with_retry() returns [] (empty list) when catching
-        RuntimeError('cannot schedule new futures after interpreter shutdown').
-
-        The caller at _scrape_district line 298 expects a 3-tuple:
-            scraper_obj, raw_listings, duration = scraper.scrape_with_retry()
-
-        Unpacking [] into 3 variables raises ValueError, which is caught as a
-        generic error for that district instead of silently skipping on shutdown.
-
-        Marked xfail(strict=True): this test must keep failing until the bug is fixed.
-        When fixed, it will become XPASS, alerting the developer to remove this mark.
-        """
+        """Protects against: returning [] instead of a 3-tuple on graceful shutdown,
+        causing the caller to raise ValueError unpacking into (scraper, listings, duration)
+        and logging a false scrape error during interpreter shutdown."""
         config = {"name": "X", "scraper": "api", "url": "https://x.com"}
         scraper = DistrictScraper(config, {}, _make_db(), {})
 
@@ -165,8 +145,10 @@ class TestGracefulShutdownPath:
 
             result = scraper.scrape_with_retry()
 
-        # This assertion FAILS because result == [] not a 3-tuple — that's the bug.
         assert isinstance(result, tuple) and len(result) == 3
+        scraper_obj, listings, duration = result
+        assert listings == []
+        assert duration == 0.0
 
     def test_non_shutdown_runtime_error_propagates(self):
         """Protects against: ALL RuntimeErrors being swallowed as graceful shutdown,
