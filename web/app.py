@@ -2192,6 +2192,61 @@ async def artemis_error_log(request: Request, lines: int = 200):
     })
 
 
+@app.post("/api/admin/artemis-calibrate")
+async def artemis_calibrate(request: Request):
+    """Run the Artemis Tuner calibration over all available log data.
+
+    Combines artemis.log (CLI runs) and in-memory _dig_jobs logs (web runs).
+    Returns the full calibration report including paste-ready JSON.
+    """
+    _check_admin_key(request)
+
+    _artemis_log = Path.home() / "Desktop" / "OneBoard_Vault" / "artemis.log"
+    _error_log   = Path.home() / "Desktop" / "OneBoard_Vault" / "error.log"
+    disk_lines: list[str] = []
+    for p in (_artemis_log, _error_log):
+        if p.exists():
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                disk_lines.extend(fh.readlines())
+
+    # Collect log lines from in-memory dig jobs
+    mem_lines: list[str] = []
+    for job in _dig_jobs.values():
+        mem_lines.extend(job.get("log", []))
+
+    all_lines = disk_lines + mem_lines
+
+    if not all_lines:
+        return JSONResponse({
+            "summary": {
+                "total_discarded_noise": 0,
+                "near_misses_300_399": 0,
+                "kill_switch_false_negatives": 0,
+            },
+            "near_miss_details": [],
+            "false_negative_details": [],
+            "kill_switch_review": [],
+            "all_candidate_words": [],
+            "calibration_json": {"new_keywords": {}, "adjustments": {}},
+            "_note": (
+                "No log data found. Run a Big Dig first to generate DISCARDED_NOISE entries, "
+                "then re-run calibration."
+            ),
+        })
+
+    try:
+        from artemis.tuner import calibrate as _calibrate
+        report = await run_in_threadpool(_calibrate, all_lines)
+        report["_sources"] = {
+            "disk_lines":   len(disk_lines),
+            "memory_lines": len(mem_lines),
+        }
+        return JSONResponse(report)
+    except Exception as exc:
+        logger.error("Artemis calibration failed: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
 @app.get("/api/admin/scrape-health")
 async def admin_scrape_health(request: Request):
     """Lightweight health status for the last scrape run (used by admin dashboard badge)."""

@@ -17,6 +17,7 @@ from pathlib import Path
 VAULT_ROOT = Path.home() / "Desktop" / "OneBoard_Vault"
 MANIFEST_PATH = VAULT_ROOT / "manifest.csv"
 ERROR_LOG_PATH = VAULT_ROOT / "error.log"
+ARTEMIS_LOG_PATH = VAULT_ROOT / "artemis.log"  # INFO+ full log (used by tuner)
 
 # Districts CSV (top 40 Colorado districts)
 DISTRICTS_CSV = Path(__file__).resolve().parent.parent / "data" / "colorado_districts.csv"
