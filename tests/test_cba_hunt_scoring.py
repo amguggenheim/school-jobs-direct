@@ -329,7 +329,7 @@ class TestScore:
             "2024-2025",
             "salary",
         )
-        assert s == 100
+        assert s == 150
 
     def test_multi_district_word_match(self):
         # "Cherry Creek" — both words > 3 chars and not skip words → 24 pts if both match

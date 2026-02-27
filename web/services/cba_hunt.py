@@ -184,23 +184,37 @@ def _score(url: str, title: str, snippet: str,
             score += 10
 
     # Doc-type keyword match
+    # These two keyword sets are mutually exclusive signals:
+    #   _CBA_SIGNALS  → language found in full union contracts
+    #   _SCHED_SIGNALS → language found in salary grids/schedules
+    _CBA_SIGNALS = [
+        "collective bargaining", "negotiated agreement",
+        "master agreement", "master contract", "professional agreement",
+        "educator agreement", "teacher agreement", "teacher contract",
+        "classified agreement", "cba", "mou", "tentative agreement",
+    ]
+    _SCHED_SIGNALS = [
+        "salary schedule", "salary grid", "salary matrix", "salary guide",
+        "salary scale", "salary placement",
+        "pay schedule", "pay plan", "pay scale",
+        "compensation schedule", "compensation guide", "wage schedule",
+        "step and lane", "step and grade", "lane placement",
+    ]
+    has_cba_signal  = any(k in text for k in _CBA_SIGNALS)
+    has_sched_signal = any(k in text for k in _SCHED_SIGNALS)
+
     if doc_type == "cba":
-        if any(k in text for k in [
-            "collective bargaining", "negotiated agreement",
-            "master agreement", "master contract", "professional agreement",
-            "educator agreement", "teacher agreement", "teacher contract",
-            "classified agreement", "cba", "mou", "tentative agreement",
-        ]):
-            score += 20
+        if has_cba_signal:
+            score += 40
+        # Penalise docs that look like a pure salary grid with no contract language
+        if has_sched_signal and not has_cba_signal:
+            score -= 30
     elif doc_type == "salary":
-        if any(k in text for k in [
-            "salary schedule", "salary grid", "salary matrix", "salary guide",
-            "salary scale", "salary placement",
-            "pay schedule", "pay plan", "pay scale",
-            "compensation schedule", "compensation guide", "wage schedule",
-            "step and lane", "step and grade", "lane placement",
-        ]):
-            score += 20
+        if has_sched_signal:
+            score += 40
+        # Penalise docs that look like a full contract with no salary-grid language
+        if has_cba_signal and not has_sched_signal:
+            score -= 30
     else:
         if _is_cba_related(text):
             score += 10
@@ -267,7 +281,7 @@ def _score(url: str, title: str, snippet: str,
         url_path = (urllib.parse.urlparse(url).netloc
                     + urllib.parse.urlparse(url).path).lower()
         if "transparency" in url_path or "financetransparency" in url_path:
-            score -= 60
+            score -= 80
 
     # Penalise known irrelevant domains
     bad = {"indeed.com", "glassdoor.com", "linkedin.com", "ziprecruiter.com",
@@ -275,7 +289,7 @@ def _score(url: str, title: str, snippet: str,
     if any(b in domain for b in bad):
         score -= 30
 
-    return max(0, min(score, 100))
+    return max(0, min(score, 150))
 
 
 # ---------------------------------------------------------------------------
