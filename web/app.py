@@ -4719,6 +4719,33 @@ async def cba_hunt_start(request: Request, background_tasks: BackgroundTasks):
                 except Exception as exc:
                     logger.warning("[Hunt:%s] BoardDocs: %s", job_id, exc)
 
+                # 4. NCTQ contract database — explicit search, always runs
+                _upd(f"Checking NCTQ contract database for {d_name}…")
+                try:
+                    from web.services.cba_hunt import (
+                        _search_google_cse, _search_brave, _search_tavily, _search_bing,
+                    )
+                    import requests as _req
+                    _nctq_session = _req.Session()
+                    _nctq_q = f'site:teacherquality.nctq.org OR site:nctq.org "{d_name}"'
+                    _gk  = os.environ.get("GOOGLE_CSE_KEY", "") or os.environ.get("GOOGLE_API_KEY", "")
+                    _cse = os.environ.get("GOOGLE_CSE_ID", "5395e20e0cee3445d")
+                    _bk  = os.environ.get("BRAVE_SEARCH_KEY", "")
+                    _tk  = os.environ.get("TAVILY_API_KEY", "")
+                    if _gk and _cse:
+                        nctq_hits = _search_google_cse(_nctq_q, _nctq_session, _gk, _cse)
+                    elif _bk:
+                        nctq_hits = _search_brave(_nctq_q, _nctq_session, _bk)
+                    elif _tk:
+                        nctq_hits = _search_tavily([_nctq_q], _tk)
+                    else:
+                        nctq_hits = _search_bing(_nctq_q, _nctq_session)
+                    for r in nctq_hits:
+                        r.setdefault("source", "nctq")
+                    results.extend(nctq_hits)
+                except Exception as exc:
+                    logger.warning("[Hunt:%s] NCTQ: %s", job_id, exc)
+
                 # Deduplicate, apply score threshold, and sort by score descending.
                 # Mirror the same filter used in hunt() for the unknown-district path.
                 _upd("Scoring…")

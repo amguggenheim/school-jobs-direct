@@ -773,7 +773,11 @@ def hunt(
         f'"{district}" {year_start} teacher {doc_terms[1] if len(doc_terms) > 1 else doc_terms[0]} PDF',
         f'"{district}" {year_start} certified staff salary schedule PDF',
         f'"{district}" teachers union {year_start} agreement PDF',
+        # NCTQ contract database — always search regardless of primary search engine
+        f'site:teacherquality.nctq.org "{district}"',
     ]
+    # NCTQ-specific query — run via any available search engine
+    nctq_query = f'site:teacherquality.nctq.org OR site:nctq.org "{district}"'
 
     # ── Tavily (primary — reliable from server IPs, 1k free/month) ───────────
     tavily_used = False
@@ -791,6 +795,17 @@ def hunt(
             _add(res)
             time.sleep(0.3)
         google_used = True
+
+    # ── NCTQ — always run via best available engine ───────────────────────────
+    _prog("Checking NCTQ contract database…")
+    if google_key and google_cse:
+        _add(_search_google_cse(nctq_query, session, google_key, google_cse))
+    elif brave_key:
+        _add(_search_brave(nctq_query, session, brave_key))
+    elif tavily_key:
+        _add(_search_tavily([nctq_query], tavily_key))
+    else:
+        _add(_search_bing(nctq_query, session))
 
     # ── Brave (tertiary) ──────────────────────────────────────────────────────
     if brave_key and not tavily_used and not google_used:
