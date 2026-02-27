@@ -143,6 +143,61 @@ def _collect_attachment_titles(html: str) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
+# Discovery — returns candidates without downloading
+# ---------------------------------------------------------------------------
+
+def discover(
+    district: str,
+    boardbook_url: str,
+    session: Optional[requests.Session] = None,
+) -> list[dict]:
+    """Return meeting download URL candidates from BoardBook without downloading.
+
+    Returns [{url, title, snippet, source, year}] dicts where url is the
+    DownloadAgenda URL.  Used by cba_hunt (Scout) and main.py's unified pipeline.
+    """
+    if not boardbook_url:
+        return []
+
+    org_id = _parse_org_id(boardbook_url)
+    if not org_id:
+        logger.warning("[%s] BoardBook discover: no org ID in %s", district, boardbook_url)
+        return []
+
+    if session is None:
+        session = requests.Session()
+
+    org_html = _fetch(boardbook_url, session)
+    if not org_html:
+        logger.warning("[%s] BoardBook discover: could not fetch org page", district)
+        return []
+
+    meetings = _parse_meetings(org_html, org_id)
+    logger.info("[%s] BoardBook discover: %d meetings in target years", district, len(meetings))
+
+    for mtg in meetings:
+        time.sleep(DIRECT_DELAY_S)
+        agenda_url = f"{_BASE}/Public/Agenda/{org_id}?meeting={mtg.meeting_id}"
+        agenda_html = _fetch(agenda_url, session)
+        if agenda_html:
+            mtg.attachment_titles = _collect_attachment_titles(agenda_html)
+
+    candidates: list[dict] = []
+    for mtg in meetings:
+        download_url = f"{_BASE}/Public/DownloadAgenda/{org_id}?meeting={mtg.meeting_id}"
+        best_title = " | ".join(mtg.attachment_titles[:3]) if mtg.attachment_titles else mtg.date_str
+        candidates.append({
+            "url":     download_url,
+            "title":   best_title,
+            "snippet": f"BoardBook meeting {mtg.date_str}",
+            "source":  "boardbook",
+            "year":    mtg.year,
+        })
+
+    return candidates
+
+
+# ---------------------------------------------------------------------------
 # Main entry point
 # ---------------------------------------------------------------------------
 
@@ -213,9 +268,9 @@ def run(district: str, boardbook_url: str, manifest: Manifest) -> dict:
             )
 
         if meeting_best < MIN_DOWNLOAD_SCORE:
-            logger.debug(
-                "[%s] [GATE_SKIP] BoardBook score=%d (<200) meeting %s: %s",
-                district, meeting_best, mtg.meeting_id,
+            logger.info(
+                "[%s] [DISCARDED_NOISE] BoardBook score=%d (<%d) meeting %s: %s",
+                district, meeting_best, MIN_DOWNLOAD_SCORE, mtg.meeting_id,
                 (best_title or mtg.date_str)[:60],
             )
             continue

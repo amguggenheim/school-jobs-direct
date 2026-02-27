@@ -108,11 +108,15 @@ MAX_SESSION_MB      = 500
 # Minimum score for a candidate URL to be downloaded.
 # 0 = grab everything except explicit kill-switch URLs (scoring disabled).
 # Raise to 200 to require at least one holy-grail keyword before downloading.
-MIN_DOWNLOAD_SCORE  = 0
+MIN_DOWNLOAD_SCORE  = 400   # big dig precision gate; scout (search) surface at ≥ 100
 
 # If a scored result hits this threshold, treat it as a definitive match and
 # stop searching additional sources for that district.
 INSTANT_WIN_SCORE   = 1000
+
+# Minimum score for a downloaded PDF to be sent to Gemini for extraction.
+# Same as MIN_DOWNLOAD_SCORE — only high-confidence files go to the Surgeon.
+GEMINI_SCORE_THRESHOLD = 400
 
 # Maximum number of districts to process concurrently (polite parallelism).
 MAX_WORKERS         = 5

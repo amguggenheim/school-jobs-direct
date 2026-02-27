@@ -198,25 +198,30 @@ def _collect_pdf_links(html: str, base_url: str) -> list[dict]:
     return found
 
 
-def run(district: str, website_url: str, manifest: Manifest) -> dict:
-    """Run direct crawl for one district. Returns {downloaded, errors, best_score}."""
+def discover(
+    district: str,
+    website_url: str,
+    session: Optional[requests.Session] = None,
+) -> list[dict]:
+    """Crawl district website for PDF links without scoring or downloading.
+
+    Returns [{url, title, source}] candidates. Used by cba_hunt (Scout) and
+    main.py's unified download pipeline.
+    """
     if not website_url:
-        return {"downloaded": 0, "errors": 0, "best_score": 0}
+        return []
 
-    counts = {"downloaded": 0, "errors": 0, "best_score": 0}
-    best_score = 0
-    dest_dir = VAULT_ROOT / safe_slug(district) / "direct"
-    session = requests.Session()
+    if session is None:
+        session = requests.Session()
 
-    # ----------------------------------------------------------------
-    # Step 1: Fetch the district home page and find HR/Employment links
-    # ----------------------------------------------------------------
     html = _fetch_html(website_url, session)
     if not html:
-        logger.debug("[%s] Direct: could not fetch home page", district)
-        return counts
+        logger.debug("[%s] Direct discover: could not fetch home page", district)
+        return []
 
     soup = BeautifulSoup(html, "html.parser")
+    parsed_base = urllib.parse.urlparse(website_url)
+
     hr_links: list[str] = []
     for tag in soup.find_all("a", href=True):
         href = tag["href"].strip()
@@ -225,40 +230,30 @@ def run(district: str, website_url: str, manifest: Manifest) -> dict:
         if abs_href.startswith("http") and _is_hr_link(abs_href, text):
             hr_links.append(abs_href)
 
-    # Deduplicate, keep same domain or subdomain only
-    parsed_base = urllib.parse.urlparse(website_url)
     hr_links = list({
         l for l in hr_links
         if _same_domain(l, parsed_base.netloc)
-    })[:10]  # cap at 10 HR pages
+    })[:10]
 
-    logger.info("[%s] Direct: %d HR/employment pages found", district, len(hr_links))
+    logger.info("[%s] Direct discover: %d HR pages found", district, len(hr_links))
 
-    # pdf_links: url → link_text (dedup by URL; first title seen wins)
     pdf_links: dict[str, str] = {}
     for item in _collect_pdf_links(html, website_url):
         pdf_links.setdefault(item["url"], item["title"])
 
-    # ----------------------------------------------------------------
-    # Step 2: Visit each HR page (and one sub-level) for PDF links
-    # ----------------------------------------------------------------
     visited: set[str] = {website_url}
     for hr_url in hr_links:
         if not _robots_allows(website_url, urllib.parse.urlparse(hr_url).path):
             logger.debug("[%s] robots.txt blocked: %s", district, hr_url)
             continue
-
         time.sleep(DIRECT_DELAY_S)
         hr_html = _fetch_html(hr_url, session)
         if not hr_html:
             continue
         visited.add(hr_url)
-
-        # Collect PDFs from this HR page
         for item in _collect_pdf_links(hr_html, hr_url):
             pdf_links.setdefault(item["url"], item["title"])
 
-        # One level deeper: sub-links from HR page that are salary-related
         hr_soup = BeautifulSoup(hr_html, "html.parser")
         for tag in hr_soup.find_all("a", href=True):
             sub_href = urllib.parse.urljoin(hr_url, tag["href"].strip())
@@ -276,25 +271,37 @@ def run(district: str, website_url: str, manifest: Manifest) -> dict:
                         pdf_links.setdefault(item["url"], item["title"])
                 visited.add(sub_href)
 
-    # ----------------------------------------------------------------
-    # Step 2b: Edlio / SharpSchool CMS shortcut
-    # Bypass JS-rendered sub-pages by probing the CDN UserFiles paths
-    # directly.  Only fires when the homepage HTML reveals an Edlio CDN.
-    # ----------------------------------------------------------------
     edlio_links = _edlio_pdf_links(html, session)
     for item in edlio_links:
         pdf_links.setdefault(item["url"], item.get("title", ""))
 
-    logger.info("[%s] Direct: %d PDFs discovered", district, len(pdf_links))
+    logger.info("[%s] Direct discover: %d PDF links found", district, len(pdf_links))
+    return [
+        {"url": url, "title": title, "source": "direct"}
+        for url, title in pdf_links.items()
+    ]
 
-    # ----------------------------------------------------------------
-    # Step 3: Download
-    # ----------------------------------------------------------------
-    for url, link_title in pdf_links.items():
+
+def run(district: str, website_url: str, manifest: Manifest) -> dict:
+    """Run direct crawl for one district. Returns {downloaded, errors, best_score}."""
+    if not website_url:
+        return {"downloaded": 0, "errors": 0, "best_score": 0}
+
+    counts = {"downloaded": 0, "errors": 0, "best_score": 0}
+    best_score = 0
+    dest_dir = VAULT_ROOT / safe_slug(district) / "direct"
+    session = requests.Session()
+
+    pdf_links = discover(district, website_url, session)
+
+    for item in pdf_links:
+        url = item["url"]
+        link_title = item.get("title", "")
         year = _extract_year(url)
         s = scorer.score(url, title=link_title, district=district, year=year)
         if s < MIN_DOWNLOAD_SCORE:
-            logger.debug("[%s] [GATE_SKIP] Direct score=%d (<200): %s", district, s, url[:80])
+            logger.info("[%s] [DISCARDED_NOISE] Direct score=%d (<%d): %s",
+                        district, s, MIN_DOWNLOAD_SCORE, (link_title or url)[:80])
             continue
         best_score = max(best_score, s)
         logger.info("[%s] [DIRECT_FOUND] score=%d  %s", district, s, (link_title or url)[:80])

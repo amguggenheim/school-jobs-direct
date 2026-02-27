@@ -177,6 +177,67 @@ def _cdx_fetch(
 
 
 # ---------------------------------------------------------------------------
+# Discovery — returns scored candidates without downloading
+# ---------------------------------------------------------------------------
+
+def discover(district: str, domain: str) -> list[dict]:
+    """Return scored CDX candidates for a district domain without downloading.
+
+    Returns list of {url, title, snippet, source, year, score} dicts sorted
+    by score descending.  Used by cba_hunt (Scout) and main.py's unified pipeline.
+    """
+    if not domain:
+        return []
+
+    all_rows: list[list[str]] = []
+    resume_key: Optional[str] = None
+
+    while True:
+        try:
+            time.sleep(WAYBACK_DELAY_S)
+            rows = _cdx_fetch(domain, resume_key=resume_key)
+        except Exception as exc:
+            logger.warning("[%s] Wayback discover: CDX error: %s", district, exc)
+            break
+
+        if not rows or len(rows) <= 1:
+            break
+
+        data_rows = rows[1:]
+        resume_key = None
+        if data_rows and len(data_rows[-1]) == 1:
+            resume_key = data_rows[-1][0]
+            data_rows = data_rows[:-1]
+
+        all_rows.extend(data_rows)
+
+        if resume_key is None or len(data_rows) < WAYBACK_CDX_LIMIT:
+            break
+
+    logger.info("[%s] Wayback discover: %d CDX rows", district, len(all_rows))
+
+    candidates: list[dict] = []
+    for row in all_rows:
+        if len(row) < 3:
+            continue
+        timestamp, original_url = row[0], row[1]
+        year = timestamp[:4]
+        s = score_url(original_url)
+        filename = original_url.rstrip("/").split("/")[-1] or "document.pdf"
+        candidates.append({
+            "url":     original_url,
+            "title":   filename,
+            "snippet": f"Wayback Machine archive from {year}",
+            "source":  "wayback",
+            "year":    year,
+            "score":   s,
+        })
+
+    candidates.sort(key=lambda c: c["score"], reverse=True)
+    return candidates[:_MAX_DOWNLOADS_PER_DISTRICT]
+
+
+# ---------------------------------------------------------------------------
 # Main run function
 # ---------------------------------------------------------------------------
 
@@ -249,9 +310,9 @@ def run(
         if s >= MIN_DOWNLOAD_SCORE:
             scored.append((s, row))
         else:
-            logger.debug(
-                "[%s] [GATE_SKIP] Wayback score=%d (<200): %s",
-                district, s, original_url[:80],
+            logger.info(
+                "[%s] [DISCARDED_NOISE] Wayback score=%d (<%d): %s",
+                district, s, MIN_DOWNLOAD_SCORE, original_url[:80],
             )
 
     # Sort descending and cap to the top N to be polite to the Archive.

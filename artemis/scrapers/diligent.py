@@ -142,6 +142,63 @@ def _year_in_range(year_str: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# Discovery — returns candidates without downloading
+# ---------------------------------------------------------------------------
+
+def discover(
+    district: str,
+    diligent_url: str,
+    session: Optional[requests.Session] = None,
+) -> list[dict]:
+    """Collect PDF link candidates from Diligent portal without downloading.
+
+    Returns [{url, title, source}] dicts. Used by cba_hunt (Scout) and
+    main.py's unified download pipeline.
+    """
+    if not diligent_url:
+        return []
+
+    base = _normalize_base(diligent_url)
+    if session is None:
+        session = requests.Session()
+
+    logger.info("[%s] Diligent discover: %s", district, base)
+
+    type_list_html = _fetch(f"{base}/Portal/MeetingTypeList.aspx", session)
+    if not type_list_html:
+        logger.warning("[%s] Diligent discover: could not fetch MeetingTypeList", district)
+        return []
+
+    type_ids = _extract_meeting_type_ids(type_list_html)[:_MAX_MEETING_TYPES]
+
+    all_meeting_ids: list[str] = []
+    for type_id in type_ids:
+        time.sleep(DIRECT_DELAY_S)
+        html = _fetch(f"{base}/Portal/MeetingInformation.aspx?Id={type_id}", session)
+        if html:
+            mtg_ids = _extract_meeting_ids(html)[:_MAX_MEETINGS_PER_TYPE]
+            all_meeting_ids.extend(mtg_ids)
+
+    all_meeting_ids = list(dict.fromkeys(all_meeting_ids))
+    logger.info("[%s] Diligent discover: %d meeting IDs", district, len(all_meeting_ids))
+
+    pdf_links: dict[str, str] = {}
+    for mtg_id in all_meeting_ids:
+        time.sleep(DIRECT_DELAY_S)
+        agenda_url = f"{base}/Portal/MeetingAgenda.aspx?Id={mtg_id}"
+        html = _fetch(agenda_url, session)
+        if html:
+            for item in _collect_pdf_links(html, agenda_url):
+                pdf_links.setdefault(item["url"], item["title"])
+
+    logger.info("[%s] Diligent discover: %d PDF links found", district, len(pdf_links))
+    return [
+        {"url": url, "title": title, "source": "diligent"}
+        for url, title in pdf_links.items()
+    ]
+
+
+# ---------------------------------------------------------------------------
 # Main entry point
 # ---------------------------------------------------------------------------
 
@@ -153,56 +210,23 @@ def run(district: str, diligent_url: str, manifest: Manifest) -> dict:
     if not diligent_url:
         return {"downloaded": 0, "errors": 0, "best_score": 0}
 
-    base = _normalize_base(diligent_url)
     counts = {"downloaded": 0, "errors": 0, "best_score": 0}
     best_score = 0
     dest_dir = VAULT_ROOT / safe_slug(district) / "diligent"
     session = requests.Session()
 
-    logger.info("[%s] Diligent: fetching meeting types from %s", district, base)
+    pdf_links = discover(district, diligent_url, session)
 
-    # Step 1: Meeting type list
-    type_list_html = _fetch(f"{base}/Portal/MeetingTypeList.aspx", session)
-    if not type_list_html:
-        logger.warning("[%s] Diligent: could not fetch MeetingTypeList", district)
-        return counts
-
-    type_ids = _extract_meeting_type_ids(type_list_html)[:_MAX_MEETING_TYPES]
-    logger.info("[%s] Diligent: %d meeting types found", district, len(type_ids))
-
-    # Step 2: Collect meeting IDs per type
-    all_meeting_ids: list[str] = []
-    for type_id in type_ids:
-        time.sleep(DIRECT_DELAY_S)
-        html = _fetch(f"{base}/Portal/MeetingInformation.aspx?Id={type_id}", session)
-        if html:
-            mtg_ids = _extract_meeting_ids(html)[:_MAX_MEETINGS_PER_TYPE]
-            all_meeting_ids.extend(mtg_ids)
-
-    # Deduplicate
-    all_meeting_ids = list(dict.fromkeys(all_meeting_ids))
-    logger.info("[%s] Diligent: %d meeting IDs collected", district, len(all_meeting_ids))
-
-    # Step 3: For each meeting, fetch the agenda page and collect PDFs
-    pdf_links: dict[str, str] = {}  # url → title
-    for mtg_id in all_meeting_ids:
-        time.sleep(DIRECT_DELAY_S)
-        agenda_url = f"{base}/Portal/MeetingAgenda.aspx?Id={mtg_id}"
-        html = _fetch(agenda_url, session)
-        if html:
-            for item in _collect_pdf_links(html, agenda_url):
-                pdf_links.setdefault(item["url"], item["title"])
-
-    logger.info("[%s] Diligent: %d PDFs discovered", district, len(pdf_links))
-
-    # Step 4: Score and download
-    for url, link_title in pdf_links.items():
+    for item in pdf_links:
+        url = item["url"]
+        link_title = item.get("title", "")
         year_m = re.search(r"\b(20(?:1[5-9]|2[0-9]))\b", url)
         year_str = year_m.group(1) if year_m else ""
         s = scorer.score(url, title=link_title, district=district, year=year_str)
         if s < MIN_DOWNLOAD_SCORE:
-            logger.debug(
-                "[%s] [GATE_SKIP] Diligent score=%d (<200): %s", district, s, url[:80]
+            logger.info(
+                "[%s] [DISCARDED_NOISE] Diligent score=%d (<%d): %s",
+                district, s, MIN_DOWNLOAD_SCORE, url[:80],
             )
             continue
         best_score = max(best_score, s)

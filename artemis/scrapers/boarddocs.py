@@ -266,6 +266,78 @@ def _get_item_files(base: str, item_unique: str,
 
 
 # ---------------------------------------------------------------------------
+# Discovery — returns candidates without downloading (used by both modes)
+# ---------------------------------------------------------------------------
+
+def discover(
+    district: str,
+    boarddocs_url: str,
+    session: Optional[requests.Session] = None,
+    target_years: Optional[list] = None,
+) -> list[dict]:
+    """Collect all CBA-related file candidates from BoardDocs without downloading.
+
+    Returns list of {url, filename, title, snippet, source, year} dicts.
+    Used by cba_hunt (Scout mode) and main.py's unified download pipeline.
+    """
+    if not boarddocs_url:
+        return []
+
+    years = set(target_years) if target_years else set(TARGET_YEARS)
+    base = _base_url(boarddocs_url)
+    if session is None:
+        session = requests.Session()
+
+    committees = _get_committees(base, session)
+    if not committees:
+        logger.warning("[%s] BoardDocs discover: no committees at %s", district, base)
+        return []
+
+    all_meetings: list[dict] = []
+    seen_uniques: set[str] = set()
+    for comm in committees:
+        for m in _get_meetings(base, comm["id"], session):
+            u = m.get("unique", "")
+            if u and u not in seen_uniques:
+                seen_uniques.add(u)
+                m["_committee_id"] = comm["id"]
+                all_meetings.append(m)
+        time.sleep(BOARDDOCS_DELAY_S)
+
+    relevant = [m for m in all_meetings if _meeting_year(m) in years]
+    logger.info("[%s] BoardDocs discover: %d/%d meetings in target years",
+                district, len(relevant), len(all_meetings))
+
+    candidates: list[dict] = []
+    for mtg in relevant[:_MAX_MEETINGS]:
+        mtg_unique = mtg.get("unique", "")
+        comm_id    = mtg.get("_committee_id", "")
+        mtg_year   = _meeting_year(mtg)
+        mtg_date   = str(mtg.get("numberdate") or mtg.get("date") or "unknown")
+
+        items = _get_agenda_items(base, mtg_unique, comm_id, session)
+        time.sleep(BOARDDOCS_DELAY_S)
+
+        for item in items:
+            if not _is_cba_related(item["title"]):
+                continue
+            files = _get_item_files(base, item["unique"], session)
+            time.sleep(BOARDDOCS_DELAY_S)
+            for f in files:
+                candidates.append({
+                    "url":      f["url"],
+                    "filename": f["filename"],
+                    "title":    item["title"],
+                    "snippet":  f"BoardDocs meeting {mtg_date}",
+                    "source":   "boarddocs",
+                    "year":     str(mtg_year),
+                })
+
+    logger.info("[%s] BoardDocs discover: %d file candidates", district, len(candidates))
+    return candidates
+
+
+# ---------------------------------------------------------------------------
 # CLI entry point — uses shared artemis CSV manifest
 # ---------------------------------------------------------------------------
 
@@ -275,95 +347,44 @@ def run(district: str, boarddocs_url: str, manifest: Manifest,
     if not boarddocs_url:
         return {"downloaded": 0, "errors": 0, "best_score": 0}
 
-    years = set(target_years) if target_years else set(TARGET_YEARS)
     counts = {"downloaded": 0, "errors": 0, "best_score": 0}
     best_score = 0
     dest_dir = VAULT_ROOT / safe_slug(district) / "boarddocs"
     dest_dir.mkdir(parents=True, exist_ok=True)
-
-    base = _base_url(boarddocs_url)
     session = requests.Session()
 
-    # Step 1: Get committees
-    committees = _get_committees(base, session)
-    if not committees:
-        logger.warning("[%s] BoardDocs: no committees found at %s", district, base)
-        return counts
-    logger.info("[%s] BoardDocs: %d committee(s) — %s",
-                district, len(committees),
-                ", ".join(c["name"] for c in committees))
+    candidates = discover(district, boarddocs_url, session, target_years)
 
-    # Step 2: Collect meetings from all committees (deduplicated by unique key)
-    all_meetings: list[dict] = []
-    seen_uniques: set[str] = set()
-    for comm in committees:
-        mtgs = _get_meetings(base, comm["id"], session)
-        for m in mtgs:
-            u = m.get("unique", "")
-            if u and u not in seen_uniques:
-                seen_uniques.add(u)
-                m["_committee_id"] = comm["id"]
-                all_meetings.append(m)
-        time.sleep(BOARDDOCS_DELAY_S)
+    for cand in candidates:
+        s = scorer.score(
+            cand["url"], cand.get("filename", ""), cand.get("title", ""),
+            cand.get("snippet", ""), district, cand.get("year", ""),
+        )
+        if s < MIN_DOWNLOAD_SCORE:
+            logger.info("[%s] [DISCARDED_NOISE] BoardDocs score=%d (<%d): %s",
+                        district, s, MIN_DOWNLOAD_SCORE,
+                        (cand.get("title") or cand["url"])[:80])
+            continue
 
-    relevant = [m for m in all_meetings if _meeting_year(m) in years]
-    logger.info("[%s] BoardDocs: %d/%d meetings in target years",
-                district, len(relevant), len(all_meetings))
-
-    # Step 3: For each relevant meeting, get agenda and find salary items
-    for mtg in relevant[:_MAX_MEETINGS]:
-        mtg_unique = mtg.get("unique", "")
-        comm_id = mtg.get("_committee_id", "")
-        mtg_year = _meeting_year(mtg)
-        mtg_date = str(mtg.get("numberdate") or mtg.get("date") or "unknown")
-
-        items = _get_agenda_items(base, mtg_unique, comm_id, session)
-        time.sleep(BOARDDOCS_DELAY_S)
-
-        for item in items:
-            if not _is_cba_related(item["title"]):
-                continue
-
-            # Quick title-only pre-score before fetching files
-            pre_score = scorer.score(
-                "", "", item["title"], "", district, str(mtg_year)
+        best_score = max(best_score, s)
+        logger.info("[%s] [BOARDDOCS_FOUND] score=%d  %s",
+                    district, s,
+                    (cand.get("filename") or cand.get("title") or cand["url"])[:80])
+        try:
+            ok = download_pdf(
+                url=cand["url"],
+                district=district,
+                source="boarddocs",
+                dest_dir=dest_dir,
+                manifest=manifest,
+                date_str=cand.get("year", "unknown"),
+                session=session,
             )
-            if pre_score < MIN_DOWNLOAD_SCORE:
-                logger.debug("[%s] [GATE_SKIP] BoardDocs score=%d (<200): %s",
-                             district, pre_score, item["title"][:80])
-                continue
-
-            # Step 4: Get public file attachments for this item
-            files = _get_item_files(base, item["unique"], session)
-            time.sleep(BOARDDOCS_DELAY_S)
-
-            for f in files:
-                s = scorer.score(
-                    f["url"], f["filename"], item["title"], "",
-                    district, str(mtg_year),
-                )
-                if s < MIN_DOWNLOAD_SCORE:
-                    logger.debug("[%s] [GATE_SKIP] BoardDocs file score=%d: %s",
-                                 district, s, f["url"][:80])
-                    continue
-                best_score = max(best_score, s)
-                logger.info("[%s] [BOARDDOCS_FOUND] score=%d  %s",
-                            district, s, (f["filename"] or f["url"])[:80])
-                try:
-                    ok = download_pdf(
-                        url=f["url"],
-                        district=district,
-                        source="boarddocs",
-                        dest_dir=dest_dir,
-                        manifest=manifest,
-                        date_str=mtg_date,
-                        session=session,
-                    )
-                    if ok:
-                        counts["downloaded"] += 1
-                except Exception as exc:
-                    log_error(logger, district, "boarddocs", f["url"], str(exc))
-                    counts["errors"] += 1
+            if ok:
+                counts["downloaded"] += 1
+        except Exception as exc:
+            log_error(logger, district, "boarddocs", cand["url"], str(exc))
+            counts["errors"] += 1
 
     counts["best_score"] = best_score
     logger.info("[%s] BoardDocs: %d PDFs downloaded, %d errors (best_score=%d)",

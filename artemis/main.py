@@ -90,124 +90,143 @@ def load_districts(only: str | None = None) -> list[dict]:
 
 def run_district(d: dict, manifest: Manifest, scrapers: list[str],
                  dry_run: bool) -> dict:
+    """Run all scrapers for one district via a unified Scout → Score → Download pipeline.
+
+    Phase 1 (Scout): every scraper calls discover() and returns candidate URLs.
+    Phase 2 (Score): unified scorer evaluates every candidate from every source.
+    Phase 3 (Download): only candidates scoring ≥ MIN_DOWNLOAD_SCORE enter the Vault.
+
+    Candidates below MIN_DOWNLOAD_SCORE are logged as [DISCARDED_NOISE] so you can
+    see exactly what was found but filtered out.
+    """
+    import requests as _req
+    from artemis.utils import scorer, safe_slug
+    from artemis.utils.downloader import download_pdf
+    from artemis.utils.logger import log_error as _log_error
+
     name = d["name"]
-    totals: dict[str, dict] = {}
 
     if dry_run:
         logger.info("DRY RUN [%s] — would run scrapers: %s", name, ", ".join(scrapers))
         return {s: {"downloaded": 0, "errors": 0, "best_score": 0} for s in scrapers}
 
+    session = _req.Session()
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # Phase 1: Scout — collect ALL candidates from ALL scrapers into one pool
+    # ─────────────────────────────────────────────────────────────────────────
+    all_candidates: list[dict] = []
+
+    if "boarddocs" in scrapers and d.get("boarddocs_url"):
+        logger.info("[%s] ── Scout: BoardDocs ─────────────────────", name)
+        try:
+            from artemis.scrapers.boarddocs import discover as _disc
+            all_candidates.extend(_disc(name, d["boarddocs_url"], session))
+        except Exception as exc:
+            logger.error("[%s] BoardDocs scout error: %s", name, exc)
+
+    if "diligent" in scrapers and d.get("diligent_url"):
+        logger.info("[%s] ── Scout: Diligent ──────────────────────", name)
+        try:
+            from artemis.scrapers.diligent import discover as _disc
+            all_candidates.extend(_disc(name, d["diligent_url"], session))
+        except Exception as exc:
+            logger.error("[%s] Diligent scout error: %s", name, exc)
+
+    if "boardbook" in scrapers and d.get("boardbook_url"):
+        logger.info("[%s] ── Scout: BoardBook ─────────────────────", name)
+        try:
+            from artemis.scrapers.boardbook import discover as _disc
+            all_candidates.extend(_disc(name, d["boardbook_url"], session))
+        except Exception as exc:
+            logger.error("[%s] BoardBook scout error: %s", name, exc)
+
+    if "wayback" in scrapers and d.get("domain"):
+        logger.info("[%s] ── Scout: Wayback ──────────────────────", name)
+        try:
+            from artemis.scrapers.wayback import discover as _disc
+            all_candidates.extend(_disc(name, d["domain"]))
+        except Exception as exc:
+            logger.error("[%s] Wayback scout error: %s", name, exc)
+
+    if "ddg" in scrapers and d.get("domain"):
+        logger.info("[%s] ── Scout: DDG ───────────────────────────", name)
+        try:
+            from artemis.scrapers.ddg_search import discover as _disc
+            all_candidates.extend(_disc(name, d["domain"]))
+        except Exception as exc:
+            logger.error("[%s] DDG scout error: %s", name, exc)
+
+    if "direct" in scrapers and d.get("website_url"):
+        logger.info("[%s] ── Scout: Direct ───────────────────────", name)
+        try:
+            from artemis.scrapers.direct_crawl import discover as _disc
+            all_candidates.extend(_disc(name, d["website_url"], session))
+        except Exception as exc:
+            logger.error("[%s] Direct scout error: %s", name, exc)
+
+    logger.info("[%s] Scout complete: %d total candidates", name, len(all_candidates))
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # Phase 2 + 3: Score → Download — every lead passes through the scorer
+    # Precision gate: MIN_DOWNLOAD_SCORE=%d  Instant-win: INSTANT_WIN_SCORE=%d
+    # ─────────────────────────────────────────────────────────────────────────
+    counts: dict[str, dict] = {}
+    seen_urls: set[str] = set()
     best_overall = 0
 
-    # ---- BoardDocs --------------------------------------------------------
-    if "boarddocs" in scrapers and d["boarddocs_url"]:
-        logger.info("[%s] ── BoardDocs ──────────────────────────", name)
-        try:
-            from artemis.scrapers.boarddocs import run as bd_run
-            result = bd_run(name, d["boarddocs_url"], manifest)
-            totals["boarddocs"] = result
-            best_overall = max(best_overall, result.get("best_score", 0))
-        except Exception as exc:
-            logger.error("[%s] BoardDocs fatal: %s", name, exc)
-            totals["boarddocs"] = {"downloaded": 0, "errors": 1, "best_score": 0}
+    for cand in all_candidates:
+        url    = cand.get("url", "")
+        source = cand.get("source", "unknown")
+
+        if not url or url in seen_urls:
+            continue
+        seen_urls.add(url)
+
+        if source not in counts:
+            counts[source] = {"downloaded": 0, "errors": 0, "best_score": 0}
+
+        s = scorer.score(
+            url,
+            filename=cand.get("filename", ""),
+            title=cand.get("title", ""),
+            snippet=cand.get("snippet", ""),
+            district=name,
+            year=cand.get("year", ""),
+        )
+
+        if s < cfg.MIN_DOWNLOAD_SCORE:
+            logger.info("[%s] [DISCARDED_NOISE] %s score=%d: %s",
+                        name, source.upper(), s, (cand.get("title") or url)[:80])
+            continue
+
+        best_overall = max(best_overall, s)
+        counts[source]["best_score"] = max(counts[source]["best_score"], s)
+        logger.info("[%s] [%s_FOUND] score=%d  %s",
+                    name, source.upper(), s, (cand.get("title") or url)[:80])
+
         if best_overall >= cfg.INSTANT_WIN_SCORE:
-            logger.info("[%s] INSTANT WIN (score=%d) — skipping remaining scrapers",
-                        name, best_overall)
-            return totals
+            logger.info("[%s] INSTANT WIN (score=%d) — vault is satisfied", name, best_overall)
+            break
 
-    # ---- Diligent Community ---------------------------------------------
-    if "diligent" in scrapers and d.get("diligent_url"):
-        logger.info("[%s] ── Diligent ──────────────────────────", name)
+        dest_dir = cfg.VAULT_ROOT / safe_slug(name) / source
         try:
-            from artemis.scrapers.diligent import run as dil_run
-            result = dil_run(name, d["diligent_url"], manifest)
-            totals["diligent"] = result
-            best_overall = max(best_overall, result.get("best_score", 0))
+            ok = download_pdf(
+                url=url,
+                district=name,
+                source=source,
+                dest_dir=dest_dir,
+                manifest=manifest,
+                date_str=cand.get("year", "unknown"),
+                session=session,
+            )
+            if ok:
+                counts[source]["downloaded"] += 1
         except Exception as exc:
-            logger.error("[%s] Diligent fatal: %s", name, exc)
-            totals["diligent"] = {"downloaded": 0, "errors": 1, "best_score": 0}
-        if best_overall >= cfg.INSTANT_WIN_SCORE:
-            logger.info("[%s] INSTANT WIN (score=%d) — skipping remaining scrapers",
-                        name, best_overall)
-            return totals
+            _log_error(logger, name, source, url, str(exc))
+            counts[source]["errors"] += 1
 
-    # ---- BoardBook -------------------------------------------------------
-    if "boardbook" in scrapers and d.get("boardbook_url"):
-        logger.info("[%s] ── BoardBook ──────────────────────────", name)
-        try:
-            from artemis.scrapers.boardbook import run as bb_run
-            result = bb_run(name, d["boardbook_url"], manifest)
-            totals["boardbook"] = result
-            best_overall = max(best_overall, result.get("best_score", 0))
-        except Exception as exc:
-            logger.error("[%s] BoardBook fatal: %s", name, exc)
-            totals["boardbook"] = {"downloaded": 0, "errors": 1, "best_score": 0}
-        if best_overall >= cfg.INSTANT_WIN_SCORE:
-            logger.info("[%s] INSTANT WIN (score=%d) — skipping remaining scrapers",
-                        name, best_overall)
-            return totals
-
-    # ---- Wayback ----------------------------------------------------------
-    if "wayback" in scrapers and d["domain"]:
-        logger.info("[%s] ── Wayback ──────────────────────────", name)
-        try:
-            from artemis.scrapers.wayback import run as wb_run
-            result = wb_run(name, d["domain"], manifest)
-            totals["wayback"] = result
-            best_overall = max(best_overall, result.get("best_score", 0))
-        except Exception as exc:
-            logger.error("[%s] Wayback fatal: %s", name, exc)
-            totals["wayback"] = {"downloaded": 0, "errors": 1, "best_score": 0}
-        if best_overall >= cfg.INSTANT_WIN_SCORE:
-            logger.info("[%s] INSTANT WIN (score=%d) — skipping remaining scrapers",
-                        name, best_overall)
-            return totals
-
-    # ---- Google -----------------------------------------------------------
-    if "google" in scrapers and d["domain"]:
-        logger.info("[%s] ── Google ──────────────────────────", name)
-        try:
-            from artemis.scrapers.google_search import run as goog_run
-            result = goog_run(name, d["domain"], manifest)
-            totals["google"] = result
-            best_overall = max(best_overall, result.get("best_score", 0))
-        except Exception as exc:
-            logger.error("[%s] Google fatal: %s", name, exc)
-            totals["google"] = {"downloaded": 0, "errors": 1, "best_score": 0}
-        if best_overall >= cfg.INSTANT_WIN_SCORE:
-            logger.info("[%s] INSTANT WIN (score=%d) — skipping remaining scrapers",
-                        name, best_overall)
-            return totals
-
-    # ---- DDG (DuckDuckGo) ------------------------------------------------
-    if "ddg" in scrapers and d["domain"]:
-        logger.info("[%s] ── DDG Search ───────────────────────", name)
-        try:
-            from artemis.scrapers.ddg_search import run as ddg_run
-            result = ddg_run(name, d["domain"], manifest)
-            totals["ddg"] = result
-            best_overall = max(best_overall, result.get("best_score", 0))
-        except Exception as exc:
-            logger.error("[%s] DDG fatal: %s", name, exc)
-            totals["ddg"] = {"downloaded": 0, "errors": 1, "best_score": 0}
-        if best_overall >= cfg.INSTANT_WIN_SCORE:
-            logger.info("[%s] INSTANT WIN (score=%d) — skipping remaining scrapers",
-                        name, best_overall)
-            return totals
-
-    # ---- Direct -----------------------------------------------------------
-    if "direct" in scrapers and d["website_url"]:
-        logger.info("[%s] ── Direct crawl ────────────────────", name)
-        try:
-            from artemis.scrapers.direct_crawl import run as dc_run
-            result = dc_run(name, d["website_url"], manifest)
-            totals["direct"] = result
-            best_overall = max(best_overall, result.get("best_score", 0))
-        except Exception as exc:
-            logger.error("[%s] Direct fatal: %s", name, exc)
-            totals["direct"] = {"downloaded": 0, "errors": 1, "best_score": 0}
-
-    return totals
+    return counts
 
 
 # ---------------------------------------------------------------------------

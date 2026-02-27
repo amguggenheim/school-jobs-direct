@@ -281,9 +281,9 @@ class TestRunPrecisionFilter:
 
     def test_higher_scored_url_downloaded_before_lower(self):
         """Rows are sorted by score desc; the highest-scoring URL is downloaded first."""
-        # Row A: only "salary" → +100
-        row_a = ["20190901000000", "http://school.edu/salary_schedule.pdf", "HASHA"]
-        # Row B: "certified" + "salary" + year → +200+100+300 = +600
+        # Row A: "salary" + "schedule" + year=2019 → +100+100+300 = +500 (passes gate ≥ 400)
+        row_a = ["20190901000000", "http://school.edu/salary_schedule_2019.pdf", "HASHA"]
+        # Row B: "certified" + "salary" + year=2019 → +200+100+300 = +600 (higher, ranks first)
         row_b = ["20190902000000", "http://school.edu/certified_salary_2019.pdf", "HASHB"]
 
         with req_mock.Mocker() as m:

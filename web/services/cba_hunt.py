@@ -108,7 +108,8 @@ _MAX_BOARDDOCS_MEETINGS = 60
 # Lets Artemis skip Bing portal discovery for districts we already know.
 # ---------------------------------------------------------------------------
 
-_KNOWN_PORTALS: dict[str, str] = {}  # lowercase district name → portal URL
+_KNOWN_PORTALS: dict[str, str] = {}  # lowercase district name → boarddocs portal URL
+_KNOWN_DISTRICTS: dict[str, dict] = {}  # lowercase district name → all URL fields
 _SKIP_WORDS = {"school", "district", "public", "schools", "unified", "county", "the", "of", "city"}
 
 def _load_known_portals() -> None:
@@ -117,12 +118,37 @@ def _load_known_portals() -> None:
         return
     with open(csv_path, newline="", encoding="utf-8") as f:
         for row in _csv.DictReader(f):
-            portal = (row.get("boarddocs_url") or "").strip()
             district = (row.get("district") or "").strip()
-            if portal and district:
+            if not district:
+                continue
+            portal = (row.get("boarddocs_url") or "").strip()
+            if portal:
                 _KNOWN_PORTALS[district.lower()] = portal
+            _KNOWN_DISTRICTS[district.lower()] = {
+                "name":         district,
+                "domain":       (row.get("domain") or "").strip(),
+                "boarddocs_url":  (row.get("boarddocs_url") or "").strip(),
+                "diligent_url":   (row.get("diligent_url") or "").strip(),
+                "boardbook_url":  (row.get("boardbook_url") or "").strip(),
+                "website_url":    (row.get("website_url") or "").strip(),
+            }
 
 _load_known_portals()
+
+
+def _lookup_district(district: str) -> dict:
+    """Fuzzy-match a district name to the known districts CSV data.
+
+    Returns a dict with keys: name, domain, boarddocs_url, diligent_url,
+    boardbook_url, website_url.  Returns {} if no match.
+    """
+    words = [w for w in district.lower().split() if len(w) > 3 and w not in _SKIP_WORDS]
+    if not words:
+        return {}
+    for known_name, info in _KNOWN_DISTRICTS.items():
+        if any(word in known_name for word in words):
+            return info
+    return {}
 
 
 def _portal_fuzzy_match(district: str) -> Optional[str]:
@@ -842,6 +868,63 @@ def hunt(
     _prog("Checking BoardDocs…")
     _add(_search_boarddocs(district, year, session, _prog, brave_key=brave_key))
 
+    # ── Artemis portal scrapers — same scrapers used by the Big Dig ───────────
+    # Calls discover() on each artemis scraper; results join the same pool as
+    # web-search results and pass through the same scorer + filter below.
+    dist_info = _lookup_district(district)
+    if dist_info:
+        # Diligent Community / HighBond portal
+        if dist_info.get("diligent_url"):
+            _prog("Checking Diligent portal…")
+            try:
+                from artemis.scrapers.diligent import discover as _dil_disc
+                for item in _dil_disc(district, dist_info["diligent_url"], session):
+                    _add([item])
+            except Exception as exc:
+                logger.warning("[CBAHunt] Diligent discover error for %s: %s", district, exc)
+
+        # BoardBook portal
+        if dist_info.get("boardbook_url"):
+            _prog("Checking BoardBook portal…")
+            try:
+                from artemis.scrapers.boardbook import discover as _bb_disc
+                for item in _bb_disc(district, dist_info["boardbook_url"], session):
+                    _add([item])
+            except Exception as exc:
+                logger.warning("[CBAHunt] BoardBook discover error for %s: %s", district, exc)
+
+        # Wayback Machine
+        if dist_info.get("domain"):
+            _prog("Checking Wayback Machine…")
+            try:
+                from artemis.scrapers.wayback import discover as _wb_disc
+                for item in _wb_disc(district, dist_info["domain"]):
+                    _add([item])
+            except Exception as exc:
+                logger.warning("[CBAHunt] Wayback discover error for %s: %s", district, exc)
+
+        # Direct website crawl
+        if dist_info.get("website_url"):
+            _prog("Crawling district website…")
+            try:
+                from artemis.scrapers.direct_crawl import discover as _dc_disc
+                for item in _dc_disc(district, dist_info["website_url"], session):
+                    _add([item])
+            except Exception as exc:
+                logger.warning("[CBAHunt] Direct crawl error for %s: %s", district, exc)
+
+        # DDG site-specific search (via DDGS library, no API key needed)
+        if dist_info.get("domain"):
+            _prog("DDG site search…")
+            try:
+                from artemis.scrapers.ddg_search import _ddg_search as _ddg_site
+                for term in ["salary schedule", "negotiated agreement", "collective bargaining"]:
+                    for item in _ddg_site(dist_info["domain"], term, max_results=5):
+                        _add([{**item, "source": "ddg"}])
+                    time.sleep(2.0)
+            except Exception as exc:
+                logger.warning("[CBAHunt] DDG site search error for %s: %s", district, exc)
+
     # ── Crawl salary/transparency portals for direct PDF links ────────────────
     # Financial transparency pages often rank highly on keywords but are HTML
     # index pages.  Crawl them to surface the actual PDF links they contain,
@@ -857,25 +940,39 @@ def hunt(
             time.sleep(0.5)
 
     # ── Score, filter, sort ───────────────────────────────────────────────────
+    # Use the unified Artemis scorer — same scorer as the Big Dig — so scores
+    # are comparable across both modes.  Scout gate: ≥ 100 (inclusive).
     _prog(f"Scoring {len(all_results)} candidates…")
+    try:
+        from artemis.utils import scorer as _unified_scorer
+        _use_unified = True
+    except ImportError:
+        _use_unified = False
+
     for r in all_results:
-        r["score"] = _score(r["url"], r.get("title", ""), r.get("snippet", ""),
-                            district, year, doc_type)
+        if _use_unified:
+            r["score"] = _unified_scorer.score(
+                r["url"],
+                title=r.get("title", ""),
+                snippet=r.get("snippet", ""),
+                district=district,
+                year=year,
+            )
+        else:
+            r["score"] = _score(r["url"], r.get("title", ""), r.get("snippet", ""),
+                                district, year, doc_type)
         r["is_pdf"] = _is_pdf_url(r["url"])
 
     # Hard-exclude wrong-category salary docs regardless of score.
-    # "Classified salary schedule" / "Mental health salary schedule" PDFs can pass
-    # _is_cba_related (because "salary schedule" is a CBA keyword) but are useless
-    # for teacher placement.  Drop them here before the score threshold filter.
     def _is_wrong_category(r: dict) -> bool:
         ts = (r.get("title", "") + " " + r.get("snippet", "")).lower()
         return any(k in ts for k in _WRONG_CATEGORY_SALARY)
 
-    # Keep results that score well AND are CBA-related — being a PDF isn't enough alone
+    # Scout gate: score ≥ 100 on unified scale (more inclusive than big dig's 400).
+    # Wrong-category docs (classified salary, mental health salary, etc.) always excluded.
     filtered = [
         r for r in all_results
-        if (r["score"] >= 30
-            or (r["is_pdf"] and _is_cba_related(r["url"] + " " + r.get("title", "") + " " + r.get("snippet", ""))))
+        if r["score"] >= 100
         and not _is_wrong_category(r)
     ]
     filtered.sort(key=lambda r: r["score"], reverse=True)

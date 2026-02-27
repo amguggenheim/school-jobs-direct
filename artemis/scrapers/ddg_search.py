@@ -40,6 +40,40 @@ _DDG_DELAY_MIN = 3.0   # seconds between DDG queries (avoids soft-blocks)
 _DDG_DELAY_MAX = 8.0
 
 
+def _ddg_query(query: str, max_results: int = 10) -> list[dict]:
+    """Run an arbitrary DDG text query (no site:/filetype: restrictions).
+
+    Used by cba_hunt as a DDGS-library replacement for the legacy
+    HTML-scraping _search_ddg() function.
+    Returns [{url, title, snippet, source}].
+    """
+    try:
+        from duckduckgo_search import DDGS
+    except ImportError:
+        logger.warning("duckduckgo_search not installed — DDG search disabled")
+        return []
+    results = []
+    try:
+        with DDGS() as ddgs:
+            for r in ddgs.text(
+                query,
+                region="wt-wt",
+                safesearch="off",
+                max_results=max_results,
+            ):
+                url = r.get("href", "")
+                if url:
+                    results.append({
+                        "url":     url,
+                        "title":   r.get("title", ""),
+                        "snippet": r.get("body", ""),
+                        "source":  "ddg",
+                    })
+    except Exception as exc:
+        logger.debug("DDG query failed (%s): %s", query[:60], exc)
+    return results
+
+
 def _ddg_search(domain: str, term: str, max_results: int = 10) -> list[dict]:
     """Run one DDG text query. Returns list of {url, title, snippet} dicts.
 
@@ -70,6 +104,43 @@ def _ddg_search(domain: str, term: str, max_results: int = 10) -> list[dict]:
     except Exception as exc:
         logger.debug("DDG query failed (%s): %s", query[:60], exc)
     return results
+
+
+def discover(district: str, domain: str) -> list[dict]:
+    """Run DDG site-specific searches; return PDF candidates without downloading.
+
+    Returns [{url, title, snippet, source, year}] for use in the unified pipeline.
+    """
+    if not domain:
+        return []
+
+    jitter = random.uniform(2, 6)
+    logger.debug("[%s] DDG discover: jitter %.1fs before first query", district, jitter)
+    time.sleep(jitter)
+
+    seen_urls: set[str] = set()
+    candidates: list[dict] = []
+
+    for term in GOOGLE_SEARCH_TERMS:
+        time.sleep(random.uniform(_DDG_DELAY_MIN, _DDG_DELAY_MAX))
+        results = _ddg_search(domain, term, max_results=GOOGLE_MAX_RESULTS)
+        for r in results:
+            url = r["url"]
+            if not url or not url.lower().endswith(".pdf"):
+                continue
+            if url in seen_urls:
+                continue
+            seen_urls.add(url)
+            candidates.append({
+                "url":     url,
+                "title":   r.get("title", ""),
+                "snippet": r.get("snippet", ""),
+                "source":  "ddg",
+                "year":    "",
+            })
+
+    logger.info("[%s] DDG discover: %d PDF candidates", district, len(candidates))
+    return candidates
 
 
 def run(district: str, domain: str, manifest: Manifest) -> dict:
@@ -108,8 +179,8 @@ def run(district: str, domain: str, manifest: Manifest) -> dict:
                 district=district,
             )
             if s < MIN_DOWNLOAD_SCORE:
-                logger.debug("[%s] [GATE_SKIP] DDG score=%d (<200): %s",
-                             district, s, url[:80])
+                logger.info("[%s] [DISCARDED_NOISE] DDG score=%d (<%d): %s",
+                            district, s, MIN_DOWNLOAD_SCORE, url[:80])
                 continue
 
             best_score = max(best_score, s)
