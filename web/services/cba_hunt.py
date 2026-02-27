@@ -69,6 +69,30 @@ _CBA_KEYWORDS = [
     "step schedule", "stipend schedule", "initial placement",
 ]
 
+# Certified/teacher salary docs — strongly preferred; boost these
+_CERTIFIED_SALARY_PRIORITY = [
+    "certified salary", "certificated salary", "licensed salary",
+    "teacher salary", "teachers salary", "professional salary",
+    "certified staff salary", "licensed staff salary",
+    "certified compensation", "licensed compensation",
+    "teacher compensation", "certificated staff",
+    "licensed staff salary", "certified schedule", "licensed schedule",
+]
+
+# Wrong-category salary docs — penalise these relative to certified/teacher docs
+# Uses two-word phrases so "mental health resource" PDFs are not penalised
+_WRONG_CATEGORY_SALARY = [
+    "mental health salary", "mental health schedule",
+    "classified salary", "classified staff salary", "classified compensation",
+    "classified schedule", "classified employee salary",
+    "bus driver salary", "bus driver schedule", "bus driver compensation",
+    "custodial salary", "custodial schedule", "food service salary",
+    "paraprofessional salary", "para salary", "support staff salary",
+    "secretary salary", "clerical salary", "maintenance salary",
+    "non-certified salary", "non-certificated salary",
+    "operations salary", "educational support salary",
+]
+
 _BOARDDOCS_RE = re.compile(
     r"https?://go\.boarddocs\.com/([^/]+)/([^/]+)/Board\.nsf",
     re.IGNORECASE,
@@ -144,14 +168,20 @@ def _score(url: str, title: str, snippet: str,
         if word in text:
             score += 12
 
-    # Year match
+    # Year match — most important signal: current-year docs must rank above older ones
     if year:
         parts = year.split("-") if "-" in year else [year, str(int(year) + 1)]
         year_start, year_end = parts[0], parts[1] if len(parts) > 1 else str(int(parts[0]) + 1)
         if year_start in text:
-            score += 20
+            score += 30
         if year_end[-2:] in text or year_end in text:
             score += 8
+        # Extra bonus for exact "YYYY-YY" or "YYYY-YYYY" format in the title specifically
+        title_lower = title.lower()
+        short_fmt = f"{year_start}-{year_end[-2:]}"   # e.g. "2024-25"
+        long_fmt  = f"{year_start}-{year_end}"         # e.g. "2024-2025"
+        if short_fmt in title_lower or long_fmt in title_lower:
+            score += 10
 
     # Doc-type keyword match
     if doc_type == "cba":
@@ -217,9 +247,27 @@ def _score(url: str, title: str, snippet: str,
     # Reward results that explicitly mention teachers / schools / K-12
     k12_signals = ["teacher", "certified staff", "licensed staff", "teaching",
                    "elementary", "secondary", "k-12", "k12", "classroom",
-                   "educator", "instructional"]
+                   "educator", "instructional", "certified", "licensed"]
     if any(k in text for k in k12_signals):
         score += 15
+
+    # Prefer certified/teacher salary docs over classified/support/wrong-category docs.
+    # Checked against title+snippet only (not URL) to avoid over-penalising district
+    # HR pages that list multiple schedule types.
+    title_snip = (title + " " + snippet).lower()
+    if any(k in title_snip for k in _CERTIFIED_SALARY_PRIORITY):
+        score += 20
+    if any(k in title_snip for k in _WRONG_CATEGORY_SALARY):
+        score -= 60  # kill switch — wrong-category docs must fall below the filter threshold
+
+    # Penalise financial transparency portal pages (non-PDF HTML listings).
+    # These rank highly on keywords but are just indexes — we want the actual PDFs.
+    # Set penalty high enough that portal pages always rank below direct PDF links.
+    if not _is_pdf_url(url):
+        url_path = (urllib.parse.urlparse(url).netloc
+                    + urllib.parse.urlparse(url).path).lower()
+        if "transparency" in url_path or "financetransparency" in url_path:
+            score -= 60
 
     # Penalise known irrelevant domains
     bad = {"indeed.com", "glassdoor.com", "linkedin.com", "ziprecruiter.com",
@@ -521,6 +569,107 @@ def _search_boarddocs(district: str, year: str, session: requests.Session,
 
 
 # ---------------------------------------------------------------------------
+# Transparency / salary-portal page crawler
+# ---------------------------------------------------------------------------
+
+_TRANSPARENCY_SIGNALS = [
+    "transparency", "salary-schedule", "salary_schedule",
+    "salaries", "financetransparency", "compensation-schedule",
+]
+
+
+def _is_salary_portal_url(url: str) -> bool:
+    """True if this non-PDF URL looks like a salary/transparency portal listing."""
+    if _is_pdf_url(url):
+        return False
+    u = url.lower()
+    parsed = urllib.parse.urlparse(u)
+    path_domain = parsed.netloc + parsed.path
+    return any(sig in path_domain for sig in _TRANSPARENCY_SIGNALS)
+
+
+def _crawl_salary_portal(
+    url: str,
+    session: requests.Session,
+    year: str,
+) -> list[dict]:
+    """Crawl a salary/transparency portal page and return direct salary PDF links.
+
+    Looks for:
+    - Any PDF link with "salary", "certified", "licensed", or "teacher" in the text
+    - Prioritises the requested year (year param) and 2019-2020 historical year
+    - Filters out wrong-category docs (mental health, classified, bus driver, etc.)
+    """
+    try:
+        resp = session.get(url, headers=_GENERIC_HEADERS, timeout=_TIMEOUT)
+        resp.raise_for_status()
+    except Exception as exc:
+        logger.warning("Salary portal crawl failed for %s: %s", url, exc)
+        return []
+
+    soup = BeautifulSoup(resp.text, "html.parser")
+    parsed_base = urllib.parse.urlparse(url)
+    base_url = f"{parsed_base.scheme}://{parsed_base.netloc}"
+
+    year_start = year.split("-")[0] if "-" in year else year
+
+    # Keywords that indicate this link is a certified/teacher salary schedule
+    _WANT = [
+        "certified", "certificated", "licensed", "teacher", "professional staff",
+        "salary schedule", "salary grid",
+    ]
+
+    results = []
+    seen: set[str] = set()
+
+    for a in soup.find_all("a", href=True):
+        href = a.get("href", "").strip()
+        if not href:
+            continue
+        # Resolve relative URLs
+        if href.startswith("/"):
+            href = base_url + href
+        elif not href.startswith("http"):
+            href = urllib.parse.urljoin(url, href)
+        href = href.split("#")[0]
+        if href in seen:
+            continue
+
+        link_text = a.get_text(strip=True)
+        combined = (link_text + " " + href).lower()
+
+        # Must look like a PDF or have strong salary signals in the link text
+        looks_like_pdf = _is_pdf_url(href)
+        has_salary_signal = any(k in combined for k in _WANT)
+        if not (looks_like_pdf or has_salary_signal):
+            continue
+
+        # Skip wrong-category docs
+        if any(k in combined for k in _WRONG_CATEGORY_SALARY):
+            logger.debug("Transparency crawl: skipping wrong-category link: %s", link_text[:60])
+            continue
+
+        # Determine year relevance for the title suffix
+        year_tag = ""
+        if year_start in combined:
+            year_tag = f" [{year_start}]"
+        elif "2019" in combined or "2020" in combined:
+            year_tag = " [2019-2020]"
+
+        title = f"{link_text}{year_tag}" if link_text else href.split("/")[-1]
+        seen.add(href)
+        results.append({
+            "url": href,
+            "title": title,
+            "snippet": f"From salary schedule page: {url[:80]}",
+            "source": "dorker",
+        })
+
+    logger.info("Transparency crawl of %s → %d salary links found", url[:80], len(results))
+    return results[:20]
+
+
+# ---------------------------------------------------------------------------
 # Main hunt function
 # ---------------------------------------------------------------------------
 
@@ -661,6 +810,20 @@ def hunt(
     _prog("Checking BoardDocs…")
     _add(_search_boarddocs(district, year, session, _prog, brave_key=brave_key))
 
+    # ── Crawl salary/transparency portals for direct PDF links ────────────────
+    # Financial transparency pages often rank highly on keywords but are HTML
+    # index pages.  Crawl them to surface the actual PDF links they contain,
+    # filtered to certified/teacher schedules and the requested + 2019-2020 years.
+    portal_urls = [
+        r["url"] for r in all_results
+        if _is_salary_portal_url(r["url"])
+    ]
+    if portal_urls:
+        _prog(f"Scanning {len(portal_urls)} salary portal page(s) for direct PDF links…")
+        for p_url in portal_urls[:3]:  # cap at 3 portal pages
+            _add(_crawl_salary_portal(p_url, session, year))
+            time.sleep(0.5)
+
     # ── Score, filter, sort ───────────────────────────────────────────────────
     _prog(f"Scoring {len(all_results)} candidates…")
     for r in all_results:
@@ -668,11 +831,20 @@ def hunt(
                             district, year, doc_type)
         r["is_pdf"] = _is_pdf_url(r["url"])
 
+    # Hard-exclude wrong-category salary docs regardless of score.
+    # "Classified salary schedule" / "Mental health salary schedule" PDFs can pass
+    # _is_cba_related (because "salary schedule" is a CBA keyword) but are useless
+    # for teacher placement.  Drop them here before the score threshold filter.
+    def _is_wrong_category(r: dict) -> bool:
+        ts = (r.get("title", "") + " " + r.get("snippet", "")).lower()
+        return any(k in ts for k in _WRONG_CATEGORY_SALARY)
+
     # Keep results that score well AND are CBA-related — being a PDF isn't enough alone
     filtered = [
         r for r in all_results
-        if r["score"] >= 30
-        or (r["is_pdf"] and _is_cba_related(r["url"] + " " + r.get("title", "") + " " + r.get("snippet", "")))
+        if (r["score"] >= 30
+            or (r["is_pdf"] and _is_cba_related(r["url"] + " " + r.get("title", "") + " " + r.get("snippet", ""))))
+        and not _is_wrong_category(r)
     ]
     filtered.sort(key=lambda r: r["score"], reverse=True)
 

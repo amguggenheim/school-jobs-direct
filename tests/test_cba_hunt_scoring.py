@@ -10,8 +10,10 @@ import pytest
 from web.services.cba_hunt import (
     _is_cba_related,
     _is_pdf_url,
+    _is_salary_portal_url,
     _score,
     _portal_fuzzy_match,
+    _WRONG_CATEGORY_SALARY,
 )
 
 
@@ -378,3 +380,165 @@ class TestPortalFuzzyMatch:
     def test_completely_unknown_district_returns_none(self):
         result = _portal_fuzzy_match("Completely Nonexistent Xyz District 9999")
         assert result is None
+
+
+# ---------------------------------------------------------------------------
+# Truman Show false-positive regression tests
+# Fully staged inputs, known expected outputs.  Lock in the fixes for:
+#   (1) CCSD returning "Mental Health Salary Schedule" over certified
+#   (2) Denver financial-transparency portal page outranking direct PDF links
+# ---------------------------------------------------------------------------
+
+class TestTrumanShowFalsePositives:
+
+    def test_ccsd_certified_outranks_mental_health(self):
+        """CCSD bug canary: certified salary schedule must outscore mental health by >= 20 pts.
+
+        Failure = the -60 wrong-category penalty was removed or weakened, allowing
+        non-teacher salary schedules to rank above teacher ones.
+        """
+        certified = _score(
+            "https://cherrycreekschools.org/certified_salary_2024.pdf",
+            "Certified Salary Schedule 2024-2025",
+            "Cherry Creek certified teacher salary schedule",
+            "Cherry Creek School District", "2024-2025", "salary",
+        )
+        mental = _score(
+            "https://cherrycreekschools.org/mental_health_salary_2024.pdf",
+            "Mental Health Salary Schedule 2024-2025",
+            "Cherry Creek mental health staff salary",
+            "Cherry Creek School District", "2024-2025", "salary",
+        )
+        assert certified > mental, f"certified={certified} should beat mental={mental}"
+        assert certified - mental >= 20, f"margin too narrow: certified={certified} mental={mental}"
+
+    def test_wrong_category_kill_switch_list_populated(self):
+        """Key wrong-category terms must be present in the kill-switch list.
+
+        Failure = someone cleared or renamed _WRONG_CATEGORY_SALARY, silently
+        disabling the hard-filter in hunt().
+        """
+        assert "mental health salary" in _WRONG_CATEGORY_SALARY
+        assert "bus driver salary" in _WRONG_CATEGORY_SALARY
+        assert "classified salary" in _WRONG_CATEGORY_SALARY
+        assert "custodial salary" in _WRONG_CATEGORY_SALARY
+
+    def test_ccsd_mental_health_score_below_neutral_district_doc(self):
+        """Mental health salary schedule scores below a plain district salary doc.
+
+        Failure = wrong-category penalty no longer overcomes the year/keyword bonuses,
+        letting a mental health schedule sneak above a neutral certified doc.
+        """
+        s = _score(
+            "https://cherrycreekschools.org/mh_salary.pdf",
+            "Cherry Creek Mental Health Salary Schedule 2024-2025",
+            "Cherry Creek School District mental health staff salary schedule",
+            "Cherry Creek School District", "2024-2025", "salary",
+        )
+        neutral = _score(
+            "https://cherrycreekschools.org/salary.pdf",
+            "Cherry Creek Salary Schedule 2024-2025",
+            "Cherry Creek salary schedule 2024",
+            "Cherry Creek School District", "2024-2025", "salary",
+        )
+        assert s < neutral, f"mental-health score {s} should be below neutral {neutral}"
+
+    def test_denver_transparency_portal_below_direct_pdf(self):
+        """Denver financial transparency portal must rank below a direct certified PDF.
+
+        Failure = transparency penalty was reduced or removed, causing the portal
+        index page to float above actual salary PDFs in search results.
+        """
+        portal = _score(
+            "https://financialservices.dpsk12.org/o/financialservices/page/financial-transparency",
+            "Denver Public Schools Financial Transparency",
+            "Denver teacher salary schedule certified 2024-2025",
+            "Denver Public Schools", "2024-2025", "salary",
+        )
+        direct_pdf = _score(
+            "https://dpsk12.org/salary_schedule_2024.pdf",
+            "Denver Public Schools Certified Salary Schedule 2024-2025",
+            "Denver certified teacher salary",
+            "Denver Public Schools", "2024-2025", "salary",
+        )
+        assert direct_pdf > portal, f"direct_pdf={direct_pdf} should beat portal={portal}"
+
+    def test_transparency_portal_drops_below_60(self):
+        """Transparency portal page should score below 60 so direct PDFs always beat it.
+
+        Direct PDFs covering the same year/district score 70+; a portal page must
+        stay below 60 so it never outranks an actual salary PDF.
+
+        Failure = transparency penalty was lowered such that portal pages remain
+        competitive with actual salary PDF links.
+        """
+        portal = _score(
+            "https://finance.example.k12.co.us/transparency/salary-schedules",
+            "Salary Schedules — Financial Transparency",
+            "certified teacher salary schedule 2024-2025",
+            "Example School District", "2024-2025", "salary",
+        )
+        assert portal < 60, f"transparency portal should score < 60, got {portal}"
+
+    def test_is_salary_portal_url_detects_transparency(self):
+        """_is_salary_portal_url must flag financial-transparency URLs as portal pages.
+
+        Failure = the transparency signal list was pruned and real portal URLs
+        slip through, preventing the -60 non-PDF penalty from being applied.
+        """
+        assert _is_salary_portal_url(
+            "https://financialservices.dpsk12.org/o/financialservices/page/financial-transparency"
+        ) is True
+        assert _is_salary_portal_url(
+            "https://example.k12.co.us/salary-schedule/overview"
+        ) is True
+
+    def test_is_salary_portal_url_does_not_flag_pdfs(self):
+        """PDFs are never flagged as portal pages even if 'transparency' is in the path.
+
+        Failure = _is_salary_portal_url ignores _is_pdf_url check, causing direct
+        salary PDFs on transparency servers to take the non-PDF penalty.
+        """
+        assert _is_salary_portal_url(
+            "https://dpsk12.org/transparency/salary_schedule.pdf"
+        ) is False
+
+    def test_year_match_boosts_current_year_over_stale(self):
+        """Current-year document must outscore a stale document by at least 25 points.
+
+        Failure = year-match bonus was reduced, making the scorer unable to
+        distinguish a 2024-2025 schedule from a 2019-2020 one.
+        """
+        current = _score(
+            "https://example.com/salary_schedule_2024.pdf",
+            "Salary Schedule 2024",
+            "",
+            "The Of", "2024-2025", "salary",
+        )
+        stale = _score(
+            "https://example.com/salary_schedule_2019.pdf",
+            "Salary Schedule 2019",
+            "",
+            "The Of", "2024-2025", "salary",
+        )
+        assert current > stale + 25, f"current={current} stale={stale} gap too small"
+
+    def test_classified_salary_heavily_penalized_vs_teacher(self):
+        """Classified salary schedule must score at least 50 pts below teacher salary.
+
+        Failure = wrong-category penalty was removed, causing classified/support staff
+        salary schedules to rank alongside teacher contracts.
+        """
+        teacher = _score(
+            "https://example.com/teacher_salary.pdf",
+            "Teacher Salary Schedule 2024-2025",
+            "certified teacher salary schedule",
+            "Test School District", "2024-2025", "salary",
+        )
+        classified = _score(
+            "https://example.com/classified_salary.pdf",
+            "Classified Salary Schedule 2024-2025",
+            "classified staff salary schedule",
+            "Test School District", "2024-2025", "salary",
+        )
+        assert teacher > classified + 50, f"teacher={teacher} vs classified={classified}"
