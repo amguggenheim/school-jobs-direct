@@ -245,6 +245,10 @@ def _score(url: str, title: str, snippet: str,
         "rental fee", "facility rental", "fee schedule",
         "assessment schedule", "bell schedule", "game schedule",
         "event schedule", "community requester",
+        # Job/position descriptions — "APS Code: CBA/CBC" style codes
+        # trigger CBA signal even on superintendent job descriptions
+        "job description", "position description", "job summary",
+        "qualifications and responsibilities", "powers and responsibilities",
     ]):
         score -= 40
 

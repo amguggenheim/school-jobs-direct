@@ -28,6 +28,8 @@ _URL_KILL_SWITCH  = (
     # Non-salary "schedule" documents — "schedule" alone (+100) would otherwise pass
     "facility", "facilities", "rental", "assessment", "requester",
     "bell_schedule", "game_schedule", "event_schedule",
+    # Job/position descriptions (e.g. superintendent_job_description.pdf)
+    "job_description", "job_desc", "position_description",
 )
 
 # ---------------------------------------------------------------------------
