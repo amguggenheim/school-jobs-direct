@@ -540,6 +540,7 @@ class PostgresDB:
             _new_exclusions = [
                 "%hourly itinerant%",
                 "%behavior program facilitator%",
+                "%advisor-gt%",
             ]
             for pat in _new_exclusions:
                 cur.execute(
