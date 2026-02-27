@@ -518,74 +518,66 @@ def _search_boarddocs(district: str, year: str, session: requests.Session,
 
     logger.info("BoardDocs portal: %s", portal)
     if progress_cb:
-        progress_cb(f"BoardDocs portal found — scanning meetings…")
+        progress_cb("BoardDocs portal found — scanning meetings (2026 API)…")
 
-    year_start = int(year.split("-")[0]) if "-" in year else int(year)
-
+    # Use the Artemis 2026 BoardDocs API implementation (committees → meetings →
+    # agenda → files). The old BD-GetPublicMtgs / BD-GetPublicAgendaItems endpoints
+    # are gone; all calls now require current_committee_id injected into every POST.
     try:
-        r = session.get(f"{portal}/BD-GetPublicMtgs?open",
-                        headers=_GENERIC_HEADERS, timeout=_TIMEOUT)
-        r.raise_for_status()
-        meetings = r.json()
-        time.sleep(1.5)
-    except Exception as exc:
-        logger.warning("BoardDocs meeting API failed: %s", exc)
+        from artemis.scrapers.boarddocs import (
+            _get_committees, _get_meetings, _get_agenda_items, _get_item_files,
+            _meeting_year,
+        )
+    except ImportError:
+        logger.warning("BoardDocs: artemis scrapers not importable — skipping")
         return []
 
-    if not isinstance(meetings, list):
-        meetings = (meetings.get("data") or []) if isinstance(meetings, dict) else []
+    year_start = int(year.split("-")[0]) if "-" in year else int(year)
+    target_years = {year_start - 1, year_start, year_start + 1}
 
-    # Keep meetings in target year range (year_start-1 to year_start+1)
-    relevant = [
-        m for m in meetings
-        if isinstance(m, dict) and int(m.get("year", 0) or 0) >= year_start - 1
-    ][:_MAX_BOARDDOCS_MEETINGS]
+    # Step 1: committees
+    committees = _get_committees(portal, session)
+    if not committees:
+        logger.info("BoardDocs: no committees found for %s at %s", district, portal)
+        return []
 
+    # Step 2: collect all meetings across committees
+    all_meetings: list[dict] = []
+    seen_uniques: set[str] = set()
+    for comm in committees:
+        for m in _get_meetings(portal, comm["id"], session):
+            u = m.get("unique", "")
+            if u and u not in seen_uniques:
+                seen_uniques.add(u)
+                m["_committee_id"] = comm["id"]
+                all_meetings.append(m)
+        time.sleep(1.5)
+
+    relevant = [m for m in all_meetings
+                if _meeting_year(m) in target_years][:_MAX_BOARDDOCS_MEETINGS]
+    logger.info("BoardDocs: %d/%d meetings in target years for %s",
+                len(relevant), len(all_meetings), district)
+
+    # Step 3: agenda items → files
     candidates: list[dict] = []
     for mtg in relevant:
-        mtg_id = mtg.get("unique_id") or mtg.get("id")
-        if not mtg_id:
-            continue
-        try:
-            r = session.post(
-                f"{portal}/BD-GetPublicAgendaItems?open",
-                data={"current_meeting_id": mtg_id},
-                headers=_GENERIC_HEADERS,
-                timeout=_TIMEOUT,
-            )
-            r.raise_for_status()
-            items = r.json()
-            time.sleep(1.0)
-        except Exception:
-            time.sleep(1.0)
-            continue
-
-        if isinstance(items, dict):
-            items = items.get("data") or []
-        if not isinstance(items, list):
-            continue
+        mtg_unique = mtg.get("unique", "")
+        comm_id = mtg.get("_committee_id", "")
+        items = _get_agenda_items(portal, mtg_unique, comm_id, session)
+        time.sleep(1.0)
 
         for item in items:
-            if not isinstance(item, dict):
+            if not _is_cba_related(item["title"]):
                 continue
-            title = str(item.get("title") or item.get("name") or "")
-            if not _is_cba_related(title):
-                continue
-            for key in ("files", "attachments", "documents"):
-                for att in (item.get(key) or []):
-                    if not isinstance(att, dict):
-                        continue
-                    att_name = str(att.get("name") or att.get("filename") or "")
-                    unid = att.get("unid") or att.get("id")
-                    if not unid:
-                        continue
-                    pdf_url = f"{portal}/files/{unid}/$file/{att_name}"
-                    candidates.append({
-                        "url": pdf_url,
-                        "title": f"{title[:60]} / {att_name}",
-                        "snippet": f"BoardDocs board meeting attachment",
-                        "source": "boarddocs",
-                    })
+            files = _get_item_files(portal, item["unique"], session)
+            time.sleep(1.0)
+            for f in files:
+                candidates.append({
+                    "url": f["url"],
+                    "title": f'{item["title"][:60]} / {f["filename"]}',
+                    "snippet": "BoardDocs board meeting attachment",
+                    "source": "boarddocs",
+                })
 
     return candidates
 
@@ -717,9 +709,9 @@ def hunt(
     """
     tavily_key = os.environ.get("TAVILY_API_KEY", "")
     brave_key  = os.environ.get("BRAVE_SEARCH_KEY", "")
-    # GOOGLE_CSE_KEY takes priority (dedicated key with no restrictions)
-    # Falls back to GOOGLE_API_KEY (shared with Gemini — needs CSE added to allowed APIs)
-    google_key = os.environ.get("GOOGLE_CSE_KEY", "") or os.environ.get("GOOGLE_API_KEY", "")
+    # Only use a dedicated CSE key — GOOGLE_API_KEY is the Gemini key and has no
+    # Custom Search API access; falling back to it always 403s and blocks DDG fallback.
+    google_key = os.environ.get("GOOGLE_CSE_KEY", "")
     google_cse = os.environ.get("GOOGLE_CSE_ID", "5395e20e0cee3445d")
     def _prog(msg: str):
         logger.info("[CBAHunt] %s %s — %s", district, year, msg)
@@ -794,11 +786,14 @@ def hunt(
     google_used = False
     if google_key and google_cse and not tavily_used:
         _prog("Searching Google…")
+        google_result_count = 0
         for q in search_queries[:4]:
             res = _search_google_cse(q, session, google_key, google_cse)
             _add(res)
+            google_result_count += len(res)
             time.sleep(0.3)
-        google_used = True
+        # Only mark google_used if it actually returned results — otherwise DDG fallback fires
+        google_used = google_result_count > 0
 
     # ── NCTQ — always run via best available engine ───────────────────────────
     _prog("Checking NCTQ contract database…")

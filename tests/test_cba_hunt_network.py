@@ -80,15 +80,28 @@ def _sess() -> requests.Session:
 # BoardDocs constants reused across several test classes
 # ---------------------------------------------------------------------------
 
-_BD_PORTAL    = "https://go.boarddocs.com/co/test/Board.nsf"
-_BD_MTGS_URL  = f"{_BD_PORTAL}/BD-GetPublicMtgs?open"
-_BD_ITEMS_URL = f"{_BD_PORTAL}/BD-GetPublicAgendaItems?open"
+_BD_PORTAL      = "https://go.boarddocs.com/co/test/Board.nsf"
+_BD_PUBLIC_URL  = f"{_BD_PORTAL}/Public"
+_BD_MTGS_URL    = f"{_BD_PORTAL}/BD-GetMeetingsList?open"
+_BD_AGENDA_URL  = f"{_BD_PORTAL}/BD-GetAgenda?open"
+_BD_FILES_URL   = f"{_BD_PORTAL}/BD-GetPublicFiles?open"
 
-_BD_MEETINGS = [{"unique_id": "MTG001", "year": "2024"}]
-_BD_ITEMS    = [{
-    "title": "Certified Staff Salary Schedule 2024-2025",
-    "files": [{"name": "certified_salary_2024.pdf", "unid": "ABC123"}],
-}]
+# Fixtures for the 2026 BoardDocs API (committees → meetings → agenda HTML → files HTML)
+_BD_COMMS_HTML = '<html><body><a committeeid="COMM1">Board of Education</a></body></html>'
+_BD_MEETINGS_JSON = [{"unique": "MTG001", "numberdate": "20240915"}]
+_BD_AGENDA_HTML = (
+    '<html><body><ul>'
+    '<li class="item" unique="ITEM001" unid="">'
+    '<span class="title">Certified Staff Salary Schedule 2024-2025</span>'
+    '</li></ul></body></html>'
+)
+# UNID must be 32 hex chars to match the regex in artemis boarddocs._get_item_files
+_BD_FILES_HTML = (
+    '<html><body>'
+    '<a href="/files/ABCDEF1234567890ABCDEF1234567890/$file/certified_salary_2024.pdf">'
+    'Certified Salary 2024</a>'
+    '</body></html>'
+)
 
 
 # ===========================================================================
@@ -449,8 +462,10 @@ class TestSearchBoarddocs:
 
     def test_returns_pdf_url_for_cba_item_with_attachment(self, requests_mock):
         """Happy path: a CBA-related agenda item with a file attachment is returned."""
-        requests_mock.get(_BD_MTGS_URL, json=_BD_MEETINGS)
-        requests_mock.post(_BD_ITEMS_URL, json=_BD_ITEMS)
+        requests_mock.get(_BD_PUBLIC_URL, text=_BD_COMMS_HTML)
+        requests_mock.post(_BD_MTGS_URL, json=_BD_MEETINGS_JSON)
+        requests_mock.post(_BD_AGENDA_URL, text=_BD_AGENDA_HTML)
+        requests_mock.post(_BD_FILES_URL, text=_BD_FILES_HTML)
         with patch("web.services.cba_hunt._find_boarddocs_portal",
                    return_value=_BD_PORTAL), \
              patch("web.services.cba_hunt.time.sleep"):
@@ -466,8 +481,9 @@ class TestSearchBoarddocs:
         assert results == []
 
     def test_returns_empty_on_meeting_api_failure(self, requests_mock):
-        """500 from the meeting API → empty list, no crash."""
-        requests_mock.get(_BD_MTGS_URL, status_code=500)
+        """500 from the BD-GetMeetingsList endpoint → empty list, no crash."""
+        requests_mock.get(_BD_PUBLIC_URL, text=_BD_COMMS_HTML)
+        requests_mock.post(_BD_MTGS_URL, status_code=500)
         with patch("web.services.cba_hunt._find_boarddocs_portal",
                    return_value=_BD_PORTAL), \
              patch("web.services.cba_hunt.time.sleep"):
@@ -476,37 +492,43 @@ class TestSearchBoarddocs:
 
     def test_non_cba_items_are_skipped(self, requests_mock):
         """Agenda items without CBA-related keywords produce no candidates."""
-        requests_mock.get(_BD_MTGS_URL, json=_BD_MEETINGS)
-        requests_mock.post(_BD_ITEMS_URL, json=[
-            {"title": "Facilities Update", "files": [{"name": "fac.pdf", "unid": "X1"}]}
-        ])
+        non_cba_html = (
+            '<html><body><ul>'
+            '<li class="item" unique="ITEM002" unid="">'
+            '<span class="title">Facilities Update</span>'
+            '</li></ul></body></html>'
+        )
+        requests_mock.get(_BD_PUBLIC_URL, text=_BD_COMMS_HTML)
+        requests_mock.post(_BD_MTGS_URL, json=_BD_MEETINGS_JSON)
+        requests_mock.post(_BD_AGENDA_URL, text=non_cba_html)
         with patch("web.services.cba_hunt._find_boarddocs_portal",
                    return_value=_BD_PORTAL), \
              patch("web.services.cba_hunt.time.sleep"):
             results = _search_boarddocs("Test District", "2024-2025", _sess())
         assert results == []
 
-    def test_attachments_missing_unid_are_skipped(self, requests_mock):
-        """Attachments with no unid/id field are silently skipped."""
-        requests_mock.get(_BD_MTGS_URL, json=_BD_MEETINGS)
-        requests_mock.post(_BD_ITEMS_URL, json=[
-            {"title": "Salary Schedule Ratification", "files": [{"name": "sal.pdf"}]}
-        ])
+    def test_returns_empty_when_no_public_files_for_cba_item(self, requests_mock):
+        """CBA agenda item with no public file attachments returns no candidates."""
+        requests_mock.get(_BD_PUBLIC_URL, text=_BD_COMMS_HTML)
+        requests_mock.post(_BD_MTGS_URL, json=_BD_MEETINGS_JSON)
+        requests_mock.post(_BD_AGENDA_URL, text=_BD_AGENDA_HTML)
+        requests_mock.post(_BD_FILES_URL, text="<html><body></body></html>")
         with patch("web.services.cba_hunt._find_boarddocs_portal",
                    return_value=_BD_PORTAL), \
              patch("web.services.cba_hunt.time.sleep"):
             results = _search_boarddocs("Test District", "2024-2025", _sess())
         assert results == []
 
-    def test_items_wrapped_in_data_key_are_unwrapped(self, requests_mock):
-        """Items JSON in {'data': [...]} wrapper is correctly unwrapped."""
-        requests_mock.get(_BD_MTGS_URL, json=_BD_MEETINGS)
-        requests_mock.post(_BD_ITEMS_URL, json={"data": _BD_ITEMS})
+    def test_out_of_range_meetings_are_skipped(self, requests_mock):
+        """Meetings outside year±1 window are not processed."""
+        old_meetings = [{"unique": "OLD001", "numberdate": "20150601"}]
+        requests_mock.get(_BD_PUBLIC_URL, text=_BD_COMMS_HTML)
+        requests_mock.post(_BD_MTGS_URL, json=old_meetings)
         with patch("web.services.cba_hunt._find_boarddocs_portal",
                    return_value=_BD_PORTAL), \
              patch("web.services.cba_hunt.time.sleep"):
             results = _search_boarddocs("Test District", "2024-2025", _sess())
-        assert len(results) == 1
+        assert results == []
 
 
 # ===========================================================================
@@ -774,8 +796,16 @@ class TestHuntIntegration:
         assert meta["tavily_used"] is True
 
     def test_google_branch_executes_when_cse_keys_set(self):
-        """GOOGLE_CSE_KEY + GOOGLE_CSE_ID set → _search_google_cse is called."""
-        with patch("web.services.cba_hunt._search_google_cse", return_value=[]) as mock_g, \
+        """GOOGLE_CSE_KEY + GOOGLE_CSE_ID set → _search_google_cse is called.
+
+        google_used is True only when Google actually returns results (not just
+        when the branch executes) — this prevents a 403'd Google key from
+        blocking the DDG fallback.
+        """
+        mock_result = [{"url": "https://d.k12.co.us/salary.pdf",
+                        "title": "Teacher Salary", "snippet": "", "source": "google"}]
+        with patch("web.services.cba_hunt._search_google_cse",
+                   return_value=mock_result) as mock_g, \
              patch(_P_BING, return_value=[]), \
              patch(_P_BD, return_value=[]), \
              patch(_P_SLEEP), \
