@@ -1,20 +1,27 @@
-"""Artemis — BoardDocs JSON API scraper.
+"""Artemis — BoardDocs 2026 HTML API scraper.
 
-Replaces both the legacy Playwright-based scraper (v1 of this file) and
-scripts/boarddocs_bulk.py.  Uses the fast BoardDocs public JSON API:
+Replaces the legacy JSON-API scraper with the correct 2026 endpoint flow.
 
-  BD-GetPublicMtgs?open          → full public meeting list
-  BD-GetPublicAgendaItems?open   → agenda items per meeting (POST)
+The BoardDocs Domino server requires a specific AJAX sequence for public
+meeting data. Key discoveries:
+  - All API calls target /{app_path}/ENDPOINT (no /Public in the path)
+  - Every POST needs `current_committee_id` injected (jQuery ajaxPrefilter)
+  - BD-GetPublicMtgs?open is gone (404); BD-GetMeetingsList?open replaced it
+  - BD-GetAgendaItems?open never existed publicly; BD-GetAgenda?open returns HTML
+  - BD-GetPublicFiles?open is the anonymous-user file attachment endpoint
 
-Key behaviours:
-  - target_years limits scan to specific school years
-  - _meeting_year() parses year from multiple API field shapes, with
-    regex fallback on meeting_date ("2019-09-24" or "09/24/2019")
-  - _extract_attachments() checks BOTH item title AND attachment filename —
-    catches CBAs attached to generic "Personnel Report" agenda items
-  - Deduplicates by unid across runs; skips if file already on disk
-  - Failed downloads are NOT added to seen-unids — they are retried next run
-  - ScraperBrain YES/NO/MAYBE pre-filter (fails open without GOOGLE_API_KEY)
+Full API flow per district:
+  1. GET  /{app_path}/Public
+         → parse committee IDs from <a committeeid="..."> elements
+  2. POST /{app_path}/BD-GetMeetingsList?open
+         body: current_committee_id={cid}
+         → JSON array of {unique, name, numberdate(YYYYMMDD), unid}
+  3. POST /{app_path}/BD-GetAgenda?open
+         body: id={meeting_unique}&current_committee_id={cid}
+         → HTML with <li class="item" unique="..." unid="..."><span class="title">
+  4. POST /{app_path}/BD-GetPublicFiles?open
+         body: id={item_unique}
+         → HTML with <a href> links to PDF files (empty if no public attachments)
 
 Two public interfaces:
   run(district, boarddocs_url, manifest, target_years)
@@ -34,6 +41,7 @@ from pathlib import Path
 from typing import Optional
 
 import requests
+from bs4 import BeautifulSoup
 
 from artemis.config import (
     AGENDA_KEYWORDS, BOARDDOCS_DELAY_S, TARGET_YEARS, VAULT_ROOT, MIN_DOWNLOAD_SCORE,
@@ -51,6 +59,8 @@ _GENERIC_HEADERS = {
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     ),
     "Accept": "application/json, text/javascript, */*; q=0.01",
+    "X-Requested-With": "XMLHttpRequest",
+    "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
 }
 _TIMEOUT = 30
 _MIN_PDF_BYTES = 10_000
@@ -58,23 +68,21 @@ _MAX_MEETINGS = 200  # safety cap — prevent runaway iteration
 
 
 # ---------------------------------------------------------------------------
-# Helpers
+# URL helpers
 # ---------------------------------------------------------------------------
 
-def _normalize_portal(url: str) -> str:
-    """Ensure portal URL ends at /Board.nsf/Public.
+def _base_url(boarddocs_url: str) -> str:
+    """Return the Board.nsf base URL (no /Public suffix).
 
-    BoardDocs changed its URL scheme in 2025-26: all public API calls now
-    require the /Public suffix.  Portals stored with or without it are both
-    normalised to the /Public form here.
+    The CSV stores URLs like https://go.boarddocs.com/co/d11/Board.nsf/Public.
+    API calls must omit the /Public path segment.
     """
-    url = url.rstrip("/")
+    url = boarddocs_url.rstrip("/")
     if not url.startswith("http"):
         url = "https://" + url
-    # Strip trailing /Public so we can re-add it cleanly
     if url.endswith("/Public"):
         url = url[: -len("/Public")]
-    return url + "/Public"
+    return url
 
 
 def _safe_name(name: str) -> str:
@@ -86,21 +94,30 @@ def _is_cba_related(text: str) -> bool:
     return any(kw in t for kw in AGENDA_KEYWORDS)
 
 
+# ---------------------------------------------------------------------------
+# Year parsing
+# ---------------------------------------------------------------------------
+
 def _meeting_year(m: dict) -> int:
     """Extract year from a meeting dict.
 
-    Tries in order:
-      1. m["year"]  (standard BoardDocs field)
-      2. ISO date in m["date"] or m["meeting_date"]: "2019-09-24"
-      3. US date in same fields: "09/24/2019"
-    Returns 0 if nothing parseable.
+    2026 API returns numberdate (YYYYMMDD string, e.g. "20250611").
+    Legacy formats: year int, ISO date, US date.
     """
+    # 2026 format: "numberdate": "20250611"
+    nd = str(m.get("numberdate", ""))
+    if len(nd) == 8 and nd.isdigit():
+        return int(nd[:4])
+
+    # Legacy: explicit year field
     yr = m.get("year")
     if yr:
         try:
             return int(yr)
         except (ValueError, TypeError):
             pass
+
+    # Legacy: ISO date "2019-09-24" or US date "09/24/2019"
     date_str = str(m.get("date") or m.get("meeting_date") or "")
     match = re.search(r"(\d{4})-\d{2}-\d{2}", date_str)
     if match:
@@ -112,139 +129,140 @@ def _meeting_year(m: dict) -> int:
 
 
 # ---------------------------------------------------------------------------
-# BoardDocs JSON API calls
+# BoardDocs 2026 API calls
 # ---------------------------------------------------------------------------
 
-def _get_meetings(portal: str, session: requests.Session) -> list[dict]:
-    """Fetch the full public meeting list.
+def _get_committees(base: str, session: requests.Session) -> list[dict]:
+    """GET /Public page and parse committee IDs from the dropdown.
 
-    BoardDocs 2025-26: the old BD-GetPublicMtgs?open endpoint returns 404.
-    The new endpoint is BD-GetMeetingsList?open (POST), accessed via the
-    /Public portal path.  Falls back to a GET attempt on the legacy path if
-    the POST returns nothing, so existing portals that have not yet migrated
-    still work.
+    Returns list of {"id": "AB2MAN5A5366", "name": "Main Governing Board"}.
     """
-    # Primary: POST to new endpoint under /Public
-    try:
-        r = session.post(
-            f"{portal}/BD-GetMeetingsList?open",
-            headers=_GENERIC_HEADERS,
-            timeout=_TIMEOUT,
-            data={},
-        )
-        r.raise_for_status()
-        if r.content.strip():
-            data = r.json()
-            if isinstance(data, list) and data:
-                return data
-            if isinstance(data, dict):
-                meetings = data.get("data") or data.get("meetings") or []
-                if meetings:
-                    return meetings
-    except Exception as exc:
-        logger.debug("BoardDocs BD-GetMeetingsList failed for %s: %s", portal, exc)
-
-    # Legacy fallback: GET BD-GetPublicMtgs on the bare Board.nsf path
-    bare = portal.rstrip("/")
-    if bare.endswith("/Public"):
-        bare = bare[: -len("/Public")]
     try:
         r = session.get(
-            f"{bare}/BD-GetPublicMtgs?open",
+            f"{base}/Public",
+            headers={k: v for k, v in _GENERIC_HEADERS.items()
+                     if k not in ("X-Requested-With", "Content-Type")},
+            timeout=_TIMEOUT,
+        )
+        r.raise_for_status()
+    except Exception as exc:
+        logger.warning("BoardDocs: could not fetch Public page %s: %s", base, exc)
+        return []
+
+    soup = BeautifulSoup(r.text, "html.parser")
+    committees: list[dict] = []
+    seen: set[str] = set()
+
+    # Primary: <a committeeid="AB2MAN5A5366" ...>Name</a>
+    for a in soup.find_all("a", attrs={"committeeid": True}):
+        cid = a.attrs["committeeid"].strip()
+        if cid and cid not in seen:
+            seen.add(cid)
+            committees.append({"id": cid, "name": a.get_text(strip=True)})
+
+    # Fallback: <option value="AB2MAN5A5366">Name</option>
+    if not committees:
+        for opt in soup.find_all("option"):
+            cid = (opt.get("value") or "").strip()
+            if cid and cid not in seen and len(cid) >= 8:
+                seen.add(cid)
+                committees.append({"id": cid, "name": opt.get_text(strip=True)})
+
+    return committees
+
+
+def _get_meetings(base: str, committee_id: str,
+                  session: requests.Session) -> list[dict]:
+    """POST BD-GetMeetingsList?open — returns JSON list of meeting dicts."""
+    try:
+        r = session.post(
+            f"{base}/BD-GetMeetingsList?open",
+            data={"current_committee_id": committee_id},
             headers=_GENERIC_HEADERS,
             timeout=_TIMEOUT,
         )
         r.raise_for_status()
+        if not r.content.strip():
+            return []
         data = r.json()
-        if isinstance(data, list):
-            return data
-        if isinstance(data, dict):
-            return data.get("data") or []
-        return []
+        return data if isinstance(data, list) else []
     except Exception as exc:
-        logger.warning("BoardDocs meeting API failed for %s: %s", portal, exc)
+        logger.debug("BoardDocs BD-GetMeetingsList failed for %s (cid=%s): %s",
+                     base, committee_id, exc)
         return []
 
 
-def _get_agenda_items(portal: str, meeting_id: str,
+def _get_agenda_items(base: str, meeting_unique: str, committee_id: str,
                       session: requests.Session) -> list[dict]:
-    """Fetch agenda items for a single meeting.
+    """POST BD-GetAgenda?open — parse HTML for agenda items.
 
-    Tries BD-GetAgendaItems (new 2025-26 path) first, falls back to the
-    legacy BD-GetPublicAgendaItems endpoint.
+    Returns list of {"unique": ..., "unid": ..., "title": ...}.
     """
-    for endpoint in ("BD-GetAgendaItems", "BD-GetPublicAgendaItems"):
-        try:
-            r = session.post(
-                f"{portal}/{endpoint}?open",
-                data={"current_meeting_id": meeting_id},
-                headers=_GENERIC_HEADERS,
-                timeout=_TIMEOUT,
-            )
-            r.raise_for_status()
-            if not r.content.strip():
-                continue
-            data = r.json()
-            if isinstance(data, list):
-                return data
-            if isinstance(data, dict):
-                return data.get("data") or []
-        except Exception:
-            continue
-    return []
-
-
-def _extract_attachments(portal: str, items: list[dict]) -> list[dict]:
-    """Return salary/CBA PDF attachments from a meeting's agenda items.
-
-    Checks BOTH the agenda item title AND the attachment filename against
-    CBA keywords.  This catches PDFs like "certified_salary_19_20.pdf"
-    attached to a generic item titled "Personnel Report" — which the old
-    title-only check missed entirely.
-    """
-    found = []
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        item_title = str(item.get("title") or item.get("name") or "")
-        for key in ("files", "attachments", "documents"):
-            for att in (item.get(key) or []):
-                if not isinstance(att, dict):
-                    continue
-                att_name = str(att.get("name") or att.get("filename") or "document.pdf")
-                unid = att.get("unid") or att.get("id")
-                if not unid:
-                    continue
-                # Accept if EITHER item title OR attachment name is CBA-related
-                if not _is_cba_related(item_title) and not _is_cba_related(att_name):
-                    continue
-                pdf_url = f"{portal}/files/{unid}/$file/{att_name}"
-                found.append({
-                    "url": pdf_url,
-                    "title": item_title,
-                    "filename": att_name,
-                    "unid": unid,
-                })
-    return found
-
-
-def _download_pdf_direct(url: str, dest: Path,
-                         session: requests.Session) -> bool:
-    """Download a PDF to dest. Returns True on success."""
     try:
-        resp = session.get(url, headers=_GENERIC_HEADERS,
-                           timeout=_TIMEOUT * 2, stream=True)
-        resp.raise_for_status()
-        data = resp.content
-        if len(data) < _MIN_PDF_BYTES:
-            return False
-        if not data.startswith(b"%PDF"):
-            return False
-        dest.write_bytes(data)
-        return True
+        r = session.post(
+            f"{base}/BD-GetAgenda?open",
+            data={"id": meeting_unique, "current_committee_id": committee_id},
+            headers=_GENERIC_HEADERS,
+            timeout=_TIMEOUT,
+        )
+        r.raise_for_status()
+        if not r.content.strip():
+            return []
     except Exception as exc:
-        logger.warning("BoardDocs download failed %s: %s", url, exc)
-        return False
+        logger.debug("BoardDocs BD-GetAgenda failed (mtg=%s): %s", meeting_unique, exc)
+        return []
+
+    soup = BeautifulSoup(r.text, "html.parser")
+    items: list[dict] = []
+    for li in soup.find_all("li", class_="item"):
+        unique = (li.get("unique") or "").strip()
+        unid = (li.get("unid") or "").strip()
+        title_el = li.find("span", class_="title")
+        title = title_el.get_text(strip=True) if title_el else ""
+        if unique:
+            items.append({"unique": unique, "unid": unid, "title": title})
+    return items
+
+
+def _get_item_files(base: str, item_unique: str,
+                    session: requests.Session) -> list[dict]:
+    """POST BD-GetPublicFiles?open — parse HTML for PDF file links.
+
+    This is the anonymous-user endpoint (bd.user_is_anonymous path in main.js).
+    Returns list of {"url": ..., "filename": ..., "unid": ...}.
+    """
+    try:
+        r = session.post(
+            f"{base}/BD-GetPublicFiles?open",
+            data={"id": item_unique},
+            headers=_GENERIC_HEADERS,
+            timeout=_TIMEOUT,
+        )
+        r.raise_for_status()
+        if not r.content.strip():
+            return []
+    except Exception:
+        return []
+
+    soup = BeautifulSoup(r.text, "html.parser")
+    files: list[dict] = []
+    for a in soup.find_all("a", href=True):
+        href = str(a["href"])
+        name = a.get_text(strip=True) or href.split("/")[-1]
+        # Skip non-PDF links
+        if not (href.lower().endswith(".pdf") or "/$file/" in href
+                or "/files/" in href.lower()):
+            continue
+        # Extract unid from URL pattern: /files/{UNID}/$file/{name}
+        unid = ""
+        m = re.search(r"/files/([A-F0-9]{32})/\$file/", href, re.IGNORECASE)
+        if m:
+            unid = m.group(1)
+        # Make absolute
+        if href.startswith("/"):
+            href = "https://go.boarddocs.com" + href
+        files.append({"url": href, "filename": name, "unid": unid})
+    return files
 
 
 # ---------------------------------------------------------------------------
@@ -257,70 +275,95 @@ def run(district: str, boarddocs_url: str, manifest: Manifest,
     if not boarddocs_url:
         return {"downloaded": 0, "errors": 0, "best_score": 0}
 
-    years = list(target_years) if target_years else list(TARGET_YEARS)
+    years = set(target_years) if target_years else set(TARGET_YEARS)
     counts = {"downloaded": 0, "errors": 0, "best_score": 0}
     best_score = 0
     dest_dir = VAULT_ROOT / safe_slug(district) / "boarddocs"
     dest_dir.mkdir(parents=True, exist_ok=True)
 
-    portal = _normalize_portal(boarddocs_url)
+    base = _base_url(boarddocs_url)
     session = requests.Session()
 
-    logger.info("[%s] BoardDocs: fetching meeting list from %s", district, portal)
-    all_meetings = _get_meetings(portal, session)
-    time.sleep(BOARDDOCS_DELAY_S)
-
-    if not all_meetings:
-        logger.warning("[%s] BoardDocs: no meetings returned — portal may be private or down",
-                       district)
+    # Step 1: Get committees
+    committees = _get_committees(base, session)
+    if not committees:
+        logger.warning("[%s] BoardDocs: no committees found at %s", district, base)
         return counts
+    logger.info("[%s] BoardDocs: %d committee(s) — %s",
+                district, len(committees),
+                ", ".join(c["name"] for c in committees))
 
-    relevant = [m for m in all_meetings
-                if isinstance(m, dict) and _meeting_year(m) in years]
+    # Step 2: Collect meetings from all committees (deduplicated by unique key)
+    all_meetings: list[dict] = []
+    seen_uniques: set[str] = set()
+    for comm in committees:
+        mtgs = _get_meetings(base, comm["id"], session)
+        for m in mtgs:
+            u = m.get("unique", "")
+            if u and u not in seen_uniques:
+                seen_uniques.add(u)
+                m["_committee_id"] = comm["id"]
+                all_meetings.append(m)
+        time.sleep(BOARDDOCS_DELAY_S)
 
+    relevant = [m for m in all_meetings if _meeting_year(m) in years]
     logger.info("[%s] BoardDocs: %d/%d meetings in target years",
                 district, len(relevant), len(all_meetings))
 
+    # Step 3: For each relevant meeting, get agenda and find salary items
     for mtg in relevant[:_MAX_MEETINGS]:
-        mtg_id = mtg.get("unique_id") or mtg.get("id")
-        mtg_date = str(mtg.get("date") or mtg.get("meeting_date") or "unknown")
-        if not mtg_id:
-            continue
+        mtg_unique = mtg.get("unique", "")
+        comm_id = mtg.get("_committee_id", "")
+        mtg_year = _meeting_year(mtg)
+        mtg_date = str(mtg.get("numberdate") or mtg.get("date") or "unknown")
 
-        items = _get_agenda_items(portal, mtg_id, session)
+        items = _get_agenda_items(base, mtg_unique, comm_id, session)
         time.sleep(BOARDDOCS_DELAY_S)
 
-        attachments = _extract_attachments(portal, items)
-        if not attachments:
-            continue
-
-        yr_int = _meeting_year(mtg)
-        mtg_year_str = str(yr_int) if yr_int else ""
-
-        for att in attachments:
-            s = scorer.score(
-                att["url"], att["filename"], att["title"], "",
-                district, mtg_year_str,
-            )
-            if s < MIN_DOWNLOAD_SCORE:
-                logger.debug("[%s] [GATE_SKIP] BoardDocs score=%d (<200): %s", district, s, att["url"][:80])
+        for item in items:
+            if not _is_cba_related(item["title"]):
                 continue
-            best_score = max(best_score, s)
-            try:
-                ok = download_pdf(
-                    url=att["url"],
-                    district=district,
-                    source="boarddocs",
-                    dest_dir=dest_dir,
-                    manifest=manifest,
-                    date_str=mtg_date,
-                    session=session,
+
+            # Quick title-only pre-score before fetching files
+            pre_score = scorer.score(
+                "", "", item["title"], "", district, str(mtg_year)
+            )
+            if pre_score < MIN_DOWNLOAD_SCORE:
+                logger.debug("[%s] [GATE_SKIP] BoardDocs score=%d (<200): %s",
+                             district, pre_score, item["title"][:80])
+                continue
+
+            # Step 4: Get public file attachments for this item
+            files = _get_item_files(base, item["unique"], session)
+            time.sleep(BOARDDOCS_DELAY_S)
+
+            for f in files:
+                s = scorer.score(
+                    f["url"], f["filename"], item["title"], "",
+                    district, str(mtg_year),
                 )
-                if ok:
-                    counts["downloaded"] += 1
-            except Exception as exc:
-                log_error(logger, district, "boarddocs", att["url"], str(exc))
-                counts["errors"] += 1
+                if s < MIN_DOWNLOAD_SCORE:
+                    logger.debug("[%s] [GATE_SKIP] BoardDocs file score=%d: %s",
+                                 district, s, f["url"][:80])
+                    continue
+                best_score = max(best_score, s)
+                logger.info("[%s] [BOARDDOCS_FOUND] score=%d  %s",
+                            district, s, (f["filename"] or f["url"])[:80])
+                try:
+                    ok = download_pdf(
+                        url=f["url"],
+                        district=district,
+                        source="boarddocs",
+                        dest_dir=dest_dir,
+                        manifest=manifest,
+                        date_str=mtg_date,
+                        session=session,
+                    )
+                    if ok:
+                        counts["downloaded"] += 1
+                except Exception as exc:
+                    log_error(logger, district, "boarddocs", f["url"], str(exc))
+                    counts["errors"] += 1
 
     counts["best_score"] = best_score
     logger.info("[%s] BoardDocs: %d PDFs downloaded, %d errors (best_score=%d)",
@@ -344,9 +387,6 @@ def mine_district(
     Drop-in replacement for scripts/boarddocs_bulk.mine_district().
     Writes per-district manifest.json (required by auto-submit in app.py).
     Returns list of manifest entry dicts.
-
-    Failure-retry guarantee: failed downloads are NOT added to existing_unids,
-    so they will be retried on the next run.
     """
     if not boarddocs_url:
         return []
@@ -356,7 +396,7 @@ def mine_district(
     out_dir = root / safe / "boarddocs"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    portal = _normalize_portal(boarddocs_url)
+    base = _base_url(boarddocs_url)
     session = requests.Session()
 
     manifest_path = out_dir / "manifest.json"
@@ -367,8 +407,6 @@ def mine_district(
         except Exception:
             pass
 
-    # Only deduplicate against successfully downloaded entries.
-    # Previously-failed unids are retried rather than permanently skipped.
     existing_unids = {
         e["unid"] for e in existing_manifest
         if "unid" in e and e.get("downloaded") is True
@@ -389,16 +427,25 @@ def mine_district(
     except Exception:
         pass
 
-    logger.info("[%s] BoardDocs: fetching meeting list from %s", district, portal)
-    all_meetings = _get_meetings(portal, session)
-    time.sleep(BOARDDOCS_DELAY_S)
-
-    if not all_meetings:
-        logger.warning("[%s] BoardDocs: no meetings returned", district)
+    # Get committees → meetings
+    committees = _get_committees(base, session)
+    if not committees:
+        logger.warning("[%s] BoardDocs: no committees found at %s", district, base)
         return []
 
-    relevant = [m for m in all_meetings
-                if isinstance(m, dict) and _meeting_year(m) in target_years]
+    all_meetings: list[dict] = []
+    seen_uniques: set[str] = set()
+    for comm in committees:
+        for m in _get_meetings(base, comm["id"], session):
+            u = m.get("unique", "")
+            if u and u not in seen_uniques:
+                seen_uniques.add(u)
+                m["_committee_id"] = comm["id"]
+                all_meetings.append(m)
+        time.sleep(BOARDDOCS_DELAY_S)
+
+    years_set = set(target_years)
+    relevant = [m for m in all_meetings if _meeting_year(m) in years_set]
 
     logger.info(
         "[%s] BoardDocs: %d/%d meetings in target years %s–%s",
@@ -409,101 +456,111 @@ def mine_district(
     new_entries: list[dict] = []
 
     for mtg in relevant[:_MAX_MEETINGS]:
-        mtg_id = mtg.get("unique_id") or mtg.get("id")
-        mtg_date = str(mtg.get("date") or mtg.get("meeting_date") or "unknown")
+        mtg_unique = mtg.get("unique", "")
+        comm_id = mtg.get("_committee_id", "")
         yr_int = _meeting_year(mtg)
         mtg_year = str(yr_int) if yr_int else ""
-        if not mtg_id:
-            continue
+        mtg_date = str(mtg.get("numberdate") or mtg.get("date") or "unknown")
 
-        items = _get_agenda_items(portal, mtg_id, session)
+        items = _get_agenda_items(base, mtg_unique, comm_id, session)
         time.sleep(BOARDDOCS_DELAY_S)
 
-        attachments = _extract_attachments(portal, items)
-        if not attachments:
+        salary_items = [i for i in items if _is_cba_related(i["title"])]
+        if not salary_items:
             continue
 
-        logger.info("[%s] Meeting %s (%s): %d attachment(s)",
-                    district, mtg_date, mtg_year, len(attachments))
+        logger.info("[%s] Meeting %s (%s): %d salary-related item(s)",
+                    district, mtg_date, mtg_year, len(salary_items))
 
-        for att in attachments:
-            unid = att["unid"]
-            if unid in existing_unids:
-                logger.debug("[%s] Already have unid %s — skipping", district, unid)
-                continue
+        for item in salary_items:
+            files = _get_item_files(base, item["unique"], session)
+            time.sleep(BOARDDOCS_DELAY_S)
 
-            score = (_score_fn(att["url"], att["title"], "", district, mtg_year, "any")
-                     if _score_fn else 0)
-            safe_filename = "".join(
-                c if c.isalnum() or c in "._-" else "_" for c in att["filename"]
-            )
-            dest_filename = f"{mtg_year}_{mtg_date}_{safe_filename}"
-            dest = out_dir / dest_filename
+            for f in files:
+                unid = f["unid"] or item["unique"]
+                if unid in existing_unids:
+                    logger.debug("[%s] Already have unid %s — skipping", district, unid)
+                    continue
 
-            entry: dict = {
-                "district": district,
-                "source": "boarddocs",
-                "url": att["url"],
-                "title": att["title"],
-                "filename": dest_filename,
-                "unid": unid,
-                "meeting_date": mtg_date,
-                "year": mtg_year,
-                "score": score,
-                "downloaded": False,
-            }
+                score = (_score_fn(f["url"], item["title"], "", district, mtg_year, "any")
+                         if _score_fn else 0)
+                safe_filename = "".join(
+                    c if c.isalnum() or c in "._-" else "_" for c in f["filename"]
+                )
+                dest_filename = f"{mtg_year}_{mtg_date}_{safe_filename}"
+                dest = out_dir / dest_filename
 
-            if dry_run:
-                logger.info("[%s] DRY RUN — %s (score=%d)",
-                            district, att["filename"], score)
-                entry["downloaded"] = "dry_run"
-                new_entries.append(entry)
-                existing_unids.add(unid)
-                continue
+                entry: dict = {
+                    "district": district,
+                    "source": "boarddocs",
+                    "url": f["url"],
+                    "title": item["title"],
+                    "filename": dest_filename,
+                    "unid": unid,
+                    "meeting_date": mtg_date,
+                    "year": mtg_year,
+                    "score": score,
+                    "downloaded": False,
+                }
 
-            if dest.exists():
-                entry["downloaded"] = True
-                new_entries.append(entry)
-                existing_unids.add(unid)
-                continue
+                if dry_run:
+                    logger.info("[%s] DRY RUN — %s (score=%d)", district, f["filename"], score)
+                    entry["downloaded"] = "dry_run"
+                    new_entries.append(entry)
+                    existing_unids.add(unid)
+                    continue
 
-            decision = brain.should_download(att["url"], att["title"]) if brain else "YES"
-            if decision == "NO":
-                logger.debug("[%s] ScraperBrain skipped %s (NO)",
-                             district, att["filename"])
-                continue
+                if dest.exists():
+                    entry["downloaded"] = True
+                    new_entries.append(entry)
+                    existing_unids.add(unid)
+                    continue
 
-            logger.info("[%s] Downloading %s → %s", district, att["filename"], dest_filename)
-            ok = _download_pdf_direct(att["url"], dest, session)
-            entry["downloaded"] = ok
+                decision = brain.should_download(f["url"], item["title"]) if brain else "YES"
+                if decision == "NO":
+                    logger.debug("[%s] ScraperBrain skipped %s (NO)", district, f["filename"])
+                    continue
 
-            if not ok:
-                # Do NOT add to existing_unids — allow retry on next run
-                new_entries.append(entry)
-                time.sleep(BOARDDOCS_DELAY_S)
-                continue
+                logger.info("[%s] Downloading %s → %s", district, f["filename"], dest_filename)
+                try:
+                    resp = session.get(f["url"], headers=_GENERIC_HEADERS,
+                                       timeout=_TIMEOUT * 2, stream=True)
+                    resp.raise_for_status()
+                    data = resp.content
+                    ok = len(data) >= _MIN_PDF_BYTES and data.startswith(b"%PDF")
+                    if ok:
+                        dest.write_bytes(data)
+                except Exception as exc:
+                    logger.warning("[%s] BoardDocs download failed %s: %s", district, f["url"], exc)
+                    ok = False
 
-            if decision == "MAYBE" and brain:
-                pdf_bytes = dest.read_bytes()
-                if not brain.verify_maybe(pdf_bytes):
-                    logger.debug("[%s] ScraperBrain verify_maybe rejected %s",
-                                 district, dest_filename)
-                    dest.unlink(missing_ok=True)
-                    entry["downloaded"] = False
-                    # Do NOT add to existing_unids — allow retry
+                entry["downloaded"] = ok
+
+                if not ok:
                     new_entries.append(entry)
                     time.sleep(BOARDDOCS_DELAY_S)
                     continue
 
-            if brain:
-                pdf_bytes = dest.read_bytes()
-                meta = brain.extract_metadata(pdf_bytes)
-                if meta:
-                    entry.update(meta)
+                if decision == "MAYBE" and brain:
+                    pdf_bytes = dest.read_bytes()
+                    if not brain.verify_maybe(pdf_bytes):
+                        logger.debug("[%s] ScraperBrain verify_maybe rejected %s",
+                                     district, dest_filename)
+                        dest.unlink(missing_ok=True)
+                        entry["downloaded"] = False
+                        new_entries.append(entry)
+                        time.sleep(BOARDDOCS_DELAY_S)
+                        continue
 
-            new_entries.append(entry)
-            existing_unids.add(unid)
-            time.sleep(BOARDDOCS_DELAY_S)
+                if brain:
+                    pdf_bytes = dest.read_bytes()
+                    meta = brain.extract_metadata(pdf_bytes)
+                    if meta:
+                        entry.update(meta)
+
+                new_entries.append(entry)
+                existing_unids.add(unid)
+                time.sleep(BOARDDOCS_DELAY_S)
 
     all_entries = existing_manifest + new_entries
     if not dry_run:

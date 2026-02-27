@@ -5,10 +5,22 @@ linked from those pages. One level of depth only (HR page → linked
 subpage → PDFs). Uses requests + BeautifulSoup; no JavaScript required.
 
 Respects robots.txt via urllib.robotparser.
+
+CMS shortcuts:
+  Edlio/SharpSchool — many districts store PDFs on a CDN at a predictable
+    path: https://{cdn}.sharpschool.com/UserFiles/Servers/Server_{id}/File/
+    The CDN hostname and server ID appear in the homepage HTML.  Artemis
+    bypasses the JS-rendered pages entirely and probes common salary
+    subdirectories on the CDN directly.
+
+  Finalsite — PDFs are at https://resources.finalsite.net/files/v{n}/{hash}/
+    Links are embedded in the static HTML so the standard crawl finds them
+    automatically once we reach the correct HR sub-page.
 """
 from __future__ import annotations
 
 import logging
+import random
 import re
 import time
 import urllib.parse
@@ -30,9 +42,41 @@ logger = logging.getLogger("artemis")
 _HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    )
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
 }
+
+# ---------------------------------------------------------------------------
+# Edlio / SharpSchool CMS detection
+# ---------------------------------------------------------------------------
+
+# Matches embedded CDN URLs that reveal the server ID, e.g.:
+#   https://cdnsm5-ss20.sharpschool.com/UserFiles/Servers/Server_3217444/
+_EDLIO_CDN_RE = re.compile(
+    r"https?://(cdn[a-z0-9\-]+\.(?:sharpschool|edlio)\.(?:com|net))"
+    r"/UserFiles/Servers/Server_(\d+)/",
+    re.IGNORECASE,
+)
+
+# Common salary-related subdirectories to probe on Edlio CDN servers
+_EDLIO_SALARY_DIRS = [
+    "File/hr/",
+    "File/human-resources/",
+    "File/humanresources/",
+    "File/salary/",
+    "File/salary-schedules/",
+    "File/salaries/",
+    "File/certified-salary/",
+    "File/licensed/",
+    "File/policies/",
+    "File/About/hr/",
+    "File/about/human-resources/",
+    "File/staff/",
+    "File/employees/",
+    "File/compensation/",
+]
 
 # Link text / href patterns that indicate HR pages
 _HR_PATTERNS = [
@@ -99,6 +143,41 @@ def _fetch_html(url: str, session: requests.Session) -> Optional[str]:
         return resp.text
     except Exception:
         return None
+
+
+def _edlio_pdf_links(page_html: str, session: requests.Session) -> list[dict]:
+    """Detect Edlio/SharpSchool CMS and crawl CDN UserFiles paths directly.
+
+    Many Edlio district sites render content via JavaScript, making the HR
+    sub-pages appear empty to requests.  But the physical PDF files live on
+    a SharpSchool CDN server whose hostname and ID are embedded in the
+    static homepage HTML.  We extract those and probe known salary-related
+    subdirectories directly — no JS required.
+
+    Returns list of {url, title} dicts, same format as _collect_pdf_links().
+    Returns [] if the site is not Edlio or no PDFs are found.
+    """
+    m = _EDLIO_CDN_RE.search(page_html)
+    if not m:
+        return []
+
+    cdn_host  = m.group(1)   # e.g. cdnsm5-ss20.sharpschool.com
+    server_id = m.group(2)   # e.g. 3217444
+    base = f"https://{cdn_host}/UserFiles/Servers/Server_{server_id}/"
+    logger.info("Edlio CDN detected: %s  Server_%s", cdn_host, server_id)
+
+    found: list[dict] = []
+    for subpath in _EDLIO_SALARY_DIRS:
+        url = base + subpath
+        html = _fetch_html(url, session)
+        if not html:
+            continue
+        links = _collect_pdf_links(html, url)
+        if links:
+            logger.info("[DIRECT_FOUND] Edlio CDN %d PDFs at %s", len(links), url)
+            found.extend(links)
+        time.sleep(DIRECT_DELAY_S)
+    return found
 
 
 def _collect_pdf_links(html: str, base_url: str) -> list[dict]:
@@ -197,6 +276,15 @@ def run(district: str, website_url: str, manifest: Manifest) -> dict:
                         pdf_links.setdefault(item["url"], item["title"])
                 visited.add(sub_href)
 
+    # ----------------------------------------------------------------
+    # Step 2b: Edlio / SharpSchool CMS shortcut
+    # Bypass JS-rendered sub-pages by probing the CDN UserFiles paths
+    # directly.  Only fires when the homepage HTML reveals an Edlio CDN.
+    # ----------------------------------------------------------------
+    edlio_links = _edlio_pdf_links(html, session)
+    for item in edlio_links:
+        pdf_links.setdefault(item["url"], item.get("title", ""))
+
     logger.info("[%s] Direct: %d PDFs discovered", district, len(pdf_links))
 
     # ----------------------------------------------------------------
@@ -209,6 +297,7 @@ def run(district: str, website_url: str, manifest: Manifest) -> dict:
             logger.debug("[%s] [GATE_SKIP] Direct score=%d (<200): %s", district, s, url[:80])
             continue
         best_score = max(best_score, s)
+        logger.info("[%s] [DIRECT_FOUND] score=%d  %s", district, s, (link_title or url)[:80])
         try:
             ok = download_pdf(
                 url=url,

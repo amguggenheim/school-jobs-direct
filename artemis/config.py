@@ -35,12 +35,12 @@ MAX_FILENAME_LENGTH = 80  # characters for the original-name portion only
 # ---------------------------------------------------------------------------
 
 DATE_FROM = "20190701"   # Wayback CDX "from" param
-DATE_TO   = "20250630"   # Wayback CDX "to" param
+DATE_TO   = "20260630"   # Wayback CDX "to" param
 
-# Meetings months: July 2019 – June 2025
+# Meetings months: July 2019 – June 2026
 import datetime
 _start = datetime.date(2019, 7, 1)
-_end   = datetime.date(2025, 6, 30)
+_end   = datetime.date(2026, 6, 30)
 
 def iter_months():
     """Yield (year, month) tuples from July 2019 to June 2025 inclusive."""
@@ -53,7 +53,7 @@ def iter_months():
         else:
             cur = cur.replace(month=cur.month + 1)
 
-TARGET_YEARS = list(range(2019, 2026))  # 2019-2025
+TARGET_YEARS = list(range(2019, 2027))  # 2019-2026
 
 # ---------------------------------------------------------------------------
 # Keyword matching — agenda item titles / PDF URLs must contain at least one
@@ -116,6 +116,11 @@ INSTANT_WIN_SCORE   = 1000
 
 # Maximum number of districts to process concurrently (polite parallelism).
 MAX_WORKERS         = 5
+
+# Maximum concurrent Wayback CDX requests across all worker threads.
+# Wayback rate-limits by IP; keeping this at 2 prevents synchronized 429 bursts
+# even when MAX_WORKERS=5 districts all reach the Wayback phase simultaneously.
+WAYBACK_MAX_CONCURRENT = 2
 
 # Site-response timeout (seconds). If a server doesn't respond in time,
 # Artemis cuts the connection. Separate from DOWNLOAD_TIMEOUT_S (full read).

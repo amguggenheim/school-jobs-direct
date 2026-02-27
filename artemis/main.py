@@ -179,6 +179,22 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
                         name, best_overall)
             return totals
 
+    # ---- DDG (DuckDuckGo) ------------------------------------------------
+    if "ddg" in scrapers and d["domain"]:
+        logger.info("[%s] ── DDG Search ───────────────────────", name)
+        try:
+            from artemis.scrapers.ddg_search import run as ddg_run
+            result = ddg_run(name, d["domain"], manifest)
+            totals["ddg"] = result
+            best_overall = max(best_overall, result.get("best_score", 0))
+        except Exception as exc:
+            logger.error("[%s] DDG fatal: %s", name, exc)
+            totals["ddg"] = {"downloaded": 0, "errors": 1, "best_score": 0}
+        if best_overall >= cfg.INSTANT_WIN_SCORE:
+            logger.info("[%s] INSTANT WIN (score=%d) — skipping remaining scrapers",
+                        name, best_overall)
+            return totals
+
     # ---- Direct -----------------------------------------------------------
     if "direct" in scrapers and d["website_url"]:
         logger.info("[%s] ── Direct crawl ────────────────────", name)
@@ -208,9 +224,9 @@ def main(argv=None):
     )
     parser.add_argument(
         "--scrapers", nargs="+",
-        choices=["boarddocs", "diligent", "boardbook", "wayback", "google", "direct"],
-        default=["boarddocs", "diligent", "boardbook", "wayback", "google", "direct"],
-        help="Which scrapers to run (default: all six)",
+        choices=["boarddocs", "diligent", "boardbook", "wayback", "google", "ddg", "direct"],
+        default=["boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"],
+        help="Which scrapers to run (default: all except google which needs API key)",
     )
     parser.add_argument(
         "--dry-run", action="store_true",

@@ -102,15 +102,34 @@ def _extract_meeting_ids(html: str) -> list[str]:
 
 
 def _collect_pdf_links(html: str, base_url: str) -> list[dict]:
-    """Return all PDF link dicts {url, title} from a page."""
+    """Return publicly accessible PDF link dicts {url, title} from a Diligent agenda page.
+
+    Diligent marks publicly posted documents with the CSS class
+    "public-document-link".  If that class is present anywhere on the page we
+    restrict collection to those links only — any other PDF anchor is behind
+    the login wall and is skipped to avoid wasting a download attempt.
+
+    If no "public-document-link" anchors exist (older portal style or a page
+    that has no public attachments), we fall back to collecting all PDF hrefs
+    so the scraper still works against non-standard portal layouts.
+    """
     soup = BeautifulSoup(html, "html.parser")
     found: list[dict] = []
-    for tag in soup.find_all("a", href=True):
+
+    # Prefer the explicit public-document-link class — skip auth-walled docs
+    public_tags = soup.find_all("a", class_="public-document-link", href=True)
+    candidates = public_tags if public_tags else soup.find_all("a", href=True)
+
+    for tag in candidates:
         href = tag["href"].strip()
         abs_href = urllib.parse.urljoin(base_url, href)
         low = abs_href.lower()
         if low.endswith(".pdf") or "pdf" in urllib.parse.urlparse(abs_href).query.lower():
             found.append({"url": abs_href, "title": tag.get_text(strip=True)})
+
+    if public_tags and not found:
+        logger.debug("Diligent: public-document-link elements found but none are PDFs at %s",
+                     base_url)
     return found
 
 
@@ -187,6 +206,8 @@ def run(district: str, diligent_url: str, manifest: Manifest) -> dict:
             )
             continue
         best_score = max(best_score, s)
+        logger.info("[%s] [DILIGENT_FOUND] score=%d  %s",
+                    district, s, (link_title or url)[:80])
         try:
             ok = download_pdf(
                 url=url,

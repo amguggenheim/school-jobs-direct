@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 import random
+import threading
 import time
 from pathlib import Path
 from typing import Optional
@@ -29,7 +30,12 @@ import requests
 from artemis.config import (
     WAYBACK_DELAY_S, WAYBACK_BACKOFF_S, WAYBACK_CDX_LIMIT,
     DATE_FROM, DATE_TO, VAULT_ROOT, MIN_DOWNLOAD_SCORE,
+    WAYBACK_MAX_CONCURRENT,
 )
+
+# Hard cap on concurrent CDX requests — Wayback rate-limits per IP.
+# Jitter staggers entry; this semaphore is the hard ceiling.
+_CDX_SEMAPHORE = threading.Semaphore(WAYBACK_MAX_CONCURRENT)
 from artemis.utils import safe_slug
 from artemis.utils.downloader import download_pdf
 from artemis.utils.manifest import Manifest
@@ -38,7 +44,15 @@ from artemis.utils.logger import log_error
 logger = logging.getLogger("artemis")
 
 CDX_API = "https://web.archive.org/cdx/search/cdx"
-CDX_HEADERS = {"User-Agent": "ArtemisK12Scraper/1.0 (oneboardk12.com; research)"}
+CDX_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Referer": "https://web.archive.org/",
+}
 
 # Cap downloads per district to respect the Wayback API and save time.
 # 15 covers a district with 6+ school years of archived schedules plus CBA variants.
@@ -118,7 +132,15 @@ def _cdx_fetch(
 
     for attempt in range(4):
         try:
-            resp = requests.get(CDX_API, params=params, headers=CDX_HEADERS, timeout=30)
+            with _CDX_SEMAPHORE:
+                resp = requests.get(CDX_API, params=params, headers=CDX_HEADERS, timeout=30)
+
+            if resp.status_code == 403:
+                logger.warning(
+                    "Wayback CDX 403 — IP_BLOCKED: this IP may be rate-limited "
+                    "by web.archive.org; skipping district"
+                )
+                return []
 
             if resp.status_code == 429:
                 # Honour Retry-After if present; otherwise exponential backoff
@@ -244,6 +266,7 @@ def run(
     for _score_val, row in candidates:
         timestamp, original_url, _digest = row[0], row[1], row[2]
         best_score = max(best_score, _score_val)
+        logger.info("[%s] [WAYBACK_FOUND] score=%d  %s", district, _score_val, original_url[:80])
 
         # Build the raw download URL (id_ = original file, no HTML wrapper)
         wayback_url = f"https://web.archive.org/web/{timestamp}id_/{original_url}"

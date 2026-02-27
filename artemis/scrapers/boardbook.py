@@ -222,8 +222,8 @@ def run(district: str, boardbook_url: str, manifest: Manifest) -> dict:
 
         best_score = max(best_score, meeting_best)
         logger.info(
-            "[%s] BoardBook: meeting %s scored %d (trigger: %s)",
-            district, mtg.meeting_id, meeting_best, (best_title or "date")[:60],
+            "[%s] [BOARDBOOK_FOUND] score=%d  meeting=%s  trigger=%s",
+            district, meeting_best, mtg.meeting_id, (best_title or mtg.date_str)[:60],
         )
 
         try:

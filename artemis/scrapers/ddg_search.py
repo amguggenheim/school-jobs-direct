@@ -1,0 +1,140 @@
+"""Artemis — DuckDuckGo search scraper.
+
+Replaces (or supplements) the Google Custom Search API when GOOGLE_API_KEY
+is unavailable. Uses the duckduckgo_search library — no API key required.
+
+Search strategy per district:
+  For each GOOGLE_SEARCH_TERMS equivalent, builds:
+    site:{domain} "{term}" filetype:pdf
+  and scores every result URL + title through the unified scorer.
+
+Rate limiting:
+  DuckDuckGo will soft-block repeated rapid queries. Each query is separated
+  by a random jitter (3–8 seconds). A DDGS context is reused across all
+  queries for one district to minimise session overhead.
+
+Output: {downloaded, errors, best_score} — same contract as google_search.run()
+"""
+from __future__ import annotations
+
+import logging
+import random
+import time
+from pathlib import Path
+from typing import Optional
+
+import requests
+
+from artemis.config import (
+    GOOGLE_SEARCH_TERMS, GOOGLE_MAX_RESULTS,
+    VAULT_ROOT, MIN_DOWNLOAD_SCORE,
+)
+from artemis.utils import safe_slug, scorer
+from artemis.utils.downloader import download_pdf
+from artemis.utils.manifest import Manifest
+from artemis.utils.logger import log_error
+
+logger = logging.getLogger("artemis")
+
+_DDG_DELAY_MIN = 3.0   # seconds between DDG queries (avoids soft-blocks)
+_DDG_DELAY_MAX = 8.0
+
+
+def _ddg_search(domain: str, term: str, max_results: int = 10) -> list[dict]:
+    """Run one DDG text query. Returns list of {url, title, snippet} dicts.
+
+    Query format: site:{domain} "{term}" filetype:pdf
+    Falls back to site:{domain} "{term}" pdf if filetype operator ignored.
+    """
+    try:
+        from duckduckgo_search import DDGS
+    except ImportError:
+        logger.warning("duckduckgo_search not installed — DDG scraper disabled")
+        return []
+
+    query = f'site:{domain} "{term}" filetype:pdf'
+    results = []
+    try:
+        with DDGS() as ddgs:
+            for r in ddgs.text(
+                query,
+                region="wt-wt",
+                safesearch="off",
+                max_results=max_results,
+            ):
+                results.append({
+                    "url":     r.get("href", ""),
+                    "title":   r.get("title", ""),
+                    "snippet": r.get("body", ""),
+                })
+    except Exception as exc:
+        logger.debug("DDG query failed (%s): %s", query[:60], exc)
+    return results
+
+
+def run(district: str, domain: str, manifest: Manifest) -> dict:
+    """Run DDG search scraper for one district. Returns {downloaded, errors, best_score}."""
+    if not domain:
+        return {"downloaded": 0, "errors": 0, "best_score": 0}
+
+    counts = {"downloaded": 0, "errors": 0, "best_score": 0}
+    best_score = 0
+    dest_dir = VAULT_ROOT / safe_slug(district) / "ddg"
+    session = requests.Session()
+
+    # Jitter entry so parallel workers don't all hit DDG simultaneously
+    jitter = random.uniform(2, 6)
+    logger.debug("[%s] DDG: jitter %.1fs before first query", district, jitter)
+    time.sleep(jitter)
+
+    seen_urls: set[str] = set()
+
+    for term in GOOGLE_SEARCH_TERMS:
+        time.sleep(random.uniform(_DDG_DELAY_MIN, _DDG_DELAY_MAX))
+        results = _ddg_search(domain, term, max_results=GOOGLE_MAX_RESULTS)
+
+        for r in results:
+            url = r["url"]
+            if not url or not url.lower().endswith(".pdf"):
+                continue
+            if url in seen_urls:
+                continue
+            seen_urls.add(url)
+
+            s = scorer.score(
+                url=url,
+                title=r["title"],
+                snippet=r["snippet"],
+                district=district,
+            )
+            if s < MIN_DOWNLOAD_SCORE:
+                logger.debug("[%s] [GATE_SKIP] DDG score=%d (<200): %s",
+                             district, s, url[:80])
+                continue
+
+            best_score = max(best_score, s)
+            logger.info("[%s] [DDG_FOUND] score=%d  %s", district, s, r["title"][:80])
+
+            try:
+                ok = download_pdf(
+                    url=url,
+                    district=district,
+                    source="ddg",
+                    dest_dir=dest_dir,
+                    manifest=manifest,
+                    date_str="unknown",
+                    session=session,
+                )
+                if ok:
+                    counts["downloaded"] += 1
+                    # Extra cooldown after a successful DDG download — prevents
+                    # rapid-fire requests that trigger DDG soft-403 blocks.
+                    time.sleep(5)
+            except Exception as exc:
+                log_error(logger, district, "ddg", url, str(exc))
+                counts["errors"] += 1
+
+    counts["best_score"] = best_score
+    logger.info("[%s] DDG: %d PDFs downloaded, %d errors (best_score=%d)",
+                district, counts["downloaded"], counts["errors"], best_score)
+    return counts
