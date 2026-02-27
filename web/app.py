@@ -4775,6 +4775,60 @@ async def cba_hunt_poll(job_id: str, request: Request):
     return JSONResponse(job)
 
 
+@app.get("/api/admin/proxy-pdf")
+async def proxy_pdf(url: str, request: Request):
+    """Fetch a remote PDF and stream it back as a download.
+
+    Used by the admin hunt results UI so PDFs can be saved locally without
+    the browser CORS-blocking cross-origin PDF fetches.
+    Only PDFs are proxied (Content-Type or first bytes must be application/pdf).
+    """
+    _check_admin_key(request)
+
+    import urllib.parse as _urlparse
+    parsed = _urlparse.urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        raise HTTPException(status_code=400, detail="Only http/https URLs are supported")
+
+    import requests as _req
+    try:
+        resp = _req.get(
+            url,
+            headers={"User-Agent": "Mozilla/5.0 (compatible; OneBoard/1.0)"},
+            timeout=30,
+            stream=True,
+        )
+        resp.raise_for_status()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Failed to fetch URL: {exc}")
+
+    content_type = resp.headers.get("Content-Type", "").lower()
+    raw = resp.content
+
+    # Verify it's actually a PDF (Content-Type or magic bytes %PDF-)
+    is_pdf_ct = "pdf" in content_type
+    is_pdf_magic = raw[:4] == b"%PDF"
+    if not (is_pdf_ct or is_pdf_magic):
+        raise HTTPException(status_code=415, detail="Remote resource is not a PDF")
+
+    # Derive a sensible filename from the URL path
+    path_part = parsed.path.rstrip("/").split("/")[-1]
+    import urllib.parse as _up
+    filename = _up.unquote(path_part) or "document.pdf"
+    if not filename.lower().endswith(".pdf"):
+        filename += ".pdf"
+    # Strip unsafe chars
+    import re as _re
+    filename = _re.sub(r'[^\w.\-]', '_', filename)[:120]
+
+    from fastapi.responses import Response as _Resp
+    return _Resp(
+        content=raw,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 # ---------------------------------------------------------------------------
 # Historical Dig  —  bulk vault harvester (Wayback + BoardDocs)
 # Wires the CLI scripts into the admin UI as a background job.

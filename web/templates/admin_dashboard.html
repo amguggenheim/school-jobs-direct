@@ -1867,12 +1867,43 @@
             style="font-size:12px;padding:5px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:5px;color:#374151;text-decoration:none;font-weight:600;white-space:nowrap;">
             View
           </a>
+          ${r.is_pdf ? `<button onclick="huntDownload(${JSON.stringify(r.url)}, this)"
+            style="font-size:12px;padding:5px 12px;background:#1d4ed8;color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:600;white-space:nowrap;">
+            ↓ PDF
+          </button>` : ''}
           <button onclick="huntSave(${JSON.stringify(esc(r.url))}, ${JSON.stringify(esc(district))}, ${JSON.stringify(esc(year))}, this)"
             style="font-size:12px;padding:5px 12px;background:#0f1d2e;color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:600;white-space:nowrap;">
             Save
           </button>
         </div>
       </div>`;
+    }
+
+    async function huntDownload(url, btn) {
+      if (!adminKey) return;
+      btn.disabled = true;
+      btn.textContent = '…';
+      try {
+        const resp = await fetch(
+          `/api/admin/proxy-pdf?url=${encodeURIComponent(url)}`,
+          { headers: { 'X-Admin-Key': adminKey } }
+        );
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const blob = await resp.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        // Use Content-Disposition filename if present, else derive from URL
+        const cd = resp.headers.get('Content-Disposition') || '';
+        const match = cd.match(/filename="([^"]+)"/);
+        a.download = match ? match[1] : (url.split('/').pop().split('?')[0] || 'document.pdf');
+        a.click();
+        URL.revokeObjectURL(a.href);
+        btn.textContent = '✓ Done';
+        btn.style.background = '#16a34a';
+      } catch (e) {
+        btn.textContent = '✗ Err';
+        btn.disabled = false;
+      }
     }
 
     async function huntSave(url, district, year, btn) {
