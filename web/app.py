@@ -4568,6 +4568,12 @@ def _entry_to_hunt_result(entry: dict, district: str, year: str, doc_type: str) 
     url     = entry.get("url", "")
     title   = entry.get("title", entry.get("filename", ""))
     snippet = entry.get("snippet", "")
+
+    # Wayback entries store the original (possibly broken) URL.
+    # Use the archived copy so the download link always works.
+    if entry.get("source") == "wayback" and entry.get("timestamp"):
+        url = f"https://web.archive.org/web/{entry['timestamp']}id_/{url}"
+
     score   = entry.get("score")
     if score is None:
         score = _hs(url, title, snippet, district, year, doc_type)
