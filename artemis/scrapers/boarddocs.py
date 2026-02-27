@@ -1,23 +1,32 @@
-"""Artemis — BoardDocs Playwright scraper.
+"""Artemis — BoardDocs JSON API scraper.
 
-Navigates the three-pane BoardDocs UI and downloads EVERY PDF attached to
-any agenda item whose title/description contains a salary/CBA keyword.
+Replaces both the legacy Playwright-based scraper (v1 of this file) and
+scripts/boarddocs_bulk.py.  Uses the fast BoardDocs public JSON API:
 
-Philosophy: grab everything, filter nothing. An item titled "Personnel
-Report" might have the CBA as Attachment C. We take all attachments from
-any item that keyword-matches.
+  BD-GetPublicMtgs?open          → full public meeting list
+  BD-GetPublicAgendaItems?open   → agenda items per meeting (POST)
 
-Key implementation details:
-  - Persistent browser context to maintain BoardDocs session state
-  - Iterates every month July 2019 – June 2025
-  - Handles both BoardDocs Pro and LT (different DOM structures)
-  - Switches Playwright frame context for iframe-embedded content
-  - Shadow DOM: queries inside document.querySelector('iframe').contentDocument
-  - Attachment links may be direct <a href> or click-to-reveal buttons
-  - 2-second delay between meeting page loads
+Key behaviours:
+  - target_years limits scan to specific school years
+  - _meeting_year() parses year from multiple API field shapes, with
+    regex fallback on meeting_date ("2019-09-24" or "09/24/2019")
+  - _extract_attachments() checks BOTH item title AND attachment filename —
+    catches CBAs attached to generic "Personnel Report" agenda items
+  - Deduplicates by unid across runs; skips if file already on disk
+  - Failed downloads are NOT added to seen-unids — they are retried next run
+  - ScraperBrain YES/NO/MAYBE pre-filter (fails open without GOOGLE_API_KEY)
+
+Two public interfaces:
+  run(district, boarddocs_url, manifest, target_years)
+      → used by artemis CLI; writes to shared CSV manifest via download_pdf()
+
+  mine_district(district, boarddocs_url, target_years, dry_run, vault_root)
+      → drop-in replacement for scripts/boarddocs_bulk.mine_district();
+        writes per-district manifest.json for auto-submit compatibility
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 import time
@@ -27,8 +36,7 @@ from typing import Optional
 import requests
 
 from artemis.config import (
-    AGENDA_KEYWORDS, BOARDDOCS_DELAY_S, PLAYWRIGHT_ARGS, USER_AGENTS,
-    NAV_TIMEOUT_MS, VAULT_ROOT, iter_months,
+    AGENDA_KEYWORDS, BOARDDOCS_DELAY_S, TARGET_YEARS, VAULT_ROOT,
 )
 from artemis.utils.downloader import download_pdf
 from artemis.utils.manifest import Manifest
@@ -36,320 +44,416 @@ from artemis.utils.logger import log_error
 
 logger = logging.getLogger("artemis")
 
-# Attachment link selectors tried in order
-_ATTACHMENT_SELECTORS = [
-    "a.public-attachment-link",
-    "[id*='view-item-public']",
-    "a[href*='/$file/']",
-    "a[href*='/files/']",
-    "a[href$='.pdf']",
-    "a[href*='.pdf']",
-]
-
-# Meeting list selectors (BoardDocs Pro vs LT differ)
-_MEETING_SELECTORS = [
-    "#playlist-item",
-    ".playlist-item",
-    "li[id*='playlist']",
-    "li.meeting-item",
-    "[data-meeting-id]",
-]
-
-# Agenda item container selectors
-_AGENDA_SELECTORS = [
-    "#agenda-items-view",
-    ".agenda-items-view",
-    "#agenda-items",
-    ".agenda-item-list",
-]
+_GENERIC_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json, text/javascript, */*; q=0.01",
+}
+_TIMEOUT = 30
+_MIN_PDF_BYTES = 10_000
+_MAX_MEETINGS = 200  # safety cap — prevent runaway iteration
 
 
-def _keyword_match(text: str) -> bool:
-    t = text.lower()
-    return any(kw in t for kw in AGENDA_KEYWORDS)
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _normalize_portal(url: str) -> str:
+    """Ensure portal URL ends at /Board.nsf (strip /Public suffix)."""
+    url = url.rstrip("/")
+    if url.endswith("/Public"):
+        url = url[: -len("/Public")]
+    if not url.startswith("http"):
+        url = "https://" + url
+    return url
 
 
 def _safe_slug(name: str) -> str:
     return re.sub(r"[^\w\-]", "_", name).strip("_")
 
 
-def _month_label(year: int, month: int) -> str:
-    import calendar
-    return f"{calendar.month_name[month]} {year}"
+def _safe_name(name: str) -> str:
+    return "".join(c if c.isalnum() or c in " -_" else "_" for c in name).strip()
 
 
-def run(district: str, boarddocs_url: str, manifest: Manifest) -> dict:
-    """Run BoardDocs scraper for one district. Returns {downloaded, errors}."""
+def _is_cba_related(text: str) -> bool:
+    t = text.lower()
+    return any(kw in t for kw in AGENDA_KEYWORDS)
+
+
+def _meeting_year(m: dict) -> int:
+    """Extract year from a meeting dict.
+
+    Tries in order:
+      1. m["year"]  (standard BoardDocs field)
+      2. ISO date in m["date"] or m["meeting_date"]: "2019-09-24"
+      3. US date in same fields: "09/24/2019"
+    Returns 0 if nothing parseable.
+    """
+    yr = m.get("year")
+    if yr:
+        try:
+            return int(yr)
+        except (ValueError, TypeError):
+            pass
+    date_str = str(m.get("date") or m.get("meeting_date") or "")
+    match = re.search(r"(\d{4})-\d{2}-\d{2}", date_str)
+    if match:
+        return int(match.group(1))
+    match = re.search(r"\d{1,2}/\d{1,2}/(\d{4})", date_str)
+    if match:
+        return int(match.group(1))
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# BoardDocs JSON API calls
+# ---------------------------------------------------------------------------
+
+def _get_meetings(portal: str, session: requests.Session) -> list[dict]:
+    """Fetch the full public meeting list via BD-GetPublicMtgs."""
+    try:
+        r = session.get(
+            f"{portal}/BD-GetPublicMtgs?open",
+            headers=_GENERIC_HEADERS,
+            timeout=_TIMEOUT,
+        )
+        r.raise_for_status()
+        data = r.json()
+        if isinstance(data, list):
+            return data
+        if isinstance(data, dict):
+            return data.get("data") or []
+        return []
+    except Exception as exc:
+        logger.warning("BoardDocs meeting API failed for %s: %s", portal, exc)
+        return []
+
+
+def _get_agenda_items(portal: str, meeting_id: str,
+                      session: requests.Session) -> list[dict]:
+    """Fetch agenda items for a single meeting via BD-GetPublicAgendaItems."""
+    try:
+        r = session.post(
+            f"{portal}/BD-GetPublicAgendaItems?open",
+            data={"current_meeting_id": meeting_id},
+            headers=_GENERIC_HEADERS,
+            timeout=_TIMEOUT,
+        )
+        r.raise_for_status()
+        data = r.json()
+        if isinstance(data, list):
+            return data
+        if isinstance(data, dict):
+            return data.get("data") or []
+        return []
+    except Exception:
+        return []
+
+
+def _extract_attachments(portal: str, items: list[dict]) -> list[dict]:
+    """Return salary/CBA PDF attachments from a meeting's agenda items.
+
+    Checks BOTH the agenda item title AND the attachment filename against
+    CBA keywords.  This catches PDFs like "certified_salary_19_20.pdf"
+    attached to a generic item titled "Personnel Report" — which the old
+    title-only check missed entirely.
+    """
+    found = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        item_title = str(item.get("title") or item.get("name") or "")
+        for key in ("files", "attachments", "documents"):
+            for att in (item.get(key) or []):
+                if not isinstance(att, dict):
+                    continue
+                att_name = str(att.get("name") or att.get("filename") or "document.pdf")
+                unid = att.get("unid") or att.get("id")
+                if not unid:
+                    continue
+                # Accept if EITHER item title OR attachment name is CBA-related
+                if not _is_cba_related(item_title) and not _is_cba_related(att_name):
+                    continue
+                pdf_url = f"{portal}/files/{unid}/$file/{att_name}"
+                found.append({
+                    "url": pdf_url,
+                    "title": item_title,
+                    "filename": att_name,
+                    "unid": unid,
+                })
+    return found
+
+
+def _download_pdf_direct(url: str, dest: Path,
+                         session: requests.Session) -> bool:
+    """Download a PDF to dest. Returns True on success."""
+    try:
+        resp = session.get(url, headers=_GENERIC_HEADERS,
+                           timeout=_TIMEOUT * 2, stream=True)
+        resp.raise_for_status()
+        data = resp.content
+        if len(data) < _MIN_PDF_BYTES:
+            return False
+        if not data.startswith(b"%PDF"):
+            return False
+        dest.write_bytes(data)
+        return True
+    except Exception as exc:
+        logger.warning("BoardDocs download failed %s: %s", url, exc)
+        return False
+
+
+# ---------------------------------------------------------------------------
+# CLI entry point — uses shared artemis CSV manifest
+# ---------------------------------------------------------------------------
+
+def run(district: str, boarddocs_url: str, manifest: Manifest,
+        target_years: Optional[list] = None) -> dict:
+    """Run BoardDocs scraper for one district.  Returns {downloaded, errors}."""
     if not boarddocs_url:
         return {"downloaded": 0, "errors": 0}
 
+    years = list(target_years) if target_years else list(TARGET_YEARS)
     counts = {"downloaded": 0, "errors": 0}
     dest_dir = VAULT_ROOT / _safe_slug(district) / "boarddocs"
     dest_dir.mkdir(parents=True, exist_ok=True)
 
-    # Normalise portal URL
-    portal = boarddocs_url.rstrip("/")
-    if portal.endswith("/Public"):
-        portal = portal[:-7]
-    if not portal.startswith("http"):
-        portal = "https://" + portal
-
+    portal = _normalize_portal(boarddocs_url)
     session = requests.Session()
 
-    try:
-        from playwright.sync_api import sync_playwright
-    except ImportError:
-        logger.warning("[%s] BoardDocs: playwright not installed — skipping", district)
+    logger.info("[%s] BoardDocs: fetching meeting list from %s", district, portal)
+    all_meetings = _get_meetings(portal, session)
+    time.sleep(BOARDDOCS_DELAY_S)
+
+    if not all_meetings:
+        logger.warning("[%s] BoardDocs: no meetings returned — portal may be private or down",
+                       district)
         return counts
 
-    try:
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True, args=PLAYWRIGHT_ARGS)
-            # Persistent context maintains session cookies across page loads
-            context = browser.new_context(
-                user_agent=USER_AGENTS[0],
-                viewport={"width": 1280, "height": 900},
-            )
-            page = context.new_page()
-            page.set_default_navigation_timeout(NAV_TIMEOUT_MS)
+    relevant = [m for m in all_meetings
+                if isinstance(m, dict) and _meeting_year(m) in years]
 
-            # Block images/fonts/media to speed up navigation
-            page.route("**/*", lambda route: (
-                route.abort()
-                if route.request.resource_type in ("image", "stylesheet", "font", "media")
-                else route.continue_()
-            ))
+    logger.info("[%s] BoardDocs: %d/%d meetings in target years",
+                district, len(relevant), len(all_meetings))
 
-            # -----------------------------------------------------------
-            # Load the portal public page
-            # -----------------------------------------------------------
-            portal_url = f"{portal}/Public"
-            try:
-                page.goto(portal_url, wait_until="networkidle")
-            except Exception as exc:
-                log_error(logger, district, "boarddocs", portal_url, f"Portal load failed: {exc}")
-                counts["errors"] += 1
-                context.close()
-                browser.close()
-                return counts
-
-            page.wait_for_timeout(2000)
-
-            # -----------------------------------------------------------
-            # Iterate month-by-month, find each meeting, download PDFs
-            # -----------------------------------------------------------
-            months_scraped = 0
-            for year, month in iter_months():
-                label = _month_label(year, month)
-                _scrape_month(
-                    page=page,
-                    district=district,
-                    portal=portal,
-                    year=year,
-                    month=month,
-                    label=label,
-                    dest_dir=dest_dir,
-                    manifest=manifest,
-                    session=session,
-                    counts=counts,
-                )
-                months_scraped += 1
-
-            logger.info(
-                "[%s] BoardDocs: scraped %d months → %d PDFs downloaded",
-                district, months_scraped, counts["downloaded"],
-            )
-
-            context.close()
-            browser.close()
-
-    except Exception as exc:
-        log_error(logger, district, "boarddocs", portal, str(exc))
-        counts["errors"] += 1
-
-    return counts
-
-
-def _scrape_month(
-    page, district: str, portal: str, year: int, month: int, label: str,
-    dest_dir: Path, manifest: Manifest, session: requests.Session, counts: dict,
-) -> None:
-    """Find and scrape all meetings in a given month."""
-
-    # Find meeting elements on the playlist
-    for sel in _MEETING_SELECTORS:
-        elements = page.query_selector_all(sel)
-        if elements:
-            break
-    else:
-        elements = []
-
-    # Filter to meetings in target month/year
-    target_meetings = []
-    for el in elements:
-        text = (el.inner_text() or "").strip()
-        # Skip executive sessions entirely
-        if "executive session" in text.lower():
+    for mtg in relevant[:_MAX_MEETINGS]:
+        mtg_id = mtg.get("unique_id") or mtg.get("id")
+        mtg_date = str(mtg.get("date") or mtg.get("meeting_date") or "unknown")
+        if not mtg_id:
             continue
-        # Check year/month match
-        if str(year) in text and (
-            _month_abbrev(month).lower() in text.lower()
-            or _month_full(month).lower() in text.lower()
-        ):
-            target_meetings.append((el, text))
 
-    if not target_meetings:
-        return
-
-    logger.debug("[%s] BoardDocs: %s — %d meetings", district, label, len(target_meetings))
-
-    for el, mtg_text in target_meetings:
+        items = _get_agenda_items(portal, mtg_id, session)
         time.sleep(BOARDDOCS_DELAY_S)
-        _scrape_meeting(
-            page=page,
-            element=el,
-            district=district,
-            portal=portal,
-            mtg_text=mtg_text,
-            year=year,
-            month=month,
-            dest_dir=dest_dir,
-            manifest=manifest,
-            session=session,
-            counts=counts,
-        )
 
-
-def _scrape_meeting(
-    page, element, district: str, portal: str, mtg_text: str,
-    year: int, month: int, dest_dir: Path, manifest: Manifest,
-    session: requests.Session, counts: dict,
-) -> None:
-    """Click a meeting, find keyword-matching agenda items, download all their PDFs."""
-
-    # Extract date from meeting text for filename
-    date_match = re.search(r"(\d{1,2})[/\-](\d{1,2})[/\-](\d{2,4})", mtg_text)
-    if date_match:
-        mo, dy, yr = date_match.groups()
-        yr = yr if len(yr) == 4 else f"20{yr}"
-        date_str = f"{yr}-{int(mo):02d}-{int(dy):02d}"
-    else:
-        date_str = f"{year}-{month:02d}-01"
-
-    try:
-        element.click()
-        # Wait for agenda items panel
-        for sel in _AGENDA_SELECTORS:
-            try:
-                page.wait_for_selector(sel, timeout=10_000)
-                break
-            except Exception:
-                pass
-        try:
-            page.wait_for_load_state("networkidle", timeout=8_000)
-        except Exception:
-            pass
-    except Exception as exc:
-        logger.debug("[%s] Could not click meeting %s: %s", district, date_str, exc)
-        counts["errors"] += 1
-        return
-
-    # Find agenda items
-    agenda_container = None
-    for sel in _AGENDA_SELECTORS:
-        agenda_container = page.query_selector(sel)
-        if agenda_container:
-            break
-
-    item_els = agenda_container.query_selector_all("[id]") if agenda_container else []
-
-    for item_el in item_els:
-        item_text = (item_el.inner_text() or "").strip()
-        if not item_text or not _keyword_match(item_text):
+        attachments = _extract_attachments(portal, items)
+        if not attachments:
             continue
 
-        # Click this agenda item to reveal attachments
-        item_id = item_el.get_attribute("id") or ""
-        try:
-            if item_id:
-                page.click(f"#{item_id}", timeout=8_000)
-            else:
-                item_el.click()
-            page.wait_for_timeout(1500)
-            try:
-                page.wait_for_load_state("networkidle", timeout=5_000)
-            except Exception:
-                pass
-        except Exception:
-            pass
-
-        # Collect attachment links — check main frame and any iframes
-        pdf_links = _collect_attachment_links(page, portal)
-
-        for href, link_text in pdf_links:
+        for att in attachments:
             try:
                 ok = download_pdf(
-                    url=href,
+                    url=att["url"],
                     district=district,
                     source="boarddocs",
                     dest_dir=dest_dir,
                     manifest=manifest,
-                    date_str=date_str,
+                    date_str=mtg_date,
                     session=session,
                 )
                 if ok:
                     counts["downloaded"] += 1
             except Exception as exc:
-                log_error(logger, district, "boarddocs", href, str(exc))
+                log_error(logger, district, "boarddocs", att["url"], str(exc))
                 counts["errors"] += 1
 
+    logger.info("[%s] BoardDocs: %d PDFs downloaded, %d errors",
+                district, counts["downloaded"], counts["errors"])
+    return counts
 
-def _collect_attachment_links(page, portal: str) -> list[tuple[str, str]]:
-    """Collect (href, text) pairs from the current page + any iframes."""
-    from urllib.parse import urlparse
 
-    found: list[tuple[str, str]] = []
-    seen: set[str] = set()
+# ---------------------------------------------------------------------------
+# Web app shim — matches scripts/boarddocs_bulk.mine_district() API exactly
+# ---------------------------------------------------------------------------
 
-    def _extract_from_frame(frame_or_page):
-        for sel in _ATTACHMENT_SELECTORS:
-            try:
-                els = frame_or_page.query_selector_all(sel)
-                for el in els:
-                    href = el.get_attribute("href") or ""
-                    if not href:
-                        continue
-                    # Make absolute
-                    if href.startswith("/"):
-                        parsed = urlparse(portal)
-                        href = f"{parsed.scheme}://{parsed.netloc}{href}"
-                    if href not in seen:
-                        text = (el.inner_text() or "").strip()
-                        found.append((href, text))
-                        seen.add(href)
-            except Exception:
-                pass
+def mine_district(
+    district: str,
+    boarddocs_url: str,
+    target_years: list,
+    dry_run: bool = False,
+    vault_root: Optional[Path] = None,
+) -> list[dict]:
+    """Mine BoardDocs for one district across target_years.
 
-    # Main frame
-    _extract_from_frame(page)
+    Drop-in replacement for scripts/boarddocs_bulk.mine_district().
+    Writes per-district manifest.json (required by auto-submit in app.py).
+    Returns list of manifest entry dicts.
 
-    # Check inside iframes (BoardDocs shadow DOM / PDF viewer iframes)
+    Failure-retry guarantee: failed downloads are NOT added to existing_unids,
+    so they will be retried on the next run.
+    """
+    if not boarddocs_url:
+        return []
+
+    root = vault_root or VAULT_ROOT
+    safe = _safe_name(district)
+    out_dir = root / safe / "boarddocs"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    portal = _normalize_portal(boarddocs_url)
+    session = requests.Session()
+
+    manifest_path = out_dir / "manifest.json"
+    existing_manifest: list[dict] = []
+    if manifest_path.exists():
+        try:
+            existing_manifest = json.loads(manifest_path.read_text())
+        except Exception:
+            pass
+
+    # Only deduplicate against successfully downloaded entries.
+    # Previously-failed unids are retried rather than permanently skipped.
+    existing_unids = {
+        e["unid"] for e in existing_manifest
+        if "unid" in e and e.get("downloaded") is True
+    }
+
+    brain = None
     try:
-        for frame in page.frames:
-            if frame == page.main_frame:
-                continue
-            _extract_from_frame(frame)
+        from scripts.scraper_brain import ScraperBrain
+        brain = ScraperBrain()
     except Exception:
         pass
 
-    return found
+    _score_fn = None
+    try:
+        from web.services.cba_hunt import _score as _cba_score
+        _score_fn = _cba_score
+    except Exception:
+        pass
 
+    logger.info("[%s] BoardDocs: fetching meeting list from %s", district, portal)
+    all_meetings = _get_meetings(portal, session)
+    time.sleep(BOARDDOCS_DELAY_S)
 
-def _month_abbrev(month: int) -> str:
-    import calendar
-    return calendar.month_abbr[month]
+    if not all_meetings:
+        logger.warning("[%s] BoardDocs: no meetings returned", district)
+        return []
 
+    relevant = [m for m in all_meetings
+                if isinstance(m, dict) and _meeting_year(m) in target_years]
 
-def _month_full(month: int) -> str:
-    import calendar
-    return calendar.month_name[month]
+    logger.info(
+        "[%s] BoardDocs: %d/%d meetings in target years %s–%s",
+        district, len(relevant), len(all_meetings),
+        min(target_years), max(target_years),
+    )
+
+    new_entries: list[dict] = []
+
+    for mtg in relevant[:_MAX_MEETINGS]:
+        mtg_id = mtg.get("unique_id") or mtg.get("id")
+        mtg_date = str(mtg.get("date") or mtg.get("meeting_date") or "unknown")
+        yr_int = _meeting_year(mtg)
+        mtg_year = str(yr_int) if yr_int else ""
+        if not mtg_id:
+            continue
+
+        items = _get_agenda_items(portal, mtg_id, session)
+        time.sleep(BOARDDOCS_DELAY_S)
+
+        attachments = _extract_attachments(portal, items)
+        if not attachments:
+            continue
+
+        logger.info("[%s] Meeting %s (%s): %d attachment(s)",
+                    district, mtg_date, mtg_year, len(attachments))
+
+        for att in attachments:
+            unid = att["unid"]
+            if unid in existing_unids:
+                logger.debug("[%s] Already have unid %s — skipping", district, unid)
+                continue
+
+            score = (_score_fn(att["url"], att["title"], "", district, mtg_year, "any")
+                     if _score_fn else 0)
+            safe_filename = "".join(
+                c if c.isalnum() or c in "._-" else "_" for c in att["filename"]
+            )
+            dest_filename = f"{mtg_year}_{mtg_date}_{safe_filename}"
+            dest = out_dir / dest_filename
+
+            entry: dict = {
+                "district": district,
+                "source": "boarddocs",
+                "url": att["url"],
+                "title": att["title"],
+                "filename": dest_filename,
+                "unid": unid,
+                "meeting_date": mtg_date,
+                "year": mtg_year,
+                "score": score,
+                "downloaded": False,
+            }
+
+            if dry_run:
+                logger.info("[%s] DRY RUN — %s (score=%d)",
+                            district, att["filename"], score)
+                entry["downloaded"] = "dry_run"
+                new_entries.append(entry)
+                existing_unids.add(unid)
+                continue
+
+            if dest.exists():
+                entry["downloaded"] = True
+                new_entries.append(entry)
+                existing_unids.add(unid)
+                continue
+
+            decision = brain.should_download(att["url"], att["title"]) if brain else "YES"
+            if decision == "NO":
+                logger.debug("[%s] ScraperBrain skipped %s (NO)",
+                             district, att["filename"])
+                continue
+
+            logger.info("[%s] Downloading %s → %s", district, att["filename"], dest_filename)
+            ok = _download_pdf_direct(att["url"], dest, session)
+            entry["downloaded"] = ok
+
+            if not ok:
+                # Do NOT add to existing_unids — allow retry on next run
+                new_entries.append(entry)
+                time.sleep(BOARDDOCS_DELAY_S)
+                continue
+
+            if decision == "MAYBE" and brain:
+                pdf_bytes = dest.read_bytes()
+                if not brain.verify_maybe(pdf_bytes):
+                    logger.debug("[%s] ScraperBrain verify_maybe rejected %s",
+                                 district, dest_filename)
+                    dest.unlink(missing_ok=True)
+                    entry["downloaded"] = False
+                    # Do NOT add to existing_unids — allow retry
+                    new_entries.append(entry)
+                    time.sleep(BOARDDOCS_DELAY_S)
+                    continue
+
+            if brain:
+                pdf_bytes = dest.read_bytes()
+                meta = brain.extract_metadata(pdf_bytes)
+                if meta:
+                    entry.update(meta)
+
+            new_entries.append(entry)
+            existing_unids.add(unid)
+            time.sleep(BOARDDOCS_DELAY_S)
+
+    all_entries = existing_manifest + new_entries
+    if not dry_run:
+        manifest_path.write_text(json.dumps(all_entries, indent=2))
+
+    downloaded = sum(1 for e in new_entries if e.get("downloaded") is True)
+    logger.info("[%s] BoardDocs: %d PDFs downloaded", district, downloaded)
+    return new_entries

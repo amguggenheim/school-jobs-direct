@@ -40,9 +40,11 @@ import requests
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_PROJECT_ROOT))
 
-from scripts.wayback_harvester import harvest_district, _load_districts, _safe_name
-from scripts.boarddocs_bulk import mine_district, _TARGET_YEARS
-from scripts.google_dorker import dork_district
+from artemis.scrapers.wayback import harvest_district
+from artemis.scrapers.boarddocs import mine_district, _safe_name
+from artemis.scrapers.google_search import dork_district
+from artemis.config import TARGET_YEARS as _TARGET_YEARS
+from artemis.main import load_districts as _load_districts
 
 logger = logging.getLogger(__name__)
 

@@ -4679,10 +4679,10 @@ async def cba_hunt_start(request: Request, background_tasks: BackgroundTasks):
                 bd_url = row.get("boarddocs_url", "")
                 results: list = []
 
-                # 1. Google Dorker — domain-restricted web search
+                # 1. Google Dorker — domain-restricted Google CSE search
                 _upd(f"Dorking {d_name}'s website…")
                 try:
-                    from scripts.google_dorker import dork_district
+                    from artemis.scrapers.google_search import dork_district
                     results.extend(dork_district(d_name, domain, year, doc_type))
                 except Exception as exc:
                     logger.warning("[Hunt:%s] Dorker: %s", job_id, exc)
@@ -4690,7 +4690,7 @@ async def cba_hunt_start(request: Request, background_tasks: BackgroundTasks):
                 # 2. Wayback Machine — archived/deleted files
                 _upd(f"Scanning Wayback Machine for {d_name}…")
                 try:
-                    from scripts.wayback_harvester import harvest_district
+                    from artemis.scrapers.wayback import harvest_district
                     wb = harvest_district(d_name, domain, dry_run=True,
                                          vault_root=_DIG_VAULT_DIR)
                     results.extend(
@@ -4702,7 +4702,7 @@ async def cba_hunt_start(request: Request, background_tasks: BackgroundTasks):
                 # 3. BoardDocs — official board meeting attachments
                 _upd(f"Scanning BoardDocs for {d_name}…")
                 try:
-                    from scripts.boarddocs_bulk import mine_district
+                    from artemis.scrapers.boarddocs import mine_district
                     y0 = int(year.split("-")[0]) if "-" in year else int(year)
                     bd = mine_district(d_name, bd_url,
                                       target_years=[y0, y0 + 1],
@@ -4712,19 +4712,6 @@ async def cba_hunt_start(request: Request, background_tasks: BackgroundTasks):
                     )
                 except Exception as exc:
                     logger.warning("[Hunt:%s] BoardDocs: %s", job_id, exc)
-
-                _upd(f"Browser-scanning BoardDocs for {d_name}…")
-                try:
-                    from scripts.boarddocs_playwright import harvest_district_browser
-                    bd_pw = harvest_district_browser(
-                        d_name, bd_url, target_years=[y0, y0 + 1],
-                        dry_run=True, vault_root=_DIG_VAULT_DIR,
-                    )
-                    results.extend(
-                        _entry_to_hunt_result(e, d_name, year, doc_type) for e in bd_pw
-                    )
-                except Exception as exc:
-                    logger.warning("[Hunt:%s] BoardDocs Browser: %s", job_id, exc)
 
                 # Deduplicate by URL and sort by score descending
                 _upd("Scoring…")
@@ -4870,8 +4857,8 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
     def _run():
         import sys as _sys
         _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-        from scripts.wayback_harvester import harvest_district
-        from scripts.boarddocs_bulk import mine_district
+        from artemis.scrapers.wayback import harvest_district
+        from artemis.scrapers.boarddocs import mine_district
 
         def _log(msg: str):
             logger.info("[BulkDig:%s] %s", job_id, msg)

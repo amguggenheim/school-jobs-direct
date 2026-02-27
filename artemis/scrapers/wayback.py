@@ -252,3 +252,200 @@ def run(
 def _safe_slug(name: str) -> str:
     import re
     return re.sub(r"[^\w\-]", "_", name).strip("_")
+
+
+def _safe_name(name: str) -> str:
+    import re
+    return re.sub(r"[^\w \-]", "_", name).strip()
+
+
+# ---------------------------------------------------------------------------
+# Web app shim — matches scripts/wayback_harvester.harvest_district() API
+# ---------------------------------------------------------------------------
+
+def harvest_district(
+    district: str,
+    domain: str,
+    dry_run: bool = False,
+    vault_root=None,
+) -> list[dict]:
+    """Harvest Wayback Machine PDFs for one district.
+
+    Drop-in replacement for scripts/wayback_harvester.harvest_district().
+    Writes per-district manifest.json for auto-submit compatibility.
+    Returns list of manifest entry dicts.
+
+    Fixes applied vs. the legacy script:
+      - Uses id_/ (raw bytes) not if_/ (archived view)          [bug 2]
+      - Kill-switch scoring filters classified/mental/bus PDFs    [bug 5]
+      - Failed downloads excluded from existing_digests — retried [bug 1]
+    """
+    import json, time as _time
+    from pathlib import Path as _Path
+
+    root = (_Path(vault_root) if vault_root else
+            _Path.home() / "Desktop" / "OneBoard_Vault")
+    safe = _safe_name(district)
+    out_dir = root / safe / "wayback"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    import requests as _req
+    session = _req.Session()
+
+    manifest_path = out_dir / "manifest.json"
+    existing_manifest: list[dict] = []
+    if manifest_path.exists():
+        try:
+            existing_manifest = json.loads(manifest_path.read_text())
+        except Exception:
+            pass
+
+    # Only deduplicate against successfully downloaded entries (bug 1 fix).
+    existing_digests = {
+        e["digest"] for e in existing_manifest
+        if e.get("downloaded") is True and "digest" in e
+    }
+
+    brain = None
+    try:
+        from scripts.scraper_brain import ScraperBrain
+        brain = ScraperBrain()
+    except Exception:
+        pass
+
+    _score_fn = None
+    try:
+        from web.services.cba_hunt import _score as _cba_score
+        _score_fn = _cba_score
+    except Exception:
+        pass
+
+    logger.info("[%s] Wayback: querying CDX for domain %s", district, domain)
+    rows = _cdx_fetch(domain)           # uses global DATE_FROM / DATE_TO
+    logger.info("[%s] Wayback: %d CDX rows before scoring", district, len(rows))
+
+    if not rows or len(rows) <= 1:
+        return existing_manifest
+
+    # Skip header row, score every candidate
+    yr_str = ""
+    scored: list[tuple[int, list[str]]] = []
+    for row in rows[1:]:
+        if len(row) < 3:
+            continue
+        original_url = row[1]
+        timestamp = row[0]
+        s = score_url(original_url, yr_str)
+        if s > 0:
+            scored.append((s, row))
+
+    scored.sort(key=lambda t: t[0], reverse=True)
+    logger.info("[%s] Wayback: %d URLs scored > 0", district, len(scored))
+
+    new_entries: list[dict] = []
+    _rate = 1.0
+
+    for _s, row in scored:
+        timestamp, original_url, digest = row[0], row[1], row[2]
+        year_hint = timestamp[:4]
+
+        if digest in existing_digests:
+            logger.debug("[%s] Already have digest %s — skipping", district, digest)
+            continue
+
+        score = (_score_fn(original_url, "", "", district, year_hint, "any")
+                 if _score_fn else _s)
+
+        url_path = original_url.split("?")[0].rstrip("/")
+        raw_filename = url_path.split("/")[-1] or "document.pdf"
+        safe_filename = "".join(
+            c if c.isalnum() or c in "._-" else "_" for c in raw_filename
+        )
+        if not safe_filename.lower().endswith(".pdf"):
+            safe_filename += ".pdf"
+        dest_filename = f"{timestamp}_{safe_filename}"
+        dest = out_dir / dest_filename
+
+        # Build raw Wayback download URL using id_ (original bytes, no HTML wrapper)
+        dl_url = f"https://web.archive.org/web/{timestamp}id_/{original_url}"
+
+        entry: dict = {
+            "district": district,
+            "source": "wayback",
+            "url": original_url,        # use "url" key (not "original_url") for app.py compat
+            "original_url": original_url,
+            "timestamp": timestamp,
+            "year_hint": year_hint,
+            "digest": digest,
+            "filename": dest_filename,
+            "score": score,
+            "downloaded": False,
+        }
+
+        if dry_run:
+            logger.info("[%s] DRY RUN — would download: %s (score=%d)",
+                        district, original_url, score)
+            entry["downloaded"] = "dry_run"
+            new_entries.append(entry)
+            continue
+
+        if dest.exists():
+            entry["downloaded"] = True
+            new_entries.append(entry)
+            existing_digests.add(digest)
+            continue
+
+        decision = brain.should_download(original_url, raw_filename) if brain else "YES"
+        if decision == "NO":
+            logger.debug("[%s] ScraperBrain skipped %s (NO)", district, original_url[:80])
+            continue
+
+        logger.info("[%s] Downloading %s (score=%d)", district, original_url, score)
+        try:
+            resp = session.get(dl_url, timeout=60, stream=True)
+            resp.raise_for_status()
+            data = resp.content
+            if len(data) < 10_000 or not data.startswith(b"%PDF"):
+                logger.debug("[%s] Skipping: not a valid PDF (%d bytes)", district, len(data))
+                # Do NOT add to existing_digests — retry on next run (bug 1 fix)
+                new_entries.append(entry)
+                _time.sleep(_rate)
+                continue
+            dest.write_bytes(data)
+            entry["downloaded"] = True
+        except Exception as exc:
+            logger.warning("[%s] Wayback download failed %s: %s", district, original_url, exc)
+            # Do NOT add to existing_digests — retry on next run (bug 1 fix)
+            new_entries.append(entry)
+            _time.sleep(_rate)
+            continue
+
+        if decision == "MAYBE" and brain:
+            pdf_bytes = dest.read_bytes()
+            if not brain.verify_maybe(pdf_bytes):
+                logger.debug("[%s] ScraperBrain verify_maybe rejected %s",
+                             district, dest_filename)
+                dest.unlink(missing_ok=True)
+                entry["downloaded"] = False
+                # Do NOT add to existing_digests — retry on next run (bug 1 fix)
+                new_entries.append(entry)
+                _time.sleep(_rate)
+                continue
+
+        if brain:
+            pdf_bytes = dest.read_bytes()
+            meta = brain.extract_metadata(pdf_bytes)
+            if meta:
+                entry.update(meta)
+
+        new_entries.append(entry)
+        existing_digests.add(digest)
+        _time.sleep(_rate)
+
+    all_entries = existing_manifest + new_entries
+    if not dry_run:
+        manifest_path.write_text(json.dumps(all_entries, indent=2))
+
+    downloaded = sum(1 for e in new_entries if e.get("downloaded") is True)
+    logger.info("[%s] Wayback: %d new PDFs downloaded", district, downloaded)
+    return new_entries

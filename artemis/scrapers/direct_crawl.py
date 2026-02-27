@@ -70,6 +70,19 @@ def _is_salary_link(href: str, text: str) -> bool:
     return any(kw in combined for kw in _CONTENT_KEYWORDS)
 
 
+def _same_domain(url: str, base_netloc: str) -> bool:
+    """Return True if url is on the same domain or a subdomain of base_netloc.
+
+    Fixes the strict netloc-equality bug that blocked hr.district.org when the
+    district website_url was www.district.org.
+    """
+    netloc = urllib.parse.urlparse(url).netloc.lower()
+    base = base_netloc.lower()
+    # Strip leading www. from base for subdomain comparison
+    bare_base = base[4:] if base.startswith("www.") else base
+    return netloc == base or netloc.endswith("." + bare_base)
+
+
 def _fetch_html(url: str, session: requests.Session) -> Optional[str]:
     try:
         resp = session.get(url, headers=_HEADERS, timeout=15)
@@ -118,11 +131,11 @@ def run(district: str, website_url: str, manifest: Manifest) -> dict:
         if abs_href.startswith("http") and _is_hr_link(abs_href, text):
             hr_links.append(abs_href)
 
-    # Deduplicate, keep same domain only
+    # Deduplicate, keep same domain or subdomain only
     parsed_base = urllib.parse.urlparse(website_url)
     hr_links = list({
         l for l in hr_links
-        if urllib.parse.urlparse(l).netloc == parsed_base.netloc
+        if _same_domain(l, parsed_base.netloc)
     })[:10]  # cap at 10 HR pages
 
     logger.info("[%s] Direct: %d HR/employment pages found", district, len(hr_links))
@@ -155,7 +168,7 @@ def run(district: str, website_url: str, manifest: Manifest) -> dict:
             sub_text = tag.get_text(strip=True)
             if (
                 sub_href not in visited
-                and urllib.parse.urlparse(sub_href).netloc == parsed_base.netloc
+                and _same_domain(sub_href, parsed_base.netloc)
                 and _is_salary_link(sub_href, sub_text)
                 and not _is_pdf_link(sub_href)
             ):

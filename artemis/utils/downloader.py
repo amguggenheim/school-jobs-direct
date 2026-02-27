@@ -127,8 +127,10 @@ def download_pdf(
     sha256 = hashlib.sha256(data).hexdigest()
     if manifest.already_have_hash(district, sha256):
         logger.debug("[%s] Duplicate content (hash match), skipping: %s", district, url[:80])
-        # Still record the URL so we don't check again
-        manifest.record(district, source, url, filename, len(data), sha256)
+        # Mark URL seen in-memory only — no manifest row, no file written.
+        # The URL will be re-checked on the next run, hit the hash gate again,
+        # and skip cleanly.  This avoids phantom CSV rows pointing to no file.
+        manifest.skip_url(url)
         return False
 
     # Save to vault

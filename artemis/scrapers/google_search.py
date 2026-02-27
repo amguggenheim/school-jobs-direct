@@ -121,3 +121,91 @@ def run(district: str, domain: str, manifest: Manifest) -> dict:
 
 def _safe_slug(name: str) -> str:
     return re.sub(r"[^\w\-]", "_", name).strip("_")
+
+
+# ---------------------------------------------------------------------------
+# Domain-restricted dorker — replaces scripts/google_dorker.dork_district()
+# ---------------------------------------------------------------------------
+
+def dork_district(
+    district: str,
+    domain: str,
+    year: str,
+    doc_type: str = "any",
+) -> list[dict]:
+    """Domain-restricted Google CSE search for salary/CBA PDFs.
+
+    Drop-in replacement for scripts/google_dorker.dork_district() without
+    the Tavily dependency.  Requires GOOGLE_API_KEY + GOOGLE_CSE_ID.
+    Returns [] (not an error) if neither key is set.
+
+    Returns list of {url, title, snippet, source, score, is_pdf} dicts,
+    sorted by score descending — same shape as hunt() results.
+    """
+    api_key = os.environ.get("GOOGLE_CSE_KEY") or os.environ.get("GOOGLE_API_KEY", "")
+    cse_id  = os.environ.get("GOOGLE_CSE_ID", "")
+
+    if not api_key or not cse_id:
+        logger.info("[%s] Dorker: no GOOGLE_CSE_KEY/GOOGLE_CSE_ID — skipping", district)
+        return []
+
+    year_start = year.split("-")[0] if "-" in year else year
+    queries = [
+        f"salary schedule {year_start} filetype:pdf",
+        f'"negotiated agreement" OR "master agreement" {year_start} filetype:pdf',
+        f'"collective bargaining" certified staff {year_start} filetype:pdf',
+        f'"compensation schedule" OR "pay schedule" teacher {year_start} filetype:pdf',
+        f'"salary grid" OR "salary matrix" teacher {year_start} filetype:pdf',
+    ]
+
+    results: list[dict] = []
+    seen: set[str] = set()
+    session = requests.Session()
+
+    for query in queries:
+        try:
+            resp = session.get(
+                _SEARCH_URL,
+                params={
+                    "key": api_key,
+                    "cx": cse_id,
+                    "q": query,
+                    "siteSearch": domain,
+                    "siteSearchFilter": "i",
+                    "num": 10,
+                },
+                timeout=15,
+            )
+            if resp.status_code != 200:
+                logger.debug("Dorker CSE %s for %s: %s",
+                             resp.status_code, domain, resp.text[:80])
+                continue
+            for item in (resp.json().get("items") or []):
+                url = item.get("link", "").strip()
+                if url and url not in seen:
+                    seen.add(url)
+                    results.append({
+                        "url": url,
+                        "title": item.get("title", ""),
+                        "snippet": item.get("snippet", ""),
+                        "source": "dorker",
+                    })
+        except Exception as exc:
+            logger.debug("Dorker CSE error: %s", exc)
+        time.sleep(GOOGLE_DELAY_S)
+
+    # Score and mark is_pdf
+    try:
+        from web.services.cba_hunt import _score as _cba_score, _is_pdf_url
+        for r in results:
+            r["score"]  = _cba_score(r["url"], r["title"], r["snippet"],
+                                     district, year, doc_type)
+            r["is_pdf"] = _is_pdf_url(r["url"])
+    except Exception:
+        for r in results:
+            r.setdefault("score", 0)
+            r.setdefault("is_pdf", r["url"].lower().endswith(".pdf"))
+
+    results.sort(key=lambda r: r["score"], reverse=True)
+    logger.info("[%s] Dorker: %d candidates on %s", district, len(results), domain)
+    return results

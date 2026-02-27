@@ -59,6 +59,14 @@ class Manifest:
     def already_have_hash(self, district: str, sha256: str) -> bool:
         return sha256 in self._hashes.get(district, set())
 
+    def skip_url(self, url: str) -> None:
+        """Mark a URL as seen in-memory without persisting to CSV.
+
+        Used for hash-duplicate URLs — prevents re-checking in this run
+        without writing a phantom manifest row that points to no file on disk.
+        """
+        self._urls.add(url)
+
     # ---------------------------------------------------------------- append
 
     def record(
