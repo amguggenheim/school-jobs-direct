@@ -117,7 +117,7 @@ def run(district: str, domain: str, manifest: Manifest) -> dict:
         url = r["url"]
         s = scorer.score(url, title=r["title"], snippet=r["snippet"], district=district)
         if s < MIN_DOWNLOAD_SCORE:
-            logger.debug("[%s] Google: score=%d, skipping %s", district, s, url[:80])
+            logger.debug("[%s] [GATE_SKIP] Google score=%d (<200): %s", district, s, url[:80])
             continue
         best_score = max(best_score, s)
         try:

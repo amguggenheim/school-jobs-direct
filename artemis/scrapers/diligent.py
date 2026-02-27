@@ -1,0 +1,211 @@
+"""Artemis — Diligent Community / HighBond board portal scraper.
+
+Handles school districts that have migrated from BoardDocs to:
+  *.community.highbond.com/Portal/
+  *.community.diligentoneplatform.com/portal/
+
+Navigation flow (all pages are server-rendered .aspx, no auth required):
+  1. /Portal/MeetingTypeList.aspx        → list of meeting-type IDs
+  2. /Portal/MeetingInformation.aspx?Id=TYPEID  → meeting IDs in onclick attrs
+  3. /Portal/MeetingAgenda.aspx?Id=MEETINGID    → PDF links (where publicly posted)
+
+Documents that require auth are silently skipped — the scraper fails open.
+PDFs are scored with the unified scorer before download.
+"""
+from __future__ import annotations
+
+import logging
+import re
+import time
+import urllib.parse
+from pathlib import Path
+from typing import Optional
+
+import requests
+from bs4 import BeautifulSoup
+
+from artemis.config import DIRECT_DELAY_S, MIN_DOWNLOAD_SCORE, VAULT_ROOT, TARGET_YEARS
+from artemis.utils import safe_slug, scorer
+from artemis.utils.downloader import download_pdf
+from artemis.utils.manifest import Manifest
+from artemis.utils.logger import log_error
+
+logger = logging.getLogger("artemis")
+
+_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+}
+
+# Cap the number of meeting types and meetings per type to avoid runaway crawls
+_MAX_MEETING_TYPES = 5
+_MAX_MEETINGS_PER_TYPE = 30
+
+
+# ---------------------------------------------------------------------------
+# URL normalisation
+# ---------------------------------------------------------------------------
+
+def _normalize_base(url: str) -> str:
+    """Return the scheme+host base URL for a Diligent portal.
+
+    Accepts any of these input formats:
+      https://dpsk12.community.highbond.com          (already correct)
+      https://dpsk12.community.highbond.com/Portal/  (strip path)
+      dpsk12.community.highbond.com                  (add https)
+    """
+    url = url.strip().rstrip("/")
+    if not url.startswith("http"):
+        url = "https://" + url
+    parsed = urllib.parse.urlparse(url)
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _fetch(url: str, session: requests.Session) -> Optional[str]:
+    try:
+        r = session.get(url, headers=_HEADERS, timeout=15)
+        r.raise_for_status()
+        return r.text
+    except Exception:
+        return None
+
+
+def _extract_meeting_type_ids(html: str) -> list[str]:
+    """Parse /Portal/MeetingTypeList.aspx for meeting-type IDs."""
+    soup = BeautifulSoup(html, "html.parser")
+    ids: list[str] = []
+    for a in soup.find_all("a", href=True):
+        m = re.search(r"/Portal/MeetingInformation\.aspx\?Id=(\d+)", a["href"], re.I)
+        if m:
+            ids.append(m.group(1))
+    return list(dict.fromkeys(ids))  # deduplicate, preserve order
+
+
+def _extract_meeting_ids(html: str) -> list[str]:
+    """Parse /Portal/MeetingInformation.aspx?Id=X for individual meeting IDs.
+
+    Meeting IDs appear in button onclick attributes like:
+      Portal.MeetingInformationPage.events.meetingClick(this, 1371, 0, 0)
+    """
+    return re.findall(
+        r"meetingClick\s*\(this\s*,\s*(\d+)\s*,",
+        html,
+        re.IGNORECASE,
+    )
+
+
+def _collect_pdf_links(html: str, base_url: str) -> list[dict]:
+    """Return all PDF link dicts {url, title} from a page."""
+    soup = BeautifulSoup(html, "html.parser")
+    found: list[dict] = []
+    for tag in soup.find_all("a", href=True):
+        href = tag["href"].strip()
+        abs_href = urllib.parse.urljoin(base_url, href)
+        low = abs_href.lower()
+        if low.endswith(".pdf") or "pdf" in urllib.parse.urlparse(abs_href).query.lower():
+            found.append({"url": abs_href, "title": tag.get_text(strip=True)})
+    return found
+
+
+def _year_in_range(year_str: str) -> bool:
+    """Return True if a 4-digit year string is within our TARGET_YEARS range."""
+    try:
+        return int(year_str) in TARGET_YEARS
+    except (ValueError, TypeError):
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Main entry point
+# ---------------------------------------------------------------------------
+
+def run(district: str, diligent_url: str, manifest: Manifest) -> dict:
+    """Run Diligent Community scraper for one district.
+
+    Returns {downloaded, errors, best_score}.
+    """
+    if not diligent_url:
+        return {"downloaded": 0, "errors": 0, "best_score": 0}
+
+    base = _normalize_base(diligent_url)
+    counts = {"downloaded": 0, "errors": 0, "best_score": 0}
+    best_score = 0
+    dest_dir = VAULT_ROOT / safe_slug(district) / "diligent"
+    session = requests.Session()
+
+    logger.info("[%s] Diligent: fetching meeting types from %s", district, base)
+
+    # Step 1: Meeting type list
+    type_list_html = _fetch(f"{base}/Portal/MeetingTypeList.aspx", session)
+    if not type_list_html:
+        logger.warning("[%s] Diligent: could not fetch MeetingTypeList", district)
+        return counts
+
+    type_ids = _extract_meeting_type_ids(type_list_html)[:_MAX_MEETING_TYPES]
+    logger.info("[%s] Diligent: %d meeting types found", district, len(type_ids))
+
+    # Step 2: Collect meeting IDs per type
+    all_meeting_ids: list[str] = []
+    for type_id in type_ids:
+        time.sleep(DIRECT_DELAY_S)
+        html = _fetch(f"{base}/Portal/MeetingInformation.aspx?Id={type_id}", session)
+        if html:
+            mtg_ids = _extract_meeting_ids(html)[:_MAX_MEETINGS_PER_TYPE]
+            all_meeting_ids.extend(mtg_ids)
+
+    # Deduplicate
+    all_meeting_ids = list(dict.fromkeys(all_meeting_ids))
+    logger.info("[%s] Diligent: %d meeting IDs collected", district, len(all_meeting_ids))
+
+    # Step 3: For each meeting, fetch the agenda page and collect PDFs
+    pdf_links: dict[str, str] = {}  # url → title
+    for mtg_id in all_meeting_ids:
+        time.sleep(DIRECT_DELAY_S)
+        agenda_url = f"{base}/Portal/MeetingAgenda.aspx?Id={mtg_id}"
+        html = _fetch(agenda_url, session)
+        if html:
+            for item in _collect_pdf_links(html, agenda_url):
+                pdf_links.setdefault(item["url"], item["title"])
+
+    logger.info("[%s] Diligent: %d PDFs discovered", district, len(pdf_links))
+
+    # Step 4: Score and download
+    for url, link_title in pdf_links.items():
+        year_m = re.search(r"\b(20(?:1[5-9]|2[0-9]))\b", url)
+        year_str = year_m.group(1) if year_m else ""
+        s = scorer.score(url, title=link_title, district=district, year=year_str)
+        if s < MIN_DOWNLOAD_SCORE:
+            logger.debug(
+                "[%s] [GATE_SKIP] Diligent score=%d (<200): %s", district, s, url[:80]
+            )
+            continue
+        best_score = max(best_score, s)
+        try:
+            ok = download_pdf(
+                url=url,
+                district=district,
+                source="diligent",
+                dest_dir=dest_dir,
+                manifest=manifest,
+                date_str="unknown",
+                session=session,
+            )
+            if ok:
+                counts["downloaded"] += 1
+        except Exception as exc:
+            log_error(logger, district, "diligent", url, str(exc))
+            counts["errors"] += 1
+
+    counts["best_score"] = best_score
+    logger.info(
+        "[%s] Diligent: %d downloaded, %d errors (best_score=%d)",
+        district, counts["downloaded"], counts["errors"], best_score,
+    )
+    return counts

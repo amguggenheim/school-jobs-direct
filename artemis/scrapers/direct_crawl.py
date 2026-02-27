@@ -206,7 +206,7 @@ def run(district: str, website_url: str, manifest: Manifest) -> dict:
         year = _extract_year(url)
         s = scorer.score(url, title=link_title, district=district, year=year)
         if s < MIN_DOWNLOAD_SCORE:
-            logger.debug("[%s] Direct: score=%d, skipping %s", district, s, url[:80])
+            logger.debug("[%s] [GATE_SKIP] Direct score=%d (<200): %s", district, s, url[:80])
             continue
         best_score = max(best_score, s)
         try:

@@ -19,6 +19,7 @@ Key behaviours:
 from __future__ import annotations
 
 import logging
+import random
 import time
 from pathlib import Path
 from typing import Optional
@@ -84,6 +85,11 @@ def _cdx_fetch(
     If target_year is provided (e.g. 2019), the date window is set to
     {target_year}-01-01 through {target_year+1}-12-31.  Without it, the
     global DATE_FROM / DATE_TO constants (full multi-year range) are used.
+
+    2026 behaviour:
+      - CDX limit capped at 100 to reduce payload size and avoid IP flagging
+      - 429: exponential backoff (2^n * 10s), honours Retry-After header
+      - 503: server-side overload; skip this district immediately (do not retry)
     """
     if target_year is not None:
         date_from = f"{target_year}0101"
@@ -92,6 +98,10 @@ def _cdx_fetch(
         date_from = DATE_FROM
         date_to   = DATE_TO
 
+    # Respect the 2026 Wayback rate-limit environment: cap each request to 100
+    # rows to reduce bandwidth fingerprint.
+    effective_limit = min(WAYBACK_CDX_LIMIT, 100)
+
     params = {
         "url": f"{domain}/*",
         "output": "json",
@@ -99,25 +109,45 @@ def _cdx_fetch(
         "collapse": "digest",
         "from": date_from,
         "to": date_to,
-        "limit": str(WAYBACK_CDX_LIMIT),
+        "limit": str(effective_limit),
         "fl": "timestamp,original,digest",
         "showResumeKey": "true",
     }
     if resume_key:
         params["resumeKey"] = resume_key
 
-    for attempt in range(3):
+    for attempt in range(4):
         try:
             resp = requests.get(CDX_API, params=params, headers=CDX_HEADERS, timeout=30)
+
             if resp.status_code == 429:
-                logger.warning("Wayback CDX 429 — backing off %ds", WAYBACK_BACKOFF_S)
-                time.sleep(WAYBACK_BACKOFF_S)
+                # Honour Retry-After if present; otherwise exponential backoff
+                retry_after = resp.headers.get("Retry-After")
+                if retry_after:
+                    try:
+                        wait = float(retry_after)
+                    except ValueError:
+                        wait = (2 ** attempt) * 10
+                else:
+                    wait = (2 ** attempt) * 10
+                logger.warning(
+                    "Wayback CDX 429 — backing off %.0fs (attempt %d)", wait, attempt + 1
+                )
+                time.sleep(wait)
                 continue
+
+            if resp.status_code == 503:
+                logger.warning(
+                    "Wayback CDX 503 — server overloaded, skipping district"
+                )
+                return []  # Caller treats empty list as zero results; district skipped
+
             resp.raise_for_status()
             rows = resp.json()
             return rows
+
         except Exception as exc:
-            if attempt < 2:
+            if attempt < 3:
                 time.sleep(2 ** attempt * 5)
             else:
                 raise exc
@@ -140,7 +170,15 @@ def run(
     school year and only the top _MAX_DOWNLOADS_PER_DISTRICT highest-scoring
     URLs are downloaded.  Without it the global date range and keyword filter
     are used (backwards-compatible with artemis.main).
+
+    Jitter at entry staggers simultaneous CDX hits from MAX_WORKERS threads
+    so no two workers collide on the first request.
     """
+    # Stagger concurrent workers: uniform 3-10s jitter prevents CDX 429 bursts
+    jitter = random.uniform(3, 10)
+    logger.debug("[%s] Wayback: jitter %.1fs before CDX", district, jitter)
+    time.sleep(jitter)
+
     counts = {"downloaded": 0, "errors": 0, "best_score": 0}
     best_score = 0
     dest_dir = VAULT_ROOT / safe_slug(district) / "wayback"
@@ -178,7 +216,7 @@ def run(
 
     logger.info("[%s] Wayback: %d CDX results", district, len(all_rows))
 
-    # Score every row and discard anything that scores <= 0.
+    # Score every row and discard anything below MIN_DOWNLOAD_SCORE.
     yr_str = str(target_year) if target_year is not None else ""
     scored: list[tuple[int, list[str]]] = []
     for row in all_rows:
@@ -188,6 +226,11 @@ def run(
         s = score_url(original_url, yr_str)
         if s >= MIN_DOWNLOAD_SCORE:
             scored.append((s, row))
+        else:
+            logger.debug(
+                "[%s] [GATE_SKIP] Wayback score=%d (<200): %s",
+                district, s, original_url[:80],
+            )
 
     # Sort descending and cap to the top N to be polite to the Archive.
     scored.sort(key=lambda t: t[0], reverse=True)

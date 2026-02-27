@@ -77,6 +77,8 @@ def load_districts(only: str | None = None) -> list[dict]:
                 "name": name,
                 "domain": row.get("domain", "").strip(),
                 "boarddocs_url": row.get("boarddocs_url", "").strip(),
+                "diligent_url": row.get("diligent_url", "").strip(),
+                "boardbook_url": row.get("boardbook_url", "").strip(),
                 "website_url": row.get("website_url", "").strip(),
             })
     return districts
@@ -108,6 +110,38 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
         except Exception as exc:
             logger.error("[%s] BoardDocs fatal: %s", name, exc)
             totals["boarddocs"] = {"downloaded": 0, "errors": 1, "best_score": 0}
+        if best_overall >= cfg.INSTANT_WIN_SCORE:
+            logger.info("[%s] INSTANT WIN (score=%d) — skipping remaining scrapers",
+                        name, best_overall)
+            return totals
+
+    # ---- Diligent Community ---------------------------------------------
+    if "diligent" in scrapers and d.get("diligent_url"):
+        logger.info("[%s] ── Diligent ──────────────────────────", name)
+        try:
+            from artemis.scrapers.diligent import run as dil_run
+            result = dil_run(name, d["diligent_url"], manifest)
+            totals["diligent"] = result
+            best_overall = max(best_overall, result.get("best_score", 0))
+        except Exception as exc:
+            logger.error("[%s] Diligent fatal: %s", name, exc)
+            totals["diligent"] = {"downloaded": 0, "errors": 1, "best_score": 0}
+        if best_overall >= cfg.INSTANT_WIN_SCORE:
+            logger.info("[%s] INSTANT WIN (score=%d) — skipping remaining scrapers",
+                        name, best_overall)
+            return totals
+
+    # ---- BoardBook -------------------------------------------------------
+    if "boardbook" in scrapers and d.get("boardbook_url"):
+        logger.info("[%s] ── BoardBook ──────────────────────────", name)
+        try:
+            from artemis.scrapers.boardbook import run as bb_run
+            result = bb_run(name, d["boardbook_url"], manifest)
+            totals["boardbook"] = result
+            best_overall = max(best_overall, result.get("best_score", 0))
+        except Exception as exc:
+            logger.error("[%s] BoardBook fatal: %s", name, exc)
+            totals["boardbook"] = {"downloaded": 0, "errors": 1, "best_score": 0}
         if best_overall >= cfg.INSTANT_WIN_SCORE:
             logger.info("[%s] INSTANT WIN (score=%d) — skipping remaining scrapers",
                         name, best_overall)
@@ -174,9 +208,9 @@ def main(argv=None):
     )
     parser.add_argument(
         "--scrapers", nargs="+",
-        choices=["boarddocs", "wayback", "google", "direct"],
-        default=["boarddocs", "wayback", "google", "direct"],
-        help="Which scrapers to run (default: all four)",
+        choices=["boarddocs", "diligent", "boardbook", "wayback", "google", "direct"],
+        default=["boarddocs", "diligent", "boardbook", "wayback", "google", "direct"],
+        help="Which scrapers to run (default: all six)",
     )
     parser.add_argument(
         "--dry-run", action="store_true",
@@ -194,6 +228,8 @@ def main(argv=None):
     log.info("Vault:    %s", cfg.VAULT_ROOT)
     log.info("Manifest: %s", cfg.MANIFEST_PATH)
     log.info("Scrapers: %s", ", ".join(args.scrapers))
+    log.info("Gate:     MIN_DOWNLOAD_SCORE=%d  INSTANT_WIN=%d",
+             cfg.MIN_DOWNLOAD_SCORE, cfg.INSTANT_WIN_SCORE)
     log.info("=" * 60)
 
     districts = load_districts(only=args.district)

@@ -62,13 +62,19 @@ _MAX_MEETINGS = 200  # safety cap — prevent runaway iteration
 # ---------------------------------------------------------------------------
 
 def _normalize_portal(url: str) -> str:
-    """Ensure portal URL ends at /Board.nsf (strip /Public suffix)."""
+    """Ensure portal URL ends at /Board.nsf/Public.
+
+    BoardDocs changed its URL scheme in 2025-26: all public API calls now
+    require the /Public suffix.  Portals stored with or without it are both
+    normalised to the /Public form here.
+    """
     url = url.rstrip("/")
-    if url.endswith("/Public"):
-        url = url[: -len("/Public")]
     if not url.startswith("http"):
         url = "https://" + url
-    return url
+    # Strip trailing /Public so we can re-add it cleanly
+    if url.endswith("/Public"):
+        url = url[: -len("/Public")]
+    return url + "/Public"
 
 
 def _safe_name(name: str) -> str:
@@ -110,10 +116,41 @@ def _meeting_year(m: dict) -> int:
 # ---------------------------------------------------------------------------
 
 def _get_meetings(portal: str, session: requests.Session) -> list[dict]:
-    """Fetch the full public meeting list via BD-GetPublicMtgs."""
+    """Fetch the full public meeting list.
+
+    BoardDocs 2025-26: the old BD-GetPublicMtgs?open endpoint returns 404.
+    The new endpoint is BD-GetMeetingsList?open (POST), accessed via the
+    /Public portal path.  Falls back to a GET attempt on the legacy path if
+    the POST returns nothing, so existing portals that have not yet migrated
+    still work.
+    """
+    # Primary: POST to new endpoint under /Public
+    try:
+        r = session.post(
+            f"{portal}/BD-GetMeetingsList?open",
+            headers=_GENERIC_HEADERS,
+            timeout=_TIMEOUT,
+            data={},
+        )
+        r.raise_for_status()
+        if r.content.strip():
+            data = r.json()
+            if isinstance(data, list) and data:
+                return data
+            if isinstance(data, dict):
+                meetings = data.get("data") or data.get("meetings") or []
+                if meetings:
+                    return meetings
+    except Exception as exc:
+        logger.debug("BoardDocs BD-GetMeetingsList failed for %s: %s", portal, exc)
+
+    # Legacy fallback: GET BD-GetPublicMtgs on the bare Board.nsf path
+    bare = portal.rstrip("/")
+    if bare.endswith("/Public"):
+        bare = bare[: -len("/Public")]
     try:
         r = session.get(
-            f"{portal}/BD-GetPublicMtgs?open",
+            f"{bare}/BD-GetPublicMtgs?open",
             headers=_GENERIC_HEADERS,
             timeout=_TIMEOUT,
         )
@@ -131,23 +168,30 @@ def _get_meetings(portal: str, session: requests.Session) -> list[dict]:
 
 def _get_agenda_items(portal: str, meeting_id: str,
                       session: requests.Session) -> list[dict]:
-    """Fetch agenda items for a single meeting via BD-GetPublicAgendaItems."""
-    try:
-        r = session.post(
-            f"{portal}/BD-GetPublicAgendaItems?open",
-            data={"current_meeting_id": meeting_id},
-            headers=_GENERIC_HEADERS,
-            timeout=_TIMEOUT,
-        )
-        r.raise_for_status()
-        data = r.json()
-        if isinstance(data, list):
-            return data
-        if isinstance(data, dict):
-            return data.get("data") or []
-        return []
-    except Exception:
-        return []
+    """Fetch agenda items for a single meeting.
+
+    Tries BD-GetAgendaItems (new 2025-26 path) first, falls back to the
+    legacy BD-GetPublicAgendaItems endpoint.
+    """
+    for endpoint in ("BD-GetAgendaItems", "BD-GetPublicAgendaItems"):
+        try:
+            r = session.post(
+                f"{portal}/{endpoint}?open",
+                data={"current_meeting_id": meeting_id},
+                headers=_GENERIC_HEADERS,
+                timeout=_TIMEOUT,
+            )
+            r.raise_for_status()
+            if not r.content.strip():
+                continue
+            data = r.json()
+            if isinstance(data, list):
+                return data
+            if isinstance(data, dict):
+                return data.get("data") or []
+        except Exception:
+            continue
+    return []
 
 
 def _extract_attachments(portal: str, items: list[dict]) -> list[dict]:
@@ -259,7 +303,7 @@ def run(district: str, boarddocs_url: str, manifest: Manifest,
                 district, mtg_year_str,
             )
             if s < MIN_DOWNLOAD_SCORE:
-                logger.debug("[%s] BoardDocs: score=%d, skipping %s", district, s, att["url"][:80])
+                logger.debug("[%s] [GATE_SKIP] BoardDocs score=%d (<200): %s", district, s, att["url"][:80])
                 continue
             best_score = max(best_score, s)
             try:
