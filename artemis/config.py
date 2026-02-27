@@ -100,6 +100,24 @@ GOOGLE_SEARCH_TERMS = [
 ]
 
 # ---------------------------------------------------------------------------
+# Safety Breaker Box — hard limits that protect external servers and bandwidth
+# ---------------------------------------------------------------------------
+
+# Stop all downloads for the session if cumulative bytes exceed this.
+MAX_SESSION_MB      = 500
+
+# If a scored result hits this threshold, treat it as a definitive match and
+# stop searching additional sources for that district.
+INSTANT_WIN_SCORE   = 1000
+
+# Maximum number of districts to process concurrently (polite parallelism).
+MAX_WORKERS         = 5
+
+# Site-response timeout (seconds). If a server doesn't respond in time,
+# Artemis cuts the connection. Separate from DOWNLOAD_TIMEOUT_S (full read).
+REQ_TIMEOUT         = 15
+
+# ---------------------------------------------------------------------------
 # Rate limits / timeouts
 # ---------------------------------------------------------------------------
 
@@ -109,7 +127,7 @@ WAYBACK_BACKOFF_S   = 60.0  # sleep on 429
 GOOGLE_DELAY_S      = 2.0   # between search API calls
 DIRECT_DELAY_S      = 1.0   # between page fetches
 
-DOWNLOAD_TIMEOUT_S  = 30    # PDF download timeout
+DOWNLOAD_TIMEOUT_S  = 30    # PDF download timeout (full content read)
 DOWNLOAD_RETRIES    = 2
 NAV_TIMEOUT_MS      = 45_000   # Playwright navigation timeout
 
