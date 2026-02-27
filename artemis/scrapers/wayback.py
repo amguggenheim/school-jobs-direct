@@ -49,6 +49,8 @@ _MAX_DOWNLOADS_PER_DISTRICT = 5
 def score_url(url: str, target_year: str = "") -> int:
     """Score a URL for salary/CBA relevance.  Positive scores are downloaded.
 
+    Thin wrapper around the unified scorer — URL-tier only, same weights.
+
     Weights (evaluated against the lowercased URL string):
       +200  per holy-grail keyword: "certified", "teacher", "cba", "negotiated"
       +100  per strong-match keyword: "salary", "schedule"
@@ -60,37 +62,8 @@ def score_url(url: str, target_year: str = "") -> int:
     signals — a document named "classified_salary_19_20.pdf" gets
     +200 (certified?) + 100 (salary) - 1000 (classified) = -700.
     """
-    u = url.lower()
-    score = 0
-
-    # Holy-grail signals
-    for kw in ("certified", "teacher", "cba", "negotiated"):
-        if kw in u:
-            score += 200
-
-    # Strong-match signals
-    for kw in ("salary", "schedule"):
-        if kw in u:
-            score += 100
-
-    # Year match — highest single bonus
-    if target_year:
-        yr = str(target_year)
-        if yr in u:
-            score += 300
-        elif len(yr) == 4:
-            # Also recognise short school-year format: 2019 → "19-20" or "19_20"
-            short = yr[-2:]
-            next_short = str(int(yr) + 1)[-2:]
-            if f"{short}-{next_short}" in u or f"{short}_{next_short}" in u:
-                score += 300
-
-    # Kill-switch — wrong category or document type
-    for kw in ("classified", "mental", "bus", "substitute", "admin", "minutes"):
-        if kw in u:
-            score -= 1000
-
-    return score
+    from artemis.utils.scorer import score as _unified_score
+    return _unified_score(url=url, year=target_year)
 
 
 # ---------------------------------------------------------------------------
@@ -164,7 +137,8 @@ def run(
     URLs are downloaded.  Without it the global date range and keyword filter
     are used (backwards-compatible with artemis.main).
     """
-    counts = {"downloaded": 0, "errors": 0}
+    counts = {"downloaded": 0, "errors": 0, "best_score": 0}
+    best_score = 0
     dest_dir = VAULT_ROOT / _safe_slug(district) / "wayback"
 
     session = requests.Session()
@@ -222,6 +196,7 @@ def run(
 
     for _score_val, row in candidates:
         timestamp, original_url, _digest = row[0], row[1], row[2]
+        best_score = max(best_score, _score_val)
 
         # Build the raw download URL (id_ = original file, no HTML wrapper)
         wayback_url = f"https://web.archive.org/web/{timestamp}id_/{original_url}"
@@ -246,6 +221,7 @@ def run(
             log_error(logger, district, "wayback", wayback_url, str(exc))
             counts["errors"] += 1
 
+    counts["best_score"] = best_score
     return counts
 
 

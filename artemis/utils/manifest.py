@@ -22,13 +22,12 @@ _FIELDNAMES = [
     "download_date", "file_size_bytes", "sha256_hash",
 ]
 
-_lock = threading.Lock()
-
 
 class Manifest:
     def __init__(self, path: Path):
         self.path = path
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
         self._urls: set[str] = set()
         self._hashes: dict[str, set[str]] = {}  # district → set of hashes
         self._load()
@@ -54,10 +53,12 @@ class Manifest:
     # ---------------------------------------------------------------- check
 
     def already_have_url(self, url: str) -> bool:
-        return url in self._urls
+        with self._lock:
+            return url in self._urls
 
     def already_have_hash(self, district: str, sha256: str) -> bool:
-        return sha256 in self._hashes.get(district, set())
+        with self._lock:
+            return sha256 in self._hashes.get(district, set())
 
     def skip_url(self, url: str) -> None:
         """Mark a URL as seen in-memory without persisting to CSV.
@@ -65,7 +66,8 @@ class Manifest:
         Used for hash-duplicate URLs — prevents re-checking in this run
         without writing a phantom manifest row that points to no file on disk.
         """
-        self._urls.add(url)
+        with self._lock:
+            self._urls.add(url)
 
     # ---------------------------------------------------------------- append
 
@@ -78,7 +80,7 @@ class Manifest:
         file_size_bytes: int,
         sha256_hash: str,
     ) -> None:
-        with _lock:
+        with self._lock:
             row = {
                 "district": district,
                 "source": source,

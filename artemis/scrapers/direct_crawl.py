@@ -23,6 +23,7 @@ from artemis.config import DIRECT_DELAY_S, VAULT_ROOT
 from artemis.utils.downloader import download_pdf
 from artemis.utils.manifest import Manifest
 from artemis.utils.logger import log_error
+from artemis.utils import scorer
 
 logger = logging.getLogger("artemis")
 
@@ -106,11 +107,12 @@ def _collect_pdf_links(html: str, base_url: str) -> list[str]:
 
 
 def run(district: str, website_url: str, manifest: Manifest) -> dict:
-    """Run direct crawl for one district. Returns {downloaded, errors}."""
+    """Run direct crawl for one district. Returns {downloaded, errors, best_score}."""
     if not website_url:
-        return {"downloaded": 0, "errors": 0}
+        return {"downloaded": 0, "errors": 0, "best_score": 0}
 
-    counts = {"downloaded": 0, "errors": 0}
+    counts = {"downloaded": 0, "errors": 0, "best_score": 0}
+    best_score = 0
     dest_dir = VAULT_ROOT / _safe_slug(district) / "direct"
     session = requests.Session()
 
@@ -184,6 +186,11 @@ def run(district: str, website_url: str, manifest: Manifest) -> dict:
     # Step 3: Download
     # ----------------------------------------------------------------
     for url in pdf_urls:
+        s = scorer.score(url, district=district)
+        if s <= 0:
+            logger.debug("[%s] Direct: score=%d, skipping %s", district, s, url[:80])
+            continue
+        best_score = max(best_score, s)
         try:
             ok = download_pdf(
                 url=url,
@@ -200,6 +207,7 @@ def run(district: str, website_url: str, manifest: Manifest) -> dict:
             log_error(logger, district, "direct", url, str(exc))
             counts["errors"] += 1
 
+    counts["best_score"] = best_score
     return counts
 
 

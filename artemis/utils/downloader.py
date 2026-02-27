@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import threading
 import time
 import urllib.parse
 import re
@@ -29,11 +30,36 @@ from typing import Optional
 import requests
 
 from artemis.config import (
-    DOWNLOAD_TIMEOUT_S, DOWNLOAD_RETRIES, MIN_PDF_BYTES, MAX_FILENAME_LENGTH
+    DOWNLOAD_TIMEOUT_S, DOWNLOAD_RETRIES, MIN_PDF_BYTES, MAX_FILENAME_LENGTH,
+    MAX_SESSION_MB, REQ_TIMEOUT,
 )
 from artemis.utils.manifest import Manifest
 
 logger = logging.getLogger("artemis")
+
+# ---------------------------------------------------------------------------
+# Session budget — caps total bytes downloaded across all threads
+# ---------------------------------------------------------------------------
+
+_session_lock = threading.Lock()
+_session_bytes = 0
+
+
+class SessionBudgetExceeded(Exception):
+    pass
+
+
+def _check_budget(n: int) -> None:
+    """Add n bytes to the session counter and raise if the budget is exceeded."""
+    global _session_bytes
+    with _session_lock:
+        _session_bytes += n
+        if _session_bytes > MAX_SESSION_MB * 1_000_000:
+            raise SessionBudgetExceeded(
+                f"Session budget {MAX_SESSION_MB} MB exceeded "
+                f"({_session_bytes / 1_000_000:.1f} MB downloaded)"
+            )
+
 
 _HEADERS = {
     "User-Agent": (
@@ -100,7 +126,11 @@ def download_pdf(
     sess = session or requests.Session()
     for attempt in range(1, DOWNLOAD_RETRIES + 2):
         try:
-            resp = sess.get(url, headers=_HEADERS, timeout=DOWNLOAD_TIMEOUT_S, stream=True)
+            resp = sess.get(
+                url, headers=_HEADERS,
+                timeout=(REQ_TIMEOUT, DOWNLOAD_TIMEOUT_S),
+                stream=True,
+            )
             resp.raise_for_status()
             data = resp.content
             break
@@ -135,6 +165,7 @@ def download_pdf(
 
     # Save to vault
     dest.write_bytes(data)
+    _check_budget(len(data))
     manifest.record(district, source, url, filename, len(data), sha256)
     logger.info("[%s] %s  ✓  %s  (%d KB)", district, source, filename[:60], len(data) // 1024)
     return True

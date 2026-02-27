@@ -44,6 +44,7 @@ import re
 import sys
 import time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 # Ensure project root is importable
@@ -92,47 +93,69 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
 
     if dry_run:
         logger.info("DRY RUN [%s] — would run scrapers: %s", name, ", ".join(scrapers))
-        return {s: {"downloaded": 0, "errors": 0} for s in scrapers}
+        return {s: {"downloaded": 0, "errors": 0, "best_score": 0} for s in scrapers}
+
+    best_overall = 0
 
     # ---- BoardDocs --------------------------------------------------------
     if "boarddocs" in scrapers and d["boarddocs_url"]:
         logger.info("[%s] ── BoardDocs ──────────────────────────", name)
         try:
             from artemis.scrapers.boarddocs import run as bd_run
-            totals["boarddocs"] = bd_run(name, d["boarddocs_url"], manifest)
+            result = bd_run(name, d["boarddocs_url"], manifest)
+            totals["boarddocs"] = result
+            best_overall = max(best_overall, result.get("best_score", 0))
         except Exception as exc:
             logger.error("[%s] BoardDocs fatal: %s", name, exc)
-            totals["boarddocs"] = {"downloaded": 0, "errors": 1}
+            totals["boarddocs"] = {"downloaded": 0, "errors": 1, "best_score": 0}
+        if best_overall >= cfg.INSTANT_WIN_SCORE:
+            logger.info("[%s] INSTANT WIN (score=%d) — skipping remaining scrapers",
+                        name, best_overall)
+            return totals
 
     # ---- Wayback ----------------------------------------------------------
     if "wayback" in scrapers and d["domain"]:
         logger.info("[%s] ── Wayback ──────────────────────────", name)
         try:
             from artemis.scrapers.wayback import run as wb_run
-            totals["wayback"] = wb_run(name, d["domain"], manifest)
+            result = wb_run(name, d["domain"], manifest)
+            totals["wayback"] = result
+            best_overall = max(best_overall, result.get("best_score", 0))
         except Exception as exc:
             logger.error("[%s] Wayback fatal: %s", name, exc)
-            totals["wayback"] = {"downloaded": 0, "errors": 1}
+            totals["wayback"] = {"downloaded": 0, "errors": 1, "best_score": 0}
+        if best_overall >= cfg.INSTANT_WIN_SCORE:
+            logger.info("[%s] INSTANT WIN (score=%d) — skipping remaining scrapers",
+                        name, best_overall)
+            return totals
 
     # ---- Google -----------------------------------------------------------
     if "google" in scrapers and d["domain"]:
         logger.info("[%s] ── Google ──────────────────────────", name)
         try:
             from artemis.scrapers.google_search import run as goog_run
-            totals["google"] = goog_run(name, d["domain"], manifest)
+            result = goog_run(name, d["domain"], manifest)
+            totals["google"] = result
+            best_overall = max(best_overall, result.get("best_score", 0))
         except Exception as exc:
             logger.error("[%s] Google fatal: %s", name, exc)
-            totals["google"] = {"downloaded": 0, "errors": 1}
+            totals["google"] = {"downloaded": 0, "errors": 1, "best_score": 0}
+        if best_overall >= cfg.INSTANT_WIN_SCORE:
+            logger.info("[%s] INSTANT WIN (score=%d) — skipping remaining scrapers",
+                        name, best_overall)
+            return totals
 
     # ---- Direct -----------------------------------------------------------
     if "direct" in scrapers and d["website_url"]:
         logger.info("[%s] ── Direct crawl ────────────────────", name)
         try:
             from artemis.scrapers.direct_crawl import run as dc_run
-            totals["direct"] = dc_run(name, d["website_url"], manifest)
+            result = dc_run(name, d["website_url"], manifest)
+            totals["direct"] = result
+            best_overall = max(best_overall, result.get("best_score", 0))
         except Exception as exc:
             logger.error("[%s] Direct fatal: %s", name, exc)
-            totals["direct"] = {"downloaded": 0, "errors": 1}
+            totals["direct"] = {"downloaded": 0, "errors": 1, "best_score": 0}
 
     return totals
 
@@ -185,15 +208,23 @@ def main(argv=None):
 
     run_start = time.time()
 
-    for i, d in enumerate(districts, 1):
-        log.info("")
-        log.info("── [%d/%d] %s ─────────────────────", i, len(districts), d["name"])
-        result = run_district(d, manifest, args.scrapers, args.dry_run)
-        per_district[d["name"]] = result
+    with ThreadPoolExecutor(max_workers=cfg.MAX_WORKERS) as pool:
+        futures = {
+            pool.submit(run_district, d, manifest, args.scrapers, args.dry_run): d
+            for d in districts
+        }
+        for fut in as_completed(futures):
+            d = futures[fut]
+            try:
+                result = fut.result()
+            except Exception as exc:
+                log.error("[%s] Unhandled error: %s", d["name"], exc)
+                result = {}
+            per_district[d["name"]] = result
 
-        for scraper, counts in result.items():
-            grand_totals["downloaded"] += counts.get("downloaded", 0)
-            grand_totals["errors"]     += counts.get("errors", 0)
+            for scraper, counts in result.items():
+                grand_totals["downloaded"] += counts.get("downloaded", 0)
+                grand_totals["errors"]     += counts.get("errors", 0)
 
     elapsed = time.time() - run_start
     m, s = divmod(int(elapsed), 60)

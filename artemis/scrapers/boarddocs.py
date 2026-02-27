@@ -41,6 +41,7 @@ from artemis.config import (
 from artemis.utils.downloader import download_pdf
 from artemis.utils.manifest import Manifest
 from artemis.utils.logger import log_error
+from artemis.utils import scorer
 
 logger = logging.getLogger("artemis")
 
@@ -212,12 +213,13 @@ def _download_pdf_direct(url: str, dest: Path,
 
 def run(district: str, boarddocs_url: str, manifest: Manifest,
         target_years: Optional[list] = None) -> dict:
-    """Run BoardDocs scraper for one district.  Returns {downloaded, errors}."""
+    """Run BoardDocs scraper for one district.  Returns {downloaded, errors, best_score}."""
     if not boarddocs_url:
-        return {"downloaded": 0, "errors": 0}
+        return {"downloaded": 0, "errors": 0, "best_score": 0}
 
     years = list(target_years) if target_years else list(TARGET_YEARS)
-    counts = {"downloaded": 0, "errors": 0}
+    counts = {"downloaded": 0, "errors": 0, "best_score": 0}
+    best_score = 0
     dest_dir = VAULT_ROOT / _safe_slug(district) / "boarddocs"
     dest_dir.mkdir(parents=True, exist_ok=True)
 
@@ -252,7 +254,18 @@ def run(district: str, boarddocs_url: str, manifest: Manifest,
         if not attachments:
             continue
 
+        yr_int = _meeting_year(mtg)
+        mtg_year_str = str(yr_int) if yr_int else ""
+
         for att in attachments:
+            s = scorer.score(
+                att["url"], att["filename"], att["title"], "",
+                district, mtg_year_str,
+            )
+            if s <= 0:
+                logger.debug("[%s] BoardDocs: score=%d, skipping %s", district, s, att["url"][:80])
+                continue
+            best_score = max(best_score, s)
             try:
                 ok = download_pdf(
                     url=att["url"],
@@ -269,8 +282,9 @@ def run(district: str, boarddocs_url: str, manifest: Manifest,
                 log_error(logger, district, "boarddocs", att["url"], str(exc))
                 counts["errors"] += 1
 
-    logger.info("[%s] BoardDocs: %d PDFs downloaded, %d errors",
-                district, counts["downloaded"], counts["errors"])
+    counts["best_score"] = best_score
+    logger.info("[%s] BoardDocs: %d PDFs downloaded, %d errors (best_score=%d)",
+                district, counts["downloaded"], counts["errors"], best_score)
     return counts
 
 

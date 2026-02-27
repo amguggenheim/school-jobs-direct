@@ -23,6 +23,7 @@ from artemis.config import (
 from artemis.utils.downloader import download_pdf
 from artemis.utils.manifest import Manifest
 from artemis.utils.logger import log_error
+from artemis.utils import scorer
 
 logger = logging.getLogger("artemis")
 
@@ -30,9 +31,12 @@ _SEARCH_URL = "https://www.googleapis.com/customsearch/v1"
 
 
 def _search(query: str, api_key: str, cse_id: str,
-            session: requests.Session) -> list[str]:
-    """Return list of PDF URLs from one Google CSE query (up to GOOGLE_MAX_RESULTS)."""
-    urls: list[str] = []
+            session: requests.Session) -> list[dict]:
+    """Return list of PDF result dicts from one Google CSE query (up to GOOGLE_MAX_RESULTS).
+
+    Each dict has keys: url, title, snippet.
+    """
+    urls: list[dict] = []
     start = 1
     while len(urls) < GOOGLE_MAX_RESULTS:
         try:
@@ -62,7 +66,11 @@ def _search(query: str, api_key: str, cse_id: str,
         for item in items:
             link = item.get("link", "")
             if link.lower().endswith(".pdf") or "pdf" in item.get("fileFormat", "").lower():
-                urls.append(link)
+                urls.append({
+                    "url": link,
+                    "title": item.get("title", ""),
+                    "snippet": item.get("snippet", ""),
+                })
 
         # Google CSE uses 10-per-page and won't return past result 100
         if not items or "nextPage" not in data.get("queries", {}):
@@ -73,33 +81,45 @@ def _search(query: str, api_key: str, cse_id: str,
 
 
 def run(district: str, domain: str, manifest: Manifest) -> dict:
-    """Run Google scraper for one district. Returns {downloaded, errors}."""
+    """Run Google scraper for one district. Returns {downloaded, errors, best_score}."""
     api_key = os.environ.get("GOOGLE_API_KEY", "")
     cse_id = os.environ.get("GOOGLE_CSE_ID", "")
 
     if not api_key or not cse_id:
         logger.warning("[%s] Google: no GOOGLE_API_KEY or GOOGLE_CSE_ID — skipping", district)
-        return {"downloaded": 0, "errors": 0}
+        return {"downloaded": 0, "errors": 0, "best_score": 0}
 
-    counts = {"downloaded": 0, "errors": 0}
+    counts = {"downloaded": 0, "errors": 0, "best_score": 0}
+    best_score = 0
     dest_dir = VAULT_ROOT / _safe_slug(district) / "google"
     session = requests.Session()
 
-    all_urls: set[str] = set()
+    # Collect unique result dicts (deduplicate by URL)
+    seen_urls: set[str] = set()
+    all_results: list[dict] = []
     for term in GOOGLE_SEARCH_TERMS:
         query = f'site:{domain} filetype:pdf "{term}"'
         logger.debug("[%s] Google: %s", district, query)
         try:
             time.sleep(GOOGLE_DELAY_S)
             found = _search(query, api_key, cse_id, session)
-            all_urls.update(found)
+            for r in found:
+                if r["url"] not in seen_urls:
+                    seen_urls.add(r["url"])
+                    all_results.append(r)
         except Exception as exc:
             log_error(logger, district, "google", query, str(exc))
             counts["errors"] += 1
 
-    logger.info("[%s] Google: %d unique PDF URLs", district, len(all_urls))
+    logger.info("[%s] Google: %d unique PDF URLs", district, len(all_results))
 
-    for url in all_urls:
+    for r in all_results:
+        url = r["url"]
+        s = scorer.score(url, title=r["title"], snippet=r["snippet"], district=district)
+        if s <= 0:
+            logger.debug("[%s] Google: score=%d, skipping %s", district, s, url[:80])
+            continue
+        best_score = max(best_score, s)
         try:
             ok = download_pdf(
                 url=url,
@@ -116,6 +136,7 @@ def run(district: str, domain: str, manifest: Manifest) -> dict:
             log_error(logger, district, "google", url, str(exc))
             counts["errors"] += 1
 
+    counts["best_score"] = best_score
     return counts
 
 

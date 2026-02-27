@@ -72,7 +72,6 @@ AGENDA_KEYWORDS = [
     "stipend",
     "collective bargaining",
     "teacher pay",
-    "classified",
     "wage",
     "ratification",
     "ratified",
