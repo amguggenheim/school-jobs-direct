@@ -105,10 +105,17 @@ class TestScoreUrl:
         s = score_url("http://school.edu/classified_salary_2019.pdf", "2019")
         assert s < 0, f"classified salary must be killed, got {s}"
 
-    def test_minutes_is_kill_switch(self):
-        """Board meeting minutes must be rejected even if 'salary' appears nearby."""
+    def test_minutes_no_longer_kill_switch(self):
+        """'minutes' is no longer a kill-switch.
+
+        Board meeting PDFs sometimes contain salary schedule attachments.
+        A URL with both 'minutes' and 'salary' should score positive so the
+        file is downloaded for downstream review rather than silently dropped.
+        """
         s = score_url("http://school.edu/board_minutes_salary_discussion.pdf", "")
-        assert s < 0, f"minutes must override salary bonus, got {s}"
+        assert s > 0, (
+            f"minutes no longer kills — 'salary' in URL should score positive, got {s}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -221,18 +228,19 @@ class TestRunPrecisionFilter:
         assert qs.get("from") == ["20190101"]
         assert qs.get("to")   == ["20201231"]
 
-    def test_top_5_cap_respected(self):
-        """At most _MAX_DOWNLOADS_PER_DISTRICT (5) PDFs are downloaded per run().
+    def test_download_cap_respected(self):
+        """At most _MAX_DOWNLOADS_PER_DISTRICT PDFs are downloaded per run().
 
         Failure = the [:_MAX_DOWNLOADS_PER_DISTRICT] slice was removed, causing
         the scraper to hammer the Wayback API with unlimited downloads.
+        Provides 20 rows so the cap is actually exercised.
         """
-        # Build 8 high-scoring certified salary rows
+        # Build 20 high-scoring certified salary rows — more than the cap of 15
         rows = [_HEADER] + [
             [f"201909{i:02d}000000",
              f"http://school.k12.co.us/certified_salary_2019_{i}.pdf",
              f"HASH{i:04d}"]
-            for i in range(1, 9)
+            for i in range(1, 21)
         ]
 
         with req_mock.Mocker() as m:

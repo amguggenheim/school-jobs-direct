@@ -36,12 +36,12 @@ from typing import Optional
 import requests
 
 from artemis.config import (
-    AGENDA_KEYWORDS, BOARDDOCS_DELAY_S, TARGET_YEARS, VAULT_ROOT,
+    AGENDA_KEYWORDS, BOARDDOCS_DELAY_S, TARGET_YEARS, VAULT_ROOT, MIN_DOWNLOAD_SCORE,
 )
+from artemis.utils import safe_slug, scorer
 from artemis.utils.downloader import download_pdf
 from artemis.utils.manifest import Manifest
 from artemis.utils.logger import log_error
-from artemis.utils import scorer
 
 logger = logging.getLogger("artemis")
 
@@ -69,10 +69,6 @@ def _normalize_portal(url: str) -> str:
     if not url.startswith("http"):
         url = "https://" + url
     return url
-
-
-def _safe_slug(name: str) -> str:
-    return re.sub(r"[^\w\-]", "_", name).strip("_")
 
 
 def _safe_name(name: str) -> str:
@@ -220,7 +216,7 @@ def run(district: str, boarddocs_url: str, manifest: Manifest,
     years = list(target_years) if target_years else list(TARGET_YEARS)
     counts = {"downloaded": 0, "errors": 0, "best_score": 0}
     best_score = 0
-    dest_dir = VAULT_ROOT / _safe_slug(district) / "boarddocs"
+    dest_dir = VAULT_ROOT / safe_slug(district) / "boarddocs"
     dest_dir.mkdir(parents=True, exist_ok=True)
 
     portal = _normalize_portal(boarddocs_url)
@@ -262,7 +258,7 @@ def run(district: str, boarddocs_url: str, manifest: Manifest,
                 att["url"], att["filename"], att["title"], "",
                 district, mtg_year_str,
             )
-            if s <= 0:
+            if s < MIN_DOWNLOAD_SCORE:
                 logger.debug("[%s] BoardDocs: score=%d, skipping %s", district, s, att["url"][:80])
                 continue
             best_score = max(best_score, s)
@@ -340,6 +336,7 @@ def mine_district(
         brain = ScraperBrain()
     except Exception:
         pass
+    logger.info("[%s] BoardDocs: ScraperBrain %s", district, "active" if brain else "disabled")
 
     _score_fn = None
     try:

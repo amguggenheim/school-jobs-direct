@@ -18,12 +18,12 @@ from typing import Optional
 import requests
 
 from artemis.config import (
-    GOOGLE_SEARCH_TERMS, GOOGLE_MAX_RESULTS, GOOGLE_DELAY_S, VAULT_ROOT,
+    GOOGLE_SEARCH_TERMS, GOOGLE_MAX_RESULTS, GOOGLE_DELAY_S, VAULT_ROOT, MIN_DOWNLOAD_SCORE,
 )
+from artemis.utils import safe_slug, scorer
 from artemis.utils.downloader import download_pdf
 from artemis.utils.manifest import Manifest
 from artemis.utils.logger import log_error
-from artemis.utils import scorer
 
 logger = logging.getLogger("artemis")
 
@@ -91,7 +91,7 @@ def run(district: str, domain: str, manifest: Manifest) -> dict:
 
     counts = {"downloaded": 0, "errors": 0, "best_score": 0}
     best_score = 0
-    dest_dir = VAULT_ROOT / _safe_slug(district) / "google"
+    dest_dir = VAULT_ROOT / safe_slug(district) / "google"
     session = requests.Session()
 
     # Collect unique result dicts (deduplicate by URL)
@@ -116,7 +116,7 @@ def run(district: str, domain: str, manifest: Manifest) -> dict:
     for r in all_results:
         url = r["url"]
         s = scorer.score(url, title=r["title"], snippet=r["snippet"], district=district)
-        if s <= 0:
+        if s < MIN_DOWNLOAD_SCORE:
             logger.debug("[%s] Google: score=%d, skipping %s", district, s, url[:80])
             continue
         best_score = max(best_score, s)
@@ -140,8 +140,6 @@ def run(district: str, domain: str, manifest: Manifest) -> dict:
     return counts
 
 
-def _safe_slug(name: str) -> str:
-    return re.sub(r"[^\w\-]", "_", name).strip("_")
 
 
 # ---------------------------------------------------------------------------
@@ -194,6 +192,7 @@ def dork_district(
                     "siteSearch": domain,
                     "siteSearchFilter": "i",
                     "num": 10,
+                    "fileType": "pdf",
                 },
                 timeout=15,
             )

@@ -27,8 +27,9 @@ import requests
 
 from artemis.config import (
     WAYBACK_DELAY_S, WAYBACK_BACKOFF_S, WAYBACK_CDX_LIMIT,
-    DATE_FROM, DATE_TO, VAULT_ROOT,
+    DATE_FROM, DATE_TO, VAULT_ROOT, MIN_DOWNLOAD_SCORE,
 )
+from artemis.utils import safe_slug
 from artemis.utils.downloader import download_pdf
 from artemis.utils.manifest import Manifest
 from artemis.utils.logger import log_error
@@ -39,7 +40,8 @@ CDX_API = "https://web.archive.org/cdx/search/cdx"
 CDX_HEADERS = {"User-Agent": "ArtemisK12Scraper/1.0 (oneboardk12.com; research)"}
 
 # Cap downloads per district to respect the Wayback API and save time.
-_MAX_DOWNLOADS_PER_DISTRICT = 5
+# 15 covers a district with 6+ school years of archived schedules plus CBA variants.
+_MAX_DOWNLOADS_PER_DISTRICT = 15
 
 
 # ---------------------------------------------------------------------------
@@ -55,12 +57,14 @@ def score_url(url: str, target_year: str = "") -> int:
       +200  per holy-grail keyword: "certified", "teacher", "cba", "negotiated"
       +100  per strong-match keyword: "salary", "schedule"
       +300  if target_year (e.g. "2019", "19-20", "19_20") appears in the URL
-     -1000  per kill-switch keyword: "classified", "mental", "bus",
-            "substitute", "admin", "minutes"
+     -1000  per kill-switch keyword (word-boundary matched): "classified",
+            "mental", "bus", "substitute", "facility", "rental", "assessment"
+            NOTE: "admin" and "minutes" intentionally excluded — they appear
+            in legitimate hosting paths and board minutes may carry schedules.
 
-    Kill-switch words immediately disqualify the URL regardless of positive
-    signals — a document named "classified_salary_19_20.pdf" gets
-    +200 (certified?) + 100 (salary) - 1000 (classified) = -700.
+    Kill-switch words disqualify the URL regardless of positive signals.
+    Word-boundary matching means "bus" kills "bus_driver.pdf" but not
+    "business_services.pdf".
     """
     from artemis.utils.scorer import score as _unified_score
     return _unified_score(url=url, year=target_year)
@@ -139,7 +143,7 @@ def run(
     """
     counts = {"downloaded": 0, "errors": 0, "best_score": 0}
     best_score = 0
-    dest_dir = VAULT_ROOT / _safe_slug(district) / "wayback"
+    dest_dir = VAULT_ROOT / safe_slug(district) / "wayback"
 
     session = requests.Session()
     all_rows: list[list[str]] = []
@@ -182,7 +186,7 @@ def run(
             continue
         original_url = row[1]
         s = score_url(original_url, yr_str)
-        if s > 0:
+        if s >= MIN_DOWNLOAD_SCORE:
             scored.append((s, row))
 
     # Sort descending and cap to the top N to be polite to the Archive.
@@ -223,11 +227,6 @@ def run(
 
     counts["best_score"] = best_score
     return counts
-
-
-def _safe_slug(name: str) -> str:
-    import re
-    return re.sub(r"[^\w\-]", "_", name).strip("_")
 
 
 def _safe_name(name: str) -> str:
@@ -312,7 +311,7 @@ def harvest_district(
         original_url = row[1]
         timestamp = row[0]
         s = score_url(original_url, yr_str)
-        if s > 0:
+        if s >= MIN_DOWNLOAD_SCORE:
             scored.append((s, row))
 
     scored.sort(key=lambda t: t[0], reverse=True)

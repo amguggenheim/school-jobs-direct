@@ -19,11 +19,11 @@ from typing import Optional
 import requests
 from bs4 import BeautifulSoup
 
-from artemis.config import DIRECT_DELAY_S, VAULT_ROOT
+from artemis.config import DIRECT_DELAY_S, VAULT_ROOT, MIN_DOWNLOAD_SCORE
+from artemis.utils import safe_slug, scorer
 from artemis.utils.downloader import download_pdf
 from artemis.utils.manifest import Manifest
 from artemis.utils.logger import log_error
-from artemis.utils import scorer
 
 logger = logging.getLogger("artemis")
 
@@ -40,10 +40,12 @@ _HR_PATTERNS = [
     "jobs", "staff", "salary", "compensation", "benefits",
 ]
 
-# Keywords that suggest a page or PDF link is about salary/CBA
+# Keywords that suggest a sub-page is worth crawling for salary/CBA PDFs.
+# Used only for HTML sub-page navigation — NOT for PDF filtering (scorer handles that).
 _CONTENT_KEYWORDS = [
     "salary", "compensation", "benefits", "cba", "agreement",
     "negotiated", "collective", "certified", "licensed",
+    "pay", "staff", "personnel", "schedule",
 ]
 
 
@@ -59,6 +61,12 @@ def _robots_allows(base_url: str, path: str) -> bool:
 
 def _is_pdf_link(href: str) -> bool:
     return href.lower().endswith(".pdf") or "pdf" in urllib.parse.urlparse(href).query.lower()
+
+
+def _extract_year(text: str) -> str:
+    """Extract a 4-digit school-related year (2015–2030) from a URL or filename."""
+    m = re.search(r"\b(20(?:1[5-9]|2[0-9]))\b", text)
+    return m.group(1) if m else ""
 
 
 def _is_hr_link(href: str, text: str) -> bool:
@@ -93,16 +101,21 @@ def _fetch_html(url: str, session: requests.Session) -> Optional[str]:
         return None
 
 
-def _collect_pdf_links(html: str, base_url: str) -> list[str]:
-    """Return absolute PDF URLs from a page that look salary-related."""
+def _collect_pdf_links(html: str, base_url: str) -> list[dict]:
+    """Return all absolute PDF link dicts from a page: {url, title}.
+
+    No salary pre-filter here — the scorer in run() handles filtering.
+    Returning the link text as 'title' lets the scorer pick up phrases like
+    "Staff Pay Schedules" on a generic URL (/files/document.pdf) that would
+    score zero on URL keywords alone.
+    """
     soup = BeautifulSoup(html, "html.parser")
     found = []
     for tag in soup.find_all("a", href=True):
         href = tag["href"].strip()
-        text = tag.get_text(strip=True)
         abs_href = urllib.parse.urljoin(base_url, href)
-        if _is_pdf_link(abs_href) and _is_salary_link(abs_href, text):
-            found.append(abs_href)
+        if _is_pdf_link(abs_href):
+            found.append({"url": abs_href, "title": tag.get_text(strip=True)})
     return found
 
 
@@ -113,7 +126,7 @@ def run(district: str, website_url: str, manifest: Manifest) -> dict:
 
     counts = {"downloaded": 0, "errors": 0, "best_score": 0}
     best_score = 0
-    dest_dir = VAULT_ROOT / _safe_slug(district) / "direct"
+    dest_dir = VAULT_ROOT / safe_slug(district) / "direct"
     session = requests.Session()
 
     # ----------------------------------------------------------------
@@ -142,8 +155,10 @@ def run(district: str, website_url: str, manifest: Manifest) -> dict:
 
     logger.info("[%s] Direct: %d HR/employment pages found", district, len(hr_links))
 
-    # Also collect PDFs directly from the home page
-    pdf_urls: set[str] = set(_collect_pdf_links(html, website_url))
+    # pdf_links: url → link_text (dedup by URL; first title seen wins)
+    pdf_links: dict[str, str] = {}
+    for item in _collect_pdf_links(html, website_url):
+        pdf_links.setdefault(item["url"], item["title"])
 
     # ----------------------------------------------------------------
     # Step 2: Visit each HR page (and one sub-level) for PDF links
@@ -161,7 +176,8 @@ def run(district: str, website_url: str, manifest: Manifest) -> dict:
         visited.add(hr_url)
 
         # Collect PDFs from this HR page
-        pdf_urls.update(_collect_pdf_links(hr_html, hr_url))
+        for item in _collect_pdf_links(hr_html, hr_url):
+            pdf_links.setdefault(item["url"], item["title"])
 
         # One level deeper: sub-links from HR page that are salary-related
         hr_soup = BeautifulSoup(hr_html, "html.parser")
@@ -177,17 +193,19 @@ def run(district: str, website_url: str, manifest: Manifest) -> dict:
                 time.sleep(DIRECT_DELAY_S)
                 sub_html = _fetch_html(sub_href, session)
                 if sub_html:
-                    pdf_urls.update(_collect_pdf_links(sub_html, sub_href))
+                    for item in _collect_pdf_links(sub_html, sub_href):
+                        pdf_links.setdefault(item["url"], item["title"])
                 visited.add(sub_href)
 
-    logger.info("[%s] Direct: %d salary PDFs discovered", district, len(pdf_urls))
+    logger.info("[%s] Direct: %d PDFs discovered", district, len(pdf_links))
 
     # ----------------------------------------------------------------
     # Step 3: Download
     # ----------------------------------------------------------------
-    for url in pdf_urls:
-        s = scorer.score(url, district=district)
-        if s <= 0:
+    for url, link_title in pdf_links.items():
+        year = _extract_year(url)
+        s = scorer.score(url, title=link_title, district=district, year=year)
+        if s < MIN_DOWNLOAD_SCORE:
             logger.debug("[%s] Direct: score=%d, skipping %s", district, s, url[:80])
             continue
         best_score = max(best_score, s)
@@ -211,5 +229,3 @@ def run(district: str, website_url: str, manifest: Manifest) -> dict:
     return counts
 
 
-def _safe_slug(name: str) -> str:
-    return re.sub(r"[^\w\-]", "_", name).strip("_")

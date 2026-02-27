@@ -105,6 +105,11 @@ GOOGLE_SEARCH_TERMS = [
 # Stop all downloads for the session if cumulative bytes exceed this.
 MAX_SESSION_MB      = 500
 
+# Minimum score for a candidate URL to be downloaded.
+# Requires at least one holy-grail keyword (+200) or two strong-match keywords
+# (+100 each) — a single "schedule" alone (+100) is too ambiguous to act on.
+MIN_DOWNLOAD_SCORE  = 200
+
 # If a scored result hits this threshold, treat it as a definitive match and
 # stop searching additional sources for that district.
 INSTANT_WIN_SCORE   = 1000

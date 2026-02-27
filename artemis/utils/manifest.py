@@ -43,8 +43,9 @@ class Manifest:
         with open(self.path, newline="", encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 url = row.get("url", "").strip()
-                if url:
-                    self._urls.add(url)
+                if not url:
+                    continue  # skip malformed rows entirely — no URL, no hash load
+                self._urls.add(url)
                 district = row.get("district", "").strip()
                 h = row.get("sha256_hash", "").strip()
                 if district and h:

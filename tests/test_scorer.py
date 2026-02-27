@@ -80,26 +80,61 @@ class TestRichTitleAddsScore:
 
 
 # ---------------------------------------------------------------------------
-# test_kill_switch_in_title_dominates
+# test_kill_switch_url_only
 # ---------------------------------------------------------------------------
 
-class TestKillSwitchInTitleDominates:
-    """'classified' or other kill-switch words in title must drop score below 0."""
+class TestKillSwitchUrlOnly:
+    """Kill-switches fire on the URL only — rich text (title/snippet/filename) is positive-only.
 
-    def test_classified_in_title(self):
+    Design rationale: rich text rescues borderline URLs; it must never kill them.
+    A document titled "Classified Staff Salary Schedule" with a clean salary URL
+    should be downloaded — it may contain both certified and classified salary tables.
+    Kill-switch tokens only mean something when they appear in the URL itself.
+    """
+
+    def test_classified_in_url_kills(self):
+        """'classified' as a word-boundary token in the URL kills the document."""
+        url = "http://district.edu/classified_salary_schedule_2022.pdf"
+        s = score(url=url)
+        assert s < 0, f"classified in URL must kill score, got {s}"
+
+    def test_classified_in_title_does_not_kill(self):
+        """'classified' in title alone (clean salary URL) must NOT kill the document.
+
+        salary_schedule_2022.pdf is a strong positive URL.  'Classified' in the
+        title might mean a combined certified+classified salary document — keep it.
+        """
         url = "http://district.edu/salary_schedule_2022.pdf"
         s = score(url=url, title="Classified Staff Salary Schedule")
-        assert s < 0, f"classified in title must kill score, got {s}"
+        assert s > 0, (
+            f"classified in title alone should not kill a clean salary URL, got {s}"
+        )
 
-    def test_mental_in_snippet(self):
+    def test_mental_in_url_kills(self):
+        """'mental' as a word-boundary token in the URL kills the document."""
+        url = "http://district.edu/docs/mental_health_salary.pdf"
+        s = score(url=url)
+        assert s < 0, f"mental in URL must kill score, got {s}"
+
+    def test_mental_in_snippet_does_not_kill(self):
+        """'mental' in snippet alone does NOT kill a salary URL.
+
+        The salary URL is the primary signal. Text context only adds positive weight.
+        """
         url = "http://district.edu/docs/cert_salary.pdf"
         s = score(url=url, snippet="mental health support salary information")
-        assert s < 0, f"mental in snippet must kill score, got {s}"
+        assert s > 0, f"mental in snippet alone should not kill a salary URL, got {s}"
 
-    def test_minutes_in_filename(self):
+    def test_minutes_in_filename_is_neutral(self):
+        """'minutes' is not a kill-switch at all (URL or rich text).
+
+        Board minutes PDFs sometimes carry salary schedule attachments; missing
+        them is more costly than downloading an extra board minutes document.
+        A filename with 'minutes' and no salary keywords → score = 0 (not < 0).
+        """
         url = "http://district.edu/docs/file.pdf"
         s = score(url=url, filename="board_minutes_april_2022.pdf")
-        assert s < 0, f"minutes in filename must kill score, got {s}"
+        assert s == 0, f"minutes in filename with no salary keywords should score 0, got {s}"
 
 
 # ---------------------------------------------------------------------------

@@ -4,46 +4,84 @@ Single source of truth for PDF relevance scoring. All scrapers call score()
 instead of maintaining their own scoring logic.
 
 Two scoring tiers:
-  URL tier   — applied to the URL alone (identical weights to score_url() in
-               wayback.py; preserves all test_wayback_precision.py assertions)
-  Rich tier  — additive bonus applied when filename/title/snippet are non-empty
+  URL tier   — applied to the URL alone (keyword matching + kill-switches)
+  Rich tier  — additive bonus when filename/title/snippet are provided
+               Rich tier is POSITIVE ONLY — no kill-switches here.
+               Its job is to rescue borderline URLs with extra context.
 
 INSTANT_WIN_SCORE = 1000 requires multiple strong signals firing simultaneously
 (e.g. district name + year + holy-grail keyword + doc-type phrase).
 
 No artificial 0-100 cap.
+
+Kill-switch rules:
+  - Applied in URL tier ONLY (not double-counted in rich tier)
+  - Use word-boundary matching, not substring matching
+    e.g. "bus" kills "bus_driver.pdf" but NOT "business_services.pdf"
+  - "admin" and "minutes" are intentionally excluded — they appear in
+    legitimate URL paths too often and cause false negatives
 """
 from __future__ import annotations
 
 import re
 
 # ---------------------------------------------------------------------------
-# URL-tier constants (must exactly match the old score_url() in wayback.py)
+# URL-tier constants
 # ---------------------------------------------------------------------------
 
 _URL_HOLY_GRAIL   = ("certified", "teacher", "cba", "negotiated")
 _URL_STRONG_MATCH = ("salary", "schedule")
-_URL_KILL_SWITCH  = (
-    "classified", "mental", "bus", "substitute", "admin", "minutes",
-    # Non-salary "schedule" documents — "schedule" alone (+100) would otherwise pass
-    "facility", "facilities", "rental", "assessment", "requester",
-    "bell_schedule", "game_schedule", "event_schedule",
-    # Job/position descriptions (e.g. superintendent_job_description.pdf)
-    "job_description", "job_desc", "position_description",
+
+# Kill-switches — only applied via word-boundary regex, only in URL tier.
+# "admin" removed: too many legitimate paths like /admin/documents/salary.pdf
+# "minutes" removed: board minutes often contain salary schedule attachments
+_URL_KILL_WORDS = (
+    "classified",
+    "mental",
+    "bus",
+    "substitute",
+    "facility",
+    "facilities",
+    "rental",
+    "assessment",
+    "requester",
+    # NOTE: "bell", "game", "event" removed — they appear in legitimate
+    # school names (/bell/salary.pdf, /evergreen-events/) and would cause
+    # false negatives.  The compound phrases below handle the actual bad
+    # patterns (bell_schedule, game_schedule, etc.) without those risks.
+    "job_description",
+    "job_desc",
+    "position_description",
+)
+
+# Pre-compiled word-boundary pattern for kill-switches.
+# Matches whole words separated by common URL delimiters: / - _ . ? & =
+_KILL_PATTERN = re.compile(
+    r"(?:^|[/\-_\.?&= ])"
+    r"("
+    + "|".join(re.escape(kw) for kw in _URL_KILL_WORDS)
+    + r")"
+    r"(?:$|[/\-_\.?&= ])",
+    re.IGNORECASE,
+)
+
+# Compound kill phrases — underscore and dash variants only.
+# Space variants omitted: URLs never contain literal spaces, so
+# "bell schedule" (with space) was dead code here.
+_URL_KILL_PHRASES = (
+    "bell_schedule", "bell-schedule",
+    "game_schedule", "game-schedule",
+    "event_schedule", "event-schedule",
 )
 
 # ---------------------------------------------------------------------------
-# Rich-tier constants
+# Rich-tier constants (POSITIVE SIGNALS ONLY — no kill-switches)
 # ---------------------------------------------------------------------------
 
 _RICH_HOLY_GRAIL   = ("certified", "teacher", "cba", "negotiated", "licensed", "ratif")
-_RICH_STRONG_MATCH = ("salary", "schedule", "agreement", "compensation")
-_RICH_KILL_SWITCH  = (
-    "classified", "mental", "bus", "substitute", "admin", "minutes",
-    "facility", "facilities", "rental", "assessment", "requester",
-)
+_RICH_STRONG_MATCH = ("salary", "schedule", "agreement", "compensation", "pay")
 
-# doc-type phrases that confirm this is the right document type
+# Doc-type phrases that confirm this is the right document type
 _DOC_TYPE_PHRASES = (
     "salary schedule",
     "collective bargaining",
@@ -55,6 +93,11 @@ _DOC_TYPE_PHRASES = (
     "salary matrix",
     "teacher salary",
     "certified salary",
+    "licensed staff salary",
+    "certified staff",
+    "teacher pay",
+    "personnel salary",
+    "staff compensation",
 )
 
 # Small common words to exclude from district-name bonus
@@ -63,6 +106,22 @@ _DISTRICT_STOPWORDS = frozenset({
     "public", "school", "schools", "district", "unified", "community",
     "county", "city",
 })
+
+
+def _count_kill_words(text: str) -> int:
+    """Count kill-switch matches using word-boundary matching.
+
+    Returns the number of kill-switch words found. Each one costs -1000.
+    Uses regex word boundaries based on common URL/path delimiters so that
+    'bus' matches '/bus_driver/' but not '/business/'.
+    """
+    count = len(_KILL_PATTERN.findall(text.lower()))
+    # Also check compound phrases (substring is fine — they're specific)
+    t = text.lower()
+    for phrase in _URL_KILL_PHRASES:
+        if phrase in t:
+            count += 1
+    return count
 
 
 def score(
@@ -93,7 +152,7 @@ def score(
     total = 0
 
     # ------------------------------------------------------------------
-    # URL tier — identical to the old score_url() behaviour
+    # URL tier
     # ------------------------------------------------------------------
     u = url.lower()
 
@@ -115,12 +174,11 @@ def score(
             if f"{short}-{next_short}" in u or f"{short}_{next_short}" in u:
                 total += 300
 
-    for kw in _URL_KILL_SWITCH:
-        if kw in u:
-            total -= 1000
+    # Kill-switches — word-boundary matching, URL tier ONLY
+    total -= _count_kill_words(u) * 1000
 
     # ------------------------------------------------------------------
-    # Rich tier — additive; only fires when extra context is provided
+    # Rich tier — POSITIVE SIGNALS ONLY, no kill-switches
     # ------------------------------------------------------------------
     rich_text = " ".join(filter(None, [filename, title, snippet])).lower()
     if not rich_text.strip():
@@ -136,7 +194,7 @@ def score(
         if kw in rich_text:
             total += 75
 
-    # Year in text (higher confidence signal than URL)
+    # Year in text
     if year:
         yr = str(year)
         if yr in rich_text:
@@ -160,10 +218,5 @@ def score(
         if phrase in rich_text:
             total += 200
             break  # only count once
-
-    # Kill-switch in text
-    for kw in _RICH_KILL_SWITCH:
-        if kw in rich_text:
-            total -= 1000
 
     return total

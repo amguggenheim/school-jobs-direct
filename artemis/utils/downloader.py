@@ -85,15 +85,15 @@ def sanitize_filename(raw: str) -> str:
     # Spaces → underscores; keep alphanumeric, dash, dot, underscore
     stem = re.sub(r"\s+", "_", stem)
     stem = re.sub(r"[^\w.\-]", "_", stem)
-    # Collapse multiple underscores
-    stem = re.sub(r"_+", "_", stem).strip("_")
+    # Collapse multiple underscores; only strip leading (not trailing) underscores
+    stem = re.sub(r"_+", "_", stem).lstrip("_")
     # Truncate
     return stem[:MAX_FILENAME_LENGTH]
 
 
 def build_filename(source: str, date_str: str, url: str) -> str:
     """Return the final filename for a PDF."""
-    raw_name = url.rstrip("/").split("/")[-1] or "document"
+    raw_name = urllib.parse.urlparse(url).path.rstrip("/").split("/")[-1] or "document"
     safe_name = sanitize_filename(raw_name)
     safe_date = re.sub(r"[^\d\-]", "", date_str)[:10] or "unknown"
     return f"{source}_{safe_date}_{safe_name}.pdf"
