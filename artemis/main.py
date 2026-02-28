@@ -145,7 +145,7 @@ def load_districts(only: str | None = None) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 def run_district(d: dict, manifest: Manifest, scrapers: list[str],
-                 dry_run: bool) -> dict:
+                 dry_run: bool, vault_root: Path = None) -> dict:
     """Run all scrapers for one district via a unified Scout → Score → Download pipeline.
 
     Phase 1 (Scout): every scraper calls discover() and returns candidate URLs.
@@ -161,6 +161,7 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
     from artemis.utils.logger import log_error as _log_error
 
     name = d["name"]
+    _vault_root = vault_root or cfg.VAULT_ROOT
 
     if dry_run:
         logger.info("DRY RUN [%s] — would run scrapers: %s", name, ", ".join(scrapers))
@@ -275,7 +276,7 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
         logger.info("[%s] [%s_FOUND] score=%d  %s",
                     name, source.upper(), s, (cand.get("title") or url)[:80])
 
-        dest_dir = cfg.VAULT_ROOT / safe_slug(name) / source
+        dest_dir = _vault_root / safe_slug(name) / source
         try:
             ok = download_pdf(
                 url=url,

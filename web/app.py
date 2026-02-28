@@ -1699,25 +1699,33 @@ async def salary_roi(body: dict):
                 rows = cur.fetchall()
                 return {r[0]: r[1] for r in rows}
 
-            ba_schedule = _fetch_lane(current_lane)
-            ma_schedule = _fetch_lane(target_lane)
+            _lane_fallbacks = {
+                "BA": [], "BA+15": ["BA"], "BA+30": ["BA+15", "BA"],
+                "BA+45": ["BA+30", "BA+15", "BA"],
+                "BA+60": ["BA+45", "BA+30", "BA+15", "BA"],
+                "BA+90": ["BA+60", "BA+45", "BA+30", "BA+15", "BA"],
+                "MA": [], "MA+15": ["MA"], "MA+30": ["MA+15", "MA"],
+                "MA+45": ["MA+30", "MA+15", "MA"],
+                "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
+                "MA+90": ["MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+                "PhD": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+                "EdD": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+                "DOC": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+            }
 
-            # Try lane fallbacks if target not found
+            ba_schedule = _fetch_lane(current_lane)
+            # Fallback for current lane — e.g. district stores BA but user is at BA+15
+            if not ba_schedule:
+                for fb in _lane_fallbacks.get(current_lane, []):
+                    ba_schedule = _fetch_lane(fb)
+                    if ba_schedule:
+                        current_lane = fb
+                        break
+
+            ma_schedule = _fetch_lane(target_lane)
+            # Fallback for target lane
             if not ma_schedule:
-                fallbacks = {
-                    "BA": [], "BA+15": ["BA"], "BA+30": ["BA+15", "BA"],
-                    "BA+45": ["BA+30", "BA+15", "BA"],
-                    "BA+60": ["BA+45", "BA+30", "BA+15", "BA"],
-                    "BA+90": ["BA+60", "BA+45", "BA+30", "BA+15", "BA"],
-                    "MA": [], "MA+15": ["MA"], "MA+30": ["MA+15", "MA"],
-                    "MA+45": ["MA+30", "MA+15", "MA"],
-                    "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
-                    "MA+90": ["MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-                    "PhD": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-                    "EdD": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-                    "DOC": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-                }
-                for fb in fallbacks.get(target_lane, []):
+                for fb in _lane_fallbacks.get(target_lane, []):
                     ma_schedule = _fetch_lane(fb)
                     if ma_schedule:
                         target_lane = fb
@@ -5029,74 +5037,63 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
 
     def _run():
         import sys as _sys
+        import threading as _threading
         _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-        from artemis.scrapers.wayback import harvest_district
-        from artemis.scrapers.boarddocs import mine_district
+        from artemis.main import load_districts, run_district as _art_run_district
+        from artemis.utils.manifest import Manifest as _ArtManifest
+        from artemis.utils import safe_slug as _safe_slug
+
+        _ALL_SCRAPERS = ["boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"]
 
         def _log(msg: str):
             logger.info("[BulkDig:%s] %s", job_id, msg)
             if job_id in _dig_jobs:
                 _dig_jobs[job_id]["log"].append(msg)
 
+        art_manifest = _ArtManifest(_DIG_VAULT_DIR / "manifest.csv")
         summary = {}
         try:
             for row in districts:
                 name = row["district"]
-                summary[name] = {"wayback": 0, "boarddocs": 0, "queued": 0}
+                summary[name] = {"total": 0, "queued": 0}
                 _dig_jobs[job_id]["current_district"] = name
 
-                if source in ("wayback", "both"):
-                    _log(f"[{name}] Wayback: scanning archived PDFs…")
-                    try:
-                        entries = harvest_district(
-                            name, row["domain"],
-                            dry_run=False, vault_root=_DIG_VAULT_DIR,
-                        )
-                        n = sum(1 for e in entries if e.get("downloaded") is True)
-                        summary[name]["wayback"] = n
-                        _log(f"[{name}] Wayback: {n} PDFs downloaded")
-                    except Exception as exc:
-                        _log(f"[{name}] Wayback error: {exc}")
+                # Load full district profile from Artemis CSV —
+                # this has the correct portal URLs (Diligent / BoardDocs / BoardBook)
+                # and runs _dna_check() to set portal_type so the right scraper fires.
+                loaded = load_districts(only=name)
+                if not loaded:
+                    _log(f"[{name}] Not found in Artemis district CSV — skipping")
+                    _dig_jobs[job_id]["districts_done"] += 1
+                    _dig_jobs[job_id]["summary"] = dict(summary)
+                    continue
 
-                if source in ("boarddocs", "both"):
-                    _log(f"[{name}] BoardDocs: scanning meetings {min(years)}–{max(years)}…")
-                    try:
-                        entries = mine_district(
-                            name, row["boarddocs_url"],
-                            target_years=years,
-                            dry_run=False, vault_root=_DIG_VAULT_DIR,
-                        )
-                        n = sum(1 for e in entries if e.get("downloaded") is True)
-                        summary[name]["boarddocs"] = n
-                        _log(f"[{name}] BoardDocs: {n} PDFs downloaded")
-                    except Exception as exc:
-                        _log(f"[{name}] BoardDocs error: {exc}")
+                d = loaded[0]
+                portal = d.get("portal_type") or "web-only"
+                _log(f"[{name}] Portal: {portal} — running all scrapers…")
+
+                try:
+                    result = _art_run_district(
+                        d, art_manifest, _ALL_SCRAPERS,
+                        dry_run=False, vault_root=_DIG_VAULT_DIR,
+                    )
+                    n = sum(c.get("downloaded", 0) for c in result.values())
+                    summary[name]["total"] = n
+                    detail = " · ".join(
+                        f"{src}:{c['downloaded']}"
+                        for src, c in result.items() if c.get("downloaded", 0) > 0
+                    )
+                    _log(f"[{name}] {n} PDFs downloaded" + (f" ({detail})" if detail else ""))
+                except Exception as exc:
+                    _log(f"[{name}] Error: {exc}")
 
                 # Auto-submit to wizard extraction queue
                 if auto_submit:
                     _log(f"[{name}] Queuing PDFs for Gemini extraction…")
                     queued = 0
-                    for src_name in ("wayback", "boarddocs"):
-                        vault_src_dir = _DIG_VAULT_DIR / _safe_vault_name(name) / src_name
-                        if not vault_src_dir.exists():
-                            continue
-                        manifest_path = vault_src_dir / "manifest.json"
-                        if not manifest_path.exists():
-                            continue
-                        try:
-                            manifest = json.loads(manifest_path.read_text())
-                        except Exception:
-                            continue
-                        for entry in manifest:
-                            if not entry.get("downloaded") is True:
-                                continue
-                            if entry.get("wizard_queued"):
-                                continue
-                            if entry.get("score", 0) < 35:
-                                continue
-                            pdf_path = vault_src_dir / entry["filename"]
-                            if not pdf_path.exists():
-                                continue
+                    district_dir = _DIG_VAULT_DIR / _safe_slug(name)
+                    if district_dir.exists():
+                        for pdf_path in sorted(district_dir.rglob("*.pdf")):
                             try:
                                 pdf_bytes = pdf_path.read_bytes()
                                 wiz_job_id = _uuid.uuid4().hex[:10]
@@ -5107,30 +5104,22 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
                                     "error": None,
                                 }
 
-                                def _extract(wjid=wiz_job_id, pb=pdf_bytes, fn=entry["filename"]):
+                                def _extract(wjid=wiz_job_id, pb=pdf_bytes, fn=pdf_path.name):
                                     def _upd(msg):
                                         if wjid in _extract_jobs:
                                             _extract_jobs[wjid]["progress"] = msg
                                     try:
-                                        result = _run_salary_gemini(pb, fn, progress_cb=_upd)
+                                        res = _run_salary_gemini(pb, fn, progress_cb=_upd)
                                         _extract_jobs[wjid]["status"] = "done"
-                                        _extract_jobs[wjid]["result"] = result
+                                        _extract_jobs[wjid]["result"] = res
                                     except Exception as exc:
                                         _extract_jobs[wjid]["status"] = "error"
                                         _extract_jobs[wjid]["error"] = str(exc)
 
-                                import threading
-                                threading.Thread(target=_extract, daemon=True).start()
-                                entry["wizard_queued"] = True
-                                entry["wizard_job_id"] = wiz_job_id
+                                _threading.Thread(target=_extract, daemon=True).start()
                                 queued += 1
                             except Exception as exc:
-                                _log(f"[{name}] Queue error for {entry['filename']}: {exc}")
-
-                        try:
-                            manifest_path.write_text(json.dumps(manifest, indent=2))
-                        except Exception:
-                            pass
+                                _log(f"[{name}] Queue error for {pdf_path.name}: {exc}")
 
                     summary[name]["queued"] = queued
                     _log(f"[{name}] {queued} PDFs queued for wizard extraction")
@@ -5142,16 +5131,13 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
             _dig_jobs[job_id]["current_district"] = None
             _dig_jobs[job_id]["status"] = "done"
             _dig_jobs[job_id]["summary"] = summary
-            total = sum(v["wayback"] + v["boarddocs"] for v in summary.values())
+            total = sum(v["total"] for v in summary.values())
             _log(f"Dig complete — {total} total PDFs harvested across {len(districts)} districts")
 
         except Exception as exc:
             logger.error("Bulk dig job %s failed: %s", job_id, exc, exc_info=True)
             _dig_jobs[job_id]["status"] = "error"
             _dig_jobs[job_id]["error"] = str(exc)
-
-    def _safe_vault_name(n: str) -> str:
-        return "".join(c if c.isalnum() or c in " -_" else "_" for c in n).strip()
 
     background_tasks.add_task(_run)
     return JSONResponse({"job_id": job_id})

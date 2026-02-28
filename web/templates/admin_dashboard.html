@@ -1425,14 +1425,6 @@
             <!-- Options -->
             <div style="flex:1;min-width:160px;display:flex;flex-direction:column;gap:10px;">
               <div>
-                <div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:6px;">Source</div>
-                <select id="dig-source" style="width:100%;padding:7px 10px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;background:#fff;">
-                  <option value="both">Both (Wayback + BoardDocs)</option>
-                  <option value="wayback">Wayback only</option>
-                  <option value="boarddocs">BoardDocs only</option>
-                </select>
-              </div>
-              <div>
                 <div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:6px;">Year range</div>
                 <select id="dig-years" style="width:100%;padding:7px 10px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;background:#fff;">
                   <option value="all">2020 – 2026 (all)</option>
@@ -2050,7 +2042,7 @@
       else if (yearSel === 'recent') years = [2023,2024,2025,2026];
       else years = [parseInt(yearSel)];
 
-      const source = document.getElementById('dig-source').value;
+      const source = 'both';
       const autoSubmit = document.getElementById('dig-auto-submit').checked;
 
       const btn = document.getElementById('dig-btn');
@@ -2151,7 +2143,7 @@
       const isDone = job.status === 'done';
       const isErr  = job.status === 'error';
       if (isDone) {
-        const total_pdfs = Object.values(job.summary || {}).reduce((s, v) => s + (v.wayback||0) + (v.boarddocs||0), 0);
+        const total_pdfs = Object.values(job.summary || {}).reduce((s, v) => s + (v.total||0), 0);
         document.getElementById('dig-pb-header').textContent =
           `Dig complete — ${total_pdfs} PDF${total_pdfs !== 1 ? 's' : ''} found across ${total} district${total !== 1 ? 's' : ''}`;
         document.getElementById('dig-pb-fill').style.background = '#16a34a';
@@ -2177,12 +2169,10 @@
 
         let icon, iconColor, bg, statusText;
         if (isDone) {
-          const wb = counts.wayback || 0;
-          const bd = counts.boarddocs || 0;
-          const total = wb + bd;
+          const total = counts.total || 0;
           icon = '✓'; iconColor = '#16a34a'; bg = '#f0fdf4';
           statusText = total > 0
-            ? `WB: ${wb} · BD: ${bd}${autoSubmit ? ` · Q: ${counts.queued||0}` : ''}`
+            ? `${total} PDF${total !== 1 ? 's' : ''}${autoSubmit ? ` · Q: ${counts.queued||0}` : ''}`
             : 'No PDFs found';
         } else if (isCurrent) {
           icon = '◌'; iconColor = '#2563eb'; bg = '#eff6ff';
