@@ -968,11 +968,15 @@ def hunt(
         ts = (r.get("title", "") + " " + r.get("snippet", "")).lower()
         return any(k in ts for k in _WRONG_CATEGORY_SALARY)
 
-    # Scout gate: score ≥ 100 on unified scale (more inclusive than big dig's 400).
+    # Scout gate: same threshold as the Big Dig's MIN_DOWNLOAD_SCORE.
     # Wrong-category docs (classified salary, mental health salary, etc.) always excluded.
+    try:
+        from artemis.config import MIN_DOWNLOAD_SCORE as _MIN_SCORE
+    except ImportError:
+        _MIN_SCORE = 100
     filtered = [
         r for r in all_results
-        if r["score"] >= 100
+        if r["score"] >= _MIN_SCORE
         and not _is_wrong_category(r)
     ]
     filtered.sort(key=lambda r: r["score"], reverse=True)
