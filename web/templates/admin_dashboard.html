@@ -935,12 +935,6 @@
       <a class="nav-link" id="nav-salary" onclick="switchTab('salary'); return false;" href="#">
         <span class="nav-icon">💰</span> Salary Data
       </a>
-      <a class="nav-link" id="nav-cba" onclick="switchTab('cba'); return false;" href="#">
-        <span class="nav-icon">📄</span> CBA & Schedules <span style="font-size:10px;background:#fef08a;color:#854d0e;border-radius:3px;padding:1px 5px;font-weight:700;vertical-align:middle;margin-left:3px;">BETA</span>
-      </a>
-      <a class="nav-link" id="nav-errorlog" onclick="switchTab('errorlog'); return false;" href="#">
-        <span class="nav-icon">🪲</span> Error Log
-      </a>
     </div>
   </nav>
 
@@ -1337,194 +1331,6 @@
 
       </div><!-- /#tab-salary -->
 
-      <!-- ── CBA & Schedules tab ── -->
-      <div id="tab-cba" class="tab-panel">
-        <div class="section">
-          <h2>CBA & Schedules <span style="font-size:11px;background:#fef08a;color:#854d0e;border-radius:3px;padding:2px 6px;font-weight:700;vertical-align:middle;margin-left:4px;">BETA</span></h2>
-
-          <!-- ── Artemis ────────────────────────────────────────────────── -->
-          <p style="font-size:13px;color:#666;margin-bottom:10px;">
-            <strong style="color:#0f1d2e;">Artemis</strong> — for known districts, runs all three targeted scrapers: domain-restricted site search, Wayback Machine archives, and BoardDocs board meetings. For any other district it falls back to web search. Results are ranked by relevance — nothing is saved until you click Save.
-          </p>
-          <div style="font-size:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:10px 14px;margin-bottom:14px;color:#475569;line-height:1.6;">
-            <strong style="color:#0f1d2e;">Search tips</strong><br>
-            · Short names work: <em>Poudre</em>, <em>Denver</em>, <em>Cherry Creek</em> — no need for "School District".<br>
-            · The year dropdown controls which school year to target.<br>
-            · <strong>Type → Any</strong> searches for all document types at once: salary schedules, salary grids, CBAs, negotiated agreements, master agreements, professional agreements, and compensation guides.
-          </div>
-
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;">
-            <div style="flex:2;min-width:180px;">
-              <label style="font-size:11px;font-weight:600;color:#475569;display:block;margin-bottom:4px;">District</label>
-              <input type="text" id="hunt-district" placeholder="e.g. Denver, Poudre, Cherry Creek"
-                style="width:100%;padding:7px 10px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;">
-            </div>
-            <div style="flex:1;min-width:120px;">
-              <label style="font-size:11px;font-weight:600;color:#475569;display:block;margin-bottom:4px;">School Year</label>
-              <select id="hunt-year" style="width:100%;padding:7px 10px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;background:#fff;">
-                <option value="2025-2026">2025–2026</option>
-                <option value="2024-2025" selected>2024–2025</option>
-                <option value="2023-2024">2023–2024</option>
-                <option value="2022-2023">2022–2023</option>
-                <option value="2021-2022">2021–2022</option>
-                <option value="2020-2021">2020–2021</option>
-                <option value="2019-2020">2019–2020</option>
-                <option value="2018-2019">2018–2019</option>
-              </select>
-            </div>
-            <div style="flex:1;min-width:120px;">
-              <label style="font-size:11px;font-weight:600;color:#475569;display:block;margin-bottom:4px;">Type</label>
-              <select id="hunt-doctype" style="width:100%;padding:7px 10px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;background:#fff;">
-                <option value="any">Any</option>
-                <option value="cba">CBA / Contract</option>
-                <option value="salary">Salary Schedule</option>
-              </select>
-            </div>
-            <button id="hunt-btn" onclick="triggerHunt()"
-              style="padding:8px 18px;background:#0f1d2e;color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;transition:opacity .15s;">
-              Find
-            </button>
-          </div>
-
-          <!-- Progress / status -->
-          <div id="hunt-status" style="display:none;font-size:12px;color:#64748b;padding:8px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:8px;"></div>
-          <div id="hunt-progress-wrap" style="display:none;margin-bottom:12px;">
-            <div style="background:#e2e8f0;border-radius:4px;height:5px;overflow:hidden;">
-              <div id="hunt-progress-fill" style="height:100%;background:#0f1d2e;border-radius:4px;width:0%;transition:width .4s ease;"></div>
-            </div>
-          </div>
-
-          <!-- Artemis results -->
-          <div id="hunt-results" style="display:none;margin-bottom:28px;">
-            <div id="hunt-count" style="font-size:12px;color:#64748b;margin-bottom:10px;"></div>
-            <div id="hunt-results-list" style="display:flex;flex-direction:column;gap:8px;"></div>
-          </div>
-
-          <!-- ── Historical Dig ─────────────────────────────────────────── -->
-          <hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0 20px;">
-          <h3 style="font-size:14px;font-weight:700;color:#0f1d2e;margin:0 0 6px;">
-            Historical Dig
-            <span style="font-size:11px;background:#dbeafe;color:#1e40af;border-radius:3px;padding:2px 6px;font-weight:700;vertical-align:middle;margin-left:6px;">BULK</span>
-          </h3>
-          <p style="font-size:13px;color:#666;margin:0 0 16px;">
-            Runs Artemis's Wayback Machine + BoardDocs harvesters across all target districts in bulk.
-            PDFs land in the server vault. Check <strong>Auto-submit to Wizard</strong> to queue them
-            for Gemini extraction automatically.
-          </p>
-
-          <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-bottom:14px;">
-
-            <!-- District list -->
-            <div style="flex:2;min-width:220px;">
-              <div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:6px;">Districts</div>
-              <div id="dig-district-list" style="display:flex;flex-direction:column;gap:4px;font-size:13px;">
-                <!-- populated by JS -->
-              </div>
-            </div>
-
-            <!-- Options -->
-            <div style="flex:1;min-width:160px;display:flex;flex-direction:column;gap:10px;">
-              <div>
-                <div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:6px;">Year range</div>
-                <select id="dig-years" style="width:100%;padding:7px 10px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;background:#fff;">
-                  <option value="all">2020 – 2026 (all)</option>
-                  <option value="recent">2023 – 2026 (recent)</option>
-                  <option value="2024">2024 only</option>
-                  <option value="2025">2025 only</option>
-                </select>
-              </div>
-              <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#374151;cursor:pointer;">
-                <input type="checkbox" id="dig-auto-submit" style="width:14px;height:14px;">
-                Auto-submit to Wizard
-              </label>
-              <button id="dig-btn" onclick="startHistoricalDig()"
-                style="padding:8px 18px;background:#0f1d2e;color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">
-                Start Dig
-              </button>
-            </div>
-          </div>
-
-          <!-- Progress board (shown while running + after complete) -->
-          <div id="dig-board" style="display:none;margin-top:16px;">
-
-            <!-- Header row -->
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
-              <div id="dig-pb-header" style="font-size:13px;font-weight:600;color:#0f1d2e;"></div>
-              <div id="dig-pb-elapsed" style="font-size:11px;color:#64748b;font-variant-numeric:tabular-nums;"></div>
-            </div>
-
-            <!-- Progress bar -->
-            <div style="background:#e2e8f0;border-radius:4px;height:6px;margin-bottom:14px;overflow:hidden;">
-              <div id="dig-pb-fill" style="height:100%;background:#0f1d2e;border-radius:4px;width:0%;transition:width .5s ease;"></div>
-            </div>
-
-            <!-- Per-district rows -->
-            <div id="dig-pb-districts" style="display:flex;flex-direction:column;gap:5px;"></div>
-
-            <!-- Collapsible raw log -->
-            <details id="dig-log-details" style="margin-top:14px;">
-              <summary style="cursor:pointer;font-size:11px;font-weight:600;color:#64748b;user-select:none;list-style:none;display:flex;align-items:center;gap:5px;">
-                <span id="dig-log-toggle-icon">▶</span> Raw log
-              </summary>
-              <pre id="dig-log"
-                style="background:#0f1d2e;color:#a3e635;font-size:11px;padding:12px;border-radius:6px;max-height:220px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;margin-top:6px;"></pre>
-            </details>
-          </div>
-
-        </div>
-      </div><!-- /#tab-cba -->
-
-      <!-- ── Error Log tab ─────────────────────────────────────────────────── -->
-      <div id="tab-errorlog" class="tab-panel">
-        <div class="header-row">
-          <div>
-            <div class="timestamp" id="errorlog-meta">Loading…</div>
-          </div>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <label style="font-size:13px;color:#64748b;display:flex;align-items:center;gap:6px;cursor:pointer;">
-              <input type="checkbox" id="errorlog-autorefresh" onchange="toggleErrorLogRefresh(this.checked)">
-              Auto-refresh (10s)
-            </label>
-            <button class="btn" onclick="loadErrorLog(true)">Refresh</button>
-            <button class="btn" id="calib-btn" onclick="runCalibration()" style="background:#7c3aed;border-color:#7c3aed;color:#fff;">🎛️ Run Calibration</button>
-          </div>
-        </div>
-        <div id="errorlog-error" class="error-box" style="display:none;"></div>
-
-        <!-- Summary badges -->
-        <div id="errorlog-summary" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;"></div>
-
-        <!-- Dig job logs -->
-        <div id="errorlog-digs" style="margin-bottom:20px;"></div>
-
-        <!-- File error log -->
-        <div id="errorlog-file-section">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-            <h2 style="font-size:15px;font-weight:600;color:#1e293b;">artemis error.log</h2>
-            <span id="errorlog-fileinfo" style="font-size:12px;color:#94a3b8;"></span>
-          </div>
-          <div id="errorlog-loading" class="loading">Loading error log…</div>
-          <div id="errorlog-content" style="display:none;">
-            <div id="errorlog-empty" style="display:none;text-align:center;padding:40px;color:#94a3b8;font-size:14px;">
-              No error log entries found. The artemis CLI hasn't run yet, or no errors occurred.
-            </div>
-            <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
-              <table id="errorlog-table" style="width:100%;border-collapse:collapse;font-size:12px;">
-                <thead>
-                  <tr style="background:#f8fafc;text-align:left;">
-                    <th style="padding:8px 12px;color:#64748b;font-weight:600;white-space:nowrap;border-bottom:1px solid #e2e8f0;">Time</th>
-                    <th style="padding:8px 12px;color:#64748b;font-weight:600;white-space:nowrap;border-bottom:1px solid #e2e8f0;">District</th>
-                    <th style="padding:8px 12px;color:#64748b;font-weight:600;white-space:nowrap;border-bottom:1px solid #e2e8f0;">Scraper</th>
-                    <th style="padding:8px 12px;color:#64748b;font-weight:600;border-bottom:1px solid #e2e8f0;">Error</th>
-                    <th style="padding:8px 12px;color:#64748b;font-weight:600;border-bottom:1px solid #e2e8f0;">URL</th>
-                  </tr>
-                </thead>
-                <tbody id="errorlog-tbody"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </div><!-- /#tab-errorlog -->
 
     </div><!-- /#content -->
   </div><!-- /#main -->
@@ -1596,7 +1402,7 @@
     }
 
     // ── Tab routing ───────────────────────────────────────────────────────────
-    const TAB_TITLES = { analytics: 'Analytics', query: 'Ask Data', scrape: 'Scrape Audit', salary: 'Salary Data', cba: 'CBA & Schedules', errorlog: 'Error Log' };
+    const TAB_TITLES = { analytics: 'Analytics', query: 'Ask Data', scrape: 'Scrape Audit', salary: 'Salary Data' };
     let activeTab = null;
     const tabLoaded = {};
 
