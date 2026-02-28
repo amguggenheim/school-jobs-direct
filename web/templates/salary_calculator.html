@@ -263,38 +263,32 @@
           <div style="font-size:12px;color:#a0aec0;font-weight:600;letter-spacing:0.5px;margin-bottom:4px;">STEP 1 OF 3</div>
           <h3 style="color: #2c5282; margin-bottom: 16px;">Education Path</h3>
 
-          <!-- Current level slider -->
           <div class="form-group">
-            <label>Current level</label>
-            <div style="padding:16px;background:#f7fafc;border:1px solid #e2e8f0;border-radius:8px;">
-              <div id="roi-current-lane-display" style="font-size:18px;font-weight:700;color:#2c5282;text-align:center;margin-bottom:14px;">Bachelor's Degree (BA/BS)</div>
-              <input type="range" id="roi-current-lane-slider" class="timeline-slider"
-                min="0" max="13" step="1" value="0"
-                oninput="updateROICurrentLane(this.value)">
-              <div class="timeline-marks" style="font-size:10px;padding:0 12px;margin-top:6px;">
-                <span>BA</span><span>+15</span><span>+30</span><span>+45</span><span>+60</span><span>+90</span>
-                <span>MA</span><span>+15</span><span>+30</span><span>+45</span><span>+60</span><span>+90</span>
-                <span>PhD</span><span>EdD</span>
-              </div>
-            </div>
-            <input type="hidden" id="roi-current-lane" value="BA">
+            <label for="roi-current-lane">Current level</label>
+            <select id="roi-current-lane" class="form-control" onchange="updateDegreePathOptions()">
+              <option value="">-- Select your current level --</option>
+              <option value="BA">Bachelor's Degree (BA/BS)</option>
+              <option value="BA+15">BA + 15 Graduate Credits</option>
+              <option value="BA+30">BA + 30 Graduate Credits</option>
+              <option value="BA+45">BA + 45 Graduate Credits</option>
+              <option value="BA+60">BA + 60 Graduate Credits</option>
+              <option value="BA+90">BA + 90 Graduate Credits</option>
+              <option value="MA">Master's Degree (MA/MS)</option>
+              <option value="MA+15">MA + 15 Credits</option>
+              <option value="MA+30">MA + 30 Credits</option>
+              <option value="MA+45">MA + 45 Credits</option>
+              <option value="MA+60">MA + 60 Credits</option>
+              <option value="MA+90">MA + 90 Credits</option>
+              <option value="PhD">Doctoral Degree (PhD)</option>
+              <option value="EdD">Doctoral Degree (EdD)</option>
+            </select>
           </div>
 
-          <!-- Target level slider (locked until current is moved away from default) -->
           <div class="form-group">
-            <label>Target level</label>
-            <div id="roi-target-slider-wrap" style="padding:16px;background:#f7fafc;border:1px solid #e2e8f0;border-radius:8px;opacity:0.4;pointer-events:none;transition:opacity 0.2s;">
-              <div id="roi-target-lane-display" style="font-size:18px;font-weight:700;color:#2c5282;text-align:center;margin-bottom:14px;">— slide to select —</div>
-              <input type="range" id="roi-target-lane-slider" class="timeline-slider"
-                min="1" max="13" step="1" value="1"
-                oninput="updateROITargetLane(this.value)">
-              <div class="timeline-marks" style="font-size:10px;padding:0 12px;margin-top:6px;">
-                <span>BA</span><span>+15</span><span>+30</span><span>+45</span><span>+60</span><span>+90</span>
-                <span>MA</span><span>+15</span><span>+30</span><span>+45</span><span>+60</span><span>+90</span>
-                <span>PhD</span><span>EdD</span>
-              </div>
-            </div>
-            <input type="hidden" id="roi-target-lane" value="">
+            <label for="roi-target-lane">Target level</label>
+            <select id="roi-target-lane" class="form-control" onchange="updateDegreeCostEstimate()" disabled>
+              <option value="">-- First select current level --</option>
+            </select>
           </div>
 
           <button class="btn btn-primary" onclick="roiNextStep(2)" id="roi-step1-next" disabled>Next</button>
@@ -636,39 +630,24 @@
       'MA+90': ['PhD', 'EdD']
     };
 
-    // Ordered lane array — index matches slider position 0–13
-    const _ROI_LANES = ['BA','BA+15','BA+30','BA+45','BA+60','BA+90','MA','MA+15','MA+30','MA+45','MA+60','MA+90','PhD','EdD'];
-
-    function updateROICurrentLane(idx) {
-      const i = parseInt(idx);
-      const lane = _ROI_LANES[i];
-      document.getElementById('roi-current-lane').value = lane;
-      document.getElementById('roi-current-lane-display').textContent = getLaneLabel(lane);
-
-      // Unlock target slider and push its min above current position
-      const wrap = document.getElementById('roi-target-slider-wrap');
-      wrap.style.opacity = '1';
-      wrap.style.pointerEvents = 'auto';
-
-      const targetSlider = document.getElementById('roi-target-lane-slider');
-      targetSlider.min = i + 1;
-      // Advance target if it's now <= current
-      if (parseInt(targetSlider.value) <= i) {
-        targetSlider.value = i + 1;
-      }
-      updateROITargetLane(targetSlider.value);
-    }
-
-    function updateROITargetLane(idx) {
-      const i = parseInt(idx);
-      const lane = _ROI_LANES[i];
-      document.getElementById('roi-target-lane').value = lane;
-      document.getElementById('roi-target-lane-display').textContent = getLaneLabel(lane);
-      updateDegreeCostEstimate();
-    }
-
     function updateDegreePathOptions() {
-      // Legacy function — kept for compatibility; sliders now drive the lane values.
+      const currentLane = document.getElementById('roi-current-lane').value;
+      const targetSelect = document.getElementById('roi-target-lane');
+      const nextBtn = document.getElementById('roi-step1-next');
+
+      targetSelect.innerHTML = '<option value="">-- Select target level --</option>';
+      targetSelect.disabled = !currentLane;
+
+      if (currentLane && LANE_PATHS[currentLane]) {
+        LANE_PATHS[currentLane].forEach(lane => {
+          const option = document.createElement('option');
+          option.value = lane;
+          option.textContent = getLaneLabel(lane);
+          targetSelect.appendChild(option);
+        });
+      }
+
+      updateROIStep1Button();
     }
 
     function getLaneLabel(lane) {
@@ -866,17 +845,10 @@
 
     function resetROICalculator() {
       window.roiCalcState = null;
-      // Reset lane sliders
-      document.getElementById('roi-current-lane-slider').value = 0;
-      document.getElementById('roi-current-lane').value = 'BA';
-      document.getElementById('roi-current-lane-display').textContent = getLaneLabel('BA');
-      document.getElementById('roi-target-lane-slider').value = 1;
-      document.getElementById('roi-target-lane-slider').min = 1;
+      // Reset all inputs
+      document.getElementById('roi-current-lane').value = '';
       document.getElementById('roi-target-lane').value = '';
-      document.getElementById('roi-target-lane-display').textContent = '— slide to select —';
-      const roiTargetWrap = document.getElementById('roi-target-slider-wrap');
-      roiTargetWrap.style.opacity = '0.4';
-      roiTargetWrap.style.pointerEvents = 'none';
+      document.getElementById('roi-target-lane').disabled = true;
       document.getElementById('roi-experience').value = '';
       document.getElementById('roi-degree-cost').value = '';
       document.getElementById('roi-years-remaining').value = '25';
