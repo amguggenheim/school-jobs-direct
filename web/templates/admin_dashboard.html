@@ -935,6 +935,9 @@
       <a class="nav-link" id="nav-salary" onclick="switchTab('salary'); return false;" href="#">
         <span class="nav-icon">💰</span> Salary Data
       </a>
+      <a class="nav-link" id="nav-artemis" onclick="switchTab('artemis'); return false;" href="#">
+        <span class="nav-icon">🗄️</span> Artemis
+      </a>
     </div>
   </nav>
 
@@ -1331,6 +1334,76 @@
 
       </div><!-- /#tab-salary -->
 
+      <div id="tab-artemis" class="tab-panel">
+        <div style="max-width:760px; padding: 32px 40px;">
+          <h2 style="font-size:20px; font-weight:700; color:#0f172a; margin-bottom:6px;">Artemis — Bulk PDF Acquisition</h2>
+          <p style="color:#64748b; font-size:14px; margin-bottom:28px;">
+            Artemis is disabled in the UI for now but the engine is fully intact. Run it directly from the Render shell to bulk-download salary schedule PDFs for any Colorado district.
+          </p>
+
+          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:24px; margin-bottom:24px;">
+            <h3 style="font-size:13px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:16px;">1 — Open the Render Shell</h3>
+            <p style="font-size:14px; color:#334155; line-height:1.6;">
+              Render Dashboard → your service → <strong>Shell</strong> tab (top navigation bar). The shell has no timeout and a different outbound IP, so scrapers respond better here than through the web UI.
+            </p>
+          </div>
+
+          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:24px; margin-bottom:24px;">
+            <h3 style="font-size:13px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:16px;">2 — Run Commands</h3>
+            <div style="display:flex; flex-direction:column; gap:12px;">
+              <div>
+                <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Single district (fastest test)</div>
+                <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --district "Denver Public Schools"</pre>
+              </div>
+              <div>
+                <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Dry run — see candidates without downloading</div>
+                <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --dry-run --district "Denver Public Schools"</pre>
+              </div>
+              <div>
+                <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Specific scrapers only</div>
+                <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --district "Jefferson County Public Schools" --scrapers wayback direct</pre>
+              </div>
+              <div>
+                <div style="font-size:12px; color:#64748b; margin-bottom:4px;">All 40 Colorado districts (30–60 min)</div>
+                <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main</pre>
+              </div>
+            </div>
+          </div>
+
+          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:24px; margin-bottom:24px;">
+            <h3 style="font-size:13px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:16px;">3 — Where Files Land</h3>
+            <p style="font-size:14px; color:#334155; margin-bottom:12px;">Files are written to <code style="background:#e2e8f0; padding:2px 6px; border-radius:4px; font-size:13px;">OneBoard_Vault/</code> in the project root on Render:</p>
+            <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">OneBoard_Vault/
+├── manifest.csv          ← every downloaded file
+├── error.log
+└── Denver_Public_Schools/
+    ├── wayback/
+    ├── diligent/
+    └── direct/</pre>
+            <p style="font-size:13px; color:#64748b; margin-top:12px;">Inspect what was found:</p>
+            <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin-top:6px;">find OneBoard_Vault/ -name "*.pdf" | head -30
+cat OneBoard_Vault/manifest.csv | column -t -s,</pre>
+          </div>
+
+          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:24px; margin-bottom:24px;">
+            <h3 style="font-size:13px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:16px;">4 — Getting Files Off Render</h3>
+            <p style="font-size:14px; color:#334155; line-height:1.6; margin-bottom:10px;">
+              <strong>Easiest:</strong> Wayback URLs in the manifest are all public <code style="background:#e2e8f0; padding:2px 6px; border-radius:4px; font-size:13px;">https://web.archive.org/web/...</code> links — open any of them directly in your browser.
+            </p>
+            <p style="font-size:14px; color:#334155; line-height:1.6;">
+              <strong>For bulk:</strong> Once you have good PDFs, upload them via the Salary Data tab → salary wizard to extract and load into the DB.
+            </p>
+          </div>
+
+          <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:18px 20px;">
+            <h3 style="font-size:13px; font-weight:700; color:#92400e; margin-bottom:6px;">Scrapers &amp; Portal Routing</h3>
+            <p style="font-size:13px; color:#78350f; line-height:1.6;">
+              Artemis auto-detects each district's portal type (BoardDocs / Diligent / BoardBook) from <code style="background:#fef3c7; padding:1px 5px; border-radius:3px;">data/colorado_districts.csv</code> and routes accordingly — you don't need to specify it. Six scrapers run per district: <strong>boarddocs, diligent, boardbook, wayback, ddg, direct</strong>.
+            </p>
+          </div>
+        </div>
+      </div><!-- /#tab-artemis -->
+
 
     </div><!-- /#content -->
   </div><!-- /#main -->
@@ -1402,7 +1475,7 @@
     }
 
     // ── Tab routing ───────────────────────────────────────────────────────────
-    const TAB_TITLES = { analytics: 'Analytics', query: 'Ask Data', scrape: 'Scrape Audit', salary: 'Salary Data' };
+    const TAB_TITLES = { analytics: 'Analytics', query: 'Ask Data', scrape: 'Scrape Audit', salary: 'Salary Data', artemis: 'Artemis' };
     let activeTab = null;
     const tabLoaded = {};
 
