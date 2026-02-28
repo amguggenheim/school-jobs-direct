@@ -327,11 +327,11 @@
           <h3 style="color: #2c5282; margin-bottom: 16px;">Choose Districts</h3>
 
           <div class="form-group">
-            <label>Select 2–4 districts to compare</label>
+            <label>Select a district</label>
             <div id="roi-district-list" style="max-height: 300px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 4px; padding: 12px;">
               <p style="color: #718096; font-size: 14px;">Loading districts...</p>
             </div>
-            <p style="margin-top: 8px; font-size: 13px; color: #666;" id="roi-district-count">Select at least 2 districts</p>
+            <p style="margin-top: 8px; font-size: 13px; color: #666;" id="roi-district-count">Select a district</p>
           </div>
 
           <div style="display: flex; gap: 12px;">
@@ -530,7 +530,7 @@
               g.districts.forEach(name => {
                 const lbl = document.createElement('label');
                 lbl.style.cssText = 'display:block;padding:4px 0;cursor:pointer;';
-                lbl.innerHTML = '<input type="checkbox" name="roi-district" value="' +
+                lbl.innerHTML = '<input type="radio" name="roi-district" value="' +
                   name.replace(/"/g, '&quot;') + '" onchange="updateROICalculateButton()"> ' + name;
                 inner.appendChild(lbl);
               });
@@ -749,17 +749,13 @@
       const btn = document.getElementById('roi-calculate-btn');
       const count = document.getElementById('roi-district-count');
 
-      if (selected.length >= 2 && selected.length <= 4) {
+      if (selected.length === 1) {
         btn.disabled = false;
-        count.textContent = `${selected.length} districts selected`;
+        count.textContent = selected[0].value + ' selected';
         count.style.color = '#48bb78';
-      } else if (selected.length > 4) {
-        btn.disabled = true;
-        count.textContent = 'Maximum 4 districts';
-        count.style.color = '#c53030';
       } else {
         btn.disabled = true;
-        count.textContent = `Select at least ${2 - selected.length} more district${2 - selected.length === 1 ? '' : 's'}`;
+        count.textContent = 'Select a district';
         count.style.color = '#666';
       }
     }
@@ -780,8 +776,8 @@
         return;
       }
 
-      if (selectedDistricts.length < 2 || selectedDistricts.length > 4) {
-        alert('Please select 2-4 districts to compare');
+      if (selectedDistricts.length !== 1) {
+        alert('Please select a district');
         return;
       }
 
