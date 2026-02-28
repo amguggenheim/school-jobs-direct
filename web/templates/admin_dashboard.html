@@ -1380,18 +1380,31 @@
     ├── wayback/
     ├── diligent/
     └── direct/</pre>
-            <p style="font-size:13px; color:#64748b; margin-top:12px;">Inspect what was found:</p>
-            <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin-top:6px;">find OneBoard_Vault/ -name "*.pdf" | head -30
-cat OneBoard_Vault/manifest.csv | column -t -s,</pre>
+            <p style="font-size:13px; color:#64748b; margin-top:12px;">Inspect what was found (run after Artemis completes):</p>
+            <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin-top:6px;">find OneBoard_Vault/ -name "*.pdf" | head -30</pre>
+            <p style="font-size:13px; color:#64748b; margin-top:10px;">Read the manifest — lists every downloaded file with its source URL:</p>
+            <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin-top:6px;">cat OneBoard_Vault/manifest.csv | column -t -s,</pre>
+            <p style="font-size:13px; color:#64748b; margin-top:10px;">The manifest won't exist until after the first run. If you get "No such file", Artemis hasn't run yet.</p>
           </div>
 
           <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:24px; margin-bottom:24px;">
             <h3 style="font-size:13px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:16px;">4 — Getting Files Off Render</h3>
-            <p style="font-size:14px; color:#334155; line-height:1.6; margin-bottom:10px;">
-              <strong>Easiest:</strong> Wayback URLs in the manifest are all public <code style="background:#e2e8f0; padding:2px 6px; border-radius:4px; font-size:13px;">https://web.archive.org/web/...</code> links — open any of them directly in your browser.
+            <p style="font-size:14px; color:#334155; line-height:1.6; margin-bottom:12px;">
+              Render's filesystem is ephemeral — files disappear on the next deploy. The manifest is your window into what was found. Two practical options:
             </p>
+            <p style="font-size:14px; color:#334155; line-height:1.6; margin-bottom:10px;">
+              <strong>Wayback URLs (easiest):</strong> Any <code style="background:#e2e8f0; padding:2px 6px; border-radius:4px; font-size:13px;">https://web.archive.org/web/...</code> URL in the manifest is publicly accessible — paste it straight into your browser and download the PDF.
+            </p>
+            <p style="font-size:14px; color:#334155; line-height:1.6; margin-bottom:10px;">
+              <strong>Single file via shell:</strong> Base64-encode it, copy the output, decode on your Mac:
+            </p>
+            <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin-bottom:10px;"># In the Render shell:
+base64 OneBoard_Vault/Denver_Public_Schools/wayback/somefile.pdf
+
+# On your Mac terminal (paste the base64 output):
+pbpaste | base64 --decode > ~/Desktop/somefile.pdf</pre>
             <p style="font-size:14px; color:#334155; line-height:1.6;">
-              <strong>For bulk:</strong> Once you have good PDFs, upload them via the Salary Data tab → salary wizard to extract and load into the DB.
+              <strong>Once you have the PDFs:</strong> Upload via Salary Data tab → salary wizard to extract and load into the DB.
             </p>
           </div>
 
