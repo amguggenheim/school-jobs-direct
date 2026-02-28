@@ -126,18 +126,55 @@ def _parse_meetings(html: str, org_id: str) -> list[_Meeting]:
 
 
 def _collect_attachment_titles(html: str) -> list[str]:
-    """Return link-text titles from the Attachments section of an agenda page."""
+    """Return link-text titles of agenda items and attachments from a BoardBook page.
+
+    Collects from three sources:
+    1. Any <a> tag whose href contains document/file keywords — link text is
+       visible in the static HTML even when the underlying PDF requires auth.
+    2. Containers with "attachment" in the CSS class (original logic — fallback).
+    3. Any visible heading or cell text that contains salary-related keywords
+       (catches agenda item titles where docs are listed but not linked).
+    """
     soup = BeautifulSoup(html, "html.parser")
     titles: list[str] = []
+    seen: set[str] = set()
 
-    # Attachment links are in divs/sections with 'attachment' in the class
+    def _add(text: str) -> None:
+        t = text.strip()
+        if t and t not in seen:
+            seen.add(t)
+            titles.append(t)
+
+    # Method 1: links pointing to document/file viewer URLs
+    for a in soup.find_all("a", href=True):
+        href = a.get("href", "").lower()
+        if any(p in href for p in (
+            "fileviewer", "viewerforpublic", "document", "attachment",
+            "download", "viewfile", "getfile", ".pdf",
+        )):
+            _add(a.get_text(strip=True))
+
+    # Method 2: containers with "attachment" in class (original logic)
     for container in soup.find_all(
         class_=lambda c: c and "attachment" in " ".join(c).lower() if c else False
     ):
         for a in container.find_all("a"):
-            text = a.get_text(strip=True)
-            if text:
-                titles.append(text)
+            _add(a.get_text(strip=True))
+
+    # Method 3: any td/li/heading text that mentions salary keywords —
+    # catches agenda item titles where the PDF links require auth.
+    _SALARY_SIGNALS = (
+        "salary", "compensation", "schedule", "cba", "agreement",
+        "certified", "teacher", "licensed", "negotiated", "pay",
+        "ratif", "collective",
+    )
+    for tag in soup.find_all(["td", "li", "h3", "h4", "p"]):
+        text = tag.get_text(separator=" ", strip=True)
+        if (
+            text and text not in seen and 5 < len(text) < 250
+            and any(kw in text.lower() for kw in _SALARY_SIGNALS)
+        ):
+            _add(text)
 
     return titles
 
@@ -184,8 +221,13 @@ def discover(
 
     candidates: list[dict] = []
     for mtg in meetings:
+        # Only emit candidates where we found salary-related attachment titles.
+        # Meetings with no visible titles can't be pre-scored and would flood
+        # the BigDig pipeline with low-signal entries.
+        if not mtg.attachment_titles:
+            continue
         download_url = f"{_BASE}/Public/DownloadAgenda/{org_id}?meeting={mtg.meeting_id}"
-        best_title = " | ".join(mtg.attachment_titles[:3]) if mtg.attachment_titles else mtg.date_str
+        best_title = " | ".join(mtg.attachment_titles[:3])
         candidates.append({
             "url":     download_url,
             "title":   best_title,
@@ -194,6 +236,10 @@ def discover(
             "year":    mtg.year,
         })
 
+    logger.info(
+        "[%s] BoardBook discover: %d/%d meetings have salary-related content",
+        district, len(candidates), len(meetings),
+    )
     return candidates
 
 
@@ -259,13 +305,14 @@ def run(district: str, boardbook_url: str, manifest: Manifest) -> dict:
                 best_title = title
 
         if not mtg.attachment_titles:
-            # No attachment titles visible — score the download URL itself
-            meeting_best = scorer.score(
-                url=download_url,
-                title=mtg.date_str,
-                district=district,
-                year=mtg.year,
+            # No salary-related content visible in agenda — skip.
+            # We can't tell what's in the packaged PDF without attachment titles,
+            # and downloading every board meeting PDF would be wasteful.
+            logger.debug(
+                "[%s] BoardBook meeting %s: no salary content visible, skipping",
+                district, mtg.meeting_id,
             )
+            continue
 
         if meeting_best < MIN_DOWNLOAD_SCORE:
             logger.info(

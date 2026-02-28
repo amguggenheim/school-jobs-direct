@@ -52,6 +52,8 @@ _URL_KILL_WORDS = (
     "job_description",
     "job_desc",
     "position_description",
+    "newsletter",
+    "yearbook",
 )
 
 # Pre-compiled word-boundary pattern for kill-switches.
@@ -72,6 +74,8 @@ _URL_KILL_PHRASES = (
     "bell_schedule", "bell-schedule",
     "game_schedule", "game-schedule",
     "event_schedule", "event-schedule",
+    "fee_schedule", "fee-schedule",
+    "supply_list", "supply-list",
 )
 
 # ---------------------------------------------------------------------------
