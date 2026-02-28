@@ -477,6 +477,9 @@ _WEB_DIR = Path(__file__).resolve().parent
 app.mount("/static", StaticFiles(directory=str(_WEB_DIR / "static")), name="static")
 templates = Jinja2Templates(directory=str(_WEB_DIR / "templates"))
 templates.env.filters["salary"] = lambda v: f"${int(v):,}" if v else "—"
+# Cache-busting: injected into all templates as {{ sv }}. Changes on every
+# restart/deploy so browsers always fetch the latest JS/CSS.
+templates.env.globals["sv"] = str(int(_time.time()))
 
 # ---------------------------------------------------------------------------
 # JSON serialization helper

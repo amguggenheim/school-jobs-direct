@@ -229,6 +229,65 @@ class TestEmailReportBuilder:
         assert "0 Jobs" in html
         assert "Exclusion Audit" in html
 
+    # ------------------------------------------------------------------
+    # Empty-guard branches: passing [] returns self without adding section
+    # ------------------------------------------------------------------
+
+    def test_url_updates_empty_no_section(self):
+        builder = EmailReportBuilder()
+        builder.add_url_updates_section([])
+        assert builder.build() == ""
+
+    def test_zero_jobs_empty_no_section(self):
+        builder = EmailReportBuilder()
+        builder.add_zero_jobs_section([])
+        assert builder.build() == ""
+
+    def test_staleness_empty_no_section(self):
+        builder = EmailReportBuilder()
+        builder.add_staleness_section([])
+        assert builder.build() == ""
+
+    def test_health_dashboard_empty_no_section(self):
+        builder = EmailReportBuilder()
+        builder.add_health_dashboard_section({}, {}, {}, [], [], [])
+        assert builder.build() == ""
+
+    def test_exclusion_empty_no_section(self):
+        builder = EmailReportBuilder()
+        builder.add_exclusion_section([])
+        assert builder.build() == ""
+
+    def test_missing_locations_empty_no_section(self):
+        builder = EmailReportBuilder()
+        builder.add_missing_locations_section([])
+        assert builder.build() == ""
+
+    def test_aged_out_empty_no_section(self):
+        builder = EmailReportBuilder()
+        builder.add_aged_out_section([])
+        assert builder.build() == ""
+
+    def test_subscribers_empty_no_section(self):
+        builder = EmailReportBuilder()
+        builder.add_subscribers_section([])
+        assert builder.build() == ""
+
+    def test_health_dashboard_stale_yellow_status(self):
+        """Stale district should show yellow status with drop percentage."""
+        builder = EmailReportBuilder()
+        builder.add_health_dashboard_section(
+            district_job_counts={"Stale District": 40},
+            district_scrapers={"Stale District": "api"},
+            prev_counts={"Stale District": 100},
+            zero_job_districts=[],
+            stale_districts=[("Stale District", 100, 40)],
+            auto_disabled_districts=[],
+        )
+        html = builder.build()
+        assert "Stale District" in html
+        assert "40 jobs (-60%)" in html
+
 
 class TestEmailConfig:
     """Test email configuration from environment."""

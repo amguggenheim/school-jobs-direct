@@ -601,6 +601,143 @@ class TestWorkdayFallback:
         assert len(listings) == 2
         assert scraper._redirected_url is None
 
+    def test_fallback_probe_exception_skipped(self):
+        """Probe calls that raise exceptions should be silently skipped."""
+        from scrapers.workday import WorkdayScraper
+
+        config = _make_config("DCSD", "https://dcsd.wd5.myworkdayjobs.com/DCSD", "workday")
+        scraper = WorkdayScraper(config, SCRAPING_SETTINGS)
+
+        empty_resp = _mock_response(json_data={"total": 0, "jobPostings": []})
+
+        def mock_post(url, **kwargs):
+            if "/DCSD/jobs" in url:
+                return empty_resp
+            raise Exception("probe failed")
+
+        with patch.object(scraper, "_post", side_effect=mock_post):
+            listings = scraper.fetch_listings()
+
+        assert listings == []
+
+    def test_no_external_path_uses_base_url(self):
+        """When externalPath is absent, URL falls back to base_url."""
+        from scrapers.workday import WorkdayScraper
+
+        config = _make_config("DCSD", "https://dcsd.wd5.myworkdayjobs.com/DCSD", "workday")
+        scraper = WorkdayScraper(config, SCRAPING_SETTINGS)
+
+        resp_data = {
+            "total": 1,
+            "jobPostings": [
+                {"title": "Math Teacher", "externalPath": "", "postedOn": "2025-01-01",
+                 "locationsText": "Central HS"},
+            ],
+        }
+        with patch.object(scraper, "_post", return_value=_mock_response(json_data=resp_data)):
+            listings = scraper.fetch_listings()
+
+        assert len(listings) == 1
+        assert listings[0].url == "https://dcsd.wd5.myworkdayjobs.com/DCSD"
+
+    def test_bullet_fields_days_ago(self):
+        """Posted X Days Ago in bulletFields should be parsed to a date."""
+        from scrapers.workday import WorkdayScraper
+
+        config = _make_config("DCSD", "https://dcsd.wd5.myworkdayjobs.com/DCSD", "workday")
+        scraper = WorkdayScraper(config, SCRAPING_SETTINGS)
+
+        resp_data = {
+            "total": 1,
+            "jobPostings": [
+                {"title": "English Teacher", "externalPath": "/job/1",
+                 "postedOn": "",  # empty — fall through to bulletFields
+                 "locationsText": "",
+                 "bulletFields": ["Posted 3 Days Ago", "Full-time"]},
+            ],
+        }
+        with patch.object(scraper, "_post", return_value=_mock_response(json_data=resp_data)):
+            listings = scraper.fetch_listings()
+
+        assert len(listings) == 1
+        assert listings[0].posted_date != ""  # date was resolved from bulletFields
+
+    def test_bullet_fields_today(self):
+        """Posted Today in bulletFields should resolve to today's date."""
+        from scrapers.workday import WorkdayScraper
+
+        config = _make_config("DCSD", "https://dcsd.wd5.myworkdayjobs.com/DCSD", "workday")
+        scraper = WorkdayScraper(config, SCRAPING_SETTINGS)
+
+        from datetime import datetime, timezone
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+        resp_data = {
+            "total": 1,
+            "jobPostings": [
+                {"title": "Art Teacher", "externalPath": "/job/2",
+                 "postedOn": "",
+                 "locationsText": "",
+                 "bulletFields": ["Posted Today"]},
+            ],
+        }
+        with patch.object(scraper, "_post", return_value=_mock_response(json_data=resp_data)):
+            listings = scraper.fetch_listings()
+
+        assert listings[0].posted_date == today
+
+    def test_bullet_fields_yesterday(self):
+        """Posted Yesterday in bulletFields should resolve to yesterday's date."""
+        from scrapers.workday import WorkdayScraper
+
+        config = _make_config("DCSD", "https://dcsd.wd5.myworkdayjobs.com/DCSD", "workday")
+        scraper = WorkdayScraper(config, SCRAPING_SETTINGS)
+
+        from datetime import datetime, timedelta, timezone
+        yesterday = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
+
+        resp_data = {
+            "total": 1,
+            "jobPostings": [
+                {"title": "Math Teacher", "externalPath": "/job/3",
+                 "postedOn": "",
+                 "locationsText": "",
+                 "bulletFields": ["Posted Yesterday"]},
+            ],
+        }
+        with patch.object(scraper, "_post", return_value=_mock_response(json_data=resp_data)):
+            listings = scraper.fetch_listings()
+
+        assert listings[0].posted_date == yesterday
+
+    def test_api_error_returns_partial_results(self):
+        """If API throws mid-pagination, returns whatever was collected before error."""
+        from scrapers.workday import WorkdayScraper
+
+        config = _make_config("DCSD", "https://dcsd.wd5.myworkdayjobs.com/DCSD", "workday")
+        scraper = WorkdayScraper(config, SCRAPING_SETTINGS)
+
+        page1 = _mock_response(json_data={
+            "total": 40,
+            "jobPostings": [
+                {"title": "Teacher 1", "externalPath": "/job/1",
+                 "postedOn": "2025-01-01", "locationsText": ""},
+            ],
+        })
+
+        call_count = 0
+        def mock_post(url, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                return page1
+            raise Exception("network error")
+
+        with patch.object(scraper, "_post", side_effect=mock_post):
+            listings = scraper.fetch_listings()
+
+        assert len(listings) == 1  # got page 1 before error
+
 
 class TestOracleHCMFallback:
     def test_fallback_tried_when_primary_empty(self):
