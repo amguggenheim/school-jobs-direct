@@ -1395,11 +1395,89 @@ cat OneBoard_Vault/manifest.csv | column -t -s,</pre>
             </p>
           </div>
 
-          <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:18px 20px;">
+          <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:18px 20px; margin-bottom:24px;">
             <h3 style="font-size:13px; font-weight:700; color:#92400e; margin-bottom:6px;">Scrapers &amp; Portal Routing</h3>
             <p style="font-size:13px; color:#78350f; line-height:1.6;">
               Artemis auto-detects each district's portal type (BoardDocs / Diligent / BoardBook) from <code style="background:#fef3c7; padding:1px 5px; border-radius:3px;">data/colorado_districts.csv</code> and routes accordingly — you don't need to specify it. Six scrapers run per district: <strong>boarddocs, diligent, boardbook, wayback, ddg, direct</strong>.
             </p>
+          </div>
+
+          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:24px; margin-bottom:24px;">
+            <h3 style="font-size:13px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:16px;">How Scoring Works</h3>
+            <p style="font-size:14px; color:#334155; line-height:1.6; margin-bottom:16px;">
+              Every candidate URL is scored before anything is downloaded. A file must score ≥ <strong>250</strong> to be downloaded. Score ≥ <strong>1000</strong> triggers an instant win — Artemis stops searching other sources for that district.
+            </p>
+
+            <p style="font-size:13px; font-weight:600; color:#475569; margin-bottom:8px;">URL tier — fires on the URL path itself</p>
+            <table style="width:100%; font-size:13px; border-collapse:collapse; margin-bottom:16px;">
+              <thead>
+                <tr style="border-bottom:1px solid #e2e8f0;">
+                  <th style="text-align:left; padding:6px 8px; color:#64748b; font-weight:600;">Signal</th>
+                  <th style="text-align:left; padding:6px 8px; color:#64748b; font-weight:600;">Keywords</th>
+                  <th style="text-align:right; padding:6px 8px; color:#64748b; font-weight:600;">Points each</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr style="border-bottom:1px solid #f1f5f9;">
+                  <td style="padding:7px 8px; color:#334155;">Holy grail</td>
+                  <td style="padding:7px 8px; color:#334155;"><code style="background:#e2e8f0; padding:1px 5px; border-radius:3px; font-size:12px;">certified, teacher, cba, negotiated</code></td>
+                  <td style="padding:7px 8px; color:#16a34a; font-weight:700; text-align:right;">+200</td>
+                </tr>
+                <tr style="border-bottom:1px solid #f1f5f9;">
+                  <td style="padding:7px 8px; color:#334155;">Strong match</td>
+                  <td style="padding:7px 8px; color:#334155;"><code style="background:#e2e8f0; padding:1px 5px; border-radius:3px; font-size:12px;">salary</code></td>
+                  <td style="padding:7px 8px; color:#16a34a; font-weight:700; text-align:right;">+100</td>
+                </tr>
+                <tr style="border-bottom:1px solid #f1f5f9;">
+                  <td style="padding:7px 8px; color:#334155;">Year in URL</td>
+                  <td style="padding:7px 8px; color:#334155;">Full year (2024) or short pair (24-25, 24_25)</td>
+                  <td style="padding:7px 8px; color:#16a34a; font-weight:700; text-align:right;">+300</td>
+                </tr>
+                <tr>
+                  <td style="padding:7px 8px; color:#334155;">Kill-switch</td>
+                  <td style="padding:7px 8px; color:#334155;"><code style="background:#fee2e2; padding:1px 5px; border-radius:3px; font-size:12px;">classified, mental, bus, substitute, bell, calendar, handbook…</code></td>
+                  <td style="padding:7px 8px; color:#dc2626; font-weight:700; text-align:right;">−1000</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <p style="font-size:13px; font-weight:600; color:#475569; margin-bottom:8px;">Rich tier — fires when title / filename / snippet are available</p>
+            <table style="width:100%; font-size:13px; border-collapse:collapse; margin-bottom:16px;">
+              <thead>
+                <tr style="border-bottom:1px solid #e2e8f0;">
+                  <th style="text-align:left; padding:6px 8px; color:#64748b; font-weight:600;">Signal</th>
+                  <th style="text-align:right; padding:6px 8px; color:#64748b; font-weight:600;">Points</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr style="border-bottom:1px solid #f1f5f9;">
+                  <td style="padding:7px 8px; color:#334155;">Holy grail in title/filename (<code style="background:#e2e8f0; padding:1px 5px; border-radius:3px; font-size:12px;">certified, teacher, cba, licensed, ratif…</code>)</td>
+                  <td style="padding:7px 8px; color:#16a34a; font-weight:700; text-align:right;">+150 each</td>
+                </tr>
+                <tr style="border-bottom:1px solid #f1f5f9;">
+                  <td style="padding:7px 8px; color:#334155;">Strong match in title/filename (<code style="background:#e2e8f0; padding:1px 5px; border-radius:3px; font-size:12px;">salary, agreement, compensation…</code>)</td>
+                  <td style="padding:7px 8px; color:#16a34a; font-weight:700; text-align:right;">+75 each</td>
+                </tr>
+                <tr style="border-bottom:1px solid #f1f5f9;">
+                  <td style="padding:7px 8px; color:#334155;">Year in title/filename</td>
+                  <td style="padding:7px 8px; color:#16a34a; font-weight:700; text-align:right;">+200</td>
+                </tr>
+                <tr style="border-bottom:1px solid #f1f5f9;">
+                  <td style="padding:7px 8px; color:#334155;">Doc-type phrase (<code style="background:#e2e8f0; padding:1px 5px; border-radius:3px; font-size:12px;">"salary schedule", "collective bargaining", "master agreement"…</code>)</td>
+                  <td style="padding:7px 8px; color:#16a34a; font-weight:700; text-align:right;">+200</td>
+                </tr>
+                <tr>
+                  <td style="padding:7px 8px; color:#334155;">District name words appearing in any field</td>
+                  <td style="padding:7px 8px; color:#16a34a; font-weight:700; text-align:right;">+20 per word</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:7px; padding:12px 14px;">
+              <p style="font-size:13px; color:#15803d; line-height:1.5; margin:0;">
+                <strong>Gate rule:</strong> A PDF must contain at least one relevance keyword (<code style="background:#dcfce7; padding:1px 4px; border-radius:3px; font-size:12px;">salary, cba, negotiated, certified, teacher, licensed, compensation…</code>) somewhere in its URL, title, or snippet. A year alone is not enough — otherwise every school document with "2024" in the filename passes.
+              </p>
+            </div>
           </div>
         </div>
       </div><!-- /#tab-artemis -->
