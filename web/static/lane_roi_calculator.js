@@ -208,6 +208,27 @@ function displayLaneROIResults(results) {
       </ul>
     </div>
 
+    <div id="nbct-roi-section" style="border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; margin-bottom: 4px;">
+      <button onclick="toggleNBCTSection('${r.district}', ${r.currentSalary}, ${r.yearsRemaining})"
+        id="nbct-toggle-btn"
+        style="width:100%; background:#f8fafc; border:none; padding:14px 20px; text-align:left; cursor:pointer; font-size:0.9rem; font-weight:600; color:#1e3a5f; display:flex; align-items:center; justify-content:space-between;">
+        <span>🏅 Also calculate NBCT certification ROI</span>
+        <span id="nbct-toggle-arrow" style="font-size:0.75rem; color:#94a3b8;">▼ Show</span>
+      </button>
+      <div id="nbct-roi-content" style="display:none; padding:20px; border-top:1px solid #e2e8f0;">
+        <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px; flex-wrap:wrap;">
+          <label style="font-size:0.85rem; color:#555; white-space:nowrap;">Certification cost ($)</label>
+          <input id="nbct-cost-input" type="number" value="2500" min="0" max="20000" step="100"
+            style="width:110px; padding:7px 10px; border:1px solid #cbd5e0; border-radius:6px; font-size:0.9rem;">
+          <button onclick="runNBCTROI('${r.district}', ${r.currentSalary}, ${r.yearsRemaining})"
+            style="padding:7px 18px; background:#1e3a5f; color:white; border:none; border-radius:6px; cursor:pointer; font-size:0.85rem; font-weight:600;">
+            Calculate
+          </button>
+        </div>
+        <div id="nbct-roi-result"></div>
+      </div>
+    </div>
+
     <div style="text-align: center; padding: 12px 0 4px; font-size: 13px; color: #a0aec0; font-weight: 600;">
       oneboardk12.com
     </div>
@@ -216,10 +237,89 @@ function displayLaneROIResults(results) {
   container.innerHTML = html;
 }
 
+function toggleNBCTSection(district, baseSalary, yearsRemaining) {
+  const content = document.getElementById('nbct-roi-content');
+  const arrow = document.getElementById('nbct-toggle-arrow');
+  const hidden = content.style.display === 'none';
+  content.style.display = hidden ? 'block' : 'none';
+  arrow.textContent = hidden ? '▲ Hide' : '▼ Show';
+}
+
+async function runNBCTROI(district, baseSalary, yearsRemaining) {
+  const costInput = document.getElementById('nbct-cost-input');
+  const certCost = parseFloat(costInput.value) || 2500;
+  const resultEl = document.getElementById('nbct-roi-result');
+  resultEl.innerHTML = '<p style="color:#888;font-size:0.85rem;">Loading stipend data…</p>';
+
+  try {
+    const rules = await fetch(`/api/salary-rules/${encodeURIComponent(district)}`)
+      .then(r => r.ok ? r.json() : null);
+
+    if (!rules) {
+      resultEl.innerHTML = '<p style="color:#c53030;font-size:0.85rem;">Could not load district rules.</p>';
+      return;
+    }
+
+    const stipends = rules.stipends || {};
+    let nbctAmount = 0;
+
+    if (stipends.nbct) {
+      nbctAmount = parseFloat(stipends.nbct);
+    } else if (stipends.nbct_pct) {
+      nbctAmount = Math.round(baseSalary * parseFloat(stipends.nbct_pct) / 100);
+    } else if (stipends.national_board) {
+      nbctAmount = parseFloat(stipends.national_board);
+    }
+
+    if (!nbctAmount) {
+      resultEl.innerHTML = '<p style="color:#718096;font-size:0.9rem;">This district does not offer an NBCT stipend.</p>';
+      return;
+    }
+
+    const lifetimeGain = Math.round(nbctAmount * yearsRemaining - certCost);
+    const breakEvenYears = certCost / nbctAmount;
+    const worthIt = breakEvenYears < yearsRemaining;
+    const breakEvenText = breakEvenYears < 1
+      ? `${Math.round(breakEvenYears * 12)} months`
+      : `${breakEvenYears.toFixed(1)} years`;
+
+    const stipendNote = stipends.nbct_pct
+      ? `${stipends.nbct_pct}% of base salary`
+      : `flat $${nbctAmount.toLocaleString()}/year`;
+
+    resultEl.innerHTML = `
+      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px;">
+        <div style="background:#f0fdf4; border-radius:8px; padding:12px; text-align:center;">
+          <div style="font-size:0.7rem; color:#64748b; font-weight:600; text-transform:uppercase; margin-bottom:4px;">Annual Stipend</div>
+          <div style="font-size:1.2rem; font-weight:700; color:#16a34a;">+$${nbctAmount.toLocaleString()}</div>
+          <div style="font-size:0.75rem; color:#666;">${stipendNote}</div>
+        </div>
+        <div style="background:#f8fafc; border-radius:8px; padding:12px; text-align:center;">
+          <div style="font-size:0.7rem; color:#64748b; font-weight:600; text-transform:uppercase; margin-bottom:4px;">Break-Even</div>
+          <div style="font-size:1.2rem; font-weight:700; color:${worthIt ? '#1e3a5f' : '#c53030'};">${breakEvenText}</div>
+          <div style="font-size:0.75rem; color:#666;">to recoup $${certCost.toLocaleString()}</div>
+        </div>
+        <div style="background:#f8fafc; border-radius:8px; padding:12px; text-align:center;">
+          <div style="font-size:0.7rem; color:#64748b; font-weight:600; text-transform:uppercase; margin-bottom:4px;">Lifetime Gain</div>
+          <div style="font-size:1.2rem; font-weight:700; color:${lifetimeGain > 0 ? '#1e3a5f' : '#c53030'};">${lifetimeGain > 0 ? '+' : ''}$${lifetimeGain.toLocaleString()}</div>
+          <div style="font-size:0.75rem; color:#666;">over ${yearsRemaining} years</div>
+        </div>
+      </div>
+      <div style="background:${worthIt ? '#f0fdf4' : '#fef2f2'}; border:1px solid ${worthIt ? '#86efac' : '#fca5a5'}; border-radius:7px; padding:10px 14px; font-size:0.85rem; color:${worthIt ? '#15803d' : '#b91c1c'}; font-weight:600;">
+        ${worthIt ? `✅ Worth it — NBCT pays for itself in ${breakEvenText} and nets +$${lifetimeGain.toLocaleString()} over your career.` : `❌ At $${certCost.toLocaleString()}, this district's stipend won't recoup the cost before retirement.`}
+      </div>
+    `;
+  } catch (e) {
+    resultEl.innerHTML = '<p style="color:#c53030;font-size:0.85rem;">Error loading stipend data.</p>';
+  }
+}
+
 // Global exports
 if (typeof window !== 'undefined') {
   window.calculateLaneROI = calculateLaneROI;
   window.calculateMultiDistrictROI = calculateMultiDistrictROI;
   window.displayLaneROIResults = displayLaneROIResults;
   window.DEGREE_COSTS = DEGREE_COSTS;
+  window.toggleNBCTSection = toggleNBCTSection;
+  window.runNBCTROI = runNBCTROI;
 }
