@@ -5024,7 +5024,7 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
         "current_district": None,
         "districts_done": 0,
         "districts_total": len(districts),
-        "started_at": time.time(),
+        "started_at": _time.time(),
     }
 
     def _run():
