@@ -62,14 +62,15 @@ class TestScoreUrl:
         assert s > 0, f"expected positive, got {s}"
 
     def test_mental_health_killed(self):
-        """URL with 'mental' in the path is killed by -1000 and never downloaded.
+        """URL with 'mental' in the path must not be downloaded.
 
-        This is the CCSD false-positive regression: mental health salary
-        schedules must be blocked at the URL level, not just scored lower.
+        v3 behaviour: no salary/CBA relevance keyword in the URL → relevance
+        gate returns 0 (not -1000).  Either way the score is below
+        MIN_DOWNLOAD_SCORE so the file is skipped.
         """
+        from artemis.config import MIN_DOWNLOAD_SCORE
         s = score_url("http://district.k12.co.us/hr/mental_health_18_19.pdf", "2019")
-        assert s < 0, f"expected negative (kill switch), got {s}"
-        assert s <= -1000
+        assert s < MIN_DOWNLOAD_SCORE, f"mental-health URL must not reach download gate, got {s}"
 
     def test_kill_switch_beats_certified(self):
         """A URL that is both certified AND mental-health is still rejected.

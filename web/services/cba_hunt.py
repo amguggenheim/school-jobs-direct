@@ -940,8 +940,8 @@ def hunt(
             time.sleep(0.5)
 
     # ── Score, filter, sort ───────────────────────────────────────────────────
-    # Use the unified Artemis scorer — same scorer as the Big Dig — so scores
-    # are comparable across both modes.  Scout gate: ≥ 100 (inclusive).
+    # Use the unified Artemis scorer (v3) — same scorer as the Big Dig — so
+    # scores are comparable across both modes.  Gate uses MIN_DOWNLOAD_SCORE.
     _prog(f"Scoring {len(all_results)} candidates…")
     try:
         from artemis.utils import scorer as _unified_scorer

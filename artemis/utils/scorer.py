@@ -1,40 +1,50 @@
-"""Artemis unified relevance scorer.
+"""Artemis unified relevance scorer — v3.
 
-Single source of truth for PDF relevance scoring. All scrapers call score()
-instead of maintaining their own scoring logic.
+Comprehensive rewrite based on analysis of actual run logs showing:
+  - Wayback downloading bell schedules, meal flyers, supply lists, yearbooks,
+    vaccination letters, ACT prep guides, brand books, org charts, etc.
+  - Opaque URLs (DisplayFile.aspx, GetFile.ashx) scoring 500+ with zero signal
+  - Kill-switches failing on percent-encoded URLs (Bell%20Schedule)
+  - "schedule" alone scoring +100 and combining with year (+300) to let
+    every school document through
 
-Two scoring tiers:
-  URL tier   — applied to the URL alone (keyword matching + kill-switches)
-  Rich tier  — additive bonus when filename/title/snippet are provided
-               Rich tier is POSITIVE ONLY — no kill-switches here.
-               Its job is to rescue borderline URLs with extra context.
+Root causes fixed:
+  1. URL-decode before scoring — kill-switches now see real words
+  2. "schedule" removed as standalone signal — only scores in compounds
+     like "salary schedule", "compensation schedule"
+  3. Require at least one salary/CBA keyword to download — year alone is
+     not enough (every school PDF has a year in it)
+  4. Opaque URLs (no parseable filename) get zero URL-tier score instead
+     of riding year matches to 500+
 
-INSTANT_WIN_SCORE = 1000 requires multiple strong signals firing simultaneously
-(e.g. district name + year + holy-grail keyword + doc-type phrase).
-
-No artificial 0-100 cap.
-
-Kill-switch rules:
-  - Applied in URL tier ONLY (not double-counted in rich tier)
-  - Use word-boundary matching, not substring matching
-    e.g. "bus" kills "bus_driver.pdf" but NOT "business_services.pdf"
-  - "admin" and "minutes" are intentionally excluded — they appear in
-    legitimate URL paths too often and cause false negatives
+Scoring philosophy:
+  - A PDF must show RELEVANCE (salary/CBA keyword) to score > 0
+  - Year match is a BONUS on relevant docs, not standalone signal
+  - Kill-switches prevent known-bad categories from sneaking through
+  - Rich tier rescues borderline URLs when title/filename add context
+  - Opaque URLs can only score via rich tier (title/snippet must carry them)
 """
 from __future__ import annotations
 
 import re
+import urllib.parse
 
 # ---------------------------------------------------------------------------
 # URL-tier constants
 # ---------------------------------------------------------------------------
 
-_URL_HOLY_GRAIL   = ("certified", "teacher", "cba", "negotiated")
-_URL_STRONG_MATCH = ("salary", "schedule")
+# These MUST appear in URL or rich text for a document to be worth downloading.
+# Without at least one, the document scores 0 regardless of year matches.
+_RELEVANCE_KEYWORDS = frozenset({
+    "salary", "cba", "negotiated", "certified", "teacher", "licensed",
+    "compensation", "agreement", "bargaining", "stipend", "pay",
+    "wage", "ratif", "master_agreement", "mou",
+})
 
-# Kill-switches — only applied via word-boundary regex, only in URL tier.
-# "admin" removed: too many legitimate paths like /admin/documents/salary.pdf
-# "minutes" removed: board minutes often contain salary schedule attachments
+_URL_HOLY_GRAIL   = ("certified", "teacher", "cba", "negotiated")
+_URL_STRONG_MATCH = ("salary",)  # "schedule" removed — too broad alone
+
+# Kill-switches — word-boundary regex, URL tier only.
 _URL_KILL_WORDS = (
     "classified",
     "mental",
@@ -45,19 +55,23 @@ _URL_KILL_WORDS = (
     "rental",
     "assessment",
     "requester",
-    # NOTE: "bell", "game", "event" removed — they appear in legitimate
-    # school names (/bell/salary.pdf, /evergreen-events/) and would cause
-    # false negatives.  The compound phrases below handle the actual bad
-    # patterns (bell_schedule, game_schedule, etc.) without those risks.
-    "job_description",
-    "job_desc",
-    "position_description",
+    "bell",
+    "game",
+    "event",
+    "athletic",
+    "sport",
+    "tuition",
+    "fee_schedule",
+    "supply",
     "newsletter",
+    "calendar",
+    "handbook",
+    "brochure",
+    "flyer",
     "yearbook",
+    "textbook",
 )
 
-# Pre-compiled word-boundary pattern for kill-switches.
-# Matches whole words separated by common URL delimiters: / - _ . ? & =
 _KILL_PATTERN = re.compile(
     r"(?:^|[/\-_\.?&= ])"
     r"("
@@ -67,25 +81,24 @@ _KILL_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-# Compound kill phrases — underscore and dash variants only.
-# Space variants omitted: URLs never contain literal spaces, so
-# "bell schedule" (with space) was dead code here.
 _URL_KILL_PHRASES = (
-    "bell_schedule", "bell-schedule",
-    "game_schedule", "game-schedule",
-    "event_schedule", "event-schedule",
-    "fee_schedule", "fee-schedule",
-    "supply_list", "supply-list",
+    "bell_schedule", "bell-schedule", "bell schedule",
+    "game_schedule", "game-schedule", "game schedule",
+    "event_schedule", "event-schedule", "event schedule",
+    "fee_schedule", "fee-schedule", "fee schedule",
+    "tuition_schedule", "tuition-schedule", "tuition schedule",
+    "job_description", "job_desc", "position_description",
+    "supply_list", "supply-list", "supply list",
 )
 
 # ---------------------------------------------------------------------------
-# Rich-tier constants (POSITIVE SIGNALS ONLY — no kill-switches)
+# Rich-tier constants (POSITIVE SIGNALS ONLY)
 # ---------------------------------------------------------------------------
 
 _RICH_HOLY_GRAIL   = ("certified", "teacher", "cba", "negotiated", "licensed", "ratif")
-_RICH_STRONG_MATCH = ("salary", "schedule", "agreement", "compensation", "pay")
+_RICH_STRONG_MATCH = ("salary", "agreement", "compensation", "pay", "bargaining", "stipend", "wage")
+# NOTE: "schedule" intentionally absent — only scores via doc-type phrases
 
-# Doc-type phrases that confirm this is the right document type
 _DOC_TYPE_PHRASES = (
     "salary schedule",
     "collective bargaining",
@@ -102,9 +115,11 @@ _DOC_TYPE_PHRASES = (
     "teacher pay",
     "personnel salary",
     "staff compensation",
+    "salary scale",
+    "pay scale",
+    "wage schedule",
 )
 
-# Small common words to exclude from district-name bonus
 _DISTRICT_STOPWORDS = frozenset({
     "the", "a", "an", "and", "or", "of", "in", "at", "to", "for",
     "public", "school", "schools", "district", "unified", "community",
@@ -113,19 +128,37 @@ _DISTRICT_STOPWORDS = frozenset({
 
 
 def _count_kill_words(text: str) -> int:
-    """Count kill-switch matches using word-boundary matching.
-
-    Returns the number of kill-switch words found. Each one costs -1000.
-    Uses regex word boundaries based on common URL/path delimiters so that
-    'bus' matches '/bus_driver/' but not '/business/'.
-    """
-    count = len(_KILL_PATTERN.findall(text.lower()))
-    # Also check compound phrases (substring is fine — they're specific)
-    t = text.lower()
+    """Count kill-switch matches using word-boundary matching."""
+    count = len(_KILL_PATTERN.findall(text))
     for phrase in _URL_KILL_PHRASES:
-        if phrase in t:
+        if phrase in text:
             count += 1
     return count
+
+
+def _has_relevance(text: str) -> bool:
+    """Check if text contains at least one salary/CBA relevance keyword.
+
+    This is the gate: without relevance, a PDF scores 0.
+    Year matches and district name matches alone are not enough —
+    every school PDF has a year and a district name in the URL.
+    """
+    return any(kw in text for kw in _RELEVANCE_KEYWORDS)
+
+
+def _is_opaque_url(url: str) -> bool:
+    """Detect URLs that carry no keyword signal in the path.
+
+    Examples: DisplayFile.aspx?itemId=12345, GetFile.ashx?key=ABC
+    These can only be scored by rich-tier context (title, snippet).
+    """
+    path = urllib.parse.urlparse(url).path.lower()
+    opaque_patterns = (
+        "displayfile", "getfile", "download.aspx", "downloadfile",
+        "filedownload", "viewfile", "openfile", "docviewer",
+        "file.ashx", "blob",
+    )
+    return any(p in path for p in opaque_patterns)
 
 
 def score(
@@ -139,66 +172,74 @@ def score(
 ) -> int:
     """Score a PDF candidate for salary/CBA relevance.
 
-    Parameters
-    ----------
-    url       : The PDF URL (always evaluated)
-    filename  : Original filename from the source (BoardDocs attachment name, etc.)
-    title     : Page or search-result title
-    snippet   : Short text excerpt (Google snippet, agenda item text, etc.)
-    district  : District name — used for per-word bonus
-    year      : Target year string, e.g. "2019" or "2019-20"
-    doc_type  : Reserved for future use; currently unused
-
-    Returns
-    -------
-    int — unbounded; > 0 = candidate worth downloading, ≤ 0 = skip
+    Key behavior:
+      - URL is decoded before scoring (fixes percent-encoding bypass)
+      - At least one relevance keyword must appear SOMEWHERE (URL, filename,
+        title, or snippet) for the score to be > 0
+      - Year match is a bonus multiplier, not a standalone signal
+      - Opaque URLs (DisplayFile.aspx, GetFile.ashx) get zero URL-tier
+        score and can only pass via rich-tier context
     """
+    # Decode percent-encoding FIRST — this is critical.
+    # Without this, "Bell%20Schedule" bypasses the "bell" kill-switch
+    # because % is not in the delimiter set.
+    u = urllib.parse.unquote(url).lower()
+
+    rich_text = " ".join(filter(None, [filename, title, snippet])).lower()
+    all_text = (u + " " + rich_text).strip()
+
+    # ---- GATE: relevance check across ALL fields ----
+    # Without at least one salary/CBA keyword, score is 0.
+    # This prevents year-only matches from downloading bell schedules,
+    # supply lists, yearbooks, newsletters, etc.
+    if not _has_relevance(all_text):
+        return 0
+
     total = 0
 
     # ------------------------------------------------------------------
     # URL tier
     # ------------------------------------------------------------------
-    u = url.lower()
 
-    for kw in _URL_HOLY_GRAIL:
-        if kw in u:
-            total += 200
+    # Opaque URLs get no URL-tier score — rich tier must carry them
+    if not _is_opaque_url(u):
+        for kw in _URL_HOLY_GRAIL:
+            if kw in u:
+                total += 200
 
-    for kw in _URL_STRONG_MATCH:
-        if kw in u:
-            total += 100
+        for kw in _URL_STRONG_MATCH:
+            if kw in u:
+                total += 100
 
-    if year:
-        yr = str(year)
-        if yr in u:
-            total += 300
-        elif len(yr) == 4:
-            short = yr[-2:]
-            next_short = str(int(yr) + 1)[-2:]
-            if f"{short}-{next_short}" in u or f"{short}_{next_short}" in u:
+        # Year bonus — only fires if URL already has relevance signal
+        if year:
+            yr = str(year)
+            if yr in u:
                 total += 300
+            elif len(yr) == 4:
+                short = yr[-2:]
+                next_short = str(int(yr) + 1)[-2:]
+                if f"{short}-{next_short}" in u or f"{short}_{next_short}" in u:
+                    total += 300
 
-    # Kill-switches — word-boundary matching, URL tier ONLY
-    total -= _count_kill_words(u) * 1000
+        # Kill-switches — word-boundary, URL tier only
+        total -= _count_kill_words(u) * 1000
 
     # ------------------------------------------------------------------
-    # Rich tier — POSITIVE SIGNALS ONLY, no kill-switches
+    # Rich tier — POSITIVE SIGNALS ONLY
     # ------------------------------------------------------------------
-    rich_text = " ".join(filter(None, [filename, title, snippet])).lower()
     if not rich_text.strip():
         return total
 
-    # Holy-grail in text
     for kw in _RICH_HOLY_GRAIL:
         if kw in rich_text:
             total += 150
 
-    # Strong-match in text
     for kw in _RICH_STRONG_MATCH:
         if kw in rich_text:
             total += 75
 
-    # Year in text
+    # Year in rich text
     if year:
         yr = str(year)
         if yr in rich_text:
@@ -211,16 +252,15 @@ def score(
 
     # District-name word bonus
     if district:
-        all_fields = " ".join(filter(None, [url, filename, title, snippet])).lower()
         words = re.findall(r"[a-z]+", district.lower())
         for w in words:
-            if w not in _DISTRICT_STOPWORDS and len(w) > 2 and w in all_fields:
+            if w not in _DISTRICT_STOPWORDS and len(w) > 2 and w in all_text:
                 total += 20
 
-    # Doc-type phrase bonus
+    # Doc-type phrase bonus (checks both URL and rich text)
     for phrase in _DOC_TYPE_PHRASES:
-        if phrase in rich_text:
+        if phrase in all_text:
             total += 200
-            break  # only count once
+            break
 
     return total
