@@ -380,6 +380,7 @@
     .rescrape-btn:disabled { cursor: not-allowed; opacity: 0.4; }
     .rescrape-btn.spinning { animation: spin 1s linear infinite; display: inline-block; }
     @keyframes spin { to { transform: rotate(360deg); } }
+    .rescrape-progress { font-size: 0.75rem; color: #888; font-style: italic; margin-left: 4px; }
 
     /* ── Clickable error badge ── */
     .badge-clickable { cursor: pointer; text-decoration: underline dotted; }
@@ -2870,17 +2871,54 @@
 
       if (btn) { btn.disabled = true; btn.classList.add('spinning'); }
 
+      // Insert progress text span next to button
+      let progressSpan = null;
+      if (btn) {
+        progressSpan = document.createElement('span');
+        progressSpan.className = 'rescrape-progress';
+        progressSpan.textContent = 'Starting\u2026';
+        btn.parentNode.insertBefore(progressSpan, btn.nextSibling);
+      }
+
       try {
+        // Launch async job
         const resp = await fetch(
           `/api/admin/rescrape?district=${encodeURIComponent(name)}&key=${encodeURIComponent(adminKey)}`,
           { method: 'POST' }
         );
-        if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+        if (resp.status === 403) { showKeyForm('Invalid admin key.'); if (progressSpan) progressSpan.remove(); return; }
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
-        const data = await resp.json();
-        updateDistrictRow(name, data);
-        pollHealth();
+        const { job_id } = await resp.json();
+
+        // Poll for progress
+        const poll = setInterval(async () => {
+          try {
+            const pr = await fetch(`/api/admin/rescrape/${job_id}?key=${encodeURIComponent(adminKey)}`);
+            if (!pr.ok) { clearInterval(poll); throw new Error('HTTP ' + pr.status); }
+            const job = await pr.json();
+
+            if (progressSpan) progressSpan.textContent = job.progress || '';
+
+            if (job.status === 'done') {
+              clearInterval(poll);
+              if (progressSpan) progressSpan.remove();
+              updateDistrictRow(name, job.result);
+              pollHealth();
+            } else if (job.status === 'error') {
+              clearInterval(poll);
+              if (progressSpan) progressSpan.remove();
+              alert('Rescrape failed for ' + name + ': ' + (job.error || 'Unknown error'));
+              if (btn) { btn.disabled = false; btn.classList.remove('spinning'); }
+            }
+          } catch (pollErr) {
+            clearInterval(poll);
+            if (progressSpan) progressSpan.remove();
+            alert('Rescrape polling failed: ' + pollErr.message);
+            if (btn) { btn.disabled = false; btn.classList.remove('spinning'); }
+          }
+        }, 800);
       } catch (e) {
+        if (progressSpan) progressSpan.remove();
         alert('Rescrape failed for ' + name + ': ' + e.message);
         if (btn) { btn.disabled = false; btn.classList.remove('spinning'); }
       }

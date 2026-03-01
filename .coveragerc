@@ -1,0 +1,17 @@
+[run]
+source = web, utils, storage, scrapers, artemis
+
+[report]
+omit =
+    # Requires live PostgreSQL — untestable without test DB
+    storage/postgres_db.py
+    # Requires live Playwright browser
+    scrapers/browser_scraper.py
+    scrapers/redrover.py
+    # One-time migration / debug utility
+    artemis/utils/migrate_legacy.py
+    # Logging setup only (no logic)
+    utils/logging_setup.py
+    artemis/utils/logger.py
+    # Test files themselves
+    tests/*

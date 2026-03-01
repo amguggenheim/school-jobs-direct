@@ -474,14 +474,20 @@ class ScrapeOrchestrator:
 
         return matched
 
-    def scrape_single(self, district_name: str) -> "ScrapeResult":
+    def scrape_single(self, district_name: str, progress_cb=None) -> "ScrapeResult":
         """Scrape one district. Used for surgical re-scrape from admin dashboard."""
         from scrapers.base import _random_ua
+
+        if progress_cb:
+            progress_cb("Looking up district\u2026")
 
         districts = self.db.get_districts(active_only=False)
         dist = next((d for d in districts if d["name"] == district_name), None)
         if not dist:
             raise ValueError(f"District '{district_name}' not found")
+
+        if progress_cb:
+            progress_cb("Loading scraper config\u2026")
 
         config_dir = self.project_root / "config"
         title_patterns = load_job_titles(str(config_dir / "job_titles.txt"))
@@ -504,11 +510,17 @@ class ScrapeOrchestrator:
         except Exception:
             result.prev_counts = {}
 
+        if progress_cb:
+            progress_cb(f"Scraping {district_name}\u2026")
+
         scraper_instance = DistrictScraper(
             district_config, scraping_settings, self.db, title_patterns
         )
         with PlaywrightContext():
             self._scrape_district(scraper_instance, result)
+
+        if progress_cb:
+            progress_cb("Processing results\u2026")
 
         return result
 
