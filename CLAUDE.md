@@ -13,7 +13,7 @@ Hosted on Render.com (Docker + PostgreSQL). Deployed via git push.
 - **Do not refactor and add features at the same time.** Fix bugs in isolation. Add features in isolation.
 - **Run the test suite after every non-trivial change.** `cd /path/to/project && python -m pytest tests/ -q`
 - **1,126 tests, all must pass.** If a test breaks, fix it before shipping.
-- **app.py is ~2,250 lines** after extracting analytics, Gemini, Artemis admin, salary, and salary wizard routes into `web/routes/`.
+- **app.py is ~1,996 lines** after extracting analytics, Gemini, Artemis admin, salary, salary wizard, and scrape audit routes into `web/routes/`.
 - **No over-engineering.** Don't add abstractions for one-time use. Don't add error handling for scenarios that can't happen.
 
 ---
@@ -41,7 +41,8 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 
 | Path | Purpose |
 |------|---------|
-| `web/app.py` | Core FastAPI app: public pages, subscribers, scrape triggers, salary calc (~2,250 lines) |
+| `web/app.py` | Core FastAPI app: public pages, subscribers, scrape triggers, salary calc (~1,996 lines) |
+| `web/routes/scrape_audit.py` | Scrape audit admin routes (health, audit, status, trigger, rescrape, dismiss, enable) |
 | `web/routes/salary_wizard.py` | Salary wizard admin CRUD (import, rename, audit, history, overrides) |
 | `web/routes/salary.py` | Public + admin salary API routes |
 | `web/routes/analytics.py` | Analytics API endpoints |
