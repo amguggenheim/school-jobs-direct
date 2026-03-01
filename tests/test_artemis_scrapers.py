@@ -152,6 +152,22 @@ class TestDdgSearch:
         urls = [r["url"] for r in results]
         assert "https://x.com/salary.pdf" in urls
 
+    def test_ddg_query_returns_html_links_too(self):
+        """_ddg_query returns both PDF and non-PDF (HTML) results — no PDF-only filtering."""
+        fake_results = [
+            {"href": "https://x.com/salary.pdf", "title": "PDF", "body": ""},
+            {"href": "https://x.com/salary-page", "title": "HTML page", "body": "info"},
+            {"href": "https://x.com/compensation.aspx", "title": "Comp", "body": ""},
+        ]
+        mock_ddgs = MagicMock()
+        mock_ddgs.text.return_value = fake_results
+        with patch("ddgs.DDGS", return_value=mock_ddgs):
+            results = self.ddg._ddg_query("test query")
+        assert len(results) == 3
+        urls = [r["url"] for r in results]
+        assert "https://x.com/salary-page" in urls
+        assert "https://x.com/compensation.aspx" in urls
+
     def test_discover_deduplicates_urls(self):
         """discover() should deduplicate URLs across multiple search terms."""
         dup_url = "https://x.com/salary.pdf"
@@ -467,6 +483,66 @@ class TestDirectCrawl:
         assert cand["filename"] == "salary-2025.pdf"
         assert cand["source"] == "direct"
         assert "snippet" in cand
+
+    def test_discover_captures_html_salary_pages(self):
+        """discover() should capture both HTML salary sub-pages and PDF links."""
+        homepage = """
+        <html><body>
+          <a href="/hr/employment">Human Resources</a>
+        </body></html>
+        """
+        hr_page = """
+        <html><body>
+          <a href="/hr/salary-schedule">Salary Schedule</a>
+          <a href="/docs/salary-2025.pdf">Salary PDF</a>
+        </body></html>
+        """
+        salary_page = "<html><body><p>Salary info</p></body></html>"
+
+        mock_session = MagicMock()
+        # Returns: homepage, hr_page, salary sub-page
+        mock_session.get.side_effect = [
+            _resp(homepage), _resp(hr_page), _resp(salary_page),
+        ]
+        with (
+            patch.object(self.dc, "_robots_allows", return_value=True),
+            patch("time.sleep"),
+        ):
+            results = self.dc.discover("Test SD", "https://school.org", mock_session)
+
+        urls = [r["url"] for r in results]
+        # PDF link should appear
+        assert any("salary-2025.pdf" in u for u in urls)
+        # HTML salary page should also appear as a candidate
+        assert any("salary-schedule" in u for u in urls)
+
+    def test_discover_html_candidates_have_snippet(self):
+        """HTML salary page candidates should have the 'Salary/HR page' snippet."""
+        homepage = """
+        <html><body>
+          <a href="/hr/employment">Human Resources</a>
+        </body></html>
+        """
+        hr_page = """
+        <html><body>
+          <a href="/hr/salary-info">Salary Information</a>
+        </body></html>
+        """
+        salary_page = "<html><body><p>Details</p></body></html>"
+
+        mock_session = MagicMock()
+        mock_session.get.side_effect = [
+            _resp(homepage), _resp(hr_page), _resp(salary_page),
+        ]
+        with (
+            patch.object(self.dc, "_robots_allows", return_value=True),
+            patch("time.sleep"),
+        ):
+            results = self.dc.discover("Test SD", "https://school.org", mock_session)
+
+        html_cands = [r for r in results if "salary-info" in r["url"]]
+        assert len(html_cands) >= 1
+        assert "Salary/HR page" in html_cands[0]["snippet"]
 
     def test_run_returns_structure(self):
         from artemis.utils.manifest import Manifest

@@ -17,7 +17,7 @@ _ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT))
 
 import artemis.main as main_mod
-from artemis.main import _dna_check, _fuzzy_match_district, load_districts, run_district
+from artemis.main import _dna_check, _fuzzy_match_district, load_districts, run_district, run_district_for_web
 
 
 # =============================================================================
@@ -394,6 +394,126 @@ class TestRunDistrict:
             )
         # All 5 candidates should be downloaded — no early break
         assert len(download_calls) == 5
+
+    def test_all_scrapers_return_empty_no_crash(self):
+        """When every scraper returns zero candidates, run_district completes without error."""
+        all_scrapers = ["boarddocs", "wayback", "ddg", "direct", "nctq", "diligent", "boardbook"]
+        with (
+            patch("artemis.scrapers.boarddocs.discover", return_value=[]),
+            patch("artemis.scrapers.wayback.discover", return_value=[]),
+            patch("artemis.scrapers.ddg_search.discover", return_value=[]),
+            patch("artemis.scrapers.direct_crawl.discover", return_value=[]),
+            patch("artemis.scrapers.nctq.discover", return_value=[]),
+            patch("artemis.scrapers.diligent.discover", return_value=[]),
+            patch("artemis.scrapers.boardbook.discover", return_value=[]),
+            patch("requests.Session"),
+        ):
+            result = run_district(
+                self._district(
+                    boarddocs_url="https://go.boarddocs.com/co/test/Board.nsf",
+                    diligent_url="https://test.community.highbond.com/Portal",
+                    boardbook_url="https://meetings.boardbook.org/Public/Organization/1",
+                    portal_type="boarddocs",
+                ),
+                manifest=MagicMock(),
+                scrapers=all_scrapers,
+                dry_run=False,
+                vault_root=Path("/tmp/test_vault"),
+            )
+        assert isinstance(result, dict)
+
+
+# =============================================================================
+# run_district_for_web — web UI score thresholding
+# =============================================================================
+
+class TestRunDistrictForWeb:
+    def _district(self, **kwargs):
+        base = {
+            "name": "Test SD",
+            "domain": "testsd.edu",
+            "boarddocs_url": "",
+            "diligent_url": "",
+            "boardbook_url": "",
+            "website_url": "https://testsd.edu",
+            "portal_type": None,
+        }
+        base.update(kwargs)
+        return base
+
+    def test_below_web_min_score_discarded(self):
+        """Candidates scoring below _WEB_MIN_SCORE (100) should not trigger result_cb."""
+        low_cand = {
+            "url": "https://testsd.edu/minutes.pdf",
+            "title": "Board Minutes",
+            "snippet": "",
+            "source": "direct",
+            "year": "",
+            "filename": "minutes.pdf",
+        }
+        result_cb = MagicMock()
+        with (
+            patch("artemis.scrapers.direct_crawl.discover", return_value=[low_cand]),
+            patch("artemis.utils.scorer.score", return_value=80),
+            patch("requests.Session"),
+        ):
+            run_district_for_web(
+                self._district(),
+                scrapers=["direct"],
+                result_cb=result_cb,
+            )
+        result_cb.assert_not_called()
+
+    def test_above_web_min_score_passes(self):
+        """Candidates scoring >= 100 should trigger result_cb."""
+        good_cand = {
+            "url": "https://testsd.edu/salary.pdf",
+            "title": "Salary Schedule",
+            "snippet": "",
+            "source": "direct",
+            "year": "2025",
+            "filename": "salary.pdf",
+        }
+        result_cb = MagicMock()
+        with (
+            patch("artemis.scrapers.direct_crawl.discover", return_value=[good_cand]),
+            patch("artemis.utils.scorer.score", return_value=120),
+            patch("requests.Session"),
+        ):
+            run_district_for_web(
+                self._district(),
+                scrapers=["direct"],
+                result_cb=result_cb,
+            )
+        result_cb.assert_called_once()
+        emitted = result_cb.call_args[0][0]
+        assert emitted["score"] == 120
+        assert emitted["url"] == "https://testsd.edu/salary.pdf"
+
+    def test_nctq_bypasses_score_gate(self):
+        """NCTQ candidates should pass regardless of score — they are always kept."""
+        nctq_cand = {
+            "url": "https://nctq.org/dmsView/salary",
+            "title": "NCTQ Salary",
+            "snippet": "",
+            "source": "nctq",
+            "year": "2024",
+            "filename": "salary",
+        }
+        result_cb = MagicMock()
+        with (
+            patch("artemis.scrapers.nctq.discover", return_value=[nctq_cand]),
+            patch("artemis.utils.scorer.score", return_value=50),  # well below 100
+            patch("requests.Session"),
+        ):
+            run_district_for_web(
+                self._district(),
+                scrapers=["nctq"],
+                result_cb=result_cb,
+            )
+        result_cb.assert_called_once()
+        emitted = result_cb.call_args[0][0]
+        assert emitted["source"] == "nctq"
 
 
 # =============================================================================
