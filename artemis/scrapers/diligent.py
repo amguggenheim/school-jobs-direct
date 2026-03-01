@@ -135,7 +135,11 @@ def _collect_pdf_links(html: str, base_url: str) -> list[dict]:
         href = tag["href"].strip()
         abs_href = urllib.parse.urljoin(base_url, href)
         low = abs_href.lower()
-        if low.endswith(".pdf") or "pdf" in urllib.parse.urlparse(abs_href).query.lower():
+        if (
+            low.endswith(".pdf")
+            or "pdf" in urllib.parse.urlparse(abs_href).query.lower()
+            or _DILIGENT_DOC_ENDPOINTS.search(abs_href)
+        ):
             found.append({"url": abs_href, "title": tag.get_text(strip=True)})
 
     if public_tags and not found:
@@ -157,7 +161,14 @@ def _year_in_range(year_str: str) -> bool:
 # ---------------------------------------------------------------------------
 
 _SUB_PAGE_URL_PATTERNS = re.compile(
-    r"MeetingAgendaDetail|Attachments?|DocumentViewer|ViewDocument",
+    r"MeetingAgendaDetail|Attachments?|DocumentViewer|ViewDocument"
+    r"|MeetingAgendaFull|AgendaPacket|FullAgenda|Minutes",
+    re.IGNORECASE,
+)
+
+# Diligent document-serving endpoints that don't end in .pdf
+_DILIGENT_DOC_ENDPOINTS = re.compile(
+    r"GetDocument\.aspx|DownloadDocument|GetDocumentPDF|AgendaPacket",
     re.IGNORECASE,
 )
 _SUB_PAGE_LINK_TEXT = re.compile(

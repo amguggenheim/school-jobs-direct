@@ -78,6 +78,8 @@ def _extract_doc_links(html: str) -> list[dict]:
     """Parse district page for /dmsView/ document links.
 
     Returns [{url, title}] where url is the full /dmsView/ URL.
+    NCTQ doc links are typically icon buttons with no link text — the document
+    title lives in the parent row.  Walk up the DOM to find it.
     """
     soup = BeautifulSoup(html, "html.parser")
     found: list[dict] = []
@@ -91,7 +93,20 @@ def _extract_doc_links(html: str) -> list[dict]:
         if abs_url in seen:
             continue
         seen.add(abs_url)
+
+        # Try the link text first; fall back to parent row text
         title = a.get_text(strip=True)
+        if not title:
+            # Walk up looking for a <tr> or meaningful container
+            for parent in a.parents:
+                if parent.name in ("tr", "li", "div", "td"):
+                    row_text = parent.get_text(" ", strip=True)
+                    # Strip boilerplate button labels
+                    row_text = re.sub(r"\b(view|download|pdf|open)\b", "", row_text, flags=re.I).strip()
+                    if row_text:
+                        title = row_text[:120]
+                        break
+
         found.append({"url": abs_url, "title": title})
 
     return found

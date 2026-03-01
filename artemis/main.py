@@ -398,6 +398,11 @@ def run_district_for_web(
     if target_years:
         cfg.TARGET_YEARS = target_years
 
+    # Web UI uses a lower threshold than CLI — the user is actively reviewing
+    # results, so we surface more candidates rather than applying bulk-download
+    # precision. CLI gate = 250; web gate = 100.
+    _WEB_MIN_SCORE = 100
+
     try:
         # ── Phase 1: Scout — collect ALL candidates ──
         all_candidates: list[dict] = []
@@ -493,7 +498,9 @@ def run_district_for_web(
                 year=cand.get("year", ""),
             )
 
-            if s < cfg.MIN_DOWNLOAD_SCORE:
+            # NCTQ is a curated salary/CBA-only database — never discard it.
+            # For all other sources use the web minimum score gate.
+            if source != "nctq" and s < _WEB_MIN_SCORE:
                 logger.info("[%s] [DISCARDED_NOISE] %s score=%d: %s",
                             name, source.upper(), s, (cand.get("title") or url)[:80])
                 continue
@@ -503,6 +510,12 @@ def run_district_for_web(
             logger.info("[%s] [%s_FOUND] score=%d  %s",
                         name, source.upper(), s, (cand.get("title") or url)[:80])
 
+            url_lower = url.lower()
+            is_pdf = (
+                url_lower.rstrip("/").endswith(".pdf")
+                or "pdf" in url_lower
+                or "/dmsview/" in url_lower  # NCTQ serves PDFs via dmsView
+            )
             _result({
                 "url": url,
                 "title": cand.get("title", ""),
@@ -510,7 +523,7 @@ def run_district_for_web(
                 "source": source,
                 "year": cand.get("year", ""),
                 "filename": cand.get("filename", ""),
-                "is_pdf": url.lower().rstrip("/").endswith(".pdf") or "pdf" in url.lower(),
+                "is_pdf": is_pdf,
             })
 
             if best_overall >= cfg.INSTANT_WIN_SCORE:
