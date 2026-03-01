@@ -1835,8 +1835,11 @@ async def salary_wizard_import(
         raise HTTPException(status_code=400, detail="district_name and schedule are required.")
 
     # Ensure every schedule row carries the (possibly normalized) district name
+    # and normalize lane names (e.g. "MA+0" → "MA", "Bachelors" → "BA")
     for row in schedule:
         row["district_name"] = district_name
+        if row.get("education_lane"):
+            row["education_lane"] = _normalize_lane_name(row["education_lane"])
 
     # ── Live re-audit gate ────────────────────────────────────────────────────
     # Import the audit function fresh every request (script not loaded as module at startup)

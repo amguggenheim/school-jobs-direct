@@ -1565,18 +1565,20 @@ class PostgresDB:
     # Used by comparison queries so districts with non-standard lane names
     # (e.g. MA+45 instead of MA+30) still appear in results.
     _LANE_FALLBACKS = {
-        "PhD": ["EdD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-        "EdD": ["PhD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-        "MA+90": ["MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-        "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
-        "MA+45": ["MA+30", "MA+15", "MA"],
-        "MA+30": ["MA+15", "MA"],
-        "MA+15": ["MA"],
-        "BA+90": ["BA+60", "BA+45", "BA+30", "BA+15", "BA"],
-        "BA+60": ["BA+45", "BA+30", "BA+15", "BA"],
-        "BA+45": ["BA+30", "BA+15", "BA"],
-        "BA+30": ["BA+15", "BA"],
-        "BA+15": ["BA"],
+        "PhD": ["EdD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA", "MA+0"],
+        "EdD": ["PhD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA", "MA+0"],
+        "MA+90": ["MA+60", "MA+45", "MA+30", "MA+15", "MA", "MA+0"],
+        "MA+60": ["MA+45", "MA+30", "MA+15", "MA", "MA+0"],
+        "MA+45": ["MA+30", "MA+15", "MA", "MA+0"],
+        "MA+30": ["MA+15", "MA", "MA+0"],
+        "MA+15": ["MA", "MA+0"],
+        "MA": ["MA+0"],
+        "BA+90": ["BA+60", "BA+45", "BA+30", "BA+15", "BA", "BA+0"],
+        "BA+60": ["BA+45", "BA+30", "BA+15", "BA", "BA+0"],
+        "BA+45": ["BA+30", "BA+15", "BA", "BA+0"],
+        "BA+30": ["BA+15", "BA", "BA+0"],
+        "BA+15": ["BA", "BA+0"],
+        "BA": ["BA+0"],
     }
 
     def get_salary_comparison(
@@ -1700,9 +1702,13 @@ class PostgresDB:
         sql = r"""
             SELECT
                 district_name,
-                MAX(CASE WHEN LOWER(education_lane) = 'ba'  THEN salary_amount END) AS "BA",
+                COALESCE(
+                    MAX(CASE WHEN LOWER(education_lane) = 'ba' THEN salary_amount END),
+                    MAX(CASE WHEN LOWER(education_lane) = 'ba+0' THEN salary_amount END)
+                ) AS "BA",
                 COALESCE(
                     MAX(CASE WHEN LOWER(education_lane) = 'ma' THEN salary_amount END),
+                    MAX(CASE WHEN LOWER(education_lane) = 'ma+0' THEN salary_amount END),
                     MAX(CASE WHEN LOWER(education_lane) = 'ma+15' THEN salary_amount END),
                     MAX(CASE WHEN LOWER(education_lane) = 'ba+90' THEN salary_amount END)
                 ) AS "MA",
