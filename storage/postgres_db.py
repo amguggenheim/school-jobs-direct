@@ -1561,45 +1561,87 @@ class PostgresDB:
                 for r in cur.fetchall()
             ]
 
+    # Lane fallback chains — matches salary.py lane_fallbacks.
+    # Used by comparison queries so districts with non-standard lane names
+    # (e.g. MA+45 instead of MA+30) still appear in results.
+    _LANE_FALLBACKS = {
+        "PhD": ["EdD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+        "EdD": ["PhD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+        "MA+90": ["MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+        "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
+        "MA+45": ["MA+30", "MA+15", "MA"],
+        "MA+30": ["MA+15", "MA"],
+        "MA+15": ["MA"],
+        "BA+90": ["BA+60", "BA+45", "BA+30", "BA+15", "BA"],
+        "BA+60": ["BA+45", "BA+30", "BA+15", "BA"],
+        "BA+45": ["BA+30", "BA+15", "BA"],
+        "BA+30": ["BA+15", "BA"],
+        "BA+15": ["BA"],
+    }
+
     def get_salary_comparison(
         self, lane: str = "BA", experience: int = 0, school_year: str = None
     ) -> List[Dict[str, Any]]:
-        """Return salary amounts across all districts for a given lane + experience step."""
+        """Return salary amounts across all districts for a given lane + experience step.
+
+        Applies lane fallback so districts that store data under a different
+        lane name (e.g. MA+45 instead of MA+30) still appear in results.
+        """
+        lanes_to_try = [lane] + self._LANE_FALLBACKS.get(lane, [])
+        placeholders = ",".join(["%s"] * len(lanes_to_try))
+        lane_params = tuple(l.lower() for l in lanes_to_try)
+
         if school_year:
-            sql = """
-                SELECT district_name, salary_amount, school_year
+            sql = f"""
+                SELECT DISTINCT ON (district_name)
+                    district_name, salary_amount, school_year
                 FROM salary_schedules
-                WHERE LOWER(education_lane) = LOWER(%s)
+                WHERE LOWER(education_lane) IN ({placeholders})
                   AND experience_years = %s
                   AND school_year = %s
-                ORDER BY salary_amount DESC;
+                ORDER BY district_name,
+                         array_position(ARRAY[{placeholders}]::text[], LOWER(education_lane)),
+                         salary_amount DESC;
             """
-            params = (lane, experience, school_year)
+            params = lane_params + (experience, school_year) + lane_params
         else:
-            sql = """
-                SELECT district_name, salary_amount, school_year
+            sql = f"""
+                SELECT DISTINCT ON (district_name)
+                    district_name, salary_amount, school_year
                 FROM salary_schedules
-                WHERE LOWER(education_lane) = LOWER(%s)
+                WHERE LOWER(education_lane) IN ({placeholders})
                   AND experience_years = %s
-                ORDER BY salary_amount DESC;
+                ORDER BY district_name,
+                         array_position(ARRAY[{placeholders}]::text[], LOWER(education_lane)),
+                         salary_amount DESC;
             """
-            params = (lane, experience)
+            params = lane_params + (experience,) + lane_params
         with self._cursor() as cur:
             cur.execute(sql, params)
-            return [
-                {
-                    "district": r[0],
-                    "salary": r[1],
-                    "school_year": r[2],
-                }
-                for r in cur.fetchall()
-            ]
+            rows = cur.fetchall()
+        # Re-sort by salary descending (DISTINCT ON requires district_name ordering)
+        rows.sort(key=lambda r: r[1] or 0, reverse=True)
+        return [
+            {
+                "district": r[0],
+                "salary": r[1],
+                "school_year": r[2],
+            }
+            for r in rows
+        ]
 
     def get_salary_yoy(
         self, lane: str = "BA", experience: int = 0
     ) -> List[Dict[str, Any]]:
-        """Compare 2024-2025 vs 2025-2026 salaries per district for a lane + step."""
-        sql = """
+        """Compare 2024-2025 vs 2025-2026 salaries per district for a lane + step.
+
+        Uses lane fallback so districts with non-standard lane names appear.
+        """
+        lanes_to_try = [lane] + self._LANE_FALLBACKS.get(lane, [])
+        placeholders = ",".join(["%s"] * len(lanes_to_try))
+        lane_params = tuple(l.lower() for l in lanes_to_try)
+
+        sql = f"""
             SELECT
                 COALESCE(s1.district_name, s2.district_name) AS district,
                 s1.salary_amount AS salary_2024_2025,
@@ -1611,22 +1653,31 @@ class PostgresDB:
                     ELSE NULL
                 END AS pct_change
             FROM
-                (SELECT district_name, salary_amount
+                (SELECT DISTINCT ON (district_name)
+                     district_name, salary_amount
                  FROM salary_schedules
-                 WHERE LOWER(education_lane) = LOWER(%s)
+                 WHERE LOWER(education_lane) IN ({placeholders})
                    AND experience_years = %s
-                   AND school_year = '2024-2025') s1
+                   AND school_year = '2024-2025'
+                 ORDER BY district_name,
+                          array_position(ARRAY[{placeholders}]::text[], LOWER(education_lane))
+                ) s1
             FULL OUTER JOIN
-                (SELECT district_name, salary_amount
+                (SELECT DISTINCT ON (district_name)
+                     district_name, salary_amount
                  FROM salary_schedules
-                 WHERE LOWER(education_lane) = LOWER(%s)
+                 WHERE LOWER(education_lane) IN ({placeholders})
                    AND experience_years = %s
-                   AND school_year = '2025-2026') s2
+                   AND school_year = '2025-2026'
+                 ORDER BY district_name,
+                          array_position(ARRAY[{placeholders}]::text[], LOWER(education_lane))
+                ) s2
             ON s1.district_name = s2.district_name
             ORDER BY COALESCE(s2.salary_amount, s1.salary_amount) DESC NULLS LAST;
         """
+        params = lane_params + (experience,) + lane_params + lane_params + (experience,) + lane_params
         with self._cursor() as cur:
-            cur.execute(sql, (lane, experience, lane, experience))
+            cur.execute(sql, params)
             return [
                 {
                     "district": r[0],
@@ -1640,14 +1691,34 @@ class PostgresDB:
     def get_salary_lane_compare(
         self, experience: int = 0, school_year: str = "2025-2026"
     ) -> List[Dict[str, Any]]:
-        """Compare BA / MA / MA+30 / PhD salaries per district at a given experience step."""
-        sql = """
+        """Compare BA / MA / MA+30 / PhD salaries per district at a given experience step.
+
+        Each column applies a fallback chain matching the lane_fallbacks in
+        salary.py so districts that store data under non-standard lane names
+        (e.g. MA+45 instead of MA+30, or EdD instead of PhD) still show values.
+        """
+        sql = r"""
             SELECT
                 district_name,
                 MAX(CASE WHEN LOWER(education_lane) = 'ba'  THEN salary_amount END) AS "BA",
-                MAX(CASE WHEN LOWER(education_lane) = 'ma'  THEN salary_amount END) AS "MA",
-                MAX(CASE WHEN LOWER(education_lane) IN ('ma+30','ma +30','ma + 30') THEN salary_amount END) AS "MA+30",
-                MAX(CASE WHEN LOWER(education_lane) IN ('phd','edd','doctorate')     THEN salary_amount END) AS "PhD"
+                COALESCE(
+                    MAX(CASE WHEN LOWER(education_lane) = 'ma' THEN salary_amount END),
+                    MAX(CASE WHEN LOWER(education_lane) = 'ma+15' THEN salary_amount END),
+                    MAX(CASE WHEN LOWER(education_lane) = 'ba+90' THEN salary_amount END)
+                ) AS "MA",
+                COALESCE(
+                    MAX(CASE WHEN LOWER(education_lane) IN ('ma+30','ma +30','ma + 30') THEN salary_amount END),
+                    MAX(CASE WHEN LOWER(education_lane) = 'ma+45' THEN salary_amount END),
+                    MAX(CASE WHEN LOWER(education_lane) = 'ma+15' THEN salary_amount END),
+                    MAX(CASE WHEN LOWER(education_lane) = 'ma' THEN salary_amount END)
+                ) AS "MA+30",
+                COALESCE(
+                    MAX(CASE WHEN LOWER(education_lane) IN ('phd','edd','doctorate') THEN salary_amount END),
+                    MAX(CASE WHEN LOWER(education_lane) = 'ma+90' THEN salary_amount END),
+                    MAX(CASE WHEN LOWER(education_lane) = 'ma+60' THEN salary_amount END),
+                    MAX(CASE WHEN LOWER(education_lane) = 'ma+45' THEN salary_amount END),
+                    MAX(CASE WHEN LOWER(education_lane) IN ('ma+30','ma +30','ma + 30') THEN salary_amount END)
+                ) AS "PhD"
             FROM salary_schedules
             WHERE experience_years = %s
               AND school_year = %s
