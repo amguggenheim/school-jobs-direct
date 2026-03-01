@@ -12,8 +12,8 @@ Hosted on Render.com (Docker + PostgreSQL). Deployed via git push.
 
 - **Do not refactor and add features at the same time.** Fix bugs in isolation. Add features in isolation.
 - **Run the test suite after every non-trivial change.** `cd /path/to/project && python -m pytest tests/ -q`
-- **148 tests, all must pass.** If a test breaks, fix it before shipping.
-- **app.py is 5,700 lines.** Do not split it without explicit discussion — the risk outweighs the benefit at current scale.
+- **1,126 tests, all must pass.** If a test breaks, fix it before shipping.
+- **app.py is ~2,250 lines** after extracting analytics, Gemini, Artemis admin, salary, and salary wizard routes into `web/routes/`.
 - **No over-engineering.** Don't add abstractions for one-time use. Don't add error handling for scenarios that can't happen.
 
 ---
@@ -33,7 +33,7 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 - **ScrapeOrchestrator** (`web/services/scrape_orchestrator.py`): fan-out scraper, dedup, upsert
 - **EmailService** (`web/services/email_service.py`): daily digest + subscriber alerts via Brevo
 - **CBA hunter** (`web/services/cba_hunt.py`): multi-source PDF search (Bing + DDG + BoardDocs)
-- **Gemini salary extraction** (`web/app.py` ~line 3430): PDF → structured salary grid via `gemini-2.5-flash`
+- **Gemini salary extraction** (`web/services/gemini_extraction.py` + `web/routes/gemini.py`): PDF → structured salary grid via `gemini-2.5-flash`
 
 ---
 
@@ -41,14 +41,20 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 
 | Path | Purpose |
 |------|---------|
-| `web/app.py` | Everything: FastAPI routes, salary calculation, CBA extraction, admin panel (~5,700 lines) |
-| `web/static/salary_calculator.js` | Salary wizard frontend — multi-step, comparison, ROI |
-| `web/static/app.js` | Job board frontend |
-| `web/templates/` | Jinja2 templates (index, salary_calculator, admin_dashboard, admin_scrape, etc.) |
+| `web/app.py` | Core FastAPI app: public pages, subscribers, scrape triggers, salary calc (~2,250 lines) |
+| `web/routes/salary_wizard.py` | Salary wizard admin CRUD (import, rename, audit, history, overrides) |
+| `web/routes/salary.py` | Public + admin salary API routes |
+| `web/routes/analytics.py` | Analytics API endpoints |
+| `web/routes/artemis.py` | Artemis admin routes (CBA hunt, dig triggers) |
+| `web/routes/gemini.py` | Gemini extraction endpoints |
+| `web/services/gemini_extraction.py` | Gemini PDF → salary grid parsing + audit annotation |
 | `web/services/salary_validator.py` | Sanity bounds for salary amounts/experience |
 | `web/services/cba_hunt.py` | CBA PDF search (Bing + DDG + BoardDocs) |
 | `web/services/email_report_builder.py` | HTML for daily stats email |
 | `web/services/scrape_orchestrator.py` | Fan-out scrape + upsert logic |
+| `web/static/salary_calculator.js` | Salary wizard frontend — multi-step, comparison, ROI |
+| `web/static/app.js` | Job board frontend |
+| `web/templates/` | Jinja2 templates (index, salary_calculator, admin_dashboard, admin_scrape, etc.) |
 | `storage/postgres_db.py` | All SQL — ~1,800 lines, psycopg2 ThreadedConnectionPool |
 | `storage/models.py` | `JobListing` dataclass |
 | `scrapers/` | One file per ATS platform; all extend `BaseScraper` |
@@ -57,7 +63,7 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `config/job_titles.txt` | Category patterns + exclusions (lines starting with `!`) |
 | `config/district_registry.yaml` | All districts: name, URL, scraper type, region |
 | `data/*.csv` | Salary schedule CSVs (one per district) |
-| `tests/` | 148 pytest tests across 5 files |
+| `tests/` | 1,126 pytest tests across 13 files (61% coverage) |
 
 ---
 
@@ -252,26 +258,33 @@ The scraper cron will NOT run locally unless `RUN_SCRAPER=true`. Safe to omit.
 ## Testing
 
 ```bash
-python3 -m pytest tests/ -q        # all 148 tests
+python3 -m pytest tests/ -q        # all 1,126 tests
 python3 -m pytest tests/ -v        # verbose
 python3 -m pytest tests/test_scrapers.py -v   # specific file
 ```
 
 | Test file | Covers |
 |-----------|--------|
-| `test_scrapers.py` | Scraper HTML parsing for each ATS platform (630 lines) |
-| `test_email_services.py` | Email generation, subscriber matching, digest formatting (347 lines) |
-| `test_salary_validator.py` | Salary sanity bound checks (177 lines) |
-| `test_scrape_orchestrator.py` | Orchestrator dedup + upsert logic (167 lines) |
-| `test_salary_utils.py` | Step-band conversion, lane sort, filename parsing, `_parse_lane`, `_generate_job_id`, title categorization, exclusion logic |
+| `test_scrapers.py` | Scraper HTML parsing for each ATS platform |
+| `test_app_routes.py` | Public pages, admin key protection (33 routes), salary calc, ROI |
+| `test_salary_wizard.py` | Salary wizard CRUD: import, rename, audit, history, overrides |
+| `test_artemis_main.py` | Orchestrator: run_district, run_district_for_web, fuzzy match |
+| `test_artemis_scrapers.py` | Artemis scrapers: BoardBook, DDG, Diligent, Direct, Google, NCTQ |
+| `test_email_services.py` | Email generation, subscriber matching, digest formatting |
+| `test_salary_validator.py` | Salary sanity bound checks |
+| `test_scrape_orchestrator.py` | Orchestrator dedup + upsert logic |
+| `test_salary_utils.py` | Step-band conversion, lane sort, filename parsing, title categorization |
+| `test_app_helpers.py` | App helper functions |
+| `test_oracle_hcm.py` | Oracle HCM scraper |
+| `test_api_endpoints.py` | API endpoint integration tests |
 
-**Remaining gaps**: `resolve_floor_match_lane()` (requires live DB), salary endpoint integration tests (experience cap + stipend + step-band end-to-end).
+**Remaining gaps**: Gemini extraction (5% coverage), `resolve_floor_match_lane()` (requires live DB).
 
 ---
 
 ## Known Complexity / Gotchas
 
-- **`app.py` is 5,700 lines** — it IS the router, business logic, salary calculator, and admin panel all in one. A future refactor could extract salary logic and admin routes into separate modules, but don't do this casually.
+- **`app.py` is ~2,250 lines** after extracting analytics, Gemini, Artemis, salary, and salary wizard routes into `web/routes/`. Remaining: public pages, subscribers, scrape triggers, salary calculator, rate limiting.
 - **`_extract_jobs` and `_hunt_jobs`** are plain dicts in process memory. Lost on restart/redeploy. Running salary wizard jobs will show as missing after a deploy.
 - **Single Gemini key** — if it's rotated or rate-limited, salary wizard and analytics "Ask" both break simultaneously.
 - **`experience_to_step` vs `max_entry_experience`** — these are mutually exclusive patterns. BVSD uses step-band (no year cap). Most districts use a year cap. Don't set both.
