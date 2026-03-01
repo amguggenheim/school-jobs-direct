@@ -38,6 +38,7 @@ def _search(query: str, api_key: str, cse_id: str,
     """
     urls: list[dict] = []
     start = 1
+    rate_limit_retries = 0
     while len(urls) < GOOGLE_MAX_RESULTS:
         try:
             resp = session.get(
@@ -53,7 +54,11 @@ def _search(query: str, api_key: str, cse_id: str,
                 timeout=15,
             )
             if resp.status_code == 429:
-                logger.warning("Google CSE 429 — sleeping 60s")
+                rate_limit_retries += 1
+                if rate_limit_retries >= 3:
+                    logger.warning("Google CSE 429 — giving up after 3 retries")
+                    break
+                logger.warning("Google CSE 429 — sleeping 60s (retry %d/3)", rate_limit_retries)
                 time.sleep(60)
                 continue
             resp.raise_for_status()
