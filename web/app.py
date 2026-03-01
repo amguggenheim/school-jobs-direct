@@ -5001,6 +5001,156 @@ async def proxy_pdf(url: str, request: Request):
 
 
 # ---------------------------------------------------------------------------
+# Artemis Live Search — discovery + scoring via admin UI
+# Runs all 7 scrapers (NCTQ first) for a single district, streams log lines
+# and scored PDF results back to the frontend via polling.
+# ---------------------------------------------------------------------------
+
+_artemis_jobs: dict[str, dict] = {}
+
+
+class _ArtemisLogHandler(logging.Handler):
+    """Captures log records from the 'artemis' logger into a job's deque."""
+
+    def __init__(self, job: dict):
+        super().__init__(level=logging.DEBUG)
+        self._job = job
+
+    def emit(self, record):
+        try:
+            msg = self.format(record)
+            self._job["log_lines"].append(msg)
+        except Exception:
+            pass
+
+
+@app.post("/api/admin/artemis-run")
+async def artemis_run_start(request: Request, background_tasks: BackgroundTasks):
+    """Start an Artemis live search for a single district. Returns {job_id}."""
+    _check_admin_key(request)
+    body = await request.json()
+    district = str(body.get("district", "")).strip()
+    years_back = int(body.get("years_back", 3))
+
+    if not district:
+        raise HTTPException(status_code=422, detail="district is required")
+    if years_back < 1 or years_back > 7:
+        years_back = 3
+
+    job_id = _uuid.uuid4().hex[:10]
+    _artemis_jobs[job_id] = {
+        "status": "running",
+        "progress": "Starting Artemis...",
+        "log_lines": collections.deque(maxlen=500),
+        "results": [],
+        "error": None,
+        "district": district,
+        "started_at": _time.time(),
+    }
+
+    def _run():
+        import sys as _sys
+        _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from artemis.main import load_districts, run_district_for_web
+
+        job = _artemis_jobs[job_id]
+
+        # Attach a custom log handler to capture artemis logger output
+        art_logger = logging.getLogger("artemis")
+        handler = _ArtemisLogHandler(job)
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S"))
+        art_logger.addHandler(handler)
+        art_logger.setLevel(logging.DEBUG)
+
+        try:
+            # Fuzzy match district
+            row = _match_district_row(district)
+            if row:
+                matched_name = row["district"]
+            else:
+                matched_name = district
+
+            job["progress"] = f"Matched: {matched_name}"
+            job["log_lines"].append(f"District: {matched_name}")
+
+            # Load full district profile via Artemis CSV (runs _dna_check)
+            loaded = load_districts(only=matched_name)
+            if not loaded:
+                job["status"] = "error"
+                job["error"] = f"District '{district}' not found in registry"
+                return
+
+            d = loaded[0]
+            portal = d.get("portal_type") or "web-only"
+            job["log_lines"].append(f"Portal type: {portal}")
+
+            # Build target years from years_back
+            current_year = 2026
+            target_years = list(range(current_year - years_back, current_year + 1))
+            job["log_lines"].append(f"Target years: {target_years}")
+
+            all_scrapers = ["nctq", "boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"]
+
+            def _progress(msg):
+                if job_id in _artemis_jobs:
+                    _artemis_jobs[job_id]["progress"] = msg
+
+            def _result(cand):
+                if job_id in _artemis_jobs:
+                    _artemis_jobs[job_id]["results"].append(cand)
+
+            result = run_district_for_web(
+                d,
+                scrapers=all_scrapers,
+                target_years=target_years,
+                progress_cb=_progress,
+                result_cb=_result,
+            )
+
+            elapsed = _time.time() - job["started_at"]
+            m, s = divmod(int(elapsed), 60)
+            job["log_lines"].append(f"")
+            job["log_lines"].append(f"{'='*50}")
+            job["log_lines"].append(f"ARTEMIS COMPLETE — {m:02d}:{s:02d} elapsed")
+            job["log_lines"].append(f"Total candidates: {result['total_candidates']}")
+            job["log_lines"].append(f"Scored above threshold: {result['scored_candidates']}")
+            job["log_lines"].append(f"Best score: {result['best_score']}")
+            job["status"] = "done"
+            job["progress"] = f"Done — {result['scored_candidates']} PDFs found in {m:02d}:{s:02d}"
+
+        except Exception as exc:
+            logger.error("Artemis run failed for %s: %s", district, exc)
+            job["status"] = "error"
+            job["error"] = str(exc)
+        finally:
+            art_logger.removeHandler(handler)
+
+    background_tasks.add_task(_run)
+    return JSONResponse({"job_id": job_id})
+
+
+@app.get("/api/admin/artemis-log/{job_id}")
+async def artemis_log_poll(job_id: str, request: Request):
+    """Poll status, log lines, and results for a running Artemis job."""
+    _check_admin_key(request)
+    job = _artemis_jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Artemis job not found")
+
+    elapsed = _time.time() - job.get("started_at", _time.time())
+    m, s = divmod(int(elapsed), 60)
+
+    return JSONResponse({
+        "status": job["status"],
+        "progress": job["progress"],
+        "log_lines": list(job["log_lines"]),
+        "results": job["results"],
+        "error": job["error"],
+        "elapsed": f"{m:02d}:{s:02d}",
+    })
+
+
+# ---------------------------------------------------------------------------
 # Historical Dig  —  bulk vault harvester (Wayback + BoardDocs)
 # Wires the CLI scripts into the admin UI as a background job.
 # ---------------------------------------------------------------------------

@@ -360,6 +360,177 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
 
 
 # ---------------------------------------------------------------------------
+# Web UI runner — discovery + scoring only (no downloads)
+# ---------------------------------------------------------------------------
+
+def run_district_for_web(
+    d: dict,
+    scrapers: list[str],
+    target_years: list[int] | None = None,
+    progress_cb=None,
+    result_cb=None,
+) -> dict:
+    """Run all scrapers for one district — discovery + scoring only (no downloads).
+
+    Designed for the admin UI.  Same Scout → Score pipeline as run_district()
+    but instead of downloading PDFs it calls result_cb() for each candidate
+    that passes MIN_DOWNLOAD_SCORE so the web frontend can render cards.
+
+    Args:
+        d: district dict from load_districts() (with portal_type set by _dna_check)
+        scrapers: list of scraper names to run
+        target_years: override config.TARGET_YEARS for this run (optional)
+        progress_cb: called with (msg: str) at each scraper phase
+        result_cb: called with (candidate_dict) for each scored result
+    Returns:
+        {"total_candidates": int, "scored_candidates": int, "best_score": int}
+    """
+    import requests as _req
+    from artemis.utils import scorer
+
+    name = d["name"]
+    session = _req.Session()
+    _progress = progress_cb or (lambda msg: None)
+    _result = result_cb or (lambda c: None)
+
+    # Optionally override TARGET_YEARS for this run
+    original_years = cfg.TARGET_YEARS
+    if target_years:
+        cfg.TARGET_YEARS = target_years
+
+    try:
+        # ── Phase 1: Scout — collect ALL candidates ──
+        all_candidates: list[dict] = []
+        portal_type = d.get("portal_type")
+
+        # NCTQ runs FIRST — fast, no rate limiting
+        if "nctq" in scrapers:
+            _progress(f"[{name}] Scout: NCTQ")
+            logger.info("[%s] ── Scout: NCTQ (priority) ─────────────────", name)
+            try:
+                from artemis.scrapers.nctq import discover as _disc
+                all_candidates.extend(_disc(name, session))
+            except Exception as exc:
+                logger.error("[%s] NCTQ scout error: %s", name, exc)
+
+        # Board portal scrapers
+        if "boarddocs" in scrapers and portal_type == "boarddocs" and d.get("boarddocs_url"):
+            _progress(f"[{name}] Scout: BoardDocs")
+            logger.info("[%s] ── Scout: BoardDocs ─────────────────────", name)
+            try:
+                from artemis.scrapers.boarddocs import discover as _disc
+                all_candidates.extend(_disc(name, d["boarddocs_url"], session))
+            except Exception as exc:
+                logger.error("[%s] BoardDocs scout error: %s", name, exc)
+
+        if "diligent" in scrapers and portal_type == "diligent" and d.get("diligent_url"):
+            _progress(f"[{name}] Scout: Diligent")
+            logger.info("[%s] ── Scout: Diligent ──────────────────────", name)
+            try:
+                from artemis.scrapers.diligent import discover as _disc
+                all_candidates.extend(_disc(name, d["diligent_url"], session))
+            except Exception as exc:
+                logger.error("[%s] Diligent scout error: %s", name, exc)
+
+        if "boardbook" in scrapers and portal_type == "boardbook" and d.get("boardbook_url"):
+            _progress(f"[{name}] Scout: BoardBook")
+            logger.info("[%s] ── Scout: BoardBook ─────────────────────", name)
+            try:
+                from artemis.scrapers.boardbook import discover as _disc
+                all_candidates.extend(_disc(name, d["boardbook_url"], session))
+            except Exception as exc:
+                logger.error("[%s] BoardBook scout error: %s", name, exc)
+
+        if "wayback" in scrapers and d.get("domain"):
+            _progress(f"[{name}] Scout: Wayback Machine")
+            logger.info("[%s] ── Scout: Wayback ───────────────────────", name)
+            try:
+                from artemis.scrapers.wayback import discover as _disc
+                all_candidates.extend(_disc(name, d["domain"]))
+            except Exception as exc:
+                logger.error("[%s] Wayback scout error: %s", name, exc)
+
+        if "ddg" in scrapers and d.get("domain"):
+            _progress(f"[{name}] Scout: DuckDuckGo")
+            logger.info("[%s] ── Scout: DDG ────────────────────────────", name)
+            try:
+                from artemis.scrapers.ddg_search import discover as _disc
+                all_candidates.extend(_disc(name, d["domain"]))
+            except Exception as exc:
+                logger.error("[%s] DDG scout error: %s", name, exc)
+
+        if "direct" in scrapers and d.get("website_url"):
+            _progress(f"[{name}] Scout: Direct Crawl")
+            logger.info("[%s] ── Scout: Direct ────────────────────────", name)
+            try:
+                from artemis.scrapers.direct_crawl import discover as _disc
+                all_candidates.extend(_disc(name, d["website_url"], session))
+            except Exception as exc:
+                logger.error("[%s] Direct scout error: %s", name, exc)
+
+        logger.info("[%s] Scout complete: %d total candidates", name, len(all_candidates))
+
+        # ── Phase 2: Score — no downloads, just score and emit results ──
+        _progress(f"[{name}] Scoring {len(all_candidates)} candidates...")
+        seen_urls: set[str] = set()
+        best_overall = 0
+        scored_count = 0
+
+        for cand in all_candidates:
+            url = cand.get("url", "")
+            source = cand.get("source", "unknown")
+
+            if not url or url in seen_urls:
+                continue
+            seen_urls.add(url)
+
+            s = scorer.score(
+                url,
+                filename=cand.get("filename", ""),
+                title=cand.get("title", ""),
+                snippet=cand.get("snippet", ""),
+                district=name,
+                year=cand.get("year", ""),
+            )
+
+            if s < cfg.MIN_DOWNLOAD_SCORE:
+                logger.info("[%s] [DISCARDED_NOISE] %s score=%d: %s",
+                            name, source.upper(), s, (cand.get("title") or url)[:80])
+                continue
+
+            best_overall = max(best_overall, s)
+            scored_count += 1
+            logger.info("[%s] [%s_FOUND] score=%d  %s",
+                        name, source.upper(), s, (cand.get("title") or url)[:80])
+
+            _result({
+                "url": url,
+                "title": cand.get("title", ""),
+                "score": s,
+                "source": source,
+                "year": cand.get("year", ""),
+                "filename": cand.get("filename", ""),
+                "is_pdf": url.lower().rstrip("/").endswith(".pdf") or "pdf" in url.lower(),
+            })
+
+            if best_overall >= cfg.INSTANT_WIN_SCORE:
+                logger.info("[%s] INSTANT WIN (score=%d) — stopping early", name, best_overall)
+                break
+
+        _progress(f"[{name}] Done — {scored_count} PDFs scored above threshold")
+
+        return {
+            "total_candidates": len(all_candidates),
+            "scored_candidates": scored_count,
+            "best_score": best_overall,
+        }
+    finally:
+        # Restore original TARGET_YEARS
+        if target_years:
+            cfg.TARGET_YEARS = original_years
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
