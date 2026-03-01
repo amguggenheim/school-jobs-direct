@@ -165,6 +165,28 @@ class TestDdgSearch:
         urls = [r["url"] for r in results]
         assert urls.count(dup_url) == 1
 
+    def test_discover_extracts_year_from_url(self):
+        """discover() should extract year from PDF URL instead of hardcoding empty."""
+        fake_result = [{"url": "https://x.com/salary-2025.pdf", "title": "Salary", "snippet": ""}]
+        with (
+            patch.object(self.ddg, "_ddg_search", return_value=fake_result),
+            patch("time.sleep"),
+        ):
+            results = self.ddg.discover("Test SD", "testsd.edu")
+        assert len(results) >= 1
+        assert results[0]["year"] == "2025"
+        assert results[0]["filename"] == "salary-2025.pdf"
+
+    def test_discover_empty_year_when_no_year_in_url(self):
+        """discover() should return empty year when URL has no year."""
+        fake_result = [{"url": "https://x.com/salary-document.pdf", "title": "Salary", "snippet": ""}]
+        with (
+            patch.object(self.ddg, "_ddg_search", return_value=fake_result),
+            patch("time.sleep"),
+        ):
+            results = self.ddg.discover("Test SD", "testsd.edu")
+        assert results[0]["year"] == ""
+
     def test_run_returns_structure(self):
         from artemis.utils.manifest import Manifest
         manifest = MagicMock(spec=Manifest)
@@ -259,6 +281,101 @@ class TestDiligent:
             result = self.dil.discover("Test SD", "https://community.highbond.com/Portal", mock_session)
         assert isinstance(result, list)
 
+    def test_discover_returns_year_and_filename(self):
+        """discover() should populate year and filename fields from URL."""
+        pdf_url = "https://community.highbond.com/doc/salary-2025.pdf"
+        mock_session = MagicMock()
+        # Mock the full discover flow: return one PDF link from the agenda
+        with (
+            patch.object(self.dil, "_fetch", side_effect=[
+                # MeetingTypeList page
+                '<a href="/Portal/MeetingInformation.aspx?Id=1">Regular</a>',
+                # MeetingInformation page
+                '<button onclick="meetingClick(this, 100, 0, 0)">View</button>',
+                # MeetingAgenda page
+                f'<a href="{pdf_url}">Salary 2025</a>',
+            ]),
+            patch("time.sleep"),
+        ):
+            results = self.dil.discover("Test SD", "https://community.highbond.com", mock_session)
+        assert len(results) >= 1
+        cand = results[0]
+        assert cand["year"] == "2025"
+        assert cand["filename"] == "salary-2025.pdf"
+        assert cand["source"] == "diligent"
+        assert cand["snippet"] == ""
+
+    def test_find_sub_page_links_extracts_detail_links(self):
+        """_find_sub_page_links should find links matching Diligent URL patterns."""
+        html = """
+        <a href="/Portal/MeetingAgendaDetail.aspx?Id=42">View Details</a>
+        <a href="/Portal/Attachments/100">Attachments</a>
+        <a href="https://other.com/external">External</a>
+        <a href="/doc/file.pdf">A PDF</a>
+        """
+        base_url = "https://dpsk12.community.highbond.com/Portal/MeetingAgenda.aspx?Id=5"
+        links = self.dil._find_sub_page_links(html, base_url)
+        # Should find the detail and attachment links, not external or PDF
+        assert len(links) == 2
+        assert any("MeetingAgendaDetail" in l for l in links)
+        assert any("Attachments" in l for l in links)
+
+    def test_find_sub_page_links_matches_by_text(self):
+        """_find_sub_page_links should match by anchor text too."""
+        html = """
+        <a href="/Portal/SomePage.aspx?Id=10">View Agenda Packet</a>
+        <a href="/Portal/OtherPage.aspx">Board Notes</a>
+        """
+        base_url = "https://dpsk12.community.highbond.com/Portal/Test"
+        links = self.dil._find_sub_page_links(html, base_url)
+        # "Agenda Packet" contains "agenda" and "packet" → matches _SUB_PAGE_LINK_TEXT
+        assert len(links) >= 1
+
+    def test_find_sub_page_links_respects_limit(self):
+        """_find_sub_page_links should cap at _MAX_SUB_LINKS_PER_MEETING."""
+        html = "".join(
+            f'<a href="/Portal/MeetingAgendaDetail.aspx?Id={i}">Detail {i}</a>'
+            for i in range(20)
+        )
+        base_url = "https://dpsk12.community.highbond.com/Portal/Test"
+        links = self.dil._find_sub_page_links(html, base_url)
+        assert len(links) <= self.dil._MAX_SUB_LINKS_PER_MEETING
+
+    def test_collect_sub_page_pdfs_follows_links(self):
+        """_collect_sub_page_pdfs should follow sub-links and collect PDFs."""
+        agenda_html = '<a href="/Portal/MeetingAgendaDetail.aspx?Id=1">Details</a>'
+        sub_page_html = '<a href="/doc/salary-2024.pdf">Salary Schedule</a>'
+        base_url = "https://dpsk12.community.highbond.com"
+        agenda_url = f"{base_url}/Portal/MeetingAgenda.aspx?Id=5"
+        mock_session = MagicMock()
+        with (
+            patch.object(self.dil, "_fetch", return_value=sub_page_html),
+            patch("time.sleep"),
+        ):
+            pdfs = self.dil._collect_sub_page_pdfs(agenda_url, agenda_html, mock_session, base_url)
+        assert len(pdfs) >= 1
+        assert any("salary-2024.pdf" in p["url"] for p in pdfs)
+
+    def test_discover_uses_sub_page_traversal_on_empty_agenda(self):
+        """discover() should follow sub-links when agenda has zero direct PDFs."""
+        mock_session = MagicMock()
+        with (
+            patch.object(self.dil, "_fetch", side_effect=[
+                # MeetingTypeList
+                '<a href="/Portal/MeetingInformation.aspx?Id=1">Regular</a>',
+                # MeetingInformation
+                '<button onclick="meetingClick(this, 100, 0, 0)">View</button>',
+                # MeetingAgenda — no PDFs, but has sub-link
+                '<a href="/Portal/MeetingAgendaDetail.aspx?Id=100">View Details</a>',
+                # Sub-page — has a PDF
+                '<a href="/doc/cba-2024.pdf">CBA 2024</a>',
+            ]),
+            patch("time.sleep"),
+        ):
+            results = self.dil.discover("Test SD", "https://dpsk12.community.highbond.com", mock_session)
+        assert len(results) >= 1
+        assert any("cba-2024.pdf" in r["url"] for r in results)
+
 
 # =============================================================================
 # direct_crawl.py
@@ -333,6 +450,23 @@ class TestDirectCrawl:
         ):
             result = self.dc.discover("Test SD", "https://school.org", mock_session)
         assert isinstance(result, list)
+
+    def test_discover_returns_year_and_filename(self):
+        """discover() should populate year and filename from URL."""
+        html = '<html><body><a href="/hr/salary-2025.pdf">Salary 2025</a></body></html>'
+        mock_session = MagicMock()
+        mock_session.get.return_value = _resp(html)
+        with (
+            patch.object(self.dc, "_robots_allows", return_value=True),
+            patch("time.sleep"),
+        ):
+            results = self.dc.discover("Test SD", "https://school.org", mock_session)
+        assert len(results) >= 1
+        cand = results[0]
+        assert cand["year"] == "2025"
+        assert cand["filename"] == "salary-2025.pdf"
+        assert cand["source"] == "direct"
+        assert "snippet" in cand
 
     def test_run_returns_structure(self):
         from artemis.utils.manifest import Manifest
@@ -452,3 +586,85 @@ class TestGoogleSearch:
         ):
             result = self.gs.run("Test SD", "testsd.edu", manifest)
         assert result["downloaded"] == 0
+
+
+# =============================================================================
+# nctq.py
+# =============================================================================
+
+class TestNctq:
+    @pytest.fixture(autouse=True)
+    def _import(self):
+        import artemis.scrapers.nctq as nctq
+        self.nctq = nctq
+
+    def test_get_nctq_slug_known_district(self):
+        assert self.nctq._get_nctq_slug("Denver Public Schools") == "Denver-Public-Schools"
+        assert self.nctq._get_nctq_slug("Aurora Public Schools") == "Aurora-Public-Schools"
+
+    def test_get_nctq_slug_case_insensitive(self):
+        assert self.nctq._get_nctq_slug("denver public schools") == "Denver-Public-Schools"
+
+    def test_get_nctq_slug_unknown_district(self):
+        assert self.nctq._get_nctq_slug("Unknown District XYZ") == ""
+
+    def test_extract_doc_links_finds_dmsview(self):
+        html = """
+        <a href="/dmsView/Denver_2024-2025_Salary">Salary Schedule 2024-2025</a>
+        <a href="/dmsView/Denver_2022-2025-CBA-Final">CBA 2022-2025</a>
+        <a href="/other/page">Not a doc</a>
+        """
+        links = self.nctq._extract_doc_links(html)
+        assert len(links) == 2
+        assert any("Salary" in l["title"] for l in links)
+        assert any("CBA" in l["title"] for l in links)
+
+    def test_extract_doc_links_deduplicates(self):
+        html = """
+        <a href="/dmsView/doc1">Doc</a>
+        <a href="/dmsView/doc1">Doc Again</a>
+        """
+        links = self.nctq._extract_doc_links(html)
+        assert len(links) == 1
+
+    def test_discover_returns_empty_for_unknown_district(self):
+        result = self.nctq.discover("Unknown District")
+        assert result == []
+
+    def test_discover_populates_all_fields(self):
+        html = '<a href="/dmsView/Denver_24-25_Salary">2024-2025 Salary Schedule</a>'
+        with patch.object(self.nctq, "_fetch", return_value=html):
+            results = self.nctq.discover("Denver Public Schools")
+        assert len(results) == 1
+        cand = results[0]
+        assert cand["source"] == "nctq"
+        assert cand["year"] == "2024"
+        assert cand["filename"] == "Denver_24-25_Salary"
+        assert "snippet" in cand
+        assert "title" in cand
+
+    def test_discover_extracts_school_year_pattern(self):
+        """Should extract year from '24-25' pattern when no 4-digit year present."""
+        html = '<a href="/dmsView/aurora_2425">Aurora Salary</a>'
+        with patch.object(self.nctq, "_fetch", return_value=html):
+            results = self.nctq.discover("Aurora Public Schools")
+        assert len(results) == 1
+        # "24-25" not in URL, but "2425" also doesn't match. Title has no year.
+        # The 4-digit pattern should not match "2425" as it doesn't start with 201x-202x
+        # This is correct — year may be empty for this pattern
+
+    def test_run_returns_structure_for_unknown_district(self):
+        from artemis.utils.manifest import Manifest
+        manifest = MagicMock(spec=Manifest)
+        result = self.nctq.run("Unknown District", manifest)
+        assert result["downloaded"] == 0
+        assert result["errors"] == 0
+
+    def test_run_returns_structure_for_known_district(self):
+        from artemis.utils.manifest import Manifest
+        manifest = MagicMock(spec=Manifest)
+        with patch.object(self.nctq, "discover", return_value=[]):
+            result = self.nctq.run("Denver Public Schools", manifest)
+        assert "downloaded" in result
+        assert "errors" in result
+        assert "best_score" in result

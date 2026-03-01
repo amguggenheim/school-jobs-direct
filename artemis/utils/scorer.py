@@ -39,6 +39,8 @@ _RELEVANCE_KEYWORDS = frozenset({
     "salary", "cba", "negotiated", "certified", "teacher", "licensed",
     "compensation", "agreement", "bargaining", "stipend", "pay",
     "wage", "ratif", "master_agreement", "mou",
+    "contract", "labor", "union", "step_and_lane", "pay_scale",
+    "pay_grade", "salary_grid", "salary_matrix", "wage_scale",
 })
 
 _URL_HOLY_GRAIL   = ("certified", "teacher", "cba", "negotiated")
@@ -96,7 +98,7 @@ _URL_KILL_PHRASES = (
 # ---------------------------------------------------------------------------
 
 _RICH_HOLY_GRAIL   = ("certified", "teacher", "cba", "negotiated", "licensed", "ratif")
-_RICH_STRONG_MATCH = ("salary", "agreement", "compensation", "pay", "bargaining", "stipend", "wage")
+_RICH_STRONG_MATCH = ("salary", "agreement", "compensation", "pay", "bargaining", "stipend", "wage", "contract")
 # NOTE: "schedule" intentionally absent — only scores via doc-type phrases
 
 _DOC_TYPE_PHRASES = (
@@ -104,10 +106,21 @@ _DOC_TYPE_PHRASES = (
     "collective bargaining",
     "negotiated agreement",
     "master agreement",
+    "master contract",
+    "bargaining agreement",
+    "labor agreement",
+    "labor contract",
+    "employment agreement",
+    "employment contract",
+    "teacher contract",
+    "union contract",
+    "union agreement",
+    "working agreement",
     "compensation schedule",
     "pay schedule",
     "salary grid",
     "salary matrix",
+    "salary table",
     "teacher salary",
     "certified salary",
     "licensed staff salary",
@@ -118,6 +131,9 @@ _DOC_TYPE_PHRASES = (
     "salary scale",
     "pay scale",
     "wage schedule",
+    "wage scale",
+    "step and lane",
+    "pay grade",
 )
 
 _DISTRICT_STOPWORDS = frozenset({

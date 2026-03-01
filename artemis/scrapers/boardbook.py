@@ -179,6 +179,61 @@ def _collect_attachment_titles(html: str) -> list[str]:
     return titles
 
 
+_MAX_SUB_PAGES = 5  # max sub-pages to follow per agenda page
+
+
+def _collect_sub_page_titles(
+    agenda_html: str,
+    agenda_url: str,
+    session: requests.Session,
+) -> list[str]:
+    """Follow document/item links on a BoardBook agenda page to find more titles.
+
+    Some meetings bury attachments behind detail pages — agenda item links,
+    document viewers, or packet pages. This follows those links and scrapes
+    additional attachment titles.
+    """
+    soup = BeautifulSoup(agenda_html, "html.parser")
+    base_netloc = urllib.parse.urlparse(agenda_url).netloc.lower()
+    sub_links: list[str] = []
+    seen: set[str] = {agenda_url}
+
+    # Look for links to item detail / document pages
+    _BOARD_SUB_PATTERNS = re.compile(
+        r"AgendaItem|ItemDetail|DocumentViewer|Attachment|ViewFile",
+        re.IGNORECASE,
+    )
+    _BOARD_SUB_TEXT = re.compile(
+        r"detail|item|attachment|document|packet|view",
+        re.IGNORECASE,
+    )
+
+    for tag in soup.find_all("a", href=True):
+        href = tag["href"].strip()
+        abs_href = urllib.parse.urljoin(agenda_url, href)
+        if urllib.parse.urlparse(abs_href).netloc.lower() != base_netloc:
+            continue
+        if abs_href.lower().endswith(".pdf") or abs_href in seen:
+            continue
+        text = tag.get_text(strip=True)
+        if _BOARD_SUB_PATTERNS.search(abs_href) or _BOARD_SUB_TEXT.search(text):
+            seen.add(abs_href)
+            sub_links.append(abs_href)
+
+    sub_links = sub_links[:_MAX_SUB_PAGES]
+    if not sub_links:
+        return []
+
+    logger.debug("BoardBook sub-page traversal: %d links from %s", len(sub_links), agenda_url)
+    extra_titles: list[str] = []
+    for link in sub_links:
+        time.sleep(DIRECT_DELAY_S)
+        html = _fetch(link, session)
+        if html:
+            extra_titles.extend(_collect_attachment_titles(html))
+    return extra_titles
+
+
 # ---------------------------------------------------------------------------
 # Discovery — returns candidates without downloading
 # ---------------------------------------------------------------------------
@@ -218,6 +273,10 @@ def discover(
         agenda_html = _fetch(agenda_url, session)
         if agenda_html:
             mtg.attachment_titles = _collect_attachment_titles(agenda_html)
+            # Follow sub-page links if no titles found on the main agenda page
+            if not mtg.attachment_titles:
+                extra = _collect_sub_page_titles(agenda_html, agenda_url, session)
+                mtg.attachment_titles = extra
 
     candidates: list[dict] = []
     for mtg in meetings:
@@ -228,12 +287,15 @@ def discover(
             continue
         download_url = f"{_BASE}/Public/DownloadAgenda/{org_id}?meeting={mtg.meeting_id}"
         best_title = " | ".join(mtg.attachment_titles[:3])
+        path = urllib.parse.urlparse(download_url).path
+        filename = path.split("/")[-1] if path else ""
         candidates.append({
             "url":     download_url,
             "title":   best_title,
             "snippet": f"BoardBook meeting {mtg.date_str}",
             "source":  "boardbook",
             "year":    mtg.year,
+            "filename": filename,
         })
 
     logger.info(
@@ -283,6 +345,10 @@ def run(district: str, boardbook_url: str, manifest: Manifest) -> dict:
         agenda_html = _fetch(agenda_url, session)
         if agenda_html:
             mtg.attachment_titles = _collect_attachment_titles(agenda_html)
+            # Follow sub-page links if no titles found on the main agenda page
+            if not mtg.attachment_titles:
+                extra = _collect_sub_page_titles(agenda_html, agenda_url, session)
+                mtg.attachment_titles = extra
 
     # Step 3: Score each meeting based on its attachment titles; download if >= threshold
     for mtg in meetings:

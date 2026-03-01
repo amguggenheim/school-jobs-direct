@@ -43,6 +43,9 @@ _HEADERS = {
 # Cap the number of meeting types and meetings per type to avoid runaway crawls
 _MAX_MEETING_TYPES = 5
 _MAX_MEETINGS_PER_TYPE = 30
+_MAX_SUB_LINKS_PER_MEETING = 10
+_MAX_SUB_PAGE_DEPTH = 2
+_MAX_SUB_PAGES_TOTAL = 20  # total sub-pages fetched per meeting across all depths
 
 
 # ---------------------------------------------------------------------------
@@ -142,6 +145,98 @@ def _year_in_range(year_str: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# Sub-page traversal — follow detail/attachment links when agenda has no PDFs
+# ---------------------------------------------------------------------------
+
+_SUB_PAGE_URL_PATTERNS = re.compile(
+    r"MeetingAgendaDetail|Attachments?|DocumentViewer|ViewDocument",
+    re.IGNORECASE,
+)
+_SUB_PAGE_LINK_TEXT = re.compile(
+    r"agenda|packet|attachment|document",
+    re.IGNORECASE,
+)
+
+
+def _find_sub_page_links(html: str, base_url: str) -> list[str]:
+    """Find links to detail/attachment pages on a Diligent agenda page."""
+    soup = BeautifulSoup(html, "html.parser")
+    base_netloc = urllib.parse.urlparse(base_url).netloc.lower()
+    links: list[str] = []
+    seen: set[str] = set()
+
+    for tag in soup.find_all("a", href=True):
+        href = tag["href"].strip()
+        abs_href = urllib.parse.urljoin(base_url, href)
+        # Same-domain only
+        if urllib.parse.urlparse(abs_href).netloc.lower() != base_netloc:
+            continue
+        # Skip PDF links (we already collected those)
+        if abs_href.lower().endswith(".pdf"):
+            continue
+        # Match by URL pattern or link text
+        text = tag.get_text(strip=True)
+        if _SUB_PAGE_URL_PATTERNS.search(abs_href) or _SUB_PAGE_LINK_TEXT.search(text):
+            if abs_href not in seen:
+                seen.add(abs_href)
+                links.append(abs_href)
+
+    return links[:_MAX_SUB_LINKS_PER_MEETING]
+
+
+def _collect_sub_page_pdfs(
+    agenda_url: str,
+    agenda_html: str,
+    session: requests.Session,
+    base_url: str,
+) -> list[dict]:
+    """Follow sub-page links from a meeting agenda and collect PDFs.
+
+    Multi-level traversal: follows links up to _MAX_SUB_PAGE_DEPTH levels deep.
+    Attachments can be buried in meeting notes → detail pages → attachment viewers.
+    Only called when the agenda page itself returned zero PDFs.
+
+    Safety: capped at _MAX_SUB_PAGES_TOTAL total fetches per meeting.
+    """
+    visited: set[str] = {agenda_url}
+    found: list[dict] = []
+    pages_fetched = 0
+
+    # BFS queue: (url, html, depth)
+    queue: list[tuple[str, str, int]] = [(agenda_url, agenda_html, 0)]
+
+    while queue and pages_fetched < _MAX_SUB_PAGES_TOTAL:
+        current_url, current_html, depth = queue.pop(0)
+        sub_links = _find_sub_page_links(current_html, base_url)
+        if not sub_links:
+            continue
+
+        logger.debug(
+            "Diligent sub-page traversal depth=%d: %d links from %s",
+            depth + 1, len(sub_links), current_url,
+        )
+
+        for link in sub_links:
+            if link in visited or pages_fetched >= _MAX_SUB_PAGES_TOTAL:
+                continue
+            visited.add(link)
+            time.sleep(DIRECT_DELAY_S)
+            html = _fetch(link, session)
+            pages_fetched += 1
+            if not html:
+                continue
+
+            pdfs = _collect_pdf_links(html, link)
+            found.extend(pdfs)
+
+            # Continue deeper if we're under the depth limit and found no PDFs on this page
+            if depth + 1 < _MAX_SUB_PAGE_DEPTH and not pdfs:
+                queue.append((link, html, depth + 1))
+
+    return found
+
+
+# ---------------------------------------------------------------------------
 # Discovery — returns candidates without downloading
 # ---------------------------------------------------------------------------
 
@@ -188,14 +283,31 @@ def discover(
         agenda_url = f"{base}/Portal/MeetingAgenda.aspx?Id={mtg_id}"
         html = _fetch(agenda_url, session)
         if html:
-            for item in _collect_pdf_links(html, agenda_url):
-                pdf_links.setdefault(item["url"], item["title"])
+            direct_pdfs = _collect_pdf_links(html, agenda_url)
+            if direct_pdfs:
+                for item in direct_pdfs:
+                    pdf_links.setdefault(item["url"], item["title"])
+            else:
+                # No direct PDFs — follow sub-page links
+                for item in _collect_sub_page_pdfs(agenda_url, html, session, base):
+                    pdf_links.setdefault(item["url"], item["title"])
 
     logger.info("[%s] Diligent discover: %d PDF links found", district, len(pdf_links))
-    return [
-        {"url": url, "title": title, "source": "diligent"}
-        for url, title in pdf_links.items()
-    ]
+    candidates = []
+    for url, title in pdf_links.items():
+        year_m = re.search(r"\b(20(?:1[5-9]|2[0-9]))\b", url)
+        year_str = year_m.group(1) if year_m else ""
+        path = urllib.parse.urlparse(url).path
+        filename = path.split("/")[-1] if path else ""
+        candidates.append({
+            "url": url,
+            "title": title,
+            "snippet": "",
+            "source": "diligent",
+            "year": year_str,
+            "filename": filename,
+        })
+    return candidates
 
 
 # ---------------------------------------------------------------------------

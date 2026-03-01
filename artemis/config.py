@@ -73,42 +73,77 @@ TARGET_YEARS = list(range(2019, 2027))  # 2019-2026
 # ---------------------------------------------------------------------------
 
 AGENDA_KEYWORDS = [
+    # Core salary terms
     "salary",
-    "cba",
-    "negotiated",
-    "agreement",
-    "licensed",
-    "certified",
-    "personnel",
     "compensation",
-    "schedule",
-    "stipend",
-    "collective bargaining",
-    "teacher pay",
+    "pay",
     "wage",
+    "stipend",
+    "schedule",
+    "personnel",
+    # CBA / contract terms (many names for the same document)
+    "cba",
+    "collective bargaining",
+    "negotiated agreement",
+    "master agreement",
+    "master contract",
+    "bargaining agreement",
+    "labor agreement",
+    "labor contract",
+    "employment agreement",
+    "employment contract",
+    "teacher contract",
+    "union contract",
+    "union agreement",
+    "working agreement",
+    "mou",
+    "memorandum of understanding",
+    # Staff type terms
+    "certified",
+    "licensed",
+    "teacher pay",
+    "teacher salary",
+    # Action terms
     "ratification",
     "ratified",
+    "negotiated",
+    # Department terms
     "human resources",
     "financial services",
-    "master agreement",
-    "mou",
+    # Misc
+    "step and lane",
+    "pay scale",
+    "pay grade",
+    "salary grid",
+    "salary matrix",
+    "salary table",
+    "wage scale",
 ]
 
 # Used for Wayback URL path filtering and Google search queries
 URL_KEYWORDS = [
     "salary", "schedule", "cba", "negotiated", "agreement",
     "compensation", "certified", "licensed", "teacher", "stipend",
-    "pay", "wage", "bargaining",
+    "pay", "wage", "bargaining", "contract", "master",
 ]
 
-# Google Custom Search queries per district (site:{domain} filetype:pdf "{term}")
+# Search queries per district (site:{domain} filetype:pdf "{term}")
+# Used by both DDG and Google scrapers.
 GOOGLE_SEARCH_TERMS = [
     "salary schedule",
     "negotiated agreement",
-    "collective bargaining",
+    "collective bargaining agreement",
     "teacher compensation",
     "certified salary",
     "licensed personnel salary",
+    "master agreement",
+    "master contract",
+    "teacher contract",
+    "bargaining agreement",
+    "salary grid",
+    "step and lane",
+    "pay schedule",
+    "teacher pay scale",
 ]
 
 # ---------------------------------------------------------------------------

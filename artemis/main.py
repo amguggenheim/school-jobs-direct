@@ -118,25 +118,75 @@ def _dna_check(d: dict) -> dict:
     return d
 
 
+def _fuzzy_match_district(query: str, names: list[str]) -> tuple[str | None, str]:
+    """Match a --district query against CSV district names.
+
+    Returns (matched_name, match_tier) where match_tier is one of:
+      "exact", "substring", "word-prefix", or "" (no match).
+    """
+    q = query.lower().strip()
+
+    # Tier 1: exact (case-insensitive)
+    for name in names:
+        if name.lower() == q:
+            return name, "exact"
+
+    # Tier 2: substring — query is contained within a CSV name
+    substr_matches = [n for n in names if q in n.lower()]
+    if substr_matches:
+        # Prefer prefix matches, then shortest name
+        prefix = [n for n in substr_matches if n.lower().startswith(q)]
+        if prefix:
+            best = min(prefix, key=len)
+        else:
+            best = min(substr_matches, key=len)
+        return best, "substring"
+
+    # Tier 3: word-prefix — each query word is a prefix of some CSV name word
+    q_words = q.split()
+    if q_words:
+        for name in names:
+            name_words = name.lower().split()
+            if all(
+                any(nw.startswith(qw) for nw in name_words)
+                for qw in q_words
+            ):
+                return name, "word-prefix"
+
+    return None, ""
+
+
 def load_districts(only: str | None = None) -> list[dict]:
-    districts = []
+    all_rows = []
     with open(cfg.DISTRICTS_CSV, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            # Support both 'district' and 'district_name' column names
             name = (row.get("district") or row.get("district_name") or "").strip()
             if not name:
                 continue
-            if only and name.lower() != only.lower():
-                continue
-            d = {
-                "name": name,
-                "domain": row.get("domain", "").strip(),
-                "boarddocs_url": row.get("boarddocs_url", "").strip(),
-                "diligent_url": row.get("diligent_url", "").strip(),
-                "boardbook_url": row.get("boardbook_url", "").strip(),
-                "website_url": row.get("website_url", "").strip(),
-            }
-            districts.append(_dna_check(d))
+            all_rows.append((name, row))
+
+    if only:
+        all_names = [name for name, _ in all_rows]
+        matched_name, tier = _fuzzy_match_district(only, all_names)
+        if matched_name:
+            if tier != "exact":
+                logger.info("--district fuzzy match (%s): '%s' → '%s'", tier, only, matched_name)
+            all_rows = [(n, r) for n, r in all_rows if n == matched_name]
+        else:
+            logger.warning("--district: no match for '%s' in %d districts", only, len(all_names))
+            return []
+
+    districts = []
+    for name, row in all_rows:
+        d = {
+            "name": name,
+            "domain": row.get("domain", "").strip(),
+            "boarddocs_url": row.get("boarddocs_url", "").strip(),
+            "diligent_url": row.get("diligent_url", "").strip(),
+            "boardbook_url": row.get("boardbook_url", "").strip(),
+            "website_url": row.get("website_url", "").strip(),
+        }
+        districts.append(_dna_check(d))
     return districts
 
 
@@ -236,6 +286,14 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
         except Exception as exc:
             logger.error("[%s] Direct scout error: %s", name, exc)
 
+    if "nctq" in scrapers:
+        logger.info("[%s] ── Scout: NCTQ ─────────────────────────", name)
+        try:
+            from artemis.scrapers.nctq import discover as _disc
+            all_candidates.extend(_disc(name, session))
+        except Exception as exc:
+            logger.error("[%s] NCTQ scout error: %s", name, exc)
+
     logger.info("[%s] Scout complete: %d total candidates", name, len(all_candidates))
 
     # ─────────────────────────────────────────────────────────────────────────
@@ -311,12 +369,12 @@ def main(argv=None):
     )
     parser.add_argument(
         "--district", metavar="NAME",
-        help="Run only this district (exact name from CSV)",
+        help="Run only this district (fuzzy match: exact, substring, or word-prefix)",
     )
     parser.add_argument(
         "--scrapers", nargs="+",
-        choices=["boarddocs", "diligent", "boardbook", "wayback", "google", "ddg", "direct"],
-        default=["boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"],
+        choices=["boarddocs", "diligent", "boardbook", "wayback", "google", "ddg", "direct", "nctq"],
+        default=["boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct", "nctq"],
         help="Which scrapers to run (default: all except google which needs API key)",
     )
     parser.add_argument(
@@ -391,6 +449,15 @@ def main(argv=None):
     log.info("Vault location: %s", cfg.VAULT_ROOT)
     log.info("Manifest:       %s", cfg.MANIFEST_PATH)
     log.info("Error log:      %s", cfg.ERROR_LOG_PATH)
+
+    # Count total PDFs in vault
+    vault_pdfs = list(cfg.VAULT_ROOT.rglob("*.pdf"))
+    log.info("Total PDFs in vault: %d", len(vault_pdfs))
+    if grand_totals["downloaded"] > 0:
+        log.info("")
+        log.info("Download vault from Render:")
+        log.info("  tar -czf /tmp/vault.tar.gz -C %s . && echo 'Download: /tmp/vault.tar.gz'",
+                 cfg.VAULT_ROOT)
 
 
 if __name__ == "__main__":

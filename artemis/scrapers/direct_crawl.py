@@ -277,6 +277,23 @@ def discover(
                 if sub_html:
                     for item in _collect_pdf_links(sub_html, sub_href):
                         pdf_links.setdefault(item["url"], item["title"])
+                    # Level 3: follow salary links one level deeper
+                    sub_soup = BeautifulSoup(sub_html, "html.parser")
+                    for deep_tag in sub_soup.find_all("a", href=True):
+                        deep_href = urllib.parse.urljoin(sub_href, deep_tag["href"].strip())
+                        deep_text = deep_tag.get_text(strip=True)
+                        if (
+                            deep_href not in visited
+                            and _same_domain(deep_href, parsed_base.netloc)
+                            and _is_salary_link(deep_href, deep_text)
+                            and not _is_pdf_link(deep_href)
+                        ):
+                            time.sleep(DIRECT_DELAY_S)
+                            deep_html = _fetch_html(deep_href, session)
+                            if deep_html:
+                                for item in _collect_pdf_links(deep_html, deep_href):
+                                    pdf_links.setdefault(item["url"], item["title"])
+                            visited.add(deep_href)
                 visited.add(sub_href)
 
     edlio_links = _edlio_pdf_links(html, session)
@@ -284,10 +301,20 @@ def discover(
         pdf_links.setdefault(item["url"], item.get("title", ""))
 
     logger.info("[%s] Direct discover: %d PDF links found", district, len(pdf_links))
-    return [
-        {"url": url, "title": title, "source": "direct"}
-        for url, title in pdf_links.items()
-    ]
+    candidates = []
+    for url, title in pdf_links.items():
+        year_str = _extract_year(url)
+        path = urllib.parse.urlparse(url).path
+        filename = path.split("/")[-1] if path else ""
+        candidates.append({
+            "url": url,
+            "title": title,
+            "snippet": "",
+            "source": "direct",
+            "year": year_str,
+            "filename": filename,
+        })
+    return candidates
 
 
 def run(district: str, website_url: str, manifest: Manifest) -> dict:

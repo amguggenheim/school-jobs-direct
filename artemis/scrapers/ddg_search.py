@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import random
+import re
 import time
 from pathlib import Path
 from typing import Optional
@@ -135,12 +136,17 @@ def discover(district: str, domain: str) -> list[dict]:
             if url in seen_urls:
                 continue
             seen_urls.add(url)
+            year_m = re.search(r"\b(20(?:1[5-9]|2[0-9]))\b", url)
+            year_str = year_m.group(1) if year_m else ""
+            path_parts = url.rsplit("/", 1)
+            filename = path_parts[-1] if len(path_parts) > 1 else ""
             candidates.append({
                 "url":     url,
                 "title":   r.get("title", ""),
                 "snippet": r.get("snippet", ""),
                 "source":  "ddg",
-                "year":    "",
+                "year":    year_str,
+                "filename": filename,
             })
 
     logger.info("[%s] DDG discover: %d PDF candidates", district, len(candidates))
