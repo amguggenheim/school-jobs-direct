@@ -33,14 +33,6 @@ def _get_app():
 
 
 # ---------------------------------------------------------------------------
-# In-memory state (moved from app.py)
-# ---------------------------------------------------------------------------
-
-_artemis_jobs: dict[str, dict] = {}
-_dig_jobs: dict[str, dict] = {}
-
-
-# ---------------------------------------------------------------------------
 # Artemis Live Search — discovery + scoring via admin UI
 # Runs all 7 scrapers (NCTQ first) for a single district, streams log lines
 # and scored PDF results back to the frontend via polling.
@@ -114,6 +106,8 @@ async def artemis_error_log(request: Request, lines: int = 200):
                 })
 
     # Recent dig job logs (last 5 jobs, newest first)
+    tracker = _get_app().job_tracker
+    dig_entries = tracker.list_by_type("dig", limit=5)
     recent_digs = [
         {
             "job_id":           jid,
@@ -122,7 +116,7 @@ async def artemis_error_log(request: Request, lines: int = 200):
             "total_districts":  job.get("total_districts", 0),
             "log_tail":         job.get("log", [])[-100:],
         }
-        for jid, job in list(_dig_jobs.items())[-5:]
+        for jid, job in dig_entries
     ]
 
     return JSONResponse({
@@ -154,9 +148,10 @@ async def artemis_calibrate(request: Request):
             with open(p, encoding="utf-8", errors="replace") as fh:
                 disk_lines.extend(fh.readlines())
 
-    # Collect log lines from in-memory dig jobs
+    # Collect log lines from tracked dig jobs
+    tracker = _get_app().job_tracker
     mem_lines: list[str] = []
-    for job in _dig_jobs.values():
+    for _jid, job in tracker.list_by_type("dig", limit=50):
         mem_lines.extend(job.get("log", []))
 
     all_lines = disk_lines + mem_lines
@@ -210,7 +205,8 @@ async def artemis_run_start(request: Request, background_tasks: BackgroundTasks)
         years_back = 3
 
     job_id = _uuid.uuid4().hex[:10]
-    _artemis_jobs[job_id] = {
+    tracker = _get_app().job_tracker
+    tracker.create(job_id, "artemis", {
         "status": "running",
         "progress": "Starting Artemis...",
         "log_lines": collections.deque(maxlen=500),
@@ -218,14 +214,14 @@ async def artemis_run_start(request: Request, background_tasks: BackgroundTasks)
         "error": None,
         "district": district,
         "started_at": _time.time(),
-    }
+    })
 
     def _run():
         import sys as _sys
         _sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
         from artemis.main import load_districts, run_district_for_web
 
-        job = _artemis_jobs[job_id]
+        job = tracker.get_ref(job_id)
 
         # Attach a custom log handler to capture artemis logger output
         art_logger = logging.getLogger("artemis")
@@ -264,12 +260,10 @@ async def artemis_run_start(request: Request, background_tasks: BackgroundTasks)
             all_scrapers = ["nctq", "boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"]
 
             def _progress(msg):
-                if job_id in _artemis_jobs:
-                    _artemis_jobs[job_id]["progress"] = msg
+                job["progress"] = msg
 
             def _result(cand):
-                if job_id in _artemis_jobs:
-                    _artemis_jobs[job_id]["results"].append(cand)
+                job["results"].append(cand)
 
             result = run_district_for_web(
                 d,
@@ -289,11 +283,13 @@ async def artemis_run_start(request: Request, background_tasks: BackgroundTasks)
             job["log_lines"].append(f"Best score: {result['best_score']}")
             job["status"] = "done"
             job["progress"] = f"Done — {result['scored_candidates']} PDFs found in {m:02d}:{s:02d}"
+            tracker.flush(job_id)
 
         except Exception as exc:
             logger.error("Artemis run failed for %s: %s", district, exc)
             job["status"] = "error"
             job["error"] = str(exc)
+            tracker.flush(job_id)
         finally:
             art_logger.removeHandler(handler)
 
@@ -309,7 +305,8 @@ async def artemis_run_start(request: Request, background_tasks: BackgroundTasks)
 async def artemis_log_poll(job_id: str, request: Request):
     """Poll status, log lines, and results for a running Artemis job."""
     _get_app()._check_admin_key(request)
-    job = _artemis_jobs.get(job_id)
+    tracker = _get_app().job_tracker
+    job = tracker.get(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Artemis job not found")
 
@@ -317,14 +314,15 @@ async def artemis_log_poll(job_id: str, request: Request):
     m, s = divmod(int(elapsed), 60)
 
     # Sort by score descending — show all results so user can scroll
-    sorted_results = sorted(job["results"], key=lambda r: r.get("score", 0), reverse=True)
+    sorted_results = sorted(job.get("results", []), key=lambda r: r.get("score", 0), reverse=True)
 
+    tracker.flush(job_id)
     return JSONResponse({
         "status": job["status"],
         "progress": job["progress"],
-        "log_lines": list(job["log_lines"]),
+        "log_lines": list(job.get("log_lines", [])),
         "results": sorted_results,
-        "error": job["error"],
+        "error": job.get("error"),
         "elapsed": f"{m:02d}:{s:02d}",
     })
 
@@ -353,7 +351,8 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
         raise HTTPException(status_code=400, detail="No districts specified")
 
     job_id = _uuid.uuid4().hex[:10]
-    _dig_jobs[job_id] = {
+    tracker = _get_app().job_tracker
+    tracker.create(job_id, "dig", {
         "status": "running",
         "log": [],
         "summary": {},
@@ -362,7 +361,7 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
         "districts_done": 0,
         "districts_total": len(districts),
         "started_at": _time.time(),
-    }
+    })
 
     def _run():
         import sys as _sys
@@ -374,10 +373,11 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
 
         _ALL_SCRAPERS = ["boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"]
 
+        dig_job = tracker.get_ref(job_id)
+
         def _log(msg: str):
             logger.info("[BulkDig:%s] %s", job_id, msg)
-            if job_id in _dig_jobs:
-                _dig_jobs[job_id]["log"].append(msg)
+            dig_job["log"].append(msg)
 
         art_manifest = _ArtManifest(_DIG_VAULT_DIR / "manifest.csv")
         summary = {}
@@ -385,7 +385,7 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
             for row in districts:
                 name = row["district"]
                 summary[name] = {"total": 0, "queued": 0}
-                _dig_jobs[job_id]["current_district"] = name
+                dig_job["current_district"] = name
 
                 # Load full district profile from Artemis CSV —
                 # this has the correct portal URLs (Diligent / BoardDocs / BoardBook)
@@ -393,8 +393,8 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
                 loaded = load_districts(only=name)
                 if not loaded:
                     _log(f"[{name}] Not found in Artemis district CSV — skipping")
-                    _dig_jobs[job_id]["districts_done"] += 1
-                    _dig_jobs[job_id]["summary"] = dict(summary)
+                    dig_job["districts_done"] += 1
+                    dig_job["summary"] = dict(summary)
                     continue
 
                 d = loaded[0]
@@ -427,24 +427,26 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
                             try:
                                 pdf_bytes = pdf_path.read_bytes()
                                 wiz_job_id = _uuid.uuid4().hex[:10]
-                                _app._extract_jobs[wiz_job_id] = {
+                                tracker.create(wiz_job_id, "extract", {
                                     "status": "running",
                                     "progress": "Queued from historical dig…",
                                     "result": None,
                                     "error": None,
-                                }
+                                })
 
                                 def _extract(wjid=wiz_job_id, pb=pdf_bytes, fn=pdf_path.name):
+                                    wiz_ref = tracker.get_ref(wjid)
                                     def _upd(msg):
-                                        if wjid in _app._extract_jobs:
-                                            _app._extract_jobs[wjid]["progress"] = msg
+                                        wiz_ref["progress"] = msg
                                     try:
                                         res = _app._run_salary_gemini(pb, fn, progress_cb=_upd)
-                                        _app._extract_jobs[wjid]["status"] = "done"
-                                        _app._extract_jobs[wjid]["result"] = res
+                                        wiz_ref["status"] = "done"
+                                        wiz_ref["result"] = res
+                                        tracker.flush(wjid)
                                     except Exception as exc:
-                                        _app._extract_jobs[wjid]["status"] = "error"
-                                        _app._extract_jobs[wjid]["error"] = str(exc)
+                                        wiz_ref["status"] = "error"
+                                        wiz_ref["error"] = str(exc)
+                                        tracker.flush(wjid)
 
                                 _threading.Thread(target=_extract, daemon=True).start()
                                 queued += 1
@@ -455,19 +457,21 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
                     _log(f"[{name}] {queued} PDFs queued for wizard extraction")
 
                 # Write partial progress after each district
-                _dig_jobs[job_id]["districts_done"] += 1
-                _dig_jobs[job_id]["summary"] = dict(summary)
+                dig_job["districts_done"] += 1
+                dig_job["summary"] = dict(summary)
 
-            _dig_jobs[job_id]["current_district"] = None
-            _dig_jobs[job_id]["status"] = "done"
-            _dig_jobs[job_id]["summary"] = summary
+            dig_job["current_district"] = None
+            dig_job["status"] = "done"
+            dig_job["summary"] = summary
             total = sum(v["total"] for v in summary.values())
             _log(f"Dig complete — {total} total PDFs harvested across {len(districts)} districts")
+            tracker.flush(job_id)
 
         except Exception as exc:
             logger.error("Bulk dig job %s failed: %s", job_id, exc, exc_info=True)
-            _dig_jobs[job_id]["status"] = "error"
-            _dig_jobs[job_id]["error"] = str(exc)
+            dig_job["status"] = "error"
+            dig_job["error"] = str(exc)
+            tracker.flush(job_id)
 
     background_tasks.add_task(_run)
     return JSONResponse({"job_id": job_id})
@@ -481,9 +485,11 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
 async def bulk_dig_poll(job_id: str, request: Request):
     """Poll status and live log for a running or completed dig job."""
     _get_app()._check_admin_key(request)
-    job = _dig_jobs.get(job_id)
+    tracker = _get_app().job_tracker
+    job = tracker.get(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Dig job not found")
+    tracker.flush(job_id)
     return JSONResponse(job)
 
 

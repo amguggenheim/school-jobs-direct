@@ -6,6 +6,7 @@ passed to the constructor.
 """
 from __future__ import annotations
 
+import collections
 import hashlib
 import json
 import logging
@@ -210,6 +211,17 @@ CREATE INDEX IF NOT EXISTS idx_pageviews_date ON pageviews(visited_at);
 CREATE INDEX IF NOT EXISTS idx_pageviews_ip ON pageviews(ip_hash);
 CREATE INDEX IF NOT EXISTS idx_salary_schedules_district ON salary_schedules(district_name, school_year);
 CREATE INDEX IF NOT EXISTS idx_salary_history_district ON salary_history (district_name, imported_at DESC);
+
+CREATE TABLE IF NOT EXISTS job_tracking (
+    job_id      TEXT PRIMARY KEY,
+    job_type    TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'running',
+    payload     JSONB NOT NULL DEFAULT '{}',
+    created_at  TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_job_tracking_type_status ON job_tracking (job_type, status);
+CREATE INDEX IF NOT EXISTS idx_job_tracking_created ON job_tracking (created_at);
 """
 
 # ---------------------------------------------------------------------------
@@ -2545,6 +2557,108 @@ class PostgresDB:
         if not entry_ba_rows:
             return None
         return {"school_year": prior_year, "entry_ba_salary": entry_ba_rows[0]["salary_amount"]}
+
+    # ------------------------------------------------------------------
+    # Job Tracking
+    # ------------------------------------------------------------------
+
+    class _DequeEncoder(json.JSONEncoder):
+        """JSON encoder that converts deque → list for JSONB storage."""
+        def default(self, obj):
+            if isinstance(obj, collections.deque):
+                return list(obj)
+            return super().default(obj)
+
+    def upsert_job_tracking(self, job_id: str, job_type: str, status: str, payload: dict) -> None:
+        """Insert or update a job tracking record."""
+        import collections as _collections
+        payload_json = json.dumps(payload, cls=self._DequeEncoder, default=str)
+        with self._cursor() as cur:
+            cur.execute(
+                r"""INSERT INTO job_tracking (job_id, job_type, status, payload, created_at, updated_at)
+                    VALUES (%s, %s, %s, %s::jsonb, NOW(), NOW())
+                    ON CONFLICT (job_id) DO UPDATE
+                        SET status = EXCLUDED.status,
+                            payload = EXCLUDED.payload,
+                            updated_at = NOW()
+                """,
+                (job_id, job_type, status, payload_json),
+            )
+
+    def get_job_tracking(self, job_id: str) -> Optional[Dict]:
+        """Fetch a single job tracking record. Returns dict or None."""
+        with self._cursor() as cur:
+            cur.execute(
+                "SELECT job_id, job_type, status, payload, created_at, updated_at "
+                "FROM job_tracking WHERE job_id = %s",
+                (job_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            return {
+                "job_id": row[0],
+                "job_type": row[1],
+                "status": row[2],
+                "payload": row[3] if isinstance(row[3], dict) else json.loads(row[3]),
+                "created_at": row[4],
+                "updated_at": row[5],
+            }
+
+    def list_job_tracking(self, job_type: Optional[str] = None, limit: int = 50) -> List[Dict]:
+        """List recent job tracking records, optionally filtered by type."""
+        with self._cursor() as cur:
+            if job_type:
+                cur.execute(
+                    "SELECT job_id, job_type, status, payload, created_at, updated_at "
+                    "FROM job_tracking WHERE job_type = %s "
+                    "ORDER BY created_at DESC LIMIT %s",
+                    (job_type, limit),
+                )
+            else:
+                cur.execute(
+                    "SELECT job_id, job_type, status, payload, created_at, updated_at "
+                    "FROM job_tracking ORDER BY created_at DESC LIMIT %s",
+                    (limit,),
+                )
+            rows = cur.fetchall()
+            return [
+                {
+                    "job_id": r[0],
+                    "job_type": r[1],
+                    "status": r[2],
+                    "payload": r[3] if isinstance(r[3], dict) else json.loads(r[3]),
+                    "created_at": r[4],
+                    "updated_at": r[5],
+                }
+                for r in rows
+            ]
+
+    def mark_interrupted_jobs(self) -> int:
+        """Mark all 'running' jobs as 'interrupted' (e.g. after a restart). Returns count."""
+        with self._cursor() as cur:
+            cur.execute(
+                r"""UPDATE job_tracking
+                    SET status = 'interrupted',
+                        payload = jsonb_set(
+                            CASE WHEN payload ? 'status' THEN payload ELSE payload END,
+                            '{status}',
+                            '"interrupted"'::jsonb
+                        ),
+                        updated_at = NOW()
+                    WHERE status = 'running'
+                """,
+            )
+            return cur.rowcount
+
+    def purge_job_tracking(self, max_age_hours: int = 48) -> int:
+        """Delete job tracking records older than max_age_hours. Returns count."""
+        with self._cursor() as cur:
+            cur.execute(
+                "DELETE FROM job_tracking WHERE created_at < NOW() - INTERVAL '1 hour' * %s",
+                (max_age_hours,),
+            )
+            return cur.rowcount
 
     # ------------------------------------------------------------------
     # Lifecycle

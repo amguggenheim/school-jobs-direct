@@ -47,6 +47,9 @@ logger = logging.getLogger("school_jobs_direct")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 db = PostgresDB(DATABASE_URL)
 
+from web.services.job_tracker import JobTracker
+job_tracker = JobTracker(db)
+
 # ---------------------------------------------------------------------------
 # Scrape Orchestration & Email Services
 # ---------------------------------------------------------------------------
@@ -280,10 +283,10 @@ def _dict_to_scrape_result(data: dict):
 app = FastAPI(title="OneBoard", version="1.0.0")
 app.include_router(_salary_router)
 # Artemis routes — extracted to web/routes/artemis.py
-from web.routes.artemis import router as _artemis_router, _dig_jobs, _artemis_jobs, _DIG_VAULT_DIR  # noqa: E402
+from web.routes.artemis import router as _artemis_router, _DIG_VAULT_DIR  # noqa: E402
 app.include_router(_artemis_router)
 # Gemini extraction routes — extracted to web/routes/gemini.py
-from web.routes.gemini import router as _gemini_router, _extract_jobs  # noqa: E402
+from web.routes.gemini import router as _gemini_router  # noqa: E402
 app.include_router(_gemini_router)
 # Analytics routes — extracted to web/routes/analytics.py
 from web.routes.analytics import router as _analytics_router  # noqa: E402
@@ -1940,6 +1943,14 @@ async def startup_event() -> None:
     except Exception as exc:
         logger.error("Failed to purge old records: %s", exc)
 
+    # Purge old job tracking records (>48h)
+    try:
+        purged = job_tracker.purge_old(48)
+        if purged:
+            logger.info("Purged %d old job tracking records.", purged)
+    except Exception as exc:
+        logger.error("Failed to purge job tracking: %s", exc)
+
     if os.environ.get("RUN_SCRAPER", "").lower() != "true":
         logger.info("RUN_SCRAPER is not enabled; background scraper will not run.")
         return
@@ -1971,6 +1982,9 @@ async def startup_event() -> None:
     # Subscriber alert emails once daily at 08:30 UTC (after morning scrape finishes)
     scheduler.add_job(send_subscriber_emails, "cron", hour=8, minute=30, id="daily_subscriber_emails")
     logger.info("Scheduled subscriber alert emails at 08:30 UTC.")
+
+    # Purge old job tracking records every 6 hours
+    scheduler.add_job(job_tracker.purge_old, "interval", hours=6, args=[48], id="purge_job_tracking")
 
     # Also run once at startup after a 30-second delay.
     scheduler.add_job(

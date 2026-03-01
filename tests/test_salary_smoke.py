@@ -39,6 +39,8 @@ def client():
     with (
         patch("storage.postgres_db.PostgresDB.__init__", return_value=None),
         patch("storage.postgres_db.PostgresDB._create_tables"),
+        patch("storage.postgres_db.PostgresDB.mark_interrupted_jobs", return_value=0),
+        patch("storage.postgres_db.PostgresDB.list_job_tracking", return_value=[]),
         patch("web.app.APScheduler", create=True),
         patch("apscheduler.schedulers.background.BackgroundScheduler", create=True),
         patch.dict(os.environ, env_patch),

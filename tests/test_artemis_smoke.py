@@ -35,6 +35,8 @@ def client():
     with (
         patch("storage.postgres_db.PostgresDB.__init__", return_value=None),
         patch("storage.postgres_db.PostgresDB._create_tables"),
+        patch("storage.postgres_db.PostgresDB.mark_interrupted_jobs", return_value=0),
+        patch("storage.postgres_db.PostgresDB.list_job_tracking", return_value=[]),
         patch("web.app.APScheduler", create=True),
         patch("apscheduler.schedulers.background.BackgroundScheduler", create=True),
         patch.dict(os.environ, env_patch),
@@ -68,20 +70,21 @@ class TestArtemisErrorLog:
         assert r.status_code == 403
 
     def test_includes_recent_digs(self, client):
-        from web.routes.artemis import _dig_jobs
-        _dig_jobs["smoke-dig-1"] = {
+        from web.app import job_tracker
+        job_tracker.create("smoke-dig-1", "dig", {
             "status": "done",
             "districts_done": 1,
             "total_districts": 1,
             "log": ["line1"],
-        }
+        })
         try:
             r = client.get("/api/admin/artemis-log", headers=HEADERS)
             assert r.status_code == 200
             digs = r.json()["recent_digs"]
             assert any(d["job_id"] == "smoke-dig-1" for d in digs)
         finally:
-            _dig_jobs.pop("smoke-dig-1", None)
+            job_tracker._cache.pop("smoke-dig-1", None)
+            job_tracker._meta.pop("smoke-dig-1", None)
 
 
 # =============================================================================

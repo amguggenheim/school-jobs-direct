@@ -43,13 +43,6 @@ def _get_app():
     return _app
 
 
-# ---------------------------------------------------------------------------
-# In-memory state (moved from app.py)
-# ---------------------------------------------------------------------------
-
-_extract_jobs: dict[str, dict] = {}
-
-
 # =============================================================================
 # POST /api/admin/salary-wizard
 # =============================================================================
@@ -79,16 +72,19 @@ async def salary_wizard_extract(
 
     filename = file.filename
     job_id = _uuid.uuid4().hex[:10]
-    _extract_jobs[job_id] = {"status": "running", "progress": "\U0001f4e4 Uploading to Gemini\u2026", "result": None, "error": None}
+    tracker = _get_app().job_tracker
+    tracker.create(job_id, "extract", {"status": "running", "progress": "\U0001f4e4 Uploading to Gemini\u2026", "result": None, "error": None})
 
     async def _run():
         try:
+            job = tracker.get_ref(job_id)
+
             def _cb(msg: str):
-                _extract_jobs[job_id]["progress"] = msg
+                job["progress"] = msg
 
             raw = await run_in_threadpool(_run_salary_gemini, pdf_bytes, filename, sidecar_path, _cb)
 
-            _extract_jobs[job_id]["progress"] = "\U0001f3c1 Wrapping up\u2026"
+            job["progress"] = "\U0001f3c1 Wrapping up\u2026"
 
             district_name = raw.get("district_name", "").strip()
             year_entries = raw.get("years") or []
@@ -176,8 +172,8 @@ async def salary_wizard_extract(
                 primary = year_schedules[-1]
             primary = primary or {"school_year": "", "schedule": [], "rules": {}, "audit": {}, "extraction_flags": {}}
 
-            _extract_jobs[job_id]["status"] = "done"
-            _extract_jobs[job_id]["result"] = {
+            job["status"] = "done"
+            job["result"] = {
                 "district_name": district_name,
                 "school_year": primary["school_year"],
                 "all_years": all_years,
@@ -189,10 +185,12 @@ async def salary_wizard_extract(
                 "audit": primary["audit"],
                 "year_schedules": year_schedules,
             }
+            tracker.flush(job_id)
         except Exception as exc:
             logger.error("Gemini salary extraction failed: %s", exc)
-            _extract_jobs[job_id]["status"] = "error"
-            _extract_jobs[job_id]["error"] = str(exc)
+            job["status"] = "error"
+            job["error"] = str(exc)
+            tracker.flush(job_id)
 
     background_tasks.add_task(_run)
     return JSONResponse({"job_id": job_id})
@@ -206,9 +204,11 @@ async def salary_wizard_extract(
 async def salary_wizard_job_status(job_id: str, request: Request):
     """Poll the status of an async salary extraction job."""
     _get_app()._check_admin_key(request)
-    job = _extract_jobs.get(job_id)
+    tracker = _get_app().job_tracker
+    job = tracker.get(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
+    tracker.flush(job_id)
     return JSONResponse(job)
 
 

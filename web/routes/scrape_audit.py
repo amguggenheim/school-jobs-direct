@@ -14,6 +14,7 @@ Endpoints:
 from __future__ import annotations
 
 import logging
+import uuid as _uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
@@ -23,7 +24,6 @@ from starlette.concurrency import run_in_threadpool
 logger = logging.getLogger("school_jobs_direct")
 
 router = APIRouter()
-
 
 def _get_app():
     """Late import to avoid circular dependency. Returns web.app module."""
@@ -196,69 +196,110 @@ async def trigger_scrape(
 @router.post("/api/admin/rescrape")
 async def admin_rescrape_district(
     request: Request,
+    background_tasks: BackgroundTasks,
     district: str = Query(..., description="District name"),
 ):
-    """Re-scrape a single district and partially update the last scrape result."""
+    """Launch async re-scrape of a single district, return job_id for polling."""
     app = _get_app()
     app._check_admin_key(request)
 
-    try:
-        result = await run_in_threadpool(app._scrape_orchestrator.scrape_single, district)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
-    except Exception as exc:
-        logger.error("Rescrape failed for %s: %s", district, exc)
-        raise HTTPException(status_code=500, detail=str(exc))
-
-    # Partially update the in-memory last scrape result so the dashboard reflects the fix
-    if app._last_scrape_result is not None:
-        app._last_scrape_result.district_job_counts[district] = result.district_job_counts.get(district, 0)
-        errors = getattr(app._last_scrape_result, "district_errors", {})
-        if district in result.district_errors:
-            errors[district] = result.district_errors[district]
-        else:
-            errors.pop(district, None)
-        app._last_scrape_result.district_errors = errors
-        if district in result.zero_job_districts:
-            if district not in app._last_scrape_result.zero_job_districts:
-                app._last_scrape_result.zero_job_districts.append(district)
-        else:
-            app._last_scrape_result.zero_job_districts = [
-                d for d in app._last_scrape_result.zero_job_districts if d != district
-            ]
-        app._last_scrape_result.stale_districts = [
-            s for s in app._last_scrape_result.stale_districts if s[0] != district
-        ]
-        app._last_scrape_result.stale_districts.extend(
-            s for s in result.stale_districts if s[0] == district
-        )
-
-    jobs = result.district_job_counts.get(district, 0)
-    prev = result.prev_counts.get(district, 0)
-
-    # Fetch updated intelligence for the re-scraped district
-    try:
-        intel = await run_in_threadpool(app.db.get_district_intelligence)
-        d_intel = intel.get(district, {})
-    except Exception:
-        d_intel = {}
-
-    last_new_job = d_intel.get("last_new_job_found")
-    return JSONResponse({
-        "district": district,
-        "jobs": jobs,
-        "previous": prev,
-        "change": jobs - prev,
-        "scraper": result.district_scrapers.get(district, ""),
-        "error": result.district_errors.get(district, ""),
-        "stale": any(s[0] == district for s in result.stale_districts),
-        "zero": jobs == 0,
-        "disabled": district in result.auto_disabled_districts,
-        "silent_failure": bool(d_intel.get("silent_failure", False)),
-        "last_new_job": last_new_job.isoformat() if last_new_job else None,
-        "new_24h": int(d_intel.get("new_24h", 0)),
-        "new_prev_24h": int(d_intel.get("new_prev_24h", 0)),
+    job_id = _uuid.uuid4().hex[:10]
+    tracker = app.job_tracker
+    tracker.create(job_id, "rescrape", {
+        "status": "running",
+        "progress": "Starting\u2026",
+        "result": None,
+        "error": None,
     })
+
+    async def _run():
+        try:
+            job = tracker.get_ref(job_id)
+
+            def _cb(msg: str):
+                job["progress"] = msg
+
+            result = await run_in_threadpool(
+                app._scrape_orchestrator.scrape_single, district, _cb
+            )
+
+            job["progress"] = "Finishing up\u2026"
+
+            # Partially update the in-memory last scrape result
+            if app._last_scrape_result is not None:
+                app._last_scrape_result.district_job_counts[district] = result.district_job_counts.get(district, 0)
+                errors = getattr(app._last_scrape_result, "district_errors", {})
+                if district in result.district_errors:
+                    errors[district] = result.district_errors[district]
+                else:
+                    errors.pop(district, None)
+                app._last_scrape_result.district_errors = errors
+                if district in result.zero_job_districts:
+                    if district not in app._last_scrape_result.zero_job_districts:
+                        app._last_scrape_result.zero_job_districts.append(district)
+                else:
+                    app._last_scrape_result.zero_job_districts = [
+                        d for d in app._last_scrape_result.zero_job_districts if d != district
+                    ]
+                app._last_scrape_result.stale_districts = [
+                    s for s in app._last_scrape_result.stale_districts if s[0] != district
+                ]
+                app._last_scrape_result.stale_districts.extend(
+                    s for s in result.stale_districts if s[0] == district
+                )
+
+            jobs = result.district_job_counts.get(district, 0)
+            prev = result.prev_counts.get(district, 0)
+
+            # Fetch updated intelligence for the re-scraped district
+            try:
+                intel = await run_in_threadpool(app.db.get_district_intelligence)
+                d_intel = intel.get(district, {})
+            except Exception:
+                d_intel = {}
+
+            last_new_job = d_intel.get("last_new_job_found")
+            job["status"] = "done"
+            job["result"] = {
+                "district": district,
+                "jobs": jobs,
+                "previous": prev,
+                "change": jobs - prev,
+                "scraper": result.district_scrapers.get(district, ""),
+                "error": result.district_errors.get(district, ""),
+                "stale": any(s[0] == district for s in result.stale_districts),
+                "zero": jobs == 0,
+                "disabled": district in result.auto_disabled_districts,
+                "silent_failure": bool(d_intel.get("silent_failure", False)),
+                "last_new_job": last_new_job.isoformat() if last_new_job else None,
+                "new_24h": int(d_intel.get("new_24h", 0)),
+                "new_prev_24h": int(d_intel.get("new_prev_24h", 0)),
+            }
+            tracker.flush(job_id)
+        except ValueError as exc:
+            job["status"] = "error"
+            job["error"] = str(exc)
+            tracker.flush(job_id)
+        except Exception as exc:
+            logger.error("Rescrape failed for %s: %s", district, exc)
+            job["status"] = "error"
+            job["error"] = str(exc)
+            tracker.flush(job_id)
+
+    background_tasks.add_task(_run)
+    return JSONResponse({"job_id": job_id})
+
+
+@router.get("/api/admin/rescrape/{job_id}")
+async def admin_rescrape_status(job_id: str, request: Request):
+    """Poll the status of an async rescrape job."""
+    _get_app()._check_admin_key(request)
+    tracker = _get_app().job_tracker
+    job = tracker.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    tracker.flush(job_id)
+    return JSONResponse(job)
 
 
 @router.post("/api/admin/dismiss-stale")
