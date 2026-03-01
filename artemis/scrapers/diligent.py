@@ -71,13 +71,21 @@ def _normalize_base(url: str) -> str:
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _fetch(url: str, session: requests.Session) -> Optional[str]:
-    try:
-        r = session.get(url, headers=_HEADERS, timeout=15)
-        r.raise_for_status()
-        return r.text
-    except Exception:
-        return None
+def _fetch(url: str, session: requests.Session, retries: int = 2) -> Optional[str]:
+    for attempt in range(retries + 1):
+        try:
+            r = session.get(url, headers=_HEADERS, timeout=15)
+            r.raise_for_status()
+            return r.text
+        except Exception as exc:
+            if attempt < retries:
+                wait = 2 ** attempt  # 1s, 2s
+                logger.debug("Diligent fetch retry %d/%d after %.0fs: %s (%s)",
+                             attempt + 1, retries, wait, url[:80], exc)
+                time.sleep(wait)
+            else:
+                logger.debug("Diligent fetch failed after %d attempts: %s", retries + 1, url[:80])
+    return None
 
 
 def _extract_meeting_type_ids(html: str) -> list[str]:
@@ -332,9 +340,9 @@ def run(district: str, diligent_url: str, manifest: Manifest) -> dict:
     for item in pdf_links:
         url = item["url"]
         link_title = item.get("title", "")
-        year_m = re.search(r"\b(20(?:1[5-9]|2[0-9]))\b", url)
-        year_str = year_m.group(1) if year_m else ""
-        s = scorer.score(url, title=link_title, district=district, year=year_str)
+        year_str = item.get("year", "")
+        filename = item.get("filename", "")
+        s = scorer.score(url, filename=filename, title=link_title, district=district, year=year_str)
         if s < MIN_DOWNLOAD_SCORE:
             logger.info(
                 "[%s] [DISCARDED_NOISE] Diligent score=%d (<%d): %s",

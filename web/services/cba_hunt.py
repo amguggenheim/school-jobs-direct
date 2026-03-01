@@ -951,8 +951,11 @@ def hunt(
 
     for r in all_results:
         if _use_unified:
+            # Extract filename from URL for opaque URLs (DisplayFile.aspx etc.)
+            _path = r["url"].rsplit("/", 1)[-1].split("?")[0] if "/" in r["url"] else ""
             r["score"] = _unified_scorer.score(
                 r["url"],
+                filename=_path,
                 title=r.get("title", ""),
                 snippet=r.get("snippet", ""),
                 district=district,

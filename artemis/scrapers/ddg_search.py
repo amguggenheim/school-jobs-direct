@@ -91,23 +91,33 @@ def _ddg_search(domain: str, term: str, max_results: int = 10) -> list[dict]:
 
     query = f'site:{domain} "{term}" filetype:pdf'
     results = []
-    try:
-        # Do not use 'with DDGS()' context manager — triggers RuntimeWarning
-        # in duckduckgo_search v6+ due to async internals.
-        ddgs = DDGS(timeout=20)
-        for r in ddgs.text(
-            query,
-            region="wt-wt",
-            safesearch="off",
-            max_results=max_results,
-        ):
-            results.append({
-                "url":     r.get("href", ""),
-                "title":   r.get("title", ""),
-                "snippet": r.get("body", ""),
-            })
-    except Exception as exc:
-        logger.debug("DDG query failed (%s): %s", query[:60], exc)
+    _max_retries = 2
+    for attempt in range(_max_retries + 1):
+        try:
+            ddgs = DDGS(timeout=20)
+            for r in ddgs.text(
+                query,
+                region="wt-wt",
+                safesearch="off",
+                max_results=max_results,
+            ):
+                results.append({
+                    "url":     r.get("href", ""),
+                    "title":   r.get("title", ""),
+                    "snippet": r.get("body", ""),
+                })
+            break  # success
+        except Exception as exc:
+            exc_str = str(exc).lower()
+            is_rate_limit = any(k in exc_str for k in ("ratelimit", "403", "429", "too many"))
+            if is_rate_limit and attempt < _max_retries:
+                wait = (2 ** attempt) * 10  # 10s, 20s
+                logger.info("DDG rate-limited on attempt %d/%d, backing off %.0fs: %s",
+                            attempt + 1, _max_retries + 1, wait, query[:60])
+                time.sleep(wait)
+            else:
+                logger.debug("DDG query failed (%s): %s", query[:60], exc)
+                break
     return results
 
 
@@ -182,11 +192,16 @@ def run(district: str, domain: str, manifest: Manifest) -> dict:
                 continue
             seen_urls.add(url)
 
+            year_m = re.search(r"\b(20(?:1[5-9]|2[0-9]))\b", url)
+            _year = year_m.group(1) if year_m else ""
+            _fname = url.rsplit("/", 1)[-1] if "/" in url else ""
             s = scorer.score(
                 url=url,
+                filename=_fname,
                 title=r["title"],
                 snippet=r["snippet"],
                 district=district,
+                year=_year,
             )
             if s < MIN_DOWNLOAD_SCORE:
                 logger.info("[%s] [DISCARDED_NOISE] DDG score=%d (<%d): %s",

@@ -64,13 +64,21 @@ class _Meeting:
     attachment_titles: list[str] = field(default_factory=list)
 
 
-def _fetch(url: str, session: requests.Session) -> Optional[str]:
-    try:
-        r = session.get(url, headers=_HEADERS, timeout=15)
-        r.raise_for_status()
-        return r.text
-    except Exception:
-        return None
+def _fetch(url: str, session: requests.Session, retries: int = 2) -> Optional[str]:
+    for attempt in range(retries + 1):
+        try:
+            r = session.get(url, headers=_HEADERS, timeout=15)
+            r.raise_for_status()
+            return r.text
+        except Exception as exc:
+            if attempt < retries:
+                wait = 2 ** attempt
+                logger.debug("BoardBook fetch retry %d/%d after %.0fs: %s (%s)",
+                             attempt + 1, retries, wait, url[:80], exc)
+                time.sleep(wait)
+            else:
+                logger.debug("BoardBook fetch failed after %d attempts: %s", retries + 1, url[:80])
+    return None
 
 
 def _parse_org_id(url: str) -> str:
@@ -363,6 +371,7 @@ def run(district: str, boardbook_url: str, manifest: Manifest) -> dict:
             s = scorer.score(
                 url=download_url,
                 title=title,
+                snippet=f"BoardBook meeting {mtg.date_str}",
                 district=district,
                 year=mtg.year,
             )

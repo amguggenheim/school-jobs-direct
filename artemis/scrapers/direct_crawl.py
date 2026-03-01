@@ -144,13 +144,21 @@ def _same_domain(url: str, base_netloc: str) -> bool:
     return netloc == base or netloc.endswith("." + bare_base)
 
 
-def _fetch_html(url: str, session: requests.Session) -> Optional[str]:
-    try:
-        resp = session.get(url, headers=_HEADERS, timeout=15)
-        resp.raise_for_status()
-        return resp.text
-    except Exception:
-        return None
+def _fetch_html(url: str, session: requests.Session, retries: int = 2) -> Optional[str]:
+    for attempt in range(retries + 1):
+        try:
+            resp = session.get(url, headers=_HEADERS, timeout=15)
+            resp.raise_for_status()
+            return resp.text
+        except Exception as exc:
+            if attempt < retries:
+                wait = 2 ** attempt
+                logger.debug("Direct fetch retry %d/%d after %.0fs: %s (%s)",
+                             attempt + 1, retries, wait, url[:80], exc)
+                time.sleep(wait)
+            else:
+                logger.debug("Direct fetch failed after %d attempts: %s", retries + 1, url[:80])
+    return None
 
 
 def _edlio_pdf_links(page_html: str, session: requests.Session) -> list[dict]:
@@ -332,8 +340,9 @@ def run(district: str, website_url: str, manifest: Manifest) -> dict:
     for item in pdf_links:
         url = item["url"]
         link_title = item.get("title", "")
-        year = _extract_year(url)
-        s = scorer.score(url, title=link_title, district=district, year=year)
+        year = item.get("year", "") or _extract_year(url)
+        filename = item.get("filename", "")
+        s = scorer.score(url, filename=filename, title=link_title, district=district, year=year)
         if s < MIN_DOWNLOAD_SCORE:
             logger.info("[%s] [DISCARDED_NOISE] Direct score=%d (<%d): %s",
                         district, s, MIN_DOWNLOAD_SCORE, (link_title or url)[:80])

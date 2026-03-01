@@ -120,7 +120,11 @@ def run(district: str, domain: str, manifest: Manifest) -> dict:
 
     for r in all_results:
         url = r["url"]
-        s = scorer.score(url, title=r["title"], snippet=r["snippet"], district=district)
+        _year_m = re.search(r"\b(20(?:1[5-9]|2[0-9]))\b", url)
+        _year = _year_m.group(1) if _year_m else ""
+        _fname = url.rsplit("/", 1)[-1] if "/" in url else ""
+        s = scorer.score(url, filename=_fname, title=r["title"], snippet=r["snippet"],
+                         district=district, year=_year)
         if s < MIN_DOWNLOAD_SCORE:
             logger.debug("[%s] [GATE_SKIP] Google score=%d (<200): %s", district, s, url[:80])
             continue
