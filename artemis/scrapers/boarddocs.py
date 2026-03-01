@@ -322,11 +322,17 @@ def discover(
                 district, len(relevant), len(all_meetings))
 
     candidates: list[dict] = []
-    for mtg in relevant[:_MAX_MEETINGS]:
+    capped = relevant[:_MAX_MEETINGS]
+    total_to_scan = len(capped)
+    for mtg_idx, mtg in enumerate(capped, 1):
         mtg_unique = mtg.get("unique", "")
         comm_id    = mtg.get("_committee_id", "")
         mtg_year   = _meeting_year(mtg)
         mtg_date   = str(mtg.get("numberdate") or mtg.get("date") or "unknown")
+
+        if mtg_idx % 25 == 0 or mtg_idx == 1:
+            logger.info("[%s] BoardDocs scanning meeting %d/%d (%d candidates so far)",
+                        district, mtg_idx, total_to_scan, len(candidates))
 
         items = _get_agenda_items(base, mtg_unique, comm_id, session)
         time.sleep(BOARDDOCS_DELAY_S)

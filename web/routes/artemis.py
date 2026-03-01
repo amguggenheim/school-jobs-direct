@@ -318,8 +318,8 @@ async def artemis_log_poll(job_id: str, request: Request):
     elapsed = _time.time() - job.get("started_at", _time.time())
     m, s = divmod(int(elapsed), 60)
 
-    # Sort by score descending, cap at 10 — user wants top results, not noise
-    sorted_results = sorted(job["results"], key=lambda r: r.get("score", 0), reverse=True)[:10]
+    # Sort by score descending — show all results so user can scroll
+    sorted_results = sorted(job["results"], key=lambda r: r.get("score", 0), reverse=True)
 
     return JSONResponse({
         "status": job["status"],

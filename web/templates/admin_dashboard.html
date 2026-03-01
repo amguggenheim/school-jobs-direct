@@ -2013,7 +2013,7 @@
           if (results.length !== lastResultCount) {
             resultsEl.style.display = results.length > 0 ? 'block' : 'none';
             listEl.innerHTML = results.map(r => _artResultCard(r, district)).join('');
-            countEl.textContent = results.length + ' result' + (results.length === 1 ? '' : 's') + ' (top 10 by score)';
+            countEl.textContent = results.length + ' result' + (results.length === 1 ? '' : 's') + ' (ranked by score)';
             if (results.filter(r => r.is_pdf).length > 1) {
               dlAllBtn.style.display = 'inline-block';
             }
