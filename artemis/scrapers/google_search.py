@@ -223,14 +223,19 @@ def dork_district(
             logger.debug("Dorker CSE error: %s", exc)
         time.sleep(GOOGLE_DELAY_S)
 
-    # Score and mark is_pdf
+    # Score and mark is_pdf — use unified Artemis scorer
     try:
-        from web.services.cba_hunt import _score as _cba_score, _is_pdf_url
+        from artemis.utils import scorer as _unified_scorer
+        scorer_year = year.split("-")[0] if "-" in year else year
         for r in results:
-            r["score"]  = _cba_score(r["url"], r["title"], r["snippet"],
-                                     district, year, doc_type)
-            r["is_pdf"] = _is_pdf_url(r["url"])
-    except Exception:
+            r["score"] = _unified_scorer.score(
+                r["url"],
+                filename=r["url"].rsplit("/", 1)[-1].split("?")[0],
+                title=r["title"], snippet=r["snippet"],
+                district=district, year=scorer_year,
+            )
+            r["is_pdf"] = r["url"].lower().endswith(".pdf")
+    except ImportError:
         for r in results:
             r.setdefault("score", 0)
             r.setdefault("is_pdf", r["url"].lower().endswith(".pdf"))

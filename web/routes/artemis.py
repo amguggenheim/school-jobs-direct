@@ -1,0 +1,486 @@
+"""Artemis admin API routes.
+
+Extracted from web/app.py — no logic changes, just moved to its own module.
+
+Endpoints:
+  GET  /api/admin/artemis-log           (error log reader)
+  POST /api/admin/artemis-calibrate     (tuner calibration)
+  POST /api/admin/artemis-run           (single-district live search)
+  GET  /api/admin/artemis-log/{job_id}  (poll running artemis job)
+  POST /api/admin/bulk-dig              (bulk historical dig)
+  GET  /api/admin/bulk-dig/{job_id}     (poll bulk dig job)
+"""
+from __future__ import annotations
+
+import collections
+import logging
+import time as _time
+import uuid as _uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
+
+logger = logging.getLogger("school_jobs_direct")
+
+router = APIRouter()
+
+
+def _get_app():
+    """Late import to avoid circular dependency. Returns web.app module."""
+    import web.app as _app
+    return _app
+
+
+# ---------------------------------------------------------------------------
+# In-memory state (moved from app.py)
+# ---------------------------------------------------------------------------
+
+_artemis_jobs: dict[str, dict] = {}
+_dig_jobs: dict[str, dict] = {}
+
+
+# ---------------------------------------------------------------------------
+# Artemis Live Search — discovery + scoring via admin UI
+# Runs all 7 scrapers (NCTQ first) for a single district, streams log lines
+# and scored PDF results back to the frontend via polling.
+# ---------------------------------------------------------------------------
+
+class _ArtemisLogHandler(logging.Handler):
+    """Captures log records from the 'artemis' logger into a job's deque."""
+
+    def __init__(self, job: dict):
+        super().__init__(level=logging.DEBUG)
+        self._job = job
+
+    def emit(self, record):
+        try:
+            msg = self.format(record)
+            self._job["log_lines"].append(msg)
+        except Exception:
+            pass
+
+
+# =============================================================================
+# GET /api/admin/artemis-log  (error log reader)
+# =============================================================================
+
+@router.get("/api/admin/artemis-log")
+async def artemis_error_log(request: Request, lines: int = 200):
+    """Return recent entries from the Artemis error.log and in-memory dig logs."""
+    _get_app()._check_admin_key(request)
+    _err_path = Path.home() / "Desktop" / "OneBoard_Vault" / "error.log"
+
+    file_entries: list[dict] = []
+    file_info: dict = {"exists": False, "size": 0, "last_modified": None, "total_lines": 0}
+    summary: dict[str, int] = {}
+
+    if _err_path.exists():
+        stat = _err_path.stat()
+        file_info["exists"] = True
+        file_info["size"] = stat.st_size
+        file_info["last_modified"] = datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()
+
+        with open(_err_path, encoding="utf-8", errors="replace") as fh:
+            all_lines = fh.readlines()
+        file_info["total_lines"] = len(all_lines)
+
+        for raw in all_lines[-lines:]:
+            raw = raw.strip()
+            if not raw:
+                continue
+            parts = raw.split("\t")
+            # log_error() format: timestamp  artemis  district  source  url  error
+            if len(parts) >= 5:
+                src = parts[3].lower() if len(parts) > 3 else "unknown"
+                summary[src] = summary.get(src, 0) + 1
+                file_entries.append({
+                    "timestamp": parts[0],
+                    "district":  parts[2] if len(parts) > 2 else "",
+                    "source":    parts[3] if len(parts) > 3 else "",
+                    "url":       parts[4] if len(parts) > 4 else "",
+                    "error":     "\t".join(parts[5:]) if len(parts) > 5 else "",
+                    "kind":      "error",
+                })
+            else:
+                # Plain warning line
+                file_entries.append({
+                    "timestamp": parts[0] if parts else "",
+                    "district":  "",
+                    "source":    "",
+                    "url":       "",
+                    "error":     raw,
+                    "kind":      "warning",
+                })
+
+    # Recent dig job logs (last 5 jobs, newest first)
+    recent_digs = [
+        {
+            "job_id":           jid,
+            "status":           job.get("status"),
+            "districts_done":   job.get("districts_done", 0),
+            "total_districts":  job.get("total_districts", 0),
+            "log_tail":         job.get("log", [])[-100:],
+        }
+        for jid, job in list(_dig_jobs.items())[-5:]
+    ]
+
+    return JSONResponse({
+        "file":        file_info,
+        "entries":     file_entries,
+        "summary":     summary,
+        "recent_digs": recent_digs,
+    })
+
+
+# =============================================================================
+# POST /api/admin/artemis-calibrate
+# =============================================================================
+
+@router.post("/api/admin/artemis-calibrate")
+async def artemis_calibrate(request: Request):
+    """Run the Artemis Tuner calibration over all available log data.
+
+    Combines artemis.log (CLI runs) and in-memory _dig_jobs logs (web runs).
+    Returns the full calibration report including paste-ready JSON.
+    """
+    _get_app()._check_admin_key(request)
+
+    _artemis_log = Path.home() / "Desktop" / "OneBoard_Vault" / "artemis.log"
+    _error_log   = Path.home() / "Desktop" / "OneBoard_Vault" / "error.log"
+    disk_lines: list[str] = []
+    for p in (_artemis_log, _error_log):
+        if p.exists():
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                disk_lines.extend(fh.readlines())
+
+    # Collect log lines from in-memory dig jobs
+    mem_lines: list[str] = []
+    for job in _dig_jobs.values():
+        mem_lines.extend(job.get("log", []))
+
+    all_lines = disk_lines + mem_lines
+
+    if not all_lines:
+        return JSONResponse({
+            "summary": {
+                "total_discarded_noise": 0,
+                "near_misses_300_399": 0,
+                "kill_switch_false_negatives": 0,
+            },
+            "near_miss_details": [],
+            "false_negative_details": [],
+            "kill_switch_review": [],
+            "all_candidate_words": [],
+            "calibration_json": {"new_keywords": {}, "adjustments": {}},
+            "_note": (
+                "No log data found. Run a Big Dig first to generate DISCARDED_NOISE entries, "
+                "then re-run calibration."
+            ),
+        })
+
+    try:
+        from artemis.tuner import calibrate as _calibrate
+        report = await run_in_threadpool(_calibrate, all_lines)
+        report["_sources"] = {
+            "disk_lines":   len(disk_lines),
+            "memory_lines": len(mem_lines),
+        }
+        return JSONResponse(report)
+    except Exception as exc:
+        logger.error("Artemis calibration failed: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+# =============================================================================
+# POST /api/admin/artemis-run  (single-district live search)
+# =============================================================================
+
+@router.post("/api/admin/artemis-run")
+async def artemis_run_start(request: Request, background_tasks: BackgroundTasks):
+    """Start an Artemis live search for a single district. Returns {job_id}."""
+    _get_app()._check_admin_key(request)
+    body = await request.json()
+    district = str(body.get("district", "")).strip()
+    years_back = int(body.get("years_back", 3))
+
+    if not district:
+        raise HTTPException(status_code=422, detail="district is required")
+    if years_back < 1 or years_back > 7:
+        years_back = 3
+
+    job_id = _uuid.uuid4().hex[:10]
+    _artemis_jobs[job_id] = {
+        "status": "running",
+        "progress": "Starting Artemis...",
+        "log_lines": collections.deque(maxlen=500),
+        "results": [],
+        "error": None,
+        "district": district,
+        "started_at": _time.time(),
+    }
+
+    def _run():
+        import sys as _sys
+        _sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+        from artemis.main import load_districts, run_district_for_web
+
+        job = _artemis_jobs[job_id]
+
+        # Attach a custom log handler to capture artemis logger output
+        art_logger = logging.getLogger("artemis")
+        handler = _ArtemisLogHandler(job)
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S"))
+        art_logger.addHandler(handler)
+        art_logger.setLevel(logging.DEBUG)
+
+        try:
+            # Fuzzy match district
+            row = _get_app()._match_district_row(district)
+            if row:
+                matched_name = row["district"]
+            else:
+                matched_name = district
+
+            job["progress"] = f"Matched: {matched_name}"
+            job["log_lines"].append(f"District: {matched_name}")
+
+            # Load full district profile via Artemis CSV (runs _dna_check)
+            loaded = load_districts(only=matched_name)
+            if not loaded:
+                job["status"] = "error"
+                job["error"] = f"District '{district}' not found in registry"
+                return
+
+            d = loaded[0]
+            portal = d.get("portal_type") or "web-only"
+            job["log_lines"].append(f"Portal type: {portal}")
+
+            # Build target years from years_back
+            current_year = 2026
+            target_years = list(range(current_year - years_back, current_year + 1))
+            job["log_lines"].append(f"Target years: {target_years}")
+
+            all_scrapers = ["nctq", "boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"]
+
+            def _progress(msg):
+                if job_id in _artemis_jobs:
+                    _artemis_jobs[job_id]["progress"] = msg
+
+            def _result(cand):
+                if job_id in _artemis_jobs:
+                    _artemis_jobs[job_id]["results"].append(cand)
+
+            result = run_district_for_web(
+                d,
+                scrapers=all_scrapers,
+                target_years=target_years,
+                progress_cb=_progress,
+                result_cb=_result,
+            )
+
+            elapsed = _time.time() - job["started_at"]
+            m, s = divmod(int(elapsed), 60)
+            job["log_lines"].append(f"")
+            job["log_lines"].append(f"{'='*50}")
+            job["log_lines"].append(f"ARTEMIS COMPLETE — {m:02d}:{s:02d} elapsed")
+            job["log_lines"].append(f"Total candidates: {result['total_candidates']}")
+            job["log_lines"].append(f"Scored above threshold: {result['scored_candidates']}")
+            job["log_lines"].append(f"Best score: {result['best_score']}")
+            job["status"] = "done"
+            job["progress"] = f"Done — {result['scored_candidates']} PDFs found in {m:02d}:{s:02d}"
+
+        except Exception as exc:
+            logger.error("Artemis run failed for %s: %s", district, exc)
+            job["status"] = "error"
+            job["error"] = str(exc)
+        finally:
+            art_logger.removeHandler(handler)
+
+    background_tasks.add_task(_run)
+    return JSONResponse({"job_id": job_id})
+
+
+# =============================================================================
+# GET /api/admin/artemis-log/{job_id}  (poll running job)
+# =============================================================================
+
+@router.get("/api/admin/artemis-log/{job_id}")
+async def artemis_log_poll(job_id: str, request: Request):
+    """Poll status, log lines, and results for a running Artemis job."""
+    _get_app()._check_admin_key(request)
+    job = _artemis_jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Artemis job not found")
+
+    elapsed = _time.time() - job.get("started_at", _time.time())
+    m, s = divmod(int(elapsed), 60)
+
+    return JSONResponse({
+        "status": job["status"],
+        "progress": job["progress"],
+        "log_lines": list(job["log_lines"]),
+        "results": job["results"],
+        "error": job["error"],
+        "elapsed": f"{m:02d}:{s:02d}",
+    })
+
+
+# ---------------------------------------------------------------------------
+# Historical Dig  —  bulk vault harvester (Wayback + BoardDocs)
+# Wires the CLI scripts into the admin UI as a background job.
+# ---------------------------------------------------------------------------
+
+_DIG_VAULT_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "vault"
+_DIG_VAULT_DIR.mkdir(parents=True, exist_ok=True)
+
+
+@router.post("/api/admin/bulk-dig")
+async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
+    """Start a historical salary vault dig (Wayback + BoardDocs bulk harvest)."""
+    _get_app()._check_admin_key(request)
+
+    body = await request.json()
+    districts = body.get("districts", [])      # list of {district, domain, boarddocs_url}
+    years = [int(y) for y in body.get("years", list(range(2020, 2027)))]
+    source = body.get("source", "both")        # "both" | "wayback" | "boarddocs"
+    auto_submit = bool(body.get("auto_submit", False))
+
+    if not districts:
+        raise HTTPException(status_code=400, detail="No districts specified")
+
+    job_id = _uuid.uuid4().hex[:10]
+    _dig_jobs[job_id] = {
+        "status": "running",
+        "log": [],
+        "summary": {},
+        "error": None,
+        "current_district": None,
+        "districts_done": 0,
+        "districts_total": len(districts),
+        "started_at": _time.time(),
+    }
+
+    def _run():
+        import sys as _sys
+        import threading as _threading
+        _sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+        from artemis.main import load_districts, run_district as _art_run_district
+        from artemis.utils.manifest import Manifest as _ArtManifest
+        from artemis.utils import safe_slug as _safe_slug
+
+        _ALL_SCRAPERS = ["boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"]
+
+        def _log(msg: str):
+            logger.info("[BulkDig:%s] %s", job_id, msg)
+            if job_id in _dig_jobs:
+                _dig_jobs[job_id]["log"].append(msg)
+
+        art_manifest = _ArtManifest(_DIG_VAULT_DIR / "manifest.csv")
+        summary = {}
+        try:
+            for row in districts:
+                name = row["district"]
+                summary[name] = {"total": 0, "queued": 0}
+                _dig_jobs[job_id]["current_district"] = name
+
+                # Load full district profile from Artemis CSV —
+                # this has the correct portal URLs (Diligent / BoardDocs / BoardBook)
+                # and runs _dna_check() to set portal_type so the right scraper fires.
+                loaded = load_districts(only=name)
+                if not loaded:
+                    _log(f"[{name}] Not found in Artemis district CSV — skipping")
+                    _dig_jobs[job_id]["districts_done"] += 1
+                    _dig_jobs[job_id]["summary"] = dict(summary)
+                    continue
+
+                d = loaded[0]
+                portal = d.get("portal_type") or "web-only"
+                _log(f"[{name}] Portal: {portal} — running all scrapers…")
+
+                try:
+                    result = _art_run_district(
+                        d, art_manifest, _ALL_SCRAPERS,
+                        dry_run=False, vault_root=_DIG_VAULT_DIR,
+                    )
+                    n = sum(c.get("downloaded", 0) for c in result.values())
+                    summary[name]["total"] = n
+                    detail = " · ".join(
+                        f"{src}:{c['downloaded']}"
+                        for src, c in result.items() if c.get("downloaded", 0) > 0
+                    )
+                    _log(f"[{name}] {n} PDFs downloaded" + (f" ({detail})" if detail else ""))
+                except Exception as exc:
+                    _log(f"[{name}] Error: {exc}")
+
+                # Auto-submit to wizard extraction queue
+                if auto_submit:
+                    _app = _get_app()
+                    _log(f"[{name}] Queuing PDFs for Gemini extraction…")
+                    queued = 0
+                    district_dir = _DIG_VAULT_DIR / _safe_slug(name)
+                    if district_dir.exists():
+                        for pdf_path in sorted(district_dir.rglob("*.pdf")):
+                            try:
+                                pdf_bytes = pdf_path.read_bytes()
+                                wiz_job_id = _uuid.uuid4().hex[:10]
+                                _app._extract_jobs[wiz_job_id] = {
+                                    "status": "running",
+                                    "progress": "Queued from historical dig…",
+                                    "result": None,
+                                    "error": None,
+                                }
+
+                                def _extract(wjid=wiz_job_id, pb=pdf_bytes, fn=pdf_path.name):
+                                    def _upd(msg):
+                                        if wjid in _app._extract_jobs:
+                                            _app._extract_jobs[wjid]["progress"] = msg
+                                    try:
+                                        res = _app._run_salary_gemini(pb, fn, progress_cb=_upd)
+                                        _app._extract_jobs[wjid]["status"] = "done"
+                                        _app._extract_jobs[wjid]["result"] = res
+                                    except Exception as exc:
+                                        _app._extract_jobs[wjid]["status"] = "error"
+                                        _app._extract_jobs[wjid]["error"] = str(exc)
+
+                                _threading.Thread(target=_extract, daemon=True).start()
+                                queued += 1
+                            except Exception as exc:
+                                _log(f"[{name}] Queue error for {pdf_path.name}: {exc}")
+
+                    summary[name]["queued"] = queued
+                    _log(f"[{name}] {queued} PDFs queued for wizard extraction")
+
+                # Write partial progress after each district
+                _dig_jobs[job_id]["districts_done"] += 1
+                _dig_jobs[job_id]["summary"] = dict(summary)
+
+            _dig_jobs[job_id]["current_district"] = None
+            _dig_jobs[job_id]["status"] = "done"
+            _dig_jobs[job_id]["summary"] = summary
+            total = sum(v["total"] for v in summary.values())
+            _log(f"Dig complete — {total} total PDFs harvested across {len(districts)} districts")
+
+        except Exception as exc:
+            logger.error("Bulk dig job %s failed: %s", job_id, exc, exc_info=True)
+            _dig_jobs[job_id]["status"] = "error"
+            _dig_jobs[job_id]["error"] = str(exc)
+
+    background_tasks.add_task(_run)
+    return JSONResponse({"job_id": job_id})
+
+
+# =============================================================================
+# GET /api/admin/bulk-dig/{job_id}  (poll dig job)
+# =============================================================================
+
+@router.get("/api/admin/bulk-dig/{job_id}")
+async def bulk_dig_poll(job_id: str, request: Request):
+    """Poll status and live log for a running or completed dig job."""
+    _get_app()._check_admin_key(request)
+    job = _dig_jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Dig job not found")
+    return JSONResponse(job)

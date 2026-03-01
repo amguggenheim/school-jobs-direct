@@ -112,17 +112,28 @@ async function calculateMultiDistrictROI(districts, currentLane, targetLane, exp
 }
 
 /**
- * Display Degree ROI results — single district card
+ * Display Degree ROI results — dispatcher
+ * Routes to single-card or multi-district comparison view.
  */
-function displayLaneROIResults(results) {
+function displayLaneROIResults(results, requestedDistricts) {
   const container = document.getElementById('lane-roi-results');
 
-  if (results.length === 0) {
+  if (!results || results.length === 0) {
     container.innerHTML = '<p style="color: #666;">No results found. Please check your inputs.</p>';
     return;
   }
 
-  const r = results[0];
+  if (results.length === 1) {
+    renderSingleROICard(container, results[0]);
+  } else {
+    renderMultiROIView(container, results, requestedDistricts || results.map(r => r.district));
+  }
+}
+
+/**
+ * Render the single-district ROI card (original view, unchanged).
+ */
+function renderSingleROICard(container, r) {
   const verdictColor = r.worthIt ? '#48bb78' : '#f56565';
   const verdictBg    = r.worthIt ? '#f0fdf4' : '#fef2f2';
   const verdictBorder = r.worthIt ? '#48bb78' : '#f56565';
@@ -237,6 +248,207 @@ function displayLaneROIResults(results) {
   container.innerHTML = html;
 }
 
+/**
+ * Render multi-district ROI comparison view (2–4 districts).
+ */
+function renderMultiROIView(container, results, requestedDistricts) {
+  // Sort by lifetime gain descending (best ROI first)
+  const sorted = [...results].sort((a, b) => b.lifetimeGain - a.lifetimeGain);
+  const best = sorted[0];
+  const worst = sorted[sorted.length - 1];
+
+  // Check for missing districts (requested but no data returned)
+  const returnedNames = new Set(results.map(r => r.district));
+  const missing = (requestedDistricts || []).filter(d => !returnedNames.has(d));
+
+  // Helper: format break-even for table
+  function fmtBreakEven(r) {
+    if (r.notRecognized) return 'N/A';
+    if (r.breakEvenYears > r.yearsRemaining) return 'Never';
+    return `${r.breakEvenYears.toFixed(1)} yrs`;
+  }
+
+  function breakEvenColor(r) {
+    if (r.notRecognized || r.breakEvenYears > r.yearsRemaining) return '#c53030';
+    if (r.breakEvenYears < 5) return '#48bb78';
+    if (r.breakEvenYears < 10) return '#666';
+    return '#c53030';
+  }
+
+  let html = '';
+
+  // --- Missing district warning ---
+  if (missing.length > 0) {
+    html += `
+      <div style="background:#fef3c7; border:1px solid #f59e0b; border-radius:8px; padding:12px 16px; margin-bottom:16px; font-size:0.85rem; color:#92400e;">
+        <strong>Data Unavailable:</strong> ${missing.join(', ')} — salary data not found for this education path. Results shown for the remaining districts.
+      </div>`;
+  }
+
+  // --- Gradient header ---
+  html += `
+    <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: 28px 32px; border-radius: 12px; margin-bottom: 20px; text-align: center;">
+      <div style="margin-bottom: 12px;">
+        <img src="/static/logo.png" alt="OneBoard" style="height: 28px; opacity: 0.95;">
+      </div>
+      <div style="font-size: 1.35rem; font-weight: 700; margin-bottom: 4px;">Degree ROI Comparison</div>
+      <div style="font-size: 1rem; opacity: 0.9; margin-bottom: 8px;">${best.currentLane} → ${best.targetLane} &nbsp;•&nbsp; ${sorted.length} districts</div>
+      <div style="font-size: 0.85rem; opacity: 0.75;">${best.experience} yrs experience &nbsp;•&nbsp; $${best.degreeCost.toLocaleString()} investment &nbsp;•&nbsp; ${best.yearsRemaining} yrs remaining</div>
+    </div>`;
+
+  // --- Best / Worst summary cards ---
+  html += `
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px;">
+      <div style="background: #f0fdf4; border: 2px solid #48bb78; border-radius: 10px; padding: 16px; text-align: center;">
+        <div style="font-size: 0.75rem; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Best ROI</div>
+        <div style="font-size: 1.1rem; font-weight: 700; color: #1e3a5f; margin-bottom: 2px;">${best.district}</div>
+        <div style="font-size: 1.3rem; font-weight: 700; color: #16a34a;">+$${best.lifetimeGain.toLocaleString()}</div>
+        <div style="font-size: 0.8rem; color: #666;">lifetime gain</div>
+      </div>
+      <div style="background: #fef2f2; border: 2px solid #f56565; border-radius: 10px; padding: 16px; text-align: center;">
+        <div style="font-size: 0.75rem; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Lowest ROI</div>
+        <div style="font-size: 1.1rem; font-weight: 700; color: #1e3a5f; margin-bottom: 2px;">${worst.district}</div>
+        <div style="font-size: 1.3rem; font-weight: 700; color: ${worst.lifetimeGain > 0 ? '#16a34a' : '#c53030'};">${worst.lifetimeGain > 0 ? '+' : ''}$${worst.lifetimeGain.toLocaleString()}</div>
+        <div style="font-size: 0.8rem; color: #666;">lifetime gain</div>
+      </div>
+    </div>`;
+
+  // --- Comparison table ---
+  html += `
+    <div style="overflow-x: auto; margin-bottom: 20px;">
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+        <thead>
+          <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0;">
+            <th style="padding: 10px 12px; text-align: left; color: #64748b; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;">District</th>
+            <th style="padding: 10px 12px; text-align: right; color: #64748b; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;">Annual Increase</th>
+            <th style="padding: 10px 12px; text-align: right; color: #64748b; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;">Break-Even</th>
+            <th style="padding: 10px 12px; text-align: right; color: #64748b; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;">Lifetime Gain</th>
+            <th style="padding: 10px 12px; text-align: center; color: #64748b; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;">Verdict</th>
+          </tr>
+        </thead>
+        <tbody>`;
+
+  sorted.forEach((r, i) => {
+    const isBest = i === 0;
+    const rowBg = isBest ? '#f0fdf4' : (i % 2 === 0 ? '#ffffff' : '#f8fafc');
+    html += `
+          <tr style="background: ${rowBg}; border-bottom: 1px solid #e2e8f0;">
+            <td style="padding: 10px 12px; font-weight: ${isBest ? '700' : '500'}; color: #1e3a5f;">
+              ${r.district}${isBest ? ' <span style="font-size:0.7rem;background:#48bb78;color:white;padding:1px 6px;border-radius:4px;margin-left:4px;vertical-align:middle;">BEST</span>' : ''}
+            </td>
+            <td style="padding: 10px 12px; text-align: right; font-weight: 600; color: ${r.annualIncrease > 0 ? '#16a34a' : '#c53030'};">
+              ${r.notRecognized ? '—' : `+$${r.annualIncrease.toLocaleString()}`}
+            </td>
+            <td style="padding: 10px 12px; text-align: right; font-weight: 600; color: ${breakEvenColor(r)};">
+              ${fmtBreakEven(r)}
+            </td>
+            <td style="padding: 10px 12px; text-align: right; font-weight: 700; color: ${r.lifetimeGain > 0 ? '#1e3a5f' : '#c53030'};">
+              ${r.notRecognized ? '—' : `${r.lifetimeGain > 0 ? '+' : ''}$${r.lifetimeGain.toLocaleString()}`}
+            </td>
+            <td style="padding: 10px 12px; text-align: center; font-size: 1.1rem;">
+              ${r.notRecognized ? '⚠️' : r.worthIt ? '✅' : '❌'}
+            </td>
+          </tr>`;
+  });
+
+  html += `
+        </tbody>
+      </table>
+    </div>`;
+
+  // --- Collapsible detail cards ---
+  sorted.forEach((r, i) => {
+    const laneLabel = r.actualLane !== r.targetLane && !r.notRecognized
+      ? `${r.currentLane} → ${r.actualLane} (max recognized)`
+      : `${r.currentLane} → ${r.targetLane}`;
+
+    const verdictText = r.notRecognized
+      ? 'Lane Not Recognized'
+      : r.worthIt
+        ? `Worth It — pays for itself in ${r.breakEvenYears.toFixed(1)} years`
+        : "Won't pay for itself before retirement";
+
+    html += `
+    <details style="border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 10px; overflow: hidden;"${i === 0 ? ' open' : ''}>
+      <summary style="padding: 14px 20px; cursor: pointer; font-weight: 600; color: #1e3a5f; font-size: 0.95rem; background: #f8fafc; display: flex; align-items: center; justify-content: space-between;">
+        <span>${r.district} — ${r.notRecognized ? '⚠️ Lane not recognized' : r.worthIt ? '✅ ' + verdictText : '❌ ' + verdictText}</span>
+        <span style="font-size: 0.8rem; color: #94a3b8;">details</span>
+      </summary>
+      <div style="padding: 16px 20px;">
+        <div style="font-size: 0.85rem; color: #666; margin-bottom: 12px;">${laneLabel} &nbsp;•&nbsp; ${r.experience} yrs exp</div>
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px;">
+          <div style="background: #f8fafc; border-radius: 8px; padding: 12px; text-align: center;">
+            <div style="font-size: 0.7rem; color: #64748b; font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">Annual Increase</div>
+            <div style="font-size: 1.15rem; font-weight: 700; color: ${r.annualIncrease > 0 ? '#16a34a' : '#c53030'};">
+              ${r.notRecognized ? '—' : `+$${r.annualIncrease.toLocaleString()}`}
+            </div>
+            ${!r.notRecognized ? `<div style="font-size:0.75rem;color:#666;">+${r.percentIncrease.toFixed(1)}%/yr</div>` : ''}
+          </div>
+          <div style="background: #f8fafc; border-radius: 8px; padding: 12px; text-align: center;">
+            <div style="font-size: 0.7rem; color: #64748b; font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">Break-Even</div>
+            <div style="font-size: 1.15rem; font-weight: 700; color: ${breakEvenColor(r)};">${fmtBreakEven(r)}</div>
+          </div>
+          <div style="background: #f8fafc; border-radius: 8px; padding: 12px; text-align: center;">
+            <div style="font-size: 0.7rem; color: #64748b; font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">Lifetime Gain</div>
+            <div style="font-size: 1.15rem; font-weight: 700; color: ${r.lifetimeGain > 0 ? '#1e3a5f' : '#c53030'};">
+              ${r.notRecognized ? '—' : `${r.lifetimeGain > 0 ? '+' : ''}$${r.lifetimeGain.toLocaleString()}`}
+            </div>
+          </div>
+        </div>
+        <ul style="margin: 0; padding-left: 18px; color: #555; line-height: 1.8; font-size: 0.85rem;">
+          ${r.notRecognized
+            ? `<li><strong>Lane not recognized:</strong> ${r.district} doesn't have a ${r.targetLane} column.</li>`
+            : r.actualLane !== r.targetLane
+              ? `<li><strong>Lane capped at ${r.actualLane}:</strong> ${r.district} recognizes up to ${r.actualLane}, not ${r.targetLane}.</li>`
+              : ''
+          }
+          ${!r.notRecognized ? `<li>${r.currentLane} → ${r.actualLane} adds <strong>$${r.annualIncrease.toLocaleString()}/year</strong>.</li>` : ''}
+          ${!r.notRecognized && r.breakEvenYears <= r.yearsRemaining
+            ? `<li>Breaks even in <strong>${r.breakEvenYears.toFixed(1)} years</strong>.</li>`
+            : !r.notRecognized
+              ? `<li>Doesn't pay for itself within ${r.yearsRemaining} years.</li>`
+              : ''
+          }
+        </ul>
+      </div>
+    </details>`;
+  });
+
+  // --- NBCT section (attached to best-ROI district) ---
+  html += `
+    <div id="nbct-roi-section" style="border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; margin-bottom: 4px; margin-top: 12px;">
+      <button onclick="toggleNBCTSection('${best.district}', ${best.currentSalary}, ${best.yearsRemaining})"
+        id="nbct-toggle-btn"
+        style="width:100%; background:#f8fafc; border:none; padding:14px 20px; text-align:left; cursor:pointer; font-size:0.9rem; font-weight:600; color:#1e3a5f; display:flex; align-items:center; justify-content:space-between;">
+        <span>🏅 NBCT certification ROI (${best.district})</span>
+        <span id="nbct-toggle-arrow" style="font-size:0.75rem; color:#94a3b8;">▼ Show</span>
+      </button>
+      <div id="nbct-roi-content" style="display:none; padding:20px; border-top:1px solid #e2e8f0;">
+        <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px; flex-wrap:wrap;">
+          <label style="font-size:0.85rem; color:#555; white-space:nowrap;">Certification cost ($)</label>
+          <input id="nbct-cost-input" type="number" value="2500" min="0" max="20000" step="100"
+            style="width:110px; padding:7px 10px; border:1px solid #cbd5e0; border-radius:6px; font-size:0.9rem;">
+          <button onclick="runNBCTROI('${best.district}', ${best.currentSalary}, ${best.yearsRemaining})"
+            style="padding:7px 18px; background:#1e3a5f; color:white; border:none; border-radius:6px; cursor:pointer; font-size:0.85rem; font-weight:600;">
+            Calculate
+          </button>
+        </div>
+        <div id="nbct-roi-result"></div>
+      </div>
+    </div>`;
+
+  // --- COLA note + footer ---
+  html += `
+    <div style="margin-top: 12px; font-size: 0.8rem; color: #888; text-align: center;">
+      Calculations use 2025–26 salary schedules with a ${((best.colaRate ?? 0.025) * 100).toFixed(1)}% annual COLA. Always confirm lane placement with district HR.
+    </div>
+    <div style="text-align: center; padding: 12px 0 4px; font-size: 13px; color: #a0aec0; font-weight: 600;">
+      oneboardk12.com
+    </div>`;
+
+  container.innerHTML = html;
+}
+
 function toggleNBCTSection(district, baseSalary, yearsRemaining) {
   const content = document.getElementById('nbct-roi-content');
   const arrow = document.getElementById('nbct-toggle-arrow');
@@ -319,6 +531,8 @@ if (typeof window !== 'undefined') {
   window.calculateLaneROI = calculateLaneROI;
   window.calculateMultiDistrictROI = calculateMultiDistrictROI;
   window.displayLaneROIResults = displayLaneROIResults;
+  window.renderSingleROICard = renderSingleROICard;
+  window.renderMultiROIView = renderMultiROIView;
   window.DEGREE_COSTS = DEGREE_COSTS;
   window.toggleNBCTSection = toggleNBCTSection;
   window.runNBCTROI = runNBCTROI;

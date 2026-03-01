@@ -168,9 +168,9 @@ def download_pdf(
         manifest.skip_url(url)
         return False
 
-    # Save to vault
-    dest.write_bytes(data)
+    # Budget check BEFORE writing to avoid orphaned files on budget breach
     _check_budget(len(data))
+    dest.write_bytes(data)
     manifest.record(district, source, url, filename, len(data), sha256)
     logger.info("[%s] %s  ✓  %s  (%d KB)", district, source, filename[:60], len(data) // 1024)
     return True

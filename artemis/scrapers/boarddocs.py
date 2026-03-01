@@ -456,9 +456,13 @@ def mine_district(
 
     _score_fn = None
     try:
-        from web.services.cba_hunt import _score as _cba_score
-        _score_fn = _cba_score
-    except Exception:
+        from artemis.utils import scorer as _unified_scorer
+        _score_fn = lambda url, title, snip, dist, yr, dt: _unified_scorer.score(
+            url, filename=url.rsplit("/", 1)[-1].split("?")[0],
+            title=title, snippet=snip, district=dist,
+            year=yr.split("-")[0] if "-" in yr else yr,
+        )
+    except ImportError:
         pass
 
     # Get committees → meetings

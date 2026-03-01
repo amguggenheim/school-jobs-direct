@@ -45,6 +45,10 @@ from artemis.utils.logger import log_error
 
 logger = logging.getLogger("artemis")
 
+# Effective CDX page size — capped to 100 for Wayback rate-limit politeness.
+# Used both in _cdx_fetch() and in the pagination break conditions.
+_CDX_PAGE_SIZE = min(WAYBACK_CDX_LIMIT, 100)
+
 CDX_API = "https://web.archive.org/cdx/search/cdx"
 CDX_HEADERS = {
     "User-Agent": (
@@ -149,7 +153,7 @@ def _cdx_fetch(
 
     # Respect the 2026 Wayback rate-limit environment: cap each request to 100
     # rows to reduce bandwidth fingerprint.
-    effective_limit = min(WAYBACK_CDX_LIMIT, 100)
+    effective_limit = _CDX_PAGE_SIZE
 
     params = {
         "url": f"{domain}/*",
@@ -263,7 +267,7 @@ def discover(district: str, domain: str) -> list[dict]:
 
             all_rows.extend(data_rows)
 
-            if resume_key is None or len(data_rows) < WAYBACK_CDX_LIMIT:
+            if resume_key is None or len(data_rows) < _CDX_PAGE_SIZE:
                 break
 
         _save_cdx_cache(domain, all_rows)
@@ -275,7 +279,7 @@ def discover(district: str, domain: str) -> list[dict]:
             continue
         timestamp, original_url = row[0], row[1]
         year = timestamp[:4]
-        s = score_url(original_url)
+        s = score_url(original_url, year)
         filename = original_url.rstrip("/").split("/")[-1] or "document.pdf"
         # Use the Wayback archive URL so BigDig downloads from the archive,
         # not the dead live URL (id_ = original bytes, no Wayback HTML wrapper)
@@ -473,9 +477,13 @@ def harvest_district(
 
     _score_fn = None
     try:
-        from web.services.cba_hunt import _score as _cba_score
-        _score_fn = _cba_score
-    except Exception:
+        from artemis.utils import scorer as _unified_scorer
+        _score_fn = lambda url, title, snip, dist, yr, dt: _unified_scorer.score(
+            url, filename=url.rsplit("/", 1)[-1].split("?")[0],
+            title=title, snippet=snip, district=dist,
+            year=yr.split("-")[0] if "-" in yr else yr,
+        )
+    except ImportError:
         pass
 
     logger.info("[%s] Wayback: querying CDX for domain %s", district, domain)

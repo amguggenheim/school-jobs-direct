@@ -327,11 +327,11 @@
           <h3 style="color: #2c5282; margin-bottom: 16px;">Choose Districts</h3>
 
           <div class="form-group">
-            <label>Select a district</label>
+            <label>Select 1–4 districts to compare</label>
             <div id="roi-district-list" style="max-height: 300px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 4px; padding: 12px;">
               <p style="color: #718096; font-size: 14px;">Loading districts...</p>
             </div>
-            <p style="margin-top: 8px; font-size: 13px; color: #666;" id="roi-district-count">Select a district</p>
+            <p style="margin-top: 8px; font-size: 13px; color: #666;" id="roi-district-count">Select 1–4 districts to compare</p>
           </div>
 
           <div style="display: flex; gap: 12px;">
@@ -530,7 +530,7 @@
               g.districts.forEach(name => {
                 const lbl = document.createElement('label');
                 lbl.style.cssText = 'display:block;padding:4px 0;cursor:pointer;';
-                lbl.innerHTML = '<input type="radio" name="roi-district" value="' +
+                lbl.innerHTML = '<input type="checkbox" name="roi-district" value="' +
                   name.replace(/"/g, '&quot;') + '" onchange="updateROICalculateButton()"> ' + name;
                 inner.appendChild(lbl);
               });
@@ -747,16 +747,21 @@
     function updateROICalculateButton() {
       const selected = document.querySelectorAll('input[name="roi-district"]:checked');
       const btn = document.getElementById('roi-calculate-btn');
-      const count = document.getElementById('roi-district-count');
+      const countEl = document.getElementById('roi-district-count');
+      const n = selected.length;
 
-      if (selected.length === 1) {
+      if (n >= 1 && n <= 4) {
         btn.disabled = false;
-        count.textContent = selected[0].value + ' selected';
-        count.style.color = '#48bb78';
+        countEl.textContent = n === 1 ? selected[0].value + ' selected' : `${n} districts selected`;
+        countEl.style.color = '#48bb78';
+      } else if (n > 4) {
+        btn.disabled = true;
+        countEl.textContent = `Too many selected (${n}/4) — uncheck some`;
+        countEl.style.color = '#e53e3e';
       } else {
         btn.disabled = true;
-        count.textContent = 'Select a district';
-        count.style.color = '#666';
+        countEl.textContent = 'Select 1–4 districts to compare';
+        countEl.style.color = '#666';
       }
     }
 
@@ -776,8 +781,8 @@
         return;
       }
 
-      if (selectedDistricts.length !== 1) {
-        alert('Please select a district');
+      if (selectedDistricts.length < 1 || selectedDistricts.length > 4) {
+        alert('Please select 1–4 districts');
         return;
       }
 
@@ -814,7 +819,7 @@
         document.getElementById('roi-results').style.display = 'block';
 
         // Display results
-        displayLaneROIResults(results);
+        displayLaneROIResults(results, selectedDistricts);
       } catch (error) {
         console.error('ROI calculation error:', error);
         alert('Error calculating ROI: ' + error.message);
@@ -836,7 +841,7 @@
       if (container) container.innerHTML = '<p style="text-align:center;padding:40px;color:#666;">Recalculating...</p>';
 
       const results = await calculateMultiDistrictROI(districts, currentLane, targetLane, experience, degreeCost, yrs);
-      displayLaneROIResults(results);
+      displayLaneROIResults(results, districts);
     }
 
     function resetROICalculator() {

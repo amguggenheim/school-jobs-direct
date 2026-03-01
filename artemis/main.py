@@ -393,11 +393,6 @@ def run_district_for_web(
     _progress = progress_cb or (lambda msg: None)
     _result = result_cb or (lambda c: None)
 
-    # Optionally override TARGET_YEARS for this run
-    original_years = cfg.TARGET_YEARS
-    if target_years:
-        cfg.TARGET_YEARS = target_years
-
     # Web UI uses a lower threshold than CLI — the user is actively reviewing
     # results, so we surface more candidates rather than applying bulk-download
     # precision. CLI gate = 250; web gate = 100.
@@ -538,9 +533,7 @@ def run_district_for_web(
             "best_score": best_overall,
         }
     finally:
-        # Restore original TARGET_YEARS
-        if target_years:
-            cfg.TARGET_YEARS = original_years
+        pass
 
 
 # ---------------------------------------------------------------------------

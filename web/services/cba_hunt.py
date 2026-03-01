@@ -953,13 +953,16 @@ def hunt(
         if _use_unified:
             # Extract filename from URL for opaque URLs (DisplayFile.aspx etc.)
             _path = r["url"].rsplit("/", 1)[-1].split("?")[0] if "/" in r["url"] else ""
+            # Unified scorer expects a single year ("2022"), not school-year
+            # format ("2022-2023"). Split to avoid missing year bonuses.
+            _scorer_year = year.split("-")[0] if "-" in year else year
             r["score"] = _unified_scorer.score(
                 r["url"],
                 filename=_path,
                 title=r.get("title", ""),
                 snippet=r.get("snippet", ""),
                 district=district,
-                year=year,
+                year=_scorer_year,
             )
         else:
             r["score"] = _score(r["url"], r.get("title", ""), r.get("snippet", ""),
