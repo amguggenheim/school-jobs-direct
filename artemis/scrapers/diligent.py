@@ -266,7 +266,7 @@ def discover(
 ) -> list[dict]:
     """Collect PDF link candidates from Diligent portal without downloading.
 
-    Returns [{url, title, source}] dicts. Used by cba_hunt (Scout) and
+    Returns [{url, title, source}] dicts. Used by
     main.py's unified download pipeline.
     """
     if not diligent_url:

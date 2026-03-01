@@ -219,10 +219,11 @@ def discover(
     website_url: str,
     session: Optional[requests.Session] = None,
 ) -> list[dict]:
-    """Crawl district website for PDF links without scoring or downloading.
+    """Crawl district website for PDF and HTML salary page links without scoring or downloading.
 
-    Returns [{url, title, source}] candidates. Used by cba_hunt (Scout) and
-    main.py's unified download pipeline.
+    Returns [{url, title, source}] candidates. Used by
+    main.py's unified download pipeline. Includes HTML salary/HR
+    hub pages as candidates alongside PDF links.
     """
     if not website_url:
         return []
@@ -254,6 +255,9 @@ def discover(
     logger.info("[%s] Direct discover: %d HR pages found", district, len(hr_links))
 
     pdf_links: dict[str, str] = {}
+    html_candidates: list[dict] = []
+    seen_html_urls: set[str] = set()
+
     for item in _collect_pdf_links(html, website_url):
         pdf_links.setdefault(item["url"], item["title"])
 
@@ -280,6 +284,17 @@ def discover(
                 and _is_salary_link(sub_href, sub_text)
                 and not _is_pdf_link(sub_href)
             ):
+                # Capture the salary/HR sub-page itself as an HTML candidate
+                if sub_href not in seen_html_urls:
+                    html_candidates.append({
+                        "url": sub_href,
+                        "title": sub_text or "Salary/HR Portal",
+                        "source": "direct",
+                        "year": None,
+                        "filename": None,
+                    })
+                    seen_html_urls.add(sub_href)
+
                 time.sleep(DIRECT_DELAY_S)
                 sub_html = _fetch_html(sub_href, session)
                 if sub_html:
@@ -296,6 +311,17 @@ def discover(
                             and _is_salary_link(deep_href, deep_text)
                             and not _is_pdf_link(deep_href)
                         ):
+                            # Capture deeper salary page as HTML candidate
+                            if deep_href not in seen_html_urls:
+                                html_candidates.append({
+                                    "url": deep_href,
+                                    "title": deep_text or "Salary/HR Portal",
+                                    "source": "direct",
+                                    "year": None,
+                                    "filename": None,
+                                })
+                                seen_html_urls.add(deep_href)
+
                             time.sleep(DIRECT_DELAY_S)
                             deep_html = _fetch_html(deep_href, session)
                             if deep_html:
@@ -308,7 +334,8 @@ def discover(
     for item in edlio_links:
         pdf_links.setdefault(item["url"], item.get("title", ""))
 
-    logger.info("[%s] Direct discover: %d PDF links found", district, len(pdf_links))
+    logger.info("[%s] Direct discover: %d PDF links + %d HTML pages found",
+                district, len(pdf_links), len(html_candidates))
     candidates = []
     for url, title in pdf_links.items():
         year_str = _extract_year(url)
@@ -322,6 +349,17 @@ def discover(
             "year": year_str,
             "filename": filename,
         })
+    # Append HTML salary/HR pages — scorer will filter irrelevant ones
+    for hc in html_candidates:
+        if hc["url"] not in pdf_links:
+            candidates.append({
+                "url": hc["url"],
+                "title": hc["title"],
+                "snippet": "Salary/HR page on district website",
+                "source": "direct",
+                "year": hc.get("year") or "",
+                "filename": hc.get("filename") or "",
+            })
     return candidates
 
 

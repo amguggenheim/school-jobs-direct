@@ -231,7 +231,7 @@ def discover(district: str, domain: str) -> list[dict]:
     """Return scored CDX candidates for a district domain without downloading.
 
     Returns list of {url, title, snippet, source, year, score} dicts sorted
-    by score descending.  Used by cba_hunt (Scout) and main.py's unified pipeline.
+    by score descending.  Used by main.py's unified pipeline.
 
     CDX results are cached in VAULT_ROOT/cdx_cache/ for _CDX_CACHE_TTL_S seconds
     to avoid hammering Wayback when the same district is queried multiple times.

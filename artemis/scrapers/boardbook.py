@@ -256,7 +256,7 @@ def discover(
     """Return meeting download URL candidates from BoardBook without downloading.
 
     Returns [{url, title, snippet, source, year}] dicts where url is the
-    DownloadAgenda URL.  Used by cba_hunt (Scout) and main.py's unified pipeline.
+    DownloadAgenda URL.  Used by main.py's unified pipeline.
     """
     if not boardbook_url:
         return []

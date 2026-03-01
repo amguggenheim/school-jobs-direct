@@ -5,7 +5,7 @@ is unavailable. Uses the ddgs library — no API key required.
 
 Search strategy per district:
   For each GOOGLE_SEARCH_TERMS equivalent, builds:
-    site:{domain} "{term}" filetype:pdf
+    site:{domain} "{term}"
   and scores every result URL + title through the unified scorer.
 
 Rate limiting:
@@ -44,7 +44,7 @@ _DDG_DELAY_MAX = 8.0
 def _ddg_query(query: str, max_results: int = 10) -> list[dict]:
     """Run an arbitrary DDG text query (no site:/filetype: restrictions).
 
-    Used by cba_hunt as a DDGS-library replacement for the legacy
+    Used by scout as a DDGS-library replacement for the legacy
     HTML-scraping _search_ddg() function.
     Returns [{url, title, snippet, source}].
     """
@@ -89,7 +89,7 @@ def _ddg_search(domain: str, term: str, max_results: int = 10) -> list[dict]:
         logger.warning("ddgs not installed — DDG scraper disabled")
         return []
 
-    query = f'site:{domain} "{term}" filetype:pdf'
+    query = f'site:{domain} "{term}"'
     results = []
     _max_retries = 2
     for attempt in range(_max_retries + 1):
@@ -122,9 +122,10 @@ def _ddg_search(domain: str, term: str, max_results: int = 10) -> list[dict]:
 
 
 def discover(district: str, domain: str) -> list[dict]:
-    """Run DDG site-specific searches; return PDF candidates without downloading.
+    """Run DDG site-specific searches; return candidates without downloading.
 
     Returns [{url, title, snippet, source, year}] for use in the unified pipeline.
+    Includes both PDF and HTML results — the scorer filters downstream.
     """
     if not domain:
         return []
@@ -141,7 +142,7 @@ def discover(district: str, domain: str) -> list[dict]:
         results = _ddg_search(domain, term, max_results=GOOGLE_MAX_RESULTS)
         for r in results:
             url = r["url"]
-            if not url or not url.lower().endswith(".pdf"):
+            if not url:
                 continue
             if url in seen_urls:
                 continue
@@ -159,7 +160,7 @@ def discover(district: str, domain: str) -> list[dict]:
                 "filename": filename,
             })
 
-    logger.info("[%s] DDG discover: %d PDF candidates", district, len(candidates))
+    logger.info("[%s] DDG discover: %d candidates", district, len(candidates))
     return candidates
 
 

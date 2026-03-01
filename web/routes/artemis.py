@@ -1,7 +1,5 @@
 """Artemis admin API routes.
 
-Extracted from web/app.py — no logic changes, just moved to its own module.
-
 Endpoints:
   GET  /api/admin/artemis-log           (error log reader)
   POST /api/admin/artemis-calibrate     (tuner calibration)
@@ -238,7 +236,7 @@ async def artemis_run_start(request: Request, background_tasks: BackgroundTasks)
 
         try:
             # Fuzzy match district
-            row = _get_app()._match_district_row(district)
+            row = _match_district_row(district)
             if row:
                 matched_name = row["district"]
             else:
@@ -487,3 +485,47 @@ async def bulk_dig_poll(job_id: str, request: Request):
     if not job:
         raise HTTPException(status_code=404, detail="Dig job not found")
     return JSONResponse(job)
+
+
+# ---------------------------------------------------------------------------
+# District registry helpers — fuzzy match typed district names against CSV.
+# Used by artemis_run_start() to resolve user input to a known district.
+# ---------------------------------------------------------------------------
+
+_DISTRICT_REGISTRY: list | None = None
+_DISTRICT_REGISTRY_CSV = Path(__file__).resolve().parent.parent.parent / "data" / "colorado_districts.csv"
+_HUNT_SKIP_WORDS = {"school", "district", "public", "schools", "unified", "county", "the", "of", "city"}
+
+
+def _load_district_registry() -> list:
+    global _DISTRICT_REGISTRY
+    if _DISTRICT_REGISTRY is not None:
+        return _DISTRICT_REGISTRY
+    try:
+        import csv as _c
+        with open(_DISTRICT_REGISTRY_CSV, newline="", encoding="utf-8") as f:
+            _DISTRICT_REGISTRY = list(_c.DictReader(f))
+    except Exception:
+        _DISTRICT_REGISTRY = []
+    return _DISTRICT_REGISTRY
+
+
+def _match_district_row(name: str) -> dict | None:
+    """Fuzzy-match a typed district name against the CSV registry. Returns the row or None."""
+    rows = _load_district_registry()
+    name_lower = name.lower().strip()
+    # Exact match first
+    for row in rows:
+        if row["district"].lower() == name_lower:
+            return row
+    # Fuzzy: any meaningful word from input appears in the known name
+    words = [w for w in name_lower.split() if len(w) > 3 and w not in _HUNT_SKIP_WORDS]
+    if not words:
+        return None
+    for row in rows:
+        known = row["district"].lower()
+        if any(word in known for word in words):
+            return row
+    return None
+
+

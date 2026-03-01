@@ -291,7 +291,7 @@ def discover(
     """Collect all CBA-related file candidates from BoardDocs without downloading.
 
     Returns list of {url, filename, title, snippet, source, year} dicts.
-    Used by cba_hunt (Scout mode) and main.py's unified download pipeline.
+    Used by main.py's unified download pipeline.
     """
     if not boarddocs_url:
         return []
