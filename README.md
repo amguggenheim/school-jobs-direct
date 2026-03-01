@@ -12,7 +12,7 @@ These names are used throughout the codebase and in Claude conversations. When r
 
 | Codename | What It Is | Key Files |
 |----------|-----------|-----------|
-| **Artemis** | Salary/CBA document hunter — multi-source PDF scraper (BoardDocs, Wayback, Google, direct crawl) and the admin dashboard hunt tool | `artemis/` (bulk offline scraper) · `web/services/cba_hunt.py` (real-time hunt) · `scripts/boarddocs_bulk.py` · `scripts/boarddocs_playwright.py` · `scripts/wayback_harvester.py` · `scripts/google_dorker.py` |
+| **Artemis** | Salary/CBA document hunter — 7 scrapers (BoardDocs, Diligent, BoardBook, Wayback, DDG, direct crawl, NCTQ) and the admin dashboard hunt tool. Covers 2019–2026. | `artemis/` (bulk offline scraper) · `web/services/cba_hunt.py` (real-time hunt) |
 | **Hermes** | AI document processor — sends PDFs to Gemini, extracts structured salary schedule data and CBA metadata | `web/app.py` ~line 3430 (salary extraction endpoint) · `scripts/scraper_brain.py` (pre/post download LLM filter) |
 | **Athena** | Salary calculator UI — multi-step wizard, district comparison, ROI calculator | `web/static/salary_calculator.js` · `web/templates/salary_calculator.html` · `web/app.py` `/api/calculate-salary` |
 
@@ -43,29 +43,34 @@ When Artemis runs offline (the `artemis/` package), it writes to:
 ```
 
 **File naming:** `{source}_{YYYY-MM-DD}_{sanitized_original_name}.pdf`
-- `source` → `boarddocs` | `wayback` | `google` | `direct`
-- `date` → ISO date if known from BoardDocs meeting date or Wayback timestamp; `unknown` otherwise
+- `source` → `boarddocs` | `diligent` | `boardbook` | `wayback` | `ddg` | `direct` | `nctq` | `google`
+- `date` → ISO date if known from meeting date or Wayback timestamp; `unknown` otherwise
 - `sanitized_name` → URL-decoded (`%20` → `_`), special chars stripped, truncated to 80 chars
 
 ### Running Artemis
 
 ```bash
-# Full run — all 40 districts, all four scrapers (run overnight)
+# Full run — all 40 districts, 7 scrapers (30–60 min)
 python3 -m artemis.main
 
-# Single district
-python3 -m artemis.main --district "Denver Public Schools"
+# Single district — fuzzy matching (no exact names needed)
+python3 -m artemis.main --district "Denver"
+python3 -m artemis.main --district "Adams 12"        # → Adams 12 Five Star
+python3 -m artemis.main --district "Doug County"     # → Douglas County SD
 
-# BoardDocs + Wayback only (skip Google/direct)
-python3 -m artemis.main --scrapers boarddocs wayback
+# Specific scrapers only
+python3 -m artemis.main --scrapers boarddocs wayback nctq
+
+# NCTQ only — fast, 5 districts with public salary schedules + CBAs
+python3 -m artemis.main --scrapers nctq
 
 # Dry run — show what would be scraped
 python3 -m artemis.main --dry-run
-
-# Required env vars for Google scraper:
-export GOOGLE_API_KEY="..."
-export GOOGLE_CSE_ID="..."   # Custom Search Engine ID
 ```
+
+**Coverage:** School years 2019-20 through 2025-26 (7 years). Set by `TARGET_YEARS` in `artemis/config.py`.
+
+**Scrapers:** boarddocs, diligent, boardbook, wayback, ddg, direct, nctq (Google excluded from defaults — needs API key).
 
 ---
 

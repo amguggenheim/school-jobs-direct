@@ -1338,7 +1338,7 @@
         <div style="max-width:760px; padding: 32px 40px;">
           <h2 style="font-size:20px; font-weight:700; color:#0f172a; margin-bottom:6px;">Artemis — Bulk PDF Acquisition</h2>
           <p style="color:#64748b; font-size:14px; margin-bottom:28px;">
-            Artemis runs from the Render shell to bulk-download salary schedules and collective bargaining agreements for any Colorado district.
+            Artemis runs from the Render shell to bulk-download salary schedules and collective bargaining agreements for any Colorado district. Covers school years <strong>2019-20 through 2025-26</strong> (7 years of data).
           </p>
 
           <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:24px; margin-bottom:24px;">
@@ -1352,16 +1352,22 @@
             <h3 style="font-size:13px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:16px;">2 — Run Commands</h3>
             <div style="display:flex; flex-direction:column; gap:12px;">
               <div>
-                <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Single district (fastest test)</div>
-                <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --district "Denver Public Schools"</pre>
+                <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Single district — fuzzy matching (no need for exact CSV names)</div>
+                <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --district "Denver"
+python3 -m artemis.main --district "Adams 12"        # matches "Adams 12 Five Star"
+python3 -m artemis.main --district "Doug County"     # matches "Douglas County SD"</pre>
               </div>
               <div>
                 <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Dry run — see candidates without downloading</div>
-                <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --dry-run --district "Denver Public Schools"</pre>
+                <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --dry-run --district "Denver"</pre>
               </div>
               <div>
                 <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Specific scrapers only</div>
-                <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --district "Jefferson County Public Schools" --scrapers wayback direct</pre>
+                <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --district "Jeffco" --scrapers wayback direct nctq</pre>
+              </div>
+              <div>
+                <div style="font-size:12px; color:#64748b; margin-bottom:4px;">NCTQ only — fast, no rate limiting, 5 districts with public salary schedules + CBAs</div>
+                <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --scrapers nctq</pre>
               </div>
               <div>
                 <div style="font-size:12px; color:#64748b; margin-bottom:4px;">All 40 Colorado districts (30–60 min)</div>
@@ -1376,10 +1382,14 @@
             <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">OneBoard_Vault/
 ├── manifest.csv          ← every downloaded file
 ├── error.log
-└── Denver_Public_Schools/
+└── denver_public_schools/
     ├── wayback/
     ├── diligent/
-    └── direct/</pre>
+    ├── direct/
+    ├── ddg/
+    ├── boarddocs/
+    ├── boardbook/
+    └── nctq/</pre>
             <p style="font-size:13px; color:#64748b; margin-top:12px;">Inspect what was found (run after Artemis completes):</p>
             <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin-top:6px;">find OneBoard_Vault/ -name "*.pdf" | head -30</pre>
             <p style="font-size:13px; color:#64748b; margin-top:10px;">Read the manifest — lists every downloaded file with its source URL:</p>
@@ -1390,16 +1400,20 @@
           <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:24px; margin-bottom:24px;">
             <h3 style="font-size:13px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:16px;">4 — Getting Files Off Render</h3>
             <p style="font-size:14px; color:#334155; line-height:1.6; margin-bottom:12px;">
-              Render's filesystem is ephemeral — files disappear on the next deploy. The manifest is your window into what was found. Two practical options:
+              Render's filesystem is ephemeral — files disappear on the next deploy. The manifest is your window into what was found. Three options:
             </p>
             <p style="font-size:14px; color:#334155; line-height:1.6; margin-bottom:10px;">
-              <strong>Wayback URLs (easiest):</strong> Any <code style="background:#e2e8f0; padding:2px 6px; border-radius:4px; font-size:13px;">https://web.archive.org/web/...</code> URL in the manifest is publicly accessible — paste it straight into your browser and download the PDF.
+              <strong>Tar the whole vault (recommended):</strong> Artemis prints this command at the end of every run:
+            </p>
+            <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin-bottom:10px;">tar -czf /tmp/vault.tar.gz -C OneBoard_Vault . && echo "Download: /tmp/vault.tar.gz"</pre>
+            <p style="font-size:14px; color:#334155; line-height:1.6; margin-bottom:10px;">
+              <strong>Wayback URLs:</strong> Any <code style="background:#e2e8f0; padding:2px 6px; border-radius:4px; font-size:13px;">https://web.archive.org/web/...</code> URL in the manifest is publicly accessible — paste it straight into your browser.
             </p>
             <p style="font-size:14px; color:#334155; line-height:1.6; margin-bottom:10px;">
-              <strong>Single file via shell:</strong> Base64-encode it, copy the output, decode on your Mac:
+              <strong>Single file via base64:</strong>
             </p>
             <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin-bottom:10px;"># In the Render shell:
-base64 OneBoard_Vault/Denver_Public_Schools/wayback/somefile.pdf
+base64 OneBoard_Vault/denver_public_schools/wayback/somefile.pdf
 
 # On your Mac terminal (paste the base64 output):
 pbpaste | base64 --decode > ~/Desktop/somefile.pdf</pre>
@@ -1410,8 +1424,47 @@ pbpaste | base64 --decode > ~/Desktop/somefile.pdf</pre>
 
           <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:18px 20px; margin-bottom:24px;">
             <h3 style="font-size:13px; font-weight:700; color:#92400e; margin-bottom:6px;">Scrapers &amp; Portal Routing</h3>
-            <p style="font-size:13px; color:#78350f; line-height:1.6;">
-              Artemis auto-detects each district's portal type (BoardDocs / Diligent / BoardBook) from <code style="background:#fef3c7; padding:1px 5px; border-radius:3px;">data/colorado_districts.csv</code> and routes accordingly — you don't need to specify it. Six scrapers run per district: <strong>boarddocs, diligent, boardbook, wayback, ddg, direct</strong>.
+            <p style="font-size:13px; color:#78350f; line-height:1.6; margin-bottom:10px;">
+              Artemis auto-detects each district's portal type (BoardDocs / Diligent / BoardBook) from <code style="background:#fef3c7; padding:1px 5px; border-radius:3px;">data/colorado_districts.csv</code> and routes accordingly — you don't need to specify it. Seven scrapers run by default:
+            </p>
+            <table style="width:100%; font-size:12px; border-collapse:collapse;">
+              <tbody>
+                <tr style="border-bottom:1px solid #fde68a;">
+                  <td style="padding:4px 6px; font-weight:600; color:#92400e;">boarddocs</td>
+                  <td style="padding:4px 6px; color:#78350f;">Board meeting AJAX API (agenda items → public files)</td>
+                </tr>
+                <tr style="border-bottom:1px solid #fde68a;">
+                  <td style="padding:4px 6px; font-weight:600; color:#92400e;">diligent</td>
+                  <td style="padding:4px 6px; color:#78350f;">HighBond portal with multi-level sub-page traversal</td>
+                </tr>
+                <tr style="border-bottom:1px solid #fde68a;">
+                  <td style="padding:4px 6px; font-weight:600; color:#92400e;">boardbook</td>
+                  <td style="padding:4px 6px; color:#78350f;">BoardBook meeting packaged agenda PDFs</td>
+                </tr>
+                <tr style="border-bottom:1px solid #fde68a;">
+                  <td style="padding:4px 6px; font-weight:600; color:#92400e;">wayback</td>
+                  <td style="padding:4px 6px; color:#78350f;">Internet Archive CDX API snapshots</td>
+                </tr>
+                <tr style="border-bottom:1px solid #fde68a;">
+                  <td style="padding:4px 6px; font-weight:600; color:#92400e;">ddg</td>
+                  <td style="padding:4px 6px; color:#78350f;">DuckDuckGo site-specific PDF search (no API key)</td>
+                </tr>
+                <tr style="border-bottom:1px solid #fde68a;">
+                  <td style="padding:4px 6px; font-weight:600; color:#92400e;">direct</td>
+                  <td style="padding:4px 6px; color:#78350f;">HR page crawl with 3-level depth traversal</td>
+                </tr>
+                <tr>
+                  <td style="padding:4px 6px; font-weight:600; color:#92400e;">nctq</td>
+                  <td style="padding:4px 6px; color:#78350f;">NCTQ Teacher Contract Database — Denver, Jeffco, Aurora, Cherry Creek, Douglas County</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:10px; padding:18px 20px; margin-bottom:24px;">
+            <h3 style="font-size:13px; font-weight:700; color:#0369a1; margin-bottom:6px;">Fuzzy District Matching</h3>
+            <p style="font-size:13px; color:#0c4a6e; line-height:1.6;">
+              <code style="background:#e0f2fe; padding:1px 5px; border-radius:3px;">--district</code> uses 3-tier fuzzy matching — no need to type the full CSV name. <strong>Exact match</strong> (case-insensitive) is tried first, then <strong>substring match</strong> (<code>Adams 12</code> → <code>Adams 12 Five Star</code>), then <strong>word-prefix match</strong> (<code>Doug County</code> → <code>Douglas County SD</code>). The matched name is logged so you can verify.
             </p>
           </div>
 
@@ -1468,7 +1521,7 @@ pbpaste | base64 --decode > ~/Desktop/somefile.pdf</pre>
                   <td style="padding:7px 8px; color:#16a34a; font-weight:700; text-align:right;">+150 each</td>
                 </tr>
                 <tr style="border-bottom:1px solid #f1f5f9;">
-                  <td style="padding:7px 8px; color:#334155;">Strong match in title/filename (<code style="background:#e2e8f0; padding:1px 5px; border-radius:3px; font-size:12px;">salary, agreement, compensation…</code>)</td>
+                  <td style="padding:7px 8px; color:#334155;">Strong match in title/filename (<code style="background:#e2e8f0; padding:1px 5px; border-radius:3px; font-size:12px;">salary, agreement, compensation, contract, pay, bargaining, stipend, wage</code>)</td>
                   <td style="padding:7px 8px; color:#16a34a; font-weight:700; text-align:right;">+75 each</td>
                 </tr>
                 <tr style="border-bottom:1px solid #f1f5f9;">
@@ -1476,7 +1529,7 @@ pbpaste | base64 --decode > ~/Desktop/somefile.pdf</pre>
                   <td style="padding:7px 8px; color:#16a34a; font-weight:700; text-align:right;">+200</td>
                 </tr>
                 <tr style="border-bottom:1px solid #f1f5f9;">
-                  <td style="padding:7px 8px; color:#334155;">Doc-type phrase (<code style="background:#e2e8f0; padding:1px 5px; border-radius:3px; font-size:12px;">"salary schedule", "collective bargaining", "master agreement"…</code>)</td>
+                  <td style="padding:7px 8px; color:#334155;">Doc-type phrase (<code style="background:#e2e8f0; padding:1px 5px; border-radius:3px; font-size:12px;">"salary schedule", "collective bargaining", "master agreement", "master contract", "bargaining agreement", "teacher contract", "union agreement", "step and lane"…</code>)</td>
                   <td style="padding:7px 8px; color:#16a34a; font-weight:700; text-align:right;">+200</td>
                 </tr>
                 <tr>
@@ -1488,7 +1541,7 @@ pbpaste | base64 --decode > ~/Desktop/somefile.pdf</pre>
 
             <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:7px; padding:12px 14px;">
               <p style="font-size:13px; color:#15803d; line-height:1.5; margin:0;">
-                <strong>Gate rule:</strong> A PDF must contain at least one relevance keyword (<code style="background:#dcfce7; padding:1px 4px; border-radius:3px; font-size:12px;">salary, cba, negotiated, certified, teacher, licensed, compensation…</code>) somewhere in its URL, title, or snippet. A year alone is not enough — otherwise every school document with "2024" in the filename passes.
+                <strong>Gate rule:</strong> A PDF must contain at least one relevance keyword (<code style="background:#dcfce7; padding:1px 4px; border-radius:3px; font-size:12px;">salary, cba, negotiated, certified, teacher, licensed, compensation, contract, bargaining, stipend, pay, wage, union, labor, mou…</code>) somewhere in its URL, title, or snippet. A year alone is not enough — otherwise every school document with "2024" in the filename passes.
               </p>
             </div>
           </div>
