@@ -171,10 +171,12 @@ def _collect_attachment_titles(html: str) -> list[str]:
 
     # Method 3: any td/li/heading text that mentions salary keywords —
     # catches agenda item titles where the PDF links require auth.
+    # Only strong CBA/salary signals — generic words like "schedule",
+    # "agreement", "teacher", "pay" match nearly every board meeting.
     _SALARY_SIGNALS = (
-        "salary", "compensation", "schedule", "cba", "agreement",
-        "certified", "teacher", "licensed", "negotiated", "pay",
-        "ratif", "collective",
+        "salary", "compensation", "cba", "negotiated agreement",
+        "collective bargaining", "ratif", "salary schedule",
+        "master agreement", "pay schedule", "wage schedule",
     )
     for tag in soup.find_all(["td", "li", "h3", "h4", "p"]):
         text = tag.get_text(separator=" ", strip=True)

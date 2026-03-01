@@ -247,8 +247,12 @@ def discover(district: str, domain: str) -> list[dict]:
     else:
         all_rows: list[list[str]] = []
         resume_key: Optional[str] = None
+        _page = 0
+        _MAX_CDX_PAGES = 5  # safety cap — don't chase hundreds of pages
 
-        while True:
+        while _page < _MAX_CDX_PAGES:
+            _page += 1
+            logger.info("[%s] Wayback discover: CDX page %d…", district, _page)
             try:
                 time.sleep(WAYBACK_DELAY_S)
                 rows = _cdx_fetch(domain, resume_key=resume_key)
@@ -329,9 +333,13 @@ def run(
     session = requests.Session()
     all_rows: list[list[str]] = []
     resume_key: Optional[str] = None
+    _page = 0
+    _MAX_CDX_PAGES = 5  # safety cap
 
     # Paginate through CDX results
-    while True:
+    while _page < _MAX_CDX_PAGES:
+        _page += 1
+        logger.info("[%s] Wayback: CDX page %d…", district, _page)
         try:
             time.sleep(WAYBACK_DELAY_S)
             rows = _cdx_fetch(domain, resume_key=resume_key, target_year=target_year)
@@ -354,7 +362,7 @@ def run(
 
         all_rows.extend(data_rows)
 
-        if resume_key is None or len(data_rows) < WAYBACK_CDX_LIMIT:
+        if resume_key is None or len(data_rows) < _CDX_PAGE_SIZE:
             break  # no more pages
 
     logger.info("[%s] Wayback: %d CDX results", district, len(all_rows))
