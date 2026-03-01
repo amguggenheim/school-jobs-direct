@@ -366,8 +366,8 @@ class TestRunDistrict:
             )
         assert result.get("direct", {}).get("errors", 0) == 1
 
-    def test_instant_win_stops_processing(self):
-        """After INSTANT_WIN_SCORE is reached, remaining candidates are skipped."""
+    def test_high_score_continues_processing(self):
+        """All qualifying candidates are downloaded even when score >= INSTANT_WIN."""
         from artemis import config as cfg
         candidates = [
             {"url": f"https://testsd.edu/doc{i}.pdf", "title": f"Doc {i}",
@@ -383,7 +383,6 @@ class TestRunDistrict:
         with (
             patch("artemis.scrapers.direct_crawl.discover", return_value=candidates),
             patch("artemis.scrapers.wayback.discover", return_value=[]),
-            # First candidate hits instant win, rest should be skipped
             patch("artemis.utils.scorer.score", return_value=cfg.INSTANT_WIN_SCORE),
             patch("artemis.utils.downloader.download_pdf", side_effect=fake_download),
             patch("requests.Session"),
@@ -393,8 +392,8 @@ class TestRunDistrict:
                 scrapers=["wayback", "direct"], dry_run=False,
                 vault_root=Path("/tmp/test_vault"),
             )
-        # Should stop after first instant-win download
-        assert len(download_calls) == 1
+        # All 5 candidates should be downloaded — no early break
+        assert len(download_calls) == 5
 
 
 # =============================================================================

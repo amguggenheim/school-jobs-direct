@@ -2008,14 +2008,12 @@
             _artLastLogLen = lines.length;
           }
 
-          // Render new result cards as they appear
+          // Re-render sorted result cards (backend returns top 10 by score)
           const results = job.results || [];
-          if (results.length > lastResultCount) {
-            resultsEl.style.display = 'block';
-            for (let i = lastResultCount; i < results.length; i++) {
-              listEl.insertAdjacentHTML('beforeend', _artResultCard(results[i], district));
-            }
-            countEl.textContent = results.length + ' PDF' + (results.length === 1 ? '' : 's') + ' found';
+          if (results.length !== lastResultCount) {
+            resultsEl.style.display = results.length > 0 ? 'block' : 'none';
+            listEl.innerHTML = results.map(r => _artResultCard(r, district)).join('');
+            countEl.textContent = results.length + ' result' + (results.length === 1 ? '' : 's') + ' (top 10 by score)';
             if (results.filter(r => r.is_pdf).length > 1) {
               dlAllBtn.style.display = 'inline-block';
             }

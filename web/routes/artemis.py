@@ -318,11 +318,14 @@ async def artemis_log_poll(job_id: str, request: Request):
     elapsed = _time.time() - job.get("started_at", _time.time())
     m, s = divmod(int(elapsed), 60)
 
+    # Sort by score descending, cap at 10 — user wants top results, not noise
+    sorted_results = sorted(job["results"], key=lambda r: r.get("score", 0), reverse=True)[:10]
+
     return JSONResponse({
         "status": job["status"],
         "progress": job["progress"],
         "log_lines": list(job["log_lines"]),
-        "results": job["results"],
+        "results": sorted_results,
         "error": job["error"],
         "elapsed": f"{m:02d}:{s:02d}",
     })

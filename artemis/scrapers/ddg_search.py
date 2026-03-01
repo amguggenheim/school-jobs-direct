@@ -1,7 +1,7 @@
 """Artemis — DuckDuckGo search scraper.
 
 Replaces (or supplements) the Google Custom Search API when GOOGLE_API_KEY
-is unavailable. Uses the duckduckgo_search library — no API key required.
+is unavailable. Uses the ddgs library — no API key required.
 
 Search strategy per district:
   For each GOOGLE_SEARCH_TERMS equivalent, builds:
@@ -49,14 +49,14 @@ def _ddg_query(query: str, max_results: int = 10) -> list[dict]:
     Returns [{url, title, snippet, source}].
     """
     try:
-        from duckduckgo_search import DDGS
+        from ddgs import DDGS
     except ImportError:
-        logger.warning("duckduckgo_search not installed — DDG search disabled")
+        logger.warning("ddgs not installed — DDG search disabled")
         return []
     results = []
     try:
-        # Do not use 'with DDGS()' context manager — triggers RuntimeWarning
-        # in duckduckgo_search v6+ due to async internals.
+        # Do not use 'with DDGS()' context manager — some versions trigger
+        # RuntimeWarning due to async internals.
         ddgs = DDGS(timeout=20)
         for r in ddgs.text(
             query,
@@ -84,9 +84,9 @@ def _ddg_search(domain: str, term: str, max_results: int = 10) -> list[dict]:
     Falls back to site:{domain} "{term}" pdf if filetype operator ignored.
     """
     try:
-        from duckduckgo_search import DDGS
+        from ddgs import DDGS
     except ImportError:
-        logger.warning("duckduckgo_search not installed — DDG scraper disabled")
+        logger.warning("ddgs not installed — DDG scraper disabled")
         return []
 
     query = f'site:{domain} "{term}" filetype:pdf'

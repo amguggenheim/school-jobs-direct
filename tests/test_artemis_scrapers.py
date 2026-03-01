@@ -134,7 +134,7 @@ class TestDdgSearch:
 
     def test_ddg_query_returns_list(self):
         """_ddg_query should return empty list when DDGS raises."""
-        with patch("duckduckgo_search.DDGS", side_effect=Exception("No network")):
+        with patch("ddgs.DDGS", side_effect=Exception("No network")):
             result = self.ddg._ddg_query("test query", max_results=5)
         assert result == []
 
@@ -146,7 +146,7 @@ class TestDdgSearch:
         ]
         mock_ddgs = MagicMock()
         mock_ddgs.text.return_value = fake_results
-        with patch("duckduckgo_search.DDGS", return_value=mock_ddgs):
+        with patch("ddgs.DDGS", return_value=mock_ddgs):
             results = self.ddg._ddg_query("test query")
         assert len(results) == 2
         urls = [r["url"] for r in results]

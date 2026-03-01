@@ -72,6 +72,8 @@ _URL_KILL_WORDS = (
     "flyer",
     "yearbook",
     "textbook",
+    "workday",
+    "workdays",
 )
 
 _KILL_PATTERN = re.compile(
@@ -135,6 +137,30 @@ _DOC_TYPE_PHRASES = (
     "step and lane",
     "pay grade",
 )
+
+# Rich-tier kill words — document types that are NEVER salary schedules.
+# Narrower than _URL_KILL_WORDS: excludes "classified" (valid in
+# "Classified Staff Salary Schedule"), "mental" (valid in "mental health
+# stipend"), etc. Only includes unambiguous false-positive document types.
+_RICH_KILL_WORDS = (
+    "calendar", "handbook", "newsletter", "brochure", "flyer",
+    "yearbook", "textbook", "workday", "workdays",
+)
+
+_RICH_KILL_PATTERN = re.compile(
+    r"(?:^|[\s/\-_\.?&= ])"
+    r"("
+    + "|".join(re.escape(kw) for kw in _RICH_KILL_WORDS)
+    + r")"
+    r"(?:$|[\s/\-_\.?&= ])",
+    re.IGNORECASE,
+)
+
+
+def _count_rich_kill_words(text: str) -> int:
+    """Count rich-tier kill-switch matches (narrower list than URL kills)."""
+    return len(_RICH_KILL_PATTERN.findall(text))
+
 
 _DISTRICT_STOPWORDS = frozenset({
     "the", "a", "an", "and", "or", "of", "in", "at", "to", "for",
@@ -278,5 +304,11 @@ def score(
         if phrase in all_text:
             total += 200
             break
+
+    # Rich-tier kill — catches "Teacher Calendar", "Employee Workdays" etc.
+    # that pass the relevance gate via "teacher"/"licensed" but aren't salary docs.
+    # Uses a narrower list than URL kills — words like "classified" and "mental"
+    # are valid in titles (e.g., "Classified Staff Salary Schedule").
+    total -= _count_rich_kill_words(rich_text) * 500
 
     return total
