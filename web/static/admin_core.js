@@ -1,0 +1,1179 @@
+// ── admin_core.js ── Auth, routing, dashboard, health, analytics, ask data, scrape audit, modals, calibration, utility
+
+// ── Auth ──────────────────────────────────────────────────────────────────
+let adminKey = sessionStorage.getItem('adminKey') || new URLSearchParams(window.location.search).get('key');
+// Seed sessionStorage from URL on first visit so refresh keeps the key
+if (adminKey) sessionStorage.setItem('adminKey', adminKey);
+
+if (adminKey) {
+  showDashboard();
+}
+
+function submitKey() {
+  const val = document.getElementById('key-input').value.trim();
+  if (!val) return;
+  adminKey = val;
+  sessionStorage.setItem('adminKey', val);
+  history.replaceState({}, '', window.location.pathname + window.location.hash);
+  showDashboard();
+}
+
+document.getElementById('key-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') submitKey();
+});
+
+function showDashboard() {
+  document.getElementById('key-overlay').classList.add('hidden');
+  initDashboard();
+}
+
+function showKeyForm(message) {
+  sessionStorage.removeItem('adminKey');
+  adminKey = null;
+  document.getElementById('key-error').textContent = message || '';
+  document.getElementById('key-input').value = '';
+  document.getElementById('key-overlay').classList.remove('hidden');
+}
+
+// ── Tab routing ───────────────────────────────────────────────────────────
+const TAB_TITLES = { analytics: 'Analytics', query: 'Ask Data', scrape: 'Scrape Audit', salary: 'Salary Data', artemis: 'Artemis' };
+let activeTab = null;
+const tabLoaded = {};
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('sidebar-overlay').classList.toggle('open');
+}
+
+function switchTab(name) {
+  if (activeTab === name) return;
+  activeTab = name;
+
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  document.getElementById('nav-' + name).classList.add('active');
+  document.getElementById('topbar-title').textContent = TAB_TITLES[name];
+  history.replaceState({}, '', window.location.pathname + '#' + name);
+
+  // Close sidebar on mobile after selecting a tab
+  if (window.innerWidth <= 768) {
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('sidebar-overlay').classList.remove('open');
+  }
+
+  if (!tabLoaded[name]) {
+    if (name === 'analytics') loadAnalytics();
+    if (name === 'query') initQueryPanel();
+    if (name === 'scrape') loadScrape();
+    if (name === 'salary') loadSalary();
+    if (name === 'errorlog') loadErrorLog();
+  }
+}
+
+window.addEventListener('hashchange', () => {
+  const hash = window.location.hash.slice(1);
+  if (hash.startsWith('d=')) {
+    // Deep link to a salary district: switch to salary tab first, then open district
+    const district = decodeURIComponent(hash.slice(2));
+    switchTab('salary');
+    // Wait for loadSalary to complete (it sets tabLoaded.salary = true when done)
+    const tryOpen = (attempts) => {
+      if (window._salaryLoaded) { openSalaryDetail(district, { pushState: false }); return; }
+      if (attempts > 0) setTimeout(() => tryOpen(attempts - 1), 200);
+    };
+    tryOpen(15);
+  } else {
+    const validTabs = ['analytics', 'query', 'scrape', 'salary'];
+    if (validTabs.includes(hash)) switchTab(hash);
+  }
+});
+
+function initDashboard() {
+  const hash = window.location.hash.slice(1);
+  const validTabs = ['analytics', 'query', 'scrape', 'salary'];
+  let startTab = 'analytics';
+  let startDistrict = null;
+  if (hash.startsWith('d=')) {
+    startTab = 'salary';
+    startDistrict = decodeURIComponent(hash.slice(2));
+  } else if (validTabs.includes(hash)) {
+    startTab = hash;
+  }
+  switchTab(startTab);
+  if (startDistrict) {
+    const tryOpen = (attempts) => {
+      if (window._salaryLoaded) { openSalaryDetail(startDistrict, { pushState: false }); return; }
+      if (attempts > 0) setTimeout(() => tryOpen(attempts - 1), 200);
+    };
+    tryOpen(15);
+  }
+  pollHealth();
+  setInterval(pollHealth, 60000);
+  pollScrapeStatus();
+}
+
+// ── Scrape status polling ─────────────────────────────────────────────────
+let _scrapeStatusInterval = null;
+let _wasRunning = false;
+
+async function pollScrapeStatus() {
+  if (!adminKey) return;
+  try {
+    const resp = await fetch('/api/admin/scrape-status', { headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const badge = document.getElementById('scrape-running-badge');
+
+    if (data.running) {
+      badge.style.display = 'block';
+      _wasRunning = true;
+      // Poll frequently while running
+      if (!_scrapeStatusInterval) {
+        _scrapeStatusInterval = setInterval(pollScrapeStatus, 5000);
+      }
+    } else {
+      badge.style.display = 'none';
+      if (_wasRunning) {
+        // Scrape just finished — refresh audit data and health badge
+        _wasRunning = false;
+        tabLoaded.scrape = false;
+        if (activeTab === 'scrape') loadScrape();
+        pollHealth();
+      }
+      // Back to slow polling
+      if (_scrapeStatusInterval) {
+        clearInterval(_scrapeStatusInterval);
+        _scrapeStatusInterval = null;
+      }
+      setTimeout(pollScrapeStatus, 15000);
+    }
+  } catch {
+    setTimeout(pollScrapeStatus, 15000);
+  }
+}
+
+// ── Health badge ──────────────────────────────────────────────────────────
+async function pollHealth() {
+  if (!adminKey) return;
+  try {
+    const resp = await fetch('/api/admin/scrape-health', { headers: { 'X-Admin-Key': adminKey } });
+    if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+    const data = await resp.json();
+    renderHealthBadge(data);
+  } catch {
+    // silently ignore network errors for polling
+  }
+}
+
+function renderHealthBadge(data) {
+  const badge = document.getElementById('health-badge');
+  badge.className = 'status-' + data.status;
+  const labels = {
+    no_data:  '— No Data',
+    healthy:  '● Healthy',
+    issues:   '● Warning',
+    critical: '● Issues',
+  };
+  badge.textContent = labels[data.status] || '● Unknown';
+}
+
+// ── Analytics tab ─────────────────────────────────────────────────────────
+async function loadAnalytics(force) {
+  if (!adminKey) return;
+  if (tabLoaded.analytics && !force) return;
+  tabLoaded.analytics = true;
+
+  const err = document.getElementById('analytics-error');
+  const loading = document.getElementById('analytics-loading');
+  const content = document.getElementById('analytics-content');
+  err.style.display = 'none';
+  loading.style.display = 'block';
+  content.style.display = 'none';
+
+  try {
+    const resp = await fetch('/api/admin/analytics?days=30', { headers: { 'X-Admin-Key': adminKey } });
+    if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const data = await resp.json();
+
+    document.getElementById('total-views').textContent = (data.total_pageviews ?? 0).toLocaleString();
+    document.getElementById('unique-visitors').textContent = (data.unique_visitors ?? 0).toLocaleString();
+    document.getElementById('total-subscribers').textContent = (data.total_subscribers ?? 0).toLocaleString();
+    document.getElementById('active-jobs').textContent = (data.active_jobs ?? 0).toLocaleString();
+
+    const tbody = document.getElementById('daily-stats');
+    if (data.daily_stats && data.daily_stats.length > 0) {
+      tbody.innerHTML = data.daily_stats.map(day => `
+        <tr>
+          <td>${esc(day.date)}</td>
+          <td>${(day.views ?? 0).toLocaleString()}</td>
+          <td>${(day.unique_visitors ?? 0).toLocaleString()}</td>
+        </tr>`).join('');
+    } else {
+      tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;color:#666;">No data available</td></tr>';
+    }
+
+    loading.style.display = 'none';
+    content.style.display = 'block';
+
+    // Load subscriber list
+    loadSubscriberList();
+  } catch (e) {
+    loading.style.display = 'none';
+    err.style.display = 'block';
+    err.textContent = e.message;
+    tabLoaded.analytics = false;
+  }
+}
+
+async function loadSubscriberList() {
+  try {
+    const resp = await fetch('/api/admin/subscribers', { headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const subs = await resp.json();
+    const tbody = document.getElementById('subscribers-rows');
+    if (!subs.length) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#666;">No subscribers yet</td></tr>';
+    } else {
+      tbody.innerHTML = subs.map(s => {
+        const districts = (s.districts || []).join(', ') || '–';
+        const freq = s.frequency || '–';
+        const date = s.created_at ? new Date(s.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '–';
+        return `<tr>
+          <td style="font-weight:600;">${esc(s.email)}</td>
+          <td style="font-size:12px;max-width:200px;word-break:break-word;">${esc(districts)}</td>
+          <td>${esc(freq)}</td>
+          <td style="white-space:nowrap;">${esc(date)}</td>
+        </tr>`;
+      }).join('');
+    }
+    document.getElementById('subscribers-loading').style.display = 'none';
+    document.getElementById('subscribers-body').style.display = 'block';
+  } catch (e) {
+    document.getElementById('subscribers-loading').textContent = 'Failed to load subscribers.';
+  }
+}
+
+// ── Analytics Query Panel ─────────────────────────────────────────────────
+
+async function initQueryPanel() {
+  if (!adminKey) return;
+  tabLoaded.query = true;
+  const panel = document.getElementById('analytics-query-panel');
+  void panel; // tab visibility handled by CSS
+
+  // Load starter questions
+  try {
+    const resp = await fetch('/api/analytics/starter-questions', { headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const container = document.getElementById('starter-chips');
+    container.innerHTML = (data.questions || []).map(q =>
+      `<span class="starter-chip" onclick="runStarterQuestion(this)">${esc(q)}</span>`
+    ).join('');
+  } catch (e) { /* non-fatal */ }
+
+  // Allow Enter key to submit
+  document.getElementById('query-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') submitQuery();
+  });
+}
+
+function runStarterQuestion(el) {
+  document.getElementById('query-input').value = el.textContent;
+  submitQuery();
+}
+
+async function submitQuery(overrideQuestion) {
+  if (!adminKey) return;
+  const input = document.getElementById('query-input');
+  const question = overrideQuestion || input.value.trim();
+  if (!question) return;
+
+  const btn = document.getElementById('query-send-btn');
+  const loadingEl = document.getElementById('query-loading-indicator');
+  const resultEl = document.getElementById('query-result');
+  btn.disabled = true;
+  btn.textContent = '...';
+  resultEl.style.display = 'none';
+  loadingEl.style.display = 'block';
+
+  try {
+    const resp = await fetch('/api/analytics/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify({ question })
+    });
+    if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+    const data = await resp.json();
+    renderQueryResult(data);
+  } catch (e) {
+    document.getElementById('query-result-inner').innerHTML = `<div class="query-error">Request failed: ${esc(e.message)}</div>`;
+    resultEl.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Ask →';
+    loadingEl.style.display = 'none';
+  }
+}
+
+let _queryChart = null;
+
+function _destroyChart() {
+  if (_queryChart) { _queryChart.destroy(); _queryChart = null; }
+  const wrap = document.getElementById('query-chart-wrap');
+  if (wrap) wrap.style.display = 'none';
+}
+
+function _fmt(v) {
+  if (v === null || v === undefined) return '—';
+  if (typeof v === 'number') {
+    return v > 999 ? v.toLocaleString() : v;
+  }
+  return v;
+}
+
+function _drawSalaryChart(rows, queryId) {
+  const wrap = document.getElementById('query-chart-wrap');
+  const canvas = document.getElementById('query-chart');
+  _destroyChart();
+  if (!wrap || !canvas) return;
+
+  if (queryId === 'salary_yoy') {
+    // Grouped bar: 2024-2025 vs 2025-2026
+    const labels = rows.map(r => r.district.replace(' School District','').replace(' Public Schools','').replace(' Schools',''));
+    const vals24 = rows.map(r => r['2024-2025'] || 0);
+    const vals25 = rows.map(r => r['2025-2026'] || 0);
+    wrap.style.display = 'block';
+    _queryChart = new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          { label: '2024-2025', data: vals24, backgroundColor: 'rgba(30,58,95,0.75)', borderRadius: 4 },
+          { label: '2025-2026', data: vals25, backgroundColor: 'rgba(59,130,246,0.75)', borderRadius: 4 },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'top' },
+          tooltip: { callbacks: { label: ctx => '$' + ctx.parsed.y.toLocaleString() } },
+        },
+        scales: {
+          y: {
+            ticks: { callback: v => '$' + v.toLocaleString(), font: { size: 11 } },
+            grid: { color: '#f1f5f9' },
+          },
+          x: { ticks: { maxRotation: 55, minRotation: 30, font: { size: 10 } }, grid: { display: false } },
+        },
+      },
+    });
+  } else if (queryId === 'salary_lane_compare') {
+    // Grouped bar: BA / MA / MA+30 / PhD per district
+    const lanes = ['BA', 'MA', 'MA+30', 'PhD'];
+    const laneColors = {
+      'BA':    'rgba(30,58,95,0.78)',
+      'MA':    'rgba(59,130,246,0.78)',
+      'MA+30': 'rgba(16,185,129,0.78)',
+      'PhD':   'rgba(139,92,246,0.78)',
+    };
+    const labels = rows.map(r => r.district.replace(' School District','').replace(' Public Schools','').replace(' Schools',''));
+    const datasets = lanes
+      .filter(l => rows.some(r => r[l] != null))
+      .map(l => ({
+        label: l,
+        data: rows.map(r => r[l] || 0),
+        backgroundColor: laneColors[l],
+        borderRadius: 4,
+      }));
+    wrap.style.display = 'block';
+    _queryChart = new Chart(canvas, {
+      type: 'bar',
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'top' },
+          tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': $' + ctx.parsed.y.toLocaleString() } },
+        },
+        scales: {
+          y: {
+            ticks: { callback: v => '$' + v.toLocaleString(), font: { size: 11 } },
+            grid: { color: '#f1f5f9' },
+          },
+          x: { ticks: { maxRotation: 55, minRotation: 30, font: { size: 10 } }, grid: { display: false } },
+        },
+      },
+    });
+  } else if (queryId === 'salary_comparison') {
+    // Single bar sorted by salary, colored by school_year
+    const years = [...new Set(rows.map(r => r.school_year))].sort();
+    const colors = { '2024-2025': 'rgba(30,58,95,0.75)', '2025-2026': 'rgba(59,130,246,0.75)' };
+    const datasets = years.map(yr => ({
+      label: yr,
+      data: rows.filter(r => r.school_year === yr).map(r => ({ x: r.district.replace(' School District','').replace(' Public Schools','').replace(' Schools',''), y: r.salary })),
+      backgroundColor: colors[yr] || 'rgba(99,102,241,0.7)',
+      borderRadius: 4,
+    }));
+    wrap.style.display = 'block';
+    _queryChart = new Chart(canvas, {
+      type: 'bar',
+      data: { datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'top' },
+          tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': $' + ctx.parsed.y.toLocaleString() } },
+        },
+        scales: {
+          y: {
+            ticks: { callback: v => '$' + v.toLocaleString(), font: { size: 11 } },
+            grid: { color: '#f1f5f9' },
+          },
+          x: { ticks: { maxRotation: 55, minRotation: 30, font: { size: 10 } }, grid: { display: false } },
+        },
+      },
+    });
+  }
+}
+
+function renderQueryResult(data) {
+  const el = document.getElementById('query-result');
+  const inner = document.getElementById('query-result-inner');
+  _destroyChart();
+  let html = '';
+
+  if (data.error) {
+    inner.innerHTML = `<div class="query-error">${esc(data.error)}</div>`;
+    el.style.display = 'block';
+    return;
+  }
+
+  if (data.disambiguation) {
+    const d = data.disambiguation;
+    inner.innerHTML = `
+      <div class="query-disambiguation">
+        <p>${esc(d.message)}</p>
+        <div class="disambiguation-btns">
+          ${d.matches.map(m =>
+            `<button class="disambiguation-btn" onclick="resolveDisambiguation('${esc(m)}')">${esc(m)}</button>`
+          ).join('')}
+        </div>
+      </div>`;
+    el.style.display = 'block';
+    return;
+  }
+
+  if (data.explanation) {
+    html += `<div class="query-result-explanation">${esc(data.explanation)}</div>`;
+  }
+
+  if (data.query_id && data.params) {
+    const paramStr = Object.entries(data.params)
+      .filter(([,v]) => v !== null && v !== undefined)
+      .map(([k,v]) => `${k}: ${v}`).join(' · ');
+    html += `<div class="query-result-meta">Query: <strong>${esc(data.query_id)}</strong>${paramStr ? ' · ' + esc(paramStr) : ''}</div>`;
+  }
+
+  const rows = Array.isArray(data.data) ? data.data : (data.data ? [data.data] : []);
+
+  // Draw chart for salary queries
+  if (rows.length > 0 && ['salary_yoy', 'salary_comparison', 'salary_lane_compare'].includes(data.query_id)) {
+    _drawSalaryChart(rows, data.query_id);
+  }
+
+  if (rows.length === 0) {
+    html += `<div class="section-empty">No results found.</div>`;
+  } else {
+    const cols = Object.keys(rows[0]);
+    html += `<div class="query-result-table"><table>
+      <thead><tr>${cols.map(c => `<th>${esc(c.replace(/_/g,' '))}</th>`).join('')}</tr></thead>
+      <tbody>
+        ${rows.map(row => `<tr>${cols.map(c => {
+          const v = row[c];
+          const isChange = c === 'change_%';
+          const fmt = isChange && v !== null ? (v > 0 ? '+' : '') + v + '%' : _fmt(v);
+          const color = isChange && v !== null ? (v > 0 ? 'color:#16a34a' : v < 0 ? 'color:#dc2626' : '') : '';
+          return `<td style="${color}">${esc(String(fmt))}</td>`;
+        }).join('')}</tr>`).join('')}
+      </tbody>
+    </table></div>`;
+  }
+
+  inner.innerHTML = html;
+  el.style.display = 'block';
+}
+
+function resolveDisambiguation(districtName) {
+  const input = document.getElementById('query-input');
+  const original = input.value.trim();
+  // Append the exact district name so Gemini has no ambiguity
+  input.value = original + ` — district: ${districtName}`;
+  submitQuery();
+}
+
+// ── Scrape Audit tab ──────────────────────────────────────────────────────
+async function loadScrape(force) {
+  if (!adminKey) return;
+  if (tabLoaded.scrape && !force) return;
+  tabLoaded.scrape = true;
+
+  const err = document.getElementById('scrape-error');
+  const loading = document.getElementById('scrape-loading');
+  const content = document.getElementById('scrape-content');
+  err.style.display = 'none';
+  loading.style.display = 'block';
+  content.style.display = 'none';
+
+  try {
+    const resp = await fetch('/api/admin/scrape-audit', { headers: { 'X-Admin-Key': adminKey } });
+    if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const data = await resp.json();
+
+    loading.style.display = 'none';
+    content.style.display = 'block';
+    renderScrape(data);
+  } catch (e) {
+    loading.style.display = 'none';
+    err.style.display = 'block';
+    err.textContent = e.message;
+    tabLoaded.scrape = false;
+  }
+}
+
+function renderScrape(data) {
+  const noData = document.getElementById('scrape-no-data');
+  const auditData = document.getElementById('scrape-audit-data');
+
+  if (data.status === 'no_data') {
+    noData.style.display = 'block';
+    auditData.style.display = 'none';
+    document.getElementById('scrape-timestamp').textContent = 'No scrape run yet';
+    return;
+  }
+
+  noData.style.display = 'none';
+  auditData.style.display = 'block';
+
+  const ts = data.timestamp ? new Date(data.timestamp).toLocaleString() : 'Unknown';
+  document.getElementById('scrape-timestamp').textContent = 'Last run: ' + ts;
+
+  const s = data.summary || {};
+  const cards = [
+    { label: 'New Jobs',           value: s.new_jobs ?? 0,                cls: '' },
+    { label: 'Excluded',           value: s.excluded_count ?? 0,          cls: s.excluded_count > 0 ? 'warn' : '' },
+    { label: 'Missing Locations',  value: s.missing_location_count ?? 0,  cls: s.missing_location_count > 0 ? 'warn' : '' },
+    { label: 'Zero Districts',     value: s.zero_district_count ?? 0,     cls: s.zero_district_count > 0 ? 'alert' : '' },
+    { label: 'Stale Districts',    value: s.stale_district_count ?? 0,    cls: s.stale_district_count > 0 ? 'alert' : '' },
+    { label: 'Auto-Disabled',      value: s.auto_disabled_count ?? 0,     cls: s.auto_disabled_count > 0 ? 'alert' : '' },
+    { label: 'URL Updates',        value: s.url_updates_count ?? 0,       cls: s.url_updates_count > 0 ? 'warn' : '' },
+  ];
+  document.getElementById('summary-cards').innerHTML = cards.map(c => `
+    <div class="stat-card ${c.cls}">
+      <div class="stat-label">${c.label}</div>
+      <div class="stat-value">${c.value}</div>
+    </div>`).join('');
+
+  // Alerts
+  let alertsHtml = '';
+  if ((data.auto_disabled_districts || []).length > 0) {
+    alertsHtml += `<div class="alert-box red">
+      <strong>Auto-Disabled Districts (5 consecutive zero-job runs):</strong>
+      ${data.auto_disabled_districts.map(d => `
+        <span style="margin-left:8px;">${esc(d)}</span>
+        <button onclick="reEnableDistrict(${JSON.stringify(d)})" style="margin-left:6px;padding:2px 8px;font-size:11px;background:#fff;border:1px solid #c53030;color:#c53030;border-radius:4px;cursor:pointer;">Re-enable</button>
+      `).join('')}
+    </div>`;
+  }
+  if ((data.stale_districts || []).length > 0) {
+    const list = data.stale_districts.map(sd => {
+      const drop = sd.previous > 0 ? Math.round((1 - sd.current / sd.previous) * 100) : 100;
+      return `<span style="white-space:nowrap;"><strong>${esc(sd.name)}</strong>: ${sd.previous} &rarr; ${sd.current} (&#8722;${drop}%) <button onclick="dismissStaleAlert('${esc(sd.name).replace(/'/g,"\\'")}',this)" style="font-size:11px;padding:1px 6px;border:1px solid #c05621;border-radius:4px;background:#fff;color:#c05621;cursor:pointer;margin-left:4px;">✕ dismiss</button></span>`;
+    }).join(' &nbsp; ');
+    alertsHtml += `<div class="alert-box orange">
+      <strong>Stale Districts (&gt;50% job count drop):</strong><br style="margin-bottom:4px;"> ${list}
+    </div>`;
+  }
+  if ((data.url_updated_districts || []).length > 0) {
+    const list = data.url_updated_districts.map(u => `<strong>${esc(u.name)}</strong>: redirect detected`).join(', ');
+    alertsHtml += `<div class="alert-box blue">
+      <strong>URL Redirects Detected and Updated:</strong> ${list}
+    </div>`;
+  }
+  document.getElementById('alerts-section').innerHTML = alertsHtml;
+
+  // District health table
+  const health = data.district_health || [];
+  if (!health.length) {
+    document.getElementById('district-health-body').innerHTML = '<p class="section-empty">No district data.</p>';
+  } else {
+    const rows = health.map(d => buildDistrictRow(d)).join('');
+    document.getElementById('district-health-body').innerHTML = `
+      <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
+      <table style="min-width:520px;">
+        <thead><tr><th>District</th><th>Jobs</th><th>Last New Job</th><th>24h Δ</th><th>Scraper</th><th>Status</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      </div>`;
+  }
+
+  // Excluded jobs
+  const excluded = data.excluded_jobs || [];
+  if (!excluded.length) {
+    document.getElementById('excluded-jobs-body').innerHTML = '<p class="section-empty">No excluded jobs this run.</p>';
+  } else {
+    const rows = excluded.map(j => `<tr>
+      <td>${esc(j.title)}</td>
+      <td>${esc(j.district)}</td>
+      <td><span class="badge badge-orange">${esc(j.reason)}</span></td>
+    </tr>`).join('');
+    document.getElementById('excluded-jobs-body').innerHTML = `
+      <table>
+        <thead><tr><th>Title</th><th>District</th><th>Exclusion Reason</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  }
+
+  // Missing locations
+  const missing = data.missing_location_jobs || [];
+  if (!missing.length) {
+    document.getElementById('missing-locations-body').innerHTML = '<p class="section-empty">No missing locations this run.</p>';
+  } else {
+    const rows = missing.map(j => `<tr>
+      <td>${esc(j.title)}</td>
+      <td>${esc(j.district)}</td>
+    </tr>`).join('');
+    document.getElementById('missing-locations-body').innerHTML = `
+      <table>
+        <thead><tr><th>Title</th><th>District</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  }
+
+  // Footer
+  const db = data.db || {};
+  document.getElementById('scrape-footer').innerHTML = `
+    <span>Subscribers: <strong>${(db.total_subscribers ?? '–').toLocaleString()}</strong></span>
+    <span>Active Jobs: <strong>${(db.total_active_jobs ?? '–').toLocaleString()}</strong></span>
+    <span>DB Last Scrape: <strong>${db.last_scrape_time ? new Date(db.last_scrape_time).toLocaleString() : '–'}</strong></span>`;
+}
+
+async function triggerScrape() {
+  if (!adminKey) return;
+  try {
+    const resp = await fetch('/api/admin/trigger-scrape', { method: 'POST', headers: { 'X-Admin-Key': adminKey } });
+    const data = await resp.json();
+    alert(data.message || 'Scrape triggered.');
+    // Start fast polling immediately so indicator appears right away
+    if (!_scrapeStatusInterval) {
+      _wasRunning = true;
+      document.getElementById('scrape-running-badge').style.display = 'block';
+      _scrapeStatusInterval = setInterval(pollScrapeStatus, 5000);
+    }
+  } catch (e) {
+    alert('Failed to trigger scrape: ' + e.message);
+  }
+}
+
+async function reEnableDistrict(districtName) {
+  if (!adminKey) return;
+  if (!confirm(`Re-enable "${districtName}"? It will be scraped on the next run.`)) return;
+  try {
+    const resp = await fetch(
+      `/api/admin/enable-district?district=${encodeURIComponent(districtName)}`,
+      { method: 'POST', headers: { 'X-Admin-Key': adminKey } }
+    );
+    const data = await resp.json();
+    if (resp.ok) {
+      alert(data.message || `${districtName} re-enabled.`);
+      loadScrape(true);
+    } else {
+      alert('Error: ' + (data.detail || 'Unknown error'));
+    }
+  } catch (e) {
+    alert('Failed to re-enable: ' + e.message);
+  }
+}
+
+// ── District row helpers ──────────────────────────────────────────────────
+function buildDistrictRow(d) {
+  // Status badge
+  let badge;
+  if (d.error) {
+    badge = `<span class="badge badge-red badge-clickable" onclick="showErrorModal('${esc(d.name).replace(/'/g,"\\'")}', this.closest('tr').dataset.error)" title="Click to view error">Error</span>`;
+  } else if (d.disabled) {
+    badge = '<span class="badge badge-red">Disabled</span>';
+  } else if (d.stale) {
+    badge = '<span class="badge badge-orange">Stale</span>';
+  } else if (d.zero) {
+    badge = '<span class="badge badge-red">Zero</span>';
+  } else {
+    badge = '<span class="badge badge-green">OK</span>';
+  }
+  if (d.silent_failure) {
+    badge += ' <span class="badge badge-orange" title="Returned 0 jobs on last 3 consecutive successful runs — selector may be broken">⚠ Silent</span>';
+  }
+
+  // Last new job (relative time)
+  const lastNew = d.last_new_job ? relativeDate(d.last_new_job) : '–';
+  const lastNewCls = lastNewAge(d.last_new_job);
+
+  // 24h delta
+  const delta = delta24h(d.new_24h, d.new_prev_24h);
+
+  const safeName = esc(d.name);
+  return `<tr data-district="${safeName}" data-error="${esc(d.error || '')}">
+    <td>${safeName}</td>
+    <td>${d.jobs}</td>
+    <td class="${lastNewCls}">${lastNew}</td>
+    <td>${delta}</td>
+    <td><span class="badge badge-gray">${esc(d.scraper || '–')}</span></td>
+    <td>
+      ${badge}
+      <button class="rescrape-btn" onclick="rescrapeDistrict('${safeName.replace(/'/g,"\\'")}')" title="Re-scrape this district">🔄</button>
+    </td>
+  </tr>`;
+}
+
+function relativeDate(iso) {
+  if (!iso) return '–';
+  const days = Math.floor((Date.now() - new Date(iso)) / 86400000);
+  if (days === 0) return 'Today';
+  if (days === 1) return '1d ago';
+  if (days < 30) return days + 'd ago';
+  return Math.floor(days / 30) + 'mo ago';
+}
+
+function lastNewAge(iso) {
+  if (!iso) return 'change-zero';
+  const days = Math.floor((Date.now() - new Date(iso)) / 86400000);
+  if (days <= 3) return 'change-positive';
+  if (days <= 14) return '';
+  return 'change-negative';
+}
+
+function delta24h(new24h, prev24h) {
+  if (new24h === 0 && prev24h === 0) return '<span class="change-zero">–</span>';
+  const diff = new24h - prev24h;
+  const arrow = diff > 0 ? '↑' : diff < 0 ? '↓' : '→';
+  const cls = diff > 0 ? 'change-positive' : diff < 0 ? 'change-negative' : 'change-zero';
+  return `<span class="${cls}" title="${prev24h} in prior 24h">${new24h} ${arrow}</span>`;
+}
+
+function updateDistrictRow(name, data) {
+  const rows = document.querySelectorAll('#district-health-body tbody tr');
+  const row = [...rows].find(r => r.getAttribute('data-district') === name);
+  if (!row) return;
+  const newHtml = buildDistrictRow(data);
+  const tmp = document.createElement('tbody');
+  tmp.innerHTML = newHtml;
+  row.replaceWith(tmp.firstElementChild);
+}
+
+// ── Single-district rescrape ──────────────────────────────────────────────
+async function rescrapeDistrict(name) {
+  if (!adminKey) return;
+  const rows = document.querySelectorAll('#district-health-body tbody tr');
+  const row = [...rows].find(r => r.getAttribute('data-district') === name);
+  const btn = row ? row.querySelector('.rescrape-btn') : null;
+
+  if (btn) { btn.disabled = true; btn.classList.add('spinning'); }
+
+  // Insert progress text span next to button
+  let progressSpan = null;
+  if (btn) {
+    progressSpan = document.createElement('span');
+    progressSpan.className = 'rescrape-progress';
+    progressSpan.textContent = 'Starting\u2026';
+    btn.parentNode.insertBefore(progressSpan, btn.nextSibling);
+  }
+
+  try {
+    // Launch async job
+    const resp = await fetch(
+      `/api/admin/rescrape?district=${encodeURIComponent(name)}&key=${encodeURIComponent(adminKey)}`,
+      { method: 'POST' }
+    );
+    if (resp.status === 403) { showKeyForm('Invalid admin key.'); if (progressSpan) progressSpan.remove(); return; }
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const { job_id } = await resp.json();
+
+    // Poll for progress
+    const poll = setInterval(async () => {
+      try {
+        const pr = await fetch(`/api/admin/rescrape/${job_id}?key=${encodeURIComponent(adminKey)}`);
+        if (!pr.ok) { clearInterval(poll); throw new Error('HTTP ' + pr.status); }
+        const job = await pr.json();
+
+        if (progressSpan) progressSpan.textContent = job.progress || '';
+
+        if (job.status === 'done') {
+          clearInterval(poll);
+          if (progressSpan) progressSpan.remove();
+          updateDistrictRow(name, job.result);
+          pollHealth();
+        } else if (job.status === 'error') {
+          clearInterval(poll);
+          if (progressSpan) progressSpan.remove();
+          alert('Rescrape failed for ' + name + ': ' + (job.error || 'Unknown error'));
+          if (btn) { btn.disabled = false; btn.classList.remove('spinning'); }
+        }
+      } catch (pollErr) {
+        clearInterval(poll);
+        if (progressSpan) progressSpan.remove();
+        alert('Rescrape polling failed: ' + pollErr.message);
+        if (btn) { btn.disabled = false; btn.classList.remove('spinning'); }
+      }
+    }, 800);
+  } catch (e) {
+    if (progressSpan) progressSpan.remove();
+    alert('Rescrape failed for ' + name + ': ' + e.message);
+    if (btn) { btn.disabled = false; btn.classList.remove('spinning'); }
+  }
+}
+
+function showErrorModal(district, errorMsg) {
+  document.getElementById('error-modal-title').textContent = district + ' — Error Details';
+  document.getElementById('error-modal-body').textContent = errorMsg || '(no error message captured)';
+  document.getElementById('error-modal').classList.add('open');
+}
+
+function closeErrorModal() {
+  document.getElementById('error-modal').classList.remove('open');
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeErrorModal(); closeAuditModal(); }
+});
+
+// ── Audit issues modal ────────────────────────────────────────────────────
+let _auditModalDistrict = '';
+
+function showAuditModal(districtName, issuesJson) {
+  _auditModalDistrict = districtName;
+  let issues;
+  try { issues = JSON.parse(issuesJson); } catch(e) { issues = []; }
+
+  document.getElementById('audit-modal-title').textContent = districtName + ' — Audit Issues';
+
+  const rows = issues.map((issue, idx) => {
+    const canVerify = issue.key && issue.lane != null && issue.step != null;
+    const verifyBtn = canVerify
+      ? `<button onclick="verifyOverride('${esc(districtName)}','${esc(issue.lane)}',${issue.step},${idx})" id="verify-btn-${idx}" style="padding:4px 10px;font-size:11px;background:#276749;color:#fff;border:none;border-radius:4px;cursor:pointer;white-space:nowrap;">Verify</button>`
+      : '<span style="font-size:11px;color:#aaa;">schedule-level</span>';
+    return `<div style="display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid #eee;">
+      <div style="flex:1;font-size:13px;color:#333;line-height:1.4;">${esc(issue.message)}</div>
+      <div style="flex-shrink:0;">${verifyBtn}</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('audit-modal-body').innerHTML = rows || '<p style="color:#888;font-size:13px;">No issues.</p>';
+  document.getElementById('audit-modal').style.display = 'flex';
+}
+
+function closeAuditModal() {
+  document.getElementById('audit-modal').style.display = 'none';
+}
+
+async function verifyOverride(districtName, lane, step, btnIdx) {
+  const btn = document.getElementById('verify-btn-' + btnIdx);
+  const note = prompt(`Verify ${lane} step ${step} for ${districtName}?\n\nOptional note (e.g. "Confirmed pg.12 of CBA"): `, '') ;
+  if (note === null) return; // user cancelled
+
+  btn.disabled = true;
+  btn.textContent = 'Saving…';
+  try {
+    const resp = await fetch('/api/admin/salary-wizard/verify-override', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify({ district_name: districtName, lane, step, note }),
+    });
+    if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail || resp.statusText); }
+    btn.textContent = '✓ Verified';
+    btn.style.background = '#888';
+    // Refresh salary coverage so the issue disappears
+    tabLoaded.salary = false;
+    loadSalary(true);
+  } catch(e) {
+    btn.disabled = false;
+    btn.textContent = 'Verify';
+    alert('Error: ' + e.message);
+  }
+}
+
+// ── Error Log ─────────────────────────────────────────────────────────────
+let _errorlogTimer = null;
+
+const _SCRAPER_COLORS = {
+  boarddocs:  { bg: '#dbeafe', text: '#1d4ed8' },
+  wayback:    { bg: '#d1fae5', text: '#065f46' },
+  ddg:        { bg: '#fce7f3', text: '#9d174d' },
+  direct:     { bg: '#fef9c3', text: '#854d0e' },
+  diligent:   { bg: '#ede9fe', text: '#5b21b6' },
+  boardbook:  { bg: '#fee2e2', text: '#991b1b' },
+  google:     { bg: '#f0fdf4', text: '#166534' },
+};
+
+function _scraperBadge(src) {
+  const c = _SCRAPER_COLORS[src.toLowerCase()] || { bg: '#f1f5f9', text: '#475569' };
+  return `<span style="background:${c.bg};color:${c.text};border-radius:4px;padding:1px 7px;font-size:11px;font-weight:600;">${esc(src)}</span>`;
+}
+
+async function loadErrorLog(force) {
+  if (!force && tabLoaded['errorlog']) return;
+  tabLoaded['errorlog'] = true;
+
+  document.getElementById('errorlog-loading').style.display = 'block';
+  document.getElementById('errorlog-content').style.display  = 'none';
+  document.getElementById('errorlog-error').style.display    = 'none';
+
+  try {
+    const resp = await fetch('/api/admin/artemis-log', {
+      headers: { 'X-Admin-Key': adminKey },
+    });
+    if (!resp.ok) throw new Error(resp.statusText);
+    const data = await resp.json();
+
+    // Meta line
+    const fi = data.file;
+    let metaText = fi.exists
+      ? `${fi.total_lines} lines · ${(fi.size / 1024).toFixed(1)} KB · last modified ${new Date(fi.last_modified).toLocaleString()}`
+      : 'error.log not found — run artemis CLI to generate it';
+    document.getElementById('errorlog-meta').textContent = metaText;
+
+    // Summary badges
+    const sumEl = document.getElementById('errorlog-summary');
+    sumEl.innerHTML = '';
+    const total = Object.values(data.summary).reduce((a, b) => a + b, 0);
+    if (total > 0) {
+      sumEl.innerHTML = `<span style="font-size:13px;color:#64748b;margin-right:4px;">Errors by scraper:</span>`;
+      for (const [src, cnt] of Object.entries(data.summary)) {
+        const c = _SCRAPER_COLORS[src] || { bg: '#f1f5f9', text: '#475569' };
+        sumEl.innerHTML += `<span style="background:${c.bg};color:${c.text};border-radius:20px;padding:3px 10px;font-size:12px;font-weight:600;">${esc(src)} ${cnt}</span>`;
+      }
+    } else {
+      sumEl.innerHTML = `<span style="font-size:13px;color:#22c55e;font-weight:600;">✓ No errors recorded in log file</span>`;
+    }
+
+    // Dig job logs
+    const digsEl = document.getElementById('errorlog-digs');
+    digsEl.innerHTML = '';
+    const digs = (data.recent_digs || []).filter(d => d.log_tail && d.log_tail.length > 0);
+    if (digs.length > 0) {
+      digsEl.innerHTML = `<h2 style="font-size:15px;font-weight:600;color:#1e293b;margin-bottom:10px;">Recent Big Dig Sessions</h2>`;
+      for (const dig of digs.reverse()) {
+        const statusColor = dig.status === 'done' ? '#22c55e' : dig.status === 'error' ? '#ef4444' : '#f59e0b';
+        const logHtml = dig.log_tail.map(line => {
+          let rowColor = '#1e293b';
+          if (line.includes('[DISCARDED_NOISE]')) rowColor = '#94a3b8';
+          else if (line.includes('ERROR') || line.includes('error')) rowColor = '#ef4444';
+          else if (line.includes('_FOUND]') || line.includes('downloaded')) rowColor = '#16a34a';
+          else if (line.includes('INSTANT WIN')) rowColor = '#7c3aed';
+          return `<div style="font-size:11px;font-family:monospace;line-height:1.5;color:${rowColor};">${esc(line)}</div>`;
+        }).join('');
+        digsEl.innerHTML += `
+          <details style="border:1px solid #e2e8f0;border-radius:8px;margin-bottom:10px;overflow:hidden;" open>
+            <summary style="padding:10px 14px;background:#f8fafc;cursor:pointer;font-size:13px;font-weight:600;color:#1e293b;list-style:none;display:flex;align-items:center;gap:8px;">
+              <span style="width:8px;height:8px;border-radius:50%;background:${statusColor};display:inline-block;flex-shrink:0;"></span>
+              Job ${esc(dig.job_id.slice(0,8))}…
+              <span style="font-weight:400;color:#64748b;font-size:12px;">${dig.districts_done}/${dig.total_districts} districts · ${esc(dig.status)}</span>
+            </summary>
+            <div style="padding:12px 14px;background:#0f172a;max-height:280px;overflow-y:auto;">${logHtml}</div>
+          </details>`;
+      }
+    }
+
+    // File table
+    document.getElementById('errorlog-loading').style.display = 'none';
+    document.getElementById('errorlog-content').style.display = 'block';
+
+    const entries = data.entries || [];
+    const tbody = document.getElementById('errorlog-tbody');
+    if (entries.length === 0) {
+      document.getElementById('errorlog-empty').style.display = 'block';
+      document.getElementById('errorlog-table').style.display = 'none';
+    } else {
+      document.getElementById('errorlog-empty').style.display = 'none';
+      document.getElementById('errorlog-table').style.display = 'table';
+      tbody.innerHTML = entries.slice().reverse().map(e => {
+        const rowBg = e.kind === 'error' ? '' : 'background:#fffbeb;';
+        return `<tr style="${rowBg}border-bottom:1px solid #f1f5f9;">
+          <td style="padding:7px 12px;white-space:nowrap;color:#64748b;font-family:monospace;font-size:11px;">${esc(e.timestamp)}</td>
+          <td style="padding:7px 12px;font-size:12px;white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis;" title="${esc(e.district)}">${esc(e.district || '—')}</td>
+          <td style="padding:7px 12px;">${e.source ? _scraperBadge(e.source) : '—'}</td>
+          <td style="padding:7px 12px;color:#ef4444;font-size:12px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(e.error)}">${esc(e.error || '—')}</td>
+          <td style="padding:7px 12px;font-size:11px;color:#94a3b8;font-family:monospace;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(e.url)}">
+            ${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener" style="color:#3b82f6;text-decoration:none;">${esc(e.url.replace(/^https?:\/\//, '').slice(0,60))}…</a>` : '—'}
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    const fileInfoEl = document.getElementById('errorlog-fileinfo');
+    fileInfoEl.textContent = fi.exists ? `showing last 200 of ${fi.total_lines} lines` : '';
+
+  } catch (err) {
+    document.getElementById('errorlog-loading').style.display = 'none';
+    document.getElementById('errorlog-error').textContent = 'Failed to load error log: ' + err.message;
+    document.getElementById('errorlog-error').style.display = 'block';
+  }
+}
+
+function toggleErrorLogRefresh(on) {
+  if (_errorlogTimer) { clearInterval(_errorlogTimer); _errorlogTimer = null; }
+  if (on) _errorlogTimer = setInterval(() => loadErrorLog(true), 10000);
+}
+
+// ── Calibration ───────────────────────────────────────────────────────────
+async function runCalibration() {
+  const btn = document.getElementById('calib-btn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Analysing…';
+
+  const modal = document.getElementById('calib-modal');
+  const body  = document.getElementById('calib-body');
+  modal.style.display = 'flex';
+  body.innerHTML = '<div style="text-align:center;padding:40px;color:#64748b;">Running calibration over all log data…</div>';
+
+  try {
+    const resp = await fetch('/api/admin/artemis-calibrate', {
+      method: 'POST',
+      headers: { 'X-Admin-Key': adminKey },
+    });
+    if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail || resp.statusText); }
+    const r = await resp.json();
+    body.innerHTML = _renderCalibReport(r);
+  } catch (err) {
+    body.innerHTML = `<div style="color:#ef4444;padding:16px;background:#fef2f2;border-radius:8px;">Error: ${esc(err.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🎛️ Run Calibration';
+  }
+}
+
+function closeCalib() {
+  document.getElementById('calib-modal').style.display = 'none';
+}
+
+function _renderCalibReport(r) {
+  const s = r.summary || {};
+  const note = r._note ? `<div style="background:#fef9c3;border:1px solid #fde68a;border-radius:8px;padding:12px 16px;margin-bottom:20px;font-size:13px;color:#92400e;">${esc(r._note)}</div>` : '';
+  const src  = r._sources ? `<p style="color:#94a3b8;font-size:12px;margin-top:8px;">Sources: ${r._sources.disk_lines} disk lines + ${r._sources.memory_lines} in-memory lines</p>` : '';
+
+  // ── Summary badges
+  const badges = `
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:24px;">
+      <div style="background:#f1f5f9;border-radius:10px;padding:14px 20px;min-width:120px;text-align:center;">
+        <div style="font-size:26px;font-weight:700;color:#1e293b;">${s.total_discarded_noise ?? 0}</div>
+        <div style="font-size:12px;color:#64748b;margin-top:2px;">DISCARDED_NOISE entries</div>
+      </div>
+      <div style="background:#dbeafe;border-radius:10px;padding:14px 20px;min-width:120px;text-align:center;">
+        <div style="font-size:26px;font-weight:700;color:#1d4ed8;">${s.near_misses_300_399 ?? 0}</div>
+        <div style="font-size:12px;color:#1d4ed8;margin-top:2px;">Near-misses (300–399)</div>
+      </div>
+      <div style="background:#fee2e2;border-radius:10px;padding:14px 20px;min-width:120px;text-align:center;">
+        <div style="font-size:26px;font-weight:700;color:#991b1b;">${s.kill_switch_false_negatives ?? 0}</div>
+        <div style="font-size:12px;color:#991b1b;margin-top:2px;">Kill-switch false negatives</div>
+      </div>
+    </div>${src}`;
+
+  // ── Calibration JSON block
+  const cj = r.calibration_json || {};
+  const jsonStr = JSON.stringify(cj, null, 2);
+  const jsonBlock = `
+    <div style="margin-bottom:24px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="font-size:14px;font-weight:700;color:#1e293b;">📋 Calibration JSON <span style="font-size:12px;font-weight:400;color:#64748b;">— paste into scorer.py</span></h3>
+        <button onclick="navigator.clipboard.writeText(${JSON.stringify(jsonStr).replace(/'/g,"&#39;")})" style="font-size:12px;padding:4px 12px;background:#1e3a5f;color:#fff;border:none;border-radius:5px;cursor:pointer;">Copy</button>
+      </div>
+      <pre style="background:#0f172a;color:#e2e8f0;border-radius:10px;padding:18px;font-size:12px;overflow-x:auto;line-height:1.6;">${esc(jsonStr)}</pre>
+    </div>`;
+
+  // ── Candidate words table
+  const words = r.all_candidate_words || [];
+  const wordsRows = words.slice(0, 15).map(w =>
+    `<tr style="border-bottom:1px solid #f1f5f9;">
+      <td style="padding:6px 10px;font-weight:600;color:#1e293b;">${esc(w.word)}</td>
+      <td style="padding:6px 10px;text-align:center;">${w.frequency}</td>
+      <td style="padding:6px 10px;text-align:center;">
+        <span style="background:#dbeafe;color:#1d4ed8;border-radius:4px;padding:2px 8px;font-size:12px;font-weight:600;">+${w.suggested_weight}</span>
+      </td>
+    </tr>`
+  ).join('');
+  const wordsSection = words.length ? `
+    <div style="margin-bottom:24px;">
+      <h3 style="font-size:14px;font-weight:700;color:#1e293b;margin-bottom:10px;">🔍 Candidate Keywords from Near-Misses</h3>
+      <p style="font-size:13px;color:#64748b;margin-bottom:10px;">Words that appear frequently in 300–399 near-misses but aren't in the scorer yet.</p>
+      <table style="width:100%;border-collapse:collapse;font-size:13px;">
+        <thead><tr style="background:#f8fafc;"><th style="padding:8px 10px;text-align:left;color:#64748b;font-weight:600;">Word</th><th style="padding:8px 10px;color:#64748b;font-weight:600;">Near-miss freq.</th><th style="padding:8px 10px;color:#64748b;font-weight:600;">Suggested weight</th></tr></thead>
+        <tbody>${wordsRows || '<tr><td colspan="3" style="padding:12px;color:#94a3b8;text-align:center;">No candidate words found — need more near-miss data.</td></tr>'}</tbody>
+      </table>
+    </div>` : '';
+
+  // ── Near-miss details
+  const nm = r.near_miss_details || [];
+  const nmRows = nm.map(e =>
+    `<tr style="border-bottom:1px solid #f1f5f9;">
+      <td style="padding:6px 10px;text-align:center;"><span style="background:#dbeafe;color:#1d4ed8;border-radius:4px;padding:2px 7px;font-size:12px;font-weight:600;">${e.score}</span></td>
+      <td style="padding:6px 10px;font-size:12px;font-family:monospace;color:#475569;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(e.text)}">${esc(e.text)}</td>
+    </tr>`
+  ).join('');
+  const nmSection = nm.length ? `
+    <details style="margin-bottom:24px;">
+      <summary style="cursor:pointer;font-size:14px;font-weight:700;color:#1e293b;padding:10px 0;">📄 Near-Miss Details (${nm.length})</summary>
+      <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:10px;">
+        <thead><tr style="background:#f8fafc;"><th style="padding:8px 10px;text-align:left;color:#64748b;font-weight:600;width:80px;">Score</th><th style="padding:8px 10px;text-align:left;color:#64748b;font-weight:600;">Title / URL</th></tr></thead>
+        <tbody>${nmRows}</tbody>
+      </table>
+    </details>` : '';
+
+  // ── Kill-switch review
+  const ks = r.kill_switch_review || [];
+  const ksSection = ks.length ? `
+    <details style="margin-bottom:24px;">
+      <summary style="cursor:pointer;font-size:14px;font-weight:700;color:#991b1b;padding:10px 0;">⚠️ Kill-Switch Review (${ks.length} over-triggered word${ks.length !== 1 ? 's' : ''})</summary>
+      <p style="font-size:13px;color:#64748b;margin:10px 0;">These kill-switch words blocked documents that would otherwise have scored ≥400. Consider scoping them to specific path patterns.</p>
+      ${ks.map(k => `
+        <div style="border:1px solid #fee2e2;border-radius:8px;padding:12px 16px;margin-bottom:8px;background:#fff5f5;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">
+            <span style="background:#fee2e2;color:#991b1b;border-radius:4px;padding:2px 10px;font-weight:700;font-size:13px;">${esc(k.word)}</span>
+            <span style="font-size:13px;color:#64748b;">${k.occurrences} occurrence${k.occurrences !== 1 ? 's' : ''}</span>
+          </div>
+          <div style="font-size:12px;color:#475569;">${esc(k.suggestion)}</div>
+        </div>`).join('')}
+    </details>` : '';
+
+  // ── False negative details
+  const fn = r.false_negative_details || [];
+  const fnSection = fn.length ? `
+    <details style="margin-bottom:24px;">
+      <summary style="cursor:pointer;font-size:14px;font-weight:700;color:#92400e;padding:10px 0;">🚩 False Negative Details (${fn.length})</summary>
+      <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:10px;">
+        <thead><tr style="background:#fffbeb;"><th style="padding:8px 10px;text-align:left;color:#64748b;font-weight:600;">Actual score</th><th style="padding:8px 10px;text-align:left;color:#64748b;font-weight:600;">Base score</th><th style="padding:8px 10px;text-align:left;color:#64748b;font-weight:600;">Killed by</th><th style="padding:8px 10px;text-align:left;color:#64748b;font-weight:600;">Text</th></tr></thead>
+        <tbody>${fn.map(e => `<tr style="border-bottom:1px solid #f1f5f9;">
+          <td style="padding:6px 10px;text-align:center;"><span style="background:#fee2e2;color:#991b1b;border-radius:4px;padding:2px 7px;font-size:12px;font-weight:600;">${e.score}</span></td>
+          <td style="padding:6px 10px;text-align:center;"><span style="background:#d1fae5;color:#065f46;border-radius:4px;padding:2px 7px;font-size:12px;font-weight:600;">${e.base_score}</span></td>
+          <td style="padding:6px 10px;"><span style="background:#fef3c7;color:#92400e;border-radius:4px;padding:2px 8px;font-size:12px;">${esc(e.killed_by || '—')}</span></td>
+          <td style="padding:6px 10px;font-size:12px;font-family:monospace;color:#475569;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(e.text)}">${esc(e.text)}</td>
+        </tr>`).join('')}</tbody>
+      </table>
+    </details>` : '';
+
+  return note + badges + jsonBlock + wordsSection + nmSection + ksSection + fnSection;
+}
+
+// ── Utility ───────────────────────────────────────────────────────────────
+function esc(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}

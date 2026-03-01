@@ -1,0 +1,2365 @@
+// ── admin_salary.js ── CBA hunt, salary extraction, grid editing, detail view, lanes, rules, history
+
+// CBA & Schedules — loaded lazily when tab is first opened
+let _cbaDistricts = null;
+let _cbaSourceUrls = {};  // district_name → [{school_year, source_url}, ...]
+
+async function loadCBATab() {
+  tabLoaded.cba = true;
+  // Load districts and source URLs in parallel
+  await Promise.all([loadCBADistricts(), loadCBASourceUrls()]);
+  await searchCBA();
+}
+
+async function loadCBASourceUrls() {
+  try {
+    const resp = await fetch('/api/admin/salary-source-urls?key=' + encodeURIComponent(adminKey));
+    if (!resp.ok) return;
+    const data = await resp.json();
+    _cbaSourceUrls = data.source_urls || {};
+  } catch(e) {
+    // Non-fatal — cards will just not show direct links
+  }
+}
+
+async function loadCBADistricts() {
+  if (_cbaDistricts) return _cbaDistricts;
+  const loadingEl = document.getElementById('cba-loading');
+  if (loadingEl) loadingEl.style.display = 'block';
+  try {
+    const resp = await fetch('/api/districts');
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const data = await resp.json();
+    // /api/districts returns a plain array
+    const rows = Array.isArray(data) ? data : (data.districts || []);
+    _cbaDistricts = rows.map(d => ({
+      name: d.name || d.district_name || '',
+      region: d.region || '',
+      job_board_url: d.url || '',
+    })).filter(d => d.name);
+  } catch(e) {
+    _cbaDistricts = [];
+    const errEl = document.getElementById('cba-error');
+    if (errEl) { errEl.textContent = 'Could not load districts: ' + e.message; errEl.style.display = 'block'; }
+  } finally {
+    if (loadingEl) loadingEl.style.display = 'none';
+  }
+  return _cbaDistricts;
+}
+
+async function searchCBA() {
+  const q = (document.getElementById('cba-search-input')?.value || '').trim().toLowerCase();
+  const resultsDiv = document.getElementById('cba-results');
+  const list = document.getElementById('cba-results-list');
+  const empty = document.getElementById('cba-empty');
+  const countEl = document.getElementById('cba-count');
+  const errEl = document.getElementById('cba-error');
+  if (errEl) errEl.style.display = 'none';
+
+  let districts;
+  try {
+    districts = await loadCBADistricts();
+  } catch(e) {
+    return;
+  }
+
+  const matches = q
+    ? districts.filter(d =>
+        d.name.toLowerCase().includes(q) ||
+        (d.region||'').toLowerCase().includes(q))
+    : districts;
+
+  if (matches.length === 0) {
+    if (resultsDiv) resultsDiv.style.display = 'none';
+    if (empty) empty.style.display = 'block';
+    return;
+  }
+
+  if (empty) empty.style.display = 'none';
+  if (resultsDiv) resultsDiv.style.display = 'block';
+  if (countEl) countEl.textContent = matches.length + ' district' + (matches.length === 1 ? '' : 's');
+
+  list.innerHTML = matches.map(d => {
+    const nameEnc = encodeURIComponent(d.name);
+    const storedDocs = _cbaSourceUrls[d.name] || [];
+    // Build direct-link buttons for each stored source URL, most recent first
+    const directLinks = storedDocs.slice().sort((a,b) => b.school_year.localeCompare(a.school_year)).map(doc => {
+      const url = doc.source_url.startsWith('/api/')
+        ? doc.source_url + '?key=' + encodeURIComponent(adminKey)
+        : doc.source_url;
+      return `<a href="${esc(url)}" target="_blank" rel="noopener"
+        style="font-size:12px;padding:4px 10px;background:#f0fdf4;border:1px solid #86efac;border-radius:4px;color:#166534;text-decoration:none;white-space:nowrap;font-weight:600;">
+        📄 ${esc(doc.school_year)}
+      </a>`;
+    }).join('');
+
+    return `
+    <div style="background:white;border:1px solid #e2e8f0;border-radius:8px;padding:14px;${storedDocs.length ? 'border-color:#bbf7d0;' : ''}">
+      <div style="font-weight:600;color:#1e3a5f;margin-bottom:2px;font-size:14px;">${esc(d.name)}</div>
+      <div style="font-size:12px;color:#888;margin-bottom:10px;">${d.region ? esc(d.region) : '&nbsp;'}</div>
+      ${storedDocs.length ? `<div style="margin-bottom:8px;display:flex;flex-wrap:wrap;gap:5px;"><span style="font-size:11px;color:#166534;font-weight:600;align-self:center;">Stored:</span>${directLinks}</div>` : ''}
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        <a href="https://www.google.com/search?q=${nameEnc}+collective+bargaining+agreement+PDF" target="_blank" rel="noopener"
+          style="font-size:12px;padding:4px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;color:#374151;text-decoration:none;white-space:nowrap;">
+          Search CBA
+        </a>
+        <a href="https://www.google.com/search?q=${nameEnc}+salary+schedule+2025+2026+PDF" target="_blank" rel="noopener"
+          style="font-size:12px;padding:4px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;color:#374151;text-decoration:none;white-space:nowrap;">
+          Salary Schedule
+        </a>
+        <a href="https://www.nctq.org/contract-database/search?searchTerm=${nameEnc}" target="_blank" rel="noopener"
+          style="font-size:12px;padding:4px 10px;background:#fefce8;border:1px solid #fef08a;border-radius:4px;color:#92400e;text-decoration:none;white-space:nowrap;font-weight:600;">
+          NCTQ
+        </a>
+        ${d.job_board_url ? `<a href="${esc(d.job_board_url)}" target="_blank" rel="noopener"
+          style="font-size:12px;padding:4px 10px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:4px;color:#0369a1;text-decoration:none;white-space:nowrap;">
+          Job Board
+        </a>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── Artemis ───────────────────────────────────────────────────────────────
+
+async function huntDownload(url, btn) {
+  if (!adminKey) return;
+  btn.disabled = true;
+  btn.textContent = '…';
+  try {
+    const resp = await fetch(
+      `/api/admin/proxy-pdf?url=${encodeURIComponent(url)}`,
+      { headers: { 'X-Admin-Key': adminKey } }
+    );
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const blob = await resp.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    // Use Content-Disposition filename if present, else derive from URL
+    const cd = resp.headers.get('Content-Disposition') || '';
+    const match = cd.match(/filename="([^"]+)"/);
+    a.download = match ? match[1] : (url.split('/').pop().split('?')[0] || 'document.pdf');
+    a.click();
+    URL.revokeObjectURL(a.href);
+    btn.textContent = '✓ Done';
+    btn.style.background = '#16a34a';
+  } catch (e) {
+    btn.textContent = '✗ Err';
+    btn.disabled = false;
+  }
+}
+
+async function huntSave(url, district, year, btn) {
+  if (!adminKey) return;
+  btn.disabled = true;
+  btn.textContent = '…';
+  try {
+    const r = await fetch(
+      `/api/admin/salary-wizard/district/${encodeURIComponent(district)}/source-url`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+        body: JSON.stringify({ school_year: year, source_url: url }),
+      }
+    );
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    btn.textContent = '✓ Saved';
+    btn.style.background = '#16a34a';
+    // Refresh the district cards so the new green link appears
+    tabLoaded.cba = false;
+    await loadCBASourceUrls();
+    await searchCBA();
+  } catch (e) {
+    btn.textContent = '✗ Err';
+    btn.disabled = false;
+  }
+}
+
+// ── Salary Wizard — PDF extraction ───────────────────────────────────────
+let _lastExtractionResult = null;
+const _batchResultsMap = new Map();
+
+function onPdfFilesChosen(input) {
+  const n = input.files.length;
+  document.getElementById('pdf-filename').textContent =
+    n === 0 ? 'Choose PDF(s)…' : n === 1 ? input.files[0].name : `${n} PDFs selected`;
+  document.getElementById('extract-btn').textContent =
+    n > 1 ? `Extract ${n} PDFs` : 'Extract with Gemini';
+}
+
+// ── CBA Rules Extraction ───────────────────────────────────────────────
+
+let _cbaFormattedNotes = '';   // holds the last formatted notes block
+
+async function extractCBARules() {
+  const fileInput = document.getElementById('cba-upload');
+  if (!fileInput.files.length) { alert('Choose a CBA PDF first.'); return; }
+  if (!adminKey) { alert('Enter your admin key first.'); return; }
+
+  const loadEl = document.getElementById('cba-extract-loading');
+  const errEl  = document.getElementById('cba-extract-error');
+  const btn    = document.getElementById('cba-extract-btn');
+  const resultEl = document.getElementById('cba-extraction-result');
+
+  const statusEl  = document.getElementById('cba-status-text');
+  const pctEl     = document.getElementById('cba-pct-text');
+  const barEl     = document.getElementById('cba-progress-bar');
+  const setProgress = (pct, label) => {
+    if (barEl)    barEl.style.width = pct + '%';
+    if (pctEl)    pctEl.textContent  = pct + '%';
+    if (statusEl) statusEl.textContent = label;
+  };
+
+  loadEl.style.display = 'block';
+  errEl.style.display  = 'none';
+  resultEl.style.display = 'none';
+  btn.disabled = true;
+  btn.textContent = 'Extracting…';
+  setProgress(5, 'Uploading PDF to Gemini…');
+
+  // Simulate progress during Gemini processing (crawls to 85% then waits)
+  let _simPct = 5;
+  const _sim = setInterval(() => {
+    if (_simPct < 85) {
+      _simPct += _simPct < 30 ? 5 : _simPct < 60 ? 3 : 1;
+      const label = _simPct < 20 ? 'Uploading PDF to Gemini…'
+                  : _simPct < 50 ? 'PDF uploaded — Gemini processing…'
+                  : 'Gemini analysing contract…';
+      setProgress(_simPct, label);
+    }
+  }, 800);
+
+  try {
+    const fd = new FormData();
+    fd.append('file', fileInput.files[0]);
+    const resp = await fetch('/api/admin/cba-rules-extract', {
+      method: 'POST',
+      headers: { 'X-Admin-Key': adminKey },
+      body: fd,
+    });
+    clearInterval(_sim);
+    setProgress(95, 'Parsing results…');
+    if (!resp.ok) {
+      const msg = await resp.text();
+      throw new Error(msg || resp.statusText);
+    }
+    const data = await resp.json();
+    setProgress(100, 'Done');
+    _renderCBAResult(data);
+  } catch (err) {
+    clearInterval(_sim);
+    setProgress(0, '');
+    errEl.textContent = 'CBA extraction failed: ' + err.message;
+    errEl.style.display = 'block';
+  } finally {
+    loadEl.style.display = 'none';
+    btn.disabled = false;
+    btn.textContent = 'Extract Rules';
+  }
+}
+
+function _renderCBAResult(data) {
+  const rules = data.rules || {};
+  const meta  = data.meta  || {};
+  const conf  = data.extraction_confidence || {};
+
+  document.getElementById('cba-result-district').textContent =
+    [meta.district, meta.effective_years].filter(Boolean).join(' · ');
+
+  // Build field cards
+  const fields = [
+    { label: 'Max Entry Credit', key: 'max_entry_experience',
+      fmt: r => r.v != null ? `${r.v} years` : null },
+    { label: 'Hard-to-Fill Max Entry Credit', key: 'hard_to_fill_max_experience',
+      fmt: r => r.v != null ? `${r.v} years` + (r.roles?.length ? ` (${r.roles.join(', ')})` : '') : null },
+    { label: 'New Hire Placement', key: 'new_hire_placement',
+      fmt: r => {
+        const parts = [];
+        if (r.max_experience_credited != null) parts.push(`Max ${r.max_experience_credited} yrs credited`);
+        if (r.out_of_field_credit_pct != null) parts.push(`Out-of-field: ${r.out_of_field_credit_pct}% credit`);
+        if (r.notes) parts.push(r.notes);
+        return parts.length ? parts.join(' · ') : null;
+      }},
+    { label: 'Bilingual/EL Stipend', key: 'bilingual_stipend',
+      fmt: r => r.v != null ? `$${Number(r.v).toLocaleString()}/yr` : null },
+    { label: "Master's Stipend", key: 'masters_stipend',
+      fmt: r => r.v != null ? `$${Number(r.v).toLocaleString()}/yr` : null },
+    { label: 'Hard-to-Fill Stipend', key: 'hard_to_fill_stipend',
+      fmt: r => r.v != null ? `$${Number(r.v).toLocaleString()}/yr` + (r.roles?.length ? ` (${r.roles.join(', ')})` : '') : null },
+    { label: 'Hiring Bonus', key: 'hiring_bonus',
+      fmt: r => r.v != null ? `$${Number(r.v).toLocaleString()} (one-time)` : null },
+  ];
+
+  const esc2 = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+  let fieldsHtml = fields.map(f => {
+    const r = rules[f.key] || {};
+    const val = f.fmt(r);
+    if (!val) return '';
+    const citation = r.c ? `<div style="font-size:11px;color:#718096;margin-top:4px;line-height:1.4;font-style:italic;">"${esc2(r.c)}"</div>` : '';
+    return `<div style="border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;background:white;">
+      <div style="font-size:11px;font-weight:700;color:#553c9a;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px;">${f.label}</div>
+      <div style="font-size:13px;font-weight:600;color:#2d3748;">${esc2(val)}</div>
+      ${citation}
+    </div>`;
+  }).join('');
+
+  // Longevity bonuses
+  const longevity = rules.longevity_bonuses || [];
+  if (longevity.length) {
+    const rows = longevity.map(b => {
+      const recur = b.recurring ? 'recurring' : 'one-time';
+      const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;
+      return `<div style="font-size:12px;color:#333;padding:3px 0;">• After ${b.years_threshold} yrs: +${typ}/yr (${recur})${b.c ? ` <span style="color:#718096;font-style:italic;">"${esc2(b.c)}"</span>` : ''}</div>`;
+    }).join('');
+    fieldsHtml += `<div style="border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;background:white;grid-column:1/-1;">
+      <div style="font-size:11px;font-weight:700;color:#553c9a;text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px;">Longevity Bonuses</div>
+      ${rows}
+    </div>`;
+  }
+
+  // Other direct stipends
+  const others = rules.other_direct_stipends || [];
+  if (others.length) {
+    const rows = others.map(s => {
+      const val2 = s.is_pct ? `${s.v}% of base` : `$${Number(s.v).toLocaleString()}/yr`;
+      return `<div style="font-size:12px;color:#333;padding:3px 0;">• ${esc2(s.name)}: +${val2}${s.c ? ` <span style="color:#718096;font-style:italic;">"${esc2(s.c)}"</span>` : ''}</div>`;
+    }).join('');
+    fieldsHtml += `<div style="border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;background:white;grid-column:1/-1;">
+      <div style="font-size:11px;font-weight:700;color:#553c9a;text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px;">Other Stipends</div>
+      ${rows}
+    </div>`;
+  }
+
+  if (!fieldsHtml) {
+    fieldsHtml = '<div style="color:#718096;font-size:13px;grid-column:1/-1;">No direct compensation rules found in this document.</div>';
+  }
+
+  document.getElementById('cba-result-fields').innerHTML = fieldsHtml;
+
+  // Confidence
+  const overall = conf.overall || 'unknown';
+  const color = overall === 'high' ? '#276749' : overall === 'medium' ? '#c05621' : '#c53030';
+  const missing = (conf.fields_not_found || []).join(', ');
+  let confHtml = `<span style="font-size:12px;font-weight:600;color:${color};">Confidence: ${overall}</span>`;
+  if (missing) confHtml += `<span style="font-size:12px;color:#718096;margin-left:12px;">Not found: ${esc2(missing)}</span>`;
+  if (conf.concerns) confHtml += `<div style="font-size:12px;color:#c05621;margin-top:4px;">⚠ ${esc2(conf.concerns)}</div>`;
+  document.getElementById('cba-result-confidence').innerHTML = confHtml;
+
+  // Formatted notes
+  _cbaFormattedNotes = data.formatted_notes || '';
+  document.getElementById('cba-formatted-notes').value = _cbaFormattedNotes;
+
+  // Store CBA pdf_key in current rules and refresh source files section
+  if (data.cba_pdf_key) {
+    _currentRules.cba_pdf_key = data.cba_pdf_key;
+    renderSourceFiles(_currentRules);
+  }
+
+  // Auto-populate longevity textarea from extracted bonuses
+  const lonEl = document.getElementById('detail-longevity-notes');
+  if (lonEl && longevity.length) {
+    lonEl.value = longevity.map(b => {
+      const recur = b.recurring === false ? 'one-time' : '/yr';
+      const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;
+      return `After ${b.years_threshold} yrs: +${typ}${recur}`;
+    }).join('; ');
+    lonEl.dispatchEvent(new Event('input'));
+  }
+
+  // Auto-populate hard-to-fill max entry from CBA
+  const htfMaxCBA = rules.hard_to_fill_max_experience;
+  if (htfMaxCBA?.v != null) {
+    const htfMaxEl = document.getElementById('detail-rules-htf-max-entry');
+    if (htfMaxEl) { htfMaxEl.value = htfMaxCBA.v; _currentRules.hard_to_fill_max_experience = htfMaxCBA.v; }
+  }
+
+  // Auto-populate further incentives textarea from CBA
+  const fiNotes = rules.further_incentives_notes;
+  if (fiNotes) {
+    const fiEl = document.getElementById('detail-further-incentives-notes');
+    if (fiEl) { fiEl.value = fiNotes; _currentRules.further_incentives_notes = fiNotes; }
+  }
+
+  document.getElementById('cba-extraction-result').style.display = 'block';
+  document.getElementById('cba-extraction-result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function _copyCBAToNotes() {
+  const notesText = document.getElementById('cba-formatted-notes')?.value || _cbaFormattedNotes;
+  const notesEl = document.getElementById('rules-notes') || document.getElementById('detail-rules-notes');
+  if (!notesEl) return;
+  notesEl.value = notesText;
+  // Fire oninput so _currentRules.notes stays in sync in detail view
+  notesEl.dispatchEvent(new Event('input'));
+  notesEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  notesEl.focus();
+}
+
+// ── end CBA Rules Extraction ───────────────────────────────────────────
+
+// ── Manual PDF attach (topbar 📎 buttons) ──────────────────────────────
+
+async function _attachSourcePdf(input) {
+  const file = input.files[0];
+  if (!file) return;
+  input.value = '';
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    const resp = await fetch('/api/admin/salary-wizard/store-pdf', {
+      method: 'POST', headers: { 'X-Admin-Key': adminKey }, body: fd,
+    });
+    if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
+    const data = await resp.json();
+    if (_currentRules) _currentRules.source_url = data.url;
+    renderSourceFiles(_currentRules);
+    // Persist to DB immediately
+    if (_currentDistrict && _currentSchoolYear) {
+      await fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(_currentDistrict)}/source-url`, {
+        method: 'PATCH',
+        headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source_url: data.url, school_year: _currentSchoolYear }),
+      });
+    }
+    showToast('📄 Salary schedule attached', 'success');
+  } catch(e) {
+    showToast('Attach failed: ' + e.message, 'error');
+  }
+}
+
+async function _attachCbaPdf(input) {
+  const file = input.files[0];
+  if (!file) return;
+  input.value = '';
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    const resp = await fetch('/api/admin/cba/store-pdf', {
+      method: 'POST', headers: { 'X-Admin-Key': adminKey }, body: fd,
+    });
+    if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
+    const data = await resp.json();
+    if (_currentRules) {
+      _currentRules.cba_pdf_key = data.cba_pdf_key;
+      renderSourceFiles(_currentRules);
+      // Persist only the rules (no schedule rebuild needed)
+      if (_currentDistrict) {
+        const domRules = _readDetailRulesFromDOM();
+        const merged = { ..._currentRules, ...domRules };
+        await fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(_currentDistrict)}/rules`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+          body: JSON.stringify({ rules: merged, school_year: _currentSchoolYear }),
+        });
+      }
+    }
+    showToast('📋 CBA attached', 'success');
+  } catch(e) {
+    showToast('Attach failed: ' + e.message, 'error');
+  }
+}
+
+// ── end manual PDF attach ──────────────────────────────────────────────
+
+// Recursively collect all File objects under a FileSystemEntry
+async function _collectPdfs(entry) {
+  if (entry.isFile) {
+    return new Promise((resolve, reject) => entry.file(
+      f => resolve(f.name.toLowerCase().endsWith('.pdf') ? [f] : []),
+      reject,
+    ));
+  }
+  if (entry.isDirectory) {
+    const reader = entry.createReader();
+    const allEntries = [];
+    // readEntries() returns at most 100 at a time — loop until exhausted
+    await new Promise((resolve, reject) => {
+      const readBatch = () => reader.readEntries(batch => {
+        if (!batch.length) { resolve(); return; }
+        allEntries.push(...batch);
+        readBatch();
+      }, reject);
+      readBatch();
+    });
+    const nested = await Promise.all(allEntries.map(_collectPdfs));
+    return nested.flat();
+  }
+  return [];
+}
+
+async function _onFolderDrop(event) {
+  event.preventDefault();
+  document.getElementById('pdf-drop-zone').classList.remove('dz-over');
+  const items = [...(event.dataTransfer?.items || [])];
+  const entries = items.map(i => i.webkitGetAsEntry?.()).filter(Boolean);
+  if (!entries.length) return;
+
+  const pdfs = (await Promise.all(entries.map(_collectPdfs))).flat();
+  if (!pdfs.length) {
+    alert('No PDF files found in the dropped folder.');
+    return;
+  }
+  // Update label to reflect count
+  document.getElementById('pdf-filename').textContent = `${pdfs.length} PDFs (folder drop)`;
+  document.getElementById('extract-btn').textContent = `Extract ${pdfs.length} PDFs`;
+  await _extractBatch(pdfs);
+}
+
+async function extractSalaryPDF() {
+  const fileInput = document.getElementById('pdf-upload');
+  if (!fileInput.files.length) {
+    alert('Choose a PDF file first.');
+    return;
+  }
+
+  if (fileInput.files.length > 1) {
+    await _extractBatch([...fileInput.files]);
+    return;
+  }
+
+  // Single file — detailed review flow
+  const extractBtn = document.getElementById('extract-btn');
+  const loading = document.getElementById('extraction-loading');
+  const result = document.getElementById('extraction-result');
+  const errBox = document.getElementById('extraction-error');
+
+  extractBtn.disabled = true;
+  loading.style.display = 'block';
+  result.style.display = 'none';
+  errBox.style.display = 'none';
+  document.getElementById('batch-results').style.display = 'none';
+  _lastExtractionResult = null;
+
+  const _progressEl = document.getElementById('extraction-progress');
+
+  try {
+    // Submit job — returns immediately with a job_id
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+    const submitResp = await fetch('/api/admin/salary-wizard', {
+      method: 'POST',
+      headers: { 'X-Admin-Key': adminKey },
+      body: formData,
+    });
+    if (submitResp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+    if (!submitResp.ok) {
+      const err = await submitResp.json().catch(() => ({ detail: 'HTTP ' + submitResp.status }));
+      throw new Error(err.detail || 'HTTP ' + submitResp.status);
+    }
+    const { job_id } = await submitResp.json();
+
+    // Poll until done
+    _progressEl.textContent = '📤 Uploaded — Gemini is working…';
+    const data = await new Promise((resolve, reject) => {
+      const interval = setInterval(async () => {
+        try {
+          const r = await fetch(`/api/admin/salary-wizard/job/${job_id}`, {
+            headers: { 'X-Admin-Key': adminKey },
+          });
+          if (!r.ok) return;
+          const job = await r.json();
+          if (job.progress) _progressEl.textContent = job.progress;
+          if (job.status === 'done') { clearInterval(interval); resolve(job.result); }
+          else if (job.status === 'error') { clearInterval(interval); reject(new Error(job.error || 'Extraction failed')); }
+        } catch (_) { /* keep polling */ }
+      }, 2500);
+    });
+
+    _lastExtractionResult = data;
+    _progressEl.textContent = '';
+    loading.style.display = 'none';
+    renderExtractionResult(data);
+  } catch (e) {
+    _progressEl.textContent = '';
+    loading.style.display = 'none';
+    errBox.style.display = 'block';
+    errBox.textContent = e.message;
+  } finally {
+    extractBtn.disabled = false;
+  }
+}
+
+async function _extractBatch(files) {
+  const extractBtn = document.getElementById('extract-btn');
+  const batchSection = document.getElementById('batch-results');
+  const batchList = document.getElementById('batch-results-list');
+
+  document.getElementById('extraction-result').style.display = 'none';
+  document.getElementById('extraction-error').style.display = 'none';
+  document.getElementById('extraction-loading').style.display = 'none';
+  batchSection.style.display = 'block';
+  batchList.innerHTML = '';
+  extractBtn.disabled = true;
+  _batchResultsMap.clear();
+
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    const rowId = `brow-${i}`;
+    batchList.insertAdjacentHTML('beforeend', `
+      <div id="${rowId}" style="display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:6px;background:#f7fafc;font-size:13px;">
+        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#4a5568;" title="${esc(file.name)}">${esc(file.name)}</span>
+        <span class="brow-status" style="color:#718096;white-space:nowrap;">Processing… (${i+1}/${files.length})</span>
+      </div>
+    `);
+    document.getElementById(rowId).scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const resp = await fetch('/api/admin/salary-wizard', {
+        method: 'POST',
+        headers: { 'X-Admin-Key': adminKey },
+        body: formData,
+      });
+      if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({ detail: 'HTTP ' + resp.status }));
+        throw new Error(err.detail || 'HTTP ' + resp.status);
+      }
+      const data = await resp.json();
+      _batchResultsMap.set(rowId, data);
+      _renderBatchRow(rowId, data);
+    } catch (e) {
+      const row = document.getElementById(rowId);
+      row.querySelector('.brow-status').innerHTML = `<span style="color:#c53030;">❌ ${esc(e.message)}</span>`;
+    }
+  }
+
+  extractBtn.disabled = false;
+  extractBtn.textContent = 'Extract with Gemini';
+}
+
+function _renderBatchRow(rowId, data) {
+  const row = document.getElementById(rowId);
+  if (!row) return;
+  const nameId = `brow-name-${rowId}`;
+  const yearSchedules = data.year_schedules || [];
+
+  if (yearSchedules.length > 1) {
+    // Multi-year CBA: district name header + one import sub-row per year
+    row.style.cssText = 'display:block;padding:8px 12px;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:6px;background:#f7fafc;font-size:13px;';
+
+    const subRowsHtml = yearSchedules.map((ys, idx) => {
+      const subRowId = `${rowId}-y${idx}`;
+      const subBtnId = `brow-btn-${subRowId}`;
+      const audit = ys.audit || {};
+      const isOK = audit.status === 'OK';
+      const hasData = ys.schedule && ys.schedule.length > 0;
+
+      // Store per-year data keyed by sub-row ID
+      const yearData = {
+        ...data,
+        school_year: ys.school_year,
+        schedule: ys.schedule,
+        rules: ys.rules,
+        audit: ys.audit,
+        extraction_flags: ys.extraction_flags || data.extraction_flags,
+      };
+      _batchResultsMap.set(subRowId, yearData);
+
+      let statusHtml;
+      if (!hasData) {
+        statusHtml = `<span style="color:#718096;">— no data</span>`;
+      } else if (isOK) {
+        statusHtml = `<span style="color:#276749;font-weight:600;">✓ OK</span>`;
+      } else {
+        statusHtml = `<span style="color:#b45309;font-weight:600;">⚠ Review</span>`;
+      }
+      const btnBg = isOK ? '#276749' : '#b45309';
+      const btnLabel = isOK ? 'Import' : 'Force Import';
+      const btnHtml = hasData
+        ? `<button id="${subBtnId}" onclick="_importBatchItem('${subRowId}','${subBtnId}','${nameId}')"
+            style="padding:3px 10px;font-size:11px;background:${btnBg};color:#fff;border:none;border-radius:4px;cursor:pointer;white-space:nowrap;"
+            >${btnLabel}</button>`
+        : '';
+
+      return `<div id="${subRowId}" style="display:flex;align-items:center;gap:8px;padding:4px 0 4px 8px;border-top:1px solid #edf2f7;font-size:12px;">
+        <span style="color:#718096;min-width:90px;">${esc(ys.school_year)}</span>
+        <span style="flex:1;">${statusHtml}</span>
+        ${btnHtml}
+      </div>`;
+    }).join('');
+
+    row.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;padding-bottom:6px;">
+        <input id="${nameId}" type="text" value="${esc(data.district_name || '')}"
+          style="font-weight:600;font-size:12.5px;border:1px solid #cbd5e0;border-radius:4px;padding:2px 6px;width:220px;"
+          title="Edit district name if Gemini got it wrong">
+        <span style="color:#718096;font-size:11px;">📅 ${yearSchedules.length}-year CBA</span>
+      </div>
+      ${subRowsHtml}
+    `;
+  } else {
+    // Single-year: existing layout
+    const audit = data.audit || {};
+    const isOK = audit.status === 'OK';
+    const hasData = data.schedule && data.schedule.length > 0;
+    const isError = !data.district_name || audit.status === 'ERROR' || !hasData;
+
+    let statusHtml;
+    if (isError) {
+      statusHtml = `<span style="color:#c53030;">❌ ${!hasData && data.district_name ? 'No schedule data' : 'Error'}</span>`;
+    } else if (isOK) {
+      statusHtml = `<span style="color:#276749;font-weight:600;">✓ OK</span>`;
+    } else {
+      statusHtml = `<span style="color:#b45309;font-weight:600;">⚠ Review</span>`;
+    }
+
+    const btnId = `brow-btn-${rowId}`;
+    const btnBg = isOK ? '#276749' : '#b45309';
+    const btnLabel = isOK ? 'Import' : 'Force Import';
+    const yearSpan = data.school_year ? `<span style="color:#718096;font-size:11.5px;margin-left:4px;">${esc(data.school_year)}</span>` : '';
+
+    row.innerHTML = `
+      <span style="flex:1;min-width:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <input id="${nameId}" type="text" value="${esc(data.district_name || '')}"
+          style="font-weight:600;font-size:12.5px;border:1px solid #cbd5e0;border-radius:4px;padding:2px 6px;width:220px;"
+          title="Edit district name if Gemini got it wrong">
+        ${yearSpan}
+      </span>
+      ${statusHtml}
+      ${!isError ? `<button id="${btnId}" onclick="_importBatchItem('${rowId}','${btnId}','${nameId}')"
+        style="padding:4px 12px;font-size:12px;background:${btnBg};color:#fff;border:none;border-radius:4px;cursor:pointer;white-space:nowrap;"
+        >${btnLabel}</button>` : ''}
+    `;
+  }
+}
+
+async function _importBatchItem(rowId, btnId, nameId) {
+  const data = _batchResultsMap.get(rowId);
+  if (!data) return;
+  const btn = document.getElementById(btnId);
+  btn.disabled = true;
+  btn.textContent = 'Importing…';
+
+  const payload = { ...data };
+  const nameOverride = nameId ? (document.getElementById(nameId)?.value || '').trim() : '';
+  if (nameOverride && nameOverride !== data.district_name) {
+    payload.district_name_override = nameOverride;
+  }
+
+  try {
+    const resp = await fetch('/api/admin/salary-wizard/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify(payload),
+    });
+    if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({ detail: 'HTTP ' + resp.status }));
+      const msg = err.detail || ('HTTP ' + resp.status);
+      btn.textContent = '❌ ' + msg.slice(0, 60);
+      btn.title = msg;
+      btn.style.background = '#c53030';
+      btn.disabled = false;
+      return;
+    }
+    const result = await resp.json();
+    const issues = result.audit_issues || [];
+    const success = !issues.length;
+    btn.textContent = `✓ ${result.imported} rows`;
+    btn.style.background = success ? '#276749' : '#b45309';
+    if (issues.length) {
+      btn.textContent += ` (${issues.length} warning${issues.length > 1 ? 's' : ''})`;
+      btn.title = issues.join('\n');
+    }
+    btn.disabled = true;
+    // Highlight the whole row green (or amber for warnings)
+    const rowEl = document.getElementById(rowId);
+    if (rowEl) {
+      rowEl.style.background = success ? '#f0fff4' : '#fffbeb';
+      rowEl.style.borderColor = success ? '#9ae6b4' : '#f6ad55';
+      rowEl.style.borderStyle = 'solid';
+      rowEl.style.borderWidth = '1px';
+      rowEl.style.borderRadius = '6px';
+    }
+    // Open salary detail view so user can verify the import
+    const importedDistrict = result.district_name || data.district_name || '';
+    const importedYear = data.school_year || '';
+    if (importedDistrict) {
+      switchTab('salary');
+      setTimeout(() => openSalaryDetail(importedDistrict, importedYear), 400);
+    }
+  } catch (e) {
+    btn.textContent = '❌ ' + e.message;
+    btn.disabled = false;
+  }
+}
+
+function renderExtractionResult(data) {
+  const result = document.getElementById('extraction-result');
+  const audit = data.audit || {};
+  const stats = audit.stats || {};
+
+  // Audit box
+  const auditBox = document.getElementById('extraction-audit-box');
+  const statsLine = stats.total_rows
+    ? `${stats.total_rows} rows · ${(stats.lanes||[]).length} lanes (${(stats.lanes||[]).join(', ')}) · exp 0–${stats.max_experience} · $${Math.round(stats.min_salary/1000)}k–$${Math.round(stats.max_salary/1000)}k · ${stats.completeness_pct}% complete`
+    : 'No rows extracted';
+
+  const ISSUE_HINTS = {
+    'outside $35k': 'Gemini may have misread a number — check the preview table for obviously wrong values and re-upload if needed.',
+    'decreases': 'A higher step is paying less than a lower step — likely a misread cell. Find the row in the preview and consider re-uploading.',
+    'complete': 'Some lane/step combinations are missing. This is OK if the district doesn\'t publish all lanes. Check the preview — if a whole lane is missing, the PDF page may not have been read.',
+    'No rows': 'Gemini found no salary data. Make sure the PDF actually contains a salary grid (not just a summary). Try re-uploading.',
+  };
+
+  if (audit.status === 'OK') {
+    auditBox.innerHTML = `<div class="alert-box blue">
+      <strong>✓ Audit passed</strong> — ${statsLine}
+    </div>`;
+  } else {
+    const issueList = (audit.issues || []).map(issue => {
+      const hint = Object.entries(ISSUE_HINTS).find(([k]) => issue.includes(k));
+      return `<li style="margin-bottom:8px;">
+        <strong>${esc(issue)}</strong>
+        ${hint ? `<div style="color:#666;font-size:12px;margin-top:3px;">→ ${hint[1]}</div>` : ''}
+      </li>`;
+    }).join('');
+    auditBox.innerHTML = `<div class="alert-box orange">
+      <strong>⚠ Needs Review</strong> — ${statsLine}
+      <ul style="margin-top:8px;padding-left:20px;font-size:13px;">${issueList}</ul>
+      <div style="margin-top:10px;font-size:12px;color:#92400e;border-top:1px solid #fcd34d;padding-top:8px;">
+        Import is blocked to protect existing data. Fix the issues above and re-upload, or use "Force Import" if you're sure the data is correct.
+      </div>
+    </div>`;
+  }
+
+  document.getElementById('extraction-district').value = data.district_name || '';
+  const allYears = data.all_years || [];
+  const yearLabel = allYears.length > 1
+    ? `${data.school_year || ''} (multi-year CBA: ${allYears.join(', ')})`
+    : (data.school_year || '');
+  document.getElementById('extraction-year').textContent = yearLabel;
+
+  // Extraction flags — source PDF link + metadata
+  const flags = data.extraction_flags || {};
+  const pages = flags.salary_table_pages || [];
+  const pdfKey = data.pdf_key || '';
+  // adminKey is from outer scope (sessionStorage); used for PDF links below
+  const flagParts = [];
+  if (flags.employee_classification) flagParts.push(`<span style="color:#276749;font-weight:600;">${esc(flags.employee_classification)}</span>`);
+  if (flags.document_status && flags.document_status !== 'Unknown') flagParts.push(esc(flags.document_status));
+  if (flags.effective_date) flagParts.push(`Effective: ${esc(flags.effective_date)}`);
+  if (flags.confidence && flags.confidence !== 'high') flagParts.push(`<span style="color:#b45309;">Confidence: ${esc(flags.confidence)}</span>`);
+  if (flags.concerns) flagParts.push(`<span style="color:#92400e;">⚠ ${esc(flags.concerns)}</span>`);
+  let pdfLinkHtml = '';
+  if (pdfKey && adminKey) {
+    const basePdfUrl = `/api/admin/salary-wizard/pdf/${pdfKey}?key=${encodeURIComponent(adminKey)}`;
+    if (pages.length > 0) {
+      const pageLabel = pages.length === 1 ? `page ${pages[0]}` : `pages ${pages[0]}–${pages[pages.length-1]}`;
+      pdfLinkHtml = `<a href="${basePdfUrl}#page=${pages[0]}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;background:#ebf8ff;border:1px solid #90cdf4;border-radius:4px;color:#2b6cb0;font-size:12px;font-weight:600;text-decoration:none;margin-top:6px;">
+        📄 View source PDF — salary table on ${pageLabel}
+      </a>`;
+    } else {
+      pdfLinkHtml = `<a href="${basePdfUrl}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;background:#ebf8ff;border:1px solid #90cdf4;border-radius:4px;color:#2b6cb0;font-size:12px;font-weight:600;text-decoration:none;margin-top:6px;">
+        📄 View source PDF
+      </a>`;
+    }
+  }
+  const flagsEl = document.getElementById('extraction-flags');
+  if (flagsEl) {
+    flagsEl.innerHTML = (flagParts.length ? `<div style="font-size:12.5px;color:#555;margin-bottom:4px;">${flagParts.join(' · ')}</div>` : '') + pdfLinkHtml;
+  }
+
+  // Schedule rows — 2 rows per unique lane so every lane (incl. DOC) appears in preview
+  const schedule = data.schedule || [];
+  const lanePreviewMap = new Map();
+  for (const r of schedule) {
+    const lane = r.education_lane;
+    if (!lanePreviewMap.has(lane)) lanePreviewMap.set(lane, []);
+    if (lanePreviewMap.get(lane).length < 2) lanePreviewMap.get(lane).push(r);
+  }
+  const preview = [...lanePreviewMap.values()].flat();
+  document.getElementById('extraction-rows').innerHTML = preview.map(r => `<tr>
+    <td>${r.experience_years}</td>
+    <td>${esc(r.education_lane)}</td>
+    <td>$${Number(r.salary_amount).toLocaleString()}</td>
+  </tr>`).join('') + (schedule.length > preview.length ? `<tr><td colspan="3" style="text-align:center;color:#888;font-size:13px;">… and ${schedule.length - preview.length} more rows (${schedule.length} total · ${lanePreviewMap.size} lanes)</td></tr>` : '');
+
+  // Rules — clear fields (rules entered manually, not auto-extracted)
+  _populateRulesFields({});
+  // Keep edit panel open by default
+  document.getElementById('rules-edit-panel').style.display = 'block';
+  document.getElementById('rules-toggle-icon').textContent = '▾ close';
+
+  // Import button: always enabled — live re-audit on server will gate bad data
+  const importBtn = document.getElementById('import-btn');
+  importBtn.disabled = false;
+  importBtn.textContent = 'Import to Database';
+  importBtn.style.background = audit.status === 'OK' ? '#276749' : '#b45309';
+  importBtn.title = audit.status === 'OK'
+    ? 'Data passed audit — safe to import'
+    : `Audit has ${(audit.issues||[]).length} issue(s) — you will be asked to document a reason`;
+
+  result.style.display = 'block';
+}
+
+function _populateRulesFields(rules) {
+  // Summary line
+  const rulesParts = [];
+  if (rules.max_entry_experience != null) rulesParts.push(`Max entry credit: ${rules.max_entry_experience} yrs`);
+  const stipends = rules.stipends || {};
+  Object.entries(stipends).forEach(([k, v]) => {
+    if (v) {
+      const label = k.endsWith('_pct')
+        ? `${k.replace(/_pct$/, '').toUpperCase()} stipend: ${Number(v)}% of base`
+        : `${k.toUpperCase()} stipend: $${Number(v).toLocaleString()}`;
+      rulesParts.push(label);
+    }
+  });
+  if (rules.notes) rulesParts.push(rules.notes);
+  document.getElementById('extraction-rules').textContent = rulesParts.join(' · ') || '—';
+
+  // Editable fields
+  const maxEl = document.getElementById('rules-max-entry');
+  if (maxEl) maxEl.value = rules.max_entry_experience != null ? rules.max_entry_experience : '';
+  const notesEl = document.getElementById('rules-notes');
+  if (notesEl) notesEl.value = rules.notes || '';
+
+  // Stipend rows
+  const list = document.getElementById('stipends-list');
+  list.innerHTML = '';
+  Object.entries(stipends).forEach(([k, v]) => {
+    if (v) _addStipendRow(k, v);
+  });
+}
+
+function _addStipendRow(name = '', amount = '') {
+  const list = document.getElementById('stipends-list');
+  const idx = list.children.length;
+  const div = document.createElement('div');
+  div.style.cssText = 'display:flex;gap:6px;align-items:center;';
+  div.innerHTML = `
+    <input class="stipend-key" type="text" value="${esc(String(name))}" placeholder="e.g. NBCT, bilingual, doctorate"
+      style="flex:1;padding:3px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:12px;">
+    <span style="color:#718096;font-size:12px;">$</span>
+    <input class="stipend-val" type="number" min="0" value="${esc(String(amount))}" placeholder="amount"
+      style="width:90px;padding:3px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:12px;">
+    <button onclick="this.parentElement.remove()" style="padding:2px 7px;font-size:12px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">✕</button>
+  `;
+  list.appendChild(div);
+}
+
+function _toggleRulesEdit() {
+  const panel = document.getElementById('rules-edit-panel');
+  const icon = document.getElementById('rules-toggle-icon');
+  const open = panel.style.display !== 'none';
+  panel.style.display = open ? 'none' : 'block';
+  icon.textContent = open ? '▸ edit' : '▾ close';
+}
+
+function _readEditedRules() {
+  const maxVal = document.getElementById('rules-max-entry')?.value.trim();
+  const notes = document.getElementById('rules-notes')?.value.trim() || '';
+  const stipends = {};
+  document.querySelectorAll('#stipends-list > div').forEach(row => {
+    const k = row.querySelector('.stipend-key')?.value.trim().toLowerCase().replace(/\s+/g, '_');
+    const v = parseInt(row.querySelector('.stipend-val')?.value || '', 10);
+    if (k && !isNaN(v) && v > 0) stipends[k] = v;
+  });
+  return {
+    max_entry_experience: maxVal !== '' && maxVal != null ? parseInt(maxVal, 10) : null,
+    stipends,
+    notes,
+  };
+}
+
+async function importSalaryData() {
+  if (!_lastExtractionResult) return;
+  const importBtn = document.getElementById('import-btn');
+  importBtn.disabled = true;
+  importBtn.textContent = 'Importing…';
+
+  const payload = { ..._lastExtractionResult };
+  const nameOverride = (document.getElementById('extraction-district')?.value || '').trim();
+  if (nameOverride && nameOverride !== _lastExtractionResult.district_name) {
+    payload.district_name_override = nameOverride;
+  }
+  // Merge any manually edited rules (stipends, max entry, notes) into the payload
+  const editedRules = _readEditedRules();
+  payload.rules = { ...(payload.rules || {}), ...editedRules };
+  // Auto-link the uploaded PDF as source_url so it's always traceable
+  if (payload.pdf_key && !payload.rules.source_url) {
+    payload.rules.source_url = `/api/admin/salary-wizard/pdf/${payload.pdf_key}`;
+  }
+
+  try {
+    const resp = await fetch('/api/admin/salary-wizard/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify(payload),
+    });
+    if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({ detail: 'HTTP ' + resp.status }));
+      throw new Error(err.detail || 'HTTP ' + resp.status);
+    }
+    const data = await resp.json();
+    const issues = data.audit_issues || [];
+    const success = !issues.length;
+    importBtn.textContent = `✓ Imported ${data.imported} rows`;
+    importBtn.style.background = success ? '#276749' : '#b45309';
+    if (issues.length) {
+      importBtn.textContent += ` (${issues.length} warning${issues.length > 1 ? 's' : ''})`;
+      importBtn.title = issues.join('\n');
+    }
+    // Highlight the extraction result card
+    const resultCard = document.getElementById('extraction-result');
+    if (resultCard) {
+      resultCard.style.background = success ? '#f0fff4' : '#fffbeb';
+      resultCard.style.borderLeft = `4px solid ${success ? '#38a169' : '#d97706'}`;
+      resultCard.style.borderRadius = '6px';
+      resultCard.style.padding = '12px';
+    }
+    // Refresh source files section if a PDF was imported
+    if (payload.pdf_key) {
+      if (_currentRules) _currentRules.source_url = `/api/admin/salary-wizard/pdf/${payload.pdf_key}`;
+      renderSourceFiles(_currentRules || {});
+    }
+    // Refresh coverage table and open the salary detail view so the user
+    // can immediately verify the imported data
+    tabLoaded.salary = false;
+    loadSalary(true);
+    const importedDistrict = data.district_name || payload.district_name_override || payload.district_name || '';
+    const importedYear = payload.school_year || '';
+    if (importedDistrict) {
+      switchTab('salary');
+      setTimeout(() => openSalaryDetail(importedDistrict, importedYear), 400);
+    }
+  } catch (e) {
+    importBtn.disabled = false;
+    importBtn.textContent = 'Import to Database';
+    alert('Import failed: ' + e.message);
+  }
+}
+
+// ── Salary Data tab ───────────────────────────────────────────────────────
+async function loadSalary(force) {
+  if (!adminKey) return;
+  if (tabLoaded.salary && !force) return;
+  tabLoaded.salary = true;
+
+  const err = document.getElementById('salary-error');
+  const loading = document.getElementById('salary-loading');
+  const content = document.getElementById('salary-content');
+  err.style.display = 'none';
+  loading.style.display = 'block';
+  content.style.display = 'none';
+
+  try {
+    const resp = await fetch('/api/admin/salary-coverage', { headers: { 'X-Admin-Key': adminKey } });
+    if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const data = await resp.json();
+
+    loading.style.display = 'none';
+    content.style.display = 'block';
+    renderSalary(data);
+    window._salaryLoaded = true;
+  } catch (e) {
+    loading.style.display = 'none';
+    err.style.display = 'block';
+    err.textContent = e.message;
+    tabLoaded.salary = false;
+    window._salaryLoaded = false;
+  }
+}
+
+function renderSalary(data) {
+  _lastSalaryData = data;
+  // Sort districts
+  const districts = [...(data.districts || [])].sort((a, b) => {
+    let av = a[_salarySortCol], bv = b[_salarySortCol];
+    // Parse date strings for updated_at
+    if (_salarySortCol === 'updated_at') {
+      av = av ? new Date(av.replace(' MT', '')) : new Date(0);
+      bv = bv ? new Date(bv.replace(' MT', '')) : new Date(0);
+    }
+    if (av == null) av = _salarySortDir === 'asc' ? Infinity : -Infinity;
+    if (bv == null) bv = _salarySortDir === 'asc' ? Infinity : -Infinity;
+    if (av < bv) return _salarySortDir === 'asc' ? -1 : 1;
+    if (av > bv) return _salarySortDir === 'asc' ? 1 : -1;
+    return 0;
+  });
+  const districtCount = data.district_count || 0;
+  const totalRows = districts.reduce((s, d) => s + (d.row_count || 0), 0);
+  const issueCount = districts.filter(d => d.audit_status !== 'OK').length;
+
+  document.getElementById('salary-stats-grid').innerHTML = `
+    <div class="stat-card">
+      <div class="stat-label">Districts with Data</div>
+      <div class="stat-value">${districtCount}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Total Salary Rows</div>
+      <div class="stat-value">${totalRows.toLocaleString()}</div>
+    </div>
+    <div class="stat-card ${issueCount > 0 ? 'alert' : ''}">
+      <div class="stat-label">Flagged Districts</div>
+      <div class="stat-value">${issueCount}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Districts with Rules</div>
+      <div class="stat-value">${districts.filter(d => d.has_rules).length}</div>
+    </div>`;
+
+  if (!districts.length) {
+    document.getElementById('salary-district-body').innerHTML =
+      '<p class="section-empty">No salary data in database yet. Use the Salary Wizard to import data.</p>';
+    return;
+  }
+
+  const rows = districts.map(d => {
+    const salRange = d.min_salary && d.max_salary
+      ? `$${Math.round(d.min_salary / 1000)}k – $${Math.round(d.max_salary / 1000)}k`
+      : '–';
+    const maxExp = d.max_experience != null ? d.max_experience + ' yrs' : '–';
+    const maxEntry = d.max_entry_experience != null ? d.max_entry_experience : '–';
+    const rulesBadge = d.has_rules
+      ? '<span class="badge badge-green">✓</span>'
+      : '<span class="badge badge-gray">–</span>';
+
+    let auditBadge;
+    if (d.audit_cleared_at) {
+      auditBadge = '<span class="badge badge-green" title="Manually cleared">✓ Cleared</span>';
+    } else if (d.audit_status === 'OK') {
+      auditBadge = '<span class="badge badge-green">OK</span>';
+    } else {
+      const n = (d.audit_issues || []).length;
+      auditBadge = `<span class="badge badge-orange">⚠ ${n} Issue${n !== 1 ? 's' : ''}</span>`;
+    }
+
+    const distNameJs = esc(d.district_name).replace(/'/g, "\\'");
+    const yearJs = esc(d.school_year || '').replace(/'/g, "\\'");
+    const isClean = d.audit_status === 'OK' || !!d.audit_cleared_at;
+    const rowStyle = isClean
+      ? 'cursor:pointer;border-left:3px solid #48bb78;background:#f0fdf4;'
+      : 'cursor:pointer;';
+    return `<tr style="${rowStyle}" onclick="openSalaryDetail('${distNameJs}', '${yearJs}')" title="Click to open visual auditor">
+      <td><strong>${esc(d.district_name)}</strong></td>
+      <td>${esc(d.school_year)}</td>
+      <td>${d.row_count}</td>
+      <td>${d.lane_count}</td>
+      <td>${maxExp}</td>
+      <td>${maxEntry}</td>
+      <td>${salRange}</td>
+      <td>${rulesBadge}</td>
+      <td>${auditBadge}</td>
+      <td style="font-size:11px;color:#718096;white-space:nowrap;">${esc(d.updated_at || '—')}</td>
+      <td><span style="color:#2b6cb0;font-size:12px;white-space:nowrap;">View →</span></td>
+    </tr>`;
+  }).join('');
+
+  const _si = (col) => {
+    if (_salarySortCol !== col) return '<span style="color:#cbd5e0;margin-left:3px;">⇅</span>';
+    return _salarySortDir === 'asc'
+      ? '<span style="color:#4299e1;margin-left:3px;">▲</span>'
+      : '<span style="color:#4299e1;margin-left:3px;">▼</span>';
+  };
+  const _th = (col, label) =>
+    `<th style="cursor:pointer;user-select:none;white-space:nowrap;" onclick="sortSalaryTable('${col}')">${label}${_si(col)}</th>`;
+
+  document.getElementById('salary-district-body').innerHTML = `
+    <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
+    <table style="min-width:640px;">
+      <thead><tr>
+        ${_th('district_name','District')}
+        ${_th('school_year','Year')}
+        ${_th('row_count','Rows')}
+        ${_th('lane_count','Lanes')}
+        ${_th('max_experience','Max Exp')}
+        ${_th('max_entry_experience','Max Entry')}
+        ${_th('min_salary','Salary Range')}
+        ${_th('has_rules','Rules')}
+        ${_th('audit_status','Audit')}
+        ${_th('updated_at','Updated')}
+        <th></th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    </div>`;
+}
+
+// ── Salary table sort state ───────────────────────────────────────────────
+let _lastSalaryData = null;
+let _salarySortCol = 'updated_at';
+let _salarySortDir = 'desc';
+
+function sortSalaryTable(col) {
+  if (_salarySortCol === col) {
+    _salarySortDir = _salarySortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    _salarySortCol = col;
+    _salarySortDir = col === 'updated_at' ? 'desc' : 'asc';
+  }
+  if (_lastSalaryData) renderSalary(_lastSalaryData);
+}
+
+// ── Visual Salary Auditor ─────────────────────────────────────────────────
+let _currentDistrict = '';
+let _currentSchoolYear = '';
+let _currentRules = {};
+let _currentLanes = [];
+let _currentExperiences = [];
+
+async function openSalaryDetail(districtName, schoolYear = '', { pushState = true } = {}) {
+  _currentDistrict = districtName;
+  _currentSchoolYear = schoolYear;
+  document.getElementById('salary-coverage-view').style.display = 'none';
+  document.getElementById('salary-detail-view').style.display = 'block';
+  document.getElementById('detail-district-name').textContent = districtName;
+
+  // Update URL so this view can be bookmarked / shared
+  if (pushState) {
+    const hash = '#d=' + encodeURIComponent(districtName) + (schoolYear ? '&y=' + encodeURIComponent(schoolYear) : '');
+    window.history.pushState({ district: districtName, schoolYear }, '', hash);
+  }
+  // Public salary-calculator link for this district
+  const pubLink = document.getElementById('detail-public-link');
+  if (pubLink) pubLink.href = '/salary-calculator?district=' + encodeURIComponent(districtName);
+  document.getElementById('detail-school-year').textContent = '';
+  document.getElementById('detail-audit-summary').innerHTML = '';
+  document.getElementById('detail-error').style.display = 'none';
+  document.getElementById('salary-pivot-container').innerHTML = '<div class="loading">Loading grid…</div>';
+  document.getElementById('detail-rules').innerHTML = '<div class="loading">Loading rules…</div>';
+  document.getElementById('detail-history').innerHTML = '<div class="loading">Loading history…</div>';
+
+  try {
+    const hdrs = { 'X-Admin-Key': adminKey };
+    const yearParam = schoolYear ? '?school_year=' + encodeURIComponent(schoolYear) : '';
+    const [detailResp, histResp] = await Promise.all([
+      fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(districtName)}${yearParam}`, { headers: hdrs }),
+      fetch(`/api/admin/salary-history/${encodeURIComponent(districtName)}`, { headers: hdrs }),
+    ]);
+
+    if (detailResp.status === 403 || histResp.status === 403) { showKeyForm('Session expired'); return; }
+    if (!detailResp.ok) { const d = await detailResp.json(); throw new Error(d.detail || 'HTTP ' + detailResp.status); }
+
+    const detail = await detailResp.json();
+    const histData = histResp.ok ? await histResp.json() : { snapshots: [] };
+
+    _currentSchoolYear = detail.school_year || '';
+    _currentRules = detail.rules || {};
+    document.getElementById('detail-school-year').textContent = _currentSchoolYear ? '(' + _currentSchoolYear + ')' : '';
+    _updateClearAuditBtn(!!(detail.audit_cleared_at));
+
+    renderAuditSummary(detail.audit_summary);
+    renderPivotTable(detail);
+    renderDetailRules(detail.rules);
+    renderSourceFiles(_currentRules);
+    renderHistoryList(histData.snapshots || []);
+  } catch(e) {
+    document.getElementById('salary-pivot-container').innerHTML = '';
+    document.getElementById('detail-rules').innerHTML = '';
+    document.getElementById('detail-history').innerHTML = '';
+    const errEl = document.getElementById('detail-error');
+    errEl.textContent = 'Failed to load: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+function _startRename() {
+  const nameEl = document.getElementById('detail-district-name');
+  const editor = document.getElementById('rename-editor');
+  const input = document.getElementById('rename-input');
+  const btn = document.getElementById('rename-district-btn');
+  input.value = _currentDistrict;
+  nameEl.style.display = 'none';
+  document.getElementById('detail-school-year').style.display = 'none';
+  btn.style.display = 'none';
+  editor.style.display = 'flex';
+  input.focus();
+  input.select();
+}
+
+function _cancelRename() {
+  document.getElementById('detail-district-name').style.display = '';
+  document.getElementById('detail-school-year').style.display = '';
+  document.getElementById('rename-district-btn').style.display = '';
+  document.getElementById('rename-editor').style.display = 'none';
+}
+
+async function _confirmRename() {
+  const newName = document.getElementById('rename-input').value.trim();
+  if (!newName || newName === _currentDistrict) { _cancelRename(); return; }
+  const errEl = document.getElementById('detail-error');
+  errEl.style.display = 'none';
+  try {
+    const resp = await fetch('/api/admin/salary-wizard/rename-district', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify({ old_name: _currentDistrict, new_name: newName }),
+    });
+    if (resp.status === 403) { showKeyForm('Session expired'); return; }
+    if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail || 'HTTP ' + resp.status); }
+    // Reload the detail view under the new name
+    tabLoaded.salary = false;
+    window._salaryLoaded = false;
+    loadSalary(true);
+    openSalaryDetail(newName);
+  } catch(e) {
+    _cancelRename();
+    errEl.textContent = 'Rename failed: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+function closeSalaryDetail() {
+  document.getElementById('salary-detail-view').style.display = 'none';
+  document.getElementById('salary-coverage-view').style.display = 'block';
+  // Restore the salary tab hash (district is no longer in the URL)
+  window.history.pushState(null, '', window.location.pathname + window.location.search + '#salary');
+}
+
+// Handle browser back/forward: if state has a district, reopen it
+window.addEventListener('popstate', (e) => {
+  if (e.state && e.state.district) {
+    openSalaryDetail(e.state.district, { pushState: false });
+  } else {
+    document.getElementById('salary-detail-view').style.display = 'none';
+    document.getElementById('salary-coverage-view').style.display = 'block';
+  }
+});
+
+function renderAuditSummary(summary) {
+  if (!summary) { document.getElementById('detail-audit-summary').innerHTML = ''; return; }
+  const { error_count, warning_count, verified_count, status } = summary;
+  let html = '';
+  if (status === 'OK') {
+    html = `<div style="background:#f0fdf4;border:2px solid #86efac;border-radius:8px;padding:14px 18px;display:flex;align-items:center;gap:12px;color:#15803d;font-weight:700;font-size:15px;width:100%;box-sizing:border-box;">
+      <span style="font-size:22px;line-height:1;">✅</span>
+      <span>Schedule is clean — all cells passed validation</span>
+    </div>`;
+  } else {
+    if (error_count > 0) html += `<div class="audit-chip audit-chip-error">● ${error_count} Error${error_count !== 1 ? 's' : ''}</div>`;
+    if (warning_count > 0) html += `<div class="audit-chip audit-chip-warn">◐ ${warning_count} Warning${warning_count !== 1 ? 's' : ''}</div>`;
+  }
+  if (verified_count > 0) html += `<div class="audit-chip audit-chip-verified">✓ ${verified_count} Verified</div>`;
+  document.getElementById('detail-audit-summary').innerHTML = html;
+}
+
+function renderPivotTable(data) {
+  const { schedule, lanes, experiences, district_name } = data;
+  _currentLanes = lanes;
+  _currentExperiences = experiences;
+
+  // Build (exp, lane) → row lookup
+  const grid = {};
+  for (const row of schedule) {
+    if (!grid[row.experience_years]) grid[row.experience_years] = {};
+    grid[row.experience_years][row.education_lane] = row;
+  }
+
+  let html = '<table class="salary-pivot"><thead><tr>';
+  html += '<th class="step-col">Step</th>';
+  for (const lane of lanes) {
+    const laneJs = esc(lane).replace(/'/g, "\\'");
+    html += `<th data-lanes="${esc(lane)}" draggable="true" ondragstart="_colDragStart(event,this)" ondragover="_colDragOver(event,this)" ondragleave="_colDragLeave(this)" ondrop="_colDrop(event,this)" ondragend="_colDragEnd(this)" title="Double-click to manage lane tags · Drag to reorder columns" ondblclick="startLaneRename(this,'${laneJs}')" style="cursor:grab;"><span class="lane-badge-wrap" style="display:inline-flex;gap:3px;flex-wrap:wrap;justify-content:center;">${_renderLaneBadges(lane)}</span></th>`;
+  }
+  html += '</tr></thead><tbody>';
+
+  for (const exp of experiences) {
+    html += `<tr><td class="step-label"><button class="row-del-btn" title="Delete row" onclick="this.closest('tr').remove()">✕</button>${exp}</td>`;
+    for (const lane of lanes) {
+      const row = grid[exp]?.[lane];
+      if (!row) { html += '<td class="cell-missing"><div class="cell-inner"><span class="cell-value">—</span></div></td>'; continue; }
+      const v = row.validation || { status: 'ok', type: null, msg: null };
+      let cellClass = 'cell-ok';
+      if (v.status === 'error') cellClass = 'cell-error';
+      else if (v.status === 'warning') cellClass = 'cell-warning';
+      else if (v.status === 'verified') cellClass = 'cell-verified';
+
+      const tip = v.msg ? ` data-tip="${esc(v.msg)}"` : '';
+      const verifyLabel = v.status === 'verified' ? 'Unverify' : '✓';
+      const verifyTitle = v.status === 'verified' ? 'Remove verification' : 'Mark as verified';
+      const showVerify = v.status === 'error' || v.status === 'warning' || v.status === 'verified';
+      const verifyBtn = showVerify
+        ? `<button class="cell-verify-btn" title="${verifyTitle}"
+             onclick="event.stopPropagation();handleCellVerify(this,'${esc(district_name)}','${esc(lane)}',${exp},'${v.status}')">${verifyLabel}</button>`
+        : '';
+
+      html += `<td class="${cellClass}"${tip}
+                data-exp="${exp}" data-lane="${esc(lane)}" data-amt="${row.salary_amount}"
+                onclick="startCellEdit(this)">
+                <div class="cell-inner">
+                  <span class="cell-value">$${row.salary_amount.toLocaleString()}</span>
+                  ${verifyBtn}
+                </div>
+              </td>`;
+    }
+    html += '</tr>';
+  }
+
+  html += '</tbody></table>';
+  document.getElementById('salary-pivot-container').innerHTML = html;
+
+  // Render "Add Row" form beneath the grid
+  _renderAddRowForm(lanes);
+}
+
+// ── Column drag-to-reorder ────────────────────────────────────────────────
+let _dragColIdx = null;
+
+function _colDragStart(e, th) {
+  _dragColIdx = Array.from(th.parentElement.children).indexOf(th);
+  e.dataTransfer.effectAllowed = 'move';
+  th.style.opacity = '0.45';
+}
+
+function _colDragOver(e, th) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  th.style.background = '#ebf8ff';
+  th.style.outline = '2px dashed #90cdf4';
+}
+
+function _colDragLeave(th) {
+  th.style.background = '';
+  th.style.outline = '';
+}
+
+function _colDrop(e, th) {
+  e.preventDefault();
+  th.style.background = '';
+  th.style.outline = '';
+  const toIdx = Array.from(th.parentElement.children).indexOf(th);
+  if (_dragColIdx === null || _dragColIdx === toIdx) return;
+  _moveColumn(_dragColIdx, toIdx);
+  _dragColIdx = null;
+}
+
+function _colDragEnd(th) {
+  th.style.opacity = '';
+  document.querySelectorAll('#salary-pivot-container thead th').forEach(t => {
+    t.style.background = '';
+    t.style.outline = '';
+  });
+}
+
+function _moveColumn(fromIdx, toIdx) {
+  const table = document.querySelector('#salary-pivot-container table.salary-pivot');
+  if (!table) return;
+  const headerRow = table.querySelector('thead tr');
+  const ths = Array.from(headerRow.children);
+  const fromTh = ths[fromIdx];
+  const toTh   = ths[toIdx];
+  if (fromIdx < toIdx) headerRow.insertBefore(fromTh, toTh.nextSibling);
+  else                 headerRow.insertBefore(fromTh, toTh);
+  for (const tr of table.querySelectorAll('tbody tr')) {
+    const cells  = Array.from(tr.children);
+    const fromTd = cells[fromIdx];
+    const toTd   = cells[toIdx];
+    if (fromIdx < toIdx) tr.insertBefore(fromTd, toTd.nextSibling);
+    else                 tr.insertBefore(fromTd, toTd);
+  }
+}
+
+function _renderAddRowForm(lanes) {
+  document.getElementById('add-row-form')?.remove();
+  const div = document.createElement('div');
+  div.id = 'add-row-form';
+  div.style.cssText = 'margin-top:10px;';
+  div.innerHTML = '<button onclick="addNewPendingRow()" style="background:#3182ce;color:#fff;border:none;border-radius:6px;padding:7px 18px;font-size:13px;cursor:pointer;font-weight:500;">＋ Add Row</button>';
+  const pivotContainer = document.getElementById('salary-pivot-container');
+  pivotContainer.parentNode.insertBefore(div, pivotContainer.nextSibling);
+}
+
+function addNewPendingRow() {
+  const table = document.querySelector('#salary-pivot-container table.salary-pivot');
+  if (!table) return;
+
+  const headers = [...table.querySelectorAll('thead th')];
+  const tbody   = table.querySelector('tbody');
+
+  const newTr = document.createElement('tr');
+  newTr.className = 'new-pending-row';
+  newTr.style.background = '#f0f9ff';
+
+  // Editable step-number cell with delete + paste buttons
+  const stepTd = document.createElement('td');
+  stepTd.className = 'step-label';
+
+  const delBtn = document.createElement('button');
+  delBtn.className = 'row-del-btn';
+  delBtn.title = 'Delete row';
+  delBtn.textContent = '✕';
+  delBtn.onclick = () => newTr.remove();
+  stepTd.appendChild(delBtn);
+
+  const pasteBtn = document.createElement('button');
+  pasteBtn.className = 'row-paste-btn';
+  pasteBtn.title = 'Paste row from clipboard (tab-separated)';
+  pasteBtn.textContent = '📋';
+  pasteBtn.onclick = () => pasteRowFromClipboard(newTr);
+  stepTd.appendChild(pasteBtn);
+
+  const stepInput = document.createElement('input');
+  stepInput.type        = 'number';
+  stepInput.className   = 'step-input';
+  stepInput.min         = '0';
+  stepInput.max         = '99';
+  stepInput.placeholder = '#';
+  stepInput.style.cssText = 'width:44px;border:1.5px solid #90cdf4;border-radius:4px;padding:2px 4px;font-size:13px;text-align:center;background:#ebf8ff;';
+  stepInput.onkeydown = e => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const firstCell = newTr.querySelector('td[data-lane]');
+      if (firstCell) firstCell.click();
+    }
+  };
+  stepTd.appendChild(stepInput);
+  newTr.appendChild(stepTd);
+
+  // Empty editable salary cell for each lane
+  for (let i = 1; i < headers.length; i++) {
+    const colLane = headers[i].textContent.trim();
+    const td = document.createElement('td');
+    td.className   = 'cell-new-empty';
+    td.dataset.lane = colLane;
+    td.dataset.amt  = '0';
+    td.onclick = function() { startCellEdit(this); };
+    td.innerHTML = '<div class="cell-inner"><span class="cell-value">—</span></div>';
+    newTr.appendChild(td);
+  }
+
+  tbody.appendChild(newTr);
+  stepInput.focus();
+}
+
+// ── Paste row from clipboard ───────────────────────────────────────────────
+async function pasteRowFromClipboard(tr) {
+  let text;
+  try {
+    text = await navigator.clipboard.readText();
+  } catch(e) {
+    alert('Clipboard read failed. Make sure the page has clipboard permission.\n' + e.message);
+    return;
+  }
+  // Tab-separated values from a spreadsheet
+  const values = text.trim().replace(/\r/g, '').split('\t');
+  const cells = [...tr.querySelectorAll('td[data-lane]')];
+  if (!values.length || !cells.length) return;
+
+  // Auto-detect: if first value looks like a step number and count lines up, use offset
+  let offset = 0;
+  const maybeStep = parseFloat(values[0]?.replace(/[^0-9.]/g, ''));
+  if (!isNaN(maybeStep) && values.length === cells.length + 1) {
+    offset = 1;
+    const stepInput = tr.querySelector('.step-input');
+    if (stepInput) stepInput.value = Math.round(maybeStep);
+  }
+
+  let filled = 0;
+  for (let i = 0; i < cells.length; i++) {
+    const raw = (values[i + offset] || '').replace(/[$,\s]/g, '');
+    const amt = parseInt(raw, 10);
+    if (!isNaN(amt) && amt > 0) {
+      const td = cells[i];
+      td.dataset.amt = String(amt);
+      const span = td.querySelector('.cell-value');
+      if (span) span.textContent = '$' + amt.toLocaleString();
+      else td.textContent = '$' + amt.toLocaleString();
+      td.classList.remove('cell-missing', 'cell-new-empty');
+      td.classList.add('cell-modified');
+      filled++;
+    }
+  }
+  if (!filled) alert('No numeric salary values found in clipboard. Copy a row of numbers from a spreadsheet and try again.');
+}
+
+// ── Lane rename ───────────────────────────────────────────────────────────
+const _STANDARD_LANES = [
+  { group: 'Bachelor\'s', lanes: ['BA', 'BA+15', 'BA+30', 'BA+45', 'BA+60', 'BA+90'] },
+  { group: 'Master\'s',   lanes: ['MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90'] },
+  { group: 'Doctoral',    lanes: ['PhD', 'EdD', 'DOC', 'EdS'] },
+];
+
+// Render comma-separated lane names as styled chip badges
+function _renderLaneBadges(lanesStr) {
+  return (lanesStr || '').split(',').filter(Boolean).map(l =>
+    `<span style="display:inline-block;background:#ebf8ff;color:#2b6cb0;border:1px solid #bee3f8;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:600;white-space:nowrap;">${esc(l)}</span>`
+  ).join(' ');
+}
+
+// Add a lane chip to the th identified by data-lrp-id
+function _addLaneChip(thLrpId, lane) {
+  lane = (lane || '').trim();
+  if (!lane) return;
+  const th = document.querySelector(`[data-lrp-id="${CSS.escape(thLrpId)}"]`);
+  if (!th) return;
+  const lanes = (th.dataset.lanes || '').split(',').filter(Boolean);
+  if (!lanes.includes(lane)) lanes.push(lane);
+  th.dataset.lanes = lanes.join(',');
+  const wrap = th.querySelector('.lane-badge-wrap');
+  if (wrap) wrap.innerHTML = _renderLaneBadges(th.dataset.lanes);
+}
+
+// Remove a lane chip (won't remove the last chip)
+function _removeLaneChip(thLrpId, lane) {
+  const th = document.querySelector(`[data-lrp-id="${CSS.escape(thLrpId)}"]`);
+  if (!th) return;
+  let lanes = (th.dataset.lanes || '').split(',').filter(Boolean);
+  if (lanes.length <= 1) return;
+  lanes = lanes.filter(l => l !== lane);
+  th.dataset.lanes = lanes.join(',');
+  const wrap = th.querySelector('.lane-badge-wrap');
+  if (wrap) wrap.innerHTML = _renderLaneBadges(th.dataset.lanes);
+}
+
+function startLaneRename(th, currentLane) {
+  if (th.querySelector('.lane-rename-popup')) return;
+
+  // Assign a stable ID to this th for chip helpers to look it up
+  const thId = 'lrp-' + Math.random().toString(36).slice(2);
+  th.dataset.lrpId = thId;
+
+  const popup = document.createElement('div');
+  popup.className = 'lane-rename-popup';
+  popup.style.cssText = 'position:absolute;z-index:999;background:#fff;border:1px solid #cbd5e0;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.15);padding:12px;min-width:280px;';
+
+  function buildHtml() {
+    const active = (th.dataset.lanes || '').split(',').filter(Boolean);
+    const primaryLane = active[0] || currentLane;
+    const primJs = primaryLane.replace(/'/g, "\\'");
+
+    let h = `<div style="font-size:12px;color:#718096;margin-bottom:6px;">Lane tags for this column</div>`;
+
+    // Current chips with remove buttons
+    h += `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;min-height:22px;">`;
+    for (const l of active) {
+      const lJs = l.replace(/'/g, "\\'");
+      h += `<span style="display:inline-flex;align-items:center;gap:2px;background:#ebf8ff;color:#2b6cb0;border:1px solid #bee3f8;border-radius:4px;padding:2px 6px;font-size:12px;font-weight:600;">
+        ${esc(l)}
+        <button onclick="_removeLaneChip('${thId}','${lJs}');this.closest('.lane-rename-popup').__refresh()" style="background:none;border:none;cursor:pointer;color:#63b3ed;font-size:11px;padding:0 0 0 2px;line-height:1;" title="Remove tag">✕</button>
+      </span>`;
+    }
+    h += `</div>`;
+
+    // Add a tag — standard lane buttons
+    h += `<div style="font-size:10px;color:#a0aec0;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">Add tag</div>`;
+    for (const grp of _STANDARD_LANES) {
+      h += `<div style="margin-bottom:5px;"><span style="font-size:10px;color:#cbd5e0;">${grp.group}</span><div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:2px;">`;
+      for (const l of grp.lanes) {
+        const lJs = l.replace(/'/g, "\\'");
+        const isActive = active.includes(l);
+        const style = isActive ? 'background:#3182ce;color:#fff;opacity:.55;cursor:default;' : 'background:#edf2f7;color:#2d3748;cursor:pointer;';
+        const click = isActive ? '' : `_addLaneChip('${thId}','${lJs}');this.closest('.lane-rename-popup').__refresh()`;
+        h += `<button onclick="${click}" style="${style}border:none;border-radius:4px;padding:2px 7px;font-size:11px;">${l}</button>`;
+      }
+      h += `</div></div>`;
+    }
+
+    // Custom input
+    h += `<div style="margin-top:6px;display:flex;gap:5px;align-items:center;">
+      <input id="lane-rename-custom" placeholder="Custom tag…" style="flex:1;border:1px solid #cbd5e0;border-radius:4px;padding:4px 6px;font-size:12px;">
+      <button onclick="_addLaneChip('${thId}',document.getElementById('lane-rename-custom').value);this.closest('.lane-rename-popup').__refresh()" style="background:#276749;color:#fff;border:none;border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer;">Add</button>
+      <button onclick="this.closest('.lane-rename-popup').remove()" style="background:#e2e8f0;color:#4a5568;border:none;border-radius:4px;padding:4px 8px;font-size:12px;cursor:pointer;">✕</button>
+    </div>
+    <div style="margin-top:8px;border-top:1px solid #e2e8f0;padding-top:8px;">
+      <button onclick="deleteColumn('${primJs}');this.closest('.lane-rename-popup').remove();" style="width:100%;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;">🗑 Delete column</button>
+    </div>`;
+    return h;
+  }
+
+  popup.__refresh = function() {
+    popup.innerHTML = buildHtml();
+    const inp = popup.querySelector('#lane-rename-custom');
+    if (inp) inp.onkeydown = e => {
+      if (e.key === 'Enter') { _addLaneChip(thId, inp.value); popup.__refresh(); }
+      if (e.key === 'Escape') popup.remove();
+    };
+  };
+
+  popup.innerHTML = buildHtml();
+
+  // Position below the header
+  th.style.position = 'relative';
+  th.appendChild(popup);
+
+  const input = popup.querySelector('#lane-rename-custom');
+  if (input) {
+    input.focus();
+    input.onkeydown = e => {
+      if (e.key === 'Enter') { _addLaneChip(thId, input.value); popup.__refresh(); }
+      if (e.key === 'Escape') popup.remove();
+    };
+  }
+
+  // Close on outside click
+  setTimeout(() => {
+    document.addEventListener('click', function _close(e) {
+      if (!popup.contains(e.target) && e.target !== th) {
+        popup.remove();
+        document.removeEventListener('click', _close);
+      }
+    });
+  }, 100);
+}
+
+let _auditCleared = false;
+
+function _updateClearAuditBtn(cleared) {
+  _auditCleared = cleared;
+  const btn = document.getElementById('detail-clear-audit-btn');
+  if (!btn) return;
+  if (cleared) {
+    btn.textContent = '✓ Audit Cleared';
+    btn.style.background = '#276749';
+    btn.style.color = '#fff';
+    btn.style.borderColor = '#276749';
+  } else {
+    btn.textContent = 'Clear Audit';
+    btn.style.background = '#f0fff4';
+    btn.style.color = '#276749';
+    btn.style.borderColor = '#9ae6b4';
+  }
+}
+
+async function toggleClearAudit() {
+  const district = _currentDistrict;
+  const year     = _currentSchoolYear;
+  if (!district || !year) return;
+
+  const method = _auditCleared ? 'DELETE' : 'POST';
+  try {
+    const resp = await fetch(
+      `/api/admin/salary-wizard/district/${encodeURIComponent(district)}/clear-audit?school_year=${encodeURIComponent(year)}`,
+      { method, headers: { 'X-Admin-Key': adminKey } }
+    );
+    if (!resp.ok) throw new Error((await resp.json()).detail || resp.status);
+    // Reload the detail view so cells and audit summary bar reflect the new state
+    await openSalaryDetail(district, year, { pushState: false });
+    // Also reload the coverage list in the background so the badge is fresh when user goes back
+    loadSalary(true);
+  } catch (e) {
+    alert('Failed: ' + e.message);
+  }
+}
+
+async function dismissStaleAlert(district, btn) {
+  try {
+    const resp = await fetch('/api/admin/dismiss-stale', {
+      method: 'POST',
+      headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ district }),
+    });
+    if (!resp.ok) throw new Error((await resp.json()).detail || resp.status);
+    // Remove just this district's entry from the alert box
+    btn.closest('span').remove();
+    // If the alert box is now empty (no more district entries), remove it too
+    const box = document.querySelector('.alert-box.orange');
+    if (box && !box.querySelector('span')) box.remove();
+  } catch (e) {
+    alert('Dismiss failed: ' + e.message);
+  }
+}
+
+async function confirmLaneRename(oldLane, newLane) {
+  newLane = (newLane || '').trim();
+  if (!newLane || newLane === oldLane) {
+    document.querySelector('.lane-rename-popup')?.remove();
+    return;
+  }
+  const district = _currentDistrict;
+  const year = _currentSchoolYear;
+  if (!district) return;
+
+  try {
+    const resp = await fetch(
+      `/api/admin/salary-wizard/district/${encodeURIComponent(district)}/rename-lane`,
+      {
+        method: 'PATCH',
+        headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ school_year: year, old_lane: oldLane, new_lane: newLane }),
+      }
+    );
+    if (!resp.ok) throw new Error((await resp.json()).detail || resp.status);
+    document.querySelector('.lane-rename-popup')?.remove();
+    // Refresh the detail view
+    openSalaryDetail(district, year);
+  } catch (e) {
+    alert('Lane rename failed: ' + e.message);
+  }
+}
+
+function deleteColumn(lane) {
+  const container = document.getElementById('salary-pivot-container');
+  // Remove header <th> that has this lane in data-lanes (or falls back to text content)
+  for (const th of container.querySelectorAll('thead th')) {
+    const thLanes = (th.dataset.lanes || '').split(',').filter(Boolean);
+    if (thLanes.includes(lane) || th.textContent.trim() === lane) { th.remove(); break; }
+  }
+  // Remove every <td> whose primary data-lane matches
+  for (const td of container.querySelectorAll(`td[data-lane="${CSS.escape(lane)}"]`)) {
+    td.remove();
+  }
+}
+
+function startCellEdit(td) {
+  if (td.querySelector('input')) return;
+  const inner = td.querySelector('.cell-inner');
+  const span = td.querySelector('.cell-value');
+  const amt = parseInt(td.dataset.amt, 10);
+
+  const input = document.createElement('input');
+  input.type = 'number';
+  input.value = amt;
+  input.className = 'cell-edit-input';
+  input.style.width = Math.max(80, String(amt).length * 9 + 20) + 'px';
+
+  input.onblur = () => finishCellEdit(td, input, amt);
+  input.onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+    if (e.key === 'Escape') { td.dataset.amt = amt; input.remove(); span.style.display = ''; }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const allCells = [...document.querySelectorAll('#salary-pivot-container td[data-lane]')];
+      const idx = allCells.indexOf(td);
+      input.blur();
+      const next = e.shiftKey ? allCells[idx - 1] : allCells[idx + 1];
+      if (next) next.click();
+    }
+  };
+
+  span.style.display = 'none';
+  inner.insertBefore(input, inner.firstChild);
+  input.select();
+}
+
+function finishCellEdit(td, input, originalAmt) {
+  const newAmt = parseInt(input.value, 10);
+  input.remove();
+  const span = td.querySelector('.cell-value');
+  span.style.display = '';
+
+  if (!isNaN(newAmt) && newAmt > 0 && newAmt !== originalAmt) {
+    td.dataset.amt = newAmt;
+    span.textContent = '$' + newAmt.toLocaleString();
+    // Clear error/warning/empty, mark as locally modified
+    td.classList.remove('cell-error', 'cell-warning', 'cell-verified', 'cell-ok', 'cell-new-empty');
+    td.classList.add('cell-modified');
+    td.removeAttribute('data-tip');
+    const verifyBtn = td.querySelector('.cell-verify-btn');
+    if (verifyBtn) verifyBtn.remove();
+  }
+}
+
+async function handleCellVerify(btn, districtName, lane, step, currentStatus) {
+  if (currentStatus === 'verified') {
+    // Remove override
+    if (!confirm(`Remove verification for ${lane} step ${step}?`)) return;
+    btn.disabled = true;
+    try {
+      const url = `/api/admin/salary-wizard/verify-override?district_name=${encodeURIComponent(districtName)}&lane=${encodeURIComponent(lane)}&step=${step}`;
+      const resp = await fetch(url, { method: 'DELETE', headers: { 'X-Admin-Key': adminKey } });
+      if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
+      openSalaryDetail(districtName);
+    } catch(e) {
+      btn.disabled = false;
+      alert('Error: ' + e.message);
+    }
+  } else {
+    // Add override
+    const note = prompt(`Verify ${lane} step ${step} as correct?\n\nOptional note (e.g. "Confirmed p.12 of CBA"):`, '');
+    if (note === null) return;
+    btn.disabled = true;
+    btn.textContent = '…';
+    try {
+      const resp = await fetch('/api/admin/salary-wizard/verify-override', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+        body: JSON.stringify({ district_name: districtName, lane, step, note }),
+      });
+      if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
+      openSalaryDetail(districtName);
+    } catch(e) {
+      btn.disabled = false;
+      btn.textContent = '✓';
+      alert('Error: ' + e.message);
+    }
+  }
+}
+
+async function saveDistrictEdits() {
+  const schedule = [];
+
+  // Build column-index → lanes array from thead (supports multi-chip columns)
+  const _container = document.getElementById('salary-pivot-container');
+  const _thRow = _container?.querySelector('thead tr');
+  const _colLanesMap = {}; // colIndex (0-based) → string[]
+  if (_thRow) {
+    Array.from(_thRow.querySelectorAll('th')).forEach((th, i) => {
+      if (th.dataset.lanes) _colLanesMap[i] = th.dataset.lanes.split(',').filter(Boolean);
+    });
+  }
+
+  // Existing cells with data-exp already set
+  for (const td of document.querySelectorAll('#salary-pivot-container td[data-exp]')) {
+    const exp = parseInt(td.dataset.exp, 10);
+    const amt = parseInt(td.dataset.amt, 10);
+    if (isNaN(exp) || isNaN(amt) || amt <= 0) continue;
+    const colIdx = Array.from(td.parentElement.children).indexOf(td);
+    const lanes = _colLanesMap[colIdx] || (td.dataset.lane ? [td.dataset.lane] : []);
+    for (const lane of lanes) {
+      schedule.push({
+        district_name: _currentDistrict,
+        school_year:   _currentSchoolYear,
+        experience_years: exp,
+        education_lane:   lane,
+        salary_amount:    amt,
+      });
+    }
+  }
+
+  // Pending new rows (step number is in an <input class="step-input">)
+  for (const tr of document.querySelectorAll('#salary-pivot-container tr.new-pending-row')) {
+    const stepInput = tr.querySelector('.step-input');
+    const step = parseInt(stepInput?.value, 10);
+    if (isNaN(step) || step < 0) continue;
+    for (const td of tr.querySelectorAll('td[data-lane]')) {
+      const amt = parseInt(td.dataset.amt, 10);
+      if (isNaN(amt) || amt <= 0) continue;
+      const colIdx = Array.from(td.parentElement.children).indexOf(td);
+      const lanes = _colLanesMap[colIdx] || (td.dataset.lane ? [td.dataset.lane] : []);
+      for (const lane of lanes) {
+        schedule.push({
+          district_name: _currentDistrict,
+          school_year:   _currentSchoolYear,
+          experience_years: step,
+          education_lane:   lane,
+          salary_amount:    amt,
+        });
+      }
+    }
+  }
+
+  if (!schedule.length) { alert('Nothing to save — fill in at least one cell.'); return; }
+
+  const btn = document.getElementById('detail-save-btn');
+  btn.disabled = true;
+  btn.textContent = 'Saving…';
+  const errEl = document.getElementById('detail-error');
+  errEl.style.display = 'none';
+
+  // Merge live DOM edits on top of the loaded rules
+  const domRules = _readDetailRulesFromDOM();
+  const mergedRules = { ..._currentRules, ...domRules };
+
+  try {
+    const resp = await fetch('/api/admin/salary-wizard/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify({
+        district_name: _currentDistrict,
+        school_year: _currentSchoolYear,
+        schedule,
+        rules: mergedRules,
+      }),
+    });
+    if (resp.status === 403) { showKeyForm('Session expired'); return; }
+    if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail || 'HTTP ' + resp.status); }
+
+    btn.textContent = '✓ Saved';
+    btn.style.background = '#276749';
+    // Reload to get fresh validation
+    setTimeout(() => {
+      btn.disabled = false;
+      btn.textContent = 'Save Changes';
+      btn.style.background = '';
+      openSalaryDetail(_currentDistrict);
+      tabLoaded.salary = false;
+    }, 1200);
+  } catch(e) {
+    btn.disabled = false;
+    btn.textContent = 'Save Changes';
+    errEl.textContent = 'Save failed: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+async function confirmDeleteDistrict() {
+  const first = confirm(`Delete ALL salary data for "${_currentDistrict}"?\n\nThis removes:\n  • All salary schedule rows\n  • Rules & stipends\n  • Version history\n\nClick OK to proceed to final confirmation.`);
+  if (!first) return;
+  const confirm2 = window.confirm(`FINAL CONFIRMATION\n\nType-check: you are about to permanently delete all salary data for:\n\n"${_currentDistrict}"\n\nClick OK to delete.`);
+  if (!confirm2) return;
+
+  const errEl = document.getElementById('detail-error');
+  errEl.style.display = 'none';
+  try {
+    const resp = await fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(_currentDistrict)}`, {
+      method: 'DELETE',
+      headers: { 'X-Admin-Key': adminKey },
+    });
+    if (resp.status === 403) { showKeyForm('Session expired'); return; }
+    if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail || 'HTTP ' + resp.status); }
+    tabLoaded.salary = false;
+    closeSalaryDetail();
+    loadSalary(true);
+  } catch(e) {
+    errEl.textContent = 'Delete failed: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+function renderDetailRules(rules) {
+  if (!rules) { document.getElementById('detail-rules').innerHTML = '<p class="section-empty">No rules on file.</p>'; return; }
+
+  const maxEntry = rules.max_entry_experience != null ? rules.max_entry_experience + ' years' : '—';
+  const notes = rules.notes || '—';
+  const stipends = rules.stipends || {};
+  const stipendChips = Object.entries(stipends).map(([k, v]) =>
+    k.endsWith('_pct')
+      ? `<span class="stipend-chip">${esc(k.replace(/_pct$/, ''))}: ${Number(v)}% of base</span>`
+      : `<span class="stipend-chip">${esc(k)}: $${Number(v).toLocaleString()}</span>`
+  ).join('') || '<span style="color:#aaa;font-size:13px;">None on file</span>';
+
+  const rawSource = rules.source_file || '';
+  const sourceFilename = rawSource ? rawSource.split('/').pop().split('\\').pop() : '';
+  const sourceHtml = sourceFilename
+    ? `<div class="rule-item" style="grid-column:1/-1">
+         <label>Source Document</label>
+         <div style="display:flex;align-items:center;gap:7px;margin-top:2px;">
+           <span style="font-size:16px;line-height:1;">📄</span>
+           <span style="font-size:13px;color:#4a5568;font-family:'SF Mono','Fira Code',monospace;">${esc(sourceFilename)}</span>
+         </div>
+       </div>`
+    : '';
+
+  const sourceUrl = rules.source_url || '';
+  const sourceUrlHtml = '';
+
+  // ── Extraction quality flags ──────────────────────────────────────
+  const flags = rules.extraction_flags || {};
+  let flagsHtml = '';
+  if (Object.keys(flags).length > 0) {
+    const conf = flags.confidence || 'high';
+    const docStatus = flags.document_status || 'Unknown';
+    const tableUsed = flags.table_used || '';
+    const multiTable = !!flags.multiple_tables_detected;
+    const otherTables = flags.other_tables_seen || [];
+    const footnotes = flags.footnote_adjustments || [];
+    const concerns = flags.concerns || '';
+
+    const confStyle = conf === 'high'
+      ? 'background:#f0fff4;border:1px solid #9ae6b4;color:#276749'
+      : conf === 'medium'
+        ? 'background:#fffbeb;border:1px solid #fbd38d;color:#b7791f'
+        : 'background:#fff5f5;border:1px solid #feb2b2;color:#c53030';
+
+    const isRisky = docStatus === 'Proposed' || docStatus === 'Draft' || docStatus === 'Tentative';
+    const statusStyle = isRisky
+      ? 'background:#fff5f5;border:1px solid #feb2b2;color:#c53030'
+      : docStatus === 'Unknown'
+        ? 'background:#f7fafc;border:1px solid #cbd5e0;color:#718096'
+        : 'background:#f0fff4;border:1px solid #9ae6b4;color:#276749';
+
+    const chipStyle = 'display:inline-flex;align-items:center;gap:5px;border-radius:12px;padding:3px 10px;font-size:12px;font-weight:600';
+    const chips = [
+      `<span style="${chipStyle};${statusStyle}">${isRisky ? '⚠ ' : ''}${esc(docStatus)}</span>`,
+      `<span style="${chipStyle};${confStyle}">Confidence: ${esc(conf)}</span>`,
+      multiTable ? `<span style="${chipStyle};background:#fff5f5;border:1px solid #feb2b2;color:#c53030">⚠ Multiple Tables</span>` : '',
+      footnotes.length ? `<span style="${chipStyle};background:#fffbeb;border:1px solid #fbd38d;color:#b7791f">${footnotes.length} Footnote${footnotes.length > 1 ? 's' : ''}</span>` : '',
+    ].filter(Boolean).join(' ');
+
+    const details = [];
+    if (tableUsed) details.push(`<div style="font-size:12px;color:#4a5568;margin-top:6px;">Table extracted: <em>${esc(tableUsed)}</em></div>`);
+    if (multiTable && otherTables.length) details.push(`<div style="font-size:12px;color:#c53030;margin-top:4px;">Other tables not extracted: ${otherTables.map(t => '<em>' + esc(t) + '</em>').join(', ')}</div>`);
+    if (footnotes.length) details.push(`<div style="font-size:12px;color:#b7791f;margin-top:4px;">Footnote adjustments: ${footnotes.map(f => esc(f)).join('; ')}</div>`);
+    if (concerns) details.push(`<div style="font-size:12px;color:#718096;margin-top:4px;font-style:italic;">${esc(concerns)}</div>`);
+
+    flagsHtml = `
+      <div style="margin-bottom:18px;padding:12px 14px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0;">
+        <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;margin-bottom:8px;">Extraction Quality</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${chips}</div>
+        ${details.join('')}
+      </div>`;
+  }
+
+  // Force-import note warning (shown prominently if present)
+  const forceNote = rules.force_import_note || '';
+  const forceNoteHtml = forceNote
+    ? `<div style="margin-bottom:14px;padding:10px 14px;background:#fffbeb;border:1.5px solid #f6ad55;border-radius:7px;">
+         <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#b7791f;margin-bottom:4px;">⚠ Force-Imported — Audit Issues Were Overridden</div>
+         <div style="font-size:13px;color:#744210;">${esc(forceNote)}</div>
+       </div>`
+    : '';
+
+  const maxEntryVal = rules.max_entry_experience != null ? rules.max_entry_experience : '';
+  const htfMaxVal = rules.hard_to_fill_max_experience != null ? rules.hard_to_fill_max_experience : '';
+  const notesVal = rules.notes || '';
+  const stipendEntries = Object.entries(stipends).filter(([,v]) => v);
+
+  document.getElementById('detail-rules').innerHTML = `
+    ${forceNoteHtml}
+    ${flagsHtml}
+    <div class="rules-grid">
+      <div class="rule-item">
+        <label>Max Entry Credit (yrs) <span style="font-weight:400;color:#999;font-size:10px;">general</span></label>
+        <input id="detail-rules-max-entry" type="number" min="0" max="30"
+          value="${esc(String(maxEntryVal))}" placeholder="—"
+          style="width:80px;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:14px;font-weight:600;color:#1e3a5f;margin-top:4px;"
+          oninput="_currentRules.max_entry_experience = this.value !== '' ? parseInt(this.value,10) : null">
+      </div>
+      <div class="rule-item">
+        <label>Hard-to-Fill Max Entry (yrs) <span style="font-weight:400;color:#999;font-size:10px;">SpEd/shortage roles</span></label>
+        <input id="detail-rules-htf-max-entry" type="number" min="0" max="30"
+          value="${esc(String(htfMaxVal))}" placeholder="—"
+          style="width:80px;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:14px;font-weight:600;color:#1e3a5f;margin-top:4px;"
+          oninput="_currentRules.hard_to_fill_max_experience = this.value !== '' ? parseInt(this.value,10) : null">
+      </div>
+      <div class="rule-item" style="grid-column:1/-1">
+        <label>Placement Notes</label>
+        <textarea id="detail-rules-notes" rows="5"
+          placeholder="e.g. Max 10 yrs credit at hire; BA+30 treated as MA"
+          style="width:100%;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
+          oninput="_currentRules.notes = this.value">${esc(notesVal)}</textarea>
+      </div>
+      ${sourceHtml}
+      ${sourceUrlHtml}
+    </div>
+    <div style="margin-top:16px;">
+      <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:6px;">Credential Stipends</label>
+      <div style="font-size:11px;color:#718096;margin-bottom:8px;padding:6px 10px;background:#fffbeb;border-radius:6px;border:1px solid #fde68a;">
+        <strong style="color:#92400e;">Hard-to-fill bonus:</strong> amount and eligible subjects vary by district and year. Typically covers SpEd, Math, and Science but changes annually — verify in the current contract.
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+        ${['NBCT','PhD','Bilingual/EL','SpEd','Hard-to-fill'].map(n =>
+          `<button type="button" onclick="_addDetailStipendRow('${n.toLowerCase().replace('/','_').replace('-','_')}')"
+            style="padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:pointer;white-space:nowrap;">
+            + ${n}</button>`).join('')}
+        <button type="button" onclick="_addDetailStipendRow('')"
+          style="padding:3px 10px;font-size:11px;background:#f7fafc;border:1px solid #e2e8f0;border-radius:12px;color:#4a5568;cursor:pointer;">
+          + Custom</button>
+      </div>
+      <div id="detail-stipends-list" style="display:flex;flex-direction:column;gap:6px;">
+        ${stipendEntries.map(([k,v]) => _detailStipendRowHtml(k, v)).join('')}
+      </div>
+    </div>
+    <div style="margin-top:16px;">
+      <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:6px;">Longevity Bonuses <span style="font-weight:400;color:#aaa;text-transform:none;">(footnote only — not added to salary total)</span></label>
+      <textarea id="detail-longevity-notes" rows="3"
+        placeholder="e.g. After 10 yrs: +$1,200/yr; After 15 yrs: +$1,800/yr"
+        style="width:100%;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
+        oninput="_currentRules.longevity_notes = this.value">${esc(rules.longevity_notes || _longevityBonusesToText(rules.longevity_bonuses))}</textarea>
+    </div>
+    <div style="margin-top:16px;">
+      <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:6px;">Further Incentives <span style="font-weight:400;color:#aaa;text-transform:none;">(footnote — e.g. Title I school bonus, high-needs building stipend)</span></label>
+      <textarea id="detail-further-incentives-notes" rows="3"
+        placeholder="e.g. Title I school teachers receive +$2,500/yr additional stipend"
+        style="width:100%;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
+        oninput="_currentRules.further_incentives_notes = this.value">${esc(rules.further_incentives_notes || '')}</textarea>
+    </div>`;
+}
+
+function _longevityBonusesToText(bonuses) {
+  if (!bonuses || !bonuses.length) return '';
+  return bonuses.map(b => {
+    const yrs = b.years_threshold ?? b.step ?? '?';
+    const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;
+    const recur = b.recurring === false ? 'one-time' : '/yr';
+    return `After ${yrs} yrs: +${typ}${recur}`;
+  }).join('; ');
+}
+
+// ── Detail view: editable stipend helpers ─────────────────────────────────
+
+function _detailStipendRowHtml(name, amount) {
+  const isPct = String(name).endsWith('_pct');
+  const displayName = isPct ? name.slice(0, -4) : name;
+  const chipStyle = 'padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:default;white-space:nowrap;';
+  const typeBtnStyle = isPct
+    ? 'padding:2px 8px;font-size:12px;background:#fef9c3;color:#92400e;border:1px solid #fde68a;border-radius:4px;cursor:pointer;font-weight:600;'
+    : 'padding:2px 8px;font-size:12px;background:#f0fff4;color:#276749;border:1px solid #9ae6b4;border-radius:4px;cursor:pointer;font-weight:600;';
+  return `<div style="display:flex;gap:6px;align-items:center;">
+    <span style="${chipStyle}">${esc(String(displayName))}</span>
+    <input class="detail-stipend-key" type="hidden" value="${esc(String(name))}">
+    <button type="button" onclick="toggleStipendType(this)" data-type="${isPct ? 'pct' : 'flat'}"
+      style="${typeBtnStyle}" title="Toggle between flat $ and % of base salary">${isPct ? '%' : '$'}</button>
+    <input class="detail-stipend-val" type="number" min="0" step="${isPct ? '0.1' : '1'}"
+      value="${esc(String(amount || ''))}" placeholder="${isPct ? 'percent' : 'amount'}"
+      style="width:100px;padding:4px 7px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;">
+    <button type="button" onclick="this.closest('div').remove()"
+      style="padding:2px 8px;font-size:12px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">✕</button>
+  </div>`;
+}
+
+function toggleStipendType(btn) {
+  const row = btn.closest('div');
+  const keyEl = row.querySelector('.detail-stipend-key');
+  const valEl = row.querySelector('.detail-stipend-val');
+  const isPct = btn.dataset.type === 'pct';
+  if (isPct) {
+    btn.dataset.type = 'flat';
+    btn.textContent = '$';
+    btn.style.cssText = 'padding:2px 8px;font-size:12px;background:#f0fff4;color:#276749;border:1px solid #9ae6b4;border-radius:4px;cursor:pointer;font-weight:600;';
+    keyEl.value = keyEl.value.replace(/_pct$/, '');
+    valEl.step = '1'; valEl.placeholder = 'amount';
+  } else {
+    btn.dataset.type = 'pct';
+    btn.textContent = '%';
+    btn.style.cssText = 'padding:2px 8px;font-size:12px;background:#fef9c3;color:#92400e;border:1px solid #fde68a;border-radius:4px;cursor:pointer;font-weight:600;';
+    if (!keyEl.value.endsWith('_pct')) keyEl.value = keyEl.value + '_pct';
+    valEl.step = '0.1'; valEl.placeholder = 'percent';
+  }
+}
+
+function _addDetailStipendRow(name) {
+  const list = document.getElementById('detail-stipends-list');
+  if (!list) return;
+  const div = document.createElement('div');
+  div.style.cssText = 'display:flex;gap:6px;align-items:center;';
+  if (name) {
+    div.innerHTML = _detailStipendRowHtml(name, '');
+  } else {
+    div.innerHTML = `
+      <input class="detail-stipend-key" type="text" placeholder="key (e.g. nbct)"
+        style="width:110px;padding:4px 7px;border:1px solid #e2e8f0;border-radius:5px;font-size:12px;">
+      <button type="button" onclick="toggleStipendType(this)" data-type="flat"
+        style="padding:2px 8px;font-size:12px;background:#f0fff4;color:#276749;border:1px solid #9ae6b4;border-radius:4px;cursor:pointer;font-weight:600;" title="Toggle between flat $ and % of base salary">$</button>
+      <input class="detail-stipend-val" type="number" min="0" step="1" placeholder="amount"
+        style="width:100px;padding:4px 7px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;">
+      <button type="button" onclick="this.closest('div').remove()"
+        style="padding:2px 8px;font-size:12px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">✕</button>`;
+  }
+  list.appendChild(div);
+  // Focus the amount field
+  const amtEl = div.querySelector('.detail-stipend-val');
+  if (amtEl) setTimeout(() => amtEl.focus(), 50);
+}
+
+function _readDetailRulesFromDOM() {
+  const maxEl = document.getElementById('detail-rules-max-entry');
+  const htfMaxEl = document.getElementById('detail-rules-htf-max-entry');
+  const notesEl = document.getElementById('detail-rules-notes');
+  const stipendRows = document.querySelectorAll('#detail-stipends-list > div');
+  const stipends = {};
+  stipendRows.forEach(row => {
+    const keyEl = row.querySelector('.detail-stipend-key');
+    const valEl = row.querySelector('.detail-stipend-val');
+    const k = (keyEl?.value || '').trim().toLowerCase().replace(/[\s/]+/g,'_');
+    const isPct = k.endsWith('_pct');
+    const v = isPct ? parseFloat(valEl?.value || '') : parseInt(valEl?.value || '', 10);
+    if (k && !isNaN(v) && v > 0) stipends[k] = v;
+  });
+  const longevityEl = document.getElementById('detail-longevity-notes');
+  const furtherEl = document.getElementById('detail-further-incentives-notes');
+  return {
+    max_entry_experience: maxEl?.value !== '' && maxEl?.value != null ? parseInt(maxEl.value, 10) : null,
+    hard_to_fill_max_experience: htfMaxEl?.value !== '' && htfMaxEl?.value != null ? parseInt(htfMaxEl.value, 10) : null,
+    notes: notesEl?.value.trim() || '',
+    stipends,
+    longevity_notes: longevityEl?.value.trim() || '',
+    further_incentives_notes: furtherEl?.value.trim() || '',
+  };
+}
+
+function renderSourceFiles(rules) {
+  const el = document.getElementById('detail-source-files');
+  if (!el) return;
+  const srcUrl = (rules.source_url || '').trim();
+  const cbaKey = (rules.cba_pdf_key || '').trim();
+  const srcHref = srcUrl
+    ? (srcUrl.startsWith('/api/') ? srcUrl + '?key=' + encodeURIComponent(adminKey) : srcUrl)
+    : '';
+  const cbaHref = cbaKey
+    ? `/api/admin/cba/pdf/${cbaKey}?key=${encodeURIComponent(adminKey)}`
+    : '';
+  const row = (icon, label, href, attachHandler) => `
+    <div style="display:flex;align-items:center;gap:10px;padding:9px 12px;background:#f7fafc;border:1px solid #e2e8f0;border-radius:6px;">
+      <span style="font-size:13px;font-weight:600;color:#4a5568;min-width:130px;">${icon} ${label}</span>
+      ${href
+        ? `<a href="${href}" target="_blank" style="font-size:12px;color:#2b6cb0;text-decoration:underline;">View PDF</a>`
+        : '<span style="font-size:12px;color:#a0aec0;">Not attached</span>'}
+      <label style="margin-left:auto;cursor:pointer;padding:3px 10px;font-size:12px;background:#fff;color:#4a5568;border:1px solid #e2e8f0;border-radius:4px;white-space:nowrap;">
+        📎 Attach PDF
+        <input type="file" accept=".pdf" style="display:none;" onchange="${attachHandler}(this)">
+      </label>
+    </div>`;
+  el.innerHTML = `<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
+    ${row('📄', 'Salary Schedule', srcHref, '_attachSourcePdf')}
+    ${row('📋', 'CBA', cbaHref, '_attachCbaPdf')}
+  </div>`;
+}
+
+function renderHistoryList(snapshots) {
+  if (!snapshots.length) {
+    document.getElementById('detail-history').innerHTML = '<p class="section-empty">No version history yet. History is saved automatically each time you import.</p>';
+    return;
+  }
+
+  const rows = snapshots.map(s => {
+    const date = s.imported_at ? new Date(s.imported_at).toLocaleString() : '—';
+    const pdfBtn = s.pdf_key
+      ? `<a href="/api/admin/salary-wizard/pdf/${s.pdf_key}?key=${encodeURIComponent(adminKey)}" target="_blank"
+           style="padding:2px 8px;font-size:11px;background:#ebf8ff;color:#2b6cb0;border:1px solid #bee3f8;border-radius:4px;text-decoration:none;font-weight:600;white-space:nowrap;">
+           📄 PDF</a>`
+      : '';
+    return `<tr>
+      <td><input type="checkbox" class="history-row-cb" value="${s.id}" onchange="_updateHistoryBatchBtn()"></td>
+      <td>${s.id}</td>
+      <td>${esc(s.school_year || '—')}</td>
+      <td>${date}</td>
+      <td style="display:flex;gap:6px;align-items:center;">${pdfBtn}<button class="history-delete-btn" onclick="confirmDeleteSnapshot(${s.id})">Delete</button></td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('detail-history').innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+      <label style="font-size:12px;color:#4a5568;cursor:pointer;display:flex;align-items:center;gap:5px;">
+        <input type="checkbox" id="history-select-all" onchange="_toggleSelectAllHistory(this)"> Select all
+      </label>
+      <button id="history-batch-delete-btn" onclick="confirmBatchDeleteSnapshots()"
+        style="display:none;padding:4px 12px;font-size:12px;background:#fff5f5;color:#c53030;border:1px solid #feb2b2;border-radius:4px;cursor:pointer;font-weight:600;">
+        Delete Selected
+      </button>
+    </div>
+    <table class="history-table">
+      <thead><tr><th></th><th>ID</th><th>School Year</th><th>Saved At</th><th></th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+function _toggleSelectAllHistory(cb) {
+  document.querySelectorAll('.history-row-cb').forEach(c => c.checked = cb.checked);
+  _updateHistoryBatchBtn();
+}
+
+function _updateHistoryBatchBtn() {
+  const checked = document.querySelectorAll('.history-row-cb:checked').length;
+  const btn = document.getElementById('history-batch-delete-btn');
+  if (btn) btn.style.display = checked > 0 ? 'inline-block' : 'none';
+  // Sync select-all checkbox
+  const all = document.querySelectorAll('.history-row-cb').length;
+  const selAll = document.getElementById('history-select-all');
+  if (selAll) selAll.checked = checked === all && all > 0;
+}
+
+async function confirmBatchDeleteSnapshots() {
+  const checked = Array.from(document.querySelectorAll('.history-row-cb:checked')).map(c => parseInt(c.value));
+  if (!checked.length) return;
+  if (!confirm(`Delete ${checked.length} version snapshot${checked.length > 1 ? 's' : ''}? This cannot be undone.`)) return;
+  try {
+    await Promise.all(checked.map(id =>
+      fetch(`/api/admin/salary-history/${id}`, { method: 'DELETE', headers: { 'X-Admin-Key': adminKey } })
+    ));
+    const histResp = await fetch(`/api/admin/salary-history/${encodeURIComponent(_currentDistrict)}`, { headers: { 'X-Admin-Key': adminKey } });
+    if (histResp.ok) { const hd = await histResp.json(); renderHistoryList(hd.snapshots || []); }
+  } catch(e) {
+    alert('Delete failed: ' + e.message);
+  }
+}
+
+async function confirmDeleteSnapshot(snapshotId) {
+  if (!confirm(`Delete version snapshot #${snapshotId}? This cannot be undone.`)) return;
+  try {
+    const resp = await fetch(`/api/admin/salary-history/${snapshotId}`, { method: 'DELETE', headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
+    const histResp = await fetch(`/api/admin/salary-history/${encodeURIComponent(_currentDistrict)}`, { headers: { 'X-Admin-Key': adminKey } });
+    if (histResp.ok) { const hd = await histResp.json(); renderHistoryList(hd.snapshots || []); }
+  } catch(e) {
+    alert('Delete failed: ' + e.message);
+  }
+}
+
