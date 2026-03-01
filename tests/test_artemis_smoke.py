@@ -2,12 +2,14 @@
 Smoke tests for Artemis endpoints — locks behaviour before route extraction.
 
 Endpoints covered:
-  GET  /api/admin/artemis-log         (error log reader)
-  POST /api/admin/artemis-calibrate   (tuner calibration)
-  POST /api/admin/artemis-run         (single-district live scrape)
-  GET  /api/admin/artemis-log/{jid}   (poll running artemis job)
-  POST /api/admin/bulk-dig            (bulk historical dig)
-  GET  /api/admin/bulk-dig/{jid}      (poll bulk dig job)
+  GET  /api/admin/artemis-log            (error log reader)
+  POST /api/admin/artemis-calibrate      (tuner calibration)
+  POST /api/admin/artemis-run            (single-district live scrape)
+  GET  /api/admin/artemis-log/{jid}      (poll running artemis job)
+  POST /api/admin/bulk-dig               (bulk historical dig)
+  GET  /api/admin/bulk-dig/{jid}         (poll bulk dig job)
+  POST /api/admin/bulk-discover          (multi-district discovery)
+  GET  /api/admin/bulk-discover/{jid}    (poll bulk discover job)
 """
 from __future__ import annotations
 
@@ -192,4 +194,55 @@ class TestBulkDigPoll:
 
     def test_requires_admin_key(self, client):
         r = client.get("/api/admin/bulk-dig/nonexistent", headers=NO_HEADERS)
+        assert r.status_code == 403
+
+
+# =============================================================================
+# POST /api/admin/bulk-discover  (multi-district discovery)
+# =============================================================================
+
+class TestBulkDiscover:
+
+    def test_requires_admin_key(self, client):
+        r = client.post(
+            "/api/admin/bulk-discover",
+            json={"districts": ["Denver Public Schools"]},
+            headers=NO_HEADERS,
+        )
+        assert r.status_code == 403
+
+    def test_requires_districts(self, client):
+        r = client.post(
+            "/api/admin/bulk-discover",
+            json={"districts": []},
+            headers=HEADERS,
+        )
+        assert r.status_code == 400
+
+    def test_returns_job_id(self, client):
+        with (
+            patch("artemis.main.load_districts", return_value=[{"district": "Test SD", "name": "Test SD", "portal_type": "web-only"}]),
+            patch("artemis.main.run_district_for_web", return_value={"total_candidates": 0, "scored_candidates": 0, "best_score": 0}),
+        ):
+            r = client.post(
+                "/api/admin/bulk-discover",
+                json={"districts": ["Test SD"]},
+                headers=HEADERS,
+            )
+        assert r.status_code == 200
+        assert "job_id" in r.json()
+
+
+# =============================================================================
+# GET /api/admin/bulk-discover/{job_id}  (poll bulk discover job)
+# =============================================================================
+
+class TestBulkDiscoverPoll:
+
+    def test_unknown_job_returns_404(self, client):
+        r = client.get("/api/admin/bulk-discover/nonexistent", headers=HEADERS)
+        assert r.status_code == 404
+
+    def test_requires_admin_key(self, client):
+        r = client.get("/api/admin/bulk-discover/nonexistent", headers=NO_HEADERS)
         assert r.status_code == 403

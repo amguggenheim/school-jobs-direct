@@ -1,12 +1,14 @@
 """Artemis admin API routes.
 
 Endpoints:
-  GET  /api/admin/artemis-log           (error log reader)
-  POST /api/admin/artemis-calibrate     (tuner calibration)
-  POST /api/admin/artemis-run           (single-district live search)
-  GET  /api/admin/artemis-log/{job_id}  (poll running artemis job)
-  POST /api/admin/bulk-dig              (bulk historical dig)
-  GET  /api/admin/bulk-dig/{job_id}     (poll bulk dig job)
+  GET  /api/admin/artemis-log              (error log reader)
+  POST /api/admin/artemis-calibrate        (tuner calibration)
+  POST /api/admin/artemis-run              (single-district live search)
+  GET  /api/admin/artemis-log/{job_id}     (poll running artemis job)
+  POST /api/admin/bulk-dig                 (bulk historical dig)
+  GET  /api/admin/bulk-dig/{job_id}        (poll bulk dig job)
+  POST /api/admin/bulk-discover            (multi-district discovery — no downloads)
+  GET  /api/admin/bulk-discover/{job_id}   (poll bulk discover job)
 """
 from __future__ import annotations
 
@@ -491,6 +493,160 @@ async def bulk_dig_poll(job_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Dig job not found")
     tracker.flush(job_id)
     return JSONResponse(job)
+
+
+# =============================================================================
+# POST /api/admin/bulk-discover  (multi-district discovery — no downloads)
+# =============================================================================
+
+@router.post("/api/admin/bulk-discover")
+async def bulk_discover_start(request: Request, background_tasks: BackgroundTasks):
+    """Start a multi-district discovery audit. Runs all scrapers for each district
+    but does NOT download any PDFs — returns scored candidates with clickable links."""
+    _get_app()._check_admin_key(request)
+
+    body = await request.json()
+    districts = body.get("districts", [])
+    years_back = int(body.get("years_back", 3))
+
+    if not districts:
+        raise HTTPException(status_code=400, detail="No districts specified")
+    if years_back < 1 or years_back > 7:
+        years_back = 3
+
+    job_id = _uuid.uuid4().hex[:10]
+    tracker = _get_app().job_tracker
+    tracker.create(job_id, "bulk-discover", {
+        "status": "running",
+        "log_lines": collections.deque(maxlen=500),
+        "results_by_district": {},
+        "current_district": None,
+        "districts_done": 0,
+        "districts_total": len(districts),
+        "started_at": _time.time(),
+        "error": None,
+    })
+
+    def _run():
+        import sys as _sys
+        _sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+        from artemis.main import load_districts, run_district_for_web
+
+        job = tracker.get_ref(job_id)
+
+        # Attach log handler
+        art_logger = logging.getLogger("artemis")
+        handler = _ArtemisLogHandler(job)
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S"))
+        art_logger.addHandler(handler)
+        art_logger.setLevel(logging.DEBUG)
+
+        current_year = 2026
+        target_years = list(range(current_year - years_back, current_year + 1))
+        all_scrapers = ["nctq", "boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"]
+
+        try:
+            for district_name in districts:
+                district_name = str(district_name).strip()
+                if not district_name:
+                    continue
+
+                job["current_district"] = district_name
+
+                # Fuzzy match
+                row = _match_district_row(district_name)
+                matched_name = row["district"] if row else district_name
+
+                job["log_lines"].append(f"")
+                job["log_lines"].append(f"{'─'*50}")
+                job["log_lines"].append(f"District: {matched_name}")
+
+                loaded = load_districts(only=matched_name)
+                if not loaded:
+                    job["log_lines"].append(f"  Not found in registry — skipping")
+                    job["results_by_district"][district_name] = []
+                    job["districts_done"] += 1
+                    continue
+
+                d = loaded[0]
+                portal = d.get("portal_type") or "web-only"
+                job["log_lines"].append(f"  Portal: {portal} — target years: {target_years}")
+
+                district_results = []
+
+                def _result(cand, _dr=district_results):
+                    _dr.append(cand)
+
+                def _progress(msg):
+                    job["current_district"] = msg
+
+                result = run_district_for_web(
+                    d,
+                    scrapers=all_scrapers,
+                    target_years=target_years,
+                    progress_cb=_progress,
+                    result_cb=_result,
+                )
+
+                # Sort by score descending
+                district_results.sort(key=lambda r: r.get("score", 0), reverse=True)
+                job["results_by_district"][matched_name] = district_results
+                job["districts_done"] += 1
+                job["log_lines"].append(
+                    f"  {result['scored_candidates']} results "
+                    f"(best score: {result['best_score']})"
+                )
+
+            job["current_district"] = None
+            job["status"] = "done"
+            elapsed = _time.time() - job["started_at"]
+            m, s = divmod(int(elapsed), 60)
+            total_results = sum(len(v) for v in job["results_by_district"].values())
+            job["log_lines"].append(f"")
+            job["log_lines"].append(f"{'='*50}")
+            job["log_lines"].append(f"BULK DISCOVER COMPLETE — {m:02d}:{s:02d} elapsed")
+            job["log_lines"].append(f"Total results: {total_results} across {len(districts)} districts")
+            tracker.flush(job_id)
+
+        except Exception as exc:
+            logger.error("Bulk discover job %s failed: %s", job_id, exc, exc_info=True)
+            job["status"] = "error"
+            job["error"] = str(exc)
+            tracker.flush(job_id)
+        finally:
+            art_logger.removeHandler(handler)
+
+    background_tasks.add_task(_run)
+    return JSONResponse({"job_id": job_id})
+
+
+# =============================================================================
+# GET /api/admin/bulk-discover/{job_id}  (poll bulk discover job)
+# =============================================================================
+
+@router.get("/api/admin/bulk-discover/{job_id}")
+async def bulk_discover_poll(job_id: str, request: Request):
+    """Poll status, progress, and results for a running bulk discover job."""
+    _get_app()._check_admin_key(request)
+    tracker = _get_app().job_tracker
+    job = tracker.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Bulk discover job not found")
+
+    elapsed = _time.time() - job.get("started_at", _time.time())
+    m, s = divmod(int(elapsed), 60)
+
+    tracker.flush(job_id)
+    return JSONResponse({
+        "status": job["status"],
+        "current_district": job.get("current_district"),
+        "districts_done": job.get("districts_done", 0),
+        "districts_total": job.get("districts_total", 0),
+        "results_by_district": job.get("results_by_district", {}),
+        "log_lines": list(job.get("log_lines", [])),
+        "error": job.get("error"),
+        "elapsed": f"{m:02d}:{s:02d}",
+    })
 
 
 # ---------------------------------------------------------------------------
