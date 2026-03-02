@@ -12,7 +12,7 @@ Hosted on Render.com (Docker + PostgreSQL). Deployed via git push.
 
 - **Do not refactor and add features at the same time.** Fix bugs in isolation. Add features in isolation.
 - **Run the test suite after every non-trivial change.** `cd /path/to/project && python -m pytest tests/ -q`
-- **1,126 tests, all must pass.** If a test breaks, fix it before shipping.
+- **1,312 tests, all must pass.** If a test breaks, fix it before shipping.
 - **app.py is ~1,996 lines** after extracting analytics, Gemini, Artemis admin, salary, salary wizard, and scrape audit routes into `web/routes/`.
 - **No over-engineering.** Don't add abstractions for one-time use. Don't add error handling for scenarios that can't happen.
 
@@ -64,7 +64,7 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `config/job_titles.txt` | Category patterns + exclusions (lines starting with `!`) |
 | `config/district_registry.yaml` | All districts: name, URL, scraper type, region |
 | `data/*.csv` | Salary schedule CSVs (one per district) |
-| `tests/` | 1,126 pytest tests across 13 files (61% coverage) |
+| `tests/` | 1,312 pytest tests across 28 files (69% coverage) |
 
 ---
 
@@ -259,7 +259,7 @@ The scraper cron will NOT run locally unless `RUN_SCRAPER=true`. Safe to omit.
 ## Testing
 
 ```bash
-python3 -m pytest tests/ -q        # all 1,126 tests
+python3 -m pytest tests/ -q        # all 1,312 tests
 python3 -m pytest tests/ -v        # verbose
 python3 -m pytest tests/test_scrapers.py -v   # specific file
 ```
