@@ -30,7 +30,7 @@ from typing import Optional
 import requests
 
 from artemis.config import (
-    WAYBACK_DELAY_S, WAYBACK_BACKOFF_S, WAYBACK_CDX_LIMIT,
+    WAYBACK_DELAY_S, WAYBACK_CDX_LIMIT,
     DATE_FROM, DATE_TO, VAULT_ROOT, MIN_DOWNLOAD_SCORE,
     WAYBACK_MAX_CONCURRENT,
 )

@@ -14,7 +14,7 @@ Run with: pytest tests/test_wayback_precision.py -v
 """
 from __future__ import annotations
 
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 import requests_mock as req_mock

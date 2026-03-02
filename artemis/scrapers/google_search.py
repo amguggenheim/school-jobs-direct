@@ -159,7 +159,6 @@ def dork_district(
     district: str,
     domain: str,
     year: str,
-    doc_type: str = "any",
 ) -> list[dict]:
     """Domain-restricted Google CSE search for salary/CBA PDFs.
 

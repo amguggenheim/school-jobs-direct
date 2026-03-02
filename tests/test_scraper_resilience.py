@@ -19,7 +19,7 @@ Run with: pytest tests/test_scraper_resilience.py
 """
 import pytest
 from pathlib import Path
-from unittest.mock import MagicMock, patch, PropertyMock
+from unittest.mock import MagicMock, patch
 from concurrent.futures import TimeoutError as FuturesTimeoutError
 
 from scrapers.base import ScraperBlocked

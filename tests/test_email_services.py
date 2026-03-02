@@ -4,7 +4,7 @@ Unit tests for email services.
 Run with: pytest tests/test_email_services.py
 """
 import pytest
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, patch
 from web.services.email_report_builder import EmailReportBuilder
 from web.services.email_service import EmailConfig, EmailService
 

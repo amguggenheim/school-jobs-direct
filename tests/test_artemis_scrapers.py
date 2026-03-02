@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock, patch, call
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -645,7 +645,7 @@ class TestGoogleSearch:
             patch("time.sleep"),
         ):
             results = self.gs.dork_district(
-                "Denver Public Schools", "dpsk12.org", "2025", "any"
+                "Denver Public Schools", "dpsk12.org", "2025"
             )
         # Should return a list of dicts with url, score, is_pdf
         assert isinstance(results, list)

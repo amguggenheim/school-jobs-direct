@@ -210,7 +210,6 @@ def score(
     snippet: str = "",
     district: str = "",
     year: str = "",
-    doc_type: str = "any",
 ) -> int:
     """Score a PDF candidate for salary/CBA relevance.
 

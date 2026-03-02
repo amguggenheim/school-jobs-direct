@@ -107,69 +107,9 @@ class EmailService:
         Uses EmailReportBuilder to construct HTML sections,
         then sends via SMTP.
         """
-        # Audit emails temporarily disabled
+        # Audit emails disabled — scrape audit now surfaces in the admin dashboard
         logger.info("Audit emails disabled — skipping.")
         return False
-
-        # Normalize None to empty collections
-        missing_location_jobs = missing_location_jobs or []
-        zero_job_districts = zero_job_districts or []
-        district_job_counts = district_job_counts or {}
-        stale_districts = stale_districts or []
-        auto_disabled_districts = auto_disabled_districts or []
-        url_updated_districts = url_updated_districts or []
-        district_scrapers = district_scrapers or {}
-        prev_counts = prev_counts or {}
-        aged_out_jobs = aged_out_jobs or []
-        subscribers = subscribers or []
-
-        # Check if there's anything to report
-        has_content = (
-            excluded_jobs
-            or missing_location_jobs
-            or zero_job_districts
-            or district_job_counts
-            or stale_districts
-            or auto_disabled_districts
-            or url_updated_districts
-            or aged_out_jobs
-        )
-
-        if not has_content:
-            logger.info("No audit content to report — skipping email.")
-            return False
-
-        # Build HTML report using EmailReportBuilder
-        builder = EmailReportBuilder()
-        builder.add_auto_disabled_section(auto_disabled_districts)
-        builder.add_url_updates_section(url_updated_districts)
-        builder.add_zero_jobs_section(zero_job_districts)
-        builder.add_staleness_section(stale_districts)
-        builder.add_health_dashboard_section(
-            district_job_counts,
-            district_scrapers,
-            prev_counts,
-            zero_job_districts,
-            stale_districts,
-            auto_disabled_districts,
-        )
-        builder.add_exclusion_section(excluded_jobs)
-        builder.add_missing_locations_section(missing_location_jobs)
-        builder.add_aged_out_section(aged_out_jobs)
-        builder.add_subscribers_section(subscribers)
-
-        html_body = builder.build()
-        subject = builder.build_subject(
-            auto_disabled_districts,
-            url_updated_districts,
-            zero_job_districts,
-            stale_districts,
-            excluded_jobs,
-            missing_location_jobs,
-            aged_out_jobs,
-        )
-
-        return self.send_html_email(subject, html_body)
 
     @staticmethod
     def _format_from_address(email: str) -> str:

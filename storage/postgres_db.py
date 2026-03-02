@@ -2571,7 +2571,6 @@ class PostgresDB:
 
     def upsert_job_tracking(self, job_id: str, job_type: str, status: str, payload: dict) -> None:
         """Insert or update a job tracking record."""
-        import collections as _collections
         payload_json = json.dumps(payload, cls=self._DequeEncoder, default=str)
         with self._cursor() as cur:
             cur.execute(

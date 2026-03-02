@@ -5,7 +5,7 @@ Run with: pytest tests/test_scrape_orchestrator.py
 """
 import pytest
 from pathlib import Path
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, patch
 from web.services.scrape_orchestrator import (
     ScrapeOrchestrator,
     ScrapeResult,
@@ -139,7 +139,7 @@ class TestScrapeOrchestrator:
 
     @patch("web.services.scrape_orchestrator.load_job_titles")
     @patch("web.services.scrape_orchestrator.PlaywrightContext")
-    def test_run_scrape_no_districts(self, mock_pw_context, mock_load_titles):
+    def test_run_scrape_no_districts(self, _mock_pw_context, mock_load_titles):
         """Should handle zero active districts gracefully."""
         mock_db = MagicMock()
         mock_db.get_districts.return_value = []
@@ -154,7 +154,7 @@ class TestScrapeOrchestrator:
 
     @patch("web.services.scrape_orchestrator.load_job_titles")
     @patch("web.services.scrape_orchestrator.PlaywrightContext")
-    def test_run_scrape_fatal_error(self, mock_pw_context, mock_load_titles):
+    def test_run_scrape_fatal_error(self, _mock_pw_context, mock_load_titles):
         """Should handle fatal errors gracefully."""
         mock_db = MagicMock()
         mock_db.get_districts.side_effect = Exception("Database error")
