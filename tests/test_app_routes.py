@@ -989,3 +989,129 @@ class TestSalaryRoi:
                 "degree_cost": 0,
             })
         assert r.status_code == 500
+
+
+# =============================================================================
+# GET /api/stats
+# =============================================================================
+
+class TestStats:
+
+    @pytest.fixture(autouse=True)
+    def _clear_stats_cache(self):
+        import web.app as app_mod
+        app_mod._response_cache.pop("stats", None)
+        yield
+        app_mod._response_cache.pop("stats", None)
+
+    def test_returns_200_with_fields(self, client):
+        import web.app as app_mod
+        from datetime import datetime, timezone
+        last_scrape = datetime(2025, 3, 1, 4, 0, 0, tzinfo=timezone.utc)
+        with (
+            patch.object(app_mod.db, "count_jobs_since", return_value=500),
+            patch.object(app_mod.db, "count_active_districts", return_value=42),
+            patch.object(app_mod.db, "get_last_scrape_time", return_value=last_scrape),
+        ):
+            r = client.get("/api/stats")
+        assert r.status_code == 200
+        data = r.json()
+        assert data["total_jobs"] == 500
+        assert data["total_districts"] == 42
+        assert data["new_this_week"] == 500
+        assert "last_updated" in data
+
+    def test_last_updated_none_when_no_scrape(self, client):
+        import web.app as app_mod
+        with (
+            patch.object(app_mod.db, "count_jobs_since", return_value=0),
+            patch.object(app_mod.db, "count_active_districts", return_value=0),
+            patch.object(app_mod.db, "get_last_scrape_time", return_value=None),
+        ):
+            r = client.get("/api/stats")
+        assert r.status_code == 200
+        assert r.json()["last_updated"] is None
+
+    def test_db_error_returns_500(self, client):
+        import web.app as app_mod
+        with patch.object(app_mod.db, "count_jobs_since", side_effect=Exception("DB down")):
+            r = client.get("/api/stats")
+        assert r.status_code == 500
+
+
+# =============================================================================
+# POST /api/admin/send-stats-email
+# =============================================================================
+
+class TestSendStatsEmail:
+
+    def test_requires_admin_key(self, client):
+        r = client.post("/api/admin/send-stats-email", headers={})
+        assert r.status_code == 403
+
+    def test_triggers_email_and_returns_message(self, client):
+        with patch("web.app.send_daily_stats_email") as mock_send:
+            r = client.post("/api/admin/send-stats-email", headers={"x-admin-key": _ADMIN_KEY})
+        assert r.status_code == 200
+        assert "sent" in r.json()["message"].lower()
+        mock_send.assert_called_once()
+
+    def test_email_failure_returns_500(self, client):
+        with patch("web.app.send_daily_stats_email", side_effect=Exception("SMTP error")):
+            r = client.post("/api/admin/send-stats-email", headers={"x-admin-key": _ADMIN_KEY})
+        assert r.status_code == 500
+
+
+# =============================================================================
+# GET /api/admin/scrape-test
+# =============================================================================
+
+class TestScrapeTest:
+
+    def test_requires_admin_key(self, client):
+        r = client.get("/api/admin/scrape-test?district=Denver", headers={})
+        assert r.status_code == 403
+
+    def test_district_param_required(self, client):
+        r = client.get("/api/admin/scrape-test", headers={"x-admin-key": _ADMIN_KEY})
+        assert r.status_code == 422
+
+    def test_unknown_district_returns_404(self, client):
+        import web.app as app_mod
+        with patch.object(app_mod.db, "get_districts", return_value=[]):
+            r = client.get(
+                "/api/admin/scrape-test?district=Nonexistent+SD",
+                headers={"x-admin-key": _ADMIN_KEY},
+            )
+        assert r.status_code == 404
+
+    def test_returns_listings_for_known_district(self, client):
+        from storage.models import JobListing
+        import web.app as app_mod
+
+        fake_district = {"name": "Denver Public Schools", "url": "https://dps.example.com", "scraper": "applitrack"}
+        fake_listing = JobListing(
+            district="Denver Public Schools",
+            title="Elementary Teacher",
+            location="Denver, CO",
+            url="https://dps.example.com/job/1",
+            posted_date=None,
+            job_id="abc123",
+        )
+        mock_scraper = MagicMock()
+        mock_scraper.fetch_listings.return_value = [fake_listing]
+
+        with (
+            patch.object(app_mod.db, "get_districts", return_value=[fake_district]),
+            patch("web.app.get_scraper", return_value=mock_scraper, create=True),
+            patch("scrapers.registry.get_scraper", return_value=mock_scraper),
+        ):
+            r = client.get(
+                "/api/admin/scrape-test?district=Denver+Public+Schools",
+                headers={"x-admin-key": _ADMIN_KEY},
+            )
+        assert r.status_code == 200
+        data = r.json()
+        assert data["district"] == "Denver Public Schools"
+        assert data["total"] == 1
+        assert data["listings"][0]["title"] == "Elementary Teacher"
