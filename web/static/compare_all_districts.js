@@ -126,12 +126,12 @@ function renderCompareAll(results, params) {
   `;
 
   results.forEach((r, i) => {
-    const rowBg = i === 0 ? '#f0fdf4' : i === 1 ? '#f7fef9' : i % 2 === 0 ? '#f9fafb' : 'white';
-    const rankColors = ['#16a34a', '#15803d', '#166534', '#56493c'];
+    const rowBg = i === 0 ? '#eef4ea' : i === 1 ? '#f3f7ee' : i % 2 === 0 ? '#faf8f5' : 'white';
+    const rankColors = ['#4d6a3b', '#5a7d46', '#6b8f57', '#56493c'];
     const rankColor = rankColors[Math.min(i, rankColors.length - 1)];
 
     const stipendsApplied = r.stipends_applied.length
-      ? r.stipends_applied.map(s => `<span style="color:#16a34a;">+$${s.amount.toLocaleString()} ${s.name}</span>`).join('<br>')
+      ? r.stipends_applied.map(s => `<span style="color:#4d6a3b;">+$${s.amount.toLocaleString()} ${s.name}</span>`).join('<br>')
       : '—';
 
     const stipendsAvail = r.stipends_available.length

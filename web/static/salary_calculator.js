@@ -414,7 +414,7 @@ function displayResults(result) {
       html += `
         <tr style="border-bottom: 1px solid #d6cbbf;">
           <td style="padding: 12px 0; color: #56493c;">${stipend.name}</td>
-          <td style="padding: 12px 0; text-align: right; color: #48bb78;">+$${stipend.amount.toLocaleString()}</td>
+          <td style="padding: 12px 0; text-align: right; color: #4d6a3b;">+$${stipend.amount.toLocaleString()}</td>
         </tr>
       `;
     });
