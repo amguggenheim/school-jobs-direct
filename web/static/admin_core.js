@@ -36,7 +36,7 @@ function showKeyForm(message) {
 }
 
 // ── Tab routing ───────────────────────────────────────────────────────────
-const TAB_TITLES = { analytics: 'Analytics', query: 'Ask Data', scrape: 'Scrape Audit', salary: 'Salary Data', artemis: 'Artemis' };
+const TAB_TITLES = { analytics: 'Analytics', query: 'Ask Data', scrape: 'Scrape Audit', salary: 'Salary Data', artemis: 'Artemis', guide: 'Data Guide' };
 let activeTab = null;
 const tabLoaded = {};
 

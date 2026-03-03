@@ -16,14 +16,14 @@ var currentSortedJobs = [];
 var selectedCategories = new Set();
 var CATEGORY_OPTIONS = [
   { value: '', label: 'All' },
+  { value: 'secondary', label: 'Secondary Teacher' },
+  { value: 'elementary', label: 'Elementary Teacher' },
   { value: 'executive', label: 'Executive' },
   { value: 'senior_admin', label: 'Senior Admin' },
   { value: 'school_admin', label: 'School Admin' },
   { value: 'instructional_coach', label: 'Instructional Coach' },
   { value: 'early_childhood', label: 'Early Childhood' },
   { value: 'sped/interventionist', label: 'SPED' },
-  { value: 'elementary', label: 'Elementary' },
-  { value: 'secondary', label: 'Secondary' },
   { value: 'student_support', label: 'Student Support' },
   { value: 'summer_school', label: 'Summer School' }
 ];
@@ -407,7 +407,7 @@ function jobCardHTML(job) {
 
   var viewBtn = '';
   if (job.url) {
-    viewBtn = '<a href="' + escapeHTML(job.url) + '" target="_blank" rel="noopener" class="btn btn-sm">Apply \u2192</a>';
+    viewBtn = '<a href="' + escapeHTML(job.url) + '" target="_blank" rel="noopener" class="btn btn-sm">View \u2192</a>';
   }
 
   return (

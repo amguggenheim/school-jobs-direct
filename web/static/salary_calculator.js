@@ -388,7 +388,7 @@ function displayResults(result) {
   let html = `
     <div style="background: #faf8f5; border: 1px solid #ede5db; padding: clamp(16px, 4vw, 28px); border-radius: 10px; margin-bottom: 20px; text-align: center;">
       <div style="font-size: clamp(12px, 3vw, 14px); color: #8c7a64; margin-bottom: 4px; word-break: break-word;">${result.district}</div>
-      <div style="font-family: 'Playfair Display', Georgia, serif; font-size: clamp(28px, 9vw, 44px); font-weight: 700; margin-bottom: 2px; line-height: 1.1; color: #4d6a3b;">$${result.total_salary.toLocaleString()}</div>
+      <div style="font-size: clamp(28px, 9vw, 44px); font-weight: 700; margin-bottom: 2px; line-height: 1.1; color: #3a5a78;">$${result.total_salary.toLocaleString()}</div>
       <div style="font-size: clamp(12px, 3vw, 14px); color: #8c7a64;">Estimated Annual Salary</div>
     </div>
 
@@ -414,7 +414,7 @@ function displayResults(result) {
       html += `
         <tr style="border-bottom: 1px solid #d6cbbf;">
           <td style="padding: 12px 0; color: #56493c;">${stipend.name}</td>
-          <td style="padding: 12px 0; text-align: right; color: #4d6a3b;">+$${stipend.amount.toLocaleString()}</td>
+          <td style="padding: 12px 0; text-align: right; color: #3a5a78;">+$${stipend.amount.toLocaleString()}</td>
         </tr>
       `;
     });
@@ -534,14 +534,14 @@ async function displayComparisonResults(results) {
     <div style="background: white; border-radius: 12px; overflow: hidden; border: 1px solid #ede5db; margin-bottom: 24px;">
       <!-- OneBoard branded header -->
       <div style="background: #faf8f5; padding: clamp(16px, 4vw, 28px); text-align: center; border-bottom: 1px solid #ede5db;">
-        <div style="margin-bottom: 8px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.2rem; font-weight: 700; color: #332e2a;">One<span style="color: #4d6a3b;">Board</span></div>
+        <div style="margin-bottom: 8px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.2rem; font-weight: 700; color: #332e2a;">One<span style="color: #3a5a78;">Board</span></div>
         <div style="font-family: 'Playfair Display', Georgia, serif; font-size: clamp(22px, 6vw, 32px); font-weight: 800; letter-spacing: -0.5px; margin-bottom: 4px; color: #332e2a;">Salary Comparison</div>
         <div style="font-size: clamp(12px, 3vw, 14px); font-weight: 500; color: #8c7a64; line-height: 1.3;">${wizardData.experience} yrs experience &nbsp;•&nbsp; ${laneDisplay[wizardData.lane] || wizardData.lane}</div>
 
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: clamp(8px, 2vw, 16px); margin-top: 12px;">
           <div style="background: white; border: 1px solid #d6cbbf; padding: clamp(8px, 2vw, 14px); border-radius: 8px;">
             <div style="font-size: 11px; color: #8c7a64; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px;">Highest</div>
-            <div style="font-size: clamp(16px, 5vw, 24px); font-weight: 700; margin-bottom: 2px; color: #4d6a3b;">$${highest.toLocaleString()}</div>
+            <div style="font-size: clamp(16px, 5vw, 24px); font-weight: 700; margin-bottom: 2px; color: #3a5a78;">$${highest.toLocaleString()}</div>
             <div style="font-size: clamp(11px, 2.5vw, 12px); color: #56493c; word-wrap: break-word;">${results[0].district}</div>
           </div>
           <div style="background: white; border: 1px solid #d6cbbf; padding: clamp(8px, 2vw, 14px); border-radius: 8px;">
@@ -570,13 +570,13 @@ async function displayComparisonResults(results) {
     const isHighest = result.total_salary === highest;
     const isLowest = result.total_salary === lowest;
     const bgColor = isHighest ? '#eef4ea' : isLowest ? '#faf8f5' : index % 2 === 0 ? '#faf8f5' : 'white';
-    const borderLeft = isHighest ? '4px solid #4d6a3b' : isLowest ? '4px solid #c9bfb3' : 'none';
+    const borderLeft = isHighest ? '4px solid #3a5a78' : isLowest ? '4px solid #c9bfb3' : 'none';
 
     html += `
       <tr style="background: ${bgColor}; border-left: ${borderLeft};">
         <td style="padding: 10px 12px; font-weight: 600; color: #332e2a; font-size: 14px;">
           ${result.district}
-          ${isHighest ? '<span style="color: #4d6a3b; font-size: 11px; margin-left: 6px; font-weight: 600;">Highest</span>' : ''}
+          ${isHighest ? '<span style="color: #3a5a78; font-size: 11px; margin-left: 6px; font-weight: 600;">Highest</span>' : ''}
           ${isLowest && results.length > 2 ? '<span style="color: #8c7a64; font-size: 11px; margin-left: 6px; font-weight: 600;">Lowest</span>' : ''}
           ${result.signon_bonuses && result.signon_bonuses.length > 0
             ? `<div style="font-size: 11px; color: #d97706; margin-top: 2px;">⭐ ${result.signon_bonuses.map(b => `$${b.amount.toLocaleString()} ${b.name}`).join(' · ')} (one-time)</div>`
@@ -682,7 +682,7 @@ async function displayComparisonResults(results) {
         <div style="font-size: 13px; color: #8c7a64; font-style: italic;">
           Based on 2025-2026 salary schedules. Verify with district HR.
         </div>
-        <div style="font-size: 13px; color: #4d6a3b; font-weight: 600; margin-top: 4px;">
+        <div style="font-size: 13px; color: #3a5a78; font-weight: 600; margin-top: 4px;">
           oneboardk12.com
         </div>
       </div>

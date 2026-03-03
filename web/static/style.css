@@ -18,22 +18,22 @@
   --warm-800: #332e2a;
   --warm-900: #241f1c;
 
-  /* Accent (olive green) */
-  --accent: #4d6a3b;
-  --accent-hover: #3a5129;
-  --accent-light: #f4f6ee;
+  /* Accent (muted slate blue) */
+  --accent: #3a5a78;
+  --accent-hover: #2d4760;
+  --accent-light: #edf2f7;
 
-  /* Category colors */
-  --cat-admin-bg: #ede9fe;       --cat-admin-text: #5b21b6;       --cat-admin-border: #c4b5fd;
-  --cat-coach-bg: #f3e8ff;       --cat-coach-text: #6b21a8;       --cat-coach-border: #d8b4fe;
-  --cat-early-bg: #d1fae5;       --cat-early-text: #065f46;       --cat-early-border: #6ee7b7;
-  --cat-sped-bg: #fce7f3;        --cat-sped-text: #9d174d;        --cat-sped-border: #f9a8d4;
-  --cat-elementary-bg: #fef3c7;  --cat-elementary-text: #92400e;  --cat-elementary-border: #fcd34d;
-  --cat-secondary-bg: #dbeafe;   --cat-secondary-text: #1e40af;   --cat-secondary-border: #93c5fd;
-  --cat-support-bg: #e0e7ff;     --cat-support-text: #3730a3;     --cat-support-border: #a5b4fc;
-  --cat-summer-bg: #ffedd5;      --cat-summer-text: #9a3412;      --cat-summer-border: #fdba74;
-  --cat-other-bg: #f1f5f9;       --cat-other-text: #475569;       --cat-other-border: #cbd5e1;
-  --cat-teacher-bg: #d1fae5;     --cat-teacher-text: #065f46;     --cat-teacher-border: #6ee7b7;
+  /* Category colors — earth-toned, muted */
+  --cat-admin-bg: #f0ebe6;       --cat-admin-text: #5e3e2e;       --cat-admin-border: #c4a898;
+  --cat-coach-bg: #ebf0e6;       --cat-coach-text: #3a5228;       --cat-coach-border: #a8c298;
+  --cat-early-bg: #f0ead6;       --cat-early-text: #6a4e1e;       --cat-early-border: #c4aa6e;
+  --cat-sped-bg: #f0e6eb;        --cat-sped-text: #6a2e48;        --cat-sped-border: #c498ac;
+  --cat-elementary-bg: #f0ead6;  --cat-elementary-text: #6a4e18;  --cat-elementary-border: #c4a848;
+  --cat-secondary-bg: #e6ecf2;   --cat-secondary-text: #1e3e5e;   --cat-secondary-border: #8aaac8;
+  --cat-support-bg: #e6e8f0;     --cat-support-text: #282e68;     --cat-support-border: #9098c8;
+  --cat-summer-bg: #f0e8de;      --cat-summer-text: #6a3810;      --cat-summer-border: #c4a070;
+  --cat-other-bg: #edeeed;       --cat-other-text: #3e4a3e;       --cat-other-border: #b0b8b0;
+  --cat-teacher-bg: #ebf0e6;     --cat-teacher-text: #3a5228;     --cat-teacher-border: #a8c298;
 
   /* Status */
   --new-bg: #dcfce7;
@@ -422,7 +422,7 @@ input, select, button {
 
 .search-bar:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(77,106,59,0.15), var(--shadow-md);
+  box-shadow: 0 0 0 3px rgba(58,90,120,0.15), var(--shadow-md);
 }
 
 .search-icon {
@@ -531,7 +531,7 @@ input, select, button {
 .filter-selects select:focus,
 .filters select:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(77,106,59,0.1);
+  box-shadow: 0 0 0 3px rgba(58,90,120,0.1);
 }
 
 /* ===== Multi-Select Category Dropdown ===== */
@@ -563,18 +563,18 @@ input, select, button {
 
 .multi-select-btn:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(77,106,59,0.15);
+  box-shadow: 0 0 0 3px rgba(58,90,120,0.15);
 }
 
 .multi-select-arrow {
-  display: inline-block;
-  width: 0;
-  height: 0;
-  border-left: 5px solid transparent;
-  border-right: 5px solid transparent;
-  border-top: 5px solid var(--warm-400);
-  margin-left: 8px;
-  vertical-align: middle;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  opacity: 0.5;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236b5c4d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
 }
 
 .multi-select-dropdown {
@@ -738,16 +738,6 @@ input, select, button {
   background: var(--white);
 }
 
-/* Category left borders */
-.category-admin          { border-left: 3px solid var(--cat-admin-border); }
-.category-coach          { border-left: 3px solid var(--cat-coach-border); }
-.category-early-childhood { border-left: 3px solid var(--cat-early-border); }
-.category-sped           { border-left: 3px solid var(--cat-sped-border); }
-.category-elementary     { border-left: 3px solid var(--cat-elementary-border); }
-.category-secondary      { border-left: 3px solid var(--cat-secondary-border); }
-.category-student-support { border-left: 3px solid var(--cat-support-border); }
-.category-summer-school  { border-left: 3px solid var(--cat-summer-border); }
-.category-other          { border-left: 3px solid var(--sand-200); }
 
 .job-card-body {
   flex: 1;
@@ -928,7 +918,7 @@ input, select, button {
 }
 
 .btn:focus-visible {
-  box-shadow: 0 0 0 3px rgba(77,106,59,0.3);
+  box-shadow: 0 0 0 3px rgba(58,90,120,0.3);
 }
 
 .btn-primary {
@@ -942,7 +932,7 @@ input, select, button {
 }
 
 .btn-primary:focus-visible {
-  box-shadow: 0 0 0 3px rgba(77,106,59,0.4), 0 2px 8px rgba(36,31,28,0.2);
+  box-shadow: 0 0 0 3px rgba(58,90,120,0.4), 0 2px 8px rgba(36,31,28,0.2);
 }
 
 .btn-sm {
@@ -1023,7 +1013,7 @@ input, select, button {
 .form-group input:focus,
 .form-group select:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 4px rgba(77,106,59,0.1);
+  box-shadow: 0 0 0 4px rgba(58,90,120,0.1);
 }
 
 .form-status {
@@ -1091,7 +1081,7 @@ input, select, button {
 
 .chip:focus-visible {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(77,106,59,0.2);
+  box-shadow: 0 0 0 3px rgba(58,90,120,0.2);
 }
 
 .chip-selected {
@@ -1318,7 +1308,7 @@ input, select, button {
 
 .detect-row input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(77,106,59,0.12);
+  box-shadow: 0 0 0 3px rgba(58,90,120,0.12);
 }
 
 .detect-result {
@@ -1360,7 +1350,7 @@ input, select, button {
 
 .district-search-input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(77,106,59,0.12);
+  box-shadow: 0 0 0 3px rgba(58,90,120,0.12);
 }
 
 .tracked-districts {
@@ -1523,7 +1513,7 @@ input, select, button {
 .contact-box input:focus,
 .contact-box textarea:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(77,106,59,0.12);
+  box-shadow: 0 0 0 3px rgba(58,90,120,0.12);
 }
 
 .contact-box textarea {
@@ -1899,7 +1889,7 @@ input, select, button {
 @media (hover: none) and (pointer: coarse) {
   /* Mobile-only: Better touch feedback */
   .job-card {
-    -webkit-tap-highlight-color: rgba(77,106,59,0.1);
+    -webkit-tap-highlight-color: rgba(58,90,120,0.1);
   }
 
   .btn,
@@ -2156,6 +2146,9 @@ input, select, button {
 
   .job-card-title {
     font-size: 1rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
   }
 
   .job-card-meta {
