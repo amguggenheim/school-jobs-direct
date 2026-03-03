@@ -137,8 +137,8 @@
   <!-- View 2: Email Alerts -->
   <div id="view-alerts" class="view" style="display:none">
     <div class="page-section">
-      <h2>Get Daily Job Alerts</h2>
-      <p class="section-subtitle">Pick districts and keywords. I'll email matching jobs every morning.</p>
+      <h2>Job Alerts</h2>
+      <p class="section-subtitle">Choose districts and job types — get matching jobs daily.</p>
 
       <form id="alert-form" class="alert-form" onsubmit="subscribe(event)">
         <div class="form-group">
@@ -149,7 +149,6 @@
 
         <div class="form-group">
           <label>Districts</label>
-          <p class="form-hint">Select a state to filter by district.</p>
           <div id="district-chips">
             <span class="chip chip-selected" data-district="all" onclick="toggleDistrictChip('all')">All Districts</span>
           </div>
@@ -157,15 +156,14 @@
 
         <div class="form-group">
           <label>Positions</label>
-          <p class="form-hint">Leave blank for all positions.</p>
           <div id="position-picker">
             <div class="loading-indicator">Loading positions...</div>
           </div>
         </div>
 
         <div class="form-group">
-          <label for="exclusion-input">Exclude Keywords (Optional)</label>
-          <p class="form-hint">Press Enter to add (e.g. "substitute", "coach").</p>
+          <label for="exclusion-input">Exclude Keywords</label>
+          <p class="form-hint">Press Enter to add</p>
           <input type="text" id="exclusion-input" placeholder="Add keyword to exclude..." onkeydown="handleExclusionKeydown(event)">
           <div id="exclusion-chips" style="margin-top: 8px;"></div>
         </div>
@@ -198,8 +196,8 @@
   <!-- View 3: Add District -->
   <div id="view-add-district" class="view" style="display:none">
     <div class="page-section">
-      <h2>Add a School District</h2>
-      <p class="section-subtitle">Submit the district's careers page URL and I'll review it for addition.</p>
+      <h2>Add a District</h2>
+      <p class="section-subtitle">Paste the careers page URL and I'll add it.</p>
 
       <div class="detect-section">
         <div class="detect-row">
@@ -235,7 +233,7 @@
   <!-- View 4: FAQ -->
   <div id="view-faq" class="view" style="display:none">
     <div class="page-section">
-      <h2>Frequently Asked Questions</h2>
+      <h2>FAQ</h2>
 
       <details class="faq-item">
         <summary>What is OneBoard?</summary>
@@ -266,8 +264,8 @@
       </details>
 
       <div class="contact-box" id="contact-box">
-        <h3>Have feedback or a feature request?</h3>
-        <p>Found a bug? Want a new feature? Think a job is categorized wrong? Drop me a note and I'll take a look.</p>
+        <h3>Questions or feedback?</h3>
+        <p>Bugs, feature requests, miscategorized jobs — drop me a note.</p>
         <form id="contact-form" onsubmit="submitContactForm(event)">
           <div class="form-group">
             <input type="email" id="contact-email" placeholder="Your email (optional)" aria-label="Your email" autocomplete="email">
@@ -285,21 +283,22 @@
   <div id="view-support" class="view" style="display:none">
     <div class="page-section support-section">
       <h2>Support OneBoard</h2>
-      <p class="section-subtitle">OneBoard is free. If it saved you time, consider helping keep the scrapers running.</p>
+      <p class="section-subtitle">Free to use. Help keep the scrapers running.</p>
 
       <div class="support-card">
+        <div class="support-logo">One<span class="logo-accent">Board</span></div>
         <div class="support-icon">&#9889;</div>
-        <p>Every contribution goes directly to hosting, database costs, and adding new districts.</p>
-        <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener" class="btn btn-primary btn-lg">Support OneBoard</a>
-        <p class="support-note">No account needed. Apple Pay &amp; Google Pay accepted.</p>
+        <p>Hosting, database, and district coverage.</p>
+        <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener" class="btn btn-primary btn-lg">Support on Ko-fi</a>
+        <p class="support-note">No account needed.</p>
       </div>
 
       <div class="support-details">
-        <h3>Where does the money go?</h3>
+        <h3>Where it goes</h3>
         <ul>
-          <li>Server hosting and database costs</li>
-          <li>Adding new school districts</li>
-          <li>Keeping the scrapers up to date</li>
+          <li>Server hosting and database</li>
+          <li>Adding new districts</li>
+          <li>Keeping scrapers up to date</li>
         </ul>
       </div>
     </div>
@@ -308,8 +307,8 @@
   <!-- Gratitude Modal (post-subscribe) -->
   <div id="gratitude-modal" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-card">
-      <h2 id="modal-title">Alerts are active! &#x1F514;</h2>
-      <p>OneBoard is free — if it saved you time, consider supporting it to keep the scrapers running.</p>
+      <h2 id="modal-title">You're subscribed</h2>
+      <p>Free to use — if it saved you time, consider supporting it.</p>
       <div class="modal-actions">
         <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener" class="btn btn-primary btn-lg" onclick="closeGratitudeModal()">Support OneBoard</a>
         <button type="button" class="btn btn-outline btn-lg" onclick="dismissGratitudeModal()">Maybe later</button>
