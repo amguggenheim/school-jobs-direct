@@ -1,0 +1,1515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OneBoard — Full Wireframe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Newsreader:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-body: 'Newsreader', Georgia, serif;
+  --white: #ffffff;
+  --cream: #faf8f5;
+  --sand-50: #f5f0eb;
+  --sand-100: #ede5db;
+  --sand-200: #d6cbbf;
+  --sand-300: #b8a898;
+  --warm-300: #a8967e;
+  --warm-400: #8c7a64;
+  --warm-500: #6b5c4d;
+  --warm-600: #56493c;
+  --warm-700: #44403c;
+  --warm-800: #332e2a;
+  --warm-900: #241f1c;
+  --accent: #4d6a3b;
+  --accent-hover: #3a5129;
+  --accent-light: #f4f6ee;
+  --olive: #65753a;
+  --olive-light: #f4f6ee;
+  --cat-elementary-bg: #fef3c7; --cat-elementary-text: #92400e; --cat-elementary-border: #fcd34d;
+  --cat-secondary-bg: #dbeafe; --cat-secondary-text: #1e40af; --cat-secondary-border: #93c5fd;
+  --cat-admin-bg: #ede9fe; --cat-admin-text: #5b21b6; --cat-admin-border: #c4b5fd;
+  --cat-sped-bg: #fce7f3; --cat-sped-text: #9d174d; --cat-sped-border: #f9a8d4;
+  --cat-coaching-bg: #d1fae5; --cat-coaching-text: #065f46; --cat-coaching-border: #6ee7b7;
+  --cat-support-bg: #ffedd5; --cat-support-text: #9a3412; --cat-support-border: #fdba74;
+  --cat-counseling-bg: #e0e7ff; --cat-counseling-text: #3730a3; --cat-counseling-border: #a5b4fc;
+  --cat-other-bg: #f1f5f9; --cat-other-text: #475569; --cat-other-border: #cbd5e1;
+  --new-bg: #dcfce7; --new-text: #166534;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-md: 0 4px 12px rgba(36,31,28,0.07);
+  --shadow-lg: 0 8px 24px rgba(36,31,28,0.1);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-full: 9999px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: var(--font-body);
+  color: var(--warm-700);
+  background: var(--cream);
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Navbar ── */
+.navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 40px;
+  height: 64px;
+  background: var(--white);
+  border-bottom: 1px solid var(--sand-100);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+.navbar-logo {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--warm-900);
+  text-decoration: none;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.navbar-logo span { color: var(--accent); }
+.nav-links { display: flex; gap: 4px; align-items: center; }
+.nav-link {
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  color: var(--warm-500);
+  text-decoration: none;
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  transition: all 0.2s;
+  cursor: pointer;
+  background: none;
+  border: none;
+  white-space: nowrap;
+}
+.nav-link:hover { background: var(--sand-50); color: var(--warm-700); }
+.nav-link.active { color: var(--warm-900); font-weight: 500; }
+.nav-support {
+  font-size: 0.84rem;
+  color: var(--accent);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-full);
+  transition: all 0.2s;
+  cursor: pointer;
+  background: none;
+  flex-shrink: 0;
+  margin-left: 8px;
+}
+.nav-support:hover { background: var(--accent); color: var(--white); }
+
+/* Mobile menu */
+.mobile-menu-btn {
+  display: none;
+  flex-direction: column;
+  gap: 5px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+}
+.mobile-menu-btn span {
+  display: block;
+  width: 22px;
+  height: 2px;
+  background: var(--warm-700);
+  border-radius: 2px;
+  transition: all 0.3s;
+}
+.mobile-menu-btn.open span:nth-child(1) { transform: rotate(45deg) translate(5px, 5px); }
+.mobile-menu-btn.open span:nth-child(2) { opacity: 0; }
+.mobile-menu-btn.open span:nth-child(3) { transform: rotate(-45deg) translate(5px, -5px); }
+
+/* ── Views ── */
+.view { display: none; }
+.view.active { display: block; }
+
+/* ── Hero ── */
+.hero {
+  text-align: center;
+  padding: 64px 24px 48px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+.hero h1 {
+  font-family: var(--font-display);
+  font-size: 3rem;
+  font-weight: 700;
+  color: var(--warm-900);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  margin-bottom: 16px;
+}
+.hero-subtitle {
+  font-size: 1.2rem;
+  color: var(--warm-500);
+  font-weight: 400;
+  max-width: 480px;
+  margin: 0 auto 32px;
+  line-height: 1.6;
+}
+.hero-stats {
+  display: flex;
+  justify-content: center;
+  gap: 48px;
+  padding-top: 24px;
+  border-top: 1px solid var(--sand-200);
+  max-width: 420px;
+  margin: 0 auto;
+}
+.stat-item { text-align: center; }
+.stat-number {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--accent);
+  display: block;
+  line-height: 1.2;
+}
+.stat-label {
+  font-size: 0.8rem;
+  color: var(--warm-400);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 500;
+}
+
+/* ── Search ── */
+.search-section {
+  max-width: 640px;
+  margin: 0 auto 32px;
+  padding: 0 24px;
+}
+.search-card {
+  display: flex;
+  align-items: center;
+  background: var(--white);
+  border: 1px solid var(--sand-200);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  padding: 4px 4px 4px 16px;
+  gap: 12px;
+  transition: box-shadow 0.2s;
+}
+.search-card:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(77,106,59,0.15), var(--shadow-md);
+}
+.search-icon { color: var(--warm-400); flex-shrink: 0; }
+.search-card input {
+  flex: 1;
+  border: none;
+  outline: none;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  color: var(--warm-700);
+  background: transparent;
+  padding: 12px 0;
+}
+.search-card input::placeholder { color: var(--warm-400); }
+
+/* ── Buttons ── */
+.btn-primary {
+  background: var(--accent);
+  color: var(--white);
+  border: none;
+  padding: 10px 24px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s;
+  white-space: nowrap;
+}
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-outline {
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  padding: 10px 24px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.btn-outline:hover { background: var(--accent); color: var(--white); }
+.btn-lg { padding: 12px 32px; font-size: 0.95rem; }
+
+/* ── Category Pills ── */
+.pills-section {
+  max-width: 720px;
+  margin: 0 auto 16px;
+  padding: 0 24px;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pills-section::-webkit-scrollbar { display: none; }
+.pill {
+  padding: 6px 18px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--sand-200);
+  background: var(--white);
+  color: var(--warm-600);
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+  font-weight: 400;
+}
+.pill:hover { border-color: var(--sand-300); background: var(--sand-50); }
+.pill.active { font-weight: 500; }
+.pill[data-cat="all"].active { background: var(--warm-800); color: var(--white); border-color: var(--warm-800); }
+.pill[data-cat="elementary"].active { background: var(--cat-elementary-bg); color: var(--cat-elementary-text); border-color: var(--cat-elementary-border); }
+.pill[data-cat="secondary"].active { background: var(--cat-secondary-bg); color: var(--cat-secondary-text); border-color: var(--cat-secondary-border); }
+.pill[data-cat="admin"].active { background: var(--cat-admin-bg); color: var(--cat-admin-text); border-color: var(--cat-admin-border); }
+.pill[data-cat="sped"].active { background: var(--cat-sped-bg); color: var(--cat-sped-text); border-color: var(--cat-sped-border); }
+.pill[data-cat="coaching"].active { background: var(--cat-coaching-bg); color: var(--cat-coaching-text); border-color: var(--cat-coaching-border); }
+.pill[data-cat="support"].active { background: var(--cat-support-bg); color: var(--cat-support-text); border-color: var(--cat-support-border); }
+.pill[data-cat="counseling"].active { background: var(--cat-counseling-bg); color: var(--cat-counseling-text); border-color: var(--cat-counseling-border); }
+.pill[data-cat="other"].active { background: var(--cat-other-bg); color: var(--cat-other-text); border-color: var(--cat-other-border); }
+
+/* ── Filter Selects ── */
+.filter-selects {
+  max-width: 720px;
+  margin: 0 auto 32px;
+  padding: 0 24px;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.filter-selects select {
+  padding: 8px 32px 8px 14px;
+  border: 1px solid var(--sand-200);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  color: var(--warm-600);
+  background: var(--white);
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%238c7a64' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  transition: border-color 0.2s;
+}
+.filter-selects select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(77,106,59,0.15);
+}
+
+/* ── Jobs ── */
+.jobs-header {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 0 24px 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.jobs-count {
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--warm-400);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.jobs-divider { flex: 1; height: 1px; background: var(--sand-200); }
+
+.jobs-list {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+.job-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--sand-100);
+  transition: all 0.15s;
+  gap: 16px;
+}
+.job-card:hover { background: var(--sand-50); margin: 0 -12px; padding: 20px 12px; border-radius: var(--radius-sm); }
+.job-info { flex: 1; min-width: 0; }
+.job-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.job-title {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--warm-900);
+  line-height: 1.3;
+}
+.job-tag {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  border: 1px solid transparent;
+}
+.job-tag[data-cat="elementary"] { background: var(--cat-elementary-bg); color: var(--cat-elementary-text); border-color: var(--cat-elementary-border); }
+.job-tag[data-cat="secondary"] { background: var(--cat-secondary-bg); color: var(--cat-secondary-text); border-color: var(--cat-secondary-border); }
+.job-tag[data-cat="admin"] { background: var(--cat-admin-bg); color: var(--cat-admin-text); border-color: var(--cat-admin-border); }
+.job-tag[data-cat="sped"] { background: var(--cat-sped-bg); color: var(--cat-sped-text); border-color: var(--cat-sped-border); }
+.job-tag[data-cat="coaching"] { background: var(--cat-coaching-bg); color: var(--cat-coaching-text); border-color: var(--cat-coaching-border); }
+.job-tag[data-cat="support"] { background: var(--cat-support-bg); color: var(--cat-support-text); border-color: var(--cat-support-border); }
+.job-tag[data-cat="counseling"] { background: var(--cat-counseling-bg); color: var(--cat-counseling-text); border-color: var(--cat-counseling-border); }
+.job-tag[data-cat="other"] { background: var(--cat-other-bg); color: var(--cat-other-text); border-color: var(--cat-other-border); }
+.job-tag.new {
+  background: var(--new-bg);
+  color: var(--new-text);
+  border-color: transparent;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.68rem;
+}
+.job-meta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.job-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.85rem;
+  color: var(--warm-500);
+}
+.job-meta svg { width: 14px; height: 14px; color: var(--warm-400); flex-shrink: 0; }
+.apply-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 20px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: all 0.2s;
+  white-space: nowrap;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  align-self: center;
+}
+.apply-btn:hover { background: var(--accent); color: var(--white); }
+
+/* Load More */
+.load-more-wrap { text-align: center; padding: 40px 0; }
+.load-more-btn {
+  padding: 10px 32px;
+  border: 1px solid var(--sand-200);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  color: var(--warm-600);
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.load-more-btn:hover { border-color: var(--sand-300); background: var(--sand-50); }
+
+/* ── Page Section (shared by inner views) ── */
+.page-section {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 48px 24px 64px;
+}
+.page-section h2 {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--warm-900);
+  margin-bottom: 8px;
+  letter-spacing: -0.01em;
+}
+.section-subtitle {
+  color: var(--warm-500);
+  font-size: 1.05rem;
+  margin-bottom: 32px;
+  line-height: 1.6;
+}
+
+/* ── Forms ── */
+.form-group {
+  margin-bottom: 24px;
+}
+.form-group label {
+  display: block;
+  font-weight: 500;
+  color: var(--warm-700);
+  margin-bottom: 6px;
+  font-size: 0.92rem;
+}
+.form-hint {
+  font-size: 0.82rem;
+  color: var(--warm-400);
+  margin-bottom: 8px;
+}
+.form-input, .form-select, .form-textarea {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--sand-200);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  color: var(--warm-700);
+  background: var(--white);
+  transition: border-color 0.2s;
+}
+.form-input:focus, .form-select:focus, .form-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(77,106,59,0.15);
+}
+.form-input::placeholder, .form-textarea::placeholder { color: var(--warm-400); }
+.form-textarea { resize: vertical; min-height: 100px; line-height: 1.6; }
+.form-select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%238c7a64' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 4 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 36px;
+  cursor: pointer;
+}
+
+/* ── Chips ── */
+.chips-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  padding: 6px 16px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--sand-200);
+  background: var(--white);
+  color: var(--warm-600);
+  font-family: var(--font-body);
+  font-size: 0.84rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  user-select: none;
+}
+.chip:hover { border-color: var(--sand-300); background: var(--sand-50); }
+.chip.selected {
+  background: var(--accent);
+  color: var(--white);
+  border-color: var(--accent);
+}
+.chip.selected:hover { background: var(--accent-hover); }
+
+/* Exclusion tags */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  background: var(--sand-50);
+  border: 1px solid var(--sand-200);
+  border-radius: var(--radius-full);
+  font-size: 0.82rem;
+  color: var(--warm-600);
+}
+.tag-remove {
+  cursor: pointer;
+  color: var(--warm-400);
+  font-size: 1rem;
+  line-height: 1;
+}
+.tag-remove:hover { color: var(--accent); }
+
+/* ── Alert Form ── */
+.alert-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+/* ── Salary Wizard ── */
+.tool-toggle {
+  display: inline-flex;
+  background: var(--sand-50);
+  border-radius: 8px;
+  padding: 4px;
+  gap: 4px;
+  margin-bottom: 24px;
+}
+.tool-btn {
+  padding: 10px 28px;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--warm-500);
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tool-btn.active {
+  background: var(--white);
+  color: var(--warm-800);
+  box-shadow: var(--shadow-sm);
+}
+.mode-toggle {
+  display: inline-flex;
+  background: var(--sand-50);
+  border-radius: 8px;
+  padding: 4px;
+  margin-bottom: 24px;
+}
+.mode-btn {
+  padding: 8px 24px;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 0.88rem;
+  color: var(--warm-500);
+  transition: all 0.2s;
+}
+.mode-btn.active {
+  background: var(--white);
+  color: var(--warm-800);
+  box-shadow: var(--shadow-sm);
+}
+.wizard-step {
+  background: var(--white);
+  border: 1px solid var(--sand-100);
+  border-radius: var(--radius-md);
+  padding: 32px;
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 20px;
+}
+.wizard-step h3 {
+  font-family: var(--font-display);
+  color: var(--warm-800);
+  margin-bottom: 16px;
+  font-size: 1.15rem;
+}
+.step-label {
+  font-size: 0.72rem;
+  color: var(--warm-400);
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.beta-badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 600;
+  background: var(--cat-elementary-bg);
+  color: var(--cat-elementary-text);
+  border: 1px solid var(--cat-elementary-border);
+  border-radius: 4px;
+  padding: 2px 8px;
+  vertical-align: middle;
+  margin-left: 8px;
+  letter-spacing: 0.5px;
+}
+
+/* Salary Results */
+.result-card {
+  background: var(--white);
+  border: 1px solid var(--sand-100);
+  border-radius: var(--radius-md);
+  padding: 32px;
+  box-shadow: var(--shadow-md);
+  margin-top: 24px;
+}
+.result-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--sand-50);
+}
+.result-row:last-child { border-bottom: none; }
+.result-label { color: var(--warm-500); font-size: 0.92rem; }
+.result-value {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--warm-900);
+  font-size: 1.1rem;
+}
+.result-total .result-value {
+  color: var(--accent);
+  font-size: 1.4rem;
+}
+
+/* ── Detect Section (Add District) ── */
+.detect-row {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.detect-row input { flex: 1; }
+.detect-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+.detect-badge.success { background: var(--new-bg); color: var(--new-text); }
+.detect-badge.unknown { background: var(--sand-50); color: var(--warm-500); }
+
+/* District Grid */
+.district-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.district-card {
+  background: var(--white);
+  border: 1px solid var(--sand-100);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  font-size: 0.88rem;
+  color: var(--warm-700);
+  transition: all 0.15s;
+}
+.district-card:hover { border-color: var(--sand-300); box-shadow: var(--shadow-sm); }
+.district-card .district-name { font-weight: 500; color: var(--warm-800); margin-bottom: 2px; }
+.district-card .district-region { font-size: 0.78rem; color: var(--warm-400); }
+
+/* ── FAQ ── */
+.faq-item {
+  border-bottom: 1px solid var(--sand-100);
+}
+.faq-item summary {
+  padding: 18px 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 500;
+  color: var(--warm-800);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: color 0.2s;
+}
+.faq-item summary:hover { color: var(--accent); }
+.faq-item summary::after {
+  content: '+';
+  font-size: 1.3rem;
+  color: var(--warm-400);
+  transition: transform 0.3s;
+  flex-shrink: 0;
+  margin-left: 16px;
+}
+.faq-item[open] summary::after { content: '\2212'; color: var(--accent); }
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-body {
+  padding: 0 0 20px;
+  color: var(--warm-500);
+  font-size: 0.92rem;
+  line-height: 1.7;
+}
+.faq-body p { margin-bottom: 10px; }
+.faq-body ul { margin: 8px 0 8px 20px; }
+.faq-body li { margin-bottom: 4px; }
+
+/* Contact box */
+.contact-box {
+  background: var(--white);
+  border: 1px solid var(--sand-100);
+  border-radius: var(--radius-md);
+  padding: 32px;
+  margin-top: 40px;
+}
+.contact-box h3 {
+  font-family: var(--font-display);
+  color: var(--warm-800);
+  margin-bottom: 8px;
+}
+.contact-box > p {
+  color: var(--warm-500);
+  font-size: 0.92rem;
+  margin-bottom: 20px;
+}
+
+/* ── Support ── */
+.support-card {
+  background: var(--white);
+  border: 1px solid var(--sand-100);
+  border-radius: var(--radius-md);
+  padding: 40px;
+  text-align: center;
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 32px;
+}
+.support-icon {
+  font-size: 2.5rem;
+  margin-bottom: 16px;
+}
+.support-card p {
+  color: var(--warm-500);
+  margin-bottom: 20px;
+  max-width: 400px;
+  margin-left: auto;
+  margin-right: auto;
+  font-size: 0.95rem;
+}
+.support-card .btn-primary { margin-bottom: 12px; }
+.support-note {
+  font-size: 0.8rem;
+  color: var(--warm-400);
+}
+.support-details h3 {
+  font-family: var(--font-display);
+  color: var(--warm-800);
+  margin-bottom: 12px;
+}
+.support-details ul {
+  list-style: none;
+  padding: 0;
+}
+.support-details li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--sand-50);
+  color: var(--warm-600);
+  font-size: 0.92rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.support-details li::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+/* ── Footer ── */
+.footer {
+  background: var(--sand-50);
+  border-top: 1px solid var(--sand-200);
+  padding: 32px 24px;
+  text-align: center;
+  margin-top: 48px;
+}
+.footer-main {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  color: var(--warm-600);
+  margin-bottom: 6px;
+}
+.footer-links {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.footer-links a {
+  font-size: 0.82rem;
+  color: var(--warm-400);
+  text-decoration: none;
+  transition: color 0.2s;
+}
+.footer-links a:hover { color: var(--warm-600); }
+.footer-disclaimer {
+  font-size: 0.78rem;
+  color: var(--warm-400);
+  font-style: italic;
+}
+
+/* ── Reveal Animation ── */
+.reveal {
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.reveal.visible { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; transition: none; }
+}
+
+/* ── Desktop ── */
+@media (min-width: 768px) {
+  .jobs-list { max-width: 800px; }
+  .job-card { align-items: center; }
+  .job-top { margin-bottom: 2px; }
+  .job-meta { gap: 20px; }
+}
+
+/* ── Mobile ── */
+@media (max-width: 768px) {
+  .navbar { padding: 0 16px; }
+  .nav-links { display: none; }
+  .nav-links.open {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    top: 64px;
+    left: 0;
+    right: 0;
+    background: var(--white);
+    border-bottom: 1px solid var(--sand-100);
+    padding: 16px;
+    box-shadow: var(--shadow-lg);
+    gap: 4px;
+    z-index: 99;
+  }
+  .nav-links.open .nav-link { padding: 12px 16px; text-align: left; width: 100%; }
+  .nav-support { display: none; }
+  .nav-links.open .nav-support { display: inline-flex; margin: 8px 16px 0; align-self: flex-start; }
+  .mobile-menu-btn { display: flex; }
+  .hero { padding: 40px 16px 32px; }
+  .hero h1 { font-size: 2rem; }
+  .hero-subtitle { font-size: 1.05rem; }
+  .hero-stats { gap: 28px; }
+  .stat-number { font-size: 1.3rem; }
+  .filter-selects { padding: 0 16px; }
+  .filter-selects select { font-size: 0.8rem; padding: 7px 28px 7px 12px; }
+  .job-card { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .apply-btn { align-self: flex-start; }
+  .page-section { padding: 32px 16px 48px; }
+  .page-section h2 { font-size: 1.6rem; }
+  .detect-row { flex-direction: column; }
+  .district-grid { grid-template-columns: 1fr 1fr; }
+  .wizard-step { padding: 24px 20px; }
+  .salary-page { padding: 0 16px; }
+}
+@media (max-width: 480px) {
+  .district-grid { grid-template-columns: 1fr; }
+  .alert-actions { flex-direction: column; }
+}
+</style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════ NAVBAR ════════════════════════════════════════ -->
+<nav class="navbar">
+  <a class="navbar-logo" onclick="showView('jobs')">One<span>Board</span></a>
+  <div class="nav-links" id="nav-links">
+    <button class="nav-link active" data-view="jobs" onclick="showView('jobs')">Browse Jobs</button>
+    <button class="nav-link" data-view="alerts" onclick="showView('alerts')">Email Alerts</button>
+    <button class="nav-link" data-view="salary" onclick="showView('salary')">Salary &amp; ROI</button>
+    <button class="nav-link" data-view="add-district" onclick="showView('add-district')">Add District</button>
+    <button class="nav-link" data-view="faq" onclick="showView('faq')">FAQ</button>
+    <button class="nav-support" data-view="support" onclick="showView('support')">&hearts; Support</button>
+  </div>
+  <button class="mobile-menu-btn" id="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle menu">
+    <span></span><span></span><span></span>
+  </button>
+</nav>
+
+<!-- ════════════════════════════════════════ VIEW 1: BROWSE JOBS ════════════════════════════════════════ -->
+<div id="view-jobs" class="view active">
+  <section class="hero">
+    <h1 class="reveal">K-12 School District Jobs</h1>
+    <p class="hero-subtitle reveal">All district job boards in one place &mdash;<br>updated twice daily.</p>
+    <div class="hero-stats reveal">
+      <div class="stat-item"><span class="stat-number">147</span><span class="stat-label">Districts</span></div>
+      <div class="stat-item"><span class="stat-number">2,340</span><span class="stat-label">Listings</span></div>
+      <div class="stat-item"><span class="stat-number">89</span><span class="stat-label">New Today</span></div>
+    </div>
+  </section>
+
+  <div class="search-section reveal">
+    <div class="search-card">
+      <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input type="text" placeholder="Search jobs, districts..." aria-label="Search jobs">
+      <button class="btn-primary">Search</button>
+    </div>
+  </div>
+
+  <div class="pills-section reveal">
+    <button class="pill active" data-cat="all">All</button>
+    <button class="pill" data-cat="elementary">Elementary</button>
+    <button class="pill" data-cat="secondary">Secondary</button>
+    <button class="pill" data-cat="admin">Admin</button>
+    <button class="pill" data-cat="sped">SPED</button>
+    <button class="pill" data-cat="coaching">Coaching</button>
+    <button class="pill" data-cat="support">Support Staff</button>
+    <button class="pill" data-cat="counseling">Counseling</button>
+    <button class="pill" data-cat="other">Other</button>
+  </div>
+
+  <div class="filter-selects reveal">
+    <select aria-label="Filter by district"><option>All Districts</option><option>Denver Public Schools</option><option>Jeffco</option><option>Cherry Creek</option><option>Douglas County</option><option>Aurora</option></select>
+    <select aria-label="Filter by region"><option>All Regions</option><option>Denver Metro</option><option>Front Range</option><option>Western Slope</option><option>Southern Colorado</option></select>
+    <select aria-label="Sort"><option>Newest First</option><option>Oldest First</option><option>District A-Z</option></select>
+  </div>
+
+  <div class="jobs-header reveal"><span class="jobs-count">267 Jobs</span><div class="jobs-divider"></div></div>
+
+  <div class="jobs-list reveal">
+    <!-- Card 1 -->
+    <div class="job-card">
+      <div class="job-info">
+        <div class="job-top">
+          <span class="job-title">3rd Grade Teacher</span>
+          <span class="job-tag" data-cat="elementary">Elementary</span>
+          <span class="job-tag new">NEW</span>
+        </div>
+        <div class="job-meta">
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>Denver Public Schools</span>
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Denver, CO</span>
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>Today</span>
+        </div>
+      </div>
+      <a href="#" class="apply-btn">Apply &rarr;</a>
+    </div>
+
+    <!-- Card 2 -->
+    <div class="job-card">
+      <div class="job-info">
+        <div class="job-top">
+          <span class="job-title">Assistant Principal</span>
+          <span class="job-tag" data-cat="admin">Admin</span>
+          <span class="job-tag new">NEW</span>
+        </div>
+        <div class="job-meta">
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>Jeffco</span>
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Golden, CO</span>
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>Today</span>
+        </div>
+      </div>
+      <a href="#" class="apply-btn">Apply &rarr;</a>
+    </div>
+
+    <!-- Card 3 -->
+    <div class="job-card">
+      <div class="job-info">
+        <div class="job-top">
+          <span class="job-title">High School Biology Teacher</span>
+          <span class="job-tag" data-cat="secondary">Secondary</span>
+        </div>
+        <div class="job-meta">
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>Cherry Creek</span>
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Greenwood Village, CO</span>
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>2d ago</span>
+        </div>
+      </div>
+      <a href="#" class="apply-btn">Apply &rarr;</a>
+    </div>
+
+    <!-- Card 4 -->
+    <div class="job-card">
+      <div class="job-info">
+        <div class="job-top">
+          <span class="job-title">Special Education Teacher</span>
+          <span class="job-tag" data-cat="sped">SPED</span>
+          <span class="job-tag new">NEW</span>
+        </div>
+        <div class="job-meta">
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>Adams 12</span>
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Thornton, CO</span>
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>Today</span>
+        </div>
+      </div>
+      <a href="#" class="apply-btn">Apply &rarr;</a>
+    </div>
+
+    <!-- Card 5 -->
+    <div class="job-card">
+      <div class="job-info">
+        <div class="job-top">
+          <span class="job-title">Instructional Coach</span>
+          <span class="job-tag" data-cat="coaching">Coaching</span>
+        </div>
+        <div class="job-meta">
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>Douglas County SD</span>
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Castle Rock, CO</span>
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>5d ago</span>
+        </div>
+      </div>
+      <a href="#" class="apply-btn">Apply &rarr;</a>
+    </div>
+
+    <!-- Card 6 -->
+    <div class="job-card">
+      <div class="job-info">
+        <div class="job-top">
+          <span class="job-title">School Counselor</span>
+          <span class="job-tag" data-cat="counseling">Counseling</span>
+        </div>
+        <div class="job-meta">
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>Aurora Public Schools</span>
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Aurora, CO</span>
+          <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>1w ago</span>
+        </div>
+      </div>
+      <a href="#" class="apply-btn">Apply &rarr;</a>
+    </div>
+  </div>
+
+  <div class="load-more-wrap"><button class="load-more-btn">Load More</button></div>
+</div>
+
+<!-- ════════════════════════════════════════ VIEW 2: EMAIL ALERTS ════════════════════════════════════════ -->
+<div id="view-alerts" class="view">
+  <div class="page-section">
+    <h2 class="reveal">Get Daily Job Alerts</h2>
+    <p class="section-subtitle reveal">Pick districts and keywords. We'll email matching jobs every morning.</p>
+
+    <form class="reveal" onsubmit="event.preventDefault()">
+      <div class="form-group">
+        <label for="alert-email">Email Address</label>
+        <input type="email" id="alert-email" class="form-input" placeholder="you@example.com" autocomplete="email">
+        <p class="form-hint" style="margin-top:6px">School email? Check your spam folder or use personal Gmail.</p>
+      </div>
+
+      <div class="form-group">
+        <label>Districts</label>
+        <p class="form-hint">Choose which districts to track.</p>
+        <div class="chips-wrap">
+          <span class="chip selected">All Districts</span>
+          <span class="chip" onclick="this.classList.toggle('selected')">Denver Public Schools</span>
+          <span class="chip" onclick="this.classList.toggle('selected')">Jeffco</span>
+          <span class="chip" onclick="this.classList.toggle('selected')">Cherry Creek</span>
+          <span class="chip" onclick="this.classList.toggle('selected')">Douglas County</span>
+          <span class="chip" onclick="this.classList.toggle('selected')">Aurora</span>
+          <span class="chip" onclick="this.classList.toggle('selected')">Adams 12</span>
+          <span class="chip" onclick="this.classList.toggle('selected')">Boulder Valley</span>
+          <span class="chip" onclick="this.classList.toggle('selected')">St. Vrain</span>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Positions</label>
+        <p class="form-hint">Leave blank for all positions.</p>
+        <div class="chips-wrap">
+          <span class="chip" onclick="this.classList.toggle('selected')">Elementary</span>
+          <span class="chip" onclick="this.classList.toggle('selected')">Secondary</span>
+          <span class="chip" onclick="this.classList.toggle('selected')">Admin</span>
+          <span class="chip" onclick="this.classList.toggle('selected')">SPED</span>
+          <span class="chip" onclick="this.classList.toggle('selected')">Coaching</span>
+          <span class="chip" onclick="this.classList.toggle('selected')">Support Staff</span>
+          <span class="chip" onclick="this.classList.toggle('selected')">Counseling</span>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="exclusion-input">Exclude Keywords <span style="color:var(--warm-400);font-weight:400">(Optional)</span></label>
+        <p class="form-hint">Press Enter to add (e.g. "substitute", "coach").</p>
+        <input type="text" id="exclusion-input" class="form-input" placeholder="Add keyword to exclude..." onkeydown="handleExclusion(event)">
+        <div id="exclusion-tags" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"></div>
+      </div>
+
+      <div class="form-group">
+        <label for="alert-freq">Frequency</label>
+        <select id="alert-freq" class="form-select" style="max-width:200px"><option>Daily</option><option>Weekly</option></select>
+      </div>
+
+      <div class="alert-actions">
+        <button type="submit" class="btn-primary btn-lg">Subscribe</button>
+        <button type="button" class="btn-outline btn-lg">Preview</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════ VIEW 3: SALARY & ROI ════════════════════════════════════════ -->
+<div id="view-salary" class="view">
+  <div class="page-section" style="max-width:760px">
+    <div style="text-align:center" class="reveal">
+      <div class="tool-toggle">
+        <button class="tool-btn active" onclick="switchTool(this,'salary-calc')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H6"/><path d="M12 18V6"/></svg>
+          Salary Calculator
+        </button>
+        <button class="tool-btn" onclick="switchTool(this,'roi-calc')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+          Degree ROI
+        </button>
+      </div>
+    </div>
+
+    <!-- Salary Calculator -->
+    <div id="salary-calc" class="reveal">
+      <h2 style="margin-bottom:4px">Teacher Salary Calculator <span class="beta-badge">BETA</span></h2>
+      <p class="section-subtitle">Official 2025-26 schedules. Experience + lane + credential stipends. Estimates only &mdash; confirm with HR.</p>
+
+      <div style="text-align:center">
+        <div class="mode-toggle">
+          <button class="mode-btn active" onclick="switchMode(this)">Single District</button>
+          <button class="mode-btn" onclick="switchMode(this)">Compare Districts</button>
+        </div>
+      </div>
+
+      <!-- Step 1 -->
+      <div class="wizard-step">
+        <div class="step-label">STEP 1 OF 3</div>
+        <h3>Select District</h3>
+        <div class="form-group" style="margin-bottom:16px">
+          <label for="calc-district">Which district are you considering?</label>
+          <select id="calc-district" class="form-select"><option value="">Choose a district...</option><option>Denver Public Schools</option><option>Jeffco</option><option>Cherry Creek</option><option>Douglas County</option><option>Aurora</option><option>Adams 12</option><option>Boulder Valley</option></select>
+        </div>
+        <button class="btn-primary" disabled>Next</button>
+      </div>
+
+      <!-- Step 2 (collapsed preview) -->
+      <div class="wizard-step" style="opacity:0.5;pointer-events:none">
+        <div class="step-label">STEP 2 OF 3</div>
+        <h3>Years of Experience</h3>
+        <div class="form-group" style="margin-bottom:16px">
+          <label for="calc-exp">Years of teaching experience</label>
+          <input type="number" id="calc-exp" class="form-input" placeholder="10" min="0" max="40" style="max-width:120px">
+        </div>
+        <div style="display:flex;gap:12px">
+          <button class="btn-outline">Back</button>
+          <button class="btn-primary" disabled>Next</button>
+        </div>
+      </div>
+
+      <!-- Step 3 (collapsed preview) -->
+      <div class="wizard-step" style="opacity:0.5;pointer-events:none">
+        <div class="step-label">STEP 3 OF 3</div>
+        <h3>Education &amp; Credentials</h3>
+        <div class="form-group">
+          <label>Highest degree</label>
+          <select class="form-select" style="max-width:220px"><option>Bachelor's (BA/BS)</option><option>Master's (MA/MS)</option><option>Doctorate (PhD/EdD)</option></select>
+        </div>
+        <div class="form-group">
+          <label>Graduate credits beyond degree</label>
+          <input type="number" class="form-input" placeholder="0" min="0" max="90" style="max-width:120px">
+        </div>
+        <div class="form-group">
+          <label>Additional credentials</label>
+          <div class="chips-wrap">
+            <span class="chip" onclick="this.classList.toggle('selected')">NBCT</span>
+            <span class="chip" onclick="this.classList.toggle('selected')">Bilingual</span>
+            <span class="chip" onclick="this.classList.toggle('selected')">Hard to Fill</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:12px">
+          <button class="btn-outline">Back</button>
+          <button class="btn-primary">Calculate</button>
+        </div>
+      </div>
+
+      <!-- Sample Result -->
+      <div class="result-card" style="display:none" id="salary-result">
+        <h3 style="font-family:var(--font-display);color:var(--warm-800);margin-bottom:16px">Denver Public Schools &mdash; 2025-26</h3>
+        <div class="result-row"><span class="result-label">Base Salary (MA+30, Step 10)</span><span class="result-value">$62,450</span></div>
+        <div class="result-row"><span class="result-label">NBCT Stipend</span><span class="result-value">+$2,400</span></div>
+        <div class="result-row result-total"><span class="result-label">Total Compensation</span><span class="result-value">$64,850</span></div>
+      </div>
+    </div>
+
+    <!-- ROI Calculator (hidden by default) -->
+    <div id="roi-calc" style="display:none">
+      <h2 style="margin-bottom:4px">Degree ROI Calculator <span class="beta-badge">BETA</span></h2>
+      <p class="section-subtitle">Is a master's degree worth it? Calculate break-even years and lifetime ROI.</p>
+
+      <div class="wizard-step">
+        <h3>Current Position</h3>
+        <div class="form-group">
+          <label>Current degree</label>
+          <select class="form-select" style="max-width:220px"><option>Bachelor's (BA/BS)</option><option>Master's (MA/MS)</option></select>
+        </div>
+        <div class="form-group">
+          <label>Years of experience</label>
+          <input type="number" class="form-input" placeholder="5" style="max-width:120px">
+        </div>
+        <div class="form-group">
+          <label>Target degree</label>
+          <select class="form-select" style="max-width:220px"><option>Master's (MA/MS)</option><option>Doctorate (PhD/EdD)</option></select>
+        </div>
+        <div class="form-group">
+          <label>Estimated degree cost</label>
+          <input type="text" class="form-input" placeholder="$25,000" style="max-width:180px">
+        </div>
+        <button class="btn-primary">Calculate ROI</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════ VIEW 4: ADD DISTRICT ════════════════════════════════════════ -->
+<div id="view-add-district" class="view">
+  <div class="page-section">
+    <h2 class="reveal">Add a School District</h2>
+    <p class="section-subtitle reveal">Submit the district's careers page URL and we'll review it for addition.</p>
+
+    <div class="reveal">
+      <div class="detect-row">
+        <input type="url" class="form-input" placeholder="https://district.example.com/careers" aria-label="District careers URL">
+        <button class="btn-primary">Detect</button>
+      </div>
+      <div style="margin-bottom:24px">
+        <span class="detect-badge success">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          AppliTrack/Frontline detected
+        </span>
+      </div>
+
+      <form onsubmit="event.preventDefault()" style="margin-bottom:48px">
+        <div class="form-group">
+          <label for="dist-name">District Name</label>
+          <input type="text" id="dist-name" class="form-input" placeholder="e.g. Springfield Public Schools">
+        </div>
+        <div class="form-group">
+          <label for="dist-region">Region</label>
+          <input type="text" id="dist-region" class="form-input" placeholder="e.g. Illinois, Midwest">
+        </div>
+        <button type="submit" class="btn-primary btn-lg">Submit District</button>
+      </form>
+    </div>
+
+    <div class="reveal">
+      <h3 style="font-family:var(--font-display);color:var(--warm-800);margin-bottom:8px">Currently Tracked Districts</h3>
+      <input type="text" class="form-input" placeholder="Search districts..." style="margin-bottom:12px" aria-label="Search districts">
+      <div class="chips-wrap" style="margin-bottom:16px">
+        <span class="chip selected">All Regions</span>
+        <span class="chip" onclick="this.classList.toggle('selected')">Denver Metro</span>
+        <span class="chip" onclick="this.classList.toggle('selected')">Front Range</span>
+        <span class="chip" onclick="this.classList.toggle('selected')">Western Slope</span>
+        <span class="chip" onclick="this.classList.toggle('selected')">Southern Colorado</span>
+      </div>
+      <div class="district-grid">
+        <div class="district-card"><div class="district-name">Denver Public Schools</div><div class="district-region">Denver Metro</div></div>
+        <div class="district-card"><div class="district-name">Jeffco</div><div class="district-region">Denver Metro</div></div>
+        <div class="district-card"><div class="district-name">Cherry Creek</div><div class="district-region">Denver Metro</div></div>
+        <div class="district-card"><div class="district-name">Douglas County SD</div><div class="district-region">Denver Metro</div></div>
+        <div class="district-card"><div class="district-name">Aurora Public Schools</div><div class="district-region">Denver Metro</div></div>
+        <div class="district-card"><div class="district-name">Adams 12</div><div class="district-region">Denver Metro</div></div>
+        <div class="district-card"><div class="district-name">Boulder Valley</div><div class="district-region">Front Range</div></div>
+        <div class="district-card"><div class="district-name">St. Vrain Valley</div><div class="district-region">Front Range</div></div>
+        <div class="district-card"><div class="district-name">Thompson</div><div class="district-region">Front Range</div></div>
+        <div class="district-card"><div class="district-name">Poudre</div><div class="district-region">Front Range</div></div>
+        <div class="district-card"><div class="district-name">Mesa County 51</div><div class="district-region">Western Slope</div></div>
+        <div class="district-card"><div class="district-name">Pueblo D70</div><div class="district-region">Southern Colorado</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════ VIEW 5: FAQ & CONTACT ════════════════════════════════════════ -->
+<div id="view-faq" class="view">
+  <div class="page-section">
+    <h2 class="reveal">Frequently Asked Questions</h2>
+
+    <div class="reveal">
+      <details class="faq-item">
+        <summary>What is this site?</summary>
+        <div class="faq-body"><p>OneBoard aggregates job postings from district career pages into one searchable site. Click a listing, go to the district &mdash; that's it. Set email alerts to get matching jobs straight to your inbox.</p></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>What types of jobs are listed?</summary>
+        <div class="faq-body"><p>Professional roles in K-12 education: administrators (superintendents, principals, deans), instructional coaches, teachers, counselors, psychologists, and support staff. Jobs are automatically categorized so you can find what you're looking for.</p></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>What types of jobs are NOT included?</summary>
+        <div class="faq-body">
+          <p>OneBoard focuses on licensed professional roles. These are excluded:</p>
+          <ul>
+            <li><strong>Athletics:</strong> coaches, athletic directors, gameworkers</li>
+            <li><strong>Facilities:</strong> custodians, maintenance, HVAC, grounds</li>
+            <li><strong>Food service:</strong> nutrition, cooks, kitchen staff</li>
+            <li><strong>Transportation:</strong> bus drivers, bus assistants</li>
+            <li><strong>Temporary:</strong> substitutes, guest teachers, seasonal</li>
+            <li><strong>Paraprofessionals:</strong> paraeducators, aides, TAs</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="faq-item">
+        <summary>How often is the site updated?</summary>
+        <div class="faq-body"><p>Job listings are refreshed twice daily. New postings typically appear within 12 hours of being published on the district's career page.</p></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Can I add a district that isn't listed?</summary>
+        <div class="faq-body"><p>Yes! Go to Add District and submit the careers page URL. If it's a supported platform, we'll add it promptly.</p></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>What platforms are supported?</summary>
+        <div class="faq-body"><p>AppliTrack/Frontline, RedRover K12, SchoolSpring, Oracle HCM, Workday, and EdJoin. More platforms are added over time.</p></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>How do email alerts work?</summary>
+        <div class="faq-body"><p>Choose your districts and keywords on the Email Alerts page. We'll email you matching job postings daily or weekly. You can unsubscribe at any time using the link in each email.</p></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Why don't I see older job postings?</summary>
+        <div class="faq-body"><p>OneBoard shows jobs posted within the last 90 days. Older listings are hidden from the board but never deleted &mdash; if a district reposts a position, it will reappear automatically.</p></div>
+      </details>
+    </div>
+
+    <div class="contact-box reveal">
+      <h3>Have feedback or a feature request?</h3>
+      <p>Found a bug? Want a new feature? Think a job is categorized wrong? Drop a note and we'll take a look.</p>
+      <form onsubmit="event.preventDefault()">
+        <div class="form-group">
+          <input type="email" class="form-input" placeholder="Your email (optional)" aria-label="Your email">
+        </div>
+        <div class="form-group">
+          <textarea class="form-textarea" placeholder="What's on your mind?" rows="4" aria-label="Your message"></textarea>
+        </div>
+        <button type="submit" class="btn-primary">Send</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════ VIEW 6: SUPPORT ════════════════════════════════════════ -->
+<div id="view-support" class="view">
+  <div class="page-section">
+    <h2 class="reveal">Support OneBoard</h2>
+    <p class="section-subtitle reveal">OneBoard is free. If it saved you time, consider helping keep the scrapers running.</p>
+
+    <div class="support-card reveal">
+      <div class="support-icon">&#9889;</div>
+      <p>Every contribution goes directly to hosting, database costs, and adding new districts.</p>
+      <button class="btn-primary btn-lg">Support on Ko-fi</button>
+      <p class="support-note">No account needed. Apple Pay &amp; Google Pay accepted.</p>
+    </div>
+
+    <div class="support-details reveal">
+      <h3>Where does the money go?</h3>
+      <ul>
+        <li>Server hosting and database costs</li>
+        <li>Adding new school districts</li>
+        <li>Keeping scrapers up to date</li>
+        <li>New features and improvements</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════ FOOTER ════════════════════════════════════════ -->
+<footer class="footer">
+  <p class="footer-main">OneBoard &mdash; Updated daily</p>
+  <div class="footer-links">
+    <a href="#">Privacy &amp; Ethics</a>
+    <a href="#">Support</a>
+  </div>
+  <p class="footer-disclaimer">Independent resource &mdash; not affiliated with any district.</p>
+</footer>
+
+<!-- ════════════════════════════════════════ JAVASCRIPT ════════════════════════════════════════ -->
+<script>
+// View switching
+function showView(viewName) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+  const target = document.getElementById('view-' + viewName);
+  if (target) {
+    target.classList.add('active');
+    // Trigger reveal animations
+    target.querySelectorAll('.reveal:not(.visible)').forEach((el, i) => {
+      el.style.transitionDelay = `${i * 80}ms`;
+      requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('visible')));
+    });
+  }
+  const navBtn = document.querySelector(`.nav-link[data-view="${viewName}"]`);
+  if (navBtn) navBtn.classList.add('active');
+  // Close mobile menu
+  document.getElementById('nav-links').classList.remove('open');
+  document.getElementById('mobile-menu-btn').classList.remove('open');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// Mobile menu
+function toggleMobileMenu() {
+  document.getElementById('nav-links').classList.toggle('open');
+  document.getElementById('mobile-menu-btn').classList.toggle('open');
+}
+
+// Category pill toggle
+document.querySelectorAll('.pill').forEach(pill => {
+  pill.addEventListener('click', () => {
+    if (pill.dataset.cat === 'all') {
+      document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+      pill.classList.add('active');
+    } else {
+      document.querySelector('.pill[data-cat="all"]').classList.remove('active');
+      pill.classList.toggle('active');
+      if (!document.querySelector('.pill.active')) {
+        document.querySelector('.pill[data-cat="all"]').classList.add('active');
+      }
+    }
+  });
+});
+
+// Tool toggle (Salary/ROI)
+function switchTool(btn, target) {
+  document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('salary-calc').style.display = target === 'salary-calc' ? 'block' : 'none';
+  document.getElementById('roi-calc').style.display = target === 'roi-calc' ? 'block' : 'none';
+}
+
+// Mode toggle (Single/Compare)
+function switchMode(btn) {
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+// Exclusion tags
+function handleExclusion(e) {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const val = e.target.value.trim();
+    if (!val) return;
+    const container = document.getElementById('exclusion-tags');
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.innerHTML = `${val} <span class="tag-remove" onclick="this.parentElement.remove()">&times;</span>`;
+    container.appendChild(tag);
+    e.target.value = '';
+  }
+}
+
+// Initial reveal for Browse Jobs
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('#view-jobs .reveal').forEach((el, i) => {
+    el.style.transitionDelay = `${i * 80}ms`;
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('visible')));
+  });
+});
+</script>
+</body>
+</html>
