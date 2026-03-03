@@ -106,9 +106,7 @@ function formatDate(dateStr) {
   if (!dateStr) return '';
   var d = new Date(dateStr);
   if (isNaN(d.getTime())) return dateStr;
-  var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-                'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
+  return (d.getMonth() + 1) + '/' + d.getDate() + '/' + String(d.getFullYear()).slice(2);
 }
 
 function relativeDate(dateStr) {
@@ -424,7 +422,7 @@ function jobCardHTML(job) {
           '<span>' + ICON_BUILDING + ' ' + escapeHTML(job.district || '') + '</span>' +
           (job.city_state ? '<span>' + ICON_MAP_PIN + ' ' + escapeHTML(job.city_state) + '</span>' : '') +
           (job.location ? '<span>' + ICON_MAP_PIN + ' ' + escapeHTML(job.location) + '</span>' : '') +
-          '<span>' + ICON_CALENDAR + ' ' + relativeDate(job.posted_date || job.first_seen) + '</span>' +
+          '<span>' + ICON_CALENDAR + ' ' + formatDate(job.posted_date || job.first_seen) + '</span>' +
         '</div>' +
       '</div>' +
       '<div class="job-card-actions">' + viewBtn + '</div>' +

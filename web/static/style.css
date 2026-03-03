@@ -781,9 +781,9 @@ input, select, button {
   align-items: center;
   gap: 4px;
   padding: 8px 20px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--warm-900);
   border-radius: var(--radius-sm);
-  color: var(--accent);
+  color: var(--warm-900);
   font-family: var(--font-body);
   font-size: 0.85rem;
   font-weight: 500;
@@ -795,7 +795,7 @@ input, select, button {
 }
 
 .job-card .btn-sm:hover {
-  background: var(--accent);
+  background: var(--warm-900);
   color: var(--white);
 }
 

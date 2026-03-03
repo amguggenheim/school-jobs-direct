@@ -569,15 +569,15 @@ async function displayComparisonResults(results) {
   results.forEach((result, index) => {
     const isHighest = result.total_salary === highest;
     const isLowest = result.total_salary === lowest;
-    const bgColor = isHighest ? '#f0fdf4' : isLowest ? '#fef2f2' : index % 2 === 0 ? '#faf8f5' : 'white';
-    const borderLeft = isHighest ? '4px solid #48bb78' : isLowest ? '4px solid #f56565' : 'none';
+    const bgColor = isHighest ? '#eef4ea' : isLowest ? '#faf8f5' : index % 2 === 0 ? '#faf8f5' : 'white';
+    const borderLeft = isHighest ? '4px solid #4d6a3b' : isLowest ? '4px solid #c9bfb3' : 'none';
 
     html += `
       <tr style="background: ${bgColor}; border-left: ${borderLeft};">
         <td style="padding: 10px 12px; font-weight: 600; color: #332e2a; font-size: 14px;">
           ${result.district}
-          ${isHighest ? '<span style="color: #48bb78; font-size: 11px; margin-left: 6px;">HIGHEST</span>' : ''}
-          ${isLowest && results.length > 2 ? '<span style="color: #f56565; font-size: 11px; margin-left: 6px;">LOWEST</span>' : ''}
+          ${isHighest ? '<span style="color: #4d6a3b; font-size: 11px; margin-left: 6px; font-weight: 600;">Highest</span>' : ''}
+          ${isLowest && results.length > 2 ? '<span style="color: #8c7a64; font-size: 11px; margin-left: 6px; font-weight: 600;">Lowest</span>' : ''}
           ${result.signon_bonuses && result.signon_bonuses.length > 0
             ? `<div style="font-size: 11px; color: #d97706; margin-top: 2px;">⭐ ${result.signon_bonuses.map(b => `$${b.amount.toLocaleString()} ${b.name}`).join(' · ')} (one-time)</div>`
             : ''}
@@ -614,7 +614,7 @@ async function displayComparisonResults(results) {
   );
   let longevitySection = '';
   if (districtsWithLongevity.length > 0) {
-    const longevityRows = results.map(r => {
+    const longevityRows = results.filter(r => {
       const text = r.longevity_notes || (r.longevity_bonuses && r.longevity_bonuses.length > 0
         ? r.longevity_bonuses.map(b => {
             const thresh = b.years_threshold ?? b.step ?? '?';
@@ -623,7 +623,14 @@ async function displayComparisonResults(results) {
             return `After ${thresh} yrs: +${typ}${recur}`;
           }).join(' · ')
         : '');
-      if (!text) return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;border-bottom:1px solid #d6cbbf;">${r.district}</td><td style="padding:8px 12px;font-size:12px;color:#8c7a64;border-bottom:1px solid #d6cbbf;">No data on file</td></tr>`;
+      return !!text;
+    }).map(r => {
+      const text = r.longevity_notes || r.longevity_bonuses.map(b => {
+        const thresh = b.years_threshold ?? b.step ?? '?';
+        const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;
+        const recur = b.recurring === false ? ' (one-time)' : '/yr';
+        return `After ${thresh} yrs: +${typ}${recur}`;
+      }).join(' · ');
       return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;border-bottom:1px solid #d6cbbf;">${r.district}</td><td style="padding:8px 12px;font-size:13px;color:#56493c;white-space:pre-line;border-bottom:1px solid #d6cbbf;">${text}</td></tr>`;
     }).join('');
     longevitySection = `
