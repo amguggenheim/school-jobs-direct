@@ -8,7 +8,7 @@ const THEMES = {
   ocean: {
     name: 'Warm Earth',
     primary: '#332e2a',
-    secondary: '#65753a',
+    secondary: '#4d6a3b',
     accent: '#f5f0eb',
     text: '#ffffff'
   },

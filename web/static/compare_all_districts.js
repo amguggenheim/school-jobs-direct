@@ -87,34 +87,34 @@ function renderCompareAll(results, params) {
   const credLine = `${params.exp} yr${params.exp !== 1 ? 's' : ''} experience · ${laneLabel}${params.nbct ? ' · NBCT' : ''}`;
 
   let html = `
-    <div style="background: linear-gradient(135deg, #332e2a 0%, #44403c 100%); color: white; padding: clamp(20px, 4vw, 36px); border-radius: 12px 12px 0 0; text-align: center;">
-      <div style="font-size: 11px; opacity: 0.75; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 1.5px;">All Districts Comparison</div>
-      <div style="font-size: clamp(14px, 3vw, 18px); font-weight: 600; margin-bottom: 24px; opacity: 0.95;">${credLine}</div>
+    <div style="background: #faf8f5; border: 1px solid #ede5db; padding: clamp(20px, 4vw, 36px); border-radius: 12px 12px 0 0; text-align: center;">
+      <div style="font-size: 11px; color: #8c7a64; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 1.5px;">All Districts Comparison</div>
+      <div style="font-size: clamp(14px, 3vw, 18px); font-weight: 600; margin-bottom: 24px; color: #56493c;">${credLine}</div>
       <div style="display: flex; justify-content: center; gap: clamp(16px, 4vw, 48px); flex-wrap: wrap;">
         <div>
-          <div style="font-size: 11px; opacity: 0.65; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Highest</div>
-          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700;">$${highest.toLocaleString()}</div>
-          <div style="font-size: 12px; opacity: 0.85; margin-top: 2px;">${results[0].district}</div>
+          <div style="font-size: 11px; color: #8c7a64; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Highest</div>
+          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700; color: #4d6a3b;">$${highest.toLocaleString()}</div>
+          <div style="font-size: 12px; color: #56493c; margin-top: 2px;">${results[0].district}</div>
         </div>
-        <div style="border-left: 1px solid rgba(255,255,255,0.2); height: 60px; align-self: center;"></div>
+        <div style="border-left: 1px solid #d6cbbf; height: 60px; align-self: center;"></div>
         <div>
-          <div style="font-size: 11px; opacity: 0.65; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Salary Range</div>
-          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700;">$${spread.toLocaleString()}</div>
-          <div style="font-size: 12px; opacity: 0.85; margin-top: 2px;">across ${results.length} districts</div>
+          <div style="font-size: 11px; color: #8c7a64; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Salary Range</div>
+          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700; color: #332e2a;">$${spread.toLocaleString()}</div>
+          <div style="font-size: 12px; color: #56493c; margin-top: 2px;">across ${results.length} districts</div>
         </div>
-        <div style="border-left: 1px solid rgba(255,255,255,0.2); height: 60px; align-self: center;"></div>
+        <div style="border-left: 1px solid #d6cbbf; height: 60px; align-self: center;"></div>
         <div>
-          <div style="font-size: 11px; opacity: 0.65; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Lowest</div>
-          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700;">$${lowest.toLocaleString()}</div>
-          <div style="font-size: 12px; opacity: 0.85; margin-top: 2px;">${results[results.length - 1].district}</div>
+          <div style="font-size: 11px; color: #8c7a64; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Lowest</div>
+          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700; color: #332e2a;">$${lowest.toLocaleString()}</div>
+          <div style="font-size: 12px; color: #56493c; margin-top: 2px;">${results[results.length - 1].district}</div>
         </div>
       </div>
     </div>
 
-    <div style="overflow-x: auto; border-radius: 0 0 12px 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08);">
+    <div style="overflow-x: auto; border-radius: 0 0 12px 12px; border: 1px solid #ede5db; border-top: none;">
       <table style="width: 100%; border-collapse: collapse; background: white; min-width: 480px;">
         <thead>
-          <tr style="background: #44403c; color: white;">
+          <tr style="background: #f5f0eb; color: #56493c;">
             <th style="padding: 12px 16px; text-align: center; width: 36px; font-weight: 600;">#</th>
             <th style="padding: 12px 16px; text-align: left; font-weight: 600;">District</th>
             <th style="padding: 12px 16px; text-align: right; font-weight: 600; white-space: nowrap;">Base Salary</th>

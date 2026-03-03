@@ -849,11 +849,11 @@ function renderExtractionResult(data) {
     const basePdfUrl = `/api/admin/salary-wizard/pdf/${pdfKey}?key=${encodeURIComponent(adminKey)}`;
     if (pages.length > 0) {
       const pageLabel = pages.length === 1 ? `page ${pages[0]}` : `pages ${pages[0]}–${pages[pages.length-1]}`;
-      pdfLinkHtml = `<a href="${basePdfUrl}#page=${pages[0]}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;background:#f4f6ee;border:1px solid #90cdf4;border-radius:4px;color:#65753a;font-size:12px;font-weight:600;text-decoration:none;margin-top:6px;">
+      pdfLinkHtml = `<a href="${basePdfUrl}#page=${pages[0]}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;background:#f4f6ee;border:1px solid #90cdf4;border-radius:4px;color:#4d6a3b;font-size:12px;font-weight:600;text-decoration:none;margin-top:6px;">
         📄 View source PDF — salary table on ${pageLabel}
       </a>`;
     } else {
-      pdfLinkHtml = `<a href="${basePdfUrl}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;background:#f4f6ee;border:1px solid #90cdf4;border-radius:4px;color:#65753a;font-size:12px;font-weight:600;text-decoration:none;margin-top:6px;">
+      pdfLinkHtml = `<a href="${basePdfUrl}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;background:#f4f6ee;border:1px solid #90cdf4;border-radius:4px;color:#4d6a3b;font-size:12px;font-weight:600;text-decoration:none;margin-top:6px;">
         📄 View source PDF
       </a>`;
     }
@@ -1148,7 +1148,7 @@ function renderSalary(data) {
       <td>${rulesBadge}</td>
       <td>${auditBadge}</td>
       <td style="font-size:11px;color:#6b5c4d;white-space:nowrap;">${esc(d.updated_at || '—')}</td>
-      <td><span style="color:#65753a;font-size:12px;white-space:nowrap;">View →</span></td>
+      <td><span style="color:#4d6a3b;font-size:12px;white-space:nowrap;">View →</span></td>
     </tr>`;
   }).join('');
 
@@ -1579,7 +1579,7 @@ const _STANDARD_LANES = [
 // Render comma-separated lane names as styled chip badges
 function _renderLaneBadges(lanesStr) {
   return (lanesStr || '').split(',').filter(Boolean).map(l =>
-    `<span style="display:inline-block;background:#f4f6ee;color:#65753a;border:1px solid #bee3f8;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:600;white-space:nowrap;">${esc(l)}</span>`
+    `<span style="display:inline-block;background:#f4f6ee;color:#4d6a3b;border:1px solid #bee3f8;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:600;white-space:nowrap;">${esc(l)}</span>`
   ).join(' ');
 }
 
@@ -1630,7 +1630,7 @@ function startLaneRename(th, currentLane) {
     h += `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;min-height:22px;">`;
     for (const l of active) {
       const lJs = l.replace(/'/g, "\\'");
-      h += `<span style="display:inline-flex;align-items:center;gap:2px;background:#f4f6ee;color:#65753a;border:1px solid #bee3f8;border-radius:4px;padding:2px 6px;font-size:12px;font-weight:600;">
+      h += `<span style="display:inline-flex;align-items:center;gap:2px;background:#f4f6ee;color:#4d6a3b;border:1px solid #bee3f8;border-radius:4px;padding:2px 6px;font-size:12px;font-weight:600;">
         ${esc(l)}
         <button onclick="_removeLaneChip('${thId}','${lJs}');this.closest('.lane-rename-popup').__refresh()" style="background:none;border:none;cursor:pointer;color:#63b3ed;font-size:11px;padding:0 0 0 2px;line-height:1;" title="Remove tag">✕</button>
       </span>`;
@@ -2270,7 +2270,7 @@ function renderSourceFiles(rules) {
     <div style="display:flex;align-items:center;gap:10px;padding:9px 12px;background:#f5f0eb;border:1px solid #d6cbbf;border-radius:6px;">
       <span style="font-size:13px;font-weight:600;color:#56493c;min-width:130px;">${icon} ${label}</span>
       ${href
-        ? `<a href="${href}" target="_blank" style="font-size:12px;color:#65753a;text-decoration:underline;">View PDF</a>`
+        ? `<a href="${href}" target="_blank" style="font-size:12px;color:#4d6a3b;text-decoration:underline;">View PDF</a>`
         : '<span style="font-size:12px;color:#8c7a64;">Not attached</span>'}
       <label style="margin-left:auto;cursor:pointer;padding:3px 10px;font-size:12px;background:#fff;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;white-space:nowrap;">
         📎 Attach PDF
@@ -2293,7 +2293,7 @@ function renderHistoryList(snapshots) {
     const date = s.imported_at ? new Date(s.imported_at).toLocaleString() : '—';
     const pdfBtn = s.pdf_key
       ? `<a href="/api/admin/salary-wizard/pdf/${s.pdf_key}?key=${encodeURIComponent(adminKey)}" target="_blank"
-           style="padding:2px 8px;font-size:11px;background:#f4f6ee;color:#65753a;border:1px solid #bee3f8;border-radius:4px;text-decoration:none;font-weight:600;white-space:nowrap;">
+           style="padding:2px 8px;font-size:11px;background:#f4f6ee;color:#4d6a3b;border:1px solid #bee3f8;border-radius:4px;text-decoration:none;font-weight:600;white-space:nowrap;">
            📄 PDF</a>`
       : '';
     return `<tr>

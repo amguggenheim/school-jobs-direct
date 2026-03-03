@@ -184,17 +184,21 @@ input, select, button {
 }
 
 .logo {
-  flex: 1;
   display: flex;
   align-items: center;
   background: none;
   border: none;
   cursor: pointer;
   padding: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--warm-900);
+  text-decoration: none;
+  white-space: nowrap;
 }
-.logo-img {
-  height: 50px;
-  width: auto;
+.logo-accent {
+  color: var(--accent);
 }
 
 .nav-links {
@@ -839,15 +843,15 @@ input, select, button {
 }
 
 .tag-student-support {
-  background: var(--cat-sped-bg);
-  color: var(--cat-sped-text);
-  border-color: var(--cat-sped-border);
-}
-
-.tag-sped {
   background: var(--cat-support-bg);
   color: var(--cat-support-text);
   border-color: var(--cat-support-border);
+}
+
+.tag-sped {
+  background: var(--cat-sped-bg);
+  color: var(--cat-sped-text);
+  border-color: var(--cat-sped-border);
 }
 
 .tag-summer-school {

@@ -153,13 +153,11 @@ function renderSingleROICard(container, r) {
     : `${r.currentLane} → ${r.targetLane}`;
 
   let html = `
-    <div style="background: linear-gradient(135deg, #332e2a 0%, #44403c 100%); color: white; padding: clamp(20px, 5vw, 28px) clamp(16px, 5vw, 32px); border-radius: 12px; margin-bottom: 20px; text-align: center;">
-      <div style="margin-bottom: 12px;">
-        <img src="/static/logo.png" alt="OneBoard" style="height: auto; max-width: 120px; width: 100%; max-height: 24px; opacity: 0.95;">
-      </div>
-      <div style="font-family: 'Playfair Display', Georgia, serif; font-size: clamp(1.1rem, 4vw, 1.35rem); font-weight: 700; margin-bottom: 4px;">${r.district}</div>
-      <div style="font-size: clamp(0.85rem, 3vw, 1rem); opacity: 0.9; margin-bottom: 8px;">${laneLabel}</div>
-      <div style="font-size: clamp(0.75rem, 2.5vw, 0.85rem); opacity: 0.75; line-height: 1.4;">${r.experience} yrs experience &nbsp;•&nbsp; $${r.degreeCost.toLocaleString()} investment &nbsp;•&nbsp; ${r.yearsRemaining} yrs remaining</div>
+    <div style="background: #faf8f5; border: 1px solid #ede5db; padding: clamp(20px, 5vw, 28px) clamp(16px, 5vw, 32px); border-radius: 10px; margin-bottom: 20px; text-align: center;">
+      <div style="margin-bottom: 12px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.2rem; font-weight: 700; color: #332e2a;">One<span style="color: #4d6a3b;">Board</span></div>
+      <div style="font-family: 'Playfair Display', Georgia, serif; font-size: clamp(1.1rem, 4vw, 1.35rem); font-weight: 700; margin-bottom: 4px; color: #332e2a;">${r.district}</div>
+      <div style="font-size: clamp(0.85rem, 3vw, 1rem); color: #56493c; margin-bottom: 8px;">${laneLabel}</div>
+      <div style="font-size: clamp(0.75rem, 2.5vw, 0.85rem); color: #8c7a64; line-height: 1.4;">${r.experience} yrs experience &nbsp;•&nbsp; $${r.degreeCost.toLocaleString()} investment &nbsp;•&nbsp; ${r.yearsRemaining} yrs remaining</div>
     </div>
 
     <div class="roi-stat-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px;">
@@ -232,7 +230,7 @@ function renderSingleROICard(container, r) {
           <input id="nbct-cost-input" type="number" value="2500" min="0" max="20000" step="100"
             style="width:110px; padding:7px 10px; border:1px solid #d6cbbf; border-radius:6px; font-size:0.9rem;">
           <button onclick="runNBCTROI('${r.district}', ${r.currentSalary}, ${r.yearsRemaining})"
-            style="padding:7px 18px; background:#332e2a; color:white; border:none; border-radius:6px; cursor:pointer; font-size:0.85rem; font-weight:600;">
+            style="padding:7px 18px; background:#4d6a3b; color:white; border:none; border-radius:6px; cursor:pointer; font-size:0.85rem; font-weight:600;">
             Calculate
           </button>
         </div>
@@ -285,15 +283,13 @@ function renderMultiROIView(container, results, requestedDistricts) {
       </div>`;
   }
 
-  // --- Gradient header ---
+  // --- Header card ---
   html += `
-    <div style="background: linear-gradient(135deg, #332e2a 0%, #44403c 100%); color: white; padding: clamp(20px, 5vw, 28px) clamp(16px, 5vw, 32px); border-radius: 12px; margin-bottom: 20px; text-align: center;">
-      <div style="margin-bottom: 12px;">
-        <img src="/static/logo.png" alt="OneBoard" style="height: auto; max-width: 120px; width: 100%; max-height: 24px; opacity: 0.95;">
-      </div>
-      <div style="font-family: 'Playfair Display', Georgia, serif; font-size: clamp(1.1rem, 4vw, 1.35rem); font-weight: 700; margin-bottom: 4px;">Degree ROI Comparison</div>
-      <div style="font-size: clamp(0.85rem, 3vw, 1rem); opacity: 0.9; margin-bottom: 8px;">${best.currentLane} → ${best.targetLane} &nbsp;•&nbsp; ${sorted.length} districts</div>
-      <div style="font-size: clamp(0.75rem, 2.5vw, 0.85rem); opacity: 0.75; line-height: 1.4;">${best.experience} yrs experience &nbsp;•&nbsp; $${best.degreeCost.toLocaleString()} investment &nbsp;•&nbsp; ${best.yearsRemaining} yrs remaining</div>
+    <div style="background: #faf8f5; border: 1px solid #ede5db; padding: clamp(20px, 5vw, 28px) clamp(16px, 5vw, 32px); border-radius: 10px; margin-bottom: 20px; text-align: center;">
+      <div style="margin-bottom: 12px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.2rem; font-weight: 700; color: #332e2a;">One<span style="color: #4d6a3b;">Board</span></div>
+      <div style="font-family: 'Playfair Display', Georgia, serif; font-size: clamp(1.1rem, 4vw, 1.35rem); font-weight: 700; margin-bottom: 4px; color: #332e2a;">Degree ROI Comparison</div>
+      <div style="font-size: clamp(0.85rem, 3vw, 1rem); color: #56493c; margin-bottom: 8px;">${best.currentLane} → ${best.targetLane} &nbsp;•&nbsp; ${sorted.length} districts</div>
+      <div style="font-size: clamp(0.75rem, 2.5vw, 0.85rem); color: #8c7a64; line-height: 1.4;">${best.experience} yrs experience &nbsp;•&nbsp; $${best.degreeCost.toLocaleString()} investment &nbsp;•&nbsp; ${best.yearsRemaining} yrs remaining</div>
     </div>`;
 
   // --- Best / Worst summary cards ---
@@ -432,7 +428,7 @@ function renderMultiROIView(container, results, requestedDistricts) {
           <input id="nbct-cost-input" type="number" value="2500" min="0" max="20000" step="100"
             style="width:110px; padding:7px 10px; border:1px solid #d6cbbf; border-radius:6px; font-size:0.9rem;">
           <button onclick="runNBCTROI('${best.district}', ${best.currentSalary}, ${best.yearsRemaining})"
-            style="padding:7px 18px; background:#332e2a; color:white; border:none; border-radius:6px; cursor:pointer; font-size:0.85rem; font-weight:600;">
+            style="padding:7px 18px; background:#4d6a3b; color:white; border:none; border-radius:6px; cursor:pointer; font-size:0.85rem; font-weight:600;">
             Calculate
           </button>
         </div>
