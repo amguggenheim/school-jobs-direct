@@ -18,13 +18,10 @@
   --warm-800: #332e2a;
   --warm-900: #241f1c;
 
-  /* Accent */
-  --accent: #c2410c;
-  --accent-hover: #9a3412;
-  --accent-light: #fff7ed;
-  --olive: #65753a;
-  --olive-hover: #4d5a2b;
-  --olive-light: #f4f6ee;
+  /* Accent (olive green) */
+  --accent: #4d6a3b;
+  --accent-hover: #3a5129;
+  --accent-light: #f4f6ee;
 
   /* Category colors */
   --cat-admin-bg: #ede9fe;       --cat-admin-text: #5b21b6;       --cat-admin-border: #c4b5fd;
@@ -93,7 +90,7 @@ html {
 }
 
 *:focus-visible {
-  outline: 2px solid var(--olive);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -209,19 +206,26 @@ input, select, button {
 }
 
 .nav-support {
-  flex: 1;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
+  gap: 5px;
+  padding: 6px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-full);
   color: var(--accent);
-  font-size: 0.9rem;
+  font-size: 0.84rem;
   font-weight: 500;
   white-space: nowrap;
-  transition: color 0.2s;
+  transition: all 0.2s;
+  text-decoration: none;
+  flex-shrink: 0;
+  margin-left: 8px;
+  background: none;
+  cursor: pointer;
 }
 .nav-support:hover {
-  color: var(--accent-hover);
+  background: var(--accent);
+  color: var(--white);
 }
 
 .kofi-icon {
@@ -343,7 +347,7 @@ input, select, button {
   font-size: 1.6rem;
   font-weight: 700;
   line-height: 1.2;
-  color: var(--olive);
+  color: var(--accent);
 }
 
 .stat-label {
@@ -372,8 +376,8 @@ input, select, button {
 
 /* ===== Search Section ===== */
 .search-section {
-  max-width: 960px;
-  margin: -28px auto 0;
+  max-width: 640px;
+  margin: 0 auto 32px;
   padding: 0 24px;
   position: relative;
   z-index: 10;
@@ -413,8 +417,8 @@ input, select, button {
 }
 
 .search-bar:focus-within {
-  border-color: var(--olive);
-  box-shadow: 0 0 0 3px rgba(101,117,58,0.1), var(--shadow-md);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(77,106,59,0.15), var(--shadow-md);
 }
 
 .search-icon {
@@ -514,8 +518,8 @@ input, select, button {
 
 .filter-selects select:focus,
 .filters select:focus {
-  border-color: var(--olive);
-  box-shadow: 0 0 0 3px rgba(101,117,58,0.1);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(77,106,59,0.1);
 }
 
 /* ===== Multi-Select Category Dropdown ===== */
@@ -542,12 +546,12 @@ input, select, button {
 }
 
 .multi-select-btn:hover {
-  border-color: var(--olive);
+  border-color: var(--accent);
 }
 
 .multi-select-btn:focus {
-  border-color: var(--olive);
-  box-shadow: 0 0 0 3px rgba(101,117,58,0.15);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(77,106,59,0.15);
 }
 
 .multi-select-arrow {
@@ -597,7 +601,7 @@ input, select, button {
 }
 
 .multi-select-dropdown input[type="checkbox"] {
-  accent-color: var(--olive);
+  accent-color: var(--accent);
   width: 16px;
   height: 16px;
   cursor: pointer;
@@ -620,14 +624,15 @@ input, select, button {
 
 .jobs-header {
   margin-bottom: 16px;
-  font-size: 0.8rem;
+  font-family: var(--font-display);
+  font-size: 0.85rem;
   color: var(--warm-400);
-  font-weight: 500;
-  letter-spacing: 0.05em;
+  font-weight: 600;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   display: flex;
-  align-items: center;
-  gap: 12px;
+  align-items: baseline;
+  gap: 8px;
 }
 
 .jobs-header::after {
@@ -645,10 +650,21 @@ input, select, button {
 
 /* ===== Load More ===== */
 .load-more-btn {
-  width: 100%;
-  padding: 14px;
-  margin-top: 4px;
-  font-size: 0.95rem;
+  display: block;
+  margin: 40px auto;
+  padding: 10px 32px;
+  border: 1px solid var(--sand-200);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  color: var(--warm-600);
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.load-more-btn:hover {
+  border-color: var(--sand-300);
+  background: var(--sand-50);
 }
 
 /* ===== Empty State ===== */
@@ -887,21 +903,21 @@ input, select, button {
 }
 
 .btn:focus-visible {
-  box-shadow: 0 0 0 3px rgba(101,117,58,0.3);
+  box-shadow: 0 0 0 3px rgba(77,106,59,0.3);
 }
 
 .btn-primary {
-  background: var(--warm-800);
+  background: var(--accent);
   color: #fff;
+  border-color: var(--accent);
 }
 
 .btn-primary:hover {
-  background: var(--warm-700);
-  box-shadow: 0 2px 8px rgba(36,31,28,0.2);
+  background: var(--accent-hover);
 }
 
 .btn-primary:focus-visible {
-  box-shadow: 0 0 0 3px rgba(101,117,58,0.4), 0 2px 8px rgba(36,31,28,0.2);
+  box-shadow: 0 0 0 3px rgba(77,106,59,0.4), 0 2px 8px rgba(36,31,28,0.2);
 }
 
 .btn-sm {
@@ -917,15 +933,14 @@ input, select, button {
 
 .btn-outline {
   background: transparent;
-  color: var(--warm-800);
-  border: 2px solid var(--warm-800);
+  color: var(--accent);
+  border: 1px solid var(--accent);
   transition: all 0.2s;
 }
 
 .btn-outline:hover {
-  background: var(--warm-800);
+  background: var(--accent);
   color: #fff;
-  box-shadow: 0 2px 8px rgba(36,31,28,0.2);
 }
 
 /* ===== Page Section (Alerts, Add District) ===== */
@@ -982,8 +997,8 @@ input, select, button {
 
 .form-group input:focus,
 .form-group select:focus {
-  border-color: var(--olive);
-  box-shadow: 0 0 0 4px rgba(101,117,58,0.1);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(77,106,59,0.1);
 }
 
 .form-status {
@@ -1045,13 +1060,13 @@ input, select, button {
 }
 
 .chip:hover {
-  border-color: var(--olive);
+  border-color: var(--accent);
   color: var(--warm-900);
 }
 
 .chip:focus-visible {
-  border-color: var(--olive);
-  box-shadow: 0 0 0 3px rgba(101,117,58,0.2);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(77,106,59,0.2);
 }
 
 .chip-selected {
@@ -1088,7 +1103,7 @@ input, select, button {
 }
 
 .position-group:has(.chip-selected) {
-  border-color: var(--olive);
+  border-color: var(--accent);
 }
 
 .position-group-header {
@@ -1146,7 +1161,7 @@ input, select, button {
 .position-select-all,
 .position-deselect-all {
   font-size: 0.78rem;
-  color: var(--olive);
+  color: var(--accent);
   cursor: pointer;
   font-weight: 500;
   padding: 2px 6px;
@@ -1156,7 +1171,7 @@ input, select, button {
 
 .position-select-all:hover,
 .position-deselect-all:hover {
-  background: var(--olive-light);
+  background: var(--accent-light);
 }
 
 .position-group-body {
@@ -1232,7 +1247,7 @@ input, select, button {
 }
 
 .alert-region-group:has(.chip-selected) {
-  border-color: var(--olive);
+  border-color: var(--accent);
 }
 
 .alert-region-header {
@@ -1277,8 +1292,8 @@ input, select, button {
 }
 
 .detect-row input:focus {
-  border-color: var(--olive);
-  box-shadow: 0 0 0 3px rgba(101,117,58,0.12);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(77,106,59,0.12);
 }
 
 .detect-result {
@@ -1319,8 +1334,8 @@ input, select, button {
 }
 
 .district-search-input:focus {
-  border-color: var(--olive);
-  box-shadow: 0 0 0 3px rgba(101,117,58,0.12);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(77,106,59,0.12);
 }
 
 .tracked-districts {
@@ -1370,8 +1385,8 @@ input, select, button {
   font-weight: 600;
   padding: 3px 10px;
   border-radius: 50px;
-  background: var(--olive-light);
-  color: var(--olive);
+  background: var(--accent-light);
+  color: var(--accent);
 }
 
 /* ===== FAQ Page ===== */
@@ -1482,8 +1497,8 @@ input, select, button {
 
 .contact-box input:focus,
 .contact-box textarea:focus {
-  border-color: var(--olive);
-  box-shadow: 0 0 0 3px rgba(101,117,58,0.12);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(77,106,59,0.12);
 }
 
 .contact-box textarea {
@@ -1621,7 +1636,7 @@ input, select, button {
 }
 
 .preview-job-title a {
-  color: var(--olive);
+  color: var(--accent);
   text-decoration: none;
 }
 
@@ -1721,12 +1736,10 @@ input, select, button {
 /* ===== Footer ===== */
 .footer {
   background: var(--sand-50);
-  color: var(--warm-500);
-  text-align: center;
-  padding: 32px 24px;
-  margin-top: auto;
-  font-size: 0.9rem;
   border-top: 1px solid var(--sand-200);
+  padding: 32px 24px;
+  text-align: center;
+  margin-top: 48px;
 }
 
 .footer-inner {
@@ -1734,28 +1747,33 @@ input, select, button {
   margin: 0 auto;
 }
 
+.footer-inner > p:first-child {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  color: var(--warm-600);
+  margin-bottom: 6px;
+}
+
 .footer-links {
-  margin-top: 8px;
   display: flex;
-  align-items: center;
   justify-content: center;
-  gap: 0;
+  gap: 16px;
+  margin-bottom: 8px;
 }
 
 .footer-links a {
-  color: var(--warm-700);
-  text-decoration: underline;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
+  color: var(--warm-400);
+  text-decoration: none;
+  transition: color 0.2s;
 }
 
 .footer-links a:hover {
-  color: var(--warm-900);
+  color: var(--warm-600);
 }
 
 .footer-sep {
-  margin: 0 10px;
-  color: var(--warm-500);
-  font-size: 0.85rem;
+  display: none;
 }
 
 .footer-kofi {
@@ -1765,12 +1783,11 @@ input, select, button {
 }
 
 .footer-disclaimer {
-  margin-top: 12px;
   font-size: 0.78rem;
-  color: var(--warm-500);
+  color: var(--warm-400);
+  font-style: italic;
   max-width: 640px;
-  margin-left: auto;
-  margin-right: auto;
+  margin: 0 auto;
   line-height: 1.5;
 }
 
@@ -1857,7 +1874,7 @@ input, select, button {
 @media (hover: none) and (pointer: coarse) {
   /* Mobile-only: Better touch feedback */
   .job-card {
-    -webkit-tap-highlight-color: rgba(101,117,58,0.1);
+    -webkit-tap-highlight-color: rgba(77,106,59,0.1);
   }
 
   .btn,
@@ -2169,7 +2186,7 @@ input, select, button {
 
   .contact-box input:focus,
   .contact-box textarea:focus {
-    border-color: var(--olive);
+    border-color: var(--accent);
     outline: none;
   }
 
@@ -3133,7 +3150,7 @@ body:has(.modal-overlay:not([style*="display: none"])) > *:not(.modal-overlay) {
 
 .theme-option:hover {
   transform: scale(1.05);
-  border-color: var(--olive);
+  border-color: var(--accent);
 }
 
 .theme-option.theme-selected {
@@ -3226,7 +3243,7 @@ body:has(.modal-overlay:not([style*="display: none"])) > *:not(.modal-overlay) {
 }
 
 .platform-btn:hover {
-  border-color: var(--olive);
+  border-color: var(--accent);
   background: var(--sand-50);
 }
 
