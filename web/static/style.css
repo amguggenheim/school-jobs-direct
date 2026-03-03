@@ -315,7 +315,7 @@ input, select, button {
 
 .hero h1 {
   font-family: var(--font-display);
-  font-size: 3rem;
+  font-size: 2.1rem;
   font-weight: 700;
   margin-bottom: 16px;
   letter-spacing: -0.02em;
@@ -351,7 +351,7 @@ input, select, button {
   font-size: 1.6rem;
   font-weight: 700;
   line-height: 1.2;
-  color: var(--accent);
+  color: var(--warm-900);
 }
 
 .stat-label {
@@ -475,18 +475,26 @@ input, select, button {
   font-weight: 400;
 }
 .pill:hover { border-color: var(--sand-300); background: var(--sand-50); }
-.pill.active { font-weight: 500; }
-.pill[data-cat="all"].active         { background: var(--warm-800); color: var(--white); border-color: var(--warm-800); }
-.pill[data-cat="executive"].active,
-.pill[data-cat="senior_admin"].active,
-.pill[data-cat="school_admin"].active { background: var(--cat-admin-bg); color: var(--cat-admin-text); border-color: var(--cat-admin-border); }
-.pill[data-cat="instructional_coach"].active { background: var(--cat-coach-bg); color: var(--cat-coach-text); border-color: var(--cat-coach-border); }
-.pill[data-cat="early_childhood"].active     { background: var(--cat-early-bg); color: var(--cat-early-text); border-color: var(--cat-early-border); }
-.pill[data-cat="sped/interventionist"].active { background: var(--cat-sped-bg); color: var(--cat-sped-text); border-color: var(--cat-sped-border); }
-.pill[data-cat="elementary"].active  { background: var(--cat-elementary-bg); color: var(--cat-elementary-text); border-color: var(--cat-elementary-border); }
-.pill[data-cat="secondary"].active   { background: var(--cat-secondary-bg); color: var(--cat-secondary-text); border-color: var(--cat-secondary-border); }
-.pill[data-cat="student_support"].active { background: var(--cat-support-bg); color: var(--cat-support-text); border-color: var(--cat-support-border); }
-.pill[data-cat="summer_school"].active   { background: var(--cat-summer-bg); color: var(--cat-summer-text); border-color: var(--cat-summer-border); }
+.pill.active { font-weight: 600; }
+/* All pill → dark fill when active */
+.pill[data-cat="all"].active { background: var(--warm-800); color: var(--white); border-color: var(--warm-800); }
+/* Per-category pills: muted color when inactive, full color when active */
+.pill-cat-admin           { color: var(--cat-admin-text);       border-color: var(--cat-admin-border);       background: white; }
+.pill-cat-admin.active    { background: var(--cat-admin-bg);    color: var(--cat-admin-text);       border-color: var(--cat-admin-border); }
+.pill-cat-coach           { color: var(--cat-coach-text);       border-color: var(--cat-coach-border);       background: white; }
+.pill-cat-coach.active    { background: var(--cat-coach-bg);    color: var(--cat-coach-text);       border-color: var(--cat-coach-border); }
+.pill-cat-early           { color: var(--cat-early-text);       border-color: var(--cat-early-border);       background: white; }
+.pill-cat-early.active    { background: var(--cat-early-bg);    color: var(--cat-early-text);       border-color: var(--cat-early-border); }
+.pill-cat-sped            { color: var(--cat-sped-text);        border-color: var(--cat-sped-border);        background: white; }
+.pill-cat-sped.active     { background: var(--cat-sped-bg);     color: var(--cat-sped-text);        border-color: var(--cat-sped-border); }
+.pill-cat-elementary      { color: var(--cat-elementary-text);  border-color: var(--cat-elementary-border);  background: white; }
+.pill-cat-elementary.active { background: var(--cat-elementary-bg); color: var(--cat-elementary-text); border-color: var(--cat-elementary-border); }
+.pill-cat-secondary       { color: var(--cat-secondary-text);   border-color: var(--cat-secondary-border);   background: white; }
+.pill-cat-secondary.active { background: var(--cat-secondary-bg); color: var(--cat-secondary-text);  border-color: var(--cat-secondary-border); }
+.pill-cat-support         { color: var(--cat-support-text);     border-color: var(--cat-support-border);     background: white; }
+.pill-cat-support.active  { background: var(--cat-support-bg);  color: var(--cat-support-text);     border-color: var(--cat-support-border); }
+.pill-cat-summer          { color: var(--cat-summer-text);      border-color: var(--cat-summer-border);      background: white; }
+.pill-cat-summer.active   { background: var(--cat-summer-bg);   color: var(--cat-summer-text);      border-color: var(--cat-summer-border); }
 
 /* ===== Filter Selects ===== */
 .filter-selects {
@@ -708,25 +716,38 @@ input, select, button {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 20px 0;
-  border-bottom: 1px solid var(--sand-100);
-  transition: all 0.15s;
+  padding: 16px 20px;
+  border: 1px solid var(--sand-100);
+  border-radius: var(--radius-md);
+  background: #fdfcfa;
+  box-shadow: 0 2px 6px rgba(36,31,28,0.05);
+  margin-bottom: 8px;
+  transition: box-shadow 0.15s, transform 0.15s;
   gap: 16px;
 }
 
 .job-card:hover {
-  background: var(--sand-50);
-  margin: 0 -12px;
-  padding: 20px 12px;
-  border-radius: var(--radius-sm);
+  box-shadow: 0 5px 16px rgba(36,31,28,0.10);
+  transform: translateY(-1px);
+  background: #fdfcfa;
+  margin-bottom: 7px;
 }
 
 .job-card:focus-within {
-  background: var(--sand-50);
-  margin: 0 -12px;
-  padding: 20px 12px;
-  border-radius: var(--radius-sm);
+  box-shadow: 0 5px 16px rgba(36,31,28,0.10);
+  background: var(--white);
 }
+
+/* Category left borders */
+.category-admin          { border-left: 3px solid var(--cat-admin-border); }
+.category-coach          { border-left: 3px solid var(--cat-coach-border); }
+.category-early-childhood { border-left: 3px solid var(--cat-early-border); }
+.category-sped           { border-left: 3px solid var(--cat-sped-border); }
+.category-elementary     { border-left: 3px solid var(--cat-elementary-border); }
+.category-secondary      { border-left: 3px solid var(--cat-secondary-border); }
+.category-student-support { border-left: 3px solid var(--cat-support-border); }
+.category-summer-school  { border-left: 3px solid var(--cat-summer-border); }
+.category-other          { border-left: 3px solid var(--sand-200); }
 
 .job-card-body {
   flex: 1;
@@ -1979,9 +2000,13 @@ input, select, button {
   }
 
   .nav-support {
-    flex: 1;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    padding: 0;
     justify-content: center;
-    font-size: 1.2rem;
+    border-radius: 50%;
+    margin-left: 4px;
   }
 
   .search-section.sticky {

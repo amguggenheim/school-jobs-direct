@@ -316,13 +316,13 @@ function renderJobs(jobs) {
           '<button class="btn btn-primary" onclick="showView(\'alerts\')">Set Up an Alert</button>' +
         '</div>' +
       '</div>';
-    jobsCount.textContent = '0 jobs found';
+    jobsCount.textContent = '';
     return;
   }
 
   currentSortedJobs = jobs;
   displayedCount = 0;
-  jobsCount.textContent = jobs.length + ' job' + (jobs.length !== 1 ? 's' : '') + ' found';
+  jobsCount.textContent = '';
   jobsList.innerHTML = '';
   loadMoreJobs();
 }
@@ -420,8 +420,7 @@ function jobCardHTML(job) {
         '</div>' +
         '<div class="job-card-meta">' +
           '<span>' + ICON_BUILDING + ' ' + escapeHTML(job.district || '') + '</span>' +
-          (job.city_state ? '<span>' + ICON_MAP_PIN + ' ' + escapeHTML(job.city_state) + '</span>' : '') +
-          (job.location ? '<span>' + ICON_MAP_PIN + ' ' + escapeHTML(job.location) + '</span>' : '') +
+          (job.city_state ? '<span>' + ICON_MAP_PIN + ' ' + escapeHTML(job.city_state) + '</span>' : (job.location ? '<span>' + ICON_MAP_PIN + ' ' + escapeHTML(job.location) + '</span>' : '')) +
           '<span>' + ICON_CALENDAR + ' ' + formatDate(job.posted_date || job.first_seen) + '</span>' +
         '</div>' +
       '</div>' +
@@ -451,6 +450,17 @@ function applyFilters(sortOnly) {
 }
 
 // ===== Category Pills =====
+var PILL_CAT_CLASS = {
+  'executive': 'pill-cat-admin', 'senior_admin': 'pill-cat-admin', 'school_admin': 'pill-cat-admin',
+  'instructional_coach': 'pill-cat-coach',
+  'early_childhood': 'pill-cat-early',
+  'sped/interventionist': 'pill-cat-sped',
+  'elementary': 'pill-cat-elementary',
+  'secondary': 'pill-cat-secondary',
+  'student_support': 'pill-cat-support',
+  'summer_school': 'pill-cat-summer'
+};
+
 function renderCategoryPills() {
   var container = document.getElementById('category-pills');
   if (!container) return;
@@ -459,7 +469,8 @@ function renderCategoryPills() {
     var opt = CATEGORY_OPTIONS[i];
     var isActive = opt.value === '' ? selectedCategories.size === 0 : selectedCategories.has(opt.value);
     var catAttr = opt.value ? ' data-cat="' + escapeHTML(opt.value) + '"' : ' data-cat="all"';
-    html += '<button type="button" class="pill' + (isActive ? ' active' : '') + '"' + catAttr + ' onclick="toggleCategoryPill(\'' + escapeHTML(opt.value) + '\')">' + escapeHTML(opt.label) + '</button>';
+    var catClass = opt.value ? (PILL_CAT_CLASS[opt.value] || '') : '';
+    html += '<button type="button" class="pill ' + catClass + (isActive ? ' active' : '') + '"' + catAttr + ' onclick="toggleCategoryPill(\'' + escapeHTML(opt.value) + '\')">' + escapeHTML(opt.label) + '</button>';
   }
   container.innerHTML = html;
 }

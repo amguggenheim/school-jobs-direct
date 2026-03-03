@@ -125,9 +125,7 @@
 
     <div class="jobs-container">
       <div class="jobs-updated" id="jobs-updated"></div>
-      <div class="jobs-header">
-        <span id="jobs-count" role="status" aria-live="polite">Loading jobs...</span>
-      </div>
+      <span id="jobs-count" role="status" aria-live="polite" style="display:none"></span>
       <div class="jobs-list" id="jobs-list">
         <div class="skeleton-card"><div class="skeleton-line wide"></div><div class="skeleton-line medium"></div><div class="skeleton-line narrow"></div></div>
         <div class="skeleton-card"><div class="skeleton-line wide"></div><div class="skeleton-line medium"></div><div class="skeleton-line narrow"></div></div>
@@ -240,68 +238,30 @@
       <h2>Frequently Asked Questions</h2>
 
       <details class="faq-item">
-        <summary>What is this site?</summary>
+        <summary>What is OneBoard?</summary>
         <div class="faq-item-body"><div>
-        <p>OneBoard aggregates job postings from district career pages into one searchable site. Click a listing, go to the district — that's it. Set email alerts to get matching jobs straight to your inbox.</p>
+        <p>OneBoard aggregates job postings from district career pages into one searchable site. Click a listing, go to the district — that's it. Listings are refreshed daily; new postings appear within 24 hours.</p>
         </div></div>
       </details>
 
       <details class="faq-item">
-        <summary>What types of jobs are listed?</summary>
+        <summary>What jobs are included — and excluded?</summary>
         <div class="faq-item-body"><div>
-        <p>I focus on professional roles in K-12 education: administrators (superintendents, principals, deans), instructional coaches, teachers, counselors, psychologists, and support staff. Jobs are automatically categorized so you can find what you're looking for.</p>
+        <p>Included: teachers, administrators, instructional coaches, counselors, psychologists, and support staff. Excluded: substitutes, paraprofessionals, facilities, food service, transportation, and athletics. If something looks miscategorized, let me know.</p>
         </div></div>
       </details>
 
       <details class="faq-item">
-        <summary>What types of jobs are NOT included?</summary>
+        <summary>Can I add a district?</summary>
         <div class="faq-item-body"><div>
-        <p>OneBoard focuses on licensed professional roles. These position types are excluded:</p>
-        <ul>
-          <li><strong>Athletics and extracurriculars:</strong> coaches, athletic directors, club sponsors, gameworkers</li>
-          <li><strong>Facilities and operations:</strong> custodians, maintenance, plumbers, electricians, painters, carpenters, warehouse, grounds, HVAC, locksmiths</li>
-          <li><strong>Food service:</strong> nutrition, catering, cooks, cashiers, kitchen staff</li>
-          <li><strong>Transportation:</strong> bus drivers, bus assistants</li>
-          <li><strong>Temporary and seasonal:</strong> substitutes, guest teachers, summer school, seasonal, temporary, interns</li>
-          <li><strong>Paraprofessionals:</strong> paraeducators, paraprofessionals, instructional assistants, teaching assistants, aides</li>
-          <li><strong>Other:</strong> security personnel, crossing guards, lifeguards, student workers, playground monitors, babysitters</li>
-        </ul>
-        <p>If you think a job type is being filtered incorrectly, let us know.</p>
-        </div></div>
-      </details>
-
-      <details class="faq-item">
-        <summary>How often is the site updated?</summary>
-        <div class="faq-item-body"><div>
-        <p>Job listings are refreshed daily. New postings typically appear within 24 hours of being published on the district's career page.</p>
-        </div></div>
-      </details>
-
-      <details class="faq-item">
-        <summary>Can I add a district that isn't listed?</summary>
-        <div class="faq-item-body"><div>
-        <p>Yes! Go to <a href="javascript:void(0)" onclick="showView('add-district')" role="button">Add District</a> and submit the careers page URL. If it's a supported platform, I'll add it promptly. Drop multiple links in the <a href="javascript:void(0)" onclick="showView('faq')" role="button">Contact</a> section and I can get a whole metro up quickly.</p>
-        </div></div>
-      </details>
-
-      <details class="faq-item">
-        <summary>What platforms are supported?</summary>
-        <div class="faq-item-body"><div>
-        <p>I currently support: AppliTrack/Frontline, RedRover K12, SchoolSpring, Oracle HCM, Workday, and EdJoin. More platforms are added over time.</p>
+        <p>Yes. Go to <a href="javascript:void(0)" onclick="showView('add-district')" role="button">Add District</a> and paste the careers page URL. Supported platforms are added promptly. Drop multiple links in the contact form below and I can add a whole metro at once.</p>
         </div></div>
       </details>
 
       <details class="faq-item">
         <summary>How do email alerts work?</summary>
         <div class="faq-item-body"><div>
-        <p>Choose your districts and keywords on the <a href="javascript:void(0)" onclick="showView('alerts')" role="button">Email Alerts</a> page. I'll email you matching job postings daily or weekly. You can unsubscribe at any time using the link in each email.</p>
-        </div></div>
-      </details>
-
-      <details class="faq-item">
-        <summary>Why don't I see older job postings?</summary>
-        <div class="faq-item-body"><div>
-        <p>OneBoard shows jobs posted within the last 90 days. Older listings are hidden from the board but never deleted — if a district reposts a position, it will reappear automatically.</p>
+        <p>Go to <a href="javascript:void(0)" onclick="showView('alerts')" role="button">Email Alerts</a>, choose districts and job types, and I'll send matching postings daily or weekly. Unsubscribe anytime from the link in each email.</p>
         </div></div>
       </details>
 
