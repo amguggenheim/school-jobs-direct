@@ -18,13 +18,14 @@ _PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
+from contextlib import asynccontextmanager
 from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, validator
+from pydantic import BaseModel, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from storage.postgres_db import PostgresDB, _generate_job_id, _parse_lane
@@ -280,7 +281,13 @@ def _dict_to_scrape_result(data: dict):
 # ---------------------------------------------------------------------------
 # FastAPI application
 # ---------------------------------------------------------------------------
-app = FastAPI(title="OneBoard", version="1.0.0")
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    await _startup_event()
+    yield
+    await _shutdown_event()
+
+app = FastAPI(title="OneBoard", version="1.0.0", lifespan=_lifespan)
 app.include_router(_salary_router)
 # Artemis routes — extracted to web/routes/artemis.py
 from web.routes.artemis import router as _artemis_router, _DIG_VAULT_DIR  # noqa: E402
@@ -731,20 +738,23 @@ class SubscriberCreate(BaseModel):
     positions: List[str] = []
     frequency: str = "daily"
 
-    @validator("email")
+    @field_validator("email")
+    @classmethod
     def validate_email(cls, v):
         v = _sanitize_email(v)
         if not v or "@" not in v or len(v) > 254:
             raise ValueError("Invalid email address")
         return v
 
-    @validator("frequency")
+    @field_validator("frequency")
+    @classmethod
     def validate_frequency(cls, v):
         if v not in ("daily", "weekly"):
             raise ValueError("Frequency must be daily or weekly")
         return v
 
-    @validator("districts", "categories", "keywords", "exclusions", "positions")
+    @field_validator("districts", "categories", "keywords", "exclusions", "positions")
+    @classmethod
     def limit_list_size(cls, v):
         if len(v) > 200:
             raise ValueError("Too many items")
@@ -755,7 +765,8 @@ class ContactMessage(BaseModel):
     email: str = ""
     message: str
 
-    @validator("email")
+    @field_validator("email")
+    @classmethod
     def validate_email(cls, v):
         if v:
             v = _sanitize_email(v)
@@ -763,7 +774,8 @@ class ContactMessage(BaseModel):
                 raise ValueError("Invalid email address")
         return v
 
-    @validator("message")
+    @field_validator("message")
+    @classmethod
     def limit_message(cls, v):
         if len(v) > 5000:
             raise ValueError("Message too long (max 5000 characters)")
@@ -773,7 +785,8 @@ class ContactMessage(BaseModel):
 class DistrictDetectRequest(BaseModel):
     url: str
 
-    @validator("url")
+    @field_validator("url")
+    @classmethod
     def validate_url(cls, v):
         if len(v) > 2000:
             raise ValueError("URL too long")
@@ -786,7 +799,8 @@ class DistrictRequestBody(BaseModel):
     detected_platform: str = ""
     region: str = ""
 
-    @validator("url")
+    @field_validator("url")
+    @classmethod
     def validate_url(cls, v):
         if len(v) > 2000:
             raise ValueError("URL too long")
@@ -811,7 +825,7 @@ _EMAIL_PHYSICAL_ADDRESS = os.environ.get("EMAIL_PHYSICAL_ADDRESS", "OneBoard, De
 @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def index(request: Request):
     """Serve the single-page frontend."""
-    return templates.TemplateResponse("index.html", {"request": request, "base_url": BASE_URL})
+    return templates.TemplateResponse(request, "index.html", {"base_url": BASE_URL})
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -1269,14 +1283,14 @@ async def submit_contact(body: ContactMessage):
 @app.get("/salary-calculator")
 async def salary_calculator_page(request: Request):
     """Serve the salary calculator page."""
-    return templates.TemplateResponse("salary_calculator.html", {"request": request})
+    return templates.TemplateResponse(request, "salary_calculator.html")
 
 
 @app.get("/ethics")
 @app.get("/privacy")
 async def ethics_page(request: Request):
     """Serve the data ethics and privacy page."""
-    return templates.TemplateResponse("ethics.html", {"request": request})
+    return templates.TemplateResponse(request, "ethics.html")
 
 
 @app.get("/salary/{district_slug}", response_class=HTMLResponse)
@@ -1285,8 +1299,7 @@ async def salary_district_page(request: Request, district_slug: str):
     district_name = await run_in_threadpool(_slug_to_district, district_slug)
     if not district_name:
         raise HTTPException(status_code=404, detail="District not found")
-    return templates.TemplateResponse("salary_district.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "salary_district.html", {
         "district_name": district_name,
         "district_slug": district_slug,
         "base_url": BASE_URL,
@@ -1334,12 +1347,12 @@ def _send_district_request_email(name: str, url: str, region: str, platform: str
 @app.get("/admin", response_class=HTMLResponse)
 async def admin_dashboard(request: Request):
     """Serve the unified admin dashboard."""
-    return templates.TemplateResponse("admin_dashboard.html", {"request": request})
+    return templates.TemplateResponse(request, "admin_dashboard.html")
 
 
 @app.get("/admin/salary-guide", response_class=HTMLResponse)
 async def admin_salary_guide(request: Request):
-    return templates.TemplateResponse("admin_salary_guide.html", {"request": request})
+    return templates.TemplateResponse(request, "admin_salary_guide.html")
 
 
 @app.get("/admin/analytics")
@@ -1892,8 +1905,7 @@ def send_daily_stats_email() -> None:
 # APScheduler startup
 # ---------------------------------------------------------------------------
 
-@app.on_event("startup")
-async def startup_event() -> None:
+async def _startup_event() -> None:
     """Seed districts and start the background scraper if enabled."""
     # Always seed districts from YAML
     try:
@@ -2000,8 +2012,7 @@ async def startup_event() -> None:
     )
 
 
-@app.on_event("shutdown")
-async def shutdown_event() -> None:
+async def _shutdown_event() -> None:
     """Gracefully shutdown the background scraper."""
     global _scheduler
     if _scheduler:
