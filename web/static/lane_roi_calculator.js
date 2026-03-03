@@ -119,7 +119,7 @@ function displayLaneROIResults(results, requestedDistricts) {
   const container = document.getElementById('lane-roi-results');
 
   if (!results || results.length === 0) {
-    container.innerHTML = '<p style="color: #666;">No results found. Please check your inputs.</p>';
+    container.innerHTML = '<p style="color: #6b5c4d;">No results found. Please check your inputs.</p>';
     return;
   }
 
@@ -146,43 +146,43 @@ function renderSingleROICard(container, r) {
 
   const breakEvenColor = r.notRecognized || r.breakEvenYears > r.yearsRemaining
     ? '#c53030'
-    : r.breakEvenYears < 5 ? '#48bb78' : r.breakEvenYears < 10 ? '#666' : '#c53030';
+    : r.breakEvenYears < 5 ? '#48bb78' : r.breakEvenYears < 10 ? '#6b5c4d' : '#c53030';
 
   const laneLabel = r.actualLane !== r.targetLane && !r.notRecognized
     ? `${r.currentLane} → ${r.actualLane} <span style="font-size:0.8rem;opacity:0.75;">(max recognized lane)</span>`
     : `${r.currentLane} → ${r.targetLane}`;
 
   let html = `
-    <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: 28px 32px; border-radius: 12px; margin-bottom: 20px; text-align: center;">
+    <div style="background: linear-gradient(135deg, #332e2a 0%, #44403c 100%); color: white; padding: clamp(20px, 5vw, 28px) clamp(16px, 5vw, 32px); border-radius: 12px; margin-bottom: 20px; text-align: center;">
       <div style="margin-bottom: 12px;">
-        <img src="/static/logo.png" alt="OneBoard" style="height: 28px; opacity: 0.95;">
+        <img src="/static/logo.png" alt="OneBoard" style="height: auto; max-width: 120px; width: 100%; max-height: 24px; opacity: 0.95;">
       </div>
-      <div style="font-size: 1.35rem; font-weight: 700; margin-bottom: 4px;">${r.district}</div>
-      <div style="font-size: 1rem; opacity: 0.9; margin-bottom: 8px;">${laneLabel}</div>
-      <div style="font-size: 0.85rem; opacity: 0.75;">${r.experience} yrs experience &nbsp;•&nbsp; $${r.degreeCost.toLocaleString()} investment &nbsp;•&nbsp; ${r.yearsRemaining} yrs remaining</div>
+      <div style="font-family: 'Playfair Display', Georgia, serif; font-size: clamp(1.1rem, 4vw, 1.35rem); font-weight: 700; margin-bottom: 4px;">${r.district}</div>
+      <div style="font-size: clamp(0.85rem, 3vw, 1rem); opacity: 0.9; margin-bottom: 8px;">${laneLabel}</div>
+      <div style="font-size: clamp(0.75rem, 2.5vw, 0.85rem); opacity: 0.75; line-height: 1.4;">${r.experience} yrs experience &nbsp;•&nbsp; $${r.degreeCost.toLocaleString()} investment &nbsp;•&nbsp; ${r.yearsRemaining} yrs remaining</div>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px;">
-      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; text-align: center;">
-        <div style="font-size: 0.75rem; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Annual Increase</div>
+    <div class="roi-stat-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px;">
+      <div style="background: #f5f0eb; border: 1px solid #d6cbbf; border-radius: 10px; padding: 16px; text-align: center;">
+        <div style="font-size: 0.75rem; color: #8c7a64; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Annual Increase</div>
         <div style="font-size: 1.5rem; font-weight: 700; color: ${r.annualIncrease > 0 ? '#16a34a' : '#c53030'};">
           ${r.notRecognized ? '—' : `+$${r.annualIncrease.toLocaleString()}`}
         </div>
-        ${!r.notRecognized ? `<div style="font-size: 0.8rem; color: #666; margin-top: 2px;">+${r.percentIncrease.toFixed(1)}% per year</div>` : '<div style="font-size:0.8rem;color:#c53030;margin-top:2px;">Lane not recognized</div>'}
+        ${!r.notRecognized ? `<div style="font-size: 0.8rem; color: #6b5c4d; margin-top: 2px;">+${r.percentIncrease.toFixed(1)}% per year</div>` : '<div style="font-size:0.8rem;color:#c53030;margin-top:2px;">Lane not recognized</div>'}
       </div>
 
-      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; text-align: center;">
-        <div style="font-size: 0.75rem; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Break-Even</div>
+      <div style="background: #f5f0eb; border: 1px solid #d6cbbf; border-radius: 10px; padding: 16px; text-align: center;">
+        <div style="font-size: 0.75rem; color: #8c7a64; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Break-Even</div>
         <div style="font-size: 1.5rem; font-weight: 700; color: ${breakEvenColor};">${breakEvenText}</div>
-        <div style="font-size: 0.8rem; color: #666; margin-top: 2px;">to recoup cost</div>
+        <div style="font-size: 0.8rem; color: #6b5c4d; margin-top: 2px;">to recoup cost</div>
       </div>
 
-      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; text-align: center;">
-        <div style="font-size: 0.75rem; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Lifetime Gain</div>
-        <div style="font-size: 1.5rem; font-weight: 700; color: ${r.lifetimeGain > 0 ? '#1e3a5f' : '#c53030'};">
+      <div style="background: #f5f0eb; border: 1px solid #d6cbbf; border-radius: 10px; padding: 16px; text-align: center;">
+        <div style="font-size: 0.75rem; color: #8c7a64; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Lifetime Gain</div>
+        <div style="font-size: 1.5rem; font-weight: 700; color: ${r.lifetimeGain > 0 ? '#332e2a' : '#c53030'};">
           ${r.notRecognized ? '—' : `${r.lifetimeGain > 0 ? '+' : ''}$${r.lifetimeGain.toLocaleString()}`}
         </div>
-        <div style="font-size: 0.8rem; color: #666; margin-top: 2px;">over ${r.yearsRemaining} years</div>
+        <div style="font-size: 0.8rem; color: #6b5c4d; margin-top: 2px;">over ${r.yearsRemaining} years</div>
       </div>
     </div>
 
@@ -196,12 +196,12 @@ function renderSingleROICard(container, r) {
             : "Won't pay for itself before retirement"
         }
       </div>
-      ${r.worthIt ? `<div style="font-size:0.9rem;color:#555;margin-top:6px;">You'll net +$${r.lifetimeGain.toLocaleString()} after recouping the $${r.degreeCost.toLocaleString()} cost</div>` : ''}
+      ${r.worthIt ? `<div style="font-size:0.9rem;color:#56493c;margin-top:6px;">You'll net +$${r.lifetimeGain.toLocaleString()} after recouping the $${r.degreeCost.toLocaleString()} cost</div>` : ''}
     </div>
 
-    <div style="background: #f7fafc; padding: 18px 20px; border-radius: 10px; margin-bottom: 4px;">
-      <h4 style="color: #1e3a5f; margin: 0 0 10px; font-size: 0.95rem;">Key Takeaways</h4>
-      <ul style="margin: 0; padding-left: 18px; color: #555; line-height: 1.9; font-size: 0.9rem;">
+    <div style="background: #f5f0eb; padding: 18px 20px; border-radius: 10px; margin-bottom: 4px;">
+      <h4 style="color: #332e2a; margin: 0 0 10px; font-size: 0.95rem;">Key Takeaways</h4>
+      <ul style="margin: 0; padding-left: 18px; color: #56493c; line-height: 1.9; font-size: 0.9rem;">
         ${r.notRecognized
           ? `<li><strong>Lane not recognized:</strong> ${r.district} doesn't have a ${r.targetLane} column — no salary increase for this path.</li>`
           : r.actualLane !== r.targetLane
@@ -215,24 +215,24 @@ function renderSingleROICard(container, r) {
             ? `<li>At $${r.degreeCost.toLocaleString()} cost, the degree doesn't pay for itself within your ${r.yearsRemaining}-year career window.</li>`
             : ''
         }
-        <li style="font-size:0.8rem;color:#888;">Calculations use 2025–26 salary schedules with a ${((r.colaRate ?? 0.025) * 100).toFixed(1)}% annual COLA. Always confirm lane placement with district HR.</li>
+        <li style="font-size:0.8rem;color:#8c7a64;">Calculations use 2025–26 salary schedules with a ${((r.colaRate ?? 0.025) * 100).toFixed(1)}% annual COLA. Always confirm lane placement with district HR.</li>
       </ul>
     </div>
 
-    <div id="nbct-roi-section" style="border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; margin-bottom: 4px;">
+    <div id="nbct-roi-section" style="border: 1px solid #d6cbbf; border-radius: 10px; overflow: hidden; margin-bottom: 4px;">
       <button onclick="toggleNBCTSection('${r.district}', ${r.currentSalary}, ${r.yearsRemaining})"
         id="nbct-toggle-btn"
-        style="width:100%; background:#f8fafc; border:none; padding:14px 20px; text-align:left; cursor:pointer; font-size:0.9rem; font-weight:600; color:#1e3a5f; display:flex; align-items:center; justify-content:space-between;">
+        style="width:100%; background:#f5f0eb; border:none; padding:14px 20px; text-align:left; cursor:pointer; font-size:0.9rem; font-weight:600; color:#332e2a; display:flex; align-items:center; justify-content:space-between;">
         <span>🏅 Also calculate NBCT certification ROI</span>
-        <span id="nbct-toggle-arrow" style="font-size:0.75rem; color:#94a3b8;">▼ Show</span>
+        <span id="nbct-toggle-arrow" style="font-size:0.75rem; color:#a39585;">▼ Show</span>
       </button>
-      <div id="nbct-roi-content" style="display:none; padding:20px; border-top:1px solid #e2e8f0;">
+      <div id="nbct-roi-content" style="display:none; padding:20px; border-top:1px solid #d6cbbf;">
         <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px; flex-wrap:wrap;">
-          <label style="font-size:0.85rem; color:#555; white-space:nowrap;">Certification cost ($)</label>
+          <label style="font-size:0.85rem; color:#56493c; white-space:nowrap;">Certification cost ($)</label>
           <input id="nbct-cost-input" type="number" value="2500" min="0" max="20000" step="100"
-            style="width:110px; padding:7px 10px; border:1px solid #cbd5e0; border-radius:6px; font-size:0.9rem;">
+            style="width:110px; padding:7px 10px; border:1px solid #d6cbbf; border-radius:6px; font-size:0.9rem;">
           <button onclick="runNBCTROI('${r.district}', ${r.currentSalary}, ${r.yearsRemaining})"
-            style="padding:7px 18px; background:#1e3a5f; color:white; border:none; border-radius:6px; cursor:pointer; font-size:0.85rem; font-weight:600;">
+            style="padding:7px 18px; background:#332e2a; color:white; border:none; border-radius:6px; cursor:pointer; font-size:0.85rem; font-weight:600;">
             Calculate
           </button>
         </div>
@@ -240,7 +240,7 @@ function renderSingleROICard(container, r) {
       </div>
     </div>
 
-    <div style="text-align: center; padding: 12px 0 4px; font-size: 13px; color: #a0aec0; font-weight: 600;">
+    <div style="text-align: center; padding: 12px 0 4px; font-size: 13px; color: #8c7a64; font-weight: 600;">
       oneboardk12.com
     </div>
   `;
@@ -271,7 +271,7 @@ function renderMultiROIView(container, results, requestedDistricts) {
   function breakEvenColor(r) {
     if (r.notRecognized || r.breakEvenYears > r.yearsRemaining) return '#c53030';
     if (r.breakEvenYears < 5) return '#48bb78';
-    if (r.breakEvenYears < 10) return '#666';
+    if (r.breakEvenYears < 10) return '#6b5c4d';
     return '#c53030';
   }
 
@@ -287,62 +287,65 @@ function renderMultiROIView(container, results, requestedDistricts) {
 
   // --- Gradient header ---
   html += `
-    <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: 28px 32px; border-radius: 12px; margin-bottom: 20px; text-align: center;">
+    <div style="background: linear-gradient(135deg, #332e2a 0%, #44403c 100%); color: white; padding: clamp(20px, 5vw, 28px) clamp(16px, 5vw, 32px); border-radius: 12px; margin-bottom: 20px; text-align: center;">
       <div style="margin-bottom: 12px;">
-        <img src="/static/logo.png" alt="OneBoard" style="height: 28px; opacity: 0.95;">
+        <img src="/static/logo.png" alt="OneBoard" style="height: auto; max-width: 120px; width: 100%; max-height: 24px; opacity: 0.95;">
       </div>
-      <div style="font-size: 1.35rem; font-weight: 700; margin-bottom: 4px;">Degree ROI Comparison</div>
-      <div style="font-size: 1rem; opacity: 0.9; margin-bottom: 8px;">${best.currentLane} → ${best.targetLane} &nbsp;•&nbsp; ${sorted.length} districts</div>
-      <div style="font-size: 0.85rem; opacity: 0.75;">${best.experience} yrs experience &nbsp;•&nbsp; $${best.degreeCost.toLocaleString()} investment &nbsp;•&nbsp; ${best.yearsRemaining} yrs remaining</div>
+      <div style="font-family: 'Playfair Display', Georgia, serif; font-size: clamp(1.1rem, 4vw, 1.35rem); font-weight: 700; margin-bottom: 4px;">Degree ROI Comparison</div>
+      <div style="font-size: clamp(0.85rem, 3vw, 1rem); opacity: 0.9; margin-bottom: 8px;">${best.currentLane} → ${best.targetLane} &nbsp;•&nbsp; ${sorted.length} districts</div>
+      <div style="font-size: clamp(0.75rem, 2.5vw, 0.85rem); opacity: 0.75; line-height: 1.4;">${best.experience} yrs experience &nbsp;•&nbsp; $${best.degreeCost.toLocaleString()} investment &nbsp;•&nbsp; ${best.yearsRemaining} yrs remaining</div>
     </div>`;
 
   // --- Best / Worst summary cards ---
   html += `
-    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px;">
+    <div class="roi-summary-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px;">
       <div style="background: #f0fdf4; border: 2px solid #48bb78; border-radius: 10px; padding: 16px; text-align: center;">
-        <div style="font-size: 0.75rem; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Best ROI</div>
-        <div style="font-size: 1.1rem; font-weight: 700; color: #1e3a5f; margin-bottom: 2px;">${best.district}</div>
+        <div style="font-size: 0.75rem; color: #8c7a64; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Best ROI</div>
+        <div style="font-size: 1.1rem; font-weight: 700; color: #332e2a; margin-bottom: 2px;">${best.district}</div>
         <div style="font-size: 1.3rem; font-weight: 700; color: #16a34a;">+$${best.lifetimeGain.toLocaleString()}</div>
-        <div style="font-size: 0.8rem; color: #666;">lifetime gain</div>
+        <div style="font-size: 0.8rem; color: #6b5c4d;">lifetime gain</div>
       </div>
       <div style="background: #fef2f2; border: 2px solid #f56565; border-radius: 10px; padding: 16px; text-align: center;">
-        <div style="font-size: 0.75rem; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Lowest ROI</div>
-        <div style="font-size: 1.1rem; font-weight: 700; color: #1e3a5f; margin-bottom: 2px;">${worst.district}</div>
+        <div style="font-size: 0.75rem; color: #8c7a64; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Lowest ROI</div>
+        <div style="font-size: 1.1rem; font-weight: 700; color: #332e2a; margin-bottom: 2px;">${worst.district}</div>
         <div style="font-size: 1.3rem; font-weight: 700; color: ${worst.lifetimeGain > 0 ? '#16a34a' : '#c53030'};">${worst.lifetimeGain > 0 ? '+' : ''}$${worst.lifetimeGain.toLocaleString()}</div>
-        <div style="font-size: 0.8rem; color: #666;">lifetime gain</div>
+        <div style="font-size: 0.8rem; color: #6b5c4d;">lifetime gain</div>
       </div>
     </div>`;
 
   // --- Comparison table ---
   html += `
     <div style="overflow-x: auto; margin-bottom: 20px;">
-      <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+      <table class="roi-compare-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
         <thead>
-          <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0;">
-            <th style="padding: 10px 12px; text-align: left; color: #64748b; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;">District</th>
-            <th style="padding: 10px 12px; text-align: right; color: #64748b; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;">Annual Increase</th>
-            <th style="padding: 10px 12px; text-align: right; color: #64748b; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;">Break-Even</th>
-            <th style="padding: 10px 12px; text-align: right; color: #64748b; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;">Lifetime Gain</th>
-            <th style="padding: 10px 12px; text-align: center; color: #64748b; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;">Verdict</th>
+          <tr style="background: #f5f0eb; border-bottom: 2px solid #d6cbbf;">
+            <th style="padding: 10px 12px; text-align: left; color: #8c7a64; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;">District</th>
+            <th style="padding: 10px 12px; text-align: right; color: #8c7a64; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;" class="roi-hide-narrow">Annual Increase</th>
+            <th style="padding: 10px 12px; text-align: right; color: #8c7a64; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;" class="roi-hide-narrow">Break-Even</th>
+            <th style="padding: 10px 12px; text-align: right; color: #8c7a64; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;">Lifetime Gain</th>
+            <th style="padding: 10px 12px; text-align: center; color: #8c7a64; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em;">Verdict</th>
           </tr>
         </thead>
         <tbody>`;
 
   sorted.forEach((r, i) => {
     const isBest = i === 0;
-    const rowBg = isBest ? '#f0fdf4' : (i % 2 === 0 ? '#ffffff' : '#f8fafc');
+    const rowBg = isBest ? '#f0fdf4' : (i % 2 === 0 ? '#ffffff' : '#f5f0eb');
     html += `
-          <tr style="background: ${rowBg}; border-bottom: 1px solid #e2e8f0;">
-            <td style="padding: 10px 12px; font-weight: ${isBest ? '700' : '500'}; color: #1e3a5f;">
+          <tr style="background: ${rowBg}; border-bottom: 1px solid #d6cbbf;">
+            <td style="padding: 10px 12px; font-weight: ${isBest ? '700' : '500'}; color: #332e2a;">
               ${r.district}${isBest ? ' <span style="font-size:0.7rem;background:#48bb78;color:white;padding:1px 6px;border-radius:4px;margin-left:4px;vertical-align:middle;">BEST</span>' : ''}
+              <div class="roi-mobile-detail" style="display:none;font-size:0.75rem;font-weight:400;color:#8c7a64;margin-top:3px;">
+                ${r.notRecognized ? 'Lane not recognized' : `+$${r.annualIncrease.toLocaleString()}/yr • ${fmtBreakEven(r)} break-even`}
+              </div>
             </td>
-            <td style="padding: 10px 12px; text-align: right; font-weight: 600; color: ${r.annualIncrease > 0 ? '#16a34a' : '#c53030'};">
+            <td style="padding: 10px 12px; text-align: right; font-weight: 600; color: ${r.annualIncrease > 0 ? '#16a34a' : '#c53030'};" class="roi-hide-narrow">
               ${r.notRecognized ? '—' : `+$${r.annualIncrease.toLocaleString()}`}
             </td>
-            <td style="padding: 10px 12px; text-align: right; font-weight: 600; color: ${breakEvenColor(r)};">
+            <td style="padding: 10px 12px; text-align: right; font-weight: 600; color: ${breakEvenColor(r)};" class="roi-hide-narrow">
               ${fmtBreakEven(r)}
             </td>
-            <td style="padding: 10px 12px; text-align: right; font-weight: 700; color: ${r.lifetimeGain > 0 ? '#1e3a5f' : '#c53030'};">
+            <td style="padding: 10px 12px; text-align: right; font-weight: 700; color: ${r.lifetimeGain > 0 ? '#332e2a' : '#c53030'};">
               ${r.notRecognized ? '—' : `${r.lifetimeGain > 0 ? '+' : ''}$${r.lifetimeGain.toLocaleString()}`}
             </td>
             <td style="padding: 10px 12px; text-align: center; font-size: 1.1rem;">
@@ -369,33 +372,33 @@ function renderMultiROIView(container, results, requestedDistricts) {
         : "Won't pay for itself before retirement";
 
     html += `
-    <details style="border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 10px; overflow: hidden;"${i === 0 ? ' open' : ''}>
-      <summary style="padding: 14px 20px; cursor: pointer; font-weight: 600; color: #1e3a5f; font-size: 0.95rem; background: #f8fafc; display: flex; align-items: center; justify-content: space-between;">
+    <details style="border: 1px solid #d6cbbf; border-radius: 10px; margin-bottom: 10px; overflow: hidden;"${i === 0 ? ' open' : ''}>
+      <summary style="padding: 14px 20px; cursor: pointer; font-weight: 600; color: #332e2a; font-size: 0.95rem; background: #f5f0eb; display: flex; align-items: center; justify-content: space-between;">
         <span>${r.district} — ${r.notRecognized ? '⚠️ Lane not recognized' : r.worthIt ? '✅ ' + verdictText : '❌ ' + verdictText}</span>
-        <span style="font-size: 0.8rem; color: #94a3b8;">details</span>
+        <span style="font-size: 0.8rem; color: #a39585;">details</span>
       </summary>
       <div style="padding: 16px 20px;">
-        <div style="font-size: 0.85rem; color: #666; margin-bottom: 12px;">${laneLabel} &nbsp;•&nbsp; ${r.experience} yrs exp</div>
-        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px;">
-          <div style="background: #f8fafc; border-radius: 8px; padding: 12px; text-align: center;">
-            <div style="font-size: 0.7rem; color: #64748b; font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">Annual Increase</div>
+        <div style="font-size: 0.85rem; color: #6b5c4d; margin-bottom: 12px;">${laneLabel} &nbsp;•&nbsp; ${r.experience} yrs exp</div>
+        <div class="roi-stat-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px;">
+          <div style="background: #f5f0eb; border-radius: 8px; padding: 12px; text-align: center;">
+            <div style="font-size: 0.7rem; color: #8c7a64; font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">Annual Increase</div>
             <div style="font-size: 1.15rem; font-weight: 700; color: ${r.annualIncrease > 0 ? '#16a34a' : '#c53030'};">
               ${r.notRecognized ? '—' : `+$${r.annualIncrease.toLocaleString()}`}
             </div>
-            ${!r.notRecognized ? `<div style="font-size:0.75rem;color:#666;">+${r.percentIncrease.toFixed(1)}%/yr</div>` : ''}
+            ${!r.notRecognized ? `<div style="font-size:0.75rem;color:#6b5c4d;">+${r.percentIncrease.toFixed(1)}%/yr</div>` : ''}
           </div>
-          <div style="background: #f8fafc; border-radius: 8px; padding: 12px; text-align: center;">
-            <div style="font-size: 0.7rem; color: #64748b; font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">Break-Even</div>
+          <div style="background: #f5f0eb; border-radius: 8px; padding: 12px; text-align: center;">
+            <div style="font-size: 0.7rem; color: #8c7a64; font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">Break-Even</div>
             <div style="font-size: 1.15rem; font-weight: 700; color: ${breakEvenColor(r)};">${fmtBreakEven(r)}</div>
           </div>
-          <div style="background: #f8fafc; border-radius: 8px; padding: 12px; text-align: center;">
-            <div style="font-size: 0.7rem; color: #64748b; font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">Lifetime Gain</div>
-            <div style="font-size: 1.15rem; font-weight: 700; color: ${r.lifetimeGain > 0 ? '#1e3a5f' : '#c53030'};">
+          <div style="background: #f5f0eb; border-radius: 8px; padding: 12px; text-align: center;">
+            <div style="font-size: 0.7rem; color: #8c7a64; font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">Lifetime Gain</div>
+            <div style="font-size: 1.15rem; font-weight: 700; color: ${r.lifetimeGain > 0 ? '#332e2a' : '#c53030'};">
               ${r.notRecognized ? '—' : `${r.lifetimeGain > 0 ? '+' : ''}$${r.lifetimeGain.toLocaleString()}`}
             </div>
           </div>
         </div>
-        <ul style="margin: 0; padding-left: 18px; color: #555; line-height: 1.8; font-size: 0.85rem;">
+        <ul style="margin: 0; padding-left: 18px; color: #56493c; line-height: 1.8; font-size: 0.85rem;">
           ${r.notRecognized
             ? `<li><strong>Lane not recognized:</strong> ${r.district} doesn't have a ${r.targetLane} column.</li>`
             : r.actualLane !== r.targetLane
@@ -416,20 +419,20 @@ function renderMultiROIView(container, results, requestedDistricts) {
 
   // --- NBCT section (attached to best-ROI district) ---
   html += `
-    <div id="nbct-roi-section" style="border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; margin-bottom: 4px; margin-top: 12px;">
+    <div id="nbct-roi-section" style="border: 1px solid #d6cbbf; border-radius: 10px; overflow: hidden; margin-bottom: 4px; margin-top: 12px;">
       <button onclick="toggleNBCTSection('${best.district}', ${best.currentSalary}, ${best.yearsRemaining})"
         id="nbct-toggle-btn"
-        style="width:100%; background:#f8fafc; border:none; padding:14px 20px; text-align:left; cursor:pointer; font-size:0.9rem; font-weight:600; color:#1e3a5f; display:flex; align-items:center; justify-content:space-between;">
+        style="width:100%; background:#f5f0eb; border:none; padding:14px 20px; text-align:left; cursor:pointer; font-size:0.9rem; font-weight:600; color:#332e2a; display:flex; align-items:center; justify-content:space-between;">
         <span>🏅 NBCT certification ROI (${best.district})</span>
-        <span id="nbct-toggle-arrow" style="font-size:0.75rem; color:#94a3b8;">▼ Show</span>
+        <span id="nbct-toggle-arrow" style="font-size:0.75rem; color:#a39585;">▼ Show</span>
       </button>
-      <div id="nbct-roi-content" style="display:none; padding:20px; border-top:1px solid #e2e8f0;">
+      <div id="nbct-roi-content" style="display:none; padding:20px; border-top:1px solid #d6cbbf;">
         <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px; flex-wrap:wrap;">
-          <label style="font-size:0.85rem; color:#555; white-space:nowrap;">Certification cost ($)</label>
+          <label style="font-size:0.85rem; color:#56493c; white-space:nowrap;">Certification cost ($)</label>
           <input id="nbct-cost-input" type="number" value="2500" min="0" max="20000" step="100"
-            style="width:110px; padding:7px 10px; border:1px solid #cbd5e0; border-radius:6px; font-size:0.9rem;">
+            style="width:110px; padding:7px 10px; border:1px solid #d6cbbf; border-radius:6px; font-size:0.9rem;">
           <button onclick="runNBCTROI('${best.district}', ${best.currentSalary}, ${best.yearsRemaining})"
-            style="padding:7px 18px; background:#1e3a5f; color:white; border:none; border-radius:6px; cursor:pointer; font-size:0.85rem; font-weight:600;">
+            style="padding:7px 18px; background:#332e2a; color:white; border:none; border-radius:6px; cursor:pointer; font-size:0.85rem; font-weight:600;">
             Calculate
           </button>
         </div>
@@ -439,10 +442,10 @@ function renderMultiROIView(container, results, requestedDistricts) {
 
   // --- COLA note + footer ---
   html += `
-    <div style="margin-top: 12px; font-size: 0.8rem; color: #888; text-align: center;">
+    <div style="margin-top: 12px; font-size: 0.8rem; color: #8c7a64; text-align: center;">
       Calculations use 2025–26 salary schedules with a ${((best.colaRate ?? 0.025) * 100).toFixed(1)}% annual COLA. Always confirm lane placement with district HR.
     </div>
-    <div style="text-align: center; padding: 12px 0 4px; font-size: 13px; color: #a0aec0; font-weight: 600;">
+    <div style="text-align: center; padding: 12px 0 4px; font-size: 13px; color: #8c7a64; font-weight: 600;">
       oneboardk12.com
     </div>`;
 
@@ -461,7 +464,7 @@ async function runNBCTROI(district, baseSalary, yearsRemaining) {
   const costInput = document.getElementById('nbct-cost-input');
   const certCost = parseFloat(costInput.value) || 2500;
   const resultEl = document.getElementById('nbct-roi-result');
-  resultEl.innerHTML = '<p style="color:#888;font-size:0.85rem;">Loading stipend data…</p>';
+  resultEl.innerHTML = '<p style="color:#8c7a64;font-size:0.85rem;">Loading stipend data…</p>';
 
   try {
     const rules = await fetch(`/api/salary-rules/${encodeURIComponent(district)}`)
@@ -484,7 +487,7 @@ async function runNBCTROI(district, baseSalary, yearsRemaining) {
     }
 
     if (!nbctAmount) {
-      resultEl.innerHTML = '<p style="color:#718096;font-size:0.9rem;">This district does not offer an NBCT stipend.</p>';
+      resultEl.innerHTML = '<p style="color:#6b5c4d;font-size:0.9rem;">This district does not offer an NBCT stipend.</p>';
       return;
     }
 
@@ -500,21 +503,21 @@ async function runNBCTROI(district, baseSalary, yearsRemaining) {
       : `flat $${nbctAmount.toLocaleString()}/year`;
 
     resultEl.innerHTML = `
-      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px;">
+      <div class="roi-stat-grid" style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px;">
         <div style="background:#f0fdf4; border-radius:8px; padding:12px; text-align:center;">
-          <div style="font-size:0.7rem; color:#64748b; font-weight:600; text-transform:uppercase; margin-bottom:4px;">Annual Stipend</div>
+          <div style="font-size:0.7rem; color:#8c7a64; font-weight:600; text-transform:uppercase; margin-bottom:4px;">Annual Stipend</div>
           <div style="font-size:1.2rem; font-weight:700; color:#16a34a;">+$${nbctAmount.toLocaleString()}</div>
-          <div style="font-size:0.75rem; color:#666;">${stipendNote}</div>
+          <div style="font-size:0.75rem; color:#6b5c4d;">${stipendNote}</div>
         </div>
-        <div style="background:#f8fafc; border-radius:8px; padding:12px; text-align:center;">
-          <div style="font-size:0.7rem; color:#64748b; font-weight:600; text-transform:uppercase; margin-bottom:4px;">Break-Even</div>
-          <div style="font-size:1.2rem; font-weight:700; color:${worthIt ? '#1e3a5f' : '#c53030'};">${breakEvenText}</div>
-          <div style="font-size:0.75rem; color:#666;">to recoup $${certCost.toLocaleString()}</div>
+        <div style="background:#f5f0eb; border-radius:8px; padding:12px; text-align:center;">
+          <div style="font-size:0.7rem; color:#8c7a64; font-weight:600; text-transform:uppercase; margin-bottom:4px;">Break-Even</div>
+          <div style="font-size:1.2rem; font-weight:700; color:${worthIt ? '#332e2a' : '#c53030'};">${breakEvenText}</div>
+          <div style="font-size:0.75rem; color:#6b5c4d;">to recoup $${certCost.toLocaleString()}</div>
         </div>
-        <div style="background:#f8fafc; border-radius:8px; padding:12px; text-align:center;">
-          <div style="font-size:0.7rem; color:#64748b; font-weight:600; text-transform:uppercase; margin-bottom:4px;">Lifetime Gain</div>
-          <div style="font-size:1.2rem; font-weight:700; color:${lifetimeGain > 0 ? '#1e3a5f' : '#c53030'};">${lifetimeGain > 0 ? '+' : ''}$${lifetimeGain.toLocaleString()}</div>
-          <div style="font-size:0.75rem; color:#666;">over ${yearsRemaining} years</div>
+        <div style="background:#f5f0eb; border-radius:8px; padding:12px; text-align:center;">
+          <div style="font-size:0.7rem; color:#8c7a64; font-weight:600; text-transform:uppercase; margin-bottom:4px;">Lifetime Gain</div>
+          <div style="font-size:1.2rem; font-weight:700; color:${lifetimeGain > 0 ? '#332e2a' : '#c53030'};">${lifetimeGain > 0 ? '+' : ''}$${lifetimeGain.toLocaleString()}</div>
+          <div style="font-size:0.75rem; color:#6b5c4d;">over ${yearsRemaining} years</div>
         </div>
       </div>
       <div style="background:${worthIt ? '#f0fdf4' : '#fef2f2'}; border:1px solid ${worthIt ? '#86efac' : '#fca5a5'}; border-radius:7px; padding:10px 14px; font-size:0.85rem; color:${worthIt ? '#15803d' : '#b91c1c'}; font-weight:600;">

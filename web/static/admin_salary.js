@@ -94,17 +94,17 @@ async function searchCBA() {
     }).join('');
 
     return `
-    <div style="background:white;border:1px solid #e2e8f0;border-radius:8px;padding:14px;${storedDocs.length ? 'border-color:#bbf7d0;' : ''}">
-      <div style="font-weight:600;color:#1e3a5f;margin-bottom:2px;font-size:14px;">${esc(d.name)}</div>
+    <div style="background:white;border:1px solid #d6cbbf;border-radius:8px;padding:14px;${storedDocs.length ? 'border-color:#bbf7d0;' : ''}">
+      <div style="font-weight:600;color:#332e2a;margin-bottom:2px;font-size:14px;">${esc(d.name)}</div>
       <div style="font-size:12px;color:#888;margin-bottom:10px;">${d.region ? esc(d.region) : '&nbsp;'}</div>
       ${storedDocs.length ? `<div style="margin-bottom:8px;display:flex;flex-wrap:wrap;gap:5px;"><span style="font-size:11px;color:#166534;font-weight:600;align-self:center;">Stored:</span>${directLinks}</div>` : ''}
       <div style="display:flex;flex-wrap:wrap;gap:6px;">
         <a href="https://www.google.com/search?q=${nameEnc}+collective+bargaining+agreement+PDF" target="_blank" rel="noopener"
-          style="font-size:12px;padding:4px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;color:#374151;text-decoration:none;white-space:nowrap;">
+          style="font-size:12px;padding:4px 10px;background:#f5f0eb;border:1px solid #d6cbbf;border-radius:4px;color:#374151;text-decoration:none;white-space:nowrap;">
           Search CBA
         </a>
         <a href="https://www.google.com/search?q=${nameEnc}+salary+schedule+2025+2026+PDF" target="_blank" rel="noopener"
-          style="font-size:12px;padding:4px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;color:#374151;text-decoration:none;white-space:nowrap;">
+          style="font-size:12px;padding:4px 10px;background:#f5f0eb;border:1px solid #d6cbbf;border-radius:4px;color:#374151;text-decoration:none;white-space:nowrap;">
           Salary Schedule
         </a>
         <a href="https://www.nctq.org/contract-database/search?searchTerm=${nameEnc}" target="_blank" rel="noopener"
@@ -296,8 +296,8 @@ function _renderCBAResult(data) {
     const r = rules[f.key] || {};
     const val = f.fmt(r);
     if (!val) return '';
-    const citation = r.c ? `<div style="font-size:11px;color:#718096;margin-top:4px;line-height:1.4;font-style:italic;">"${esc2(r.c)}"</div>` : '';
-    return `<div style="border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;background:white;">
+    const citation = r.c ? `<div style="font-size:11px;color:#6b5c4d;margin-top:4px;line-height:1.4;font-style:italic;">"${esc2(r.c)}"</div>` : '';
+    return `<div style="border:1px solid #d6cbbf;border-radius:6px;padding:8px 10px;background:white;">
       <div style="font-size:11px;font-weight:700;color:#553c9a;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px;">${f.label}</div>
       <div style="font-size:13px;font-weight:600;color:#2d3748;">${esc2(val)}</div>
       ${citation}
@@ -310,9 +310,9 @@ function _renderCBAResult(data) {
     const rows = longevity.map(b => {
       const recur = b.recurring ? 'recurring' : 'one-time';
       const typ = b.type === 'percent' ? `${b.amount}%` : `$${Number(b.amount).toLocaleString()}`;
-      return `<div style="font-size:12px;color:#333;padding:3px 0;">• After ${b.years_threshold} yrs: +${typ}/yr (${recur})${b.c ? ` <span style="color:#718096;font-style:italic;">"${esc2(b.c)}"</span>` : ''}</div>`;
+      return `<div style="font-size:12px;color:#333;padding:3px 0;">• After ${b.years_threshold} yrs: +${typ}/yr (${recur})${b.c ? ` <span style="color:#6b5c4d;font-style:italic;">"${esc2(b.c)}"</span>` : ''}</div>`;
     }).join('');
-    fieldsHtml += `<div style="border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;background:white;grid-column:1/-1;">
+    fieldsHtml += `<div style="border:1px solid #d6cbbf;border-radius:6px;padding:8px 10px;background:white;grid-column:1/-1;">
       <div style="font-size:11px;font-weight:700;color:#553c9a;text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px;">Longevity Bonuses</div>
       ${rows}
     </div>`;
@@ -323,16 +323,16 @@ function _renderCBAResult(data) {
   if (others.length) {
     const rows = others.map(s => {
       const val2 = s.is_pct ? `${s.v}% of base` : `$${Number(s.v).toLocaleString()}/yr`;
-      return `<div style="font-size:12px;color:#333;padding:3px 0;">• ${esc2(s.name)}: +${val2}${s.c ? ` <span style="color:#718096;font-style:italic;">"${esc2(s.c)}"</span>` : ''}</div>`;
+      return `<div style="font-size:12px;color:#333;padding:3px 0;">• ${esc2(s.name)}: +${val2}${s.c ? ` <span style="color:#6b5c4d;font-style:italic;">"${esc2(s.c)}"</span>` : ''}</div>`;
     }).join('');
-    fieldsHtml += `<div style="border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;background:white;grid-column:1/-1;">
+    fieldsHtml += `<div style="border:1px solid #d6cbbf;border-radius:6px;padding:8px 10px;background:white;grid-column:1/-1;">
       <div style="font-size:11px;font-weight:700;color:#553c9a;text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px;">Other Stipends</div>
       ${rows}
     </div>`;
   }
 
   if (!fieldsHtml) {
-    fieldsHtml = '<div style="color:#718096;font-size:13px;grid-column:1/-1;">No direct compensation rules found in this document.</div>';
+    fieldsHtml = '<div style="color:#6b5c4d;font-size:13px;grid-column:1/-1;">No direct compensation rules found in this document.</div>';
   }
 
   document.getElementById('cba-result-fields').innerHTML = fieldsHtml;
@@ -342,7 +342,7 @@ function _renderCBAResult(data) {
   const color = overall === 'high' ? '#276749' : overall === 'medium' ? '#c05621' : '#c53030';
   const missing = (conf.fields_not_found || []).join(', ');
   let confHtml = `<span style="font-size:12px;font-weight:600;color:${color};">Confidence: ${overall}</span>`;
-  if (missing) confHtml += `<span style="font-size:12px;color:#718096;margin-left:12px;">Not found: ${esc2(missing)}</span>`;
+  if (missing) confHtml += `<span style="font-size:12px;color:#6b5c4d;margin-left:12px;">Not found: ${esc2(missing)}</span>`;
   if (conf.concerns) confHtml += `<div style="font-size:12px;color:#c05621;margin-top:4px;">⚠ ${esc2(conf.concerns)}</div>`;
   document.getElementById('cba-result-confidence').innerHTML = confHtml;
 
@@ -597,9 +597,9 @@ async function _extractBatch(files) {
     const file = files[i];
     const rowId = `brow-${i}`;
     batchList.insertAdjacentHTML('beforeend', `
-      <div id="${rowId}" style="display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:6px;background:#f7fafc;font-size:13px;">
-        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#4a5568;" title="${esc(file.name)}">${esc(file.name)}</span>
-        <span class="brow-status" style="color:#718096;white-space:nowrap;">Processing… (${i+1}/${files.length})</span>
+      <div id="${rowId}" style="display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid #d6cbbf;border-radius:6px;margin-bottom:6px;background:#f5f0eb;font-size:13px;">
+        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#56493c;" title="${esc(file.name)}">${esc(file.name)}</span>
+        <span class="brow-status" style="color:#6b5c4d;white-space:nowrap;">Processing… (${i+1}/${files.length})</span>
       </div>
     `);
     document.getElementById(rowId).scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -638,7 +638,7 @@ function _renderBatchRow(rowId, data) {
 
   if (yearSchedules.length > 1) {
     // Multi-year CBA: district name header + one import sub-row per year
-    row.style.cssText = 'display:block;padding:8px 12px;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:6px;background:#f7fafc;font-size:13px;';
+    row.style.cssText = 'display:block;padding:8px 12px;border:1px solid #d6cbbf;border-radius:6px;margin-bottom:6px;background:#f5f0eb;font-size:13px;';
 
     const subRowsHtml = yearSchedules.map((ys, idx) => {
       const subRowId = `${rowId}-y${idx}`;
@@ -660,7 +660,7 @@ function _renderBatchRow(rowId, data) {
 
       let statusHtml;
       if (!hasData) {
-        statusHtml = `<span style="color:#718096;">— no data</span>`;
+        statusHtml = `<span style="color:#6b5c4d;">— no data</span>`;
       } else if (isOK) {
         statusHtml = `<span style="color:#276749;font-weight:600;">✓ OK</span>`;
       } else {
@@ -675,7 +675,7 @@ function _renderBatchRow(rowId, data) {
         : '';
 
       return `<div id="${subRowId}" style="display:flex;align-items:center;gap:8px;padding:4px 0 4px 8px;border-top:1px solid #edf2f7;font-size:12px;">
-        <span style="color:#718096;min-width:90px;">${esc(ys.school_year)}</span>
+        <span style="color:#6b5c4d;min-width:90px;">${esc(ys.school_year)}</span>
         <span style="flex:1;">${statusHtml}</span>
         ${btnHtml}
       </div>`;
@@ -686,7 +686,7 @@ function _renderBatchRow(rowId, data) {
         <input id="${nameId}" type="text" value="${esc(data.district_name || '')}"
           style="font-weight:600;font-size:12.5px;border:1px solid #cbd5e0;border-radius:4px;padding:2px 6px;width:220px;"
           title="Edit district name if Gemini got it wrong">
-        <span style="color:#718096;font-size:11px;">📅 ${yearSchedules.length}-year CBA</span>
+        <span style="color:#6b5c4d;font-size:11px;">📅 ${yearSchedules.length}-year CBA</span>
       </div>
       ${subRowsHtml}
     `;
@@ -709,7 +709,7 @@ function _renderBatchRow(rowId, data) {
     const btnId = `brow-btn-${rowId}`;
     const btnBg = isOK ? '#276749' : '#b45309';
     const btnLabel = isOK ? 'Import' : 'Force Import';
-    const yearSpan = data.school_year ? `<span style="color:#718096;font-size:11.5px;margin-left:4px;">${esc(data.school_year)}</span>` : '';
+    const yearSpan = data.school_year ? `<span style="color:#6b5c4d;font-size:11.5px;margin-left:4px;">${esc(data.school_year)}</span>` : '';
 
     row.innerHTML = `
       <span style="flex:1;min-width:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -849,11 +849,11 @@ function renderExtractionResult(data) {
     const basePdfUrl = `/api/admin/salary-wizard/pdf/${pdfKey}?key=${encodeURIComponent(adminKey)}`;
     if (pages.length > 0) {
       const pageLabel = pages.length === 1 ? `page ${pages[0]}` : `pages ${pages[0]}–${pages[pages.length-1]}`;
-      pdfLinkHtml = `<a href="${basePdfUrl}#page=${pages[0]}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;background:#ebf8ff;border:1px solid #90cdf4;border-radius:4px;color:#2b6cb0;font-size:12px;font-weight:600;text-decoration:none;margin-top:6px;">
+      pdfLinkHtml = `<a href="${basePdfUrl}#page=${pages[0]}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;background:#f4f6ee;border:1px solid #90cdf4;border-radius:4px;color:#65753a;font-size:12px;font-weight:600;text-decoration:none;margin-top:6px;">
         📄 View source PDF — salary table on ${pageLabel}
       </a>`;
     } else {
-      pdfLinkHtml = `<a href="${basePdfUrl}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;background:#ebf8ff;border:1px solid #90cdf4;border-radius:4px;color:#2b6cb0;font-size:12px;font-weight:600;text-decoration:none;margin-top:6px;">
+      pdfLinkHtml = `<a href="${basePdfUrl}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;background:#f4f6ee;border:1px solid #90cdf4;border-radius:4px;color:#65753a;font-size:12px;font-weight:600;text-decoration:none;margin-top:6px;">
         📄 View source PDF
       </a>`;
     }
@@ -934,7 +934,7 @@ function _addStipendRow(name = '', amount = '') {
   div.innerHTML = `
     <input class="stipend-key" type="text" value="${esc(String(name))}" placeholder="e.g. NBCT, bilingual, doctorate"
       style="flex:1;padding:3px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:12px;">
-    <span style="color:#718096;font-size:12px;">$</span>
+    <span style="color:#6b5c4d;font-size:12px;">$</span>
     <input class="stipend-val" type="number" min="0" value="${esc(String(amount))}" placeholder="amount"
       style="width:90px;padding:3px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:12px;">
     <button onclick="this.parentElement.remove()" style="padding:2px 7px;font-size:12px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">✕</button>
@@ -1147,8 +1147,8 @@ function renderSalary(data) {
       <td>${salRange}</td>
       <td>${rulesBadge}</td>
       <td>${auditBadge}</td>
-      <td style="font-size:11px;color:#718096;white-space:nowrap;">${esc(d.updated_at || '—')}</td>
-      <td><span style="color:#2b6cb0;font-size:12px;white-space:nowrap;">View →</span></td>
+      <td style="font-size:11px;color:#6b5c4d;white-space:nowrap;">${esc(d.updated_at || '—')}</td>
+      <td><span style="color:#65753a;font-size:12px;white-space:nowrap;">View →</span></td>
     </tr>`;
   }).join('');
 
@@ -1411,7 +1411,7 @@ function _colDragStart(e, th) {
 function _colDragOver(e, th) {
   e.preventDefault();
   e.dataTransfer.dropEffect = 'move';
-  th.style.background = '#ebf8ff';
+  th.style.background = '#f4f6ee';
   th.style.outline = '2px dashed #90cdf4';
 }
 
@@ -1501,7 +1501,7 @@ function addNewPendingRow() {
   stepInput.min         = '0';
   stepInput.max         = '99';
   stepInput.placeholder = '#';
-  stepInput.style.cssText = 'width:44px;border:1.5px solid #90cdf4;border-radius:4px;padding:2px 4px;font-size:13px;text-align:center;background:#ebf8ff;';
+  stepInput.style.cssText = 'width:44px;border:1.5px solid #90cdf4;border-radius:4px;padding:2px 4px;font-size:13px;text-align:center;background:#f4f6ee;';
   stepInput.onkeydown = e => {
     if (e.key === 'Tab') {
       e.preventDefault();
@@ -1579,7 +1579,7 @@ const _STANDARD_LANES = [
 // Render comma-separated lane names as styled chip badges
 function _renderLaneBadges(lanesStr) {
   return (lanesStr || '').split(',').filter(Boolean).map(l =>
-    `<span style="display:inline-block;background:#ebf8ff;color:#2b6cb0;border:1px solid #bee3f8;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:600;white-space:nowrap;">${esc(l)}</span>`
+    `<span style="display:inline-block;background:#f4f6ee;color:#65753a;border:1px solid #bee3f8;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:600;white-space:nowrap;">${esc(l)}</span>`
   ).join(' ');
 }
 
@@ -1624,13 +1624,13 @@ function startLaneRename(th, currentLane) {
     const primaryLane = active[0] || currentLane;
     const primJs = primaryLane.replace(/'/g, "\\'");
 
-    let h = `<div style="font-size:12px;color:#718096;margin-bottom:6px;">Lane tags for this column</div>`;
+    let h = `<div style="font-size:12px;color:#6b5c4d;margin-bottom:6px;">Lane tags for this column</div>`;
 
     // Current chips with remove buttons
     h += `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;min-height:22px;">`;
     for (const l of active) {
       const lJs = l.replace(/'/g, "\\'");
-      h += `<span style="display:inline-flex;align-items:center;gap:2px;background:#ebf8ff;color:#2b6cb0;border:1px solid #bee3f8;border-radius:4px;padding:2px 6px;font-size:12px;font-weight:600;">
+      h += `<span style="display:inline-flex;align-items:center;gap:2px;background:#f4f6ee;color:#65753a;border:1px solid #bee3f8;border-radius:4px;padding:2px 6px;font-size:12px;font-weight:600;">
         ${esc(l)}
         <button onclick="_removeLaneChip('${thId}','${lJs}');this.closest('.lane-rename-popup').__refresh()" style="background:none;border:none;cursor:pointer;color:#63b3ed;font-size:11px;padding:0 0 0 2px;line-height:1;" title="Remove tag">✕</button>
       </span>`;
@@ -1638,7 +1638,7 @@ function startLaneRename(th, currentLane) {
     h += `</div>`;
 
     // Add a tag — standard lane buttons
-    h += `<div style="font-size:10px;color:#a0aec0;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">Add tag</div>`;
+    h += `<div style="font-size:10px;color:#8c7a64;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">Add tag</div>`;
     for (const grp of _STANDARD_LANES) {
       h += `<div style="margin-bottom:5px;"><span style="font-size:10px;color:#cbd5e0;">${grp.group}</span><div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:2px;">`;
       for (const l of grp.lanes) {
@@ -1655,9 +1655,9 @@ function startLaneRename(th, currentLane) {
     h += `<div style="margin-top:6px;display:flex;gap:5px;align-items:center;">
       <input id="lane-rename-custom" placeholder="Custom tag…" style="flex:1;border:1px solid #cbd5e0;border-radius:4px;padding:4px 6px;font-size:12px;">
       <button onclick="_addLaneChip('${thId}',document.getElementById('lane-rename-custom').value);this.closest('.lane-rename-popup').__refresh()" style="background:#276749;color:#fff;border:none;border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer;">Add</button>
-      <button onclick="this.closest('.lane-rename-popup').remove()" style="background:#e2e8f0;color:#4a5568;border:none;border-radius:4px;padding:4px 8px;font-size:12px;cursor:pointer;">✕</button>
+      <button onclick="this.closest('.lane-rename-popup').remove()" style="background:#d6cbbf;color:#56493c;border:none;border-radius:4px;padding:4px 8px;font-size:12px;cursor:pointer;">✕</button>
     </div>
-    <div style="margin-top:8px;border-top:1px solid #e2e8f0;padding-top:8px;">
+    <div style="margin-top:8px;border-top:1px solid #d6cbbf;padding-top:8px;">
       <button onclick="deleteColumn('${primJs}');this.closest('.lane-rename-popup').remove();" style="width:100%;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;">🗑 Delete column</button>
     </div>`;
     return h;
@@ -2022,7 +2022,7 @@ function renderDetailRules(rules) {
          <label>Source Document</label>
          <div style="display:flex;align-items:center;gap:7px;margin-top:2px;">
            <span style="font-size:16px;line-height:1;">📄</span>
-           <span style="font-size:13px;color:#4a5568;font-family:'SF Mono','Fira Code',monospace;">${esc(sourceFilename)}</span>
+           <span style="font-size:13px;color:#56493c;font-family:'SF Mono','Fira Code',monospace;">${esc(sourceFilename)}</span>
          </div>
        </div>`
     : '';
@@ -2052,7 +2052,7 @@ function renderDetailRules(rules) {
     const statusStyle = isRisky
       ? 'background:#fff5f5;border:1px solid #feb2b2;color:#c53030'
       : docStatus === 'Unknown'
-        ? 'background:#f7fafc;border:1px solid #cbd5e0;color:#718096'
+        ? 'background:#f5f0eb;border:1px solid #cbd5e0;color:#6b5c4d'
         : 'background:#f0fff4;border:1px solid #9ae6b4;color:#276749';
 
     const chipStyle = 'display:inline-flex;align-items:center;gap:5px;border-radius:12px;padding:3px 10px;font-size:12px;font-weight:600';
@@ -2064,13 +2064,13 @@ function renderDetailRules(rules) {
     ].filter(Boolean).join(' ');
 
     const details = [];
-    if (tableUsed) details.push(`<div style="font-size:12px;color:#4a5568;margin-top:6px;">Table extracted: <em>${esc(tableUsed)}</em></div>`);
+    if (tableUsed) details.push(`<div style="font-size:12px;color:#56493c;margin-top:6px;">Table extracted: <em>${esc(tableUsed)}</em></div>`);
     if (multiTable && otherTables.length) details.push(`<div style="font-size:12px;color:#c53030;margin-top:4px;">Other tables not extracted: ${otherTables.map(t => '<em>' + esc(t) + '</em>').join(', ')}</div>`);
     if (footnotes.length) details.push(`<div style="font-size:12px;color:#b7791f;margin-top:4px;">Footnote adjustments: ${footnotes.map(f => esc(f)).join('; ')}</div>`);
-    if (concerns) details.push(`<div style="font-size:12px;color:#718096;margin-top:4px;font-style:italic;">${esc(concerns)}</div>`);
+    if (concerns) details.push(`<div style="font-size:12px;color:#6b5c4d;margin-top:4px;font-style:italic;">${esc(concerns)}</div>`);
 
     flagsHtml = `
-      <div style="margin-bottom:18px;padding:12px 14px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0;">
+      <div style="margin-bottom:18px;padding:12px 14px;background:#f5f0eb;border-radius:8px;border:1px solid #d6cbbf;">
         <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;margin-bottom:8px;">Extraction Quality</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">${chips}</div>
         ${details.join('')}
@@ -2099,21 +2099,21 @@ function renderDetailRules(rules) {
         <label>Max Entry Credit (yrs) <span style="font-weight:400;color:#999;font-size:10px;">general</span></label>
         <input id="detail-rules-max-entry" type="number" min="0" max="30"
           value="${esc(String(maxEntryVal))}" placeholder="—"
-          style="width:80px;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:14px;font-weight:600;color:#1e3a5f;margin-top:4px;"
+          style="width:80px;padding:5px 8px;border:1px solid #d6cbbf;border-radius:5px;font-size:14px;font-weight:600;color:#332e2a;margin-top:4px;"
           oninput="_currentRules.max_entry_experience = this.value !== '' ? parseInt(this.value,10) : null">
       </div>
       <div class="rule-item">
         <label>Hard-to-Fill Max Entry (yrs) <span style="font-weight:400;color:#999;font-size:10px;">SpEd/shortage roles</span></label>
         <input id="detail-rules-htf-max-entry" type="number" min="0" max="30"
           value="${esc(String(htfMaxVal))}" placeholder="—"
-          style="width:80px;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:14px;font-weight:600;color:#1e3a5f;margin-top:4px;"
+          style="width:80px;padding:5px 8px;border:1px solid #d6cbbf;border-radius:5px;font-size:14px;font-weight:600;color:#332e2a;margin-top:4px;"
           oninput="_currentRules.hard_to_fill_max_experience = this.value !== '' ? parseInt(this.value,10) : null">
       </div>
       <div class="rule-item" style="grid-column:1/-1">
         <label>Placement Notes</label>
         <textarea id="detail-rules-notes" rows="5"
           placeholder="e.g. Max 10 yrs credit at hire; BA+30 treated as MA"
-          style="width:100%;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
+          style="width:100%;padding:5px 8px;border:1px solid #d6cbbf;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
           oninput="_currentRules.notes = this.value">${esc(notesVal)}</textarea>
       </div>
       ${sourceHtml}
@@ -2121,7 +2121,7 @@ function renderDetailRules(rules) {
     </div>
     <div style="margin-top:16px;">
       <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:6px;">Credential Stipends</label>
-      <div style="font-size:11px;color:#718096;margin-bottom:8px;padding:6px 10px;background:#fffbeb;border-radius:6px;border:1px solid #fde68a;">
+      <div style="font-size:11px;color:#6b5c4d;margin-bottom:8px;padding:6px 10px;background:#fffbeb;border-radius:6px;border:1px solid #fde68a;">
         <strong style="color:#92400e;">Hard-to-fill bonus:</strong> amount and eligible subjects vary by district and year. Typically covers SpEd, Math, and Science but changes annually — verify in the current contract.
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
@@ -2130,7 +2130,7 @@ function renderDetailRules(rules) {
             style="padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:pointer;white-space:nowrap;">
             + ${n}</button>`).join('')}
         <button type="button" onclick="_addDetailStipendRow('')"
-          style="padding:3px 10px;font-size:11px;background:#f7fafc;border:1px solid #e2e8f0;border-radius:12px;color:#4a5568;cursor:pointer;">
+          style="padding:3px 10px;font-size:11px;background:#f5f0eb;border:1px solid #d6cbbf;border-radius:12px;color:#56493c;cursor:pointer;">
           + Custom</button>
       </div>
       <div id="detail-stipends-list" style="display:flex;flex-direction:column;gap:6px;">
@@ -2141,14 +2141,14 @@ function renderDetailRules(rules) {
       <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:6px;">Longevity Bonuses <span style="font-weight:400;color:#aaa;text-transform:none;">(footnote only — not added to salary total)</span></label>
       <textarea id="detail-longevity-notes" rows="3"
         placeholder="e.g. After 10 yrs: +$1,200/yr; After 15 yrs: +$1,800/yr"
-        style="width:100%;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
+        style="width:100%;padding:5px 8px;border:1px solid #d6cbbf;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
         oninput="_currentRules.longevity_notes = this.value">${esc(rules.longevity_notes || _longevityBonusesToText(rules.longevity_bonuses))}</textarea>
     </div>
     <div style="margin-top:16px;">
       <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:6px;">Further Incentives <span style="font-weight:400;color:#aaa;text-transform:none;">(footnote — e.g. Title I school bonus, high-needs building stipend)</span></label>
       <textarea id="detail-further-incentives-notes" rows="3"
         placeholder="e.g. Title I school teachers receive +$2,500/yr additional stipend"
-        style="width:100%;padding:5px 8px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
+        style="width:100%;padding:5px 8px;border:1px solid #d6cbbf;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
         oninput="_currentRules.further_incentives_notes = this.value">${esc(rules.further_incentives_notes || '')}</textarea>
     </div>`;
 }
@@ -2179,7 +2179,7 @@ function _detailStipendRowHtml(name, amount) {
       style="${typeBtnStyle}" title="Toggle between flat $ and % of base salary">${isPct ? '%' : '$'}</button>
     <input class="detail-stipend-val" type="number" min="0" step="${isPct ? '0.1' : '1'}"
       value="${esc(String(amount || ''))}" placeholder="${isPct ? 'percent' : 'amount'}"
-      style="width:100px;padding:4px 7px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;">
+      style="width:100px;padding:4px 7px;border:1px solid #d6cbbf;border-radius:5px;font-size:13px;">
     <button type="button" onclick="this.closest('div').remove()"
       style="padding:2px 8px;font-size:12px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">✕</button>
   </div>`;
@@ -2215,11 +2215,11 @@ function _addDetailStipendRow(name) {
   } else {
     div.innerHTML = `
       <input class="detail-stipend-key" type="text" placeholder="key (e.g. nbct)"
-        style="width:110px;padding:4px 7px;border:1px solid #e2e8f0;border-radius:5px;font-size:12px;">
+        style="width:110px;padding:4px 7px;border:1px solid #d6cbbf;border-radius:5px;font-size:12px;">
       <button type="button" onclick="toggleStipendType(this)" data-type="flat"
         style="padding:2px 8px;font-size:12px;background:#f0fff4;color:#276749;border:1px solid #9ae6b4;border-radius:4px;cursor:pointer;font-weight:600;" title="Toggle between flat $ and % of base salary">$</button>
       <input class="detail-stipend-val" type="number" min="0" step="1" placeholder="amount"
-        style="width:100px;padding:4px 7px;border:1px solid #e2e8f0;border-radius:5px;font-size:13px;">
+        style="width:100px;padding:4px 7px;border:1px solid #d6cbbf;border-radius:5px;font-size:13px;">
       <button type="button" onclick="this.closest('div').remove()"
         style="padding:2px 8px;font-size:12px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">✕</button>`;
   }
@@ -2267,12 +2267,12 @@ function renderSourceFiles(rules) {
     ? `/api/admin/cba/pdf/${cbaKey}?key=${encodeURIComponent(adminKey)}`
     : '';
   const row = (icon, label, href, attachHandler) => `
-    <div style="display:flex;align-items:center;gap:10px;padding:9px 12px;background:#f7fafc;border:1px solid #e2e8f0;border-radius:6px;">
-      <span style="font-size:13px;font-weight:600;color:#4a5568;min-width:130px;">${icon} ${label}</span>
+    <div style="display:flex;align-items:center;gap:10px;padding:9px 12px;background:#f5f0eb;border:1px solid #d6cbbf;border-radius:6px;">
+      <span style="font-size:13px;font-weight:600;color:#56493c;min-width:130px;">${icon} ${label}</span>
       ${href
-        ? `<a href="${href}" target="_blank" style="font-size:12px;color:#2b6cb0;text-decoration:underline;">View PDF</a>`
-        : '<span style="font-size:12px;color:#a0aec0;">Not attached</span>'}
-      <label style="margin-left:auto;cursor:pointer;padding:3px 10px;font-size:12px;background:#fff;color:#4a5568;border:1px solid #e2e8f0;border-radius:4px;white-space:nowrap;">
+        ? `<a href="${href}" target="_blank" style="font-size:12px;color:#65753a;text-decoration:underline;">View PDF</a>`
+        : '<span style="font-size:12px;color:#8c7a64;">Not attached</span>'}
+      <label style="margin-left:auto;cursor:pointer;padding:3px 10px;font-size:12px;background:#fff;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;white-space:nowrap;">
         📎 Attach PDF
         <input type="file" accept=".pdf" style="display:none;" onchange="${attachHandler}(this)">
       </label>
@@ -2293,7 +2293,7 @@ function renderHistoryList(snapshots) {
     const date = s.imported_at ? new Date(s.imported_at).toLocaleString() : '—';
     const pdfBtn = s.pdf_key
       ? `<a href="/api/admin/salary-wizard/pdf/${s.pdf_key}?key=${encodeURIComponent(adminKey)}" target="_blank"
-           style="padding:2px 8px;font-size:11px;background:#ebf8ff;color:#2b6cb0;border:1px solid #bee3f8;border-radius:4px;text-decoration:none;font-weight:600;white-space:nowrap;">
+           style="padding:2px 8px;font-size:11px;background:#f4f6ee;color:#65753a;border:1px solid #bee3f8;border-radius:4px;text-decoration:none;font-weight:600;white-space:nowrap;">
            📄 PDF</a>`
       : '';
     return `<tr>
@@ -2307,7 +2307,7 @@ function renderHistoryList(snapshots) {
 
   document.getElementById('detail-history').innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
-      <label style="font-size:12px;color:#4a5568;cursor:pointer;display:flex;align-items:center;gap:5px;">
+      <label style="font-size:12px;color:#56493c;cursor:pointer;display:flex;align-items:center;gap:5px;">
         <input type="checkbox" id="history-select-all" onchange="_toggleSelectAllHistory(this)"> Select all
       </label>
       <button id="history-batch-delete-btn" onclick="confirmBatchDeleteSnapshots()"

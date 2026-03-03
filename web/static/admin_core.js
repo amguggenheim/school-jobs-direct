@@ -978,8 +978,8 @@ async function loadErrorLog(force) {
           return `<div style="font-size:11px;font-family:monospace;line-height:1.5;color:${rowColor};">${esc(line)}</div>`;
         }).join('');
         digsEl.innerHTML += `
-          <details style="border:1px solid #e2e8f0;border-radius:8px;margin-bottom:10px;overflow:hidden;" open>
-            <summary style="padding:10px 14px;background:#f8fafc;cursor:pointer;font-size:13px;font-weight:600;color:#1e293b;list-style:none;display:flex;align-items:center;gap:8px;">
+          <details style="border:1px solid #d6cbbf;border-radius:8px;margin-bottom:10px;overflow:hidden;" open>
+            <summary style="padding:10px 14px;background:#f5f0eb;cursor:pointer;font-size:13px;font-weight:600;color:#1e293b;list-style:none;display:flex;align-items:center;gap:8px;">
               <span style="width:8px;height:8px;border-radius:50%;background:${statusColor};display:inline-block;flex-shrink:0;"></span>
               Job ${esc(dig.job_id.slice(0,8))}…
               <span style="font-weight:400;color:#64748b;font-size:12px;">${dig.districts_done}/${dig.total_districts} districts · ${esc(dig.status)}</span>
@@ -1090,9 +1090,9 @@ function _renderCalibReport(r) {
     <div style="margin-bottom:24px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
         <h3 style="font-size:14px;font-weight:700;color:#1e293b;">📋 Calibration JSON <span style="font-size:12px;font-weight:400;color:#64748b;">— paste into scorer.py</span></h3>
-        <button onclick="navigator.clipboard.writeText(${JSON.stringify(jsonStr).replace(/'/g,"&#39;")})" style="font-size:12px;padding:4px 12px;background:#1e3a5f;color:#fff;border:none;border-radius:5px;cursor:pointer;">Copy</button>
+        <button onclick="navigator.clipboard.writeText(${JSON.stringify(jsonStr).replace(/'/g,"&#39;")})" style="font-size:12px;padding:4px 12px;background:#332e2a;color:#fff;border:none;border-radius:5px;cursor:pointer;">Copy</button>
       </div>
-      <pre style="background:#0f172a;color:#e2e8f0;border-radius:10px;padding:18px;font-size:12px;overflow-x:auto;line-height:1.6;">${esc(jsonStr)}</pre>
+      <pre style="background:#0f172a;color:#d6cbbf;border-radius:10px;padding:18px;font-size:12px;overflow-x:auto;line-height:1.6;">${esc(jsonStr)}</pre>
     </div>`;
 
   // ── Candidate words table
@@ -1111,7 +1111,7 @@ function _renderCalibReport(r) {
       <h3 style="font-size:14px;font-weight:700;color:#1e293b;margin-bottom:10px;">🔍 Candidate Keywords from Near-Misses</h3>
       <p style="font-size:13px;color:#64748b;margin-bottom:10px;">Words that appear frequently in 300–399 near-misses but aren't in the scorer yet.</p>
       <table style="width:100%;border-collapse:collapse;font-size:13px;">
-        <thead><tr style="background:#f8fafc;"><th style="padding:8px 10px;text-align:left;color:#64748b;font-weight:600;">Word</th><th style="padding:8px 10px;color:#64748b;font-weight:600;">Near-miss freq.</th><th style="padding:8px 10px;color:#64748b;font-weight:600;">Suggested weight</th></tr></thead>
+        <thead><tr style="background:#f5f0eb;"><th style="padding:8px 10px;text-align:left;color:#64748b;font-weight:600;">Word</th><th style="padding:8px 10px;color:#64748b;font-weight:600;">Near-miss freq.</th><th style="padding:8px 10px;color:#64748b;font-weight:600;">Suggested weight</th></tr></thead>
         <tbody>${wordsRows || '<tr><td colspan="3" style="padding:12px;color:#94a3b8;text-align:center;">No candidate words found — need more near-miss data.</td></tr>'}</tbody>
       </table>
     </div>` : '';
@@ -1128,7 +1128,7 @@ function _renderCalibReport(r) {
     <details style="margin-bottom:24px;">
       <summary style="cursor:pointer;font-size:14px;font-weight:700;color:#1e293b;padding:10px 0;">📄 Near-Miss Details (${nm.length})</summary>
       <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:10px;">
-        <thead><tr style="background:#f8fafc;"><th style="padding:8px 10px;text-align:left;color:#64748b;font-weight:600;width:80px;">Score</th><th style="padding:8px 10px;text-align:left;color:#64748b;font-weight:600;">Title / URL</th></tr></thead>
+        <thead><tr style="background:#f5f0eb;"><th style="padding:8px 10px;text-align:left;color:#64748b;font-weight:600;width:80px;">Score</th><th style="padding:8px 10px;text-align:left;color:#64748b;font-weight:600;">Title / URL</th></tr></thead>
         <tbody>${nmRows}</tbody>
       </table>
     </details>` : '';

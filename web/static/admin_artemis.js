@@ -35,7 +35,7 @@ async function triggerArtemis() {
   dlAllBtn.style.display = 'none';
   document.getElementById('art-progress-wrap').style.display = 'block';
   document.getElementById('art-progress-fill').style.width = '0%';
-  document.getElementById('art-progress-fill').style.background = '#0f1d2e';
+  document.getElementById('art-progress-fill').style.background = '#241f1c';
   _artLastLogLen = 0;
   if (_artPollTimer) clearInterval(_artPollTimer);
 
@@ -136,8 +136,8 @@ async function triggerArtemis() {
 
 function _artResultCard(r, district) {
   const scoreColor = r.score >= 500 ? '#16a34a' : r.score >= 250 ? '#ca8a04' : '#94a3b8';
-  const scoreBg    = r.score >= 500 ? '#f0fdf4' : r.score >= 250 ? '#fefce8' : '#f8fafc';
-  const scoreBorder = r.score >= 500 ? '#86efac' : r.score >= 250 ? '#fde68a' : '#e2e8f0';
+  const scoreBg    = r.score >= 500 ? '#f0fdf4' : r.score >= 250 ? '#fefce8' : '#f5f0eb';
+  const scoreBorder = r.score >= 500 ? '#86efac' : r.score >= 250 ? '#fde68a' : '#d6cbbf';
   const sourceTag  = {
     nctq: '📚 NCTQ', boarddocs: '📋 BoardDocs', diligent: '📋 Diligent',
     boardbook: '📖 BoardBook', wayback: '📼 Wayback', ddg: '🦆 DDG',
@@ -154,13 +154,13 @@ function _artResultCard(r, district) {
       <div style="font-size:9px;color:#94a3b8;text-transform:uppercase;letter-spacing:.3px;">score</div>
     </div>
     <div style="flex:1;min-width:0;">
-      <div style="font-size:13px;font-weight:600;color:#0f1d2e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(String(title).slice(0,100))}${pdfBadge}${yearBadge}</div>
+      <div style="font-size:13px;font-weight:600;color:#241f1c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(String(title).slice(0,100))}${pdfBadge}${yearBadge}</div>
       <div style="font-size:11px;color:#94a3b8;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(r.url)}">${esc(shortUrl)}</div>
       <div style="margin-top:6px;font-size:10.5px;color:#94a3b8;">${sourceTag}</div>
     </div>
     <div style="display:flex;flex-direction:column;gap:6px;flex-shrink:0;">
       <a href="${esc(r.url)}" target="_blank" rel="noopener"
-        style="font-size:12px;padding:5px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:5px;color:#374151;text-decoration:none;font-weight:600;white-space:nowrap;">
+        style="font-size:12px;padding:5px 12px;background:#f5f0eb;border:1px solid #d6cbbf;border-radius:5px;color:#374151;text-decoration:none;font-weight:600;white-space:nowrap;">
         View
       </a>
       ${r.is_pdf ? `<button onclick="huntDownload(${JSON.stringify(r.url)}, this)"
@@ -168,7 +168,7 @@ function _artResultCard(r, district) {
         Download
       </button>` : ''}
       <button onclick="huntSave(${JSON.stringify(esc(r.url))}, ${JSON.stringify(esc(district))}, '', this)"
-        style="font-size:12px;padding:5px 12px;background:#0f1d2e;color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:600;white-space:nowrap;">
+        style="font-size:12px;padding:5px 12px;background:#241f1c;color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:600;white-space:nowrap;">
         Save
       </button>
     </div>
@@ -312,7 +312,7 @@ async function triggerBulkDig() {
   btn.textContent = 'Running...';
   document.getElementById('bd-progress-wrap').style.display = 'block';
   document.getElementById('bd-progress-fill').style.width = '0%';
-  document.getElementById('bd-progress-fill').style.background = '#0f1d2e';
+  document.getElementById('bd-progress-fill').style.background = '#241f1c';
   statusEl.textContent = 'Starting Bulk Dig...';
   elapsedEl.textContent = '';
   logWrap.style.display = 'block';
@@ -402,7 +402,7 @@ function _renderBulkDigDistrict(container, districtName, results) {
   section.style.cssText = 'margin-bottom:12px;';
 
   const summary = document.createElement('summary');
-  summary.style.cssText = 'font-size:14px;font-weight:600;color:#0f172a;cursor:pointer;padding:8px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;list-style:none;display:flex;align-items:center;gap:8px;';
+  summary.style.cssText = 'font-size:14px;font-weight:600;color:#0f172a;cursor:pointer;padding:8px 12px;background:#f5f0eb;border:1px solid #d6cbbf;border-radius:8px;list-style:none;display:flex;align-items:center;gap:8px;';
   summary.innerHTML = `<span style="flex:1;">${esc(districtName)}</span>` +
     (count > 0
       ? `<span style="font-size:12px;color:#64748b;font-weight:500;">${count} result${count !== 1 ? 's' : ''} · best: ${bestScore}</span>`
@@ -569,13 +569,13 @@ function _renderDigRows(districts, currentDistrict, summary, autoSubmit, allDone
       icon = '◌'; iconColor = '#2563eb'; bg = '#eff6ff';
       statusText = 'Scanning…';
     } else {
-      icon = '·'; iconColor = '#cbd5e1'; bg = '#f8fafc';
+      icon = '·'; iconColor = '#cbd5e1'; bg = '#f5f0eb';
       statusText = 'Pending';
     }
 
     return `<div style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:${bg};border-radius:6px;font-size:12px;">
       <span style="color:${iconColor};font-size:15px;width:16px;text-align:center;flex-shrink:0;line-height:1;">${icon}</span>
-      <span style="font-weight:600;color:#0f1d2e;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(name)}</span>
+      <span style="font-weight:600;color:#241f1c;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(name)}</span>
       <span style="color:#64748b;white-space:nowrap;font-size:11px;">${statusText}</span>
     </div>`;
   });

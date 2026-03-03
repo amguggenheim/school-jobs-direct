@@ -12,6 +12,27 @@ var PAGE_SIZE = 25;
 var displayedCount = 0;
 var currentSortedJobs = [];
 
+// ===== Category Pills State =====
+var selectedCategories = new Set();
+var CATEGORY_OPTIONS = [
+  { value: '', label: 'All' },
+  { value: 'executive', label: 'Executive' },
+  { value: 'senior_admin', label: 'Senior Admin' },
+  { value: 'school_admin', label: 'School Admin' },
+  { value: 'instructional_coach', label: 'Instructional Coach' },
+  { value: 'early_childhood', label: 'Early Childhood' },
+  { value: 'sped/interventionist', label: 'SPED' },
+  { value: 'elementary', label: 'Elementary' },
+  { value: 'secondary', label: 'Secondary' },
+  { value: 'student_support', label: 'Student Support' },
+  { value: 'summer_school', label: 'Summer School' }
+];
+
+// ===== Lucide SVG Icons =====
+var ICON_BUILDING = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>';
+var ICON_MAP_PIN = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>';
+var ICON_CALENDAR = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>';
+
 // ===== Navigation =====
 
 var _validViews = ['jobs', 'alerts', 'add-district', 'faq', 'support', 'privacy'];
@@ -88,6 +109,20 @@ function formatDate(dateStr) {
   var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
                 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
+}
+
+function relativeDate(dateStr) {
+  if (!dateStr) return '';
+  var d = new Date(dateStr);
+  if (isNaN(d.getTime())) return dateStr;
+  var now = new Date();
+  var diffMs = now - d;
+  var diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays < 7) return diffDays + 'd ago';
+  if (diffDays < 30) return Math.floor(diffDays / 7) + 'w ago';
+  return formatDate(dateStr);
 }
 
 function getLastVisit() {
@@ -223,7 +258,7 @@ async function loadJobs() {
   var search = document.getElementById('search-input').value.trim();
   var district = document.getElementById('filter-district').value;
   var region = document.getElementById('filter-region').value;
-  var selectedCats = Array.from(document.querySelectorAll('#filter-category-dropdown input:checked')).map(function(cb) { return cb.value; });
+  var selectedCats = Array.from(selectedCategories);
 
   if (search) params.set('q', search);
   if (district) params.set('district', district);
@@ -386,10 +421,10 @@ function jobCardHTML(job) {
           newTag +
         '</div>' +
         '<div class="job-card-meta">' +
-          '<span>' + escapeHTML(job.district || '') + '</span>' +
-          (job.city_state ? '<span>' + escapeHTML(job.city_state) + '</span>' : '') +
-          (job.location ? '<span>' + escapeHTML(job.location) + '</span>' : '') +
-          '<span>' + formatDate(job.posted_date || job.first_seen) + '</span>' +
+          '<span>' + ICON_BUILDING + ' ' + escapeHTML(job.district || '') + '</span>' +
+          (job.city_state ? '<span>' + ICON_MAP_PIN + ' ' + escapeHTML(job.city_state) + '</span>' : '') +
+          (job.location ? '<span>' + ICON_MAP_PIN + ' ' + escapeHTML(job.location) + '</span>' : '') +
+          '<span>' + ICON_CALENDAR + ' ' + relativeDate(job.posted_date || job.first_seen) + '</span>' +
         '</div>' +
       '</div>' +
       '<div class="job-card-actions">' + viewBtn + '</div>' +
@@ -402,14 +437,12 @@ function resetFilters() {
   document.getElementById('filter-district').value = '';
   document.getElementById('filter-region').value = '';
   document.getElementById('filter-sort').value = 'newest';
-  var checks = document.querySelectorAll('#filter-category-dropdown input:checked');
-  for (var i = 0; i < checks.length; i++) checks[i].checked = false;
-  updateCategoryButtonLabel();
+  selectedCategories.clear();
+  renderCategoryPills();
   loadJobs();
 }
 
 function applyFilters(sortOnly) {
-  updateCategoryButtonLabel();
   if (sortOnly && allJobs && allJobs.length > 0) {
     // Sort change only — no need to re-fetch from API
     var sort = document.getElementById('filter-sort').value;
@@ -419,30 +452,49 @@ function applyFilters(sortOnly) {
   }
 }
 
-function toggleCategoryDropdown() {
-  var dd = document.getElementById('filter-category-dropdown');
-  dd.classList.toggle('open');
+// ===== Category Pills =====
+function renderCategoryPills() {
+  var container = document.getElementById('category-pills');
+  if (!container) return;
+  var html = '';
+  for (var i = 0; i < CATEGORY_OPTIONS.length; i++) {
+    var opt = CATEGORY_OPTIONS[i];
+    var isActive = opt.value === '' ? selectedCategories.size === 0 : selectedCategories.has(opt.value);
+    var catAttr = opt.value ? ' data-cat="' + escapeHTML(opt.value) + '"' : ' data-cat="all"';
+    html += '<button type="button" class="pill' + (isActive ? ' active' : '') + '"' + catAttr + ' onclick="toggleCategoryPill(\'' + escapeHTML(opt.value) + '\')">' + escapeHTML(opt.label) + '</button>';
+  }
+  container.innerHTML = html;
 }
 
-function updateCategoryButtonLabel() {
-  var checked = document.querySelectorAll('#filter-category-dropdown input:checked');
-  var btn = document.getElementById('filter-category-btn');
-  if (checked.length === 0) {
-    btn.firstChild.textContent = 'All Categories ';
-  } else if (checked.length === 1) {
-    btn.firstChild.textContent = checked[0].parentElement.textContent.trim() + ' ';
+function toggleCategoryPill(value) {
+  if (value === '') {
+    // "All" clicked — clear selection
+    selectedCategories.clear();
   } else {
-    btn.firstChild.textContent = checked.length + ' Categories ';
+    if (selectedCategories.has(value)) {
+      selectedCategories.delete(value);
+    } else {
+      selectedCategories.add(value);
+    }
   }
+  renderCategoryPills();
+  applyFilters();
 }
 
-// Close category dropdown when clicking outside
-document.addEventListener('click', function(e) {
-  var wrap = document.getElementById('filter-category-wrap');
-  if (wrap && !wrap.contains(e.target)) {
-    document.getElementById('filter-category-dropdown').classList.remove('open');
+// ===== Stagger Reveal Animation =====
+function staggerReveal() {
+  var els = document.querySelectorAll('.reveal');
+  for (var i = 0; i < els.length; i++) {
+    (function(el, delay) {
+      el.style.transitionDelay = delay + 'ms';
+      requestAnimationFrame(function() {
+        requestAnimationFrame(function() {
+          el.classList.add('visible');
+        });
+      });
+    })(els[i], i * 80);
   }
-});
+}
 
 function updateDistrictCounts(jobs) {
   try {
@@ -1222,6 +1274,8 @@ document.addEventListener('DOMContentLoaded', function() {
   var initialView = getViewFromHash();
   if (initialView !== 'jobs') showView(initialView);
 
+  renderCategoryPills();
+  staggerReveal();
   loadStats();
   loadJobs();
   loadDistricts();

@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/static/admin.css?v={{ sv }}">
   <style>
     /* Critical-path: keep auth overlay visible while CSS loads */
-    #key-overlay { position: fixed; inset: 0; background: #0f1d2e; z-index: 100; }
+    #key-overlay { position: fixed; inset: 0; background: #241f1c; z-index: 100; }
     #key-overlay.hidden { display: none; }
   </style>
 </head>
@@ -218,7 +218,7 @@
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:4px;">
 
                 <!-- Left: Salary Schedule -->
-                <div style="border:1px solid #e2e8f0;border-radius:8px;padding:14px;background:#fafbfc;">
+                <div style="border:1px solid #d6cbbf;border-radius:8px;padding:14px;background:#fafbfc;">
                   <div style="font-size:12px;font-weight:700;color:#2d3748;margin-bottom:10px;letter-spacing:.3px;">
                     📄 SALARY SCHEDULE
                   </div>
@@ -226,7 +226,7 @@
                     Upload the salary grid PDF — Gemini extracts the step/lane table.
                   </p>
                   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                    <label style="display:inline-flex;align-items:center;gap:8px;padding:7px 12px;background:#f7fafc;border:1px solid #cbd5e0;border-radius:6px;cursor:pointer;font-size:13px;color:#4a5568;">
+                    <label style="display:inline-flex;align-items:center;gap:8px;padding:7px 12px;background:#f5f0eb;border:1px solid #cbd5e0;border-radius:6px;cursor:pointer;font-size:13px;color:#56493c;">
                       <span id="pdf-filename">Choose PDF(s)…</span>
                       <input type="file" id="pdf-upload" accept=".pdf" multiple style="display:none;" onchange="onPdfFilesChosen(this)">
                     </label>
@@ -239,13 +239,13 @@
                     ondragover="event.preventDefault();this.classList.add('dz-over')"
                     ondragleave="this.classList.remove('dz-over')"
                     ondrop="_onFolderDrop(event)"
-                    style="margin-top:10px;padding:10px 14px;border:2px dashed #cbd5e0;border-radius:8px;font-size:12px;color:#718096;cursor:default;text-align:center;transition:border-color .15s,background .15s;">
+                    style="margin-top:10px;padding:10px 14px;border:2px dashed #cbd5e0;border-radius:8px;font-size:12px;color:#6b5c4d;cursor:default;text-align:center;transition:border-color .15s,background .15s;">
                     📁 Drop a folder to batch extract
                   </div>
                 </div>
 
                 <!-- Right: CBA / Rules -->
-                <div style="border:1px solid #e2e8f0;border-radius:8px;padding:14px;background:#fafbfc;">
+                <div style="border:1px solid #d6cbbf;border-radius:8px;padding:14px;background:#fafbfc;">
                   <div style="font-size:12px;font-weight:700;color:#2d3748;margin-bottom:10px;letter-spacing:.3px;">
                     📋 CBA / RULES DOCUMENT
                   </div>
@@ -253,7 +253,7 @@
                     Upload the full CBA — Gemini extracts stipends, longevity, max entry credit with citations.
                   </p>
                   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                    <label style="display:inline-flex;align-items:center;gap:8px;padding:7px 12px;background:#f7fafc;border:1px solid #cbd5e0;border-radius:6px;cursor:pointer;font-size:13px;color:#4a5568;">
+                    <label style="display:inline-flex;align-items:center;gap:8px;padding:7px 12px;background:#f5f0eb;border:1px solid #cbd5e0;border-radius:6px;cursor:pointer;font-size:13px;color:#56493c;">
                       <span id="cba-filename">Choose PDF…</span>
                       <input type="file" id="cba-upload" accept=".pdf" style="display:none;" onchange="document.getElementById('cba-filename').textContent=this.files[0]?.name||'Choose PDF…'">
                     </label>
@@ -263,7 +263,7 @@
                   </div>
                   <div id="cba-extract-loading" style="display:none;margin-top:8px;">
                     <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-                      <span id="cba-status-text" style="font-size:12px;color:#718096;">Uploading PDF…</span>
+                      <span id="cba-status-text" style="font-size:12px;color:#6b5c4d;">Uploading PDF…</span>
                       <span id="cba-pct-text" style="font-size:12px;font-weight:600;color:#553c9a;">0%</span>
                     </div>
                     <div style="height:6px;background:#e9d8fd;border-radius:3px;overflow:hidden;width:100%;">
@@ -278,7 +278,7 @@
               <!-- Extraction result -->
               <div id="extraction-result" style="display:none;margin-top:20px;">
                 <div style="display:flex;justify-content:flex-end;margin-bottom:6px;">
-                  <button onclick="document.getElementById('extraction-result').style.display='none';document.getElementById('pdf-upload').value='';document.getElementById('pdf-filename').textContent='Choose PDF(s)…';" style="background:none;border:1px solid #e2e8f0;border-radius:4px;padding:3px 10px;font-size:12px;color:#718096;cursor:pointer;" title="Clear extraction">✕ Clear</button>
+                  <button onclick="document.getElementById('extraction-result').style.display='none';document.getElementById('pdf-upload').value='';document.getElementById('pdf-filename').textContent='Choose PDF(s)…';" style="background:none;border:1px solid #d6cbbf;border-radius:4px;padding:3px 10px;font-size:12px;color:#6b5c4d;cursor:pointer;" title="Clear extraction">✕ Clear</button>
                 </div>
                 <div id="extraction-audit-box" style="margin-bottom:14px;"></div>
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
@@ -301,33 +301,33 @@
                   </table>
                 </div>
                 <!-- Manual rules / stipends entry -->
-                <div id="extraction-rules-section" style="margin-top:14px;border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;">
-                  <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:#f7fafc;border-bottom:1px solid #e2e8f0;cursor:pointer;" onclick="_toggleRulesEdit()">
+                <div id="extraction-rules-section" style="margin-top:14px;border:1px solid #d6cbbf;border-radius:6px;overflow:hidden;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:#f5f0eb;border-bottom:1px solid #d6cbbf;cursor:pointer;" onclick="_toggleRulesEdit()">
                     <span style="font-size:12.5px;font-weight:600;color:#2d3748;">Placement Rules &amp; Stipends <span style="font-size:11px;font-weight:400;color:#888;">(enter manually from CBA)</span></span>
-                    <span id="rules-toggle-icon" style="font-size:11px;color:#718096;">▾ close</span>
+                    <span id="rules-toggle-icon" style="font-size:11px;color:#6b5c4d;">▾ close</span>
                   </div>
                   <div id="extraction-rules" style="display:none;"></div>
                   <div id="rules-edit-panel" style="padding:10px 12px;background:#fff;">
                     <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;">
-                      <label style="font-size:12px;color:#4a5568;">
+                      <label style="font-size:12px;color:#56493c;">
                         Max entry credit (yrs)
                         <input id="rules-max-entry" type="number" min="0" max="20" placeholder="—"
                           style="display:block;margin-top:3px;width:80px;padding:3px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:13px;">
                       </label>
-                      <label style="font-size:12px;color:#4a5568;flex:1;min-width:200px;">
+                      <label style="font-size:12px;color:#56493c;flex:1;min-width:200px;">
                         Placement notes
                         <textarea id="rules-notes" rows="4" placeholder="e.g. Max 10 yrs credit at hire; BA+30 treated as MA&#10;&#10;Tip: Run CBA extraction above to auto-fill this."
                           style="display:block;margin-top:3px;width:100%;padding:4px 6px;border:1px solid #cbd5e0;border-radius:4px;font-size:12px;resize:vertical;line-height:1.5;box-sizing:border-box;"></textarea>
                       </label>
                     </div>
-                    <div style="font-size:12px;font-weight:600;color:#4a5568;margin-bottom:6px;">Credential Stipends</div>
+                    <div style="font-size:12px;font-weight:600;color:#56493c;margin-bottom:6px;">Credential Stipends</div>
                     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
                       <button type="button" onclick="_addStipendRow('nbct')" style="padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:pointer;">+ NBCT</button>
                       <button type="button" onclick="_addStipendRow('phd')" style="padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:pointer;">+ PhD</button>
                       <button type="button" onclick="_addStipendRow('bilingual_el')" style="padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:pointer;">+ Bilingual/EL</button>
                       <button type="button" onclick="_addStipendRow('sped')" style="padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:pointer;">+ SpEd</button>
                       <button type="button" onclick="_addStipendRow('hard_to_fill')" style="padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:pointer;">+ Hard-to-fill</button>
-                      <button type="button" onclick="_addStipendRow('')" style="padding:3px 10px;font-size:11px;background:#f7fafc;border:1px solid #e2e8f0;border-radius:12px;color:#4a5568;cursor:pointer;">+ Custom</button>
+                      <button type="button" onclick="_addStipendRow('')" style="padding:3px 10px;font-size:11px;background:#f5f0eb;border:1px solid #d6cbbf;border-radius:12px;color:#56493c;cursor:pointer;">+ Custom</button>
                     </div>
                     <div id="stipends-list" style="display:flex;flex-direction:column;gap:6px;"></div>
                   </div>
@@ -337,7 +337,7 @@
 
               <div id="extraction-loading" style="display:none;" class="loading">
                 <div>Extracting salary data…</div>
-                <div id="extraction-progress" style="font-size:12px;color:#718096;margin-top:6px;min-height:18px;"></div>
+                <div id="extraction-progress" style="font-size:12px;color:#6b5c4d;margin-top:6px;min-height:18px;"></div>
               </div>
               <div id="extraction-error" class="error-box" style="display:none;margin-top:12px;"></div>
 
@@ -359,9 +359,9 @@
                   <!-- Confidence + concerns -->
                   <div id="cba-result-confidence" style="margin-bottom:14px;"></div>
                   <!-- Formatted notes block -->
-                  <div style="border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;">
-                    <div style="background:#f7fafc;border-bottom:1px solid #e2e8f0;padding:7px 12px;">
-                      <span style="font-size:12px;font-weight:600;color:#4a5568;">Generated Notes <span style="font-weight:400;color:#888;">(edit before saving)</span></span>
+                  <div style="border:1px solid #d6cbbf;border-radius:6px;overflow:hidden;">
+                    <div style="background:#f5f0eb;border-bottom:1px solid #d6cbbf;padding:7px 12px;">
+                      <span style="font-size:12px;font-weight:600;color:#56493c;">Generated Notes <span style="font-weight:400;color:#888;">(edit before saving)</span></span>
                     </div>
                     <textarea id="cba-formatted-notes" rows="8"
                       style="width:100%;padding:10px 12px;border:none;font-size:12px;font-family:monospace;line-height:1.6;resize:vertical;box-sizing:border-box;background:white;color:#333;outline:none;"></textarea>
@@ -390,7 +390,7 @@
               <span class="detail-school-year" id="detail-school-year"></span>
               <button id="rename-district-btn" onclick="_startRename()"
                 title="Rename this district"
-                style="padding:2px 7px;font-size:11px;background:#f7fafc;color:#4a5568;border:1px solid #e2e8f0;border-radius:4px;cursor:pointer;white-space:nowrap;">
+                style="padding:2px 7px;font-size:11px;background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;cursor:pointer;white-space:nowrap;">
                 ✏️ Rename
               </button>
               <!-- rename inline editor (hidden by default) -->
@@ -399,7 +399,7 @@
                   style="padding:3px 8px;border:1px solid #90cdf4;border-radius:4px;font-size:13px;width:240px;"
                   onkeydown="if(event.key==='Enter')_confirmRename();if(event.key==='Escape')_cancelRename();">
                 <button onclick="_confirmRename()" style="padding:3px 10px;font-size:12px;background:#276749;color:#fff;border:none;border-radius:4px;cursor:pointer;">Save</button>
-                <button onclick="_cancelRename()" style="padding:3px 8px;font-size:12px;background:#fff;color:#718096;border:1px solid #e2e8f0;border-radius:4px;cursor:pointer;">Cancel</button>
+                <button onclick="_cancelRename()" style="padding:3px 8px;font-size:12px;background:#fff;color:#6b5c4d;border:1px solid #d6cbbf;border-radius:4px;cursor:pointer;">Cancel</button>
               </span>
             </div>
             <div class="detail-actions">
@@ -453,7 +453,7 @@
           </p>
 
           <!-- ── Search form ── -->
-          <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:20px 24px; margin-bottom:20px;">
+          <div style="background:#f5f0eb; border:1px solid #d6cbbf; border-radius:10px; padding:20px 24px; margin-bottom:20px;">
             <div style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap;">
               <div style="flex:1; min-width:200px;">
                 <label for="art-district" style="font-size:12px; font-weight:600; color:#475569; display:block; margin-bottom:4px;">District</label>
@@ -474,7 +474,7 @@
               </div>
               <div>
                 <button id="art-btn" onclick="triggerArtemis()"
-                  style="padding:8px 20px; background:#0f1d2e; color:#fff; border:none; border-radius:6px; font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap;">
+                  style="padding:8px 20px; background:#241f1c; color:#fff; border:none; border-radius:6px; font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap;">
                   Run Artemis
                 </button>
               </div>
@@ -483,8 +483,8 @@
 
           <!-- ── Progress bar ── -->
           <div id="art-progress-wrap" style="display:none; margin-bottom:16px;">
-            <div style="background:#e2e8f0; border-radius:6px; height:6px; overflow:hidden;">
-              <div id="art-progress-fill" style="width:0%; height:100%; background:#0f1d2e; transition:width 0.4s ease; border-radius:6px;"></div>
+            <div style="background:#d6cbbf; border-radius:6px; height:6px; overflow:hidden;">
+              <div id="art-progress-fill" style="width:0%; height:100%; background:#241f1c; transition:width 0.4s ease; border-radius:6px;"></div>
             </div>
             <div style="display:flex; justify-content:space-between; margin-top:6px;">
               <div id="art-status" style="font-size:13px; color:#64748b;"></div>
@@ -496,9 +496,9 @@
           <div id="art-log-wrap" style="display:none; margin-bottom:20px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
               <span style="font-size:12px; font-weight:600; color:#475569; text-transform:uppercase; letter-spacing:0.06em;">Live Log</span>
-              <button onclick="document.getElementById('art-log').textContent=''" style="font-size:11px; padding:2px 8px; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:4px; color:#64748b; cursor:pointer;">Clear</button>
+              <button onclick="document.getElementById('art-log').textContent=''" style="font-size:11px; padding:2px 8px; background:#f1f5f9; border:1px solid #d6cbbf; border-radius:4px; color:#64748b; cursor:pointer;">Clear</button>
             </div>
-            <pre id="art-log" style="background:#0f172a; color:#e2e8f0; border-radius:8px; padding:14px 16px; font-size:12px; font-family:'SF Mono',Monaco,Consolas,monospace; max-height:400px; overflow-y:auto; overflow-x:auto; margin:0; line-height:1.5; white-space:pre-wrap; word-break:break-word;"></pre>
+            <pre id="art-log" style="background:#0f172a; color:#d6cbbf; border-radius:8px; padding:14px 16px; font-size:12px; font-family:'SF Mono',Monaco,Consolas,monospace; max-height:400px; overflow-y:auto; overflow-x:auto; margin:0; line-height:1.5; white-space:pre-wrap; word-break:break-word;"></pre>
           </div>
 
           <!-- ── Results ── -->
@@ -514,18 +514,18 @@
           </div>
 
           <!-- ── Bulk Dig (Discovery Mode — No Downloads) ── -->
-          <div style="margin-top:32px; border-top:1px solid #e2e8f0; padding-top:28px;">
+          <div style="margin-top:32px; border-top:1px solid #d6cbbf; padding-top:28px;">
             <h2 style="font-size:20px; font-weight:700; color:#0f172a; margin-bottom:6px;">Bulk Dig — Discovery Audit</h2>
             <p style="color:#64748b; font-size:14px; margin-bottom:20px;">
               Run all scrapers across multiple districts. No files are downloaded — results are scored links you can review, view, or save individually.
             </p>
 
-            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:20px 24px; margin-bottom:20px;">
+            <div style="background:#f5f0eb; border:1px solid #d6cbbf; border-radius:10px; padding:20px 24px; margin-bottom:20px;">
               <!-- Select All / Deselect All -->
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                 <label style="font-size:12px; font-weight:600; color:#475569; text-transform:uppercase; letter-spacing:0.06em;">Districts</label>
                 <button onclick="toggleBulkDigAll()" id="bd-toggle-btn"
-                  style="font-size:11px; padding:3px 10px; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:4px; color:#475569; cursor:pointer; font-weight:600;">
+                  style="font-size:11px; padding:3px 10px; background:#f1f5f9; border:1px solid #d6cbbf; border-radius:4px; color:#475569; cursor:pointer; font-weight:600;">
                   Deselect All
                 </button>
               </div>
@@ -549,7 +549,7 @@
                 </div>
                 <div>
                   <button id="bd-btn" onclick="triggerBulkDig()"
-                    style="padding:8px 20px; background:#0f1d2e; color:#fff; border:none; border-radius:6px; font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap;">
+                    style="padding:8px 20px; background:#241f1c; color:#fff; border:none; border-radius:6px; font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap;">
                     Run Bulk Dig
                   </button>
                 </div>
@@ -558,8 +558,8 @@
 
             <!-- ── Progress section ── -->
             <div id="bd-progress-wrap" style="display:none; margin-bottom:16px;">
-              <div style="background:#e2e8f0; border-radius:6px; height:6px; overflow:hidden;">
-                <div id="bd-progress-fill" style="width:0%; height:100%; background:#0f1d2e; transition:width 0.4s ease; border-radius:6px;"></div>
+              <div style="background:#d6cbbf; border-radius:6px; height:6px; overflow:hidden;">
+                <div id="bd-progress-fill" style="width:0%; height:100%; background:#241f1c; transition:width 0.4s ease; border-radius:6px;"></div>
               </div>
               <div style="display:flex; justify-content:space-between; margin-top:6px;">
                 <div id="bd-status" style="font-size:13px; color:#64748b;"></div>
@@ -571,7 +571,7 @@
             <div id="bd-log-wrap" style="display:none; margin-bottom:20px;">
               <details>
                 <summary style="font-size:12px; font-weight:600; color:#475569; text-transform:uppercase; letter-spacing:0.06em; cursor:pointer; padding:4px 0;">Live Log</summary>
-                <pre id="bd-log" style="background:#0f172a; color:#e2e8f0; border-radius:8px; padding:14px 16px; font-size:12px; font-family:'SF Mono',Monaco,Consolas,monospace; max-height:300px; overflow-y:auto; overflow-x:auto; margin:6px 0 0; line-height:1.5; white-space:pre-wrap; word-break:break-word;"></pre>
+                <pre id="bd-log" style="background:#0f172a; color:#d6cbbf; border-radius:8px; padding:14px 16px; font-size:12px; font-family:'SF Mono',Monaco,Consolas,monospace; max-height:300px; overflow-y:auto; overflow-x:auto; margin:6px 0 0; line-height:1.5; white-space:pre-wrap; word-break:break-word;"></pre>
               </details>
             </div>
 
@@ -584,20 +584,20 @@
             <summary style="font-size:14px; font-weight:600; color:#475569; cursor:pointer; padding:8px 0;">Render Shell Commands &amp; Reference</summary>
             <div style="padding-top:16px;">
 
-              <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:24px; margin-bottom:24px;">
+              <div style="background:#f5f0eb; border:1px solid #d6cbbf; border-radius:10px; padding:24px; margin-bottom:24px;">
                 <h3 style="font-size:13px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:16px;">Run from Render Shell</h3>
                 <div style="display:flex; flex-direction:column; gap:12px;">
                   <div>
                     <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Single district</div>
-                    <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --district "Denver"</pre>
+                    <pre style="background:#0f172a; color:#d6cbbf; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --district "Denver"</pre>
                   </div>
                   <div>
                     <div style="font-size:12px; color:#64748b; margin-bottom:4px;">All 40 districts (30-60 min)</div>
-                    <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main</pre>
+                    <pre style="background:#0f172a; color:#d6cbbf; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main</pre>
                   </div>
                   <div>
                     <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Dry run</div>
-                    <pre style="background:#0f172a; color:#e2e8f0; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --dry-run --district "Denver"</pre>
+                    <pre style="background:#0f172a; color:#d6cbbf; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --dry-run --district "Denver"</pre>
                   </div>
                 </div>
               </div>
@@ -609,7 +609,7 @@
                 </p>
               </div>
 
-              <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:18px 20px; margin-bottom:24px;">
+              <div style="background:#f5f0eb; border:1px solid #d6cbbf; border-radius:10px; padding:18px 20px; margin-bottom:24px;">
                 <h3 style="font-size:13px; font-weight:700; color:#475569; margin-bottom:6px;">Scoring</h3>
                 <p style="font-size:13px; color:#334155; line-height:1.6;">
                   MIN_DOWNLOAD_SCORE = 250 (quality gate). INSTANT_WIN_SCORE = 1000 (stop early). A PDF must contain at least one relevance keyword (salary, cba, teacher, certified, etc.) in URL/title/snippet.

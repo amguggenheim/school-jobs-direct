@@ -6,10 +6,10 @@
 // Color themes for customization
 const THEMES = {
   ocean: {
-    name: 'Ocean Blue',
-    primary: '#1e3a5f',
-    secondary: '#4a90d9',
-    accent: '#e8f0fe',
+    name: 'Warm Earth',
+    primary: '#332e2a',
+    secondary: '#65753a',
+    accent: '#f5f0eb',
     text: '#ffffff'
   },
   forest: {

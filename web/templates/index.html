@@ -37,6 +37,9 @@
   }
   </script>
 
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Newsreader:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css?v={{ sv }}">
 </head>
 <body>
@@ -78,9 +81,9 @@
   <div id="view-jobs" class="view">
     <div class="hero">
       <div class="hero-inner">
-        <h1>K-12 School District Jobs</h1>
-        <p class="hero-subtitle">All district job boards in one place — updated twice daily.</p>
-        <div class="hero-stats">
+        <h1 class="reveal">K-12 School District Jobs</h1>
+        <p class="hero-subtitle reveal">All district job boards in one place — updated twice daily.</p>
+        <div class="hero-stats reveal">
           <div class="stat">
             <span class="stat-number" id="stat-districts"><span class="stat-skeleton"></span></span>
             <span class="stat-label">Districts</span>
@@ -99,33 +102,18 @@
 
     <div class="search-section" id="search-section">
       <div class="search-bar">
+        <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         <input type="text" id="search-input" placeholder="Search jobs, districts..." aria-label="Search jobs">
         <button class="btn btn-primary" onclick="applyFilters()">Search</button>
       </div>
-      <div class="filters">
+      <div class="category-pills" id="category-pills" role="group" aria-label="Filter by category"></div>
+      <div class="filter-selects">
         <select id="filter-district" onchange="applyFilters()" aria-label="Filter by district">
           <option value="">All Districts</option>
         </select>
         <select id="filter-region" onchange="applyFilters()" aria-label="Filter by region">
           <option value="">All Regions</option>
         </select>
-        <div class="multi-select" id="filter-category-wrap">
-          <button type="button" class="multi-select-btn" id="filter-category-btn" onclick="toggleCategoryDropdown()" aria-label="Filter by category">
-            All Categories <span class="multi-select-arrow"></span>
-          </button>
-          <div class="multi-select-dropdown" id="filter-category-dropdown">
-            <label><input type="checkbox" value="executive" onchange="applyFilters()"> Executive</label>
-            <label><input type="checkbox" value="senior_admin" onchange="applyFilters()"> Senior Admin</label>
-            <label><input type="checkbox" value="school_admin" onchange="applyFilters()"> School Admin</label>
-            <label><input type="checkbox" value="instructional_coach" onchange="applyFilters()"> Instructional Coach</label>
-            <label><input type="checkbox" value="early_childhood" onchange="applyFilters()"> Early Childhood</label>
-            <label><input type="checkbox" value="sped/interventionist" onchange="applyFilters()"> SPED/Interventionist</label>
-            <label><input type="checkbox" value="elementary" onchange="applyFilters()"> Elementary Teacher</label>
-            <label><input type="checkbox" value="secondary" onchange="applyFilters()"> Secondary Teacher</label>
-            <label><input type="checkbox" value="student_support" onchange="applyFilters()"> Student Support</label>
-            <label><input type="checkbox" value="summer_school" onchange="applyFilters()"> Summer School</label>
-          </div>
-        </div>
         <select id="filter-sort" onchange="applyFilters(true)" aria-label="Sort results">
           <option value="newest">Newest First</option>
           <option value="oldest">Oldest First</option>

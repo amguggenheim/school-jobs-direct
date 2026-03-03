@@ -74,7 +74,7 @@ function renderCompareAll(results, params) {
 
   if (!results || results.length === 0) {
     container.innerHTML = `
-      <div style="padding: 40px; text-align: center; color: #666; background: #f7fafc; border-radius: 8px;">
+      <div style="padding: 40px; text-align: center; color: #666; background: #f5f0eb; border-radius: 8px;">
         No salary data found for this education level and experience. Try a different lane.
       </div>`;
     return;
@@ -87,7 +87,7 @@ function renderCompareAll(results, params) {
   const credLine = `${params.exp} yr${params.exp !== 1 ? 's' : ''} experience · ${laneLabel}${params.nbct ? ' · NBCT' : ''}`;
 
   let html = `
-    <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: clamp(20px, 4vw, 36px); border-radius: 12px 12px 0 0; text-align: center;">
+    <div style="background: linear-gradient(135deg, #332e2a 0%, #44403c 100%); color: white; padding: clamp(20px, 4vw, 36px); border-radius: 12px 12px 0 0; text-align: center;">
       <div style="font-size: 11px; opacity: 0.75; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 1.5px;">All Districts Comparison</div>
       <div style="font-size: clamp(14px, 3vw, 18px); font-weight: 600; margin-bottom: 24px; opacity: 0.95;">${credLine}</div>
       <div style="display: flex; justify-content: center; gap: clamp(16px, 4vw, 48px); flex-wrap: wrap;">
@@ -114,7 +114,7 @@ function renderCompareAll(results, params) {
     <div style="overflow-x: auto; border-radius: 0 0 12px 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08);">
       <table style="width: 100%; border-collapse: collapse; background: white; min-width: 480px;">
         <thead>
-          <tr style="background: #2c5282; color: white;">
+          <tr style="background: #44403c; color: white;">
             <th style="padding: 12px 16px; text-align: center; width: 36px; font-weight: 600;">#</th>
             <th style="padding: 12px 16px; text-align: left; font-weight: 600;">District</th>
             <th style="padding: 12px 16px; text-align: right; font-weight: 600; white-space: nowrap;">Base Salary</th>
@@ -127,7 +127,7 @@ function renderCompareAll(results, params) {
 
   results.forEach((r, i) => {
     const rowBg = i === 0 ? '#f0fdf4' : i === 1 ? '#f7fef9' : i % 2 === 0 ? '#f9fafb' : 'white';
-    const rankColors = ['#16a34a', '#15803d', '#166534', '#4a5568'];
+    const rankColors = ['#16a34a', '#15803d', '#166534', '#56493c'];
     const rankColor = rankColors[Math.min(i, rankColors.length - 1)];
 
     const stipendsApplied = r.stipends_applied.length
@@ -139,7 +139,7 @@ function renderCompareAll(results, params) {
       : '';
 
     html += `
-      <tr style="background: ${rowBg}; border-bottom: 1px solid #e2e8f0;">
+      <tr style="background: ${rowBg}; border-bottom: 1px solid #d6cbbf;">
         <td style="padding: 12px 16px; text-align: center; font-weight: 700; font-size: 15px; color: ${rankColor};">${i + 1}</td>
         <td style="padding: 12px 16px;">
           <div style="font-weight: 600; color: #1e293b;">${r.district}</div>
@@ -149,7 +149,7 @@ function renderCompareAll(results, params) {
         </td>
         <td style="padding: 12px 16px; text-align: right; color: #475569; font-size: 15px;">$${r.base_salary.toLocaleString()}</td>
         <td style="padding: 12px 16px; text-align: right; font-size: 13px; line-height: 1.6;">${stipendsApplied}</td>
-        <td style="padding: 12px 16px; text-align: right; font-weight: 700; font-size: clamp(15px, 3vw, 18px); color: #1e3a5f;">$${r.total_salary.toLocaleString()}</td>
+        <td style="padding: 12px 16px; text-align: right; font-weight: 700; font-size: clamp(15px, 3vw, 18px); color: #332e2a;">$${r.total_salary.toLocaleString()}</td>
       </tr>
     `;
   });

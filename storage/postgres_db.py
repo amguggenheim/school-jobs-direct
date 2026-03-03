@@ -555,6 +555,8 @@ class PostgresDB:
                 "%advisor-gt%",
                 "%student support assistant%",
                 "%school support assistant%",
+                "%health assistant%",
+                "%before/after sch%",
             ]
             for pat in _new_exclusions:
                 cur.execute(

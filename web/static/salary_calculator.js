@@ -15,14 +15,14 @@ function showSalaryInfoTooltip(event) {
     popup.style.cssText = [
       'position:fixed',
       'z-index:9999',
-      'background:#1e3a5f',
+      'background:#332e2a',
       'color:#fff',
       'padding:16px 18px',
       'border-radius:10px',
       'font-size:13px',
       'line-height:1.6',
       'max-width:310px',
-      'box-shadow:0 6px 24px rgba(0,0,0,0.35)',
+      'box-shadow:0 6px 24px rgba(36,31,28,0.35)',
       'display:none',
     ].join(';');
     document.body.appendChild(popup);
@@ -78,14 +78,14 @@ function showNotesTooltip(event, html) {
     popup.style.cssText = [
       'position:fixed',
       'z-index:9999',
-      'background:#1e3a5f',
+      'background:#332e2a',
       'color:#fff',
       'padding:14px 16px',
       'border-radius:10px',
       'font-size:13px',
       'line-height:1.6',
       'max-width:320px',
-      'box-shadow:0 6px 24px rgba(0,0,0,0.35)',
+      'box-shadow:0 6px 24px rgba(36,31,28,0.35)',
       'display:none',
     ].join(';');
     document.body.appendChild(popup);
@@ -386,25 +386,25 @@ function displayResults(result) {
   const resultsDiv = document.getElementById('salary-results');
 
   let html = `
-    <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: clamp(12px, 4vw, 24px); border-radius: 8px; margin-bottom: 20px; text-align: center;">
+    <div style="background: linear-gradient(135deg, #332e2a 0%, #44403c 100%); color: white; padding: clamp(12px, 4vw, 24px); border-radius: 8px; margin-bottom: 20px; text-align: center;">
       <div style="font-size: clamp(12px, 3vw, 14px); opacity: 0.85; margin-bottom: 4px; word-break: break-word;">${result.district}</div>
-      <div style="font-size: clamp(28px, 9vw, 44px); font-weight: 700; margin-bottom: 2px; line-height: 1.1;">$${result.total_salary.toLocaleString()}</div>
+      <div style="font-family: 'Playfair Display', Georgia, serif; font-size: clamp(28px, 9vw, 44px); font-weight: 700; margin-bottom: 2px; line-height: 1.1;">$${result.total_salary.toLocaleString()}</div>
       <div style="font-size: clamp(12px, 3vw, 14px); opacity: 0.8;">Estimated Annual Salary</div>
     </div>
 
-    <div style="background: #f7fafc; padding: 20px; border-radius: 8px; margin-bottom: 24px;">
-      <h4 style="margin: 0 0 16px; color: #2c5282;">Breakdown</h4>
+    <div style="background: #f5f0eb; padding: 20px; border-radius: 8px; margin-bottom: 24px;">
+      <h4 style="margin: 0 0 16px; color: #44403c;">Breakdown</h4>
       <table style="width: 100%; border-collapse: collapse;">
-        <tr style="border-bottom: 1px solid #e2e8f0;">
-          <td style="padding: 12px 0; color: #555;">Base Salary</td>
+        <tr style="border-bottom: 1px solid #d6cbbf;">
+          <td style="padding: 12px 0; color: #56493c;">Base Salary</td>
           <td style="padding: 12px 0; text-align: right; font-weight: 600;">$${result.base_salary.toLocaleString()}</td>
         </tr>
-        <tr style="border-bottom: 1px solid #e2e8f0;">
-          <td style="padding: 12px 0; color: #555;">Experience Step${result.notes ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(result.notes).replace(/"/g, '&quot;')})" style="cursor:pointer;color:#a0aec0;font-size:12px;user-select:none;" title="Placement note">ℹ</span>` : ''}</td>
+        <tr style="border-bottom: 1px solid #d6cbbf;">
+          <td style="padding: 12px 0; color: #56493c;">Experience Step${result.notes ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(result.notes).replace(/"/g, '&quot;')})" style="cursor:pointer;color:#8c7a64;font-size:12px;user-select:none;" title="Placement note">ℹ</span>` : ''}</td>
           <td style="padding: 12px 0; text-align: right;">${result.credited_experience} years</td>
         </tr>
-        <tr style="border-bottom: 1px solid #e2e8f0;">
-          <td style="padding: 12px 0; color: #555;">Education Lane</td>
+        <tr style="border-bottom: 1px solid #d6cbbf;">
+          <td style="padding: 12px 0; color: #56493c;">Education Lane</td>
           <td style="padding: 12px 0; text-align: right;">${result.lane}</td>
         </tr>
   `;
@@ -412,8 +412,8 @@ function displayResults(result) {
   if (result.stipends && result.stipends.length > 0) {
     result.stipends.forEach(stipend => {
       html += `
-        <tr style="border-bottom: 1px solid #e2e8f0;">
-          <td style="padding: 12px 0; color: #555;">${stipend.name}</td>
+        <tr style="border-bottom: 1px solid #d6cbbf;">
+          <td style="padding: 12px 0; color: #56493c;">${stipend.name}</td>
           <td style="padding: 12px 0; text-align: right; color: #48bb78;">+$${stipend.amount.toLocaleString()}</td>
         </tr>
       `;
@@ -460,14 +460,14 @@ function displayResults(result) {
     : '');
   if (longevityText) {
     html += `
-      <details style="background:#f7fafc;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:16px;">
-        <summary style="padding:10px 14px;font-size:13px;font-weight:600;color:#4a5568;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+      <details style="background:#f5f0eb;border:1px solid #d6cbbf;border-radius:8px;margin-bottom:16px;">
+        <summary style="padding:10px 14px;font-size:13px;font-weight:600;color:#56493c;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
           Longevity Bonuses
-          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#a0aec0;">not included in salary above</span>
+          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#8c7a64;">not included in salary above</span>
         </summary>
         <div style="padding:0 14px 12px;">
-          <div style="font-size:12px;color:#718096;margin-bottom:6px;">Based on years at this district specifically.</div>
-          <div style="font-size:13px;color:#4a5568;line-height:1.6;white-space:pre-line;">${longevityText}</div>
+          <div style="font-size:12px;color:#6b5c4d;margin-bottom:6px;">Based on years at this district specifically.</div>
+          <div style="font-size:13px;color:#56493c;line-height:1.6;white-space:pre-line;">${longevityText}</div>
         </div>
       </details>
     `;
@@ -475,20 +475,20 @@ function displayResults(result) {
 
   if (result.further_incentives_notes && result.further_incentives_notes.trim()) {
     html += `
-      <details style="background:#f7fafc;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:16px;">
-        <summary style="padding:10px 14px;font-size:13px;font-weight:600;color:#4a5568;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+      <details style="background:#f5f0eb;border:1px solid #d6cbbf;border-radius:8px;margin-bottom:16px;">
+        <summary style="padding:10px 14px;font-size:13px;font-weight:600;color:#56493c;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
           Further Incentives
-          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#a0aec0;">school-type / location bonuses — verify with district</span>
+          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#8c7a64;">school-type / location bonuses — verify with district</span>
         </summary>
         <div style="padding:0 14px 12px;">
-          <div style="font-size:13px;color:#4a5568;line-height:1.6;white-space:pre-line;">${result.further_incentives_notes.trim()}</div>
+          <div style="font-size:13px;color:#56493c;line-height:1.6;white-space:pre-line;">${result.further_incentives_notes.trim()}</div>
         </div>
       </details>
     `;
   }
 
   html += `
-    <div style="font-size: 13px; color: #666; font-style: italic;">
+    <div style="font-size: 13px; color: #6b5c4d; font-style: italic;">
       Based on the ${result.school_year} salary schedule. Always verify with the district's HR department.
     </div>
   `;
@@ -533,11 +533,11 @@ async function displayComparisonResults(results) {
     <!-- Screenshot-worthy comparison card -->
     <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.1); margin-bottom: 24px;">
       <!-- OneBoard branded header -->
-      <div style="background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: clamp(12px, 4vw, 24px); text-align: center;">
+      <div style="background: linear-gradient(135deg, #332e2a 0%, #44403c 100%); color: white; padding: clamp(12px, 4vw, 24px); text-align: center;">
         <div style="margin-bottom: 8px;">
           <img src="/static/logo.png" alt="OneBoard" style="height: auto; max-width: 120px; width: 100%; max-height: 24px; opacity: 0.95;">
         </div>
-        <div style="font-size: clamp(22px, 6vw, 32px); font-weight: 800; letter-spacing: -0.5px; margin-bottom: 4px;">Salary Comparison</div>
+        <div style="font-family: 'Playfair Display', Georgia, serif; font-size: clamp(22px, 6vw, 32px); font-weight: 800; letter-spacing: -0.5px; margin-bottom: 4px;">Salary Comparison</div>
         <div style="font-size: clamp(12px, 3vw, 14px); font-weight: 500; opacity: 0.85; line-height: 1.3;">${wizardData.experience} yrs experience &nbsp;•&nbsp; ${laneDisplay[wizardData.lane] || wizardData.lane}</div>
 
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: clamp(8px, 2vw, 16px); margin-top: 12px;">
@@ -557,7 +557,7 @@ async function displayComparisonResults(results) {
     <div>
       <table class="salary-results-table" style="width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
         <thead>
-          <tr style="background: #2c5282; color: white;">
+          <tr style="background: #44403c; color: white;">
             <th style="padding: 10px 12px; text-align: left; font-weight: 600;">District</th>
             <th style="padding: 10px 12px; text-align: right; font-weight: 600; white-space: nowrap;">Total Salary <span onclick="showSalaryInfoTooltip(event)" style="cursor:pointer;opacity:0.75;font-size:13px;user-select:none;">ℹ</span></th>
             <th style="padding: 10px 12px; text-align: right; font-weight: 600;" class="hide-mobile">Base Salary <span onclick="showSalaryInfoTooltip(event)" style="cursor:pointer;opacity:0.75;font-size:13px;user-select:none;">ℹ</span></th>
@@ -571,38 +571,38 @@ async function displayComparisonResults(results) {
   results.forEach((result, index) => {
     const isHighest = result.total_salary === highest;
     const isLowest = result.total_salary === lowest;
-    const bgColor = isHighest ? '#f0fdf4' : isLowest ? '#fef2f2' : index % 2 === 0 ? '#f9fafb' : 'white';
+    const bgColor = isHighest ? '#f0fdf4' : isLowest ? '#fef2f2' : index % 2 === 0 ? '#faf8f5' : 'white';
     const borderLeft = isHighest ? '4px solid #48bb78' : isLowest ? '4px solid #f56565' : 'none';
 
     html += `
       <tr style="background: ${bgColor}; border-left: ${borderLeft};">
-        <td style="padding: 10px 12px; font-weight: 600; color: #2d3748; font-size: 14px;">
+        <td style="padding: 10px 12px; font-weight: 600; color: #332e2a; font-size: 14px;">
           ${result.district}
           ${isHighest ? '<span style="color: #48bb78; font-size: 11px; margin-left: 6px;">HIGHEST</span>' : ''}
           ${isLowest && results.length > 2 ? '<span style="color: #f56565; font-size: 11px; margin-left: 6px;">LOWEST</span>' : ''}
           ${result.signon_bonuses && result.signon_bonuses.length > 0
             ? `<div style="font-size: 11px; color: #d97706; margin-top: 2px;">⭐ ${result.signon_bonuses.map(b => `$${b.amount.toLocaleString()} ${b.name}`).join(' · ')} (one-time)</div>`
             : ''}
-          <div class="mobile-details" style="display: none; font-size: 12px; font-weight: 400; margin-top: 4px; color: #666;">
+          <div class="mobile-details" style="display: none; font-size: 12px; font-weight: 400; margin-top: 4px; color: #6b5c4d;">
             ${result.credited_experience} yrs • ${result.lane}
           </div>
         </td>
-        <td style="padding: 10px 12px; text-align: right; font-weight: 700; font-size: 17px; color: #2d3748;">
+        <td style="padding: 10px 12px; text-align: right; font-weight: 700; font-size: 17px; color: #332e2a;">
           $${result.total_salary.toLocaleString()}
           ${result.stipends && result.stipends.length > 0
-            ? `<div style="font-size: 11px; font-weight: 400; color: #718096; margin-top: 2px; line-height: 1.4;">${result.stipends.map(s => `+$${s.amount.toLocaleString()} ${s.name}`).join('<br>')}</div>`
+            ? `<div style="font-size: 11px; font-weight: 400; color: #6b5c4d; margin-top: 2px; line-height: 1.4;">${result.stipends.map(s => `+$${s.amount.toLocaleString()} ${s.name}`).join('<br>')}</div>`
             : ''}
-          <div class="mobile-details" style="display: none; font-size: 12px; font-weight: 400; margin-top: 3px; color: #666;">
+          <div class="mobile-details" style="display: none; font-size: 12px; font-weight: 400; margin-top: 3px; color: #6b5c4d;">
             Base: $${result.base_salary.toLocaleString()}
           </div>
         </td>
-        <td style="padding: 10px 12px; text-align: right; color: #666; font-size: 14px;" class="hide-mobile">
+        <td style="padding: 10px 12px; text-align: right; color: #6b5c4d; font-size: 14px;" class="hide-mobile">
           $${result.base_salary.toLocaleString()}
         </td>
-        <td style="padding: 10px 8px; text-align: center; color: #666; font-size: 14px;" class="hide-mobile">
-          ${result.credited_experience} yrs${result.notes ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(result.notes).replace(/"/g, '&quot;')})" style="cursor:pointer;color:#a0aec0;font-size:11px;user-select:none;" title="Placement note">ℹ</span>` : ''}
+        <td style="padding: 10px 8px; text-align: center; color: #6b5c4d; font-size: 14px;" class="hide-mobile">
+          ${result.credited_experience} yrs${result.notes ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(result.notes).replace(/"/g, '&quot;')})" style="cursor:pointer;color:#8c7a64;font-size:11px;user-select:none;" title="Placement note">ℹ</span>` : ''}
         </td>
-        <td style="padding: 10px 8px; text-align: center; color: #666; font-size: 14px;" class="hide-mobile">
+        <td style="padding: 10px 8px; text-align: center; color: #6b5c4d; font-size: 14px;" class="hide-mobile">
           ${result.lane}
         </td>
       </tr>
@@ -625,19 +625,19 @@ async function displayComparisonResults(results) {
             return `After ${thresh} yrs: +${typ}${recur}`;
           }).join(' · ')
         : '');
-      if (!text) return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#4a5568;border-bottom:1px solid #e2e8f0;">${r.district}</td><td style="padding:8px 12px;font-size:12px;color:#a0aec0;border-bottom:1px solid #e2e8f0;">No data on file</td></tr>`;
-      return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#4a5568;border-bottom:1px solid #e2e8f0;">${r.district}</td><td style="padding:8px 12px;font-size:13px;color:#4a5568;white-space:pre-line;border-bottom:1px solid #e2e8f0;">${text}</td></tr>`;
+      if (!text) return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;border-bottom:1px solid #d6cbbf;">${r.district}</td><td style="padding:8px 12px;font-size:12px;color:#8c7a64;border-bottom:1px solid #d6cbbf;">No data on file</td></tr>`;
+      return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;border-bottom:1px solid #d6cbbf;">${r.district}</td><td style="padding:8px 12px;font-size:13px;color:#56493c;white-space:pre-line;border-bottom:1px solid #d6cbbf;">${text}</td></tr>`;
     }).join('');
     longevitySection = `
-      <details style="border-top:1px solid #e2e8f0;background:#f7fafc;">
-        <summary style="padding:10px 16px;font-size:13px;font-weight:600;color:#4a5568;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+      <details style="border-top:1px solid #d6cbbf;background:#f5f0eb;">
+        <summary style="padding:10px 16px;font-size:13px;font-weight:600;color:#56493c;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
           Longevity Bonuses
-          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#a0aec0;">not included in salary figures above</span>
+          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#8c7a64;">not included in salary figures above</span>
         </summary>
         <div style="padding:0 16px 14px;">
-          <div style="font-size:11px;color:#718096;margin-bottom:10px;">Based on years at that specific district.</div>
+          <div style="font-size:11px;color:#6b5c4d;margin-bottom:10px;">Based on years at that specific district.</div>
           <table style="width:100%;border-collapse:collapse;">
-            <thead><tr style="background:#edf2f7;"><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#4a5568;text-transform:uppercase;letter-spacing:.4px;">District</th><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#4a5568;text-transform:uppercase;letter-spacing:.4px;">Longevity Bonuses</th></tr></thead>
+            <thead><tr style="background:#f5f0eb;"><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">District</th><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">Longevity Bonuses</th></tr></thead>
             <tbody>${longevityRows}</tbody>
           </table>
         </div>
@@ -649,17 +649,17 @@ async function displayComparisonResults(results) {
   let furtherIncentivesSection = '';
   if (districtsWithFI.length > 0) {
     const fiRows = districtsWithFI.map(r =>
-      `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#4a5568;border-bottom:1px solid #e2e8f0;">${r.district}</td><td style="padding:8px 12px;font-size:13px;color:#4a5568;white-space:pre-line;border-bottom:1px solid #e2e8f0;">${r.further_incentives_notes.trim()}</td></tr>`
+      `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;border-bottom:1px solid #d6cbbf;">${r.district}</td><td style="padding:8px 12px;font-size:13px;color:#56493c;white-space:pre-line;border-bottom:1px solid #d6cbbf;">${r.further_incentives_notes.trim()}</td></tr>`
     ).join('');
     furtherIncentivesSection = `
-      <details style="border-top:1px solid #e2e8f0;background:#f7fafc;">
-        <summary style="padding:10px 16px;font-size:13px;font-weight:600;color:#4a5568;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+      <details style="border-top:1px solid #d6cbbf;background:#f5f0eb;">
+        <summary style="padding:10px 16px;font-size:13px;font-weight:600;color:#56493c;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
           Further Incentives
-          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#a0aec0;">school-type / location bonuses — verify with district</span>
+          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#8c7a64;">school-type / location bonuses — verify with district</span>
         </summary>
         <div style="padding:0 16px 14px;">
           <table style="width:100%;border-collapse:collapse;">
-            <thead><tr style="background:#edf2f7;"><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#4a5568;text-transform:uppercase;letter-spacing:.4px;">District</th><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#4a5568;text-transform:uppercase;letter-spacing:.4px;">Further Incentives</th></tr></thead>
+            <thead><tr style="background:#f5f0eb;"><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">District</th><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">Further Incentives</th></tr></thead>
             <tbody>${fiRows}</tbody>
           </table>
         </div>
@@ -673,11 +673,11 @@ async function displayComparisonResults(results) {
       ${furtherIncentivesSection}
 
       <!-- OneBoard footer -->
-      <div style="padding: 24px; background: #f7fafc; text-align: center; border-top: 1px solid #e2e8f0;">
-        <div style="font-size: 13px; color: #666; margin-bottom: 8px; font-style: italic;">
+      <div style="padding: 24px; background: #f5f0eb; text-align: center; border-top: 1px solid #d6cbbf;">
+        <div style="font-size: 13px; color: #6b5c4d; margin-bottom: 8px; font-style: italic;">
           All salaries based on 2025-2026 salary schedules. Always verify with district HR.
         </div>
-        <div style="font-size: 14px; color: #2c5282; font-weight: 600;">
+        <div style="font-size: 14px; color: #44403c; font-weight: 600;">
           oneboardk12.com
         </div>
       </div>
