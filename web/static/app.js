@@ -409,7 +409,7 @@ function jobCardHTML(job) {
 
   var viewBtn = '';
   if (job.url) {
-    viewBtn = '<a href="' + escapeHTML(job.url) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline">Apply</a>';
+    viewBtn = '<a href="' + escapeHTML(job.url) + '" target="_blank" rel="noopener" class="btn btn-sm">Apply \u2192</a>';
   }
 
   return (

@@ -232,16 +232,18 @@ input, select, button {
 }
 
 .nav-link {
+  font-family: var(--font-body);
   color: var(--warm-500);
   padding: 8px 16px;
   border-radius: var(--radius-sm);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 500;
   transition: color 0.2s, background 0.2s;
   background: none;
   border: none;
   cursor: pointer;
   position: relative;
+  text-decoration: none;
 }
 
 .nav-link:hover {
@@ -638,7 +640,7 @@ input, select, button {
 .jobs-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0;
 }
 
 /* ===== Load More ===== */
@@ -681,72 +683,29 @@ input, select, button {
   flex-wrap: wrap;
 }
 
-/* ===== Job Card ===== */
+/* ===== Job Card (flat list rows) ===== */
 .job-card {
-  background: var(--white);
-  border-radius: var(--radius-md);
-  padding: 20px 24px;
-  border-left: 4px solid var(--olive);
-  box-shadow: var(--shadow-sm);
-  transition: box-shadow 0.2s, transform 0.15s;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--sand-100);
+  transition: all 0.15s;
   gap: 16px;
 }
 
 .job-card:hover {
-  box-shadow: var(--shadow-lg);
-  transform: translateY(-2px);
+  background: var(--sand-50);
+  margin: 0 -12px;
+  padding: 20px 12px;
+  border-radius: var(--radius-sm);
 }
 
 .job-card:focus-within {
-  box-shadow: 0 0 0 3px rgba(101,117,58,0.2), var(--shadow-lg);
-  transform: translateY(-2px);
-}
-
-.job-card.category-admin {
-  border-left-color: var(--cat-admin-border);
-}
-
-.job-card.category-coach {
-  border-left-color: var(--cat-coach-border);
-}
-
-.job-card.category-early-childhood {
-  border-left-color: var(--cat-early-border);
-}
-
-.job-card.category-sped {
-  border-left-color: var(--cat-sped-border);
-}
-
-.job-card.category-elementary {
-  border-left-color: var(--cat-elementary-border);
-}
-
-.job-card.category-secondary {
-  border-left-color: var(--cat-secondary-border);
-}
-
-.job-card.category-student-support {
-  border-left-color: var(--cat-support-border);
-}
-
-.job-card.category-summer-school {
-  border-left-color: var(--cat-summer-border);
-}
-
-.job-card.category-teacher {
-  border-left-color: var(--cat-teacher-border);
-}
-
-.job-card.category-support {
-  border-left-color: var(--cat-elementary-border);
-}
-
-.job-card.category-other {
-  border-left-color: var(--cat-other-border);
+  background: var(--sand-50);
+  margin: 0 -12px;
+  padding: 20px 12px;
+  border-radius: var(--radius-sm);
 }
 
 .job-card-body {
@@ -755,123 +714,157 @@ input, select, button {
 }
 
 .job-card-title {
-  font-size: 1.05rem;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
   font-weight: 600;
   color: var(--warm-900);
+  line-height: 1.3;
   margin-bottom: 6px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
   overflow-wrap: break-word;
   word-break: break-word;
 }
 
 .job-card-meta {
-  font-size: 0.875rem;
+  font-size: 0.85rem;
   color: var(--warm-500);
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 16px;
-  margin-top: 4px;
 }
 
-.job-card-meta span::before {
-  margin-right: 4px;
+.job-card-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.job-card-meta svg {
+  width: 14px;
+  height: 14px;
+  color: var(--warm-400);
+  flex-shrink: 0;
 }
 
 .job-card-actions {
   flex-shrink: 0;
+  align-self: center;
 }
 
-/* Apply button — outlined, less heavy than solid primary */
+/* Apply button — accent outline */
 .job-card .btn-sm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 20px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: all 0.2s;
+  white-space: nowrap;
   background: transparent;
-  color: var(--warm-700);
-  border: 1.5px solid var(--sand-200);
-  font-weight: 600;
-  transition: background 0.2s, color 0.2s, border-color 0.2s;
+  cursor: pointer;
 }
 
 .job-card .btn-sm:hover {
-  background: var(--warm-800);
-  color: #fff;
-  border-color: var(--warm-800);
-  box-shadow: 0 2px 8px rgba(36,31,28,0.2);
+  background: var(--accent);
+  color: var(--white);
 }
 
 /* ===== Tags ===== */
 .tag {
   display: inline-block;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 600;
-  padding: 3px 10px;
-  border-radius: 50px;
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
   line-height: 1.4;
   white-space: nowrap;
+  letter-spacing: 0.03em;
+  border: 1px solid transparent;
 }
 
 .tag-admin {
   background: var(--cat-admin-bg);
   color: var(--cat-admin-text);
+  border-color: var(--cat-admin-border);
 }
 
 .tag-coach {
   background: var(--cat-coach-bg);
   color: var(--cat-coach-text);
+  border-color: var(--cat-coach-border);
 }
 
 .tag-early-childhood {
   background: var(--cat-early-bg);
   color: var(--cat-early-text);
+  border-color: var(--cat-early-border);
 }
 
 .tag-elementary {
   background: var(--cat-elementary-bg);
   color: var(--cat-elementary-text);
+  border-color: var(--cat-elementary-border);
 }
 
 .tag-secondary {
   background: var(--cat-secondary-bg);
   color: var(--cat-secondary-text);
+  border-color: var(--cat-secondary-border);
 }
 
 .tag-student-support {
   background: var(--cat-sped-bg);
   color: var(--cat-sped-text);
+  border-color: var(--cat-sped-border);
 }
 
 .tag-sped {
   background: var(--cat-support-bg);
   color: var(--cat-support-text);
+  border-color: var(--cat-support-border);
 }
 
 .tag-summer-school {
   background: var(--cat-summer-bg);
   color: var(--cat-summer-text);
+  border-color: var(--cat-summer-border);
 }
 
 .tag-teacher {
   background: var(--cat-teacher-bg);
   color: var(--cat-teacher-text);
+  border-color: var(--cat-teacher-border);
 }
 
 .tag-support {
   background: var(--cat-elementary-bg);
   color: var(--cat-elementary-text);
+  border-color: var(--cat-elementary-border);
 }
 
 .tag-other {
   background: var(--cat-other-bg);
   color: var(--cat-other-text);
+  border-color: var(--cat-other-border);
 }
 
 .tag-new {
   background: var(--new-bg);
   color: var(--new-text);
+  border-color: transparent;
   text-transform: uppercase;
-  font-size: 0.65rem;
-  letter-spacing: 0.05em;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
 }
 
 /* ===== Buttons ===== */
@@ -2097,66 +2090,39 @@ input, select, button {
     height: 20px;
   }
 
-  /* Job cards - more compact and touch-friendly */
+  /* Job cards - stack on mobile */
   .job-card {
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
-    padding: 12px 14px;
-    min-height: 72px; /* Ensure touch target size */
+    gap: 12px;
+    padding: 16px 0;
   }
 
   .job-card:hover {
-    transform: none; /* Disable hover lift on touch */
+    margin: 0;
+    padding: 16px 0;
+    border-radius: 0;
   }
 
   .job-card:active {
     background: var(--sand-50);
-    transform: scale(0.99);
-  }
-
-  .job-card-body {
-    flex: 1;
-    min-width: 0;
-    width: 100%;
   }
 
   .job-card-title {
-    font-size: 0.9rem;
-    overflow-wrap: break-word;
-    word-break: break-word;
-    margin-bottom: 6px;
-    line-height: 1.3;
+    font-size: 1rem;
   }
 
   .job-card-meta {
-    gap: 8px;
-    font-size: 0.75rem;
-    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 0.8rem;
   }
 
   .job-card-actions {
-    width: 100%;
-    margin-top: 4px;
+    align-self: flex-start;
   }
 
   .job-card .btn-sm {
-    width: 100%;
     min-height: 44px;
-  }
-
-  .job-card-meta span {
-    white-space: nowrap;
-  }
-
-  .job-card-actions {
-    flex-shrink: 0;
-  }
-
-  .job-card .btn-sm {
-    padding: 8px 16px;
-    font-size: 0.85rem;
-    white-space: nowrap;
   }
 
   .btn-sm {
@@ -2770,14 +2736,12 @@ input, select, button {
   }
 
   .job-card {
-    padding: 12px;
-    border-left-width: 3px;
-    border-radius: 8px;
+    padding: 14px 0;
     gap: 10px;
   }
 
   .job-card-title {
-    font-size: 0.9rem;
+    font-size: 0.95rem;
     line-height: 1.4;
   }
 
