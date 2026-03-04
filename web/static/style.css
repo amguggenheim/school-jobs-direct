@@ -2912,8 +2912,28 @@ input, select, button {
   }
 
   .job-card {
-    padding: 14px 0;
+    padding: 14px 16px;
     gap: 10px;
+  }
+
+  /* Tool/mode selector buttons — prevent overflow on portrait phones */
+  .tool-selector,
+  .mode-selector {
+    display: flex !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .tool-btn,
+  .mode-btn {
+    flex: 1 !important;
+    padding: 8px 10px !important;
+    font-size: 0.82rem !important;
+    justify-content: center !important;
+  }
+
+  .tool-btn svg {
+    display: none !important;
   }
 
   .job-card-title {

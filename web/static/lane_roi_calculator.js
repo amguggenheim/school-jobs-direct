@@ -355,16 +355,25 @@ function renderMultiROIView(container, results, requestedDistricts) {
         ? `Worth It — Pays for itself in ${Math.round(r.breakEvenYears * 12)} months`
         : "Won't pay for itself before retirement";
 
+    const summaryIcon = r.notRecognized
+      ? '<svg width="14" height="14" viewBox="0 0 28 28" fill="none" style="vertical-align:-2px;flex-shrink:0"><circle cx="14" cy="14" r="14" fill="#c2832b"/><path d="M14 8v7M14 18v1.5" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>'
+      : r.worthIt
+        ? '<svg width="14" height="14" viewBox="0 0 28 28" fill="none" style="vertical-align:-2px;flex-shrink:0"><circle cx="14" cy="14" r="14" fill="#4a8c63"/><path d="M8 14l4 4 8-8" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+        : '<svg width="14" height="14" viewBox="0 0 28 28" fill="none" style="vertical-align:-2px;flex-shrink:0"><circle cx="14" cy="14" r="14" fill="#9c8870"/><path d="M9 9l10 10M19 9L9 19" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>';
+    const summaryVerdict = r.notRecognized
+      ? 'Lane not recognized'
+      : r.worthIt
+        ? `Pays for itself in ${Math.round(r.breakEvenYears * 12)} months`
+        : "Won't pay for itself";
+
     html += `
     <details style="border: 1px solid #d6cbbf; border-radius: 10px; margin-bottom: 10px; overflow: hidden;"${i === 0 ? ' open' : ''}>
-      <summary style="padding: 14px 20px; cursor: pointer; font-weight: 600; color: #241f1c; font-size: 0.95rem; background: #f5f0eb; display: flex; align-items: center; justify-content: space-between;">
-        <span>${r.district} — ${r.notRecognized
-          ? '<svg width="15" height="15" viewBox="0 0 28 28" fill="none" style="vertical-align:-3px"><circle cx="14" cy="14" r="14" fill="#c2832b"/><path d="M14 8v7M14 18v1.5" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg> Lane not recognized'
-          : r.worthIt
-            ? '<svg width="15" height="15" viewBox="0 0 28 28" fill="none" style="vertical-align:-3px"><circle cx="14" cy="14" r="14" fill="#4a8c63"/><path d="M8 14l4 4 8-8" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg> ' + verdictText
-            : '<svg width="15" height="15" viewBox="0 0 28 28" fill="none" style="vertical-align:-3px"><circle cx="14" cy="14" r="14" fill="#9c8870"/><path d="M9 9l10 10M19 9L9 19" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg> ' + verdictText
-        }</span>
-        <span style="font-size: 0.8rem; color: #a39585;">details</span>
+      <summary style="padding: 12px 16px; cursor: pointer; background: #f5f0eb; display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none;">
+        <div style="min-width: 0;">
+          <div style="font-weight: 600; color: #241f1c; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${r.district}</div>
+          <div style="font-size: 0.78rem; color: ${r.worthIt ? '#3a6b4e' : r.notRecognized ? '#c2832b' : '#6b5c4d'}; margin-top: 2px; display: flex; align-items: center; gap: 4px;">${summaryIcon} ${summaryVerdict}</div>
+        </div>
+        <span style="font-size: 0.75rem; color: #a39585; flex-shrink: 0;">details</span>
       </summary>
       <div style="padding: 16px 20px;">
         <div style="font-size: 0.85rem; color: #6b5c4d; margin-bottom: 12px;">${laneLabel} &nbsp;•&nbsp; ${r.experience} yrs exp</div>
