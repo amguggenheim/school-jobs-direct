@@ -572,7 +572,6 @@ function renderScrape(data) {
     { label: 'Zero Districts',     value: s.zero_district_count ?? 0,     cls: s.zero_district_count > 0 ? 'alert' : '' },
     { label: 'Stale Districts',    value: s.stale_district_count ?? 0,    cls: s.stale_district_count > 0 ? 'alert' : '' },
     { label: 'Auto-Disabled',      value: s.auto_disabled_count ?? 0,     cls: s.auto_disabled_count > 0 ? 'alert' : '' },
-    { label: 'URL Updates',        value: s.url_updates_count ?? 0,       cls: s.url_updates_count > 0 ? 'warn' : '' },
   ];
   document.getElementById('summary-cards').innerHTML = cards.map(c => `
     <div class="stat-card ${c.cls}">
@@ -598,12 +597,6 @@ function renderScrape(data) {
     }).join(' &nbsp; ');
     alertsHtml += `<div class="alert-box orange">
       <strong>Stale Districts (&gt;50% job count drop):</strong><br style="margin-bottom:4px;"> ${list}
-    </div>`;
-  }
-  if ((data.url_updated_districts || []).length > 0) {
-    const list = data.url_updated_districts.map(u => `<strong>${esc(u.name)}</strong>: redirect detected`).join(', ');
-    alertsHtml += `<div class="alert-box blue">
-      <strong>URL Redirects Detected and Updated:</strong> ${list}
     </div>`;
   }
   document.getElementById('alerts-section').innerHTML = alertsHtml;

@@ -184,9 +184,9 @@ async def calculate_salary(body: dict):
             attempted_lane = lane
             salary_row = None
 
-            # Try requested lane first
+            # Try requested lane first (case-insensitive to handle varied import formats)
             cur.execute(
-                "SELECT salary_amount FROM salary_schedules WHERE district_name = %s AND school_year = %s AND experience_years = %s AND education_lane = %s",
+                "SELECT salary_amount FROM salary_schedules WHERE district_name = %s AND school_year = %s AND experience_years = %s AND LOWER(education_lane) = LOWER(%s)",
                 (district, school_year, credited_exp, lane)
             )
             salary_row = cur.fetchone()
@@ -195,7 +195,7 @@ async def calculate_salary(body: dict):
             if not salary_row and lane in lane_fallbacks:
                 for fallback_lane in lane_fallbacks[lane]:
                     cur.execute(
-                        "SELECT salary_amount FROM salary_schedules WHERE district_name = %s AND school_year = %s AND experience_years = %s AND education_lane = %s",
+                        "SELECT salary_amount FROM salary_schedules WHERE district_name = %s AND school_year = %s AND experience_years = %s AND LOWER(education_lane) = LOWER(%s)",
                         (district, school_year, credited_exp, fallback_lane)
                     )
                     salary_row = cur.fetchone()
@@ -209,7 +209,7 @@ async def calculate_salary(body: dict):
                 if perf_lane:
                     cur.execute(
                         "SELECT salary_amount FROM salary_schedules WHERE district_name = %s "
-                        "AND school_year = %s AND experience_years = %s AND education_lane = %s",
+                        "AND school_year = %s AND experience_years = %s AND LOWER(education_lane) = LOWER(%s)",
                         (district, school_year, credited_exp, perf_lane),
                     )
                     salary_row = cur.fetchone()
@@ -754,13 +754,13 @@ async def salary_compare_all(
                 years_credited = credited_exp  # save year-based cap before step conversion
                 credited_exp = _apply_experience_to_step(credited_exp, extra_rules)
 
-                # Find salary with lane fallback
+                # Find salary with lane fallback (case-insensitive to handle varied import formats)
                 salary_amount = None
                 actual_lane = lane
                 cur.execute(
                     "SELECT salary_amount FROM salary_schedules "
                     "WHERE district_name = %s AND school_year = %s "
-                    "AND experience_years = %s AND education_lane = %s",
+                    "AND experience_years = %s AND LOWER(education_lane) = LOWER(%s)",
                     (d_name, school_year, credited_exp, lane),
                 )
                 row = cur.fetchone()
@@ -771,7 +771,7 @@ async def salary_compare_all(
                         cur.execute(
                             "SELECT salary_amount FROM salary_schedules "
                             "WHERE district_name = %s AND school_year = %s "
-                            "AND experience_years = %s AND education_lane = %s",
+                            "AND experience_years = %s AND LOWER(education_lane) = LOWER(%s)",
                             (d_name, school_year, credited_exp, fb),
                         )
                         row = cur.fetchone()
@@ -787,7 +787,7 @@ async def salary_compare_all(
                         cur.execute(
                             "SELECT salary_amount FROM salary_schedules "
                             "WHERE district_name = %s AND school_year = %s "
-                            "AND experience_years = %s AND education_lane = %s",
+                            "AND experience_years = %s AND LOWER(education_lane) = LOWER(%s)",
                             (d_name, school_year, credited_exp, perf_lane),
                         )
                         row = cur.fetchone()
@@ -803,7 +803,7 @@ async def salary_compare_all(
                         cur.execute(
                             "SELECT salary_amount FROM salary_schedules "
                             "WHERE district_name = %s AND school_year = %s "
-                            "AND experience_years = %s AND education_lane = %s",
+                            "AND experience_years = %s AND LOWER(education_lane) = LOWER(%s)",
                             (d_name, school_year, credited_exp, matched),
                         )
                         row = cur.fetchone()

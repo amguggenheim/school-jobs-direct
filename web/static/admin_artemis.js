@@ -143,7 +143,7 @@ function _artResultCard(r, district) {
     boardbook: '📖 BoardBook', wayback: '📼 Wayback', ddg: '🦆 DDG',
     direct: '🌐 Direct', google: '🔎 Google',
   }[r.source] || esc(r.source);
-  const pdfBadge = r.is_pdf ? '<span style="font-size:10px;background:#eff6ff;border:1px solid #93c5fd;color:#1d4ed8;border-radius:3px;padding:1px 5px;font-weight:600;margin-left:4px;">PDF</span>' : '';
+  const pdfBadge = r.is_pdf ? '<span style="font-size:10px;background:#f0f4f8;border:1px solid #aac4d8;color:#4a7a9e;border-radius:3px;padding:1px 5px;font-weight:600;margin-left:4px;">PDF</span>' : '';
   const title = r.title || r.filename || r.url;
   const shortUrl = r.url.length > 70 ? r.url.slice(0, 70) + '...' : r.url;
   const yearBadge = r.year ? `<span style="font-size:10px;background:#f0f9ff;border:1px solid #bae6fd;color:#0369a1;border-radius:3px;padding:1px 5px;font-weight:600;margin-left:4px;">${esc(String(r.year))}</span>` : '';
@@ -566,7 +566,7 @@ function _renderDigRows(districts, currentDistrict, summary, autoSubmit, allDone
         ? `${total} PDF${total !== 1 ? 's' : ''}${autoSubmit ? ` · Q: ${counts.queued||0}` : ''}`
         : 'No PDFs found';
     } else if (isCurrent) {
-      icon = '◌'; iconColor = '#2563eb'; bg = '#eff6ff';
+      icon = '◌'; iconColor = '#6b8fa8'; bg = '#f0f4f8';
       statusText = 'Scanning…';
     } else {
       icon = '·'; iconColor = '#cbd5e1'; bg = '#f5f0eb';

@@ -568,11 +568,11 @@ async function displayComparisonResults(results) {
   results.forEach((result, index) => {
     const isHighest = result.total_salary === highest;
     const isLowest = result.total_salary === lowest;
-    const bgColor = isHighest ? '#eef6f1' : isLowest ? '#f5f0eb' : index % 2 === 0 ? '#faf8f5' : '#f5f0eb';
+    const bgColor = isHighest ? '#d9ede1' : isLowest ? '#f5f0eb' : index % 2 === 0 ? '#e8f2ec' : '#f8f8f6';
     const borderLeft = isHighest ? '3px solid #5a9a72' : 'none';
 
     html += `
-      <tr style="background: ${bgColor}; border-left: ${borderLeft};">
+      <tr style="background: ${bgColor}; border-left: ${borderLeft}; border-bottom: 1px solid #cde5d5;">
         <td style="padding: 10px 12px; font-weight: 600; color: #241f1c; font-size: 14px;">
           ${result.district}
           ${isHighest ? '<span style="color: #3a6b4e; font-size: 11px; margin-left: 6px; font-weight: 600;">Highest</span>' : ''}
