@@ -87,7 +87,7 @@ function renderCompareAll(results, params) {
   const credLine = `${params.exp} yr${params.exp !== 1 ? 's' : ''} experience · ${laneLabel}${params.nbct ? ' · NBCT' : ''}`;
 
   let html = `
-    <div style="background: #ffffff; border: 2px solid #c4b8a8; border-bottom: 1px solid #ddd5c8; box-shadow: 0 4px 16px rgba(36,31,28,0.10); padding: clamp(20px, 4vw, 36px); border-radius: 12px 12px 0 0; text-align: center;">
+    <div style="background: #f9f9f8; border: 2px solid #c4b8a8; border-bottom: 1px solid #ddd5c8; box-shadow: 0 4px 16px rgba(36,31,28,0.10); padding: clamp(20px, 4vw, 36px); border-radius: 12px 12px 0 0; text-align: center;">
       <div style="margin-bottom: 10px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.35rem; font-weight: 700; color: #332e2a; letter-spacing: -0.01em;">One<span style="color: #3a5a78;">Board</span></div>
       <div style="font-size: 11px; color: #8c7a64; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 1.5px;">All Districts Comparison</div>
       <div style="font-size: clamp(14px, 3vw, 18px); font-weight: 600; margin-bottom: 24px; color: #56493c;">${credLine}</div>
