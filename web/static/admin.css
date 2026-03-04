@@ -549,6 +549,7 @@ tr:last-child td { border-bottom: none; }
   border: 1px solid #d6cbbf;
   border-radius: 10px;
   box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+  overscroll-behavior: contain;
 }
 .salary-pivot {
   border-collapse: collapse;
