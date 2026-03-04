@@ -2271,12 +2271,12 @@ input, select, button {
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
-    padding: 16px 14px;
+    padding: 16px 20px;
   }
 
   .job-card:hover {
     margin: 0;
-    padding: 16px 14px;
+    padding: 16px 20px;
     border-radius: 0;
   }
 
