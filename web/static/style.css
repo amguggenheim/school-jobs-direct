@@ -24,7 +24,9 @@
   --accent-light: #edf2f7;
 
   /* Category colors — earth-toned, muted */
-  --cat-admin-bg: #f0ebe6;       --cat-admin-text: #5e3e2e;       --cat-admin-border: #c4a898;
+  --cat-exec-bg: #f0e6e2;        --cat-exec-text: #6a2a1e;        --cat-exec-border: #c8907a;
+  --cat-senior-bg: #e2ecec;      --cat-senior-text: #1e4848;      --cat-senior-border: #80b0b0;
+  --cat-school-bg: #eae6f0;      --cat-school-text: #3e2858;      --cat-school-border: #aa90c8;
   --cat-coach-bg: #ebf0e6;       --cat-coach-text: #3a5228;       --cat-coach-border: #a8c298;
   --cat-early-bg: #f0ead6;       --cat-early-text: #6a4e1e;       --cat-early-border: #c4aa6e;
   --cat-sped-bg: #f0e6eb;        --cat-sped-text: #6a2e48;        --cat-sped-border: #c498ac;
@@ -479,8 +481,12 @@ input, select, button {
 /* All pill → dark fill when active */
 .pill[data-cat="all"].active { background: var(--warm-800); color: var(--white); border-color: var(--warm-800); }
 /* Per-category pills: muted color when inactive, full color when active */
-.pill-cat-admin           { color: var(--cat-admin-text);       border-color: var(--cat-admin-border);       background: white; }
-.pill-cat-admin.active    { background: var(--cat-admin-bg);    color: var(--cat-admin-text);       border-color: var(--cat-admin-border); }
+.pill-cat-exec            { color: var(--cat-exec-text);        border-color: var(--cat-exec-border);        background: white; }
+.pill-cat-exec.active     { background: var(--cat-exec-bg);     color: var(--cat-exec-text);        border-color: var(--cat-exec-border); }
+.pill-cat-senior          { color: var(--cat-senior-text);      border-color: var(--cat-senior-border);      background: white; }
+.pill-cat-senior.active   { background: var(--cat-senior-bg);   color: var(--cat-senior-text);      border-color: var(--cat-senior-border); }
+.pill-cat-school          { color: var(--cat-school-text);      border-color: var(--cat-school-border);      background: white; }
+.pill-cat-school.active   { background: var(--cat-school-bg);   color: var(--cat-school-text);      border-color: var(--cat-school-border); }
 .pill-cat-coach           { color: var(--cat-coach-text);       border-color: var(--cat-coach-border);       background: white; }
 .pill-cat-coach.active    { background: var(--cat-coach-bg);    color: var(--cat-coach-text);       border-color: var(--cat-coach-border); }
 .pill-cat-early           { color: var(--cat-early-text);       border-color: var(--cat-early-border);       background: white; }
@@ -823,10 +829,22 @@ input, select, button {
   border: 1px solid transparent;
 }
 
-.tag-admin {
-  background: var(--cat-admin-bg);
-  color: var(--cat-admin-text);
-  border-color: var(--cat-admin-border);
+.tag-executive {
+  background: var(--cat-exec-bg);
+  color: var(--cat-exec-text);
+  border-color: var(--cat-exec-border);
+}
+
+.tag-senior-admin {
+  background: var(--cat-senior-bg);
+  color: var(--cat-senior-text);
+  border-color: var(--cat-senior-border);
+}
+
+.tag-school-admin {
+  background: var(--cat-school-bg);
+  color: var(--cat-school-text);
+  border-color: var(--cat-school-border);
 }
 
 .tag-coach {
@@ -1353,8 +1371,47 @@ input, select, button {
   box-shadow: 0 0 0 3px rgba(58,90,120,0.12);
 }
 
-.tracked-districts {
+.tracked-districts-accordion {
   margin-top: 48px;
+  border: 1px solid var(--sand-100);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.tracked-districts-summary {
+  padding: 14px 20px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--warm-900);
+  background: #faf8f5;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+}
+
+.tracked-districts-summary::-webkit-details-marker { display: none; }
+
+.tracked-districts-summary::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-right: 2px solid var(--warm-500);
+  border-bottom: 2px solid var(--warm-500);
+  transform: rotate(45deg);
+  transition: transform 0.2s;
+  flex-shrink: 0;
+}
+
+.tracked-districts-accordion[open] .tracked-districts-summary::after {
+  transform: rotate(-135deg);
+}
+
+.tracked-districts {
+  padding: 20px;
+  border-top: 1px solid var(--sand-100);
 }
 
 .tracked-districts h3 {

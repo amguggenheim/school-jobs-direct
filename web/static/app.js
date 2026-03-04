@@ -357,9 +357,15 @@ function jobCardHTML(job) {
   var categoryClass = 'category-' + cat;
 
   var tagClass = 'tag-other';
-  if (cat === 'executive' || cat === 'senior_admin' || cat === 'school_admin') {
-    tagClass = 'tag-admin';
-    categoryClass = 'category-admin';
+  if (cat === 'executive') {
+    tagClass = 'tag-executive';
+    categoryClass = 'category-executive';
+  } else if (cat === 'senior_admin') {
+    tagClass = 'tag-senior-admin';
+    categoryClass = 'category-senior-admin';
+  } else if (cat === 'school_admin') {
+    tagClass = 'tag-school-admin';
+    categoryClass = 'category-school-admin';
   } else if (cat === 'instructional_coach') {
     tagClass = 'tag-coach';
     categoryClass = 'category-coach';
@@ -451,7 +457,7 @@ function applyFilters(sortOnly) {
 
 // ===== Category Pills =====
 var PILL_CAT_CLASS = {
-  'executive': 'pill-cat-admin', 'senior_admin': 'pill-cat-admin', 'school_admin': 'pill-cat-admin',
+  'executive': 'pill-cat-exec', 'senior_admin': 'pill-cat-senior', 'school_admin': 'pill-cat-school',
   'instructional_coach': 'pill-cat-coach',
   'early_childhood': 'pill-cat-early',
   'sped/interventionist': 'pill-cat-sped',
