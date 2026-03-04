@@ -1,14 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="geometricPrecision">
-  <!-- Warm cream background with rounded corners -->
-  <rect width="32" height="32" rx="7" ry="7" fill="#faf8f5"/>
-  <!-- Subtle inner shadow ring -->
-  <rect width="32" height="32" rx="7" ry="7" fill="none" stroke="#e8e0d5" stroke-width="1"/>
-
-  <!-- Stylized O with a horizontal rule — represents a "board" (notice board / chalkboard) -->
-  <!-- Outer O ring -->
-  <circle cx="16" cy="14" r="8.5" fill="none" stroke="#c2410c" stroke-width="2.8"/>
-  <!-- Inner dot: the "one" in OneBoard -->
-  <circle cx="16" cy="14" r="2" fill="#c2410c"/>
-  <!-- Underline bar — anchoring the mark -->
-  <rect x="9" y="25" width="14" height="2" rx="1" fill="#c2410c" opacity="0.45"/>
+  <!-- Blue-slate background -->
+  <rect width="32" height="32" rx="6" fill="#3a5a78"/>
+  <!-- Clipboard body -->
+  <rect x="7" y="10" width="18" height="16" rx="2" fill="rgba(255,255,255,0.12)" stroke="white" stroke-width="1.5"/>
+  <!-- Clipboard clip at top -->
+  <rect x="12" y="7" width="8" height="5" rx="2.5" fill="#3a5a78" stroke="white" stroke-width="1.5"/>
+  <!-- Job listing lines -->
+  <line x1="11" y1="16" x2="21" y2="16" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+  <line x1="11" y1="20" x2="18" y2="20" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+  <line x1="11" y1="24" x2="19" y2="24" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
 </svg>

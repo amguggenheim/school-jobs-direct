@@ -196,7 +196,7 @@ function renderSingleROICard(container, r) {
           ${r.notRecognized
             ? 'Lane Not Recognized'
             : r.worthIt
-              ? `Worth It — Pays for itself in ${Math.round(r.breakEvenYears * 12)} months`
+              ? `Worth It<br><span style="font-weight:500;font-size:0.85em;">Pays for itself in ${Math.round(r.breakEvenYears * 12)} months</span>`
               : "Won't pay for itself before retirement"
           }
         </div>

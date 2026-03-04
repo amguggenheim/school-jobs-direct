@@ -633,7 +633,7 @@ input, select, button {
 .jobs-updated {
   font-size: 0.85rem;
   color: var(--warm-400);
-  margin-bottom: 8px;
+  margin: 0 0 24px;
   text-align: center;
   font-style: italic;
 }
@@ -2131,20 +2131,12 @@ input, select, button {
 
   .mobile-menu-btn {
     display: flex;
-  }
-
-  .nav-support-text {
-    display: none;
+    justify-self: end;
+    grid-column: 3;
   }
 
   .nav-support {
-    flex: none;
-    width: 34px;
-    height: 34px;
-    padding: 0;
-    justify-content: center;
-    border-radius: 50%;
-    margin-left: 4px;
+    display: none;
   }
 
   .search-section.sticky {
@@ -2279,12 +2271,12 @@ input, select, button {
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
-    padding: 16px 0;
+    padding: 16px 14px;
   }
 
   .job-card:hover {
     margin: 0;
-    padding: 16px 0;
+    padding: 16px 14px;
     border-radius: 0;
   }
 
@@ -2583,7 +2575,7 @@ input, select, button {
   /* District name: full width */
   .salary-results-table td:first-child {
     width: 100%;
-    font-size: 14px !important;
+    font-size: 12px !important;
   }
 
   /* Total salary: prominent */
@@ -3209,7 +3201,7 @@ body:has(.modal-overlay:not([style*="display: none"])) > *:not(.modal-overlay) {
 
   .jobs-updated {
     font-size: 0.75rem;
-    margin-bottom: 6px;
+    margin: 0 0 20px;
   }
 }
 
