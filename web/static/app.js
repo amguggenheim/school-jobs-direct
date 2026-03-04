@@ -620,7 +620,7 @@ function renderDistrictChips() {
 
     html += '<div class="alert-state-group">';
     html += '<div class="alert-state-header" onclick="toggleAlertState(\'' + escapeHTML(state).replace(/'/g, "\\'") + '\')">';
-    html += '<span class="position-group-arrow">' + (isStateOpen ? '&#9660;' : '&#9654;') + '</span>';
+    html += '<span class="position-group-arrow">' + (isStateOpen ? '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 4.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M4.5 2l5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>') + '</span>';
     html += '<span class="alert-state-label">' + escapeHTML(state) + '</span>';
     html += '<span class="alert-state-meta">' + stateTotalDistricts + ' districts' + stateCountBadge + '</span>';
     html += '</div>';
@@ -640,7 +640,7 @@ function renderDistrictChips() {
 
       html += '<div class="alert-region-group">';
       html += '<div class="alert-region-header" onclick="toggleAlertRegion(\'' + escapeHTML(region).replace(/'/g, "\\'") + '\')">';
-      html += '<span class="position-group-arrow">' + (isOpen ? '&#9660;' : '&#9654;') + '</span>';
+      html += '<span class="position-group-arrow">' + (isOpen ? '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 4.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M4.5 2l5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>') + '</span>';
       html += '<span class="position-group-label">' + escapeHTML(region) + ' (' + districts.length + ')' + countBadge + '</span>';
       html += '</div>';
       html += '<div class="alert-region-body" style="' + (isOpen ? '' : 'display:none') + '">';
@@ -752,7 +752,7 @@ function renderPositionPicker() {
 
     html += '<div class="position-group' + (isExpanded ? ' expanded' : '') + '">';
     html += '<div class="position-group-header" onclick="togglePositionGroup(\'' + catKey + '\')">';
-    html += '<span class="position-group-arrow">' + (isExpanded ? '&#9660;' : '&#9654;') + '</span>';
+    html += '<span class="position-group-arrow">' + (isExpanded ? '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 4.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M4.5 2l5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>') + '</span>';
     html += '<span class="position-group-label">' + escapeHTML(cat.label) + countBadge + '</span>';
     html += '<span class="position-group-actions">';
     html += '<span class="position-select-all" onclick="event.stopPropagation(); selectAllInCategory(\'' + catKey + '\')">All</span>';
@@ -1314,4 +1314,17 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Save last visit timestamp after a short delay (so NEW badges render first)
   setTimeout(saveLastVisit, 3000);
+
+  // Hint that category pills scroll horizontally on mobile
+  if (window.innerWidth <= 768) {
+    var pills = document.getElementById('category-pills');
+    if (pills) {
+      setTimeout(function() {
+        if (pills.scrollWidth > pills.clientWidth) {
+          pills.scrollBy({ left: 50, behavior: 'smooth' });
+          setTimeout(function() { pills.scrollBy({ left: -50, behavior: 'smooth' }); }, 500);
+        }
+      }, 1200);
+    }
+  }
 });

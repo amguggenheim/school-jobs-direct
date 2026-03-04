@@ -458,8 +458,24 @@ input, select, button {
   scrollbar-width: none;
   -ms-overflow-style: none;
   padding-bottom: 2px;
+  position: relative;
 }
 .category-pills::-webkit-scrollbar { display: none; }
+
+/* Scroll hint: right-fade gradient overlay on mobile */
+@media (max-width: 768px) {
+  .category-pills::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 2px;
+    width: 40px;
+    background: linear-gradient(to right, transparent, var(--cream) 85%);
+    pointer-events: none;
+    z-index: 2;
+  }
+}
 
 .pill {
   padding: 6px 18px;
@@ -1175,10 +1191,12 @@ input, select, button {
 }
 
 .position-group-arrow {
-  font-size: 0.7rem;
   color: var(--warm-400);
   width: 16px;
-  text-align: center;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 
@@ -2828,6 +2846,26 @@ input, select, button {
 
   .footer-disclaimer {
     font-size: 0.72rem;
+  }
+
+  /* Tool/mode selector — prevent overflow on all mobile */
+  .tool-selector,
+  .mode-selector {
+    display: flex !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .tool-btn,
+  .mode-btn {
+    flex: 1 !important;
+    padding: 8px 12px !important;
+    font-size: 0.88rem !important;
+    justify-content: center !important;
+  }
+
+  .tool-btn svg {
+    display: none !important;
   }
 }
 
