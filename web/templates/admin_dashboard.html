@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="/static/admin.css?v={{ sv }}">
   <style>
     /* Critical-path: keep auth overlay visible while CSS loads */
-    #key-overlay { position: fixed; inset: 0; background: #000000; z-index: 100; }
+    #key-overlay { position: fixed; inset: 0; background: #f5f0eb; z-index: 100; }
     #key-overlay.hidden { display: none; }
   </style>
 </head>
@@ -74,7 +74,7 @@
           <span class="scrape-running-indicator">⟳ Scraping...</span>
         </div>
         <div id="health-badge" class="status-loading" onclick="switchTab('scrape')" title="Click to view Scrape Audit">
-          ● Loading...
+          Loading...
         </div>
       </div>
     </div>

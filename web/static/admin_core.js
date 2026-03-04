@@ -170,12 +170,12 @@ function renderHealthBadge(data) {
   const badge = document.getElementById('health-badge');
   badge.className = 'status-' + data.status;
   const labels = {
-    no_data:  '— No Data',
-    healthy:  '● Healthy',
-    issues:   '● Warning',
-    critical: '● Issues',
+    no_data:  'No Data',
+    healthy:  'Healthy',
+    issues:   'Warning',
+    critical: 'Issues',
   };
-  badge.textContent = labels[data.status] || '● Unknown';
+  badge.textContent = labels[data.status] || 'Unknown';
 }
 
 // ── Analytics tab ─────────────────────────────────────────────────────────

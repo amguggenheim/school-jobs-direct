@@ -386,8 +386,9 @@ function displayResults(result) {
   const resultsDiv = document.getElementById('salary-results');
 
   let html = `
-    <div style="background: #faf8f5; border: 1px solid #ede5db; padding: clamp(16px, 4vw, 28px); border-radius: 10px; margin-bottom: 20px; text-align: center;">
-      <div style="font-size: clamp(12px, 3vw, 14px); color: #8c7a64; margin-bottom: 4px; word-break: break-word;">${result.district}</div>
+    <div style="background: #ffffff; border: 2px solid #c4b8a8; box-shadow: 0 4px 16px rgba(36,31,28,0.10); padding: clamp(20px, 4vw, 32px); border-radius: 10px; margin-bottom: 20px; text-align: center;">
+      <div style="margin-bottom: 10px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.35rem; font-weight: 700; color: #332e2a; letter-spacing: -0.01em;">One<span style="color: #3a5a78;">Board</span></div>
+      <div style="font-size: clamp(12px, 3vw, 14px); color: #8c7a64; margin-bottom: 6px; word-break: break-word;">${result.district}</div>
       <div style="font-size: clamp(28px, 9vw, 44px); font-weight: 700; margin-bottom: 2px; line-height: 1.1; color: #332e2a;">$${result.total_salary.toLocaleString()}</div>
     </div>
 
@@ -568,11 +569,11 @@ async function displayComparisonResults(results) {
   results.forEach((result, index) => {
     const isHighest = result.total_salary === highest;
     const isLowest = result.total_salary === lowest;
-    const bgColor = isHighest ? '#d9ede1' : isLowest ? '#f5f0eb' : index % 2 === 0 ? '#e8f2ec' : '#f8f8f6';
-    const borderLeft = isHighest ? '3px solid #5a9a72' : 'none';
+    const bgColor = isHighest ? '#d9ede1' : index % 2 === 0 ? '#f5f2ee' : '#faf8f5';
+    const borderLeft = isHighest ? '3px solid #332e2a' : 'none';
 
     html += `
-      <tr style="background: ${bgColor}; border-left: ${borderLeft}; border-bottom: 1px solid #cde5d5;">
+      <tr style="background: ${bgColor}; border-left: ${borderLeft}; border-bottom: 1px solid #c4b8a8;">
         <td style="padding: 10px 12px; font-weight: 600; color: #241f1c; font-size: 14px;">
           ${result.district}
           ${isHighest ? '<span style="color: #3a6b4e; font-size: 11px; margin-left: 6px; font-weight: 600;">Highest</span>' : ''}
