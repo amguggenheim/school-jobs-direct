@@ -680,6 +680,7 @@ async function displayComparisonResults(results) {
         </div>
       </div>
     </div>
+    </div>
 
     <!-- Lifetime earnings difference (separate box) -->
     <div style="background: #f9f9f8; border: 2px solid #c4b8a8; border-radius: 10px; padding: 24px; text-align: center; box-shadow: 0 4px 16px rgba(36,31,28,0.10);">
