@@ -92,20 +92,20 @@ function renderCompareAll(results, params) {
       <div style="font-size: clamp(14px, 3vw, 18px); font-weight: 600; margin-bottom: 24px; color: #56493c;">${credLine}</div>
       <div style="display: flex; justify-content: center; gap: clamp(16px, 4vw, 48px); flex-wrap: wrap;">
         <div>
-          <div style="font-size: 11px; color: #8c7a64; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Highest</div>
+          <div style="font-size: 11px; color: #5a7a96; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; font-weight: 600;">Highest</div>
           <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700; color: #3a5a78;">$${highest.toLocaleString()}</div>
           <div style="font-size: 12px; color: #56493c; margin-top: 2px;">${results[0].district}</div>
         </div>
         <div style="border-left: 1px solid #d6cbbf; height: 60px; align-self: center;"></div>
         <div>
-          <div style="font-size: 11px; color: #8c7a64; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Salary Range</div>
-          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700; color: #332e2a;">$${spread.toLocaleString()}</div>
-          <div style="font-size: 12px; color: #56493c; margin-top: 2px;">across ${results.length} districts</div>
+          <div style="font-size: 11px; color: #8c7a64; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; font-weight: 600;">Range</div>
+          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700; color: #56493c;">$${spread.toLocaleString()}</div>
+          <div style="font-size: 12px; color: #8c7a64; margin-top: 2px;">${results.length} districts</div>
         </div>
         <div style="border-left: 1px solid #d6cbbf; height: 60px; align-self: center;"></div>
         <div>
-          <div style="font-size: 11px; color: #8c7a64; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Lowest</div>
-          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700; color: #332e2a;">$${lowest.toLocaleString()}</div>
+          <div style="font-size: 11px; color: #8c7a64; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; font-weight: 600;">Lowest</div>
+          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700; color: #8c7a64;">$${lowest.toLocaleString()}</div>
           <div style="font-size: 12px; color: #56493c; margin-top: 2px;">${results[results.length - 1].district}</div>
         </div>
       </div>

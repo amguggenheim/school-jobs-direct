@@ -154,8 +154,8 @@ function renderSingleROICard(container, r) {
 
   let html = `
     <div style="background: #faf8f5; border: 1px solid #ede5db; padding: clamp(20px, 5vw, 28px) clamp(16px, 5vw, 32px); border-radius: 10px; margin-bottom: 20px; text-align: center;">
-      <div style="margin-bottom: 12px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.2rem; font-weight: 700; color: #332e2a;">One<span style="color: #3a5a78;">Board</span></div>
-      <div style="font-family: 'Playfair Display', Georgia, serif; font-size: clamp(1.1rem, 4vw, 1.35rem); font-weight: 700; margin-bottom: 4px; color: #332e2a;">${r.district}</div>
+      <div style="margin-bottom: 10px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.45rem; font-weight: 700; color: #332e2a;">One<span style="color: #3a5a78;">Board</span></div>
+      <div style="font-size: clamp(1.1rem, 4vw, 1.35rem); font-weight: 700; margin-bottom: 4px; color: #332e2a;">${r.district}</div>
       <div style="font-size: clamp(0.85rem, 3vw, 1rem); color: #56493c; margin-bottom: 8px;">${laneLabel}</div>
       <div style="font-size: clamp(0.75rem, 2.5vw, 0.85rem); color: #8c7a64; line-height: 1.4;">${r.experience} yrs experience &nbsp;•&nbsp; $${r.degreeCost.toLocaleString()} investment &nbsp;•&nbsp; ${r.yearsRemaining} yrs remaining</div>
     </div>
@@ -291,8 +291,8 @@ function renderMultiROIView(container, results, requestedDistricts) {
   // --- Header card ---
   html += `
     <div style="background: #faf8f5; border: 1px solid #ede5db; padding: clamp(20px, 5vw, 28px) clamp(16px, 5vw, 32px); border-radius: 10px; margin-bottom: 20px; text-align: center;">
-      <div style="margin-bottom: 12px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.2rem; font-weight: 700; color: #332e2a;">One<span style="color: #3a5a78;">Board</span></div>
-      <div style="font-family: 'Playfair Display', Georgia, serif; font-size: clamp(1.1rem, 4vw, 1.35rem); font-weight: 700; margin-bottom: 4px; color: #332e2a;">Degree ROI Comparison</div>
+      <div style="margin-bottom: 10px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.45rem; font-weight: 700; color: #332e2a;">One<span style="color: #3a5a78;">Board</span></div>
+      <div style="font-size: clamp(1.1rem, 4vw, 1.35rem); font-weight: 700; margin-bottom: 4px; color: #332e2a;">Degree ROI Comparison</div>
       <div style="font-size: clamp(0.85rem, 3vw, 1rem); color: #56493c; margin-bottom: 8px;">${best.currentLane} → ${best.targetLane} &nbsp;•&nbsp; ${sorted.length} districts</div>
       <div style="font-size: clamp(0.75rem, 2.5vw, 0.85rem); color: #8c7a64; line-height: 1.4;">${best.experience} yrs experience &nbsp;•&nbsp; $${best.degreeCost.toLocaleString()} investment &nbsp;•&nbsp; ${best.yearsRemaining} yrs remaining</div>
     </div>`;
