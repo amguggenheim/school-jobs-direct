@@ -63,6 +63,54 @@ function updateNBCTCalculateButton() {
   btn.disabled = !valid;
 }
 
+// ── Fetch NBCT data for a single district (4 calls, paired) ──────────────────
+async function _fetchNBCTForDistrict(district, experience, lane, yearsRemaining) {
+  // First pair: salary with/without NBCT
+  const [withNBCT, withoutNBCT] = await Promise.all([
+    fetch('/api/calculate-salary', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ district, experience, lane, nbct: true })
+    }).then(r => r.ok ? r.json() : null),
+    fetch('/api/calculate-salary', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ district, experience, lane, nbct: false })
+    }).then(r => r.ok ? r.json() : null)
+  ]);
+
+  if (!withNBCT || !withoutNBCT) return null;
+
+  // Second pair: lifetime with/without NBCT
+  const [lifetimeWith, lifetimeWithout] = await Promise.all([
+    fetch('/api/calculate-lifetime-earnings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ district, experience, lane, nbct: true, years_remaining: yearsRemaining })
+    }).then(r => r.ok ? r.json() : null),
+    fetch('/api/calculate-lifetime-earnings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ district, experience, lane, nbct: false, years_remaining: yearsRemaining })
+    }).then(r => r.ok ? r.json() : null)
+  ]);
+
+  const annualGain = withNBCT.total_salary - withoutNBCT.total_salary;
+  const lifetimeGain = (lifetimeWith && lifetimeWithout)
+    ? lifetimeWith.lifetime_earnings - lifetimeWithout.lifetime_earnings
+    : annualGain * yearsRemaining;
+
+  return {
+    district,
+    annualGain,
+    lifetimeGain,
+    salaryWithNBCT: withNBCT.total_salary,
+    salaryWithoutNBCT: withoutNBCT.total_salary,
+    lane: withNBCT.lane,
+    yearsRemaining
+  };
+}
+
 // ── Calculate NBCT value ─────────────────────────────────────────────────────
 async function calculateNBCT() {
   const expInput = document.getElementById('nbct-experience');
@@ -83,54 +131,18 @@ async function calculateNBCT() {
   btn.textContent = 'Calculating...';
 
   try {
-    const results = await Promise.all(districts.map(async district => {
-      // Parallel: salary with NBCT, without NBCT, lifetime with, lifetime without
-      const [withNBCT, withoutNBCT, lifetimeWith, lifetimeWithout] = await Promise.all([
-        fetch('/api/calculate-salary', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ district, experience, lane, nbct: true })
-        }).then(r => r.ok ? r.json() : null),
+    // Process districts sequentially to avoid rate-limit bursts
+    const results = [];
+    for (const district of districts) {
+      try {
+        const r = await _fetchNBCTForDistrict(district, experience, lane, yearsRemaining);
+        if (r) results.push(r);
+      } catch (err) {
+        console.error(`NBCT fetch failed for ${district}:`, err);
+      }
+    }
 
-        fetch('/api/calculate-salary', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ district, experience, lane, nbct: false })
-        }).then(r => r.ok ? r.json() : null),
-
-        fetch('/api/calculate-lifetime-earnings', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ district, experience, lane, nbct: true, years_remaining: yearsRemaining })
-        }).then(r => r.ok ? r.json() : null),
-
-        fetch('/api/calculate-lifetime-earnings', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ district, experience, lane, nbct: false, years_remaining: yearsRemaining })
-        }).then(r => r.ok ? r.json() : null)
-      ]);
-
-      if (!withNBCT || !withoutNBCT) return null;
-
-      const annualGain = withNBCT.total_salary - withoutNBCT.total_salary;
-      const lifetimeGain = (lifetimeWith && lifetimeWithout)
-        ? lifetimeWith.lifetime_earnings - lifetimeWithout.lifetime_earnings
-        : annualGain * yearsRemaining;
-
-      return {
-        district,
-        annualGain,
-        lifetimeGain,
-        salaryWithNBCT: withNBCT.total_salary,
-        salaryWithoutNBCT: withoutNBCT.total_salary,
-        lane: withNBCT.lane,
-        yearsRemaining
-      };
-    }));
-
-    const valid = results.filter(r => r !== null);
-    if (valid.length === 0) {
+    if (results.length === 0) {
       alert('Unable to calculate NBCT value for the selected districts.');
       return;
     }
@@ -138,7 +150,7 @@ async function calculateNBCT() {
     // Save state for slider recalculation
     window.nbctCalcState = { districts, lane, experience };
 
-    displayNBCTResults(valid);
+    displayNBCTResults(results);
 
     // Show results, hide step 1
     document.getElementById('nbct-step-1').style.display = 'none';
@@ -160,6 +172,7 @@ function displayNBCTResults(results) {
   const sorted = [...results].sort((a, b) => b.annualGain - a.annualGain);
   const best = sorted[0];
   const yearsRemaining = sorted[0].yearsRemaining;
+  const hasAnyNoGain = sorted.some(r => r.annualGain <= 0);
 
   const laneLabels = {
     'BA': "Bachelor's", 'MA': "Master's", 'PhD': 'Doctorate (PhD)', 'EdD': 'Doctorate (EdD)'
@@ -189,13 +202,13 @@ function displayNBCTResults(results) {
   // Per-district cards
   sorted.forEach(r => {
     const hasGain = r.annualGain > 0;
-    const cardBg = hasGain ? '#f9f9f8' : '#fffbeb';
-    const cardBorder = hasGain ? '#c4b8a8' : '#f59e0b';
-    const cardClass = hasGain ? '' : ' nbct-warning-card';
+    const cardBg = hasGain ? '#f9f9f8' : '#f9f9f8';
+    const cardBorder = hasGain ? '#c4b8a8' : '#d6cbbf';
+    const nameSuffix = hasGain ? '' : '<span style="color:#b45309;font-size:0.85em;"> *</span>';
 
     html += `
-      <div class="${cardClass}" style="background: ${cardBg}; border: 2px solid ${cardBorder}; border-radius: 10px; padding: 20px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(36,31,28,0.06);">
-        <div style="font-size: 1rem; font-weight: 700; color: #241f1c; margin-bottom: 8px;">${r.district}</div>`;
+      <div style="background: ${cardBg}; border: 2px solid ${cardBorder}; border-radius: 10px; padding: 20px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(36,31,28,0.06);${hasGain ? '' : ' opacity: 0.65;'}">
+        <div style="font-size: 1rem; font-weight: 700; color: #241f1c; margin-bottom: 8px;">${r.district}${nameSuffix}</div>`;
 
     if (hasGain) {
       html += `
@@ -214,17 +227,22 @@ function displayNBCTResults(results) {
         <div style="font-size: 0.8rem; color: #8c7a64; margin-top: 10px;">Salary: $${r.salaryWithoutNBCT.toLocaleString()} &rarr; $${r.salaryWithNBCT.toLocaleString()} with NBCT</div>`;
     } else {
       html += `
-        <div style="background: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px; padding: 12px 16px; display: flex; align-items: flex-start; gap: 10px;">
-          <span style="font-size: 1.2rem; flex-shrink: 0; line-height: 1;">&#9888;</span>
-          <div>
-            <div style="font-weight: 600; color: #92400e; font-size: 0.9rem;">${r.district} does not currently offer an NBCT stipend bonus</div>
-            <div style="font-size: 0.8rem; color: #b45309; margin-top: 4px;">Salary stays at $${r.salaryWithoutNBCT.toLocaleString()} regardless of NBCT status.</div>
-          </div>
+        <div style="font-size: 0.85rem; color: #8c7a64; font-style: italic;">
+          No NBCT stipend &mdash; salary stays at $${r.salaryWithoutNBCT.toLocaleString()}
         </div>`;
     }
 
     html += `</div>`;
   });
+
+  // Footnote for asterisked districts
+  if (hasAnyNoGain) {
+    const noGainNames = sorted.filter(r => r.annualGain <= 0).map(r => r.district);
+    html += `
+      <div style="margin-top: 8px; font-size: 0.78rem; color: #b45309; font-style: italic;">
+        * ${noGainNames.join(', ')} ${noGainNames.length === 1 ? 'does' : 'do'} not currently offer an NBCT stipend bonus. Confirm with district HR.
+      </div>`;
+  }
 
   // Footer note
   html += `
@@ -250,53 +268,18 @@ async function updateNBCTYearsSlider(years) {
   const container = document.getElementById('nbct-results-content');
   if (container) container.innerHTML = '<p style="text-align:center;padding:40px;color:#666;">Recalculating...</p>';
 
-  const results = await Promise.all(districts.map(async district => {
-    const [withNBCT, withoutNBCT, lifetimeWith, lifetimeWithout] = await Promise.all([
-      fetch('/api/calculate-salary', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ district, experience, lane, nbct: true })
-      }).then(r => r.ok ? r.json() : null),
+  // Process districts sequentially to avoid rate-limit bursts
+  const results = [];
+  for (const district of districts) {
+    try {
+      const r = await _fetchNBCTForDistrict(district, experience, lane, yrs);
+      if (r) results.push(r);
+    } catch (err) {
+      console.error(`NBCT slider recalc failed for ${district}:`, err);
+    }
+  }
 
-      fetch('/api/calculate-salary', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ district, experience, lane, nbct: false })
-      }).then(r => r.ok ? r.json() : null),
-
-      fetch('/api/calculate-lifetime-earnings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ district, experience, lane, nbct: true, years_remaining: yrs })
-      }).then(r => r.ok ? r.json() : null),
-
-      fetch('/api/calculate-lifetime-earnings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ district, experience, lane, nbct: false, years_remaining: yrs })
-      }).then(r => r.ok ? r.json() : null)
-    ]);
-
-    if (!withNBCT || !withoutNBCT) return null;
-
-    const annualGain = withNBCT.total_salary - withoutNBCT.total_salary;
-    const lifetimeGain = (lifetimeWith && lifetimeWithout)
-      ? lifetimeWith.lifetime_earnings - lifetimeWithout.lifetime_earnings
-      : annualGain * yrs;
-
-    return {
-      district,
-      annualGain,
-      lifetimeGain,
-      salaryWithNBCT: withNBCT.total_salary,
-      salaryWithoutNBCT: withoutNBCT.total_salary,
-      lane: withNBCT.lane,
-      yearsRemaining: yrs
-    };
-  }));
-
-  const valid = results.filter(r => r !== null);
-  if (valid.length > 0) displayNBCTResults(valid);
+  if (results.length > 0) displayNBCTResults(results);
 }
 
 // ── Reset ────────────────────────────────────────────────────────────────────
