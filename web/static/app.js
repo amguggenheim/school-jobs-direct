@@ -497,7 +497,27 @@ function toggleCategoryPill(value) {
     }
   }
   renderCategoryPills();
+  updateCategoryEmailNudge();
   applyFilters();
+}
+
+function updateCategoryEmailNudge() {
+  var nudge = document.getElementById('category-email-nudge');
+  var link = document.getElementById('category-email-link');
+  if (!nudge || !link) return;
+  if (selectedCategories.size === 0) {
+    nudge.style.display = 'none';
+    return;
+  }
+  var labels = [];
+  for (var i = 0; i < CATEGORY_OPTIONS.length; i++) {
+    if (selectedCategories.has(CATEGORY_OPTIONS[i].value)) {
+      labels.push(CATEGORY_OPTIONS[i].label);
+    }
+  }
+  var label = labels.length === 1 ? labels[0].toLowerCase() : 'matching';
+  link.textContent = 'Get new ' + label + ' jobs by email';
+  nudge.style.display = 'block';
 }
 
 // ===== Stagger Reveal Animation =====
