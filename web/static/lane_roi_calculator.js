@@ -68,9 +68,9 @@ async function calculateLaneROI(district, currentLane, targetLane, experience, d
     if (!data) return null;
 
     const notRecognized = data.total_ma <= data.total_ba;
-    const annualIncrease = notRecognized ? 0 : Math.round((data.total_ma - data.total_ba) / yearsRemaining);
-    const percentIncrease = annualIncrease > 0
-      ? (annualIncrease / Math.round(data.total_ba / yearsRemaining)) * 100
+    const annualIncrease = notRecognized ? 0 : Math.round(data.current_year_ma - data.current_year_ba);
+    const percentIncrease = annualIncrease > 0 && data.current_year_ba > 0
+      ? (annualIncrease / data.current_year_ba) * 100
       : 0;
     const breakEvenYears = data.break_even_value ?? 999;
     const worthIt = !notRecognized && data.verdict === 'YES' && breakEvenYears < yearsRemaining;
@@ -81,8 +81,8 @@ async function calculateLaneROI(district, currentLane, targetLane, experience, d
       targetLane,
       actualLane: data.target_lane,
       experience,
-      currentSalary: Math.round(data.total_ba / yearsRemaining),
-      targetSalary: Math.round(data.total_ma / yearsRemaining),
+      currentSalary: data.current_year_ba,
+      targetSalary: data.current_year_ma,
       annualIncrease,
       breakEvenYears,
       lifetimeGain: data.lifetime_gain,

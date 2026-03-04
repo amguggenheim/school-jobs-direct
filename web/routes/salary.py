@@ -416,6 +416,8 @@ def get_roi_verdict(
     total_ma = 0.0
     cumulative_gap = 0.0
     break_even_value: float | None = None
+    current_year_ba = _lookup(ba_json, current_step)
+    current_year_ma = _lookup(ma_json, current_step)
 
     for n in range(years_left):
         step = current_step + n
@@ -453,6 +455,8 @@ def get_roi_verdict(
         "verdict": "YES" if lifetime_gain > 0 else "NO",
         "total_ba": round(total_ba),
         "total_ma": round(total_ma),
+        "current_year_ba": round(current_year_ba),
+        "current_year_ma": round(current_year_ma),
         "cola_rate": cola_rate,
     }
 
