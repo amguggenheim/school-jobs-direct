@@ -1096,7 +1096,7 @@ function renderSalary(data) {
       <div class="stat-label">Total Salary Rows</div>
       <div class="stat-value">${totalRows.toLocaleString()}</div>
     </div>
-    <div class="stat-card ${issueCount > 0 ? 'alert' : ''}">
+    <div class="stat-card ${issueCount > 0 ? 'warn' : ''}">
       <div class="stat-label">Flagged Districts</div>
       <div class="stat-value">${issueCount}</div>
     </div>

@@ -250,14 +250,14 @@ body {
   background: radial-gradient(circle at top right, rgba(58,90,120,0.06), transparent 70%);
   pointer-events: none;
 }
-.stat-card.alert { border-top-color: #ef4444; }
-.stat-card.alert::after { background: radial-gradient(circle at top right, rgba(239,68,68,0.06), transparent 70%); }
-.stat-card.warn { border-top-color: #f59e0b; }
-.stat-card.warn::after { background: radial-gradient(circle at top right, rgba(245,158,11,0.06), transparent 70%); }
+.stat-card.alert { border-top-color: #9b2c2c; }
+.stat-card.alert::after { background: radial-gradient(circle at top right, rgba(155,44,44,0.06), transparent 70%); }
+.stat-card.warn { border-top-color: #c2410c; }
+.stat-card.warn::after { background: radial-gradient(circle at top right, rgba(194,65,12,0.06), transparent 70%); }
 .stat-label { font-size: 11px; color: #6b5c4d; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 600; }
 .stat-value { font-family: 'Playfair Display', Georgia, serif; font-size: 1.8rem; font-weight: 700; color: #241f1c; letter-spacing: -0.5px; }
-.stat-card.alert .stat-value { color: #dc2626; }
-.stat-card.warn .stat-value { color: #d97706; }
+.stat-card.alert .stat-value { color: #9b2c2c; }
+.stat-card.warn .stat-value { color: #c2410c; }
 
 .section {
   background: white;

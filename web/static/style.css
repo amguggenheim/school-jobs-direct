@@ -23,6 +23,8 @@
   --accent-hover: #2d4760;
   --accent-light: #edf2f7;
 
+  accent-color: #3a5a78;
+
   /* Category colors — earth-toned, muted */
   --cat-exec-bg: #f0e6e2;        --cat-exec-text: #6a2a1e;        --cat-exec-border: #c8907a;
   --cat-senior-bg: #e2ecec;      --cat-senior-text: #1e4848;      --cat-senior-border: #80b0b0;
