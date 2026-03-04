@@ -627,19 +627,21 @@ async function displayComparisonResults(results) {
       return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;border-bottom:1px solid #d6cbbf;">${r.district}</td><td style="padding:8px 12px;font-size:13px;color:#56493c;white-space:pre-line;border-bottom:1px solid #d6cbbf;">${text}</td></tr>`;
     }).join('');
     longevitySection = `
-      <details style="border-top:1px solid #d6cbbf;background:#f5f0eb;">
-        <summary style="padding:10px 16px;font-size:13px;font-weight:600;color:#56493c;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
-          Longevity Bonuses
-          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#8c7a64;">not included in salary figures above</span>
-        </summary>
-        <div style="padding:0 16px 14px;">
-          <div style="font-size:11px;color:#6b5c4d;margin-bottom:10px;">Based on years at that specific district.</div>
-          <table style="width:100%;border-collapse:collapse;">
-            <thead><tr style="background:#f5f0eb;"><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">District</th><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">Longevity Bonuses</th></tr></thead>
-            <tbody>${longevityRows}</tbody>
-          </table>
-        </div>
-      </details>`;
+      <div style="background:#f9f9f8;border:2px solid #c4b8a8;border-radius:10px;overflow:hidden;box-shadow:0 4px 16px rgba(36,31,28,0.10);">
+        <details>
+          <summary style="padding:12px 16px;font-size:13px;font-weight:600;color:#56493c;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+            Longevity Bonuses
+            <span style="margin-left:auto;font-size:11px;font-weight:400;color:#8c7a64;">not included in salary figures above</span>
+          </summary>
+          <div style="padding:0 16px 14px;border-top:1px solid #d6cbbf;">
+            <div style="font-size:11px;color:#6b5c4d;margin:10px 0;">Based on years at that specific district.</div>
+            <table style="width:100%;border-collapse:collapse;">
+              <thead><tr style="background:#f5f0eb;"><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">District</th><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">Longevity Bonuses</th></tr></thead>
+              <tbody>${longevityRows}</tbody>
+            </table>
+          </div>
+        </details>
+      </div>`;
   }
 
   // Further incentives section
@@ -650,28 +652,28 @@ async function displayComparisonResults(results) {
       `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;border-bottom:1px solid #d6cbbf;">${r.district}</td><td style="padding:8px 12px;font-size:13px;color:#56493c;white-space:pre-line;border-bottom:1px solid #d6cbbf;">${r.further_incentives_notes.trim()}</td></tr>`
     ).join('');
     furtherIncentivesSection = `
-      <details style="border-top:1px solid #d6cbbf;background:#f5f0eb;">
-        <summary style="padding:10px 16px;font-size:13px;font-weight:600;color:#56493c;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
-          Further Incentives
-          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#8c7a64;">school-type / location bonuses — verify with district</span>
-        </summary>
-        <div style="padding:0 16px 14px;">
-          <table style="width:100%;border-collapse:collapse;">
-            <thead><tr style="background:#f5f0eb;"><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">District</th><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">Further Incentives</th></tr></thead>
-            <tbody>${fiRows}</tbody>
-          </table>
-        </div>
-      </details>`;
+      <div style="background:#f9f9f8;border:2px solid #c4b8a8;border-radius:10px;overflow:hidden;box-shadow:0 4px 16px rgba(36,31,28,0.10);">
+        <details>
+          <summary style="padding:12px 16px;font-size:13px;font-weight:600;color:#56493c;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+            Further Incentives
+            <span style="margin-left:auto;font-size:11px;font-weight:400;color:#8c7a64;">school-type / location bonuses — verify with district</span>
+          </summary>
+          <div style="padding:0 16px 14px;border-top:1px solid #d6cbbf;">
+            <table style="width:100%;border-collapse:collapse;">
+              <thead><tr style="background:#f5f0eb;"><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">District</th><th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">Further Incentives</th></tr></thead>
+              <tbody>${fiRows}</tbody>
+            </table>
+          </div>
+        </details>
+      </div>`;
   }
 
   html += `
         </tbody>
       </table>
-      ${longevitySection}
-      ${furtherIncentivesSection}
 
       <!-- OneBoard footer -->
-      <div style="padding: 14px 24px; background: #f5f0eb; text-align: center; border-top: 1px solid #ddd5c8;">
+      <div style="padding: 14px 24px; background: #f9f9f8; text-align: center; border-top: 1px solid #ddd5c8;">
         <div style="font-size: 12px; color: #8c7a64; font-style: italic;">
           Based on 2025-2026 salary schedules. Verify with district HR.
         </div>
@@ -682,9 +684,12 @@ async function displayComparisonResults(results) {
     </div>
     </div>
 
+    ${longevitySection}
+    ${furtherIncentivesSection}
+
     <!-- Lifetime earnings difference (separate box) -->
     <div style="background: #f9f9f8; border: 2px solid #c4b8a8; border-radius: 10px; padding: 24px; text-align: center; box-shadow: 0 4px 16px rgba(36,31,28,0.10);">
-      <div style="font-size: 11px; color: #9c8870; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; margin-bottom: 8px;">Lifetime Earnings Difference</div>
+      <div style="font-size: 14px; color: #9c8870; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; margin-bottom: 8px;">Lifetime Earnings Difference</div>
       <div id="lifetime-diff-districts" style="font-size: 13px; color: #6b5c4d; margin-bottom: 6px;"></div>
       <div id="lifetime-diff-amount" style="font-size: clamp(26px, 6vw, 36px); font-weight: 700; color: #332e2a;"></div>
       <div id="lifetime-diff-context" style="font-size: 13px; color: #8c7a64; margin-top: 4px;"></div>
