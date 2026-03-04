@@ -72,7 +72,7 @@
             <path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H6"/>
             <path d="M12 18V6"/>
           </svg>
-          <span>Salary Calculator</span>
+          <span class="tool-label-full">Salary Calculator</span><span class="tool-label-short" style="display:none;">Salary</span>
         </button>
         <button id="tool-roi" class="tool-btn" onclick="switchTool('roi')" style="padding: 10px 28px; border: none; background: transparent; border-radius: 6px; cursor: pointer; font-weight: 600; color: #6b5c4d; transition: all 0.2s; display: flex; align-items: center; gap: 8px;">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -81,7 +81,15 @@
             <path d="M13 17V5"/>
             <path d="M8 17v-3"/>
           </svg>
-          <span>Degree ROI Calculator</span>
+          <span class="tool-label-full">Degree ROI Calculator</span><span class="tool-label-short" style="display:none;">Degree ROI</span>
+        </button>
+        <button id="tool-nbct" class="tool-btn" onclick="switchTool('nbct')" style="padding: 10px 28px; border: none; background: transparent; border-radius: 6px; cursor: pointer; font-weight: 600; color: #6b5c4d; transition: all 0.2s; display: flex; align-items: center; gap: 8px;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 15l-2-2m0 0l2-2m-2 2h8"/>
+            <path d="M22 12c0 5.523-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2s10 4.477 10 10z"/>
+            <path d="M8 12l2 2 4-4"/>
+          </svg>
+          <span class="tool-label-full">NBCT Calculator</span><span class="tool-label-short" style="display:none;">NBCT</span>
         </button>
       </div>
     </div>
@@ -336,6 +344,81 @@
     </div>
     <!-- End Degree ROI Section -->
 
+    <!-- NBCT Calculator Section -->
+    <div id="nbct-calculator-section" style="display: none;">
+      <h1 style="color: #241f1c; margin-bottom: 6px; text-align: center;">NBCT Value Calculator</h1>
+      <p style="color:#6b5c4d;font-size:14px;margin-bottom:28px;text-align:center;">See how much National Board Certification is worth across districts.</p>
+
+      <div class="salary-wizard">
+        <!-- NBCT Step 1: Education + Experience + Districts -->
+        <div class="wizard-step" id="nbct-step-1">
+          <div style="font-size:12px;color:#8c7a64;font-weight:600;letter-spacing:0.5px;margin-bottom:4px;">STEP 1 OF 2</div>
+          <h3 style="color: #44403c; margin-bottom: 16px;">Your Info & Districts</h3>
+
+          <div class="form-group">
+            <label>Highest education level</label>
+            <div class="chips-container" style="flex-direction: column; align-items: stretch;">
+              <span class="chip chip-option" data-value="BA" onclick="nbctSelectLane('BA')">Bachelor's Degree (BA/BS)</span>
+              <span class="chip chip-option" data-value="MA" onclick="nbctSelectLane('MA')">Master's Degree (MA/MS)</span>
+              <span class="chip chip-option" data-value="PhD" onclick="nbctSelectLane('PhD')">Doctoral Degree (PhD)</span>
+              <span class="chip chip-option" data-value="EdD" onclick="nbctSelectLane('EdD')">Doctoral Degree (EdD)</span>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="nbct-experience">Years of teaching experience</label>
+            <input type="number" id="nbct-experience" min="0" max="40" placeholder="10" class="form-control">
+          </div>
+
+          <div class="form-group">
+            <label>Select 1-4 districts to compare</label>
+            <div id="nbct-district-list" style="max-height: 300px; overflow-y: auto; border: 1px solid #d6cbbf; border-radius: 4px; padding: 12px;">
+              <p style="color: #6b5c4d; font-size: 14px;">Loading districts...</p>
+            </div>
+            <p style="margin-top: 8px; font-size: 13px; color: #6b5c4d;" id="nbct-district-count">Select 1-4 districts</p>
+          </div>
+
+          <button class="btn btn-primary btn-lg" onclick="calculateNBCT()" id="nbct-calculate-btn" disabled>Calculate NBCT Value</button>
+        </div>
+
+        <!-- NBCT Results -->
+        <div class="wizard-step" id="nbct-results" style="display:none;">
+          <div id="nbct-results-content"></div>
+
+          <!-- Career length slider -->
+          <div id="nbct-years-section" style="background: #f5f0eb; padding: clamp(14px, 4vw, 24px); border-radius: 8px; max-width: 500px; margin: 24px auto 0;">
+            <label for="nbct-years-slider" style="display: block; margin-bottom: 12px; font-weight: 600; color: #44403c;">Recalculate for Different Career Length:</label>
+            <input
+              type="range"
+              id="nbct-years-slider"
+              class="timeline-slider"
+              min="5"
+              max="35"
+              step="5"
+              value="25"
+              oninput="updateNBCTYearsSlider(this.value)"
+              style="width: 100%;"
+            >
+            <div style="display: flex; justify-content: space-between; margin-top: 8px; font-size: 0.85rem; color: #6b5c4d;">
+              <span>5yr</span>
+              <span>10yr</span>
+              <span>15yr</span>
+              <span>20yr</span>
+              <span>25yr</span>
+              <span>30yr</span>
+              <span>35yr</span>
+            </div>
+            <div id="nbct-years-value" style="text-align: center; margin-top: 12px; font-size: 1.1rem; font-weight: 600; color: #241f1c;">25 years</div>
+          </div>
+
+          <div style="text-align:center; margin-top: 24px;">
+            <button class="btn btn-primary" onclick="resetNBCTCalculator()">Calculate Another</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- End NBCT Calculator Section -->
+
   </div>
 
   <!-- FAQ Link -->
@@ -370,6 +453,7 @@
   <script src="/static/comparison_card.js?v={{ sv }}"></script>
   <script src="/static/salary_calculator.js?v={{ sv }}"></script>
   <script src="/static/lane_roi_calculator.js?v={{ sv }}"></script>
+  <script src="/static/nbct_calculator.js?v={{ sv }}"></script>
   <script>
     // Dynamically populate district dropdowns from salary data in DB
     (function loadSalaryDistricts() {
@@ -432,6 +516,28 @@
               roiContainer.appendChild(section);
             });
           }
+
+          // NBCT district checkboxes
+          const nbctContainer = document.getElementById('nbct-district-list');
+          if (nbctContainer) {
+            nbctContainer.innerHTML = '';
+            groups.forEach(g => {
+              const section = document.createElement('div');
+              section.style.marginBottom = '12px';
+              section.innerHTML = '<strong style="color:#44403c;font-size:14px;">' + g.region + '</strong>';
+              const inner = document.createElement('div');
+              inner.style.marginTop = '8px';
+              g.districts.forEach(name => {
+                const lbl = document.createElement('label');
+                lbl.style.cssText = 'display:block;padding:4px 0;cursor:pointer;';
+                lbl.innerHTML = '<input type="checkbox" name="nbct-district" value="' +
+                  name.replace(/"/g, '&quot;') + '" onchange="updateNBCTDistrictCount()"> ' + name;
+                inner.appendChild(lbl);
+              });
+              section.appendChild(inner);
+              nbctContainer.appendChild(section);
+            });
+          }
         })
         .then(() => {
           // Auto-select district from ?district= URL param (ghost page CTA links here)
@@ -475,34 +581,44 @@
 
     // Tool Switcher
     function switchTool(tool) {
-      const salaryBtn = document.getElementById('tool-salary');
-      const roiBtn = document.getElementById('tool-roi');
-      const salarySection = document.getElementById('salary-calculator-section');
-      const roiSection = document.getElementById('lane-roi-section');
+      const btns = ['tool-salary', 'tool-roi', 'tool-nbct'];
+      const sections = {
+        salary: 'salary-calculator-section',
+        roi: 'lane-roi-section',
+        nbct: 'nbct-calculator-section'
+      };
 
-      if (tool === 'salary') {
-        salaryBtn.classList.add('tool-active');
-        roiBtn.classList.remove('tool-active');
-        salaryBtn.style.background = 'white';
-        salaryBtn.style.color = '#332e2a';
-        salaryBtn.style.boxShadow = '0 1px 3px rgba(36,31,28,0.1)';
-        roiBtn.style.background = 'transparent';
-        roiBtn.style.color = '#8c7a64';
-        roiBtn.style.boxShadow = 'none';
-        salarySection.style.display = 'block';
-        roiSection.style.display = 'none';
-      } else {
-        roiBtn.classList.add('tool-active');
-        salaryBtn.classList.remove('tool-active');
-        roiBtn.style.background = 'white';
-        roiBtn.style.color = '#332e2a';
-        roiBtn.style.boxShadow = '0 1px 3px rgba(36,31,28,0.1)';
-        salaryBtn.style.background = 'transparent';
-        salaryBtn.style.color = '#8c7a64';
-        salaryBtn.style.boxShadow = 'none';
-        salarySection.style.display = 'none';
-        roiSection.style.display = 'block';
-        // Ensure ROI wizard is in a clean visible state
+      // Reset all buttons
+      btns.forEach(id => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.classList.remove('tool-active');
+        btn.style.background = 'transparent';
+        btn.style.color = '#8c7a64';
+        btn.style.boxShadow = 'none';
+      });
+
+      // Hide all sections
+      Object.values(sections).forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+      });
+
+      // Activate selected button
+      const activeBtn = document.getElementById('tool-' + tool);
+      if (activeBtn) {
+        activeBtn.classList.add('tool-active');
+        activeBtn.style.background = 'white';
+        activeBtn.style.color = '#332e2a';
+        activeBtn.style.boxShadow = '0 1px 3px rgba(36,31,28,0.1)';
+      }
+
+      // Show selected section
+      const activeSection = document.getElementById(sections[tool]);
+      if (activeSection) activeSection.style.display = 'block';
+
+      // Reset ROI wizard to step 1 when switching to it
+      if (tool === 'roi') {
         document.querySelectorAll('#lane-roi-section .wizard-step').forEach(s => s.style.display = 'none');
         document.getElementById('roi-step-1').style.display = 'block';
       }
@@ -598,6 +714,24 @@
     }
 
     function roiNextStep(step) {
+      // Validate ROI step 2 fields before advancing to step 3
+      if (step === 3) {
+        const expInput = document.getElementById('roi-experience');
+        const costInput = document.getElementById('roi-degree-cost');
+        let hasError = false;
+        if (!expInput.value || parseInt(expInput.value) < 0) {
+          expInput.classList.add('input-error');
+          if (!hasError) expInput.focus();
+          hasError = true;
+        }
+        if (!costInput.value || parseInt(costInput.value) <= 0) {
+          costInput.classList.add('input-error');
+          if (!hasError) costInput.focus();
+          hasError = true;
+        }
+        if (hasError) return;
+      }
+
       // Hide all steps
       for (let i = 1; i <= 3; i++) {
         document.getElementById(`roi-step-${i}`).style.display = 'none';
@@ -612,6 +746,10 @@
         const experienceInput = document.getElementById('roi-experience');
         const costInput = document.getElementById('roi-degree-cost');
         const yearsInput = document.getElementById('roi-years-remaining');
+
+        const clearError = (el) => el.addEventListener('input', () => el.classList.remove('input-error'));
+        clearError(experienceInput);
+        clearError(costInput);
 
         const validateROIStep2 = () => {
           let exp = parseInt(experienceInput.value);

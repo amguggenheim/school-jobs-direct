@@ -1071,6 +1071,23 @@ input, select, button {
   box-shadow: 0 0 0 4px rgba(58,90,120,0.1);
 }
 
+/* Validation error state */
+.input-error {
+  border: 2px solid #e53e3e !important;
+  box-shadow: 0 0 0 3px rgba(229,62,62,0.15) !important;
+}
+
+.input-error:focus {
+  border-color: #e53e3e !important;
+  box-shadow: 0 0 0 3px rgba(229,62,62,0.25) !important;
+}
+
+/* NBCT warning card style */
+.nbct-warning-card {
+  opacity: 0.7;
+  border-color: #f59e0b !important;
+}
+
 .form-status {
   margin-top: 16px;
   padding: 12px 16px;
@@ -2875,6 +2892,9 @@ input, select, button {
   .tool-btn svg {
     display: none !important;
   }
+
+  .tool-label-full { display: none !important; }
+  .tool-label-short { display: inline !important; }
 }
 
 @media (max-width: 480px) {
@@ -2981,6 +3001,9 @@ input, select, button {
   .tool-btn svg {
     display: none !important;
   }
+
+  .tool-label-full { display: none !important; }
+  .tool-label-short { display: inline !important; }
 
   .job-card-title {
     font-size: 0.95rem;

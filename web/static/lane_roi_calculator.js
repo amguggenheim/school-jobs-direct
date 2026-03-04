@@ -437,6 +437,4 @@ if (typeof window !== 'undefined') {
   window.renderSingleROICard = renderSingleROICard;
   window.renderMultiROIView = renderMultiROIView;
   window.DEGREE_COSTS = DEGREE_COSTS;
-  window.toggleNBCTSection = toggleNBCTSection;
-  window.runNBCTROI = runNBCTROI;
 }

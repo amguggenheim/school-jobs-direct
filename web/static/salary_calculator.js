@@ -180,6 +180,9 @@ document.getElementById('calc-district').addEventListener('change', function(e) 
 document.getElementById('calc-experience').addEventListener('input', function(e) {
   let experience = parseInt(e.target.value) || 0;
 
+  // Clear validation error on typing
+  e.target.classList.remove('input-error');
+
   // Hard cap at 40 years
   if (experience > 40) {
     e.target.value = 40;
@@ -233,6 +236,16 @@ function _updateCreditsDisplay(degree, credits) {
 
 // Wizard navigation
 function nextStep(stepNum) {
+  // Validate experience on step 2 → 3 advancement
+  if (stepNum === 3) {
+    const expInput = document.getElementById('calc-experience');
+    if (!expInput.value || parseInt(expInput.value) < 0) {
+      expInput.classList.add('input-error');
+      expInput.focus();
+      return;
+    }
+  }
+
   document.querySelectorAll('#salary-calculator-section .wizard-step').forEach(step => step.style.display = 'none');
   document.getElementById(`step-${stepNum}`).style.display = 'block';
 
