@@ -476,27 +476,27 @@ input, select, button {
 .pill.active { font-weight: 600; }
 /* All pill → dark fill when active */
 .pill[data-cat="all"].active { background: var(--warm-800); color: var(--white); border-color: var(--warm-800); }
-/* Per-category pills: muted color when inactive, full color when active */
-.pill-cat-exec            { color: var(--cat-exec-text);        border-color: var(--cat-exec-border);        background: var(--cat-exec-bg); }
-.pill-cat-exec.active     { background: var(--cat-exec-bg);     color: var(--cat-exec-text);        border-color: var(--cat-exec-border); }
-.pill-cat-senior          { color: var(--cat-senior-text);      border-color: var(--cat-senior-border);      background: var(--cat-senior-bg); }
-.pill-cat-senior.active   { background: var(--cat-senior-bg);   color: var(--cat-senior-text);      border-color: var(--cat-senior-border); }
-.pill-cat-school          { color: var(--cat-school-text);      border-color: var(--cat-school-border);      background: var(--cat-school-bg); }
-.pill-cat-school.active   { background: var(--cat-school-bg);   color: var(--cat-school-text);      border-color: var(--cat-school-border); }
-.pill-cat-coach           { color: var(--cat-coach-text);       border-color: var(--cat-coach-border);       background: var(--cat-coach-bg); }
-.pill-cat-coach.active    { background: var(--cat-coach-bg);    color: var(--cat-coach-text);       border-color: var(--cat-coach-border); }
-.pill-cat-early           { color: var(--cat-early-text);       border-color: var(--cat-early-border);       background: var(--cat-early-bg); }
-.pill-cat-early.active    { background: var(--cat-early-bg);    color: var(--cat-early-text);       border-color: var(--cat-early-border); }
-.pill-cat-sped            { color: var(--cat-sped-text);        border-color: var(--cat-sped-border);        background: var(--cat-sped-bg); }
-.pill-cat-sped.active     { background: var(--cat-sped-bg);     color: var(--cat-sped-text);        border-color: var(--cat-sped-border); }
-.pill-cat-elementary      { color: var(--cat-elementary-text);  border-color: var(--cat-elementary-border);  background: var(--cat-elementary-bg); }
-.pill-cat-elementary.active { background: var(--cat-elementary-bg); color: var(--cat-elementary-text); border-color: var(--cat-elementary-border); }
-.pill-cat-secondary       { color: var(--cat-secondary-text);   border-color: var(--cat-secondary-border);   background: var(--cat-secondary-bg); }
-.pill-cat-secondary.active { background: var(--cat-secondary-bg); color: var(--cat-secondary-text);  border-color: var(--cat-secondary-border); }
-.pill-cat-support         { color: var(--cat-support-text);     border-color: var(--cat-support-border);     background: var(--cat-support-bg); }
-.pill-cat-support.active  { background: var(--cat-support-bg);  color: var(--cat-support-text);     border-color: var(--cat-support-border); }
-.pill-cat-summer          { color: var(--cat-summer-text);      border-color: var(--cat-summer-border);      background: var(--cat-summer-bg); }
-.pill-cat-summer.active   { background: var(--cat-summer-bg);   color: var(--cat-summer-text);      border-color: var(--cat-summer-border); }
+/* Per-category pills: white bg with colored 2px border inactive, filled bg when active */
+.pill-cat-exec            { color: var(--cat-exec-text);        border: 2px solid var(--cat-exec-border);        background: white; }
+.pill-cat-exec.active     { background: var(--cat-exec-bg);     color: var(--cat-exec-text);        border: 2px solid var(--cat-exec-border); }
+.pill-cat-senior          { color: var(--cat-senior-text);      border: 2px solid var(--cat-senior-border);      background: white; }
+.pill-cat-senior.active   { background: var(--cat-senior-bg);   color: var(--cat-senior-text);      border: 2px solid var(--cat-senior-border); }
+.pill-cat-school          { color: var(--cat-school-text);      border: 2px solid var(--cat-school-border);      background: white; }
+.pill-cat-school.active   { background: var(--cat-school-bg);   color: var(--cat-school-text);      border: 2px solid var(--cat-school-border); }
+.pill-cat-coach           { color: var(--cat-coach-text);       border: 2px solid var(--cat-coach-border);       background: white; }
+.pill-cat-coach.active    { background: var(--cat-coach-bg);    color: var(--cat-coach-text);       border: 2px solid var(--cat-coach-border); }
+.pill-cat-early           { color: var(--cat-early-text);       border: 2px solid var(--cat-early-border);       background: white; }
+.pill-cat-early.active    { background: var(--cat-early-bg);    color: var(--cat-early-text);       border: 2px solid var(--cat-early-border); }
+.pill-cat-sped            { color: var(--cat-sped-text);        border: 2px solid var(--cat-sped-border);        background: white; }
+.pill-cat-sped.active     { background: var(--cat-sped-bg);     color: var(--cat-sped-text);        border: 2px solid var(--cat-sped-border); }
+.pill-cat-elementary      { color: var(--cat-elementary-text);  border: 2px solid var(--cat-elementary-border);  background: white; }
+.pill-cat-elementary.active { background: var(--cat-elementary-bg); color: var(--cat-elementary-text); border: 2px solid var(--cat-elementary-border); }
+.pill-cat-secondary       { color: var(--cat-secondary-text);   border: 2px solid var(--cat-secondary-border);   background: white; }
+.pill-cat-secondary.active { background: var(--cat-secondary-bg); color: var(--cat-secondary-text);  border: 2px solid var(--cat-secondary-border); }
+.pill-cat-support         { color: var(--cat-support-text);     border: 2px solid var(--cat-support-border);     background: white; }
+.pill-cat-support.active  { background: var(--cat-support-bg);  color: var(--cat-support-text);     border: 2px solid var(--cat-support-border); }
+.pill-cat-summer          { color: var(--cat-summer-text);      border: 2px solid var(--cat-summer-border);      background: white; }
+.pill-cat-summer.active   { background: var(--cat-summer-bg);   color: var(--cat-summer-text);      border: 2px solid var(--cat-summer-border); }
 
 /* ===== Filter Selects ===== */
 .filter-selects {
@@ -753,12 +753,16 @@ input, select, button {
   color: var(--warm-900);
   line-height: 1.3;
   margin-bottom: 6px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
   overflow-wrap: break-word;
   word-break: break-word;
+}
+
+.job-card-title .tag-new {
+  display: inline-block;
+  margin-left: 8px;
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
 }
 
 .job-card-tag {
@@ -784,6 +788,21 @@ input, select, button {
   width: 14px;
   height: 14px;
   color: var(--warm-400);
+  flex-shrink: 0;
+}
+
+.job-card-date {
+  font-size: 0.8rem;
+  color: var(--warm-400);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.job-card-date svg {
+  width: 13px;
+  height: 13px;
   flex-shrink: 0;
 }
 
@@ -2273,9 +2292,6 @@ input, select, button {
 
   .job-card-title {
     font-size: 1rem;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
   }
 
   .job-card-meta {

@@ -429,7 +429,9 @@ function jobCardHTML(job) {
         '<div class="job-card-meta">' +
           '<span>' + ICON_BUILDING + ' ' + escapeHTML(job.district || '') + '</span>' +
           (job.city_state ? '<span>' + ICON_MAP_PIN + ' ' + escapeHTML(job.city_state) + '</span>' : (job.location ? '<span>' + ICON_MAP_PIN + ' ' + escapeHTML(job.location) + '</span>' : '')) +
-          '<span>' + ICON_CALENDAR + ' ' + formatDate(job.posted_date || job.first_seen) + '</span>' +
+        '</div>' +
+        '<div class="job-card-date">' +
+          ICON_CALENDAR + ' ' + formatDate(job.posted_date || job.first_seen) +
         '</div>' +
       '</div>' +
       '<div class="job-card-actions">' + viewBtn + '</div>' +
