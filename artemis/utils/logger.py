@@ -41,6 +41,7 @@ def setup(error_log_path: Path) -> logging.Logger:
 
     # artemis.log — INFO and above (full log for tuner calibration)
     from artemis.config import ARTEMIS_LOG_PATH
+    ARTEMIS_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     fh_full = logging.FileHandler(ARTEMIS_LOG_PATH, encoding="utf-8")
     fh_full.setLevel(logging.INFO)
     fh_full.setFormatter(fmt)
