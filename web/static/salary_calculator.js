@@ -522,8 +522,9 @@ async function displayComparisonResults(results) {
   };
 
   let html = `
+    <div style="display: flex; flex-direction: column; gap: 28px;">
     <!-- Screenshot-worthy comparison card -->
-    <div style="background: #f9f9f8; border-radius: 12px; overflow: hidden; border: 2px solid #c4b8a8; margin-bottom: 24px; box-shadow: 0 4px 16px rgba(36,31,28,0.10);">
+    <div style="background: #f9f9f8; border-radius: 12px; overflow: hidden; border: 2px solid #c4b8a8; box-shadow: 0 4px 16px rgba(36,31,28,0.10);">
       <!-- OneBoard branded header -->
       <div style="background: #f9f9f8; padding: clamp(16px, 4vw, 28px); text-align: center; border-bottom: 1px solid #ddd5c8;">
         <div style="margin-bottom: 8px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.35rem; font-weight: 700; color: #332e2a; letter-spacing: -0.01em;">One<span style="color: #3a5a78;">Board</span></div>
@@ -681,11 +682,12 @@ async function displayComparisonResults(results) {
     </div>
 
     <!-- Lifetime earnings difference (separate box) -->
-    <div style="background: #f9f9f8; border: 2px solid #c4b8a8; border-radius: 10px; padding: 24px; text-align: center; margin-top: 24px; box-shadow: 0 4px 16px rgba(36,31,28,0.10);">
+    <div style="background: #f9f9f8; border: 2px solid #c4b8a8; border-radius: 10px; padding: 24px; text-align: center; box-shadow: 0 4px 16px rgba(36,31,28,0.10);">
       <div style="font-size: 11px; color: #9c8870; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; margin-bottom: 8px;">Lifetime Earnings Difference</div>
       <div id="lifetime-diff-districts" style="font-size: 13px; color: #6b5c4d; margin-bottom: 6px;"></div>
       <div id="lifetime-diff-amount" style="font-size: clamp(26px, 6vw, 36px); font-weight: 700; color: #332e2a;"></div>
       <div id="lifetime-diff-context" style="font-size: 13px; color: #8c7a64; margin-top: 4px;"></div>
+    </div>
     </div>
   `;
 
