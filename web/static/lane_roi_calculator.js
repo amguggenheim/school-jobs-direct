@@ -184,23 +184,19 @@ function renderSingleROICard(container, r) {
       </div>
     </div>
 
-    <div style="background: ${verdictBg}; border: 1px solid ${verdictBorder}; border-radius: 10px; padding: 16px 20px; text-align: left; margin-bottom: 20px; display: flex; align-items: center; gap: 12px;">
-      <div style="flex-shrink: 0;">${r.notRecognized
+    <div style="background: ${verdictBg}; border: 1px solid ${verdictBorder}; border-radius: 10px; padding: 16px 20px; text-align: left; margin-bottom: 20px; display: flex; align-items: flex-start; gap: 12px;">
+      <div style="flex-shrink: 0; margin-top: 1px;">${r.notRecognized
         ? '<svg width="24" height="24" viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="14" fill="#c2832b"/><path d="M14 8v7M14 18v1.5" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>'
         : r.worthIt
           ? `<svg width="24" height="24" viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="14" fill="${verdictIconColor}"/><path d="M8 14l4 4 8-8" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
           : `<svg width="24" height="24" viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="14" fill="${verdictIconColor}"/><path d="M9 9l10 10M19 9L9 19" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>`
       }</div>
-      <div>
+      <div style="display: flex; flex-direction: column; gap: 3px;">
         <div style="font-size: 1rem; font-weight: 700; color: ${verdictColor};">
-          ${r.notRecognized
-            ? 'Lane Not Recognized'
-            : r.worthIt
-              ? `Worth It<br><span style="font-weight:500;font-size:0.85em;">Pays for itself in ${Math.round(r.breakEvenYears * 12)} months</span>`
-              : "Won't pay for itself before retirement"
-          }
+          ${r.notRecognized ? 'Lane Not Recognized' : r.worthIt ? 'Worth It' : "Won't pay for itself before retirement"}
         </div>
-        ${r.worthIt ? `<div style="font-size:0.85rem;color:#56493c;margin-top:3px;">You'll net +$${r.lifetimeGain.toLocaleString()} after recouping the $${r.degreeCost.toLocaleString()} cost</div>` : ''}
+        ${r.worthIt ? `<div style="font-size: 0.875rem; font-weight: 500; color: ${verdictColor}; opacity: 0.85;">Pays for itself in ${Math.round(r.breakEvenYears * 12)} months</div>` : ''}
+        ${r.worthIt ? `<div style="font-size:0.8rem;color:#56493c;margin-top:1px;">You'll net +$${r.lifetimeGain.toLocaleString()} after recouping the $${r.degreeCost.toLocaleString()} cost</div>` : ''}
       </div>
     </div>
 
