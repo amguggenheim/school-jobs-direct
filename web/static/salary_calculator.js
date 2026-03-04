@@ -669,13 +669,6 @@ async function displayComparisonResults(results) {
       ${longevitySection}
       ${furtherIncentivesSection}
 
-      <!-- Lifetime earnings difference -->
-      <div style="padding: 20px 24px; background: #f5f0eb; text-align: center; border-top: 1px solid #ddd5c8;">
-        <div id="lifetime-diff-districts" style="font-size: 13px; color: #6b5c4d; margin-bottom: 6px;"></div>
-        <div id="lifetime-diff-amount" style="font-size: clamp(22px, 5vw, 30px); font-weight: 700; color: #332e2a;"></div>
-        <div id="lifetime-diff-context" style="font-size: 13px; color: #8c7a64; margin-top: 2px;"></div>
-      </div>
-
       <!-- OneBoard footer -->
       <div style="padding: 14px 24px; background: #f5f0eb; text-align: center; border-top: 1px solid #ddd5c8;">
         <div style="font-size: 12px; color: #8c7a64; font-style: italic;">
@@ -685,6 +678,14 @@ async function displayComparisonResults(results) {
           oneboardk12.com
         </div>
       </div>
+    </div>
+
+    <!-- Lifetime earnings difference (separate box) -->
+    <div style="background: #f9f9f8; border: 2px solid #c4b8a8; border-radius: 10px; padding: 24px; text-align: center; margin-top: 16px; box-shadow: 0 4px 16px rgba(36,31,28,0.10);">
+      <div style="font-size: 11px; color: #9c8870; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; margin-bottom: 8px;">Lifetime Earnings Difference</div>
+      <div id="lifetime-diff-districts" style="font-size: 13px; color: #6b5c4d; margin-bottom: 6px;"></div>
+      <div id="lifetime-diff-amount" style="font-size: clamp(26px, 6vw, 36px); font-weight: 700; color: #332e2a;"></div>
+      <div id="lifetime-diff-context" style="font-size: 13px; color: #8c7a64; margin-top: 4px;"></div>
     </div>
   `;
 
