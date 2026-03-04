@@ -220,6 +220,15 @@
         <button type="submit" class="btn btn-primary btn-lg">Submit District</button>
       </form>
 
+      <details class="tracked-districts-accordion">
+        <summary class="tracked-districts-summary">Currently Tracked Districts</summary>
+        <div class="tracked-districts">
+          <input type="text" id="district-search" class="district-search-input" placeholder="Search districts..." oninput="filterDistrictGrid()" aria-label="Search districts">
+          <div id="district-grid">
+            <div class="loading-indicator">Loading districts...</div>
+          </div>
+        </div>
+      </details>
     </div>
   </div>
 

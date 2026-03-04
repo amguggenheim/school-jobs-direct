@@ -530,31 +530,31 @@ async function displayComparisonResults(results) {
 
   let html = `
     <!-- Screenshot-worthy comparison card -->
-    <div style="background: white; border-radius: 12px; overflow: hidden; border: 1px solid #ede5db; margin-bottom: 24px;">
+    <div style="background: #faf8f5; border-radius: 12px; overflow: hidden; border: 1px solid #c4b8a8; margin-bottom: 24px; box-shadow: 0 4px 16px rgba(36,31,28,0.08);">
       <!-- OneBoard branded header -->
-      <div style="background: #faf8f5; padding: clamp(16px, 4vw, 28px); text-align: center; border-bottom: 1px solid #ede5db;">
-        <div style="margin-bottom: 8px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.6rem; font-weight: 700; color: #332e2a;">One<span style="color: #3a5a78;">Board</span></div>
-        <div style="font-size: clamp(22px, 6vw, 32px); font-weight: 800; letter-spacing: -0.5px; margin-bottom: 4px; color: #332e2a;">Salary Comparison</div>
+      <div style="background: #faf8f5; padding: clamp(16px, 4vw, 28px); text-align: center; border-bottom: 1px solid #ddd5c8;">
+        <div style="margin-bottom: 8px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.6rem; font-weight: 700; color: #241f1c;">One<span style="color: #3a5a78;">Board</span></div>
+        <div style="font-size: clamp(22px, 6vw, 32px); font-weight: 800; letter-spacing: -0.5px; margin-bottom: 4px; color: #241f1c;">Salary Comparison</div>
         <div style="font-size: clamp(12px, 3vw, 14px); font-weight: 500; color: #8c7a64; line-height: 1.3;">${wizardData.experience} yrs experience &nbsp;•&nbsp; ${laneDisplay[wizardData.lane] || wizardData.lane}</div>
 
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: clamp(8px, 2vw, 16px); margin-top: 12px;">
-          <div style="background: #eef4f8; border: 1px solid #c8dce8; padding: clamp(8px, 2vw, 14px); border-radius: 8px;">
-            <div style="font-size: 11px; color: #5a7a96; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Highest</div>
-            <div style="font-size: clamp(16px, 5vw, 24px); font-weight: 700; margin-bottom: 2px; color: #332e2a;">$${highest.toLocaleString()}</div>
-            <div style="font-size: clamp(11px, 2.5vw, 12px); color: #56493c; word-wrap: break-word;">${results[0].district}</div>
+          <div style="background: #e8f2ec; border: 1px solid #7daa8e; padding: clamp(8px, 2vw, 14px); border-radius: 8px;">
+            <div style="font-size: 11px; color: #3a6b4e; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Highest</div>
+            <div style="font-size: clamp(16px, 5vw, 24px); font-weight: 700; margin-bottom: 2px; color: #241f1c;">$${highest.toLocaleString()}</div>
+            <div style="font-size: clamp(11px, 2.5vw, 12px); color: #5a8c6a; word-wrap: break-word;">${results[0].district}</div>
           </div>
-          <div style="background: #f5f0eb; border: 1px solid #d6cbbf; padding: clamp(8px, 2vw, 14px); border-radius: 8px;">
-            <div style="font-size: 11px; color: #8c7a64; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Lowest</div>
-            <div style="font-size: clamp(16px, 5vw, 24px); font-weight: 700; margin-bottom: 2px; color: #6b5c4d;">$${lowest.toLocaleString()}</div>
-            <div style="font-size: clamp(11px, 2.5vw, 12px); color: #56493c; word-wrap: break-word;">${results[results.length - 1].district}</div>
+          <div style="background: #f5f0eb; border: 1px solid #ddd5c8; padding: clamp(8px, 2vw, 14px); border-radius: 8px;">
+            <div style="font-size: 11px; color: #b0a492; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Lowest</div>
+            <div style="font-size: clamp(16px, 5vw, 24px); font-weight: 700; margin-bottom: 2px; color: #8c7a64;">$${lowest.toLocaleString()}</div>
+            <div style="font-size: clamp(11px, 2.5vw, 12px); color: #a89880; word-wrap: break-word;">${results[results.length - 1].district}</div>
           </div>
         </div>
       </div>
 
     <div>
-      <table class="salary-results-table" style="width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+      <table class="salary-results-table" style="width: 100%; border-collapse: collapse; background: #faf8f5; border-radius: 8px; overflow: hidden;">
         <thead>
-          <tr style="background: #f5f0eb; color: #56493c;">
+          <tr style="background: #f5f0eb; color: #9c8870;">
             <th style="padding: 10px 12px; text-align: left; font-weight: 600;">District</th>
             <th style="padding: 10px 12px; text-align: right; font-weight: 600; white-space: nowrap;">Total Salary <span onclick="showSalaryInfoTooltip(event)" style="cursor:pointer;opacity:0.75;font-size:13px;user-select:none;">ℹ</span></th>
             <th style="padding: 10px 12px; text-align: right; font-weight: 600;" class="hide-mobile">Base Salary <span onclick="showSalaryInfoTooltip(event)" style="cursor:pointer;opacity:0.75;font-size:13px;user-select:none;">ℹ</span></th>
@@ -568,14 +568,14 @@ async function displayComparisonResults(results) {
   results.forEach((result, index) => {
     const isHighest = result.total_salary === highest;
     const isLowest = result.total_salary === lowest;
-    const bgColor = isHighest ? '#eef4ea' : isLowest ? '#faf8f5' : index % 2 === 0 ? '#faf8f5' : 'white';
-    const borderLeft = isHighest ? '4px solid #3a5a78' : isLowest ? '4px solid #c9bfb3' : 'none';
+    const bgColor = isHighest ? '#eef6f1' : isLowest ? '#f5f0eb' : index % 2 === 0 ? '#faf8f5' : '#f5f0eb';
+    const borderLeft = isHighest ? '3px solid #5a9a72' : 'none';
 
     html += `
       <tr style="background: ${bgColor}; border-left: ${borderLeft};">
-        <td style="padding: 10px 12px; font-weight: 600; color: #332e2a; font-size: 14px;">
+        <td style="padding: 10px 12px; font-weight: 600; color: #241f1c; font-size: 14px;">
           ${result.district}
-          ${isHighest ? '<span style="color: #3a5a78; font-size: 11px; margin-left: 6px; font-weight: 600;">Highest</span>' : ''}
+          ${isHighest ? '<span style="color: #3a6b4e; font-size: 11px; margin-left: 6px; font-weight: 600;">Highest</span>' : ''}
           ${isLowest && results.length > 2 ? '<span style="color: #8c7a64; font-size: 11px; margin-left: 6px; font-weight: 600;">Lowest</span>' : ''}
           ${result.signon_bonuses && result.signon_bonuses.length > 0
             ? `<div style="font-size: 11px; color: #d97706; margin-top: 2px;">⭐ ${result.signon_bonuses.map(b => `$${b.amount.toLocaleString()} ${b.name}`).join(' · ')} (one-time)</div>`
@@ -584,7 +584,7 @@ async function displayComparisonResults(results) {
             ${result.credited_experience} yrs • ${result.lane}
           </div>
         </td>
-        <td style="padding: 10px 12px; text-align: right; font-weight: 700; font-size: 17px; color: #332e2a;">
+        <td style="padding: 10px 12px; text-align: right; font-weight: 700; font-size: 17px; color: #241f1c;">
           $${result.total_salary.toLocaleString()}
           ${result.stipends && result.stipends.length > 0
             ? `<div style="font-size: 11px; font-weight: 400; color: #6b5c4d; margin-top: 2px; line-height: 1.4;">${result.stipends.map(s => `+$${s.amount.toLocaleString()} ${s.name}`).join('<br>')}</div>`
@@ -677,11 +677,11 @@ async function displayComparisonResults(results) {
       ${furtherIncentivesSection}
 
       <!-- OneBoard footer -->
-      <div style="padding: 20px 24px; background: #faf8f5; text-align: center; border-top: 1px solid #ede5db;">
-        <div style="font-size: 13px; color: #8c7a64; font-style: italic;">
+      <div style="padding: 14px 24px; background: #f5f0eb; text-align: center; border-top: 1px solid #ddd5c8;">
+        <div style="font-size: 12px; color: #8c7a64; font-style: italic;">
           Based on 2025-2026 salary schedules. Verify with district HR.
         </div>
-        <div style="font-size: 13px; color: #3a5a78; font-weight: 600; margin-top: 4px;">
+        <div style="font-size: 13px; color: #9c8870; font-weight: 600; margin-top: 4px;">
           oneboardk12.com
         </div>
       </div>

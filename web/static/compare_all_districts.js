@@ -92,29 +92,29 @@ function renderCompareAll(results, params) {
       <div style="font-size: clamp(14px, 3vw, 18px); font-weight: 600; margin-bottom: 24px; color: #56493c;">${credLine}</div>
       <div style="display: flex; justify-content: center; gap: clamp(16px, 4vw, 48px); flex-wrap: wrap;">
         <div>
-          <div style="font-size: 11px; color: #5a7a96; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; font-weight: 600;">Highest</div>
-          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700; color: #332e2a;">$${highest.toLocaleString()}</div>
-          <div style="font-size: 12px; color: #56493c; margin-top: 2px;">${results[0].district}</div>
+          <div style="font-size: 11px; color: #3a6b4e; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; font-weight: 600;">Highest</div>
+          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700; color: #241f1c;">$${highest.toLocaleString()}</div>
+          <div style="font-size: 12px; color: #5a8c6a; margin-top: 2px;">${results[0].district}</div>
         </div>
-        <div style="border-left: 1px solid #d6cbbf; height: 60px; align-self: center;"></div>
+        <div style="border-left: 1px solid #ddd5c8; height: 60px; align-self: center;"></div>
         <div>
-          <div style="font-size: 11px; color: #8c7a64; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; font-weight: 600;">Range</div>
-          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700; color: #56493c;">$${spread.toLocaleString()}</div>
+          <div style="font-size: 11px; color: #9c8870; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; font-weight: 600;">Range</div>
+          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700; color: #241f1c;">$${spread.toLocaleString()}</div>
           <div style="font-size: 12px; color: #8c7a64; margin-top: 2px;">${results.length} districts</div>
         </div>
-        <div style="border-left: 1px solid #d6cbbf; height: 60px; align-self: center;"></div>
+        <div style="border-left: 1px solid #ddd5c8; height: 60px; align-self: center;"></div>
         <div>
-          <div style="font-size: 11px; color: #8c7a64; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; font-weight: 600;">Lowest</div>
+          <div style="font-size: 11px; color: #b0a492; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; font-weight: 600;">Lowest</div>
           <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700; color: #8c7a64;">$${lowest.toLocaleString()}</div>
-          <div style="font-size: 12px; color: #56493c; margin-top: 2px;">${results[results.length - 1].district}</div>
+          <div style="font-size: 12px; color: #a89880; margin-top: 2px;">${results[results.length - 1].district}</div>
         </div>
       </div>
     </div>
 
-    <div style="overflow-x: auto; border-radius: 0 0 12px 12px; border: 1px solid #ede5db; border-top: none;">
-      <table style="width: 100%; border-collapse: collapse; background: white; min-width: 480px;">
+    <div style="overflow-x: auto; border-radius: 0 0 12px 12px; border: 1px solid #c4b8a8; border-top: none;">
+      <table style="width: 100%; border-collapse: collapse; background: #faf8f5; min-width: 480px;">
         <thead>
-          <tr style="background: #f5f0eb; color: #56493c;">
+          <tr style="background: #f5f0eb; color: #9c8870;">
             <th style="padding: 12px 16px; text-align: center; width: 36px; font-weight: 600;">#</th>
             <th style="padding: 12px 16px; text-align: left; font-weight: 600;">District</th>
             <th style="padding: 12px 16px; text-align: right; font-weight: 600; white-space: nowrap;">Base Salary</th>
@@ -126,9 +126,9 @@ function renderCompareAll(results, params) {
   `;
 
   results.forEach((r, i) => {
-    const rowBg = i === 0 ? '#eef4ea' : i === 1 ? '#f3f7ee' : i % 2 === 0 ? '#faf8f5' : 'white';
-    const rankColors = ['#3a5a78', '#5a7d46', '#6b8f57', '#56493c'];
-    const rankColor = rankColors[Math.min(i, rankColors.length - 1)];
+    const rowBg = i === 0 ? '#eef6f1' : i % 2 === 0 ? '#faf8f5' : '#f5f0eb';
+    const rowStyle = i === 0 ? 'border-left: 3px solid #5a9a72;' : '';
+    const rankColor = '#241f1c';
 
     const stipendsApplied = r.stipends_applied.length
       ? r.stipends_applied.map(s => `<span style="color:#332e2a;">+$${s.amount.toLocaleString()} ${s.name}</span>`).join('<br>')
@@ -139,7 +139,7 @@ function renderCompareAll(results, params) {
       : '';
 
     html += `
-      <tr style="background: ${rowBg}; border-bottom: 1px solid #d6cbbf;">
+      <tr style="background: ${rowBg}; border-bottom: 1px solid #ddd5c8; ${rowStyle}">
         <td style="padding: 12px 16px; text-align: center; font-weight: 700; font-size: 15px; color: ${rankColor};">${i + 1}</td>
         <td style="padding: 12px 16px;">
           <div style="font-weight: 600; color: #1e293b;">${r.district}</div>
