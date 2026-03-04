@@ -293,7 +293,7 @@
           <strong>Review the extracted table</strong>
           <p>Check the editor for anything that needs attention:</p>
           <ul>
-            <li><strong>Non-standard credit lanes</strong> (e.g., <code>BA+30</code>, <code>MA+20</code>) — these need a manual rename to the closest supported lane</li>
+            <li><strong>Non-standard credit lanes</strong> (e.g., <code>BA+20</code>, <code>MA+40</code>) are fine — the calculator uses floor-matching to place users in the highest lane they qualify for. No renaming needed.</li>
             <li>Non-numeric values in salary cells (the editor strips <code>$</code> and commas automatically, but verify)</li>
             <li>Missing steps or extra blank rows at the top/bottom</li>
             <li>Step numbers that don't start at 0 or 1 (some PDFs begin at 3)</li>
@@ -304,8 +304,8 @@
       <div class="step">
         <div class="step-num">4</div>
         <div class="step-body">
-          <strong>Rename lane columns to supported names</strong>
-          <p>Double-click any column header to open the rename popup. Click a supported lane button or type a custom name. Use the <a href="#lane-reference">Lane Reference table</a> below if you're unsure which lane to map to.</p>
+          <strong>Rename lane columns if needed</strong>
+          <p>Double-click any column header to rename it. Most lane names (including non-standard ones like <code>BA+20</code>) work as-is. Only rename if the extracted name is garbled or clearly wrong.</p>
         </div>
       </div>
 
