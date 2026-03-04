@@ -178,11 +178,10 @@ input, select, button {
   max-width: 1200px;
   margin: 0 auto;
   padding: 0 24px;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   height: 68px;
-  position: relative;
 }
 
 .logo {
@@ -206,9 +205,7 @@ input, select, button {
 .nav-links {
   display: flex;
   gap: 8px;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+  justify-content: center;
 }
 
 .nav-support {
@@ -224,10 +221,9 @@ input, select, button {
   white-space: nowrap;
   transition: all 0.2s;
   text-decoration: none;
-  flex-shrink: 0;
-  margin-left: 8px;
   background: none;
   cursor: pointer;
+  justify-self: end;
 }
 .nav-support:hover {
   background: var(--accent);
@@ -514,13 +510,13 @@ input, select, button {
 .filters select {
   flex: 1;
   min-width: 160px;
-  padding: 8px 32px 8px 14px;
+  padding: 10px 34px 10px 16px;
   border: 1px solid var(--sand-200);
   border-radius: var(--radius-sm);
   background: var(--white);
   color: var(--warm-600);
   font-family: var(--font-body);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   cursor: pointer;
   transition: border-color 0.2s, box-shadow 0.2s;
   appearance: none;
@@ -763,6 +759,10 @@ input, select, button {
   flex-wrap: wrap;
   overflow-wrap: break-word;
   word-break: break-word;
+}
+
+.job-card-tag {
+  margin: 4px 0 6px;
 }
 
 .job-card-meta {
@@ -1506,6 +1506,16 @@ input, select, button {
 }
 
 /* ===== FAQ Page ===== */
+.faq-category-heading {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--warm-700);
+  margin: 0 0 16px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--sand-100);
+}
+
 .faq-item {
   background: #fff;
   border-radius: 10px;

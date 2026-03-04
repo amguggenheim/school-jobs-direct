@@ -520,6 +520,14 @@ async def salary_roi(body: dict):
                     if ba_schedule:
                         current_lane = fb
                         break
+            # Floor-match fallback for districts with non-standard lane names (e.g. Englewood BA+20)
+            if not ba_schedule:
+                base_deg, credits = _parse_lane(current_lane)
+                matched = _get_db().resolve_floor_match_lane(district, school_year, base_deg, credits or 0)
+                if matched:
+                    ba_schedule = _fetch_lane(matched)
+                    if ba_schedule:
+                        current_lane = matched
 
             ma_schedule = _fetch_lane(target_lane)
             # Fallback for target lane
@@ -529,6 +537,14 @@ async def salary_roi(body: dict):
                     if ma_schedule:
                         target_lane = fb
                         break
+            # Floor-match fallback for districts with non-standard lane names
+            if not ma_schedule:
+                base_deg, credits = _parse_lane(target_lane)
+                matched = _get_db().resolve_floor_match_lane(district, school_year, base_deg, credits or 0)
+                if matched:
+                    ma_schedule = _fetch_lane(matched)
+                    if ma_schedule:
+                        target_lane = matched
 
         if not ba_schedule:
             raise HTTPException(status_code=404, detail=f"No schedule found for lane {current_lane!r}")
@@ -778,6 +794,22 @@ async def salary_compare_all(
                         if row:
                             salary_amount = row[0]
                             actual_lane = perf_lane
+
+                # Floor-match fallback for districts with non-standard lane names (e.g. Englewood BA+20)
+                if salary_amount is None:
+                    base_deg, credits = _parse_lane(lane)
+                    matched = _get_db().resolve_floor_match_lane(d_name, school_year, base_deg, credits or 0)
+                    if matched:
+                        cur.execute(
+                            "SELECT salary_amount FROM salary_schedules "
+                            "WHERE district_name = %s AND school_year = %s "
+                            "AND experience_years = %s AND education_lane = %s",
+                            (d_name, school_year, credited_exp, matched),
+                        )
+                        row = cur.fetchone()
+                        if row:
+                            salary_amount = row[0]
+                            actual_lane = matched
 
                 if salary_amount is None:
                     continue

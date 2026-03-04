@@ -154,7 +154,7 @@ function renderSingleROICard(container, r) {
 
   let html = `
     <div style="background: #faf8f5; border: 1px solid #ede5db; padding: clamp(20px, 5vw, 28px) clamp(16px, 5vw, 32px); border-radius: 10px; margin-bottom: 20px; text-align: center;">
-      <div style="margin-bottom: 10px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.45rem; font-weight: 700; color: #332e2a;">One<span style="color: #3a5a78;">Board</span></div>
+      <div style="margin-bottom: 10px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.6rem; font-weight: 700; color: #332e2a;">One<span style="color: #3a5a78;">Board</span></div>
       <div style="font-size: clamp(1.1rem, 4vw, 1.35rem); font-weight: 700; margin-bottom: 4px; color: #332e2a;">${r.district}</div>
       <div style="font-size: clamp(0.85rem, 3vw, 1rem); color: #56493c; margin-bottom: 8px;">${laneLabel}</div>
       <div style="font-size: clamp(0.75rem, 2.5vw, 0.85rem); color: #8c7a64; line-height: 1.4;">${r.experience} yrs experience &nbsp;•&nbsp; $${r.degreeCost.toLocaleString()} investment &nbsp;•&nbsp; ${r.yearsRemaining} yrs remaining</div>
@@ -163,7 +163,7 @@ function renderSingleROICard(container, r) {
     <div class="roi-stat-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px;">
       <div style="background: #f5f0eb; border: 1px solid #d6cbbf; border-radius: 10px; padding: 16px; text-align: center;">
         <div style="font-size: 0.75rem; color: #8c7a64; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Annual Increase</div>
-        <div style="font-size: 1.5rem; font-weight: 700; color: ${r.annualIncrease > 0 ? '#3a5a78' : '#c2410c'};">
+        <div style="font-size: 1.5rem; font-weight: 700; color: ${r.annualIncrease > 0 ? '#332e2a' : '#c2410c'};">
           ${r.notRecognized ? '—' : `+$${r.annualIncrease.toLocaleString()}`}
         </div>
         ${!r.notRecognized ? `<div style="font-size: 0.8rem; color: #6b5c4d; margin-top: 2px;">+${r.percentIncrease.toFixed(1)}% per year</div>` : '<div style="font-size:0.8rem;color:#c2410c;margin-top:2px;">Lane not recognized</div>'}
@@ -291,7 +291,7 @@ function renderMultiROIView(container, results, requestedDistricts) {
   // --- Header card ---
   html += `
     <div style="background: #faf8f5; border: 1px solid #ede5db; padding: clamp(20px, 5vw, 28px) clamp(16px, 5vw, 32px); border-radius: 10px; margin-bottom: 20px; text-align: center;">
-      <div style="margin-bottom: 10px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.45rem; font-weight: 700; color: #332e2a;">One<span style="color: #3a5a78;">Board</span></div>
+      <div style="margin-bottom: 10px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.6rem; font-weight: 700; color: #332e2a;">One<span style="color: #3a5a78;">Board</span></div>
       <div style="font-size: clamp(1.1rem, 4vw, 1.35rem); font-weight: 700; margin-bottom: 4px; color: #332e2a;">Degree ROI Comparison</div>
       <div style="font-size: clamp(0.85rem, 3vw, 1rem); color: #56493c; margin-bottom: 8px;">${best.currentLane} → ${best.targetLane} &nbsp;•&nbsp; ${sorted.length} districts</div>
       <div style="font-size: clamp(0.75rem, 2.5vw, 0.85rem); color: #8c7a64; line-height: 1.4;">${best.experience} yrs experience &nbsp;•&nbsp; $${best.degreeCost.toLocaleString()} investment &nbsp;•&nbsp; ${best.yearsRemaining} yrs remaining</div>
@@ -303,7 +303,7 @@ function renderMultiROIView(container, results, requestedDistricts) {
       <div style="background: #eef4ea; border: 2px solid #3a5a78; border-radius: 10px; padding: 16px; text-align: center;">
         <div style="font-size: 0.75rem; color: #8c7a64; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Highest ROI</div>
         <div style="font-size: 1.1rem; font-weight: 700; color: #332e2a; margin-bottom: 2px;">${best.district}</div>
-        <div style="font-size: 1.3rem; font-weight: 700; color: #3a5a78;">+$${best.lifetimeGain.toLocaleString()}</div>
+        <div style="font-size: 1.3rem; font-weight: 700; color: #332e2a;">+$${best.lifetimeGain.toLocaleString()}</div>
         <div style="font-size: 0.8rem; color: #6b5c4d;">lifetime gain</div>
       </div>
       <div style="background: #faf8f5; border: 2px solid #c9bfb3; border-radius: 10px; padding: 16px; text-align: center;">
@@ -340,7 +340,7 @@ function renderMultiROIView(container, results, requestedDistricts) {
                 ${r.notRecognized ? 'Lane not recognized' : `+$${r.annualIncrease.toLocaleString()}/yr • ${fmtBreakEven(r)} break-even`}
               </div>
             </td>
-            <td style="padding: 10px 12px; text-align: right; font-weight: 600; color: ${r.annualIncrease > 0 ? '#3a5a78' : '#c2410c'};" class="roi-hide-narrow">
+            <td style="padding: 10px 12px; text-align: right; font-weight: 600; color: ${r.annualIncrease > 0 ? '#332e2a' : '#c2410c'};" class="roi-hide-narrow">
               ${r.notRecognized ? '—' : `+$${r.annualIncrease.toLocaleString()}`}
             </td>
             <td style="padding: 10px 12px; text-align: right; font-weight: 600; color: ${breakEvenColor(r)};" class="roi-hide-narrow">
@@ -393,7 +393,7 @@ function renderMultiROIView(container, results, requestedDistricts) {
         <div class="roi-stat-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px;">
           <div style="background: #f5f0eb; border-radius: 8px; padding: 12px; text-align: center;">
             <div style="font-size: 0.7rem; color: #8c7a64; font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">Annual Increase</div>
-            <div style="font-size: 1.15rem; font-weight: 700; color: ${r.annualIncrease > 0 ? '#3a5a78' : '#c2410c'};">
+            <div style="font-size: 1.15rem; font-weight: 700; color: ${r.annualIncrease > 0 ? '#332e2a' : '#c2410c'};">
               ${r.notRecognized ? '—' : `+$${r.annualIncrease.toLocaleString()}`}
             </div>
             ${!r.notRecognized ? `<div style="font-size:0.75rem;color:#6b5c4d;">+${r.percentIncrease.toFixed(1)}%/yr</div>` : ''}
@@ -515,7 +515,7 @@ async function runNBCTROI(district, baseSalary, yearsRemaining) {
       <div class="roi-stat-grid" style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px;">
         <div style="background:#eef4ea; border-radius:8px; padding:12px; text-align:center;">
           <div style="font-size:0.7rem; color:#8c7a64; font-weight:600; text-transform:uppercase; margin-bottom:4px;">Annual Stipend</div>
-          <div style="font-size:1.2rem; font-weight:700; color:#3a5a78;">+$${nbctAmount.toLocaleString()}</div>
+          <div style="font-size:1.2rem; font-weight:700; color:#332e2a;">+$${nbctAmount.toLocaleString()}</div>
           <div style="font-size:0.75rem; color:#6b5c4d;">${stipendNote}</div>
         </div>
         <div style="background:#f5f0eb; border-radius:8px; padding:12px; text-align:center;">

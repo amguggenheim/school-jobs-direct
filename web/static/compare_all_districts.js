@@ -93,7 +93,7 @@ function renderCompareAll(results, params) {
       <div style="display: flex; justify-content: center; gap: clamp(16px, 4vw, 48px); flex-wrap: wrap;">
         <div>
           <div style="font-size: 11px; color: #5a7a96; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; font-weight: 600;">Highest</div>
-          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700; color: #3a5a78;">$${highest.toLocaleString()}</div>
+          <div style="font-size: clamp(22px, 5vw, 32px); font-weight: 700; color: #332e2a;">$${highest.toLocaleString()}</div>
           <div style="font-size: 12px; color: #56493c; margin-top: 2px;">${results[0].district}</div>
         </div>
         <div style="border-left: 1px solid #d6cbbf; height: 60px; align-self: center;"></div>
@@ -131,7 +131,7 @@ function renderCompareAll(results, params) {
     const rankColor = rankColors[Math.min(i, rankColors.length - 1)];
 
     const stipendsApplied = r.stipends_applied.length
-      ? r.stipends_applied.map(s => `<span style="color:#3a5a78;">+$${s.amount.toLocaleString()} ${s.name}</span>`).join('<br>')
+      ? r.stipends_applied.map(s => `<span style="color:#332e2a;">+$${s.amount.toLocaleString()} ${s.name}</span>`).join('<br>')
       : '—';
 
     const stipendsAvail = r.stipends_available.length
