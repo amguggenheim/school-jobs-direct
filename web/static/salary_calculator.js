@@ -545,18 +545,15 @@ async function displayComparisonResults(results) {
         </div>
       </div>
 
-    <div>
-      <table class="salary-results-table" style="width: 100%; border-collapse: collapse; background: #faf8f5; border-radius: 8px; overflow: hidden;">
-        <thead>
-          <tr style="background: #f5f0eb; color: #9c8870;">
-            <th style="padding: 10px 12px; text-align: left; font-weight: 600;">District</th>
-            <th style="padding: 10px 12px; text-align: right; font-weight: 600; white-space: nowrap;">Total Salary <span onclick="showSalaryInfoTooltip(event)" style="cursor:pointer;opacity:0.75;font-size:13px;user-select:none;">ℹ</span></th>
-            <th style="padding: 10px 12px; text-align: right; font-weight: 600;" class="hide-mobile">Base Salary <span onclick="showSalaryInfoTooltip(event)" style="cursor:pointer;opacity:0.75;font-size:13px;user-select:none;">ℹ</span></th>
-            <th style="padding: 10px 8px; text-align: center; font-weight: 600;" class="hide-mobile">Exp.</th>
-            <th style="padding: 10px 8px; text-align: center; font-weight: 600;" class="hide-mobile">Lane</th>
-          </tr>
-        </thead>
-        <tbody>
+    <div class="comparison-grid" style="background: #faf8f5; border-radius: 8px; overflow: hidden;">
+      <!-- Header row (hidden on mobile via CSS) -->
+      <div class="cg-header">
+        <div>District</div>
+        <div style="text-align: right; white-space: nowrap;">Total Salary <span onclick="showSalaryInfoTooltip(event)" style="cursor:pointer;opacity:0.75;font-size:13px;user-select:none;">ℹ</span></div>
+        <div style="text-align: right;">Base Salary <span onclick="showSalaryInfoTooltip(event)" style="cursor:pointer;opacity:0.75;font-size:13px;user-select:none;">ℹ</span></div>
+        <div style="text-align: center;">Exp.</div>
+        <div style="text-align: center;">Lane</div>
+      </div>
   `;
 
   results.forEach((result, index) => {
@@ -566,37 +563,37 @@ async function displayComparisonResults(results) {
     const borderLeft = isHighest ? '3px solid #332e2a' : 'none';
 
     html += `
-      <tr style="background: ${bgColor}; border-left: ${borderLeft}; border-bottom: 1px solid #c4b8a8;">
-        <td style="padding: 10px 12px; font-weight: 600; color: #241f1c; font-size: 14px;">
+      <div class="cg-row" style="background: ${bgColor}; border-left: ${borderLeft}; border-bottom: 1px solid #c4b8a8;">
+        <div class="cg-district">
           ${result.district}
           ${isHighest ? '<span style="color: #3a6b4e; font-size: 11px; margin-left: 6px; font-weight: 600;">Highest</span>' : ''}
           ${isLowest && results.length > 2 ? '<span style="color: #8c7a64; font-size: 11px; margin-left: 6px; font-weight: 600;">Lowest</span>' : ''}
           ${result.signon_bonuses && result.signon_bonuses.length > 0
             ? `<div style="font-size: 11px; color: #d97706; margin-top: 2px;">⭐ ${result.signon_bonuses.map(b => `$${b.amount.toLocaleString()} ${b.name}`).join(' · ')} (one-time)</div>`
             : ''}
-          <div class="mobile-details" style="display: none; font-size: 12px; font-weight: 400; margin-top: 4px; color: #6b5c4d;">
+          <div class="cg-mobile-detail" style="font-size: 12px; font-weight: 400; margin-top: 4px; color: #6b5c4d;">
             ${result.credited_experience} yrs • ${result.lane}
           </div>
-        </td>
-        <td style="padding: 10px 12px; text-align: right; font-weight: 700; font-size: 17px; color: #241f1c;">
+        </div>
+        <div class="cg-salary">
           $${result.total_salary.toLocaleString()}
           ${result.stipends && result.stipends.length > 0
             ? `<div style="font-size: 11px; font-weight: 400; color: #6b5c4d; margin-top: 2px; line-height: 1.4;">${result.stipends.map(s => `+$${s.amount.toLocaleString()} ${s.name}`).join('<br>')}</div>`
             : ''}
-          <div class="mobile-details" style="display: none; font-size: 12px; font-weight: 400; margin-top: 3px; color: #6b5c4d;">
+          <div class="cg-mobile-detail" style="font-size: 12px; font-weight: 400; margin-top: 3px; color: #6b5c4d;">
             Base: $${result.base_salary.toLocaleString()}
           </div>
-        </td>
-        <td style="padding: 10px 12px; text-align: right; color: #6b5c4d; font-size: 14px;" class="hide-mobile">
+        </div>
+        <div class="cg-base cg-desktop-only" style="text-align: right; color: #6b5c4d; font-size: 14px;">
           $${result.base_salary.toLocaleString()}
-        </td>
-        <td style="padding: 10px 8px; text-align: center; color: #6b5c4d; font-size: 14px;" class="hide-mobile">
+        </div>
+        <div class="cg-exp cg-desktop-only" style="text-align: center; color: #6b5c4d; font-size: 14px;">
           ${result.credited_experience} yrs${result.notes ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(result.notes).replace(/"/g, '&quot;')})" style="cursor:pointer;color:#8c7a64;font-size:11px;user-select:none;" title="Placement note">ℹ</span>` : ''}
-        </td>
-        <td style="padding: 10px 8px; text-align: center; color: #6b5c4d; font-size: 14px;" class="hide-mobile">
+        </div>
+        <div class="cg-lane cg-desktop-only" style="text-align: center; color: #6b5c4d; font-size: 14px;">
           ${result.lane}
-        </td>
-      </tr>
+        </div>
+      </div>
     `;
 
   });
@@ -669,8 +666,7 @@ async function displayComparisonResults(results) {
   }
 
   html += `
-        </tbody>
-      </table>
+    </div>
 
       <!-- OneBoard footer -->
       <div style="padding: 14px 24px; background: #f9f9f8; text-align: center; border-top: 1px solid #ddd5c8;">
@@ -681,7 +677,6 @@ async function displayComparisonResults(results) {
           oneboardk12.com
         </div>
       </div>
-    </div>
     </div>
 
     ${longevitySection}

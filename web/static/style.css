@@ -2084,6 +2084,44 @@ input, select, button {
   }
 }
 
+/* ===== Comparison Grid (div-based, replaces table) ===== */
+.comparison-grid {
+  width: 100%;
+}
+
+.cg-header {
+  display: grid;
+  grid-template-columns: 2fr 1.5fr 1fr 0.7fr 0.7fr;
+  background: #f5f0eb;
+  color: #9c8870;
+  font-weight: 600;
+  padding: 10px 12px;
+}
+
+.cg-row {
+  display: grid;
+  grid-template-columns: 2fr 1.5fr 1fr 0.7fr 0.7fr;
+  align-items: center;
+  padding: 10px 12px;
+}
+
+.cg-district {
+  font-weight: 600;
+  color: #241f1c;
+  font-size: 14px;
+}
+
+.cg-salary {
+  text-align: right;
+  font-weight: 700;
+  font-size: 17px;
+  color: #241f1c;
+}
+
+.cg-mobile-detail {
+  display: none;
+}
+
 /* ===== Responsive ===== */
 @media (max-width: 768px) {
   /* Prevent horizontal scroll on mobile */
@@ -2435,21 +2473,35 @@ input, select, button {
     gap: 8px;
   }
 
-  /* Salary calculator table mobile responsive */
-  .salary-results-table .hide-mobile {
+  /* Comparison grid: mobile card layout */
+  .cg-header {
     display: none !important;
   }
 
-  .salary-results-table .mobile-details {
+  .cg-desktop-only {
+    display: none !important;
+  }
+
+  .cg-mobile-detail {
     display: block !important;
   }
 
-  .salary-results-table td {
-    padding: 12px 8px !important;
+  .cg-row {
+    display: block !important;
+    padding: 12px !important;
   }
 
-  .salary-results-table th {
-    padding: 12px 8px !important;
+  .cg-district {
+    font-size: 14px !important;
+    font-weight: 600;
+    color: #241f1c;
+    margin-bottom: 4px;
+  }
+
+  .cg-salary {
+    font-size: 18px !important;
+    font-weight: 700;
+    color: #241f1c;
   }
 
   /* ROI calculator table mobile responsive */
@@ -2542,74 +2594,6 @@ input, select, button {
 
   #salary-results [style*="rgba(255,255,255,0.1)"] > div:last-child {
     font-size: 11px !important;
-  }
-
-  /* Compact table rows */
-  .salary-results-table tbody tr {
-    font-size: 13px !important;
-  }
-
-  .salary-results-table td:first-child {
-    font-size: 13px !important;
-  }
-
-  .salary-results-table td:nth-child(2) {
-    font-size: 16px !important;
-  }
-
-  .salary-results-table .mobile-details {
-    font-size: 10px !important;
-    margin-top: 3px !important;
-  }
-
-  /* Comparison table: stack as cards on mobile, no horizontal scroll */
-  .salary-results-table thead {
-    display: none !important;
-  }
-
-  .salary-results-table,
-  .salary-results-table tbody {
-    display: block !important;
-    width: 100% !important;
-  }
-
-  .salary-results-table tr {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    align-items: baseline;
-    gap: 4px 8px;
-    padding: 10px 12px !important;
-    border-bottom: 1px solid var(--sand-200);
-    border-left: none !important;
-  }
-
-  .salary-results-table td {
-    display: block !important;
-    padding: 0 !important;
-    border: none !important;
-    text-align: left !important;
-  }
-
-  /* District name: full width */
-  .salary-results-table td:first-child {
-    width: 100% !important;
-    font-size: 14px !important;
-  }
-
-  /* Total salary: prominent */
-  .salary-results-table td:nth-child(2) {
-    width: 100% !important;
-    font-size: 18px !important;
-    font-weight: 700;
-  }
-
-  /* Notes row: full width */
-  .salary-results-table tr td[colspan] {
-    width: 100%;
-    display: block !important;
-    font-size: 12px !important;
-    padding: 4px 0 !important;
-    color: var(--warm-500);
   }
 
   /* Salary summary highest/lowest grid: stack vertically on mobile */
