@@ -522,7 +522,7 @@ async function displayComparisonResults(results) {
   };
 
   let html = `
-    <div style="display: flex; flex-direction: column; gap: 28px;">
+    <div style="display: flex; flex-direction: column; gap: 28px; max-width: 100%; overflow: hidden;">
     <!-- Screenshot-worthy comparison card -->
     <div style="background: #f9f9f8; border-radius: 12px; overflow: hidden; border: 2px solid #c4b8a8; box-shadow: 0 4px 16px rgba(36,31,28,0.10);">
       <!-- OneBoard branded header -->

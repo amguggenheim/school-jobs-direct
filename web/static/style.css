@@ -2486,14 +2486,22 @@ input, select, button {
     display: block !important;
   }
 
+  #salary-results {
+    overflow-x: hidden !important;
+    max-width: 100% !important;
+  }
+
   .comparison-grid {
     display: block !important;
+    overflow: hidden !important;
+    max-width: 100% !important;
   }
 
   .cg-row {
     display: block !important;
     grid-template-columns: none !important;
     padding: 12px !important;
+    overflow: hidden !important;
   }
 
   .cg-district {
