@@ -535,12 +535,12 @@ async function displayComparisonResults(results) {
           <div style="background: #e8f2ec; border: 1px solid #7daa8e; padding: clamp(8px, 2vw, 14px); border-radius: 8px;">
             <div style="font-size: 11px; color: #3a6b4e; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Highest</div>
             <div style="font-size: clamp(16px, 5vw, 24px); font-weight: 700; margin-bottom: 2px; color: #241f1c;">$${highest.toLocaleString()}</div>
-            <div style="font-size: clamp(11px, 2.5vw, 12px); color: #5a8c6a; word-wrap: break-word;">${results[0].district}</div>
+            <div style="font-size: 10px; color: #5a8c6a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${results[0].district}</div>
           </div>
           <div style="background: #f5f0eb; border: 1px solid #ddd5c8; padding: clamp(8px, 2vw, 14px); border-radius: 8px;">
             <div style="font-size: 11px; color: #b0a492; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Lowest</div>
             <div style="font-size: clamp(16px, 5vw, 24px); font-weight: 700; margin-bottom: 2px; color: #8c7a64;">$${lowest.toLocaleString()}</div>
-            <div style="font-size: clamp(11px, 2.5vw, 12px); color: #a89880; word-wrap: break-word;">${results[results.length - 1].district}</div>
+            <div style="font-size: 10px; color: #a89880; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${results[results.length - 1].district}</div>
           </div>
         </div>
       </div>
