@@ -526,21 +526,21 @@ async function displayComparisonResults(results) {
     <!-- Screenshot-worthy comparison card -->
     <div style="background: #f9f9f8; border-radius: 12px; overflow: hidden; border: 2px solid #c4b8a8; box-shadow: 0 4px 16px rgba(36,31,28,0.10);">
       <!-- OneBoard branded header -->
-      <div style="background: #f9f9f8; padding: clamp(16px, 4vw, 28px); text-align: center; border-bottom: 1px solid #ddd5c8;">
-        <div style="margin-bottom: 8px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.35rem; font-weight: 700; color: #332e2a; letter-spacing: -0.01em;">One<span style="color: #3a5a78;">Board</span></div>
-        <div style="font-size: clamp(22px, 6vw, 32px); font-weight: 800; letter-spacing: -0.5px; margin-bottom: 4px; color: #241f1c;">Salary Comparison</div>
-        <div style="font-size: clamp(12px, 3vw, 14px); font-weight: 500; color: #8c7a64; line-height: 1.3;">${wizardData.experience} yrs experience &nbsp;•&nbsp; ${laneDisplay[wizardData.lane] || wizardData.lane}</div>
+      <div style="background: #f9f9f8; padding: clamp(10px, 3vw, 18px); text-align: center; border-bottom: 1px solid #ddd5c8;">
+        <div style="margin-bottom: 4px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.1rem; font-weight: 700; color: #332e2a; letter-spacing: -0.01em;">One<span style="color: #3a5a78;">Board</span></div>
+        <div style="font-size: clamp(17px, 4.5vw, 24px); font-weight: 800; letter-spacing: -0.5px; margin-bottom: 3px; color: #241f1c;">Salary Comparison</div>
+        <div style="font-size: clamp(11px, 2.5vw, 13px); font-weight: 500; color: #8c7a64; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${wizardData.experience} yrs experience &nbsp;•&nbsp; ${laneDisplay[wizardData.lane] || wizardData.lane}</div>
 
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: clamp(8px, 2vw, 16px); margin-top: 12px;">
-          <div style="background: #e8f2ec; border: 1px solid #7daa8e; padding: clamp(8px, 2vw, 14px); border-radius: 8px;">
-            <div style="font-size: 11px; color: #3a6b4e; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Highest</div>
-            <div style="font-size: clamp(16px, 5vw, 24px); font-weight: 700; margin-bottom: 2px; color: #241f1c;">$${highest.toLocaleString()}</div>
-            <div style="font-size: 10px; color: #5a8c6a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${results[0].district}</div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: clamp(6px, 2vw, 12px); margin-top: 10px;">
+          <div style="background: #e8f2ec; border: 1px solid #7daa8e; padding: clamp(6px, 2vw, 12px); border-radius: 8px;">
+            <div style="font-size: 10px; color: #3a6b4e; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Highest</div>
+            <div style="font-size: clamp(14px, 4.5vw, 20px); font-weight: 700; margin-bottom: 2px; color: #241f1c;">$${highest.toLocaleString()}</div>
+            <div style="font-size: 12px; color: #5a8c6a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${results[0].district}</div>
           </div>
-          <div style="background: #f5f0eb; border: 1px solid #ddd5c8; padding: clamp(8px, 2vw, 14px); border-radius: 8px;">
-            <div style="font-size: 11px; color: #b0a492; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Lowest</div>
-            <div style="font-size: clamp(16px, 5vw, 24px); font-weight: 700; margin-bottom: 2px; color: #8c7a64;">$${lowest.toLocaleString()}</div>
-            <div style="font-size: 10px; color: #a89880; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${results[results.length - 1].district}</div>
+          <div style="background: #f5f0eb; border: 1px solid #ddd5c8; padding: clamp(6px, 2vw, 12px); border-radius: 8px;">
+            <div style="font-size: 10px; color: #b0a492; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Lowest</div>
+            <div style="font-size: clamp(14px, 4.5vw, 20px); font-weight: 700; margin-bottom: 2px; color: #8c7a64;">$${lowest.toLocaleString()}</div>
+            <div style="font-size: 12px; color: #a89880; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${results[results.length - 1].district}</div>
           </div>
         </div>
       </div>
