@@ -531,7 +531,7 @@ async function displayComparisonResults(results) {
         <div style="font-size: clamp(17px, 4.5vw, 24px); font-weight: 800; letter-spacing: -0.5px; margin-bottom: 3px; color: #241f1c;">Salary Comparison</div>
         <div style="font-size: clamp(11px, 2.5vw, 13px); font-weight: 500; color: #8c7a64; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${wizardData.experience} yrs experience &nbsp;•&nbsp; ${laneDisplay[wizardData.lane] || wizardData.lane}</div>
 
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: clamp(6px, 2vw, 12px); margin-top: 10px;">
+        <div class="salary-summary-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: clamp(6px, 2vw, 12px); margin-top: 10px;">
           <div style="background: #e8f2ec; border: 1px solid #7daa8e; padding: clamp(6px, 2vw, 12px); border-radius: 8px;">
             <div style="font-size: 10px; color: #3a6b4e; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Highest</div>
             <div style="font-size: clamp(14px, 4.5vw, 20px); font-weight: 700; margin-bottom: 2px; color: #241f1c;">$${highest.toLocaleString()}</div>

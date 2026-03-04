@@ -2569,13 +2569,13 @@ input, select, button {
 
   .salary-results-table,
   .salary-results-table tbody {
-    display: block;
-    width: 100%;
+    display: block !important;
+    width: 100% !important;
   }
 
   .salary-results-table tr {
-    display: flex;
-    flex-wrap: wrap;
+    display: flex !important;
+    flex-wrap: wrap !important;
     align-items: baseline;
     gap: 4px 8px;
     padding: 10px 12px !important;
@@ -2584,7 +2584,7 @@ input, select, button {
   }
 
   .salary-results-table td {
-    display: inline !important;
+    display: block !important;
     padding: 0 !important;
     border: none !important;
     text-align: left !important;
@@ -2592,12 +2592,13 @@ input, select, button {
 
   /* District name: full width */
   .salary-results-table td:first-child {
-    width: 100%;
+    width: 100% !important;
     font-size: 14px !important;
   }
 
   /* Total salary: prominent */
   .salary-results-table td:nth-child(2) {
+    width: 100% !important;
     font-size: 18px !important;
     font-weight: 700;
   }
@@ -2609,6 +2610,11 @@ input, select, button {
     font-size: 12px !important;
     padding: 4px 0 !important;
     color: var(--warm-500);
+  }
+
+  /* Salary summary highest/lowest grid: stack vertically on mobile */
+  .salary-summary-grid {
+    grid-template-columns: 1fr !important;
   }
 
   /* Hide footer text to save space */
