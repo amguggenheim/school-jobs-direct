@@ -2486,12 +2486,19 @@ input, select, button {
     display: block !important;
   }
 
+  .comparison-grid {
+    display: block !important;
+  }
+
   .cg-row {
     display: block !important;
+    grid-template-columns: none !important;
     padding: 12px !important;
   }
 
   .cg-district {
+    display: block !important;
+    width: 100% !important;
     font-size: 14px !important;
     font-weight: 600;
     color: #241f1c;
@@ -2499,9 +2506,12 @@ input, select, button {
   }
 
   .cg-salary {
+    display: block !important;
+    width: 100% !important;
     font-size: 18px !important;
     font-weight: 700;
     color: #241f1c;
+    text-align: left !important;
   }
 
   /* ROI calculator table mobile responsive */
