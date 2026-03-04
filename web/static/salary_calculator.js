@@ -266,10 +266,6 @@ function resetCalculator() {
   document.getElementById('step2-next').disabled = true;
   document.getElementById('step3-next').disabled = true;
 
-  // Hide share section
-  document.getElementById('share-section').style.display = 'none';
-  document.getElementById('mobile-share-sticky').style.display = 'none';
-
   nextStep(1);
 }
 
@@ -379,10 +375,6 @@ async function calculateComparison() {
 }
 
 function displayResults(result) {
-  // Hide share section for single district mode
-  document.getElementById('share-section').style.display = 'none';
-  document.getElementById('mobile-share-sticky').style.display = 'none';
-
   const resultsDiv = document.getElementById('salary-results');
 
   let html = `
@@ -811,8 +803,6 @@ async function populateShareCardData(results) {
     lifetimeContextEl.textContent = `over ${years} years`;
   }
 
-  // Show lifetime earnings section
-  document.getElementById('share-section').style.display = 'block';
 }
 
 /**
@@ -913,16 +903,3 @@ async function recalculateComparison() {
   }
 }
 
-// Hide/show mobile share button on resize
-window.addEventListener('resize', () => {
-  const shareSection = document.getElementById('share-section');
-  const mobileBtn = document.getElementById('mobile-share-sticky');
-
-  if (shareSection && shareSection.style.display !== 'none') {
-    if (window.innerWidth <= 768) {
-      mobileBtn.style.display = 'block';
-    } else {
-      mobileBtn.style.display = 'none';
-    }
-  }
-});
