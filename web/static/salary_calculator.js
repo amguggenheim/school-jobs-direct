@@ -569,7 +569,7 @@ async function displayComparisonResults(results) {
   results.forEach((result, index) => {
     const isHighest = result.total_salary === highest;
     const isLowest = result.total_salary === lowest;
-    const bgColor = isHighest ? '#d9ede1' : index % 2 === 0 ? '#f5f2ee' : '#faf8f5';
+    const bgColor = isHighest ? '#d9ede1' : index % 2 === 0 ? '#e8f2ec' : '#f8f8f6';
     const borderLeft = isHighest ? '3px solid #332e2a' : 'none';
 
     html += `

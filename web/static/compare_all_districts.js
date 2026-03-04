@@ -126,7 +126,7 @@ function renderCompareAll(results, params) {
   `;
 
   results.forEach((r, i) => {
-    const rowBg = i === 0 ? '#d9ede1' : i % 2 === 0 ? '#f5f2ee' : '#faf8f5';
+    const rowBg = i === 0 ? '#d9ede1' : i % 2 === 0 ? '#e8f2ec' : '#f8f8f6';
     const rowStyle = i === 0 ? 'border-left: 3px solid #332e2a;' : '';
     const rankColor = '#241f1c';
 
