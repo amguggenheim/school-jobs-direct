@@ -1426,6 +1426,50 @@ input, select, button {
   gap: 16px;
 }
 
+/* Region-grouped district accordion */
+.region-group {
+  margin-bottom: 6px;
+  border: 1px solid var(--sand-100);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.region-group-summary {
+  display: flex;
+  align-items: center;
+  padding: 10px 16px;
+  font-weight: 600;
+  font-size: 0.88rem;
+  color: var(--warm-700);
+  cursor: pointer;
+  user-select: none;
+  background: var(--sand-50);
+  list-style: none;
+  gap: 6px;
+}
+.region-group-summary::-webkit-details-marker { display: none; }
+.region-group-summary::after {
+  content: '›';
+  margin-left: auto;
+  font-size: 1.1rem;
+  color: var(--warm-400);
+  display: inline-block;
+  transform: rotate(90deg);
+  transition: transform 0.2s;
+}
+.region-group[open] .region-group-summary::after { transform: rotate(-90deg); }
+.region-group-count {
+  font-weight: 400;
+  color: var(--warm-400);
+  font-size: 0.82rem;
+}
+.region-group-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  padding: 14px;
+  background: white;
+}
+
 .district-card {
   background: #fff;
   border-radius: 10px;
