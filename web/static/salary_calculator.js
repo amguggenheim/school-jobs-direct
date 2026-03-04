@@ -531,10 +531,10 @@ async function displayComparisonResults(results) {
 
   let html = `
     <!-- Screenshot-worthy comparison card -->
-    <div style="background: #faf8f5; border-radius: 12px; overflow: hidden; border: 1px solid #c4b8a8; margin-bottom: 24px; box-shadow: 0 4px 16px rgba(36,31,28,0.08);">
+    <div style="background: #ffffff; border-radius: 12px; overflow: hidden; border: 2px solid #c4b8a8; margin-bottom: 24px; box-shadow: 0 4px 16px rgba(36,31,28,0.10);">
       <!-- OneBoard branded header -->
-      <div style="background: #faf8f5; padding: clamp(16px, 4vw, 28px); text-align: center; border-bottom: 1px solid #ddd5c8;">
-        <div style="margin-bottom: 8px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.6rem; font-weight: 700; color: #241f1c;">One<span style="color: #3a5a78;">Board</span></div>
+      <div style="background: #ffffff; padding: clamp(16px, 4vw, 28px); text-align: center; border-bottom: 1px solid #ddd5c8;">
+        <div style="margin-bottom: 8px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.35rem; font-weight: 700; color: #332e2a; letter-spacing: -0.01em;">One<span style="color: #3a5a78;">Board</span></div>
         <div style="font-size: clamp(22px, 6vw, 32px); font-weight: 800; letter-spacing: -0.5px; margin-bottom: 4px; color: #241f1c;">Salary Comparison</div>
         <div style="font-size: clamp(12px, 3vw, 14px); font-weight: 500; color: #8c7a64; line-height: 1.3;">${wizardData.experience} yrs experience &nbsp;•&nbsp; ${laneDisplay[wizardData.lane] || wizardData.lane}</div>
 

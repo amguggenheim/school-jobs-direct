@@ -491,7 +491,7 @@ async def salary_roi(body: dict):
             def _fetch_lane(lane: str) -> dict:
                 cur.execute(
                     "SELECT experience_years, salary_amount FROM salary_schedules "
-                    "WHERE district_name = %s AND school_year = %s AND education_lane = %s "
+                    "WHERE district_name = %s AND school_year = %s AND LOWER(education_lane) = LOWER(%s) "
                     "ORDER BY experience_years",
                     (district, school_year, lane),
                 )
@@ -622,7 +622,7 @@ async def calculate_lifetime_earnings(body: dict):
 
             # Get all salary data for this district and lane
             cur.execute(
-                "SELECT experience_years, salary_amount FROM salary_schedules WHERE district_name = %s AND school_year = %s AND education_lane = %s ORDER BY experience_years",
+                "SELECT experience_years, salary_amount FROM salary_schedules WHERE district_name = %s AND school_year = %s AND LOWER(education_lane) = LOWER(%s) ORDER BY experience_years",
                 (district, school_year, lane)
             )
             salary_schedule = {row[0]: row[1] for row in cur.fetchall()}
