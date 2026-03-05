@@ -324,11 +324,12 @@ input, select, button {
   background: var(--cream);
   color: var(--warm-900);
   padding: 64px 24px 48px;
-  text-align: left;
+  text-align: center;
 }
 
 .hero-inner {
   max-width: 720px;
+  margin: 0 auto;
 }
 
 .hero h1 {
@@ -352,7 +353,7 @@ input, select, button {
 
 .hero-stats {
   display: flex;
-  justify-content: flex-start;
+  justify-content: center;
   gap: 48px;
   border-top: 1px solid var(--sand-200);
   padding-top: 24px;
@@ -2325,6 +2326,11 @@ input, select, button {
 
   .hero {
     padding: 32px 20px 48px;
+    text-align: left;
+  }
+
+  .hero-inner {
+    margin: 0;
   }
 
   .hero h1 {
@@ -2333,6 +2339,10 @@ input, select, button {
   }
   .mobile-br { display: inline; }
   .desktop-dot { display: none; }
+
+  .hero-stats {
+    justify-content: flex-start;
+  }
 
   .hero-subtitle {
     font-size: 0.9rem;
