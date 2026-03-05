@@ -154,7 +154,7 @@ function showToast(message, type) {
 
   var toast = document.createElement('div');
   toast.className = 'toast toast-' + type;
-  toast.innerHTML = '<span>' + escapeHTML(message) + '</span><button class="toast-close" onclick="dismissToast(this)">&times;</button>';
+  toast.innerHTML = '<span>' + escapeHTML(message) + '</span><button class="toast-close" aria-label="Close notification" onclick="dismissToast(this)">&times;</button>';
   container.appendChild(toast);
 
   // Auto-dismiss after 4 seconds
@@ -1298,13 +1298,27 @@ function showGratitudeModal() {
   var modal = document.getElementById('gratitude-modal');
   if (modal) {
     modal.style.display = 'flex';
+    // Trap focus inside modal
+    var main = document.querySelector('main');
+    if (main) main.setAttribute('inert', '');
+    // Focus first interactive element
+    var firstBtn = modal.querySelector('a, button');
+    if (firstBtn) firstBtn.focus();
+    document.addEventListener('keydown', _gratitudeEscHandler);
   }
+}
+
+function _gratitudeEscHandler(e) {
+  if (e.key === 'Escape') dismissGratitudeModal();
 }
 
 function closeGratitudeModal() {
   var modal = document.getElementById('gratitude-modal');
   if (modal) {
     modal.style.display = 'none';
+    var main = document.querySelector('main');
+    if (main) main.removeAttribute('inert');
+    document.removeEventListener('keydown', _gratitudeEscHandler);
   }
 }
 

@@ -75,8 +75,8 @@
   <div class="page-section" style="max-width: 960px; margin: 40px auto; padding: 0 16px;">
     <!-- Tool Selector -->
     <div style="margin-bottom: 24px; text-align: center;">
-      <div class="tool-selector" style="display: inline-flex; background: #f5f0eb; border-radius: 8px; padding: 4px; gap: 4px;">
-        <button id="tool-salary" class="tool-btn tool-active" onclick="switchTool('salary')" style="padding: 10px 28px; border: none; background: white; border-radius: 6px; cursor: pointer; font-weight: 600; color: #44403c; box-shadow: 0 1px 3px rgba(0,0,0,0.1); transition: all 0.2s; display: flex; align-items: center; gap: 8px;">
+      <div class="tool-selector" role="tablist" aria-label="Calculator tools" style="display: inline-flex; background: #f5f0eb; border-radius: 8px; padding: 4px; gap: 4px;">
+        <button id="tool-salary" class="tool-btn tool-active" role="tab" aria-selected="true" aria-controls="salary-calculator-section" onclick="switchTool('salary')" style="padding: 10px 28px; border: none; background: white; border-radius: 6px; cursor: pointer; font-weight: 600; color: #44403c; box-shadow: 0 1px 3px rgba(0,0,0,0.1); transition: all 0.2s; display: flex; align-items: center; gap: 8px;">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="10"/>
             <path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H6"/>
@@ -84,7 +84,7 @@
           </svg>
           <span class="tool-label-full">Salary Calculator</span><span class="tool-label-short" style="display:none;">Salary</span>
         </button>
-        <button id="tool-roi" class="tool-btn" onclick="switchTool('roi')" style="padding: 10px 28px; border: none; background: transparent; border-radius: 6px; cursor: pointer; font-weight: 600; color: #6b5c4d; transition: all 0.2s; display: flex; align-items: center; gap: 8px;">
+        <button id="tool-roi" class="tool-btn" role="tab" aria-selected="false" aria-controls="lane-roi-section" onclick="switchTool('roi')" style="padding: 10px 28px; border: none; background: transparent; border-radius: 6px; cursor: pointer; font-weight: 600; color: #6b5c4d; transition: all 0.2s; display: flex; align-items: center; gap: 8px;">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 3v18h18"/>
             <path d="M18 17V9"/>
@@ -93,7 +93,7 @@
           </svg>
           <span class="tool-label-full">Degree ROI Calculator</span><span class="tool-label-short" style="display:none;">Degree ROI</span>
         </button>
-        <button id="tool-nbct" class="tool-btn" onclick="switchTool('nbct')" style="padding: 10px 28px; border: none; background: transparent; border-radius: 6px; cursor: pointer; font-weight: 600; color: #6b5c4d; transition: all 0.2s; display: flex; align-items: center; gap: 8px;">
+        <button id="tool-nbct" class="tool-btn" role="tab" aria-selected="false" aria-controls="nbct-calculator-section" onclick="switchTool('nbct')" style="padding: 10px 28px; border: none; background: transparent; border-radius: 6px; cursor: pointer; font-weight: 600; color: #6b5c4d; transition: all 0.2s; display: flex; align-items: center; gap: 8px;">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 15l-2-2m0 0l2-2m-2 2h8"/>
             <path d="M22 12c0 5.523-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2s10 4.477 10 10z"/>
@@ -107,15 +107,15 @@
     <hr style="border: none; border-top: 1px solid #d6cbbf; margin: 0 0 24px;">
 
     <!-- Salary Calculator Section -->
-    <div id="salary-calculator-section">
+    <div id="salary-calculator-section" role="tabpanel" aria-labelledby="tool-salary">
       <h1 style="color: #241f1c; margin-bottom: 6px; text-align: center;">Teacher Salary Calculator <span style="display:inline-block;font-size:12px;font-weight:600;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:4px;padding:2px 8px;vertical-align:middle;margin-left:8px;letter-spacing:0.5px;">BETA</span></h1>
       <p style="color:#6b5c4d;font-size:14px;margin-bottom:28px;text-align:center;">Official 2025–26 schedules · Experience + lane + credential stipends · Estimates only — confirm with HR.</p>
 
     <!-- Mode Toggle -->
     <div style="margin-bottom: 24px; text-align: center;">
-      <div class="mode-selector" style="display: inline-flex; background: #f5f0eb; border-radius: 8px; padding: 4px;">
-        <button id="mode-single" class="mode-btn mode-active" onclick="switchMode('single')" style="padding: 8px 24px; border: none; background: white; border-radius: 6px; cursor: pointer; font-weight: 600; color: #44403c; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">Single District</button>
-        <button id="mode-compare" class="mode-btn" onclick="switchMode('compare')" style="padding: 8px 24px; border: none; background: transparent; border-radius: 6px; cursor: pointer; font-weight: 600; color: #6b5c4d;">Compare Districts</button>
+      <div class="mode-selector" role="radiogroup" aria-label="Calculator mode" style="display: inline-flex; background: #f5f0eb; border-radius: 8px; padding: 4px;">
+        <button id="mode-single" class="mode-btn mode-active" role="radio" aria-checked="true" onclick="switchMode('single')" style="padding: 8px 24px; border: none; background: white; border-radius: 6px; cursor: pointer; font-weight: 600; color: #44403c; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">Single District</button>
+        <button id="mode-compare" class="mode-btn" role="radio" aria-checked="false" onclick="switchMode('compare')" style="padding: 8px 24px; border: none; background: transparent; border-radius: 6px; cursor: pointer; font-weight: 600; color: #6b5c4d;">Compare Districts</button>
       </div>
     </div>
 
@@ -124,7 +124,7 @@
       <!-- Step 1: District -->
       <div class="wizard-step" id="step-1">
         <div style="font-size:12px;color:#8c7a64;font-weight:600;letter-spacing:0.5px;margin-bottom:4px;" id="step1-progress">STEP 1 OF 3</div>
-        <h3 style="color: #44403c; margin-bottom: 16px;" id="step1-title">Select District</h3>
+        <h2 style="color: #44403c; margin-bottom: 16px; font-size: 1.25rem;" id="step1-title">Select District</h2>
 
         <!-- Single District Mode -->
         <div class="form-group" id="single-district-select">
@@ -149,7 +149,7 @@
       <!-- Step 2: Experience -->
       <div class="wizard-step" id="step-2" style="display:none;">
         <div style="font-size:12px;color:#8c7a64;font-weight:600;letter-spacing:0.5px;margin-bottom:4px;">STEP 2 OF 3</div>
-        <h3 style="color: #44403c; margin-bottom: 16px;">Years of Experience</h3>
+        <h2 style="color: #44403c; margin-bottom: 16px; font-size: 1.25rem;">Years of Experience</h2>
         <div class="form-group">
           <label for="calc-experience">Years of teaching experience</label>
           <input type="number" id="calc-experience" min="0" max="40" placeholder="10" class="form-control">
@@ -164,7 +164,7 @@
       <!-- Step 3: Education & Credentials (merged) -->
       <div class="wizard-step" id="step-3" style="display:none;">
         <div style="font-size:12px;color:#8c7a64;font-weight:600;letter-spacing:0.5px;margin-bottom:4px;">STEP 3 OF 3</div>
-        <h3 style="color: #44403c; margin-bottom: 16px;">Education & Credentials</h3>
+        <h2 style="color: #44403c; margin-bottom: 16px; font-size: 1.25rem;">Education & Credentials</h2>
         <div class="form-group">
           <label>Highest education level</label>
           <div class="chips-container" style="flex-direction: column; align-items: stretch;">
@@ -182,6 +182,7 @@
               <span id="credits-display" style="font-size:16px; font-weight:700; color:#44403c;">0</span>
             </div>
             <input type="range" id="credits-slider" min="0" max="90" step="1" value="0"
+              aria-label="Graduate credits beyond your degree" aria-valuemin="0" aria-valuemax="90" aria-valuenow="0"
               style="width:100%; accent-color:#3a5a78; cursor:pointer;"
               oninput="updateCredits(this.value)">
             <div style="display:flex; justify-content:space-between; font-size:11px; color:#8c7a64; margin-top:4px;">
@@ -194,19 +195,19 @@
           <label>Credentials</label>
           <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 8px;">
             <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 10px 12px; background: #f5f0eb; border: 1px solid #d6cbbf; border-radius: 6px;">
-              <input type="checkbox" id="cert-nbct" value="nbct" style="width: 16px; height: 16px; flex-shrink: 0;">
+              <input type="checkbox" id="cert-nbct" value="nbct" style="width: 20px; height: 20px; flex-shrink: 0;">
               <span>National Board Certification (NBCT)</span>
             </label>
             <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 10px 12px; background: #f5f0eb; border: 1px solid #d6cbbf; border-radius: 6px;">
-              <input type="checkbox" id="cert-bilingual" value="bilingual" style="width: 16px; height: 16px; flex-shrink: 0;">
+              <input type="checkbox" id="cert-bilingual" value="bilingual" style="width: 20px; height: 20px; flex-shrink: 0;">
               <span>Bilingual / Dual Language Endorsement</span>
             </label>
             <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 10px 12px; background: #f5f0eb; border: 1px solid #d6cbbf; border-radius: 6px;">
-              <input type="checkbox" id="cert-sped" value="sped" style="width: 16px; height: 16px; flex-shrink: 0;">
+              <input type="checkbox" id="cert-sped" value="sped" style="width: 20px; height: 20px; flex-shrink: 0;">
               <span>Special Education License</span>
             </label>
             <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 10px 12px; background: #f5f0eb; border: 1px solid #d6cbbf; border-radius: 6px;">
-              <input type="checkbox" id="cert-hard-to-fill" value="hard_to_fill" style="width: 16px; height: 16px; flex-shrink: 0;">
+              <input type="checkbox" id="cert-hard-to-fill" value="hard_to_fill" style="width: 20px; height: 20px; flex-shrink: 0;">
               <span>Hard-to-Fill Subject (e.g. Math, Science, ELL)</span>
             </label>
           </div>
@@ -230,7 +231,7 @@
     <!-- End Salary Calculator Section -->
 
     <!-- Degree ROI Calculator Section -->
-    <div id="lane-roi-section" style="display: none;">
+    <div id="lane-roi-section" role="tabpanel" aria-labelledby="tool-roi" style="display: none;">
       <h1 style="color: #241f1c; margin-bottom: 6px; text-align: center;">Degree ROI Calculator</h1>
       <p style="color:#6b5c4d;font-size:14px;margin-bottom:28px;text-align:center;">Pick a degree path · see break-even time, annual gain, and lifetime earnings across districts.</p>
 
@@ -239,7 +240,7 @@
         <!-- ROI Step 1: Current & Target Lane -->
         <div class="wizard-step" id="roi-step-1">
           <div style="font-size:12px;color:#8c7a64;font-weight:600;letter-spacing:0.5px;margin-bottom:4px;">STEP 1 OF 3</div>
-          <h3 style="color: #44403c; margin-bottom: 16px;">Education Path</h3>
+          <h2 style="color: #44403c; margin-bottom: 16px; font-size: 1.25rem;">Education Path</h2>
 
           <div class="form-group">
             <label for="roi-current-lane">Current level</label>
@@ -275,7 +276,7 @@
         <!-- ROI Step 2: Experience & Cost -->
         <div class="wizard-step" id="roi-step-2" style="display:none;">
           <div style="font-size:12px;color:#8c7a64;font-weight:600;letter-spacing:0.5px;margin-bottom:4px;">STEP 2 OF 3</div>
-          <h3 style="color: #44403c; margin-bottom: 16px;">Experience & Cost</h3>
+          <h2 style="color: #44403c; margin-bottom: 16px; font-size: 1.25rem;">Experience & Cost</h2>
 
           <div class="form-group">
             <label for="roi-experience">Years of experience</label>
@@ -302,7 +303,7 @@
         <!-- ROI Step 3: Select Districts -->
         <div class="wizard-step" id="roi-step-3" style="display:none;">
           <div style="font-size:12px;color:#8c7a64;font-weight:600;letter-spacing:0.5px;margin-bottom:4px;">STEP 3 OF 3</div>
-          <h3 style="color: #44403c; margin-bottom: 16px;">Choose Districts</h3>
+          <h2 style="color: #44403c; margin-bottom: 16px; font-size: 1.25rem;">Choose Districts</h2>
 
           <div class="form-group">
             <label>Select 1–4 districts to compare</label>
@@ -333,6 +334,7 @@
               max="35"
               step="5"
               value="25"
+              aria-label="Years until retirement" aria-valuenow="25" aria-valuemin="5" aria-valuemax="35"
               oninput="updateROIYearsSlider(this.value)"
               style="width: 100%;"
             >
@@ -357,7 +359,7 @@
     <!-- End Degree ROI Section -->
 
     <!-- NBCT Calculator Section -->
-    <div id="nbct-calculator-section" style="display: none;">
+    <div id="nbct-calculator-section" role="tabpanel" aria-labelledby="tool-nbct" style="display: none;">
       <h1 style="color: #241f1c; margin-bottom: 6px; text-align: center;">NBCT Value Calculator</h1>
       <p style="color:#6b5c4d;font-size:14px;margin-bottom:28px;text-align:center;">See how much National Board Certification is worth across districts.</p>
 
@@ -365,7 +367,7 @@
         <!-- NBCT Step 1: Education + Experience + Districts -->
         <div class="wizard-step" id="nbct-step-1">
           <div style="font-size:12px;color:#8c7a64;font-weight:600;letter-spacing:0.5px;margin-bottom:4px;">STEP 1 OF 2</div>
-          <h3 style="color: #44403c; margin-bottom: 16px;">Your Info & Districts</h3>
+          <h2 style="color: #44403c; margin-bottom: 16px; font-size: 1.25rem;">Your Info & Districts</h2>
 
           <div class="form-group">
             <label>Highest education level</label>
@@ -408,6 +410,7 @@
               max="35"
               step="5"
               value="25"
+              aria-label="Career length in years" aria-valuenow="25" aria-valuemin="5" aria-valuemax="35"
               oninput="updateNBCTYearsSlider(this.value)"
               style="width: 100%;"
             >
@@ -609,6 +612,7 @@
         btn.style.background = 'transparent';
         btn.style.color = '#8c7a64';
         btn.style.boxShadow = 'none';
+        btn.setAttribute('aria-selected', 'false');
       });
 
       // Hide all sections
@@ -624,6 +628,7 @@
         activeBtn.style.background = 'white';
         activeBtn.style.color = '#332e2a';
         activeBtn.style.boxShadow = '0 1px 3px rgba(36,31,28,0.1)';
+        activeBtn.setAttribute('aria-selected', 'true');
       }
 
       // Show selected section
@@ -876,6 +881,7 @@
 
     async function updateROIYearsSlider(years) {
       const yrs = parseInt(years);
+      document.getElementById('roi-years-slider').setAttribute('aria-valuenow', yrs);
       const yrsEl = document.getElementById('roi-years-value');
       if (yrsEl) yrsEl.textContent = `${yrs} years`;
 

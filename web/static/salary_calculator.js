@@ -119,9 +119,11 @@ let compareDistricts = [];
 function switchMode(mode) {
   calculatorMode = mode;
 
-  // Update button styles
+  // Update button styles and ARIA
   document.getElementById('mode-single').classList.toggle('mode-active', mode === 'single');
   document.getElementById('mode-compare').classList.toggle('mode-active', mode === 'compare');
+  document.getElementById('mode-single').setAttribute('aria-checked', mode === 'single' ? 'true' : 'false');
+  document.getElementById('mode-compare').setAttribute('aria-checked', mode === 'compare' ? 'true' : 'false');
   document.getElementById('mode-single').style.background = mode === 'single' ? 'white' : 'transparent';
   document.getElementById('mode-single').style.boxShadow = mode === 'single' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none';
   document.getElementById('mode-compare').style.background = mode === 'compare' ? 'white' : 'transparent';
@@ -224,6 +226,7 @@ function selectLane(degree) {
 function updateCredits(value) {
   const credits = parseInt(value);
   wizardData.credits = credits;
+  document.getElementById('credits-slider').setAttribute('aria-valuenow', credits);
   _updateCreditsDisplay(wizardData.lane, credits);
 }
 

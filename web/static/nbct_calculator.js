@@ -259,6 +259,7 @@ function displayNBCTResults(results) {
 // ── Career length slider recalculation ───────────────────────────────────────
 async function updateNBCTYearsSlider(years) {
   const yrs = parseInt(years);
+  document.getElementById('nbct-years-slider').setAttribute('aria-valuenow', yrs);
   const yrsEl = document.getElementById('nbct-years-value');
   if (yrsEl) yrsEl.textContent = `${yrs} years`;
 
