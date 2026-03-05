@@ -110,6 +110,22 @@
           "@type": "Answer",
           "text": "It depends on experience and lane. Cherry Creek and Douglas County are strong for experienced teachers; Boulder Valley and Jeffco for mid-career. Denver is competitive at entry. Use the salary calculator to see the full ranking for your situation."
         }
+      },
+      {
+        "@type": "Question",
+        "name": "Where is the salary data sourced?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Only publicly available, primary source data from official school district BoardDocs, financial transparency pages, and career portals — the most recently ratified salary schedules and Collective Bargaining Agreements."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How do you ensure data accuracy?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Every extraction goes through a multi-stage audit: a Python logic audit checks for statistical outliers, a human-in-the-loop review verifies flagged data against raw sources, and a lane normalization step ensures consistent comparisons across districts."
+        }
       }
     ]
   }
@@ -366,6 +382,48 @@
         <summary>Which Colorado district pays teachers the most?</summary>
         <div class="faq-item-body"><div>
         <p>It depends on experience and lane. Cherry Creek and Douglas County are strong for experienced teachers; Boulder Valley and Jeffco for mid-career. Denver is competitive at entry. Use Compare All Districts to see the full ranking for your situation.</p>
+        </div></div>
+      </details>
+
+      <h3 class="faq-category-heading" style="margin-top: 40px;">Data Integrity &amp; Methodology</h3>
+
+      <details class="faq-item">
+        <summary>Where is the salary data sourced?</summary>
+        <div class="faq-item-body"><div>
+        <p>I only use publicly available, primary source data. I search official school district BoardDocs, financial transparency pages, and career portals to find the most recently ratified salary schedules and Collective Bargaining Agreements (CBAs).</p>
+        </div></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>What is Artemis?</summary>
+        <div class="faq-item-body"><div>
+        <p>Artemis is the engine I built to handle data discovery and extraction. It is a human-triggered search tool, meaning I manually initiate a search when I know a district has updated its records. This ensures I am personally overseeing the data lifecycle from the moment it is found.</p>
+        </div></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>How is salary data extracted?</summary>
+        <div class="faq-item-body"><div>
+        <p>I use Artemis to identify and map "Steps and Lanes" from unstructured PDFs into a standardized digital grid. This allows for apples-to-apples comparisons between districts that use different formatting or terminology.</p>
+        </div></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>How are district "Rules" identified?</summary>
+        <div class="faq-item-body"><div>
+        <p>I use Artemis to extract specific rules that directly impact salary logic. This includes policies on how years of service are calculated, how credits are applied for advanced degrees, and any specific requirements for moving across salary lanes. Every rule is linked to a specific reference (Article and Page Number) in the original document.</p>
+        </div></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>How do you ensure data accuracy?</summary>
+        <div class="faq-item-body"><div>
+        <p>Every extraction goes through a multi-stage audit:</p>
+        <ul style="margin-top:8px; padding-left:20px;">
+          <li><strong>Python Logic Audit:</strong> A robust script checks for statistical outliers or "row-shifting" errors in the extracted tables.</li>
+          <li><strong>Human-in-the-Loop (HITL):</strong> I personally audit any flagged data against the raw source before it goes live.</li>
+          <li><strong>Lane Normalization:</strong> A custom backend UI normalizes "Lanes" (e.g., ensuring an "MA+30" in one district matches an "MA+30" in another).</li>
+        </ul>
         </div></div>
       </details>
 
