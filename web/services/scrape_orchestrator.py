@@ -530,12 +530,13 @@ class ScrapeOrchestrator:
         """Filter and categorize listings in memory — no DB writes.
 
         Returns the list of categorized JobListing objects ready for
-        atomic insertion by the caller.  Updates result.excluded_jobs
-        as a side effect.
+        atomic insertion by the caller.  Exclusions are collected locally
+        and merged into result under the lock for thread safety.
         """
         from utils.text_match import matches_any_title, get_exclusion_reason
 
         matched = []
+        local_excluded: List[Tuple[str, str, str]] = []
         for listing in listings:
             listing.title = self._clean_title(listing.title)
 
@@ -545,7 +546,7 @@ class ScrapeOrchestrator:
                 listing.location or "",
             )
             if reason:
-                result.excluded_jobs.append((listing.title, district_name, reason))
+                local_excluded.append((listing.title, district_name, reason))
                 continue
 
             cat = matches_any_title(
@@ -554,10 +555,15 @@ class ScrapeOrchestrator:
                 listing.location or "",
             )
             if not cat:
-                result.excluded_jobs.append((listing.title, district_name, "no category match"))
+                local_excluded.append((listing.title, district_name, "no category match"))
                 continue
             listing.category = cat
             matched.append(listing)
+
+        # Merge exclusions under the lock (safe for parallel Phase 1)
+        if local_excluded:
+            with result._lock:
+                result.excluded_jobs.extend(local_excluded)
 
         return matched
 
