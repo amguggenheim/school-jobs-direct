@@ -516,7 +516,7 @@ function updateCategoryEmailNudge() {
     }
   }
   var label = labels.length === 1 ? labels[0].toLowerCase() : 'matching';
-  link.textContent = 'Get new ' + label + ' jobs by email';
+  link.textContent = 'Get email alerts for ' + label + ' jobs';
   nudge.style.display = 'block';
 }
 

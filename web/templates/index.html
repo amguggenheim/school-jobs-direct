@@ -79,7 +79,7 @@
     <div class="hero">
       <div class="hero-inner">
         <h1 class="reveal">K-12 School District Jobs</h1>
-        <p class="hero-subtitle reveal">All district job boards in one place — updated twice daily.</p>
+        <p class="hero-subtitle reveal">Search every district. Compare every salary.</p>
         <div class="hero-stats reveal">
           <div class="stat">
             <span class="stat-number" id="stat-districts"><span class="stat-skeleton"></span></span>
@@ -104,8 +104,8 @@
         <button class="btn btn-primary" onclick="applyFilters()">Search</button>
       </div>
       <div class="category-pills" id="category-pills" role="group" aria-label="Filter by category"></div>
-      <div id="category-email-nudge" style="display:none; text-align:center; margin-top:8px; font-size:0.82rem; color:var(--warm-400); font-style:italic;">
-        <a href="/#alerts" id="category-email-link" style="color:var(--accent); text-decoration:underline; font-style:normal; font-weight:500;"></a>
+      <div id="category-email-nudge" style="display:none; margin-top:8px; text-align:center;">
+        <a href="/#alerts" id="category-email-link" class="category-alert-pill"></a>
       </div>
       <div class="filter-selects">
         <select id="filter-district" onchange="applyFilters()" aria-label="Filter by district">
@@ -409,7 +409,6 @@
   <footer class="footer" role="contentinfo">
     <div class="footer-inner">
       <p>OneBoard &mdash; <span id="last-updated">Updated daily</span></p>
-      <p style="font-size: 0.82rem; color: var(--warm-400); margin-top: 2px; font-style: italic;">Search jobs across districts &mdash; then compare salaries and career earnings</p>
       <p class="footer-links">
         <a href="/ethics">Privacy &amp; Ethics</a>
         <span class="footer-sep">|</span>
