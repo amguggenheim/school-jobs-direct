@@ -995,10 +995,11 @@ async def get_salary_districts():
             """)
             rows = cur.fetchall()
 
-            # Districts with an NBCT stipend in their salary rules
-            cur.execute(r"""
+            # Districts with a non-zero NBCT stipend in their salary rules
+            cur.execute("""
                 SELECT DISTINCT district_name FROM salary_rules
-                WHERE stipends::text ~ '"nbct"' OR stipends::text ~ '"nbct_pct"'
+                WHERE (stipends ? 'nbct' AND (stipends->>'nbct')::int > 0)
+                   OR (stipends ? 'nbct_pct' AND (stipends->>'nbct_pct')::numeric > 0)
             """)
             nbct_districts = {r[0] for r in cur.fetchall()}
     except Exception as exc:
