@@ -226,17 +226,19 @@ class TestGetSalaryDistricts:
         mock_cur = MagicMock()
         mock_cur.__enter__ = lambda s: mock_cur
         mock_cur.__exit__ = MagicMock(return_value=False)
-        mock_cur.fetchall.return_value = [
-            ("Denver Public Schools", "metro"),
-            ("CCSD", "metro"),
+        mock_cur.fetchall.side_effect = [
+            [("Denver Public Schools", "metro"), ("CCSD", "metro")],
+            [("Denver Public Schools",)],  # districts with NBCT stipend
         ]
         app_mod._response_cache.clear()
         with patch.object(app_mod.db, "_cursor", return_value=mock_cur):
             r = client.get("/api/salary-districts")
         assert r.status_code == 200
         data = r.json()
-        assert isinstance(data, list)
-        assert any(item["region"] == "metro" for item in data)
+        assert "groups" in data
+        assert any(item["region"] == "metro" for item in data["groups"])
+        assert "no_nbct_districts" in data
+        assert "CCSD" in data["no_nbct_districts"]
 
 
 # =============================================================================

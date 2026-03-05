@@ -172,7 +172,6 @@ function displayNBCTResults(results) {
   const sorted = [...results].sort((a, b) => b.annualGain - a.annualGain);
   const best = sorted[0];
   const yearsRemaining = sorted[0].yearsRemaining;
-  const hasAnyNoGain = sorted.some(r => r.annualGain <= 0);
 
   const laneLabels = {
     'BA': "Bachelor's", 'MA': "Master's", 'PhD': 'Doctorate (PhD)', 'EdD': 'Doctorate (EdD)'
@@ -204,11 +203,9 @@ function displayNBCTResults(results) {
     const hasGain = r.annualGain > 0;
     const cardBg = hasGain ? '#f9f9f8' : '#f9f9f8';
     const cardBorder = hasGain ? '#c4b8a8' : '#d6cbbf';
-    const nameSuffix = hasGain ? '' : '<span style="color:#3a5a78;font-size:0.85em;"> *</span>';
-
     html += `
       <div style="background: ${cardBg}; border: 2px solid ${cardBorder}; border-radius: 10px; padding: 20px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(36,31,28,0.06);${hasGain ? '' : ' opacity: 0.65;'}">
-        <div style="font-size: 1rem; font-weight: 700; color: #241f1c; margin-bottom: 8px;">${r.district}${nameSuffix}</div>`;
+        <div style="font-size: 1rem; font-weight: 700; color: #241f1c; margin-bottom: 8px;">${r.district}</div>`;
 
     if (hasGain) {
       html += `
@@ -235,14 +232,6 @@ function displayNBCTResults(results) {
     html += `</div>`;
   });
 
-  // Footnote for asterisked districts
-  if (hasAnyNoGain) {
-    const noGainNames = sorted.filter(r => r.annualGain <= 0).map(r => r.district);
-    html += `
-      <div style="margin-top: 8px; font-size: 0.78rem; color: #3a5a78; font-style: italic;">
-        * ${noGainNames.join(', ')} ${noGainNames.length === 1 ? 'does' : 'do'} not currently offer an NBCT stipend bonus. Confirm with district HR.
-      </div>`;
-  }
 
   // Footer note
   html += `

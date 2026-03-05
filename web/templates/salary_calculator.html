@@ -475,7 +475,10 @@
     (function loadSalaryDistricts() {
       fetch('/api/salary-districts')
         .then(r => r.json())
-        .then(groups => {
+        .then(data => {
+          const groups = data.groups || data;  // backwards compat
+          const noNbctSet = new Set(data.no_nbct_districts || []);
+
           // Single-select dropdown
           const sel = document.getElementById('calc-district');
           sel.innerHTML = '<option value="">-- Select a district --</option>';
@@ -533,8 +536,9 @@
             });
           }
 
-          // NBCT district checkboxes
+          // NBCT district checkboxes (with asterisk for no-NBCT districts)
           const nbctContainer = document.getElementById('nbct-district-list');
+          let hasNoNbct = false;
           if (nbctContainer) {
             nbctContainer.innerHTML = '';
             groups.forEach(g => {
@@ -544,15 +548,25 @@
               const inner = document.createElement('div');
               inner.style.marginTop = '8px';
               g.districts.forEach(name => {
+                const noNbct = noNbctSet.has(name);
+                if (noNbct) hasNoNbct = true;
                 const lbl = document.createElement('label');
                 lbl.style.cssText = 'display:block;padding:4px 0;cursor:pointer;';
                 lbl.innerHTML = '<input type="checkbox" name="nbct-district" value="' +
-                  name.replace(/"/g, '&quot;') + '" onchange="updateNBCTDistrictCount()"> ' + name;
+                  name.replace(/"/g, '&quot;') + '" onchange="updateNBCTDistrictCount()"> ' + name +
+                  (noNbct ? ' <span style="color:#3a5a78;font-weight:600;">*</span>' : '');
                 inner.appendChild(lbl);
               });
               section.appendChild(inner);
               nbctContainer.appendChild(section);
             });
+            // Add footnote below the district list
+            if (hasNoNbct) {
+              const footnote = document.createElement('p');
+              footnote.style.cssText = 'margin-top:16px;padding-top:12px;border-top:1px solid #d6cbbf;font-size:12px;color:#7d6b5a;line-height:1.5;';
+              footnote.innerHTML = '<span style="color:#3a5a78;font-weight:600;">*</span> These districts do not currently offer an NBCT stipend bonus. Confirm with district HR.';
+              nbctContainer.appendChild(footnote);
+            }
           }
         })
         .then(() => {

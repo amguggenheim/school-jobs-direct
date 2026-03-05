@@ -994,6 +994,13 @@ async def get_salary_districts():
                 ORDER BY d.region NULLS LAST, ss.district_name
             """)
             rows = cur.fetchall()
+
+            # Districts with an NBCT stipend in their salary rules
+            cur.execute(r"""
+                SELECT DISTINCT district_name FROM salary_rules
+                WHERE stipends::text ~ '"nbct"' OR stipends::text ~ '"nbct_pct"'
+            """)
+            nbct_districts = {r[0] for r in cur.fetchall()}
     except Exception as exc:
         logger.error("Failed to fetch salary districts: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve salary districts.")
@@ -1001,6 +1008,7 @@ async def get_salary_districts():
     _SALARY_CALC_HIDDEN: set = set()  # add district names here to hide from public calc
 
     by_region: dict = {}
+    all_names: set = set()
     for name, region in rows:
         if name in _SALARY_CALC_HIDDEN:
             continue
@@ -1008,8 +1016,13 @@ async def get_salary_districts():
         by_region.setdefault(r, [])
         if name not in by_region[r]:
             by_region[r].append(name)
+        all_names.add(name)
 
-    result = [{"region": r, "districts": by_region[r]} for r in sorted(by_region)]
+    no_nbct = sorted(all_names - nbct_districts)
+    result = {
+        "groups": [{"region": r, "districts": by_region[r]} for r in sorted(by_region)],
+        "no_nbct_districts": no_nbct,
+    }
     _cache_set("salary_districts", result)
     return JSONResponse(content=result)
 
