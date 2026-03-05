@@ -900,7 +900,7 @@ async function subscribe(e) {
 
   var payload = getAlertPayload();
   if (!payload.email) {
-    showToast('Please enter your email address.', 'error');
+    showToast('Enter your email!', 'error');
     return;
   }
 
