@@ -614,11 +614,14 @@ async def trends_salary_distribution(
 
 
 @router.get("/api/admin/trends/posting-duration")
-async def trends_posting_duration(request: Request):
+async def trends_posting_duration(
+    request: Request,
+    district: str = Query(None, description="Filter to a single district"),
+):
     """Average posting duration by category and district."""
     _get_app()._check_admin_key(request)
     db = _get_app().db
-    data = await run_in_threadpool(db.get_posting_duration_stats)
+    data = await run_in_threadpool(db.get_posting_duration_stats, district)
     return JSONResponse(data)
 
 
@@ -626,18 +629,22 @@ async def trends_posting_duration(request: Request):
 async def trends_hot_roles(
     request: Request,
     days: int = Query(30, ge=7, le=365),
+    district: str = Query(None, description="Filter to a single district"),
 ):
-    """Roles posted by 3+ districts in the last N days."""
+    """Roles posted by 3+ districts in the last N days, or all roles for a single district."""
     _get_app()._check_admin_key(request)
     db = _get_app().db
-    data = await run_in_threadpool(db.get_hot_roles, days)
+    data = await run_in_threadpool(db.get_hot_roles, days, district)
     return JSONResponse({"roles": data, "days": days})
 
 
 @router.get("/api/admin/trends/seasonality")
-async def trends_seasonality(request: Request):
+async def trends_seasonality(
+    request: Request,
+    district: str = Query(None, description="Filter to a single district"),
+):
     """Weekly posting volume for seasonality analysis."""
     _get_app()._check_admin_key(request)
     db = _get_app().db
-    data = await run_in_threadpool(db.get_weekly_posting_volume)
+    data = await run_in_threadpool(db.get_weekly_posting_volume, district)
     return JSONResponse({"weeks": data})

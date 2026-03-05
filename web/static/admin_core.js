@@ -262,7 +262,7 @@ const TRENDS_LANES = ['BA', 'BA+30', 'MA', 'MA+30', 'MA+60', 'PhD'];
 const TRENDS_COLORS = ['#3a6b4e', '#3a5a78', '#a89880', '#c4b8a8', '#7c5c3c', '#d97706'];
 let _trendsProgChart = null;
 let _trendsCompChart = null;
-let _trendsHistChart = null;
+
 
 function updateTrendsLane(val) {
   document.getElementById('trends-lane-display').textContent = TRENDS_LANES[parseInt(val)];
@@ -331,13 +331,9 @@ async function loadSalaryTrends() {
       }).then(r => r.ok ? r.json() : null)
     ));
 
-    // Fetch anomalies + salary distribution in parallel
-    const [anomalyResp, histResp] = await Promise.all([
-      fetch('/api/admin/trends/anomalies', { headers: { 'X-Admin-Key': adminKey } }),
-      fetch(`/api/admin/trends/salary-distribution?lane=${encodeURIComponent(lane)}`, { headers: { 'X-Admin-Key': adminKey } }),
-    ]);
+    // Fetch anomalies
+    const anomalyResp = await fetch('/api/admin/trends/anomalies', { headers: { 'X-Admin-Key': adminKey } });
     const anomalyData = anomalyResp.ok ? await anomalyResp.json() : { alerts: [] };
-    const histData = histResp.ok ? await histResp.json() : { salaries: [] };
 
     // Apply COLA to progression data
     function applyCola(steps) {
@@ -475,38 +471,6 @@ async function loadSalaryTrends() {
       },
     });
 
-    // ── Chart 3: Salary Distribution Histogram ──
-    if (_trendsHistChart) { _trendsHistChart.destroy(); _trendsHistChart = null; }
-    const salaries = histData.salaries || [];
-    if (salaries.length > 0) {
-      const binSize = 2000;
-      const minBin = Math.floor(salaries[0] / binSize) * binSize;
-      const maxBin = Math.ceil(salaries[salaries.length - 1] / binSize) * binSize;
-      const bins = [];
-      for (let b = minBin; b < maxBin; b += binSize) bins.push({ lo: b, hi: b + binSize, count: 0 });
-      salaries.forEach(s => {
-        const idx = Math.min(Math.floor((s - minBin) / binSize), bins.length - 1);
-        if (idx >= 0) bins[idx].count++;
-      });
-      _trendsHistChart = new Chart(document.getElementById('trends-histogram-chart'), {
-        type: 'bar',
-        data: {
-          labels: bins.map(b => '$' + (b.lo / 1000).toFixed(0) + 'k'),
-          datasets: [{ data: bins.map(b => b.count), backgroundColor: 'rgba(58,90,120,0.55)', borderRadius: 3 }],
-        },
-        options: {
-          responsive: true, maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: {
-            x: { title: { display: true, text: 'Entry Salary', font: { size: 10 }, color: '#a89880' }, ticks: { font: { size: 9 }, color: '#a89880', maxRotation: 45 }, grid: { display: false } },
-            y: { title: { display: true, text: 'Districts', font: { size: 10 }, color: '#a89880' }, ticks: { font: { size: 10 }, color: '#a89880', stepSize: 1 }, grid: { color: '#ede8e2' }, beginAtZero: true },
-          },
-        },
-      });
-      const statsEl = document.getElementById('trends-histogram-stats');
-      if (statsEl) statsEl.textContent = histData.count + ' districts — Median: $' + (histData.median || 0).toLocaleString() + ' | Min: $' + (histData.min || 0).toLocaleString() + ' | Max: $' + (histData.max || 0).toLocaleString();
-    }
-
     // ── YoY Comparison Table ──
     try {
       const yoyResp = await fetch(`/api/analytics/salary-comparison?lane=${encodeURIComponent(lane)}&experience=0`, {
@@ -601,9 +565,12 @@ async function loadJobMarketTrends() {
     let distParsed = [];
     if (distResp.ok) {
       distParsed = (await distResp.json()).sort((a, b) => b.job_count - a.job_count);
-      const sel = document.getElementById('trends-postings-district');
-      sel.innerHTML = '<option value="">All Districts</option>' +
+      const distOpts = '<option value="">All Districts</option>' +
         distParsed.map(d => '<option value="' + esc(d.district) + '">' + esc(_shortDist(d.district)) + '</option>').join('');
+      document.getElementById('trends-postings-district').innerHTML = distOpts;
+      document.getElementById('trends-duration-district').innerHTML = distOpts;
+      document.getElementById('trends-hotroles-district').innerHTML = distOpts;
+      document.getElementById('trends-seasonality-district').innerHTML = distOpts;
     }
 
     // 1) New Postings line chart
@@ -789,6 +756,97 @@ async function refreshPostingsChart() {
         },
       },
     });
+  } catch (e) { /* non-fatal */ }
+}
+
+async function refreshSeasonalityChart() {
+  const district = document.getElementById('trends-seasonality-district').value;
+  const url = '/api/admin/trends/seasonality' + (district ? '?district=' + encodeURIComponent(district) : '');
+  try {
+    const resp = await fetch(url, { headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) return;
+    const seasonData = await resp.json();
+    const weeks = seasonData.weeks || [];
+    _jmDestroy('seasonality');
+    if (weeks.length > 0) {
+      _jmCharts.seasonality = new Chart(document.getElementById('trends-seasonality-chart'), {
+        type: 'bar',
+        data: {
+          labels: weeks.map(w => w.week),
+          datasets: [{ data: weeks.map(w => w.count), backgroundColor: 'rgba(58,90,120,0.55)', borderRadius: 3 }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { font: { size: 10 }, color: '#a89880', maxRotation: 45 }, grid: { display: false } },
+            y: { ticks: { font: { size: 10 }, color: '#a89880' }, grid: { color: '#ede8e2' }, beginAtZero: true },
+          },
+        },
+      });
+    }
+  } catch (e) { /* non-fatal */ }
+}
+
+async function refreshDurationChart() {
+  const district = document.getElementById('trends-duration-district').value;
+  const url = '/api/admin/trends/posting-duration' + (district ? '?district=' + encodeURIComponent(district) : '');
+  try {
+    const resp = await fetch(url, { headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) return;
+    const durData = await resp.json();
+    const cats = durData.by_category || [];
+    _jmDestroy('duration');
+    if (cats.length > 0) {
+      _jmCharts.duration = new Chart(document.getElementById('trends-duration-chart'), {
+        type: 'bar',
+        data: {
+          labels: cats.map(c => c.category),
+          datasets: [
+            { label: 'Avg days', data: cats.map(c => c.avg_days), backgroundColor: 'rgba(58,90,120,0.6)', borderRadius: 3 },
+            { label: 'Median days', data: cats.map(c => c.median_days), backgroundColor: 'rgba(168,152,128,0.5)', borderRadius: 3 },
+          ],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, indexAxis: 'y',
+          plugins: { legend: { position: 'top', labels: { font: { size: 10 } } } },
+          scales: {
+            x: { title: { display: true, text: 'Days', font: { size: 10 }, color: '#a89880' }, ticks: { font: { size: 10 }, color: '#a89880' }, grid: { color: '#ede8e2' }, beginAtZero: true },
+            y: { ticks: { font: { size: 10 }, color: '#44403c' }, grid: { display: false } },
+          },
+        },
+      });
+    }
+  } catch (e) { /* non-fatal */ }
+}
+
+async function refreshHotRoles() {
+  const district = document.getElementById('trends-hotroles-district').value;
+  const url = '/api/admin/trends/hot-roles?days=30' + (district ? '&district=' + encodeURIComponent(district) : '');
+  const sub = document.getElementById('trends-hotroles-sub');
+  if (sub) sub.textContent = district ? 'Active roles for selected district' : 'Roles actively posted across 3+ districts';
+  try {
+    const resp = await fetch(url, { headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) return;
+    const hotData = await resp.json();
+    const roles = hotData.roles || [];
+    const el = document.getElementById('trends-hot-roles');
+    if (roles.length === 0) {
+      el.innerHTML = '<p style="color:#a89880;font-size:13px;">No matching roles found.</p>';
+    } else {
+      el.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:13px;">
+        <thead><tr>
+          <th style="text-align:left;padding:6px 8px;border-bottom:2px solid #d6cbbf;color:#8c7a64;font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">Role</th>
+          ${district ? '' : '<th style="text-align:right;padding:6px 8px;border-bottom:2px solid #d6cbbf;color:#8c7a64;font-size:11px;text-transform:uppercase;">Districts</th>'}
+          <th style="text-align:right;padding:6px 8px;border-bottom:2px solid #d6cbbf;color:#8c7a64;font-size:11px;text-transform:uppercase;">Postings</th>
+        </tr></thead>
+        <tbody>${roles.map(r => `<tr>
+          <td style="padding:6px 8px;border-bottom:1px solid #ede8e2;color:#44403c;font-weight:500;">${esc(r.category)}</td>
+          ${district ? '' : '<td style="padding:6px 8px;border-bottom:1px solid #ede8e2;text-align:right;color:#3a5a78;font-weight:600;">' + r.district_count + '</td>'}
+          <td style="padding:6px 8px;border-bottom:1px solid #ede8e2;text-align:right;color:#44403c;">${r.total_postings}</td>
+        </tr>`).join('')}</tbody>
+      </table>`;
+    }
   } catch (e) { /* non-fatal */ }
 }
 

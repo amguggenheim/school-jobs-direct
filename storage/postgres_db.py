@@ -1531,7 +1531,7 @@ class PostgresDB:
             FROM jobs
             WHERE {where}
             GROUP BY DATE(first_seen)
-            ORDER BY date DESC;
+            ORDER BY date ASC;
         """
         with self._cursor() as cur:
             cur.execute(sql, params)
@@ -1960,12 +1960,17 @@ class PostgresDB:
 
         return alerts
 
-    def get_posting_duration_stats(self) -> Dict[str, Any]:
+    def get_posting_duration_stats(self, district: Optional[str] = None) -> Dict[str, Any]:
         """Average posting duration (days visible) by category and by district.
 
         Only includes closed jobs (is_active = FALSE) with a valid last_active.
         """
-        by_category_sql = """
+        dist_filter = ""
+        dist_params: tuple = ()
+        if district:
+            dist_filter = " AND LOWER(district) = LOWER(%s)"
+            dist_params = (district,)
+        by_category_sql = f"""
             SELECT category,
                    COUNT(*) AS count,
                    ROUND(AVG(EXTRACT(EPOCH FROM (last_active - first_seen)) / 86400)::numeric, 1) AS avg_days,
@@ -1977,8 +1982,9 @@ class PostgresDB:
               AND last_active IS NOT NULL
               AND last_active > first_seen
               AND category != ''
+              {dist_filter}
             GROUP BY category
-            HAVING COUNT(*) >= 5
+            HAVING COUNT(*) >= {'1' if district else '5'}
             ORDER BY avg_days DESC;
         """
         by_district_sql = """
@@ -1997,7 +2003,7 @@ class PostgresDB:
             ORDER BY avg_days DESC;
         """
         with self._cursor() as cur:
-            cur.execute(by_category_sql)
+            cur.execute(by_category_sql, dist_params)
             by_category = [
                 {"category": r[0], "count": r[1], "avg_days": float(r[2]), "median_days": float(r[3])}
                 for r in cur.fetchall()
@@ -2009,9 +2015,15 @@ class PostgresDB:
             ]
         return {"by_category": by_category, "by_district": by_district}
 
-    def get_hot_roles(self, days: int = 30) -> List[Dict[str, Any]]:
-        """Roles posted by 3+ districts simultaneously in the last N days."""
-        sql = """
+    def get_hot_roles(self, days: int = 30, district: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Roles posted by 3+ districts (or all roles for a single district) in the last N days."""
+        dist_filter = ""
+        params: list = [days]
+        if district:
+            dist_filter = " AND LOWER(district) = LOWER(%s)"
+            params.append(district)
+        having = "HAVING COUNT(DISTINCT district) >= 3" if not district else ""
+        sql = f"""
             SELECT category,
                    COUNT(DISTINCT district) AS district_count,
                    COUNT(*) AS total_postings
@@ -2019,29 +2031,35 @@ class PostgresDB:
             WHERE is_active
               AND category != ''
               AND first_seen >= NOW() - INTERVAL '%s days'
+              {dist_filter}
             GROUP BY category
-            HAVING COUNT(DISTINCT district) >= 3
-            ORDER BY district_count DESC, total_postings DESC;
+            {having}
+            ORDER BY total_postings DESC;
         """
         with self._cursor() as cur:
-            cur.execute(sql, (days,))
+            cur.execute(sql, tuple(params))
             return [
                 {"category": r[0], "district_count": r[1], "total_postings": r[2]}
                 for r in cur.fetchall()
             ]
 
-    def get_weekly_posting_volume(self) -> List[Dict[str, Any]]:
+    def get_weekly_posting_volume(self, district: Optional[str] = None) -> List[Dict[str, Any]]:
         """Weekly posting counts for seasonality analysis."""
-        sql = """
+        where = "first_seen >= NOW() - INTERVAL '18 months'"
+        params: tuple = ()
+        if district:
+            where += " AND LOWER(district) = LOWER(%s)"
+            params = (district,)
+        sql = f"""
             SELECT DATE_TRUNC('week', first_seen)::date AS week_start,
                    COUNT(*) AS count
             FROM jobs
-            WHERE first_seen >= NOW() - INTERVAL '18 months'
+            WHERE {where}
             GROUP BY DATE_TRUNC('week', first_seen)::date
             ORDER BY week_start;
         """
         with self._cursor() as cur:
-            cur.execute(sql)
+            cur.execute(sql, params)
             return [{"week": r[0].isoformat(), "count": r[1]} for r in cur.fetchall()]
 
     def get_job_lifecycle_stats(self, district: str = None) -> Dict[str, Any]:
@@ -2781,7 +2799,7 @@ class PostgresDB:
                 WHERE LOWER(education_lane) LIKE %s
                 GROUP BY district_name
             )
-            SELECT ss.salary_amount
+            SELECT ss.district_name, ss.salary_amount
             FROM salary_schedules ss
             JOIN entry_steps es
               ON es.district_name = ss.district_name
@@ -2791,12 +2809,14 @@ class PostgresDB:
         """
         with self._cursor() as cur:
             cur.execute(sql, (pattern, pattern))
-            salaries = [r[0] for r in cur.fetchall()]
+            rows = [(r[0], r[1]) for r in cur.fetchall()]
 
-        if not salaries:
-            return {"count": 0, "median": None, "min": None, "max": None, "salaries": []}
+        if not rows:
+            return {"count": 0, "median": None, "min": None, "max": None, "salaries": [], "districts": []}
 
-        salaries_sorted = sorted(salaries)
+        rows.sort(key=lambda r: r[1])
+        salaries_sorted = [r[1] for r in rows]
+        districts_sorted = [r[0] for r in rows]
         median = salaries_sorted[len(salaries_sorted) // 2]
         return {
             "count": len(salaries_sorted),
@@ -2804,6 +2824,7 @@ class PostgresDB:
             "min": salaries_sorted[0],
             "max": salaries_sorted[-1],
             "salaries": salaries_sorted,
+            "districts": districts_sorted,
         }
 
     def get_prior_year_entry_salary(
