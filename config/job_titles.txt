@@ -202,8 +202,6 @@ mathematics teacher
 history/social science
 clde
 american sign language
-english language development
-english language learning
 english learner
 gifted and talented
 technology teaching
@@ -259,6 +257,9 @@ student engagement liaison
 speech language specialist
 communication specialist
 migrant
+english as a second language
+english language development
+english language learning
 
 # Exclusions - these jobs are skipped entirely
 !coach

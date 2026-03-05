@@ -573,6 +573,9 @@ class PostgresDB:
                 ("student_support", "%social worker%", "senior_admin"),
                 ("student_support", "%restorative practice%", "senior_admin"),
                 ("school_admin", "%climate and culture%", "senior_admin"),
+                ("student_support", "%english as a second language%", "secondary"),
+                ("student_support", "%english language development%", "secondary"),
+                ("student_support", "%english language learning%", "secondary"),
             ]
             for new_cat, pat, old_cat in _recat:
                 cur.execute(

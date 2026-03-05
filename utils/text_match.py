@@ -91,6 +91,9 @@ _CATEGORY_OVERRIDES: list[tuple[str, str]] = [
     ("social worker", "student_support"),
     ("restorative practice", "student_support"),
     ("climate and culture", "school_admin"),
+    ("english as a second language", "student_support"),
+    ("english language development", "student_support"),
+    ("english language learning", "student_support"),
 ]
 
 
