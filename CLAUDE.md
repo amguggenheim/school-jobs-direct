@@ -4,7 +4,7 @@
 
 OneBoard (oneboardk12.com) is a K-12 teacher job board aggregator. It scrapes job listings from 100+ school districts across multiple ATS platforms, normalizes them, and serves a public job board + salary calculator. Teachers can subscribe to email alerts. An admin panel handles scrape monitoring, salary data ingestion, and analytics.
 
-Hosted on Render.com (Docker + PostgreSQL). Deployed via git push.
+Hosted on Render.com (Docker + PostgreSQL). Two environments: production (main branch) and staging (staging branch).
 
 ---
 
@@ -13,7 +13,7 @@ Hosted on Render.com (Docker + PostgreSQL). Deployed via git push.
 - **Do not refactor and add features at the same time.** Fix bugs in isolation. Add features in isolation.
 - **Run the test suite after every non-trivial change.** `cd /path/to/project && python -m pytest tests/ -q`
 - **1,312 tests, all must pass.** If a test breaks, fix it before shipping.
-- **app.py is ~1,996 lines** after extracting analytics, Gemini, Artemis admin, salary, salary wizard, and scrape audit routes into `web/routes/`.
+- **app.py is ~1,650 lines** after extracting routes, subscribers, and email cron into separate modules.
 - **No over-engineering.** Don't add abstractions for one-time use. Don't add error handling for scenarios that can't happen.
 
 ---
@@ -41,7 +41,9 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 
 | Path | Purpose |
 |------|---------|
-| `web/app.py` | Core FastAPI app: public pages, subscribers, scrape triggers, salary calc (~1,996 lines) |
+| `web/app.py` | Core FastAPI app: public pages, scrape triggers, salary calc (~1,650 lines) |
+| `web/routes/subscribers.py` | Subscriber CRUD, contact form, district request routes |
+| `web/services/email_cron.py` | Scheduled email jobs: subscriber alerts + daily admin stats |
 | `web/routes/scrape_audit.py` | Scrape audit admin routes (health, audit, status, trigger, rescrape, dismiss, enable) |
 | `web/routes/salary_wizard.py` | Salary wizard admin CRUD (import, rename, audit, history, overrides) |
 | `web/routes/salary.py` | Public + admin salary API routes |
@@ -230,6 +232,7 @@ ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or request
 | `SCRAPE_TIMES` | Prod | Comma-separated 24h times, e.g. `04:00,20:00` |
 | `EMAIL_PHYSICAL_ADDRESS` | No | Footer address in emails |
 | `KOFI_PAGE_ID` | No | Ko-fi donation widget |
+| `STAGING` | Staging | Set `true` to suppress outbound emails (logged instead) |
 
 ---
 
@@ -285,10 +288,10 @@ python3 -m pytest tests/test_scrapers.py -v   # specific file
 
 ## Known Complexity / Gotchas
 
-- **`app.py` is ~2,250 lines** after extracting analytics, Gemini, Artemis, salary, and salary wizard routes into `web/routes/`. Remaining: public pages, subscribers, scrape triggers, salary calculator, rate limiting.
+- **`app.py` is ~1,650 lines** after extracting routes into `web/routes/`, subscribers into `web/routes/subscribers.py`, and email cron into `web/services/email_cron.py`. Remaining: public pages, scrape triggers, salary calculator, rate limiting.
 - **`_extract_jobs` and `_hunt_jobs`** are plain dicts in process memory. Lost on restart/redeploy. Running salary wizard jobs will show as missing after a deploy.
 - **Single Gemini key** — if it's rotated or rate-limited, salary wizard and analytics "Ask" both break simultaneously.
 - **`experience_to_step` vs `max_entry_experience`** — these are mutually exclusive patterns. BVSD uses step-band (no year cap). Most districts use a year cap. Don't set both.
 - **`years_credited` must be snapshotted BEFORE `_apply_experience_to_step()`** — the function returns a step number, not years. The note string must use the pre-conversion value.
 - **PostgreSQL regex in SQL** — use raw strings (`r"""`) for any SQL containing `\d`, `\+`, etc. to avoid deprecation warnings.
-- **No staging environment** — changes go straight to production. Test locally and verify with existing test suite before shipping.
+- **Staging environment** — `staging` branch deploys to `school-jobs-staging.onrender.com`. Push to staging first, verify, then merge to main. Staging has `STAGING=true` (emails suppressed) and `RUN_SCRAPER=false` (no cron scrapes). To populate staging DB with test data, trigger a manual scrape from the admin panel.

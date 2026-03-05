@@ -3,8 +3,13 @@ databases:
     plan: free
     databaseName: schooljobs
     user: schooljobs
+  - name: schooljobs-db-staging
+    plan: free
+    databaseName: schooljobs_staging
+    user: schooljobs
 
 services:
+  # ── Production ──────────────────────────────────────────────
   - type: web
     name: school-jobs-direct
     runtime: docker
@@ -34,3 +39,30 @@ services:
         value: "true"
       - key: SCRAPE_TIMES
         value: "04:00,20:00"
+
+  # ── Staging ─────────────────────────────────────────────────
+  - type: web
+    name: school-jobs-staging
+    runtime: docker
+    plan: starter
+    branch: staging
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: schooljobs-db-staging
+          property: connectionString
+      - key: BASE_URL
+        value: "https://school-jobs-staging.onrender.com"
+      - key: STAGING
+        value: "true"
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_API_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: RUN_SCRAPER
+        value: "false"

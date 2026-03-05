@@ -22,6 +22,10 @@ def send_email(
     Reads BREVO_API_KEY from the environment.
     Returns True on success, False otherwise.
     """
+    if os.environ.get("STAGING", "").lower() in ("true", "1"):
+        logger.info("[STAGING] Email suppressed to %s: %s", to_address, subject)
+        return True
+
     api_key = os.environ.get("BREVO_API_KEY")
     if not api_key:
         logger.error("Brevo API key not configured. Set BREVO_API_KEY.")
