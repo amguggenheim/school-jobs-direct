@@ -464,6 +464,51 @@ input, select, button {
   outline: none;
 }
 
+/* Search autocomplete dropdown */
+.search-autocomplete {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin: 4px 0 0;
+  padding: 4px 0;
+  background: var(--white);
+  border: 1px solid var(--sand-200);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  list-style: none;
+  z-index: 100;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.search-autocomplete li {
+  padding: 10px 16px;
+  font-size: 0.9rem;
+  color: var(--warm-700);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.search-autocomplete li:hover,
+.search-autocomplete li.ac-active {
+  background: var(--sand-50);
+}
+.search-autocomplete .ac-type {
+  font-size: 0.7rem;
+  color: var(--warm-400);
+  margin-left: auto;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.search-autocomplete mark {
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+}
+
 .search-bar input::placeholder {
   color: var(--warm-400);
 }

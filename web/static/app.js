@@ -1333,6 +1333,177 @@ function initStickySearch() {
   // Sticky search disabled — search bar stays in place.
 }
 
+// ===== Search Autocomplete =====
+
+function initSearchAutocomplete(input) {
+  var dropdown = document.getElementById('search-autocomplete');
+  var activeIdx = -1;
+
+  // Common job title keywords for suggestions
+  var JOB_KEYWORDS = [
+    'Teacher', 'Principal', 'Assistant Principal', 'Counselor', 'Psychologist',
+    'Special Education', 'Math', 'Science', 'English', 'Social Studies',
+    'Elementary', 'Secondary', 'High School', 'Middle School',
+    'Instructional Coach', 'Dean', 'Director', 'Coordinator',
+    'Speech', 'Nurse', 'Librarian', 'Art', 'Music', 'PE',
+    'ELL', 'Bilingual', 'Interventionist', 'Paraprofessional'
+  ];
+
+  function fuzzyMatch(text, query) {
+    text = text.toLowerCase();
+    query = query.toLowerCase();
+    // Substring match
+    if (text.indexOf(query) !== -1) return 2;
+    // Word-prefix match: each query word starts a word in text
+    var qWords = query.split(/\s+/);
+    var tWords = text.split(/\s+/);
+    var allMatch = qWords.every(function(qw) {
+      return tWords.some(function(tw) { return tw.indexOf(qw) === 0; });
+    });
+    if (allMatch) return 1;
+    return 0;
+  }
+
+  function highlightMatch(text, query) {
+    if (!query) return escapeHTML(text);
+    var lower = text.toLowerCase();
+    var qLower = query.toLowerCase();
+    var idx = lower.indexOf(qLower);
+    if (idx === -1) return escapeHTML(text);
+    return escapeHTML(text.slice(0, idx)) + '<mark>' + escapeHTML(text.slice(idx, idx + query.length)) + '</mark>' + escapeHTML(text.slice(idx + query.length));
+  }
+
+  function getSuggestions(query) {
+    if (!query || query.length < 2) return [];
+    var results = [];
+
+    // Match districts
+    for (var i = 0; i < allDistricts.length; i++) {
+      var name = allDistricts[i].name || '';
+      var score = fuzzyMatch(name, query);
+      if (score > 0) results.push({ text: name, type: 'district', score: score });
+    }
+
+    // Match job keywords
+    for (var j = 0; j < JOB_KEYWORDS.length; j++) {
+      var kw = JOB_KEYWORDS[j];
+      var kwScore = fuzzyMatch(kw, query);
+      if (kwScore > 0) results.push({ text: kw, type: 'job', score: kwScore });
+    }
+
+    // Sort by score desc, then alphabetical
+    results.sort(function(a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.text.localeCompare(b.text);
+    });
+
+    return results.slice(0, 6);
+  }
+
+  function renderDropdown(suggestions, query) {
+    if (suggestions.length === 0) {
+      dropdown.style.display = 'none';
+      input.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < suggestions.length; i++) {
+      var s = suggestions[i];
+      html += '<li role="option" data-value="' + escapeHTML(s.text) + '" data-type="' + s.type + '">' +
+        highlightMatch(s.text, query) +
+        '<span class="ac-type">' + s.type + '</span></li>';
+    }
+    dropdown.innerHTML = html;
+    dropdown.style.display = 'block';
+    input.setAttribute('aria-expanded', 'true');
+    activeIdx = -1;
+  }
+
+  function selectSuggestion(text, type) {
+    if (type === 'district') {
+      // Set the district filter dropdown and clear search text
+      var districtSelect = document.getElementById('filter-district');
+      // Find matching option
+      for (var i = 0; i < districtSelect.options.length; i++) {
+        if (districtSelect.options[i].value === text) {
+          districtSelect.value = text;
+          input.value = '';
+          break;
+        }
+      }
+      if (!districtSelect.value || districtSelect.value !== text) {
+        // Fallback: just search for it
+        input.value = text;
+      }
+    } else {
+      input.value = text;
+    }
+    dropdown.style.display = 'none';
+    input.setAttribute('aria-expanded', 'false');
+    applyFilters();
+  }
+
+  function setActive(items, idx) {
+    for (var i = 0; i < items.length; i++) items[i].classList.remove('ac-active');
+    if (idx >= 0 && idx < items.length) {
+      items[idx].classList.add('ac-active');
+      items[idx].scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  input.addEventListener('input', function() {
+    var q = input.value.trim();
+    renderDropdown(getSuggestions(q), q);
+    debouncedApplyFilters();
+  });
+
+  input.addEventListener('keydown', function(e) {
+    var items = dropdown.querySelectorAll('li');
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (dropdown.style.display === 'none') return;
+      activeIdx = Math.min(activeIdx + 1, items.length - 1);
+      setActive(items, activeIdx);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (dropdown.style.display === 'none') return;
+      activeIdx = Math.max(activeIdx - 1, 0);
+      setActive(items, activeIdx);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      clearTimeout(_debounceTimer);
+      if (activeIdx >= 0 && activeIdx < items.length) {
+        selectSuggestion(items[activeIdx].dataset.value, items[activeIdx].dataset.type);
+      } else {
+        dropdown.style.display = 'none';
+        input.setAttribute('aria-expanded', 'false');
+        applyFilters();
+      }
+    } else if (e.key === 'Escape') {
+      dropdown.style.display = 'none';
+      input.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  dropdown.addEventListener('mousedown', function(e) {
+    // Prevent input blur before click registers
+    e.preventDefault();
+  });
+
+  dropdown.addEventListener('click', function(e) {
+    var li = e.target.closest('li');
+    if (li) selectSuggestion(li.dataset.value, li.dataset.type);
+  });
+
+  // Close on outside click
+  document.addEventListener('click', function(e) {
+    if (!e.target.closest('.search-bar')) {
+      dropdown.style.display = 'none';
+      input.setAttribute('aria-expanded', 'false');
+    }
+  });
+}
+
 // ===== Init =====
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -1349,17 +1520,10 @@ document.addEventListener('DOMContentLoaded', function() {
   loadPositions();
   initStickySearch();
 
-  // Search with debounce on typing, immediate on Enter
+  // Search with debounce on typing, immediate on Enter + autocomplete
   var searchInput = document.getElementById('search-input');
   if (searchInput) {
-    searchInput.addEventListener('input', debouncedApplyFilters);
-    searchInput.addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        clearTimeout(_debounceTimer);
-        applyFilters();
-      }
-    });
+    initSearchAutocomplete(searchInput);
   }
 
   // Detect URL on Enter key

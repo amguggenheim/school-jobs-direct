@@ -704,11 +704,24 @@ class PostgresDB:
             clauses.append(f"LOWER(category) IN ({placeholders})")
             params.extend(categories)
         if search:
-            clauses.append(
-                "(LOWER(title) LIKE %s OR LOWER(district) LIKE %s OR LOWER(description_snippet) LIKE %s)"
-            )
             like = f"%{search.lower()}%"
-            params.extend([like, like, like])
+            # Word-prefix matching on district: each search word must start a word in district
+            search_words = search.lower().split()
+            if search_words:
+                word_clauses = " AND ".join(
+                    [r"LOWER(district) ~ ('\m' || %s)"] * len(search_words)
+                )
+                clauses.append(
+                    f"(LOWER(title) LIKE %s OR ({word_clauses}) OR LOWER(description_snippet) LIKE %s)"
+                )
+                params.append(like)
+                params.extend(search_words)
+                params.append(like)
+            else:
+                clauses.append(
+                    "(LOWER(title) LIKE %s OR LOWER(district) LIKE %s OR LOWER(description_snippet) LIKE %s)"
+                )
+                params.extend([like, like, like])
         if region_districts is not None:
             if region_districts:
                 placeholders = ", ".join(["%s"] * len(region_districts))
