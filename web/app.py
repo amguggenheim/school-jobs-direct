@@ -369,6 +369,16 @@ def _get_rate_limit_tier(path: str) -> tuple[int, str] | None:
 
 
 @app.middleware("http")
+async def www_redirect(request: Request, call_next):
+    """Redirect www.oneboardk12.com → oneboardk12.com (301)."""
+    host = request.headers.get("host", "")
+    if host.startswith("www."):
+        url = str(request.url).replace("://www.", "://", 1)
+        return RedirectResponse(url=url, status_code=301)
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def https_redirect(request: Request, call_next):
     """Redirect HTTP → HTTPS on Render (detected via X-Forwarded-Proto)."""
     proto = request.headers.get("x-forwarded-proto", "https")
@@ -418,6 +428,11 @@ async def security_headers(request: Request, call_next):
     # Cache static assets (CSS, JS, images) for 1 day
     if request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "public, max-age=86400"
+    # HTML pages: short cache + revalidate
+    elif not request.url.path.startswith("/api/") and not request.url.path.startswith("/admin"):
+        content_type = response.headers.get("content-type", "")
+        if "text/html" in content_type:
+            response.headers["Cache-Control"] = "public, max-age=300, must-revalidate"
     return response
 
 

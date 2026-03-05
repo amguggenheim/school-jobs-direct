@@ -17,10 +17,16 @@
   <meta property="og:url" content="{{ base_url }}/">
   <meta property="og:site_name" content="OneBoard">
 
+  <meta property="og:image" content="{{ base_url }}/static/logo.png">
+
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="OneBoard — K-12 School District Job Board">
   <meta name="twitter:description" content="Browse K-12 school district jobs in one place. Teaching, admin, and support positions from dozens of districts — updated daily.">
+  <meta name="twitter:image" content="{{ base_url }}/static/logo.png">
+
+  <!-- Theme Color -->
+  <meta name="theme-color" content="#3a5a78">
 
   <!-- Structured Data -->
   <script type="application/ld+json">
@@ -38,6 +44,78 @@
   }
   </script>
 
+  <!-- Organization Schema -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "OneBoard",
+    "url": "{{ base_url }}/",
+    "logo": "{{ base_url }}/static/logo.png",
+    "description": "Independent educator-built K-12 job board aggregator focused on improving transparency in hiring and salary information.",
+    "sameAs": []
+  }
+  </script>
+
+  <!-- FAQPage Schema -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "What is OneBoard?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "OneBoard aggregates job postings from district career pages into one searchable site. Click a listing, go to the district — that's it. Listings are refreshed daily; new postings appear within 24 hours."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What jobs are included — and excluded?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Included: teachers, administrators, instructional coaches, counselors, psychologists, and support staff. Excluded: substitutes, paraprofessionals, facilities, food service, transportation, and athletics."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How do email alerts work?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Choose districts and job types, and OneBoard sends matching postings daily or weekly. Unsubscribe anytime from the link in each email."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How accurate is the salary calculator?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Uses official 2025-26 salary schedules. Factors in your experience step, education lane, credential stipends, and new-hire transfer caps. Lane names are standardized for comparison. Always confirm with HR before accepting an offer."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What is a salary lane?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "A salary lane is the column on a district's salary schedule that matches your education level — BA, BA+15, MA, MA+30, PhD, etc. Moving up a lane increases base salary."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Which Colorado district pays teachers the most?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "It depends on experience and lane. Cherry Creek and Douglas County are strong for experienced teachers; Boulder Valley and Jeffco for mid-career. Denver is competitive at entry. Use the salary calculator to see the full ranking for your situation."
+        }
+      }
+    ]
+  }
+  </script>
+
+  <link rel="dns-prefetch" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Newsreader:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
@@ -78,7 +156,7 @@
   <div id="view-jobs" class="view">
     <div class="hero">
       <div class="hero-inner">
-        <h1 class="reveal">K-12 School District Jobs</h1>
+        <h1 class="reveal">Find a K12 job. Understand your salary.</h1>
         <p class="hero-subtitle reveal">Search every district. Compare every salary.</p>
         <div class="hero-stats reveal">
           <div class="stat">
@@ -99,7 +177,7 @@
 
     <div class="search-section" id="search-section">
       <div class="search-bar">
-        <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         <input type="text" id="search-input" placeholder="Search jobs, districts..." aria-label="Search jobs">
         <button class="btn btn-primary" onclick="applyFilters()">Search</button>
       </div>

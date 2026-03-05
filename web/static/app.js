@@ -29,9 +29,9 @@ var CATEGORY_OPTIONS = [
 ];
 
 // ===== Lucide SVG Icons =====
-var ICON_BUILDING = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>';
-var ICON_MAP_PIN = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>';
-var ICON_CALENDAR = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>';
+var ICON_BUILDING = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="District" role="img"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>';
+var ICON_MAP_PIN = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Location" role="img"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>';
+var ICON_CALENDAR = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Date posted" role="img"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>';
 
 // ===== Navigation =====
 
@@ -416,8 +416,35 @@ function jobCardHTML(job) {
     viewBtn = '<a href="' + escapeHTML(job.url) + '" target="_blank" rel="noopener" class="btn btn-sm">View \u2192</a>';
   }
 
+  // JobPosting JSON-LD for SEO
+  var jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "JobPosting",
+    "title": job.title || "Untitled Position",
+    "hiringOrganization": {
+      "@type": "Organization",
+      "name": job.district || ""
+    },
+    "datePosted": job.posted_date || job.first_seen || "",
+    "employmentType": "FULL_TIME"
+  };
+  if (job.url) jsonLd.url = job.url;
+  if (job.city_state) {
+    var parts = job.city_state.split(',');
+    jsonLd.jobLocation = {
+      "@type": "Place",
+      "address": {
+        "@type": "PostalAddress",
+        "addressLocality": (parts[0] || '').trim(),
+        "addressRegion": (parts[1] || '').trim()
+      }
+    };
+  }
+  var jsonLdTag = '<script type="application/ld+json">' + JSON.stringify(jsonLd) + '<\/script>';
+
   return (
-    '<div class="job-card ' + categoryClass + '">' +
+    '<article class="job-card ' + categoryClass + '">' +
+      jsonLdTag +
       '<div class="job-card-body">' +
         '<div class="job-card-title">' +
           escapeHTML(job.title || 'Untitled Position') +
@@ -435,7 +462,7 @@ function jobCardHTML(job) {
         '</div>' +
       '</div>' +
       '<div class="job-card-actions">' + viewBtn + '</div>' +
-    '</div>'
+    '</article>'
   );
 }
 

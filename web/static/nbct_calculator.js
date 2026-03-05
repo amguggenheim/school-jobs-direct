@@ -204,7 +204,7 @@ function displayNBCTResults(results) {
     const hasGain = r.annualGain > 0;
     const cardBg = hasGain ? '#f9f9f8' : '#f9f9f8';
     const cardBorder = hasGain ? '#c4b8a8' : '#d6cbbf';
-    const nameSuffix = hasGain ? '' : '<span style="color:#b45309;font-size:0.85em;"> *</span>';
+    const nameSuffix = hasGain ? '' : '<span style="color:#3a5a78;font-size:0.85em;"> *</span>';
 
     html += `
       <div style="background: ${cardBg}; border: 2px solid ${cardBorder}; border-radius: 10px; padding: 20px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(36,31,28,0.06);${hasGain ? '' : ' opacity: 0.65;'}">
@@ -239,7 +239,7 @@ function displayNBCTResults(results) {
   if (hasAnyNoGain) {
     const noGainNames = sorted.filter(r => r.annualGain <= 0).map(r => r.district);
     html += `
-      <div style="margin-top: 8px; font-size: 0.78rem; color: #b45309; font-style: italic;">
+      <div style="margin-top: 8px; font-size: 0.78rem; color: #3a5a78; font-style: italic;">
         * ${noGainNames.join(', ')} ${noGainNames.length === 1 ? 'does' : 'do'} not currently offer an NBCT stipend bonus. Confirm with district HR.
       </div>`;
   }
