@@ -340,9 +340,19 @@ async function loadSalaryTrends() {
     const progCanvas = document.getElementById('trends-progression-chart');
     const progDatasets = [];
 
+    // Find the max year across all districts
+    const maxYear = Math.max(...results.filter(r => r && r.steps.length).map(r => Math.max(...r.steps.map(s => s.year))));
+
     results.forEach((resp, i) => {
       if (!resp || !resp.steps.length) return;
       const withCola = applyCola(resp.steps);
+      // Extend shorter schedules to maxYear by holding top salary flat
+      const lastPoint = withCola[withCola.length - 1];
+      if (lastPoint.year < maxYear) {
+        for (let y = lastPoint.year + 1; y <= maxYear; y++) {
+          withCola.push({ year: y, salary: Math.round(lastPoint.baseSalary * Math.pow(1 + cola, y)) });
+        }
+      }
       const shortName = selected[i].replace(' School District', '').replace(' Public Schools', '').replace(' Schools', '');
       progDatasets.push({
         label: shortName,

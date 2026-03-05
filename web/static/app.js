@@ -189,6 +189,7 @@ async function loadStats() {
       throw new Error('Failed to load stats');
     }
     var data = await resp.json();
+    document.getElementById('stat-districts').textContent = data.total_districts || 0;
     document.getElementById('stat-listings').textContent = data.total_jobs || 0;
     document.getElementById('stat-new').textContent = data.new_this_week || 0;
 
@@ -212,6 +213,7 @@ async function loadStats() {
     }
   } catch (err) {
     console.error('Error loading stats:', err);
+    document.getElementById('stat-districts').textContent = '--';
     document.getElementById('stat-listings').textContent = '--';
     document.getElementById('stat-new').textContent = '--';
   }
