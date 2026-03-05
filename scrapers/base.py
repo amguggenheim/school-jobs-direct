@@ -62,6 +62,11 @@ def _random_ua() -> str:
 class BaseScraper(ABC):
     """Base class for district career page scrapers."""
 
+    # Subclasses that need Playwright must set this to True.
+    # The orchestrator uses this to split scrapers into lightweight (parallel)
+    # vs heavyweight (sequential) phases — no hardcoded scraper-type list.
+    requires_browser: bool = False
+
     # Shared Playwright browser instance — set by run_scrape() so that
     # multiple browser-based scrapers reuse one Chromium process instead
     # of launching a new one per district.

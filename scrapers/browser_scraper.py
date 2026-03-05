@@ -26,6 +26,8 @@ class BrowserScraper(BaseScraper):
     then parsing structured job data from the rendered page.
     """
 
+    requires_browser = True
+
     def fetch_listings(self) -> list[JobListing]:
         try:
             from playwright.sync_api import sync_playwright

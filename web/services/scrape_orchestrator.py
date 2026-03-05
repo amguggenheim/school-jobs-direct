@@ -93,16 +93,25 @@ class PlaywrightContext:
             logger.warning("Error closing Playwright: %s", exc)
 
 
-# Scraper types that require Playwright (heavy RAM usage).
-# These run sequentially to prevent OOM on Render's 512MB free tier.
-HEAVYWEIGHT_SCRAPERS = frozenset({"browser", "redrover", "oracle_hcm"})
+# Heavyweight classification is derived from scraper metadata at runtime.
+# See BaseScraper.requires_browser — scrapers that need Playwright set it to True.
+# This replaces the old hardcoded HEAVYWEIGHT_SCRAPERS frozenset so adding
+# a new Playwright scraper can't silently run in the parallel pool.
 
-# Scraper types that use Requests/API only (lightweight).
-# These can run in parallel safely.
-LIGHTWEIGHT_SCRAPERS = frozenset({
-    "applitrack", "schoolspring", "workday", "edjoin",
-    "infor_paradox", "generic_html",
-})
+def _scraper_requires_browser(scraper_type: str) -> bool:
+    """Check if a scraper type requires Playwright by inspecting the class attribute."""
+    from scrapers.registry import _SCRAPER_MAP
+    dotted = _SCRAPER_MAP.get(scraper_type)
+    if not dotted:
+        return False
+    module_path, class_name = dotted.split(":")
+    import importlib
+    try:
+        module = importlib.import_module(module_path)
+        cls = getattr(module, class_name)
+        return getattr(cls, "requires_browser", False)
+    except (ImportError, AttributeError):
+        return False
 
 # Max parallel lightweight scrapers
 LIGHTWEIGHT_MAX_WORKERS = 5
@@ -128,7 +137,7 @@ class DistrictScraper:
 
     @property
     def is_heavyweight(self) -> bool:
-        return self.scraper_type in HEAVYWEIGHT_SCRAPERS
+        return _scraper_requires_browser(self.scraper_type)
 
     def scrape_with_retry(self) -> Tuple[Optional[Any], List[Any], float]:
         """
@@ -140,7 +149,7 @@ class DistrictScraper:
         from scrapers.registry import get_scraper
 
         start_time = time.time()
-        uses_browser = self.scraper_type in ("browser", "redrover")
+        uses_browser = _scraper_requires_browser(self.scraper_type)
 
         scraper = None
         raw_listings = []

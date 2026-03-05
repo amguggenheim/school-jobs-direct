@@ -25,6 +25,8 @@ class RedRoverScraper(BaseScraper):
     only if the RSC approach finds nothing.
     """
 
+    requires_browser = True
+
     def fetch_listings(self) -> list[JobListing]:
         try:
             listings = self._extract_from_rsc_http()

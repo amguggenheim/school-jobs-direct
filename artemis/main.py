@@ -156,7 +156,28 @@ def _fuzzy_match_district(query: str, names: list[str]) -> tuple[str | None, str
     return None, ""
 
 
-def load_districts(only: str | None = None) -> list[dict]:
+def _load_districts_from_db(only: str | None = None) -> list[dict] | None:
+    """Try loading districts from the unified DB table. Returns None on failure."""
+    try:
+        import os
+        db_url = os.environ.get("DATABASE_URL")
+        if not db_url:
+            return None
+        from storage.postgres_db import PostgresDB
+        db = PostgresDB(db_url)
+        rows = db.get_districts_for_artemis(name=only if only else None)
+        if not rows:
+            return None if only else []
+        districts = [_dna_check(r) for r in rows]
+        logger.info("Loaded %d districts from DB", len(districts))
+        return districts
+    except Exception as exc:
+        logger.warning("DB district load failed, falling back to CSV: %s", exc)
+        return None
+
+
+def _load_districts_from_csv(only: str | None = None) -> list[dict]:
+    """Load districts from CSV file (fallback)."""
     all_rows = []
     with open(cfg.DISTRICTS_CSV, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
@@ -188,6 +209,20 @@ def load_districts(only: str | None = None) -> list[dict]:
         }
         districts.append(_dna_check(d))
     return districts
+
+
+def load_districts(only: str | None = None) -> list[dict]:
+    """Load districts from DB (preferred) with CSV fallback."""
+    # Try DB first — unified source of truth
+    districts = _load_districts_from_db(only)
+    if districts is not None:
+        # DB returned results (or empty list for no-match) — apply fuzzy match
+        if only and not districts:
+            # DB had no exact match; try fuzzy on CSV
+            return _load_districts_from_csv(only)
+        return districts
+    # DB unavailable — fall back to CSV
+    return _load_districts_from_csv(only)
 
 
 # ---------------------------------------------------------------------------

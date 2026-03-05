@@ -1582,15 +1582,22 @@ def _load_artemis_csv() -> dict[str, dict]:
 
 
 def _match_csv_portal(name: str, csv_data: dict[str, dict]) -> dict:
-    """Match a YAML district name to CSV portal data.  Returns portal dict or empty."""
+    """Match a YAML district name to CSV portal data.  Returns portal dict or empty.
+
+    Uses the explicit alias map from hydrate_districts.py rather than substring
+    matching, which could silently cross-match similar names (e.g. "Pueblo City
+    Schools" matching "Pueblo County School District").
+    """
+    from scripts.hydrate_districts import _CSV_TO_YAML_NAME
+
     nl = name.lower()
-    # Exact match
+    # Exact match (YAML name already lowercase in csv_data)
     if nl in csv_data:
         return csv_data[nl]
-    # Substring match: CSV name in YAML name or vice versa
-    for csv_name, portal in csv_data.items():
-        if csv_name in nl or nl in csv_name:
-            return portal
+    # Reverse alias lookup: find CSV names that map to this YAML name
+    for csv_lower, yaml_canonical in _CSV_TO_YAML_NAME.items():
+        if yaml_canonical == name and csv_lower in csv_data:
+            return csv_data[csv_lower]
     return {}
 
 
@@ -1747,6 +1754,43 @@ def run_scrape() -> None:
 
     # Subscriber alert emails are sent once daily via a separate scheduled job,
     # not after every scrape run. See send_subscriber_emails cron job below.
+
+
+def auto_repair_probe() -> None:
+    """Daily probe of NEEDS_REPAIR districts.
+
+    For each broken district, tries a single scrape. If it finds jobs,
+    clears the needs_repair flag and re-enables the district for the
+    next regular scrape run. If it still fails, does nothing.
+    """
+    try:
+        repair_list = db.get_districts_needing_repair()
+    except Exception as exc:
+        logger.warning("auto_repair_probe: failed to query repair list: %s", exc)
+        return
+
+    if not repair_list:
+        return
+
+    logger.info("auto_repair_probe: probing %d broken districts: %s",
+                len(repair_list), ", ".join(repair_list))
+
+    for district_name in repair_list:
+        try:
+            result = _scrape_orchestrator.scrape_single(district_name)
+            jobs = result.district_job_counts.get(district_name, 0)
+            error = result.district_errors.get(district_name, "")
+
+            if jobs > 0 and not error:
+                db.set_district_needs_repair(district_name, False)
+                db.set_district_active(district_name, True)
+                logger.info("auto_repair_probe: %s recovered (%d jobs) — cleared NEEDS_REPAIR",
+                            district_name, jobs)
+            else:
+                logger.info("auto_repair_probe: %s still broken (jobs=%d, error=%s)",
+                            district_name, jobs, error[:80] if error else "none")
+        except Exception as exc:
+            logger.warning("auto_repair_probe: %s probe failed: %s", district_name, exc)
 
     # Query aged-out jobs (hidden from site but still in DB)
     aged_out_jobs: list[dict] = []
@@ -2061,6 +2105,14 @@ async def _startup_event() -> None:
     except Exception as exc:
         logger.error("Failed to purge job tracking: %s", exc)
 
+    # Purge scrape_runs older than 90 days
+    try:
+        purged = db.purge_old_scrape_runs(keep_days=90)
+        if purged:
+            logger.info("Purged %d scrape_runs older than 90 days.", purged)
+    except Exception as exc:
+        logger.error("Failed to purge old scrape_runs: %s", exc)
+
     # Resume interrupted background tasks (extractions, Artemis runs) after deploy
     try:
         import web.app as _self_module
@@ -2105,6 +2157,10 @@ async def _startup_event() -> None:
 
     # Purge old job tracking records every 6 hours
     scheduler.add_job(job_tracker.purge_old, "interval", hours=6, args=[48], id="purge_job_tracking")
+
+    # Auto-repair probe: daily at 03:00 UTC, test broken districts and clear if recovered
+    scheduler.add_job(auto_repair_probe, "cron", hour=3, minute=0, id="auto_repair_probe")
+    logger.info("Scheduled auto-repair probe at 03:00 UTC.")
 
     # Also run once at startup after a 30-second delay.
     scheduler.add_job(

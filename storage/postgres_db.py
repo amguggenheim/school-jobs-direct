@@ -432,6 +432,21 @@ class PostgresDB:
                 ADD COLUMN IF NOT EXISTS cba_pdf_key TEXT DEFAULT '';
             """)
 
+            # Partial indexes on scrape_runs — accelerate the intelligence CTE,
+            # rolling average, and consecutive-zero queries that all filter on
+            # successful runs (errors IS NULL OR errors = '').
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS idx_scrape_runs_success
+                ON scrape_runs (district, run_time DESC)
+                WHERE errors = '' OR errors IS NULL;
+            """)
+            # Partial index for recent runs (health dashboard, 7-day rolling avg)
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS idx_scrape_runs_recent
+                ON scrape_runs (run_time DESC)
+                WHERE run_time >= NOW() - INTERVAL '30 days';
+            """)
+
             # Boulder Valley: step-band salary grid (Steps 0-3, not individual years).
             # Always enforce correct mapping and clear any stale year-based cap.
             cur.execute("""
@@ -1333,6 +1348,19 @@ class PostgresDB:
             else:
                 break
         return count
+
+    def purge_old_scrape_runs(self, keep_days: int = 90) -> int:
+        """Delete scrape_runs older than *keep_days*.
+
+        Returns the number of rows deleted.
+        """
+        sql = """
+            DELETE FROM scrape_runs
+            WHERE run_time < NOW() - INTERVAL '1 day' * %s;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (keep_days,))
+            return cur.rowcount
 
     # ------------------------------------------------------------------
     # Districts
