@@ -512,7 +512,10 @@ input, select, button {
 .pill:hover { border-color: var(--sand-300); background: var(--sand-50); }
 .pill.active { font-weight: 600; }
 
-/* Email alert nudge pill — shown below category pills when a filter is active */
+/* Email alert nudge pill — hidden on desktop, JS controls visibility on mobile */
+@media (min-width: 769px) {
+  #category-email-nudge { display: none !important; }
+}
 .category-alert-pill {
   display: inline-flex;
   align-items: center;
