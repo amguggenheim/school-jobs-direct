@@ -10,6 +10,8 @@ Endpoints:
   POST   /api/admin/rescrape          — re-scrape single district
   POST   /api/admin/dismiss-stale     — dismiss stale alert
   POST   /api/admin/enable-district   — re-enable disabled district
+  POST   /api/admin/clear-repair     — reset circuit breaker for a district
+  GET    /api/admin/scraper-health   — health dashboard (slowest, repair, stale, volume)
 """
 from __future__ import annotations
 
@@ -362,3 +364,108 @@ async def admin_enable_district(
     except Exception as exc:
         logger.error("Failed to re-enable district %s: %s", district, exc)
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.post("/api/admin/clear-repair")
+async def admin_clear_repair(request: Request):
+    """Clear the needs_repair flag for a district (circuit breaker reset)."""
+    app = _get_app()
+    app._check_admin_key(request)
+    body = await request.json()
+    district = str(body.get("district", "")).strip()
+    if not district:
+        raise HTTPException(status_code=422, detail="district is required")
+    try:
+        await run_in_threadpool(app.db.set_district_needs_repair, district, False)
+        return JSONResponse({"success": True, "message": f"{district} cleared for scraping."})
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.get("/api/admin/scraper-health")
+async def admin_scraper_health(request: Request):
+    """Admin health dashboard: slowest scrapers, repair status, job volume delta.
+
+    Returns:
+        - slowest_scrapers: top 3 slowest by avg duration
+        - needs_repair: districts currently in NEEDS_REPAIR
+        - stale_districts: districts with no new job in 7+ days
+        - job_volume: total jobs found in last 24h vs prior 24h
+    """
+    app = _get_app()
+    app._check_admin_key(request)
+
+    db = app.db
+
+    # Top 3 slowest scrapers (by avg duration over last 7 days)
+    try:
+        with db._cursor() as cur:
+            cur.execute("""
+                SELECT district, AVG(duration_seconds) AS avg_duration,
+                       COUNT(*) AS runs
+                FROM scrape_runs
+                WHERE run_time >= NOW() - INTERVAL '7 days'
+                  AND (errors = '' OR errors IS NULL)
+                GROUP BY district
+                HAVING COUNT(*) >= 2
+                ORDER BY avg_duration DESC
+                LIMIT 3;
+            """)
+            slowest = [
+                {"district": r[0], "avg_seconds": round(r[1], 1), "runs": r[2]}
+                for r in cur.fetchall()
+            ]
+    except Exception:
+        slowest = []
+
+    # Districts needing repair
+    try:
+        repair_list = db.get_districts_needing_repair()
+    except Exception:
+        repair_list = []
+
+    # Stale districts: no new job in 7+ days
+    try:
+        with db._cursor() as cur:
+            cur.execute("""
+                SELECT d.name, MAX(j.first_seen) AS last_new_job
+                FROM districts d
+                LEFT JOIN jobs j ON j.district = d.name AND j.is_active = TRUE
+                WHERE d.active = TRUE
+                GROUP BY d.name
+                HAVING MAX(j.first_seen) IS NULL
+                    OR MAX(j.first_seen) < NOW() - INTERVAL '7 days'
+                ORDER BY last_new_job ASC NULLS FIRST;
+            """)
+            stale = [
+                {"district": r[0], "last_new_job": r[1].isoformat() if r[1] else None}
+                for r in cur.fetchall()
+            ]
+    except Exception:
+        stale = []
+
+    # Job volume: last 24h vs prior 24h
+    try:
+        with db._cursor() as cur:
+            cur.execute("""
+                SELECT
+                    COALESCE(SUM(new_jobs) FILTER (
+                        WHERE run_time >= NOW() - INTERVAL '24 hours'
+                    ), 0) AS last_24h,
+                    COALESCE(SUM(new_jobs) FILTER (
+                        WHERE run_time >= NOW() - INTERVAL '48 hours'
+                          AND run_time < NOW() - INTERVAL '24 hours'
+                    ), 0) AS prev_24h
+                FROM scrape_runs;
+            """)
+            row = cur.fetchone()
+            volume = {"last_24h": row[0], "prev_24h": row[1], "delta": row[0] - row[1]}
+    except Exception:
+        volume = {"last_24h": 0, "prev_24h": 0, "delta": 0}
+
+    return JSONResponse({
+        "slowest_scrapers": slowest,
+        "needs_repair": repair_list,
+        "stale_districts": stale,
+        "job_volume": volume,
+    })

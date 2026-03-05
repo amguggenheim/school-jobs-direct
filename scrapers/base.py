@@ -128,20 +128,40 @@ class BaseScraper(ABC):
         """)
         return context
 
-    def _setup_page_routing(self, page) -> None:
-        """Abort image, stylesheet, font, and media requests to save RAM.
+    # File extensions to block even if resource_type is misidentified.
+    # Catches CDN-served assets with no resource_type or wrong resource_type.
+    _BLOCKED_EXTENSIONS = frozenset({
+        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp",
+        ".svg", ".css", ".woff", ".woff2", ".ttf", ".eot", ".otf",
+        ".mp4", ".webm", ".ogg", ".mp3", ".wav",
+    })
 
-        Uses Playwright's resource-type filter (more reliable than file-extension
-        globs, catches CDN-served assets with no extension in the URL).
+    _BLOCKED_RESOURCE_TYPES = frozenset({
+        "image", "stylesheet", "font", "media", "texttrack", "eventsource",
+        "manifest", "other",
+    })
+
+    def _setup_page_routing(self, page) -> None:
+        """Block non-essential requests to minimize Chromium memory footprint.
+
+        Two-layer filter:
+          1. Playwright resource_type (catches most assets)
+          2. URL extension fallback (catches CDN assets with wrong resource_type)
         """
-        page.route(
-            "**/*",
-            lambda route: (
+        blocked_ext = self._BLOCKED_EXTENSIONS
+        blocked_types = self._BLOCKED_RESOURCE_TYPES
+
+        def _route_handler(route):
+            if route.request.resource_type in blocked_types:
                 route.abort()
-                if route.request.resource_type in ("image", "stylesheet", "font", "media")
-                else route.continue_()
-            ),
-        )
+                return
+            url = route.request.url.split("?")[0].lower()
+            if any(url.endswith(ext) for ext in blocked_ext):
+                route.abort()
+                return
+            route.continue_()
+
+        page.route("**/*", _route_handler)
 
     def _get_new_page(self):
         """Create a new Playwright browser page.

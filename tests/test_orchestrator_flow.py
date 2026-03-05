@@ -217,13 +217,13 @@ class TestRunScrapeMainLoop:
     @patch("web.services.scrape_orchestrator.random.uniform", return_value=0.01)
     @patch("web.services.scrape_orchestrator.time.sleep")
     def test_jitter_applied_between_districts(self, mock_sleep, _uniform, mock_pw, _load):
-        """Protects against: inter-district jitter (lines 232-238) not executing,
-        causing all districts to fire in rapid succession and triggering bot detection
-        on ATS platforms."""
+        """Protects against: inter-district jitter not executing between heavyweight
+        (sequential) scrapers, causing rapid-fire requests and bot detection."""
         db = _make_db()
+        # Use heavyweight scraper type so they run sequentially with jitter
         db.get_districts.return_value = [
-            {"name": "District A", "url": "https://a.com", "scraper": "api"},
-            {"name": "District B", "url": "https://b.com", "scraper": "api"},
+            {"name": "District A", "url": "https://a.com", "scraper": "browser"},
+            {"name": "District B", "url": "https://b.com", "scraper": "browser"},
         ]
         orch = _make_orch(db)
 

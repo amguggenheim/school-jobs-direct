@@ -6,6 +6,7 @@ clean, testable, service-oriented architecture.
 """
 import logging
 import random
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from pathlib import Path
@@ -14,6 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from scrapers.base import BaseScraper, ScraperBlocked
 from storage.postgres_db import PostgresDB, _now
 from utils.config_loader import load_job_titles
+from web.services.scrape_anomaly import check_anomalies
 from utils.scraper_config_loader import (
     DISTRICT_TIMEOUT,
     MAX_RETRIES,
@@ -29,9 +31,14 @@ logger = logging.getLogger(__name__)
 
 
 class ScrapeResult:
-    """Container for scrape run results and metrics."""
+    """Container for scrape run results and metrics.
+
+    Thread-safe: all mutations go through the lock since lightweight
+    scrapers run in parallel via ThreadPoolExecutor.
+    """
 
     def __init__(self):
+        self._lock = threading.Lock()
         self.total_new_jobs = 0
         self.excluded_jobs: List[Tuple[str, str, str]] = []  # (title, district, reason)
         self.missing_location_jobs: List[Tuple[str, str]] = []  # (title, district)
@@ -86,6 +93,21 @@ class PlaywrightContext:
             logger.warning("Error closing Playwright: %s", exc)
 
 
+# Scraper types that require Playwright (heavy RAM usage).
+# These run sequentially to prevent OOM on Render's 512MB free tier.
+HEAVYWEIGHT_SCRAPERS = frozenset({"browser", "redrover", "oracle_hcm"})
+
+# Scraper types that use Requests/API only (lightweight).
+# These can run in parallel safely.
+LIGHTWEIGHT_SCRAPERS = frozenset({
+    "applitrack", "schoolspring", "workday", "edjoin",
+    "infor_paradox", "generic_html",
+})
+
+# Max parallel lightweight scrapers
+LIGHTWEIGHT_MAX_WORKERS = 5
+
+
 class DistrictScraper:
     """Handles scraping a single district with retry logic."""
 
@@ -103,6 +125,10 @@ class DistrictScraper:
         self.name = district_config["name"]
         self.scraper_type = district_config["scraper"]
         self.url = district_config["url"]
+
+    @property
+    def is_heavyweight(self) -> bool:
+        return self.scraper_type in HEAVYWEIGHT_SCRAPERS
 
     def scrape_with_retry(self) -> Tuple[Optional[Any], List[Any], float]:
         """
@@ -212,42 +238,83 @@ class ScrapeOrchestrator:
                 "max_retries": 2,
             }
 
-            # Launch shared browser and scrape all districts
-            with PlaywrightContext():
-                districts = self.db.get_districts(active_only=True)
+            districts = self.db.get_districts(active_only=True)
 
-                for idx, dist in enumerate(districts):
-                    # Watchdog: abort if the session has run too long
-                    elapsed = time.time() - run_start
-                    if elapsed > self.MAX_TOTAL_RUN_TIME:
-                        msg = (
-                            f"Global session timeout after {elapsed / 60:.0f}m "
-                            f"({idx}/{len(districts)} districts completed)"
-                        )
-                        logger.warning("⏱ %s — breaking scrape loop.", msg)
-                        result.district_errors["__watchdog__"] = msg
-                        break
+            # Circuit breaker: skip districts marked as needing repair
+            try:
+                repair_set = set(self.db.get_districts_needing_repair())
+                if repair_set:
+                    logger.info("Circuit breaker: skipping %d districts needing repair: %s",
+                                len(repair_set), ", ".join(sorted(repair_set)))
+                    districts = [d for d in districts if d["name"] not in repair_set]
+            except Exception as exc:
+                logger.warning("Circuit breaker check failed (proceeding with all): %s", exc)
 
-                    # Inter-district jitter to avoid platform-wide bot detection
-                    if idx > 0:
-                        jitter = random.uniform(
-                            INTER_DISTRICT_JITTER_MIN(),
-                            INTER_DISTRICT_JITTER_MAX()
-                        )
-                        logger.info("Waiting %.1fs before next district...", jitter)
-                        time.sleep(jitter)
+            # Split into lightweight (API) and heavyweight (browser) groups
+            lightweight = []
+            heavyweight = []
+            for dist in districts:
+                district_config = {
+                    "name": dist["name"],
+                    "url": dist["url"],
+                    "scraper": dist["scraper"],
+                }
+                ds = DistrictScraper(district_config, scraping_settings, self.db, title_patterns)
+                if ds.is_heavyweight:
+                    heavyweight.append(ds)
+                else:
+                    lightweight.append(ds)
 
-                    district_config = {
-                        "name": dist["name"],
-                        "url": dist["url"],
-                        "scraper": dist["scraper"],
-                    }
+            logger.info(
+                "Scrape plan: %d lightweight (parallel, max %d) + %d heavyweight (sequential)",
+                len(lightweight), LIGHTWEIGHT_MAX_WORKERS, len(heavyweight),
+            )
 
-                    scraper_instance = DistrictScraper(
-                        district_config, scraping_settings, self.db, title_patterns
-                    )
+            # Phase 1: Run lightweight scrapers in parallel
+            if lightweight:
+                logger.info("── Phase 1: %d lightweight scrapers ──", len(lightweight))
+                with ThreadPoolExecutor(max_workers=LIGHTWEIGHT_MAX_WORKERS) as pool:
+                    futures = {}
+                    for ds in lightweight:
+                        elapsed = time.time() - run_start
+                        if elapsed > self.MAX_TOTAL_RUN_TIME:
+                            result.district_errors["__watchdog__"] = (
+                                f"Global timeout after {elapsed / 60:.0f}m"
+                            )
+                            break
+                        futures[pool.submit(self._scrape_district, ds, result)] = ds.name
 
-                    self._scrape_district(scraper_instance, result)
+                    for future in futures:
+                        try:
+                            future.result(timeout=DISTRICT_TIMEOUT() * 2)
+                        except Exception as exc:
+                            name = futures[future]
+                            logger.error("Lightweight scrape failed for %s: %s", name, exc)
+
+            # Phase 2: Run heavyweight scrapers sequentially with shared browser
+            if heavyweight:
+                logger.info("── Phase 2: %d heavyweight scrapers (sequential) ──", len(heavyweight))
+                with PlaywrightContext():
+                    for idx, ds in enumerate(heavyweight):
+                        elapsed = time.time() - run_start
+                        if elapsed > self.MAX_TOTAL_RUN_TIME:
+                            msg = (
+                                f"Global timeout after {elapsed / 60:.0f}m "
+                                f"({idx}/{len(heavyweight)} heavyweight completed)"
+                            )
+                            logger.warning("⏱ %s — breaking heavyweight loop.", msg)
+                            result.district_errors["__watchdog__"] = msg
+                            break
+
+                        if idx > 0:
+                            jitter = random.uniform(
+                                INTER_DISTRICT_JITTER_MIN(),
+                                INTER_DISTRICT_JITTER_MAX()
+                            )
+                            logger.info("Waiting %.1fs before next heavyweight district...", jitter)
+                            time.sleep(jitter)
+
+                        self._scrape_district(ds, result)
 
             # Post-game summary report
             total_time = time.time() - run_start
@@ -297,31 +364,43 @@ class ScrapeOrchestrator:
         try:
             scraper_obj, raw_listings, duration = scraper.scrape_with_retry()
 
-            result.district_job_counts[name] = len(raw_listings)
-            result.district_scrapers[name] = scraper.scraper_type
             logger.info("✓ %s — %d listings (%.1fs)", name, len(raw_listings), duration)
 
-            # Check for URL redirect and persist if meaningful
-            if getattr(scraper_obj, "_redirected_url", None):
-                new_url = scraper_obj._redirected_url
-                if new_url != scraper.url:
-                    logger.info("%s: URL updated %s → %s", name, scraper.url, new_url)
-                    self.db.update_district_url(name, new_url)
-                    result.url_updated_districts.append((name, scraper.url, new_url))
-
-            # Handle zero-job case
-            if not raw_listings:
-                result.zero_job_districts.append(name)
-                self._check_auto_disable(name, result)
-
-            # Staleness detection
-            self._check_staleness(name, len(raw_listings), result)
-
-            # Track missing locations
-            self._check_missing_locations(name, raw_listings, result)
-
-            # Categorize jobs in memory (no DB writes yet)
+            # Categorize jobs in memory (no DB writes, no shared-state mutation)
             matched_listings = self._categorize_jobs(name, raw_listings, scraper.title_patterns, result)
+
+            # All result mutations below are protected by the lock for thread safety
+            # during parallel lightweight scraping (Phase 1).
+            with result._lock:
+                result.district_job_counts[name] = len(raw_listings)
+                result.district_scrapers[name] = scraper.scraper_type
+
+                # Check for URL redirect and persist if meaningful
+                if getattr(scraper_obj, "_redirected_url", None):
+                    new_url = scraper_obj._redirected_url
+                    if new_url != scraper.url:
+                        logger.info("%s: URL updated %s → %s", name, scraper.url, new_url)
+                        self.db.update_district_url(name, new_url)
+                        result.url_updated_districts.append((name, scraper.url, new_url))
+
+                # Handle zero-job case
+                if not raw_listings:
+                    result.zero_job_districts.append(name)
+                    self._check_auto_disable(name, result)
+
+                # Staleness detection
+                self._check_staleness(name, len(raw_listings), result)
+
+                # Track missing locations
+                self._check_missing_locations(name, raw_listings, result)
+
+            # Run anomaly detection before committing
+            run_status = check_anomalies(
+                self.db,
+                district=name,
+                jobs_found=len(raw_listings),
+                raw_listings=raw_listings,
+            )
 
             # Atomically commit all jobs + scrape log for this district.
             # If any DB write fails the whole district is rolled back — no
@@ -338,8 +417,10 @@ class ScrapeOrchestrator:
                     jobs_matched=len(matched_listings),
                     new_jobs=new_this_district,
                     duration_seconds=duration,
+                    status=run_status,
                 )
-            result.total_new_jobs += new_this_district
+            with result._lock:
+                result.total_new_jobs += new_this_district
 
             # Deactivate jobs that weren't seen in this run.
             # Only runs after a successful scrape — if we error out we don't
@@ -355,7 +436,8 @@ class ScrapeOrchestrator:
             duration = (_now() - district_start_time).total_seconds()
             error_msg = f"Timed out after {DISTRICT_TIMEOUT()}s"
             logger.error("✗ %s — timed out after %ds", name, DISTRICT_TIMEOUT())
-            result.district_errors[name] = error_msg
+            with result._lock:
+                result.district_errors[name] = error_msg
             self.db.log_scrape_run(
                 district=name,
                 errors=error_msg,
@@ -366,7 +448,8 @@ class ScrapeOrchestrator:
             duration = (_now() - district_start_time).total_seconds()
             error_msg = f"Blocked: {exc}"
             logger.warning("✗ %s — blocked: %s", name, exc)
-            result.district_errors[name] = error_msg
+            with result._lock:
+                result.district_errors[name] = error_msg
             self.db.log_scrape_run(
                 district=name,
                 errors=error_msg,
@@ -377,7 +460,8 @@ class ScrapeOrchestrator:
             duration = (_now() - district_start_time).total_seconds()
             error_msg = str(exc)
             logger.error("✗ %s — error: %s", name, exc)
-            result.district_errors[name] = error_msg
+            with result._lock:
+                result.district_errors[name] = error_msg
             self.db.log_scrape_run(
                 district=name,
                 errors=error_msg,

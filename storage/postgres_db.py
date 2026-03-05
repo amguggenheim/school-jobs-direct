@@ -375,6 +375,17 @@ class PostgresDB:
                     ADD COLUMN IF NOT EXISTS {col} TEXT DEFAULT '';
                 """)
 
+            # Scrape runs: status column for anomaly tracking
+            cur.execute("""
+                ALTER TABLE scrape_runs
+                ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'success';
+            """)
+            # Circuit breaker: districts needing repair are skipped by orchestrator
+            cur.execute("""
+                ALTER TABLE districts
+                ADD COLUMN IF NOT EXISTS needs_repair BOOLEAN DEFAULT FALSE;
+            """)
+
             # Salary rules: audit override storage
             cur.execute("""
                 ALTER TABLE salary_rules
@@ -1064,17 +1075,20 @@ class PostgresDB:
         new_jobs: int = 0,
         errors: str = "",
         duration_seconds: float = 0.0,
+        status: str = "",
     ) -> None:
         """Record a single scrape run."""
+        if not status:
+            status = "fail" if errors else "success"
         sql = """
             INSERT INTO scrape_runs
-                (run_time, district, jobs_found, jobs_matched, new_jobs, errors, duration_seconds)
-            VALUES (%s, %s, %s, %s, %s, %s, %s);
+                (run_time, district, jobs_found, jobs_matched, new_jobs, errors, duration_seconds, status)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
         """
         with self._cursor() as cur:
             cur.execute(sql, (
                 _now(), district, jobs_found, jobs_matched,
-                new_jobs, errors, duration_seconds,
+                new_jobs, errors, duration_seconds, status,
             ))
 
     def log_scrape_run_cur(
@@ -1086,16 +1100,19 @@ class PostgresDB:
         new_jobs: int = 0,
         errors: str = "",
         duration_seconds: float = 0.0,
+        status: str = "",
     ) -> None:
         """Log a scrape run using an externally provided cursor (for transactions)."""
+        if not status:
+            status = "fail" if errors else "success"
         sql = """
             INSERT INTO scrape_runs
-                (run_time, district, jobs_found, jobs_matched, new_jobs, errors, duration_seconds)
-            VALUES (%s, %s, %s, %s, %s, %s, %s);
+                (run_time, district, jobs_found, jobs_matched, new_jobs, errors, duration_seconds, status)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
         """
         cur.execute(sql, (
             _now(), district, jobs_found, jobs_matched,
-            new_jobs, errors, duration_seconds,
+            new_jobs, errors, duration_seconds, status,
         ))
 
     def get_district_intelligence(self) -> Dict[str, Dict[str, Any]]:
@@ -1261,6 +1278,37 @@ class PostgresDB:
             rows = self._fetchall_dicts(cur)
         return {r["district"]: r["jobs_found"] for r in rows}
 
+    def get_7day_rolling_avg(self, district: str) -> Optional[float]:
+        """Return the 7-day rolling average of jobs_found for a district.
+
+        Only considers successful runs (no errors). Returns None if no
+        data exists in the window.
+        """
+        sql = """
+            SELECT AVG(jobs_found) AS avg_jobs
+            FROM scrape_runs
+            WHERE district = %s
+              AND (errors = '' OR errors IS NULL)
+              AND run_time >= NOW() - INTERVAL '7 days';
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district,))
+            row = cur.fetchone()
+            return float(row[0]) if row and row[0] is not None else None
+
+    def update_scrape_run_status(self, district: str, status: str) -> None:
+        """Update the status of the most recent scrape run for a district."""
+        sql = """
+            UPDATE scrape_runs SET status = %s
+            WHERE id = (
+                SELECT id FROM scrape_runs
+                WHERE district = %s
+                ORDER BY run_time DESC LIMIT 1
+            );
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (status, district))
+
     def get_consecutive_zero_runs(self, district: str) -> int:
         """Count consecutive most-recent runs where jobs_found = 0.
 
@@ -1371,6 +1419,19 @@ class PostgresDB:
         sql = "UPDATE districts SET active = %s WHERE name = %s;"
         with self._cursor() as cur:
             cur.execute(sql, (active, name))
+
+    def set_district_needs_repair(self, name: str, needs_repair: bool) -> None:
+        """Mark a district as needing repair (circuit breaker)."""
+        sql = "UPDATE districts SET needs_repair = %s WHERE name = %s;"
+        with self._cursor() as cur:
+            cur.execute(sql, (needs_repair, name))
+
+    def get_districts_needing_repair(self) -> List[str]:
+        """Return names of districts marked as needing repair."""
+        sql = "SELECT name FROM districts WHERE needs_repair = TRUE ORDER BY name;"
+        with self._cursor() as cur:
+            cur.execute(sql)
+            return [r[0] for r in cur.fetchall()]
 
     # ------------------------------------------------------------------
     # Subscribers
