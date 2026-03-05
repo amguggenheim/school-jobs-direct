@@ -304,6 +304,12 @@ app.include_router(_salary_wizard_router)
 # Scrape audit routes — extracted to web/routes/scrape_audit.py
 from web.routes.scrape_audit import router as _scrape_audit_router  # noqa: E402
 app.include_router(_scrape_audit_router)
+# Subscriber, contact, district-request routes — extracted to web/routes/subscribers.py
+from web.routes.subscribers import router as _subscribers_router  # noqa: E402
+from web.routes.subscribers import (  # noqa: E402 — re-export for test backwards compat
+    SubscriberCreate, ContactMessage, DistrictDetectRequest, DistrictRequestBody,
+)
+app.include_router(_subscribers_router)
 # Re-export extraction functions used by remaining app.py routes (lines ~4299, ~4621)
 # and by artemis.py auto-submit (_get_app()._run_salary_gemini)
 from web.services.gemini_extraction import _annotate_salary_rows, _audit_salary_rows, _run_salary_gemini  # noqa: E402
@@ -742,88 +748,7 @@ def _serialize_rows(rows: list[dict]) -> list[dict]:
 # Pydantic request/response models
 # ---------------------------------------------------------------------------
 
-def _sanitize_email(v: str) -> str:
-    """Strip newlines and whitespace from email to prevent header injection."""
-    return v.replace("\r", "").replace("\n", "").strip()
-
-
-class SubscriberCreate(BaseModel):
-    email: str
-    districts: List[str] = []
-    categories: List[str] = []
-    keywords: List[str] = []
-    exclusions: List[str] = []
-    positions: List[str] = []
-    frequency: str = "daily"
-
-    @field_validator("email")
-    @classmethod
-    def validate_email(cls, v):
-        v = _sanitize_email(v)
-        if not v or "@" not in v or len(v) > 254:
-            raise ValueError("Invalid email address")
-        return v
-
-    @field_validator("frequency")
-    @classmethod
-    def validate_frequency(cls, v):
-        if v not in ("daily", "weekly"):
-            raise ValueError("Frequency must be daily or weekly")
-        return v
-
-    @field_validator("districts", "categories", "keywords", "exclusions", "positions")
-    @classmethod
-    def limit_list_size(cls, v):
-        if len(v) > 200:
-            raise ValueError("Too many items")
-        return v
-
-
-class ContactMessage(BaseModel):
-    email: str = ""
-    message: str
-
-    @field_validator("email")
-    @classmethod
-    def validate_email(cls, v):
-        if v:
-            v = _sanitize_email(v)
-            if "@" not in v or len(v) > 254:
-                raise ValueError("Invalid email address")
-        return v
-
-    @field_validator("message")
-    @classmethod
-    def limit_message(cls, v):
-        if len(v) > 5000:
-            raise ValueError("Message too long (max 5000 characters)")
-        return v
-
-
-class DistrictDetectRequest(BaseModel):
-    url: str
-
-    @field_validator("url")
-    @classmethod
-    def validate_url(cls, v):
-        if len(v) > 2000:
-            raise ValueError("URL too long")
-        return v
-
-
-class DistrictRequestBody(BaseModel):
-    url: str
-    name: str = ""
-    detected_platform: str = ""
-    region: str = ""
-
-    @field_validator("url")
-    @classmethod
-    def validate_url(cls, v):
-        if len(v) > 2000:
-            raise ValueError("URL too long")
-        return v
-
+# Pydantic models re-exported from web.routes.subscribers (see include_router above).
 
 # ---------------------------------------------------------------------------
 # Routes
@@ -1041,268 +966,10 @@ async def get_positions():
         raise HTTPException(status_code=500, detail="Could not load positions.")
 
 
-def _send_welcome_email(subscriber: dict) -> None:
-    """Send a welcome email with current matching jobs to a new subscriber."""
-    email_addr = subscriber.get("email", "")
-    if not email_addr:
-        logger.warning("Welcome email skipped: subscriber dict missing email field.")
-        return
-
-    try:
-        matching_jobs = db.get_jobs_for_subscriber(subscriber)
-        token = subscriber.get("unsubscribe_token", "")
-        unsub_link = f"{BASE_URL}/api/unsubscribe?email={quote(email_addr)}&token={quote(token)}"
-
-        frequency = subscriber.get("frequency", "daily")
-        schedule_note = "every morning" if frequency == "daily" else "once a week"
-
-        intro = (
-            f"You're all set. Expect an email {schedule_note} with new job "
-            "postings that match your preferences."
-        )
-        html_body = _build_email_html(
-            title="Welcome to OneBoard!",
-            intro=intro,
-            jobs=matching_jobs,
-            unsub_link=unsub_link,
-        )
-
-        subject = f"Welcome to OneBoard \u2014 {len(matching_jobs)} jobs match your alert"
-        if _brevo_send(email_addr, subject, html_body):
-            logger.info("Sent welcome email to %s (%d jobs).", email_addr, len(matching_jobs))
-    except Exception as exc:
-        logger.error("Failed to send welcome email to %s: %s", email_addr, exc)
+# Subscriber routes (create, preview, test, unsubscribe) moved to web/routes/subscribers.py
 
 
-@app.post("/api/subscribers")
-async def create_subscriber(body: SubscriberCreate, background_tasks: BackgroundTasks):
-    """Create a new email subscription and send a welcome email."""
-    try:
-        subscriber = await run_in_threadpool(
-            db.add_subscriber,
-            email=body.email,
-            districts=body.districts,
-            categories=body.categories,
-            keywords=body.keywords,
-            exclusions=body.exclusions,
-            positions=body.positions,
-            frequency=body.frequency,
-        )
-    except Exception as exc:
-        logger.error("Failed to create subscriber: %s", exc)
-        raise HTTPException(status_code=500, detail="Could not create subscription.")
-
-    # Send welcome email with current matching jobs in the background
-    background_tasks.add_task(_send_welcome_email, subscriber)
-
-    return JSONResponse(
-        content={"message": "Subscription created successfully."},
-        status_code=201,
-    )
-
-
-@app.post("/api/preview-alert")
-async def preview_alert(body: SubscriberCreate):
-    """Return matched jobs for the given alert criteria without saving or emailing."""
-    try:
-        fake_subscriber = {
-            "email": body.email or "preview@example.com",
-            "districts": body.districts,
-            "categories": body.categories,
-            "keywords": body.keywords,
-            "exclusions": body.exclusions,
-            "positions": body.positions,
-        }
-        matching_jobs = await run_in_threadpool(db.get_jobs_for_subscriber, fake_subscriber)
-        serialized = _serialize_rows(matching_jobs)
-        results = [
-            {
-                "title": j.get("title", "Untitled"),
-                "district": j.get("district", ""),
-                "url": j.get("url", ""),
-                "category": j.get("category", ""),
-                "posted_date": j.get("posted_date", ""),
-            }
-            for j in serialized
-        ]
-        return JSONResponse(content={"jobs": results, "count": len(results)})
-    except Exception as exc:
-        logger.error("Preview alert failed: %s", exc)
-        raise HTTPException(status_code=500, detail="Could not preview alert.")
-
-
-@app.post("/api/test-alert")
-async def test_alert(body: SubscriberCreate):
-    """Match jobs and send a real test email to the provided address."""
-    if not body.email:
-        raise HTTPException(status_code=400, detail="Email address is required.")
-
-    try:
-        fake_subscriber = {
-            "email": body.email,
-            "districts": body.districts,
-            "categories": body.categories,
-            "keywords": body.keywords,
-            "exclusions": body.exclusions,
-            "positions": body.positions,
-        }
-        matching_jobs = await run_in_threadpool(db.get_jobs_for_subscriber, fake_subscriber)
-
-        if not matching_jobs:
-            return JSONResponse(content={"message": "No matching jobs found. No email sent.", "count": 0})
-
-        html_body = _build_email_html(
-            title="Test Alert",
-            intro=f"This is a test email with {len(matching_jobs)} matching job(s).",
-            jobs=matching_jobs,
-            unsub_link="#",
-        )
-
-        subject = f"OneBoard - Test Alert ({len(matching_jobs)} jobs)"
-        if not _brevo_send(body.email, subject, html_body):
-            raise HTTPException(status_code=500, detail="Failed to send test email.")
-
-        logger.info("Sent test alert email to %s (%d jobs).", body.email, len(matching_jobs))
-        return JSONResponse(content={"message": f"Test email sent to {body.email} with {len(matching_jobs)} jobs.", "count": len(matching_jobs)})
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.error("Test alert failed: %s", exc)
-        raise HTTPException(status_code=500, detail="Could not send test alert.")
-
-
-@app.get("/api/unsubscribe", response_class=HTMLResponse)
-async def unsubscribe(
-    email: str = Query(..., description="Subscriber email"),
-    token: str = Query(..., description="Unsubscribe token"),
-):
-    """Deactivate a subscriber if email + token match. Returns simple HTML page."""
-    try:
-        success = await run_in_threadpool(db.deactivate_subscriber, email=email, token=token)
-    except Exception as exc:
-        logger.error("Unsubscribe error: %s", exc)
-        return HTMLResponse(
-            content="<html><body><h1>Error</h1><p>Something went wrong.</p></body></html>",
-            status_code=500,
-        )
-
-    if success:
-        return HTMLResponse(
-            content=(
-                "<html><body>"
-                "<h1>Unsubscribed</h1>"
-                "<p>You have been successfully unsubscribed from OneBoard notifications.</p>"
-                "</body></html>"
-            )
-        )
-    return HTMLResponse(
-        content=(
-            "<html><body>"
-            "<h1>Not Found</h1>"
-            "<p>Could not find a matching subscription. You may have already unsubscribed.</p>"
-            "</body></html>"
-        ),
-        status_code=404,
-    )
-
-
-@app.post("/api/districts/detect")
-async def detect_district_platform(body: DistrictDetectRequest):
-    """Auto-detect the ATS platform from a given URL."""
-    url_lower = body.url.lower()
-
-    if "applitrack.com" in url_lower or "generalasp.com" in url_lower:
-        platform = "applitrack"
-    elif "redroverk12.com" in url_lower:
-        platform = "redrover"
-    elif "schoolspring.com" in url_lower:
-        platform = "schoolspring"
-    elif "myworkdayjobs.com" in url_lower or "workday" in url_lower:
-        platform = "workday"
-    elif "oraclecloud.com" in url_lower:
-        platform = "oracle_hcm"
-    elif "edjoin.org" in url_lower:
-        platform = "edjoin"
-    else:
-        platform = "unknown"
-
-    supported = platform != "unknown"
-    return JSONResponse(content={"platform": platform, "supported": supported})
-
-
-@app.post("/api/districts/request")
-async def request_district(body: DistrictRequestBody):
-    """Save a district addition request and notify admin via email."""
-    # Detect platform if not provided
-    platform = body.detected_platform
-    if not platform:
-        url_lower = body.url.lower()
-        if "applitrack.com" in url_lower or "generalasp.com" in url_lower:
-            platform = "applitrack"
-        elif "redroverk12.com" in url_lower:
-            platform = "redrover"
-        elif "schoolspring.com" in url_lower:
-            platform = "schoolspring"
-        elif "myworkdayjobs.com" in url_lower or "workday" in url_lower:
-            platform = "workday"
-        elif "oraclecloud.com" in url_lower:
-            platform = "oracle_hcm"
-        elif "edjoin.org" in url_lower:
-            platform = "edjoin"
-
-    try:
-        db.add_district_request(
-            url=body.url,
-            name=body.name,
-            detected_platform=platform or "",
-        )
-    except Exception as exc:
-        logger.error("Failed to save district request: %s", exc)
-        raise HTTPException(status_code=500, detail="Could not save district request.")
-
-    # Send admin notification email
-    _send_district_request_email(
-        name=body.name,
-        url=body.url,
-        region=body.region,
-        platform=platform or "unknown",
-    )
-
-    return JSONResponse(
-        content={"message": "District request submitted for review. We'll add it after verifying jobs import correctly."},
-        status_code=201,
-    )
-
-
-@app.post("/api/contact")
-async def submit_contact(body: ContactMessage):
-    """Receive feedback/feature request and email it to admin."""
-    if not body.message.strip():
-        raise HTTPException(status_code=400, detail="Message is required.")
-
-    admin_email = os.environ.get("ADMIN_EMAIL")
-    from_label = body.email or "Anonymous"
-
-    if not admin_email:
-        # Still accept the message — just log it
-        logger.info("Contact message from %s (ADMIN_EMAIL not set): %s", from_label, body.message)
-        return JSONResponse(content={"message": "Thanks for your feedback!"}, status_code=201)
-
-    from html import escape as _html_escape
-    html_body = (
-        f"<html><body>"
-        f"<h2>OneBoard Feedback</h2>"
-        f"<p><strong>From:</strong> {_html_escape(from_label)}</p>"
-        f"<p><strong>Message:</strong></p>"
-        f"<p style='white-space:pre-wrap;'>{_html_escape(body.message)}</p>"
-        f"</body></html>"
-    )
-
-    subject = f"OneBoard Feedback{' from ' + body.email if body.email else ''}"
-    _brevo_send(admin_email, subject, html_body)
-    logger.info("Sent contact email from %s.", from_label)
-
-    return JSONResponse(content={"message": "Thanks for your feedback!"}, status_code=201)
+# District detect, request, and contact routes moved to web/routes/subscribers.py
 
 
 # =============================================================================
@@ -1341,33 +1008,7 @@ async def salary_district_page(request: Request, district_slug: str):
 
 # Salary calculator endpoints moved to web/routes/salary.py
 
-def _send_district_request_email(name: str, url: str, region: str, platform: str) -> None:
-    """Send an email to the admin with a district addition request."""
-    admin_email = os.environ.get("ADMIN_EMAIL")
-    if not admin_email:
-        logger.warning("ADMIN_EMAIL not configured; cannot send district request email.")
-        return
-
-    html_body = (
-        f"<html><body>"
-        f"<h2>New District Request</h2>"
-        f"<table style='border-collapse:collapse;'>"
-        f"<tr><td style='padding:8px;font-weight:bold;'>District Name:</td>"
-        f"<td style='padding:8px;'>{name}</td></tr>"
-        f"<tr><td style='padding:8px;font-weight:bold;'>URL:</td>"
-        f"<td style='padding:8px;'><a href='{url}'>{url}</a></td></tr>"
-        f"<tr><td style='padding:8px;font-weight:bold;'>Region:</td>"
-        f"<td style='padding:8px;'>{region}</td></tr>"
-        f"<tr><td style='padding:8px;font-weight:bold;'>Detected Platform:</td>"
-        f"<td style='padding:8px;'>{platform}</td></tr>"
-        f"</table>"
-        f"</body></html>"
-    )
-
-    subject = f"OneBoard - District Request: {name}"
-    if _brevo_send(admin_email, subject, html_body):
-        logger.info("Sent district request email for %s to %s.", name, admin_email)
-
+# _send_district_request_email moved to web/routes/subscribers.py
 
 # =============================================================================
 # ### ADMIN PANEL ###
@@ -1581,15 +1222,58 @@ def _load_artemis_csv() -> dict[str, dict]:
     return result
 
 
+# Explicit CSV→YAML name alias map for _match_csv_portal().
+# Canonical copy lives in scripts/hydrate_districts.py — keep in sync.
+_CSV_TO_YAML_NAME: dict[str, str] = {
+    "adams 12 five star": "Adams 12 Five Star Schools",
+    "jeffco public schools": "Jefferson County Public Schools",
+    "cherry creek schools": "Cherry Creek School District",
+    "boulder valley sd": "Boulder Valley School District",
+    "douglas county sd": "Douglas County School District",
+    "st. vrain valley sd": "St Vrain Valley Schools",
+    "poudre school district": "Poudre School District",
+    "thompson school district": "Thompson School District",
+    "brighton sd 27j": "Brighton 27J School District",
+    "mesa county valley sd 51": "Mesa County Valley School District 51",
+    "pueblo city schools d60": "Pueblo City Schools",
+    "littleton public schools": "Littleton Public Schools",
+    "academy sd 20": "Academy School District 20",
+    "greeley-evans district 6": "Greeley-Evans School District 6",
+    "colorado springs sd 11": "Colorado Springs School District 11",
+    "falcon sd 49": "Falcon School District 49",
+    "harrison sd 2": "Harrison School District 2",
+    "cheyenne mountain sd 12": "Cheyenne Mountain School District 12",
+    "widefield sd 3": "Widefield School District 3",
+    "fountain-fort carson sd 8": "Fountain-Fort Carson School District 8",
+    "pueblo county sd 70": "Pueblo County School District 70",
+    "adams county sd 14": "Adams County 14",
+    "westminster public schools": "Westminster Public Schools",
+    "mapleton public schools": "Mapleton Public Schools",
+    "englewood schools": "Englewood Schools",
+    "montrose county sd re-1j": "Montrose County School District RE-1J",
+    "delta county sd 50j": "Delta County School District 50J",
+    "eagle county schools re-50j": "Eagle County Schools RE 50J",
+    "summit sd re-1": "Summit School District RE-1",
+    "roaring fork sd re-1": "Roaring Fork School District RE-1",
+    "steamboat springs sd re-2": "Steamboat Springs School District RE-2",
+    "durango sd 9-r": "Durango School District 9-R",
+    "gunnison watershed sd re-1j": "Gunnison Watershed School District RE-1J",
+    "woodland park re-2": "Woodland Park School District RE-2",
+    "elizabeth sd c-1": "Elizabeth School District C-1",
+    "aspen sd 1": "Aspen School District 1",
+    "telluride sd r-1": "Telluride School District R-1",
+    "grand valley sd 35j": "Grand Valley School District 35J",
+    "weld re-4 (windsor)": "Weld RE-4 School District",
+}
+
+
 def _match_csv_portal(name: str, csv_data: dict[str, dict]) -> dict:
     """Match a YAML district name to CSV portal data.  Returns portal dict or empty.
 
-    Uses the explicit alias map from hydrate_districts.py rather than substring
-    matching, which could silently cross-match similar names (e.g. "Pueblo City
-    Schools" matching "Pueblo County School District").
+    Uses the explicit alias map rather than substring matching, which could
+    silently cross-match similar names (e.g. "Pueblo City Schools" matching
+    "Pueblo County School District").
     """
-    from scripts.hydrate_districts import _CSV_TO_YAML_NAME
-
     nl = name.lower()
     # Exact match (YAML name already lowercase in csv_data)
     if nl in csv_data:

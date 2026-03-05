@@ -440,11 +440,11 @@ class PostgresDB:
                 ON scrape_runs (district, run_time DESC)
                 WHERE errors = '' OR errors IS NULL;
             """)
-            # Partial index for recent runs (health dashboard, 7-day rolling avg)
+            # Standard index on run_time for health dashboard time-range queries.
+            # (Partial indexes can't use volatile functions like NOW().)
             cur.execute("""
-                CREATE INDEX IF NOT EXISTS idx_scrape_runs_recent
-                ON scrape_runs (run_time DESC)
-                WHERE run_time >= NOW() - INTERVAL '30 days';
+                CREATE INDEX IF NOT EXISTS idx_scrape_runs_time
+                ON scrape_runs (run_time DESC);
             """)
 
             # Boulder Valley: step-band salary grid (Steps 0-3, not individual years).
