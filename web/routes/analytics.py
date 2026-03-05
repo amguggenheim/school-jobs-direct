@@ -572,3 +572,29 @@ async def analytics_starter_questions(request: Request):
     """Return the pre-built starter questions for the analytics chatbot UI."""
     _get_app()._check_admin_key(request)
     return JSONResponse({"questions": ANALYTICS_STARTER_QUESTIONS})
+
+
+# ── Trends endpoints ──────────────────────────────────────────────────────
+
+
+@router.get("/api/admin/trends/progression")
+async def trends_progression(
+    request: Request,
+    district: str = Query(..., description="District name"),
+    lane: str = Query("MA", description="Education lane"),
+    school_year: str = Query("2025-2026", description="School year"),
+):
+    """Return salary at every experience step for a district/lane/year."""
+    _get_app()._check_admin_key(request)
+    db = _get_app().db
+    data = await run_in_threadpool(db.get_salary_progression, district, lane, school_year)
+    return JSONResponse({"district": district, "lane": lane, "school_year": school_year, "steps": data})
+
+
+@router.get("/api/admin/trends/anomalies")
+async def trends_anomalies(request: Request):
+    """Return salary anomalies between the two most recent school years."""
+    _get_app()._check_admin_key(request)
+    db = _get_app().db
+    alerts = await run_in_threadpool(db.get_salary_anomalies)
+    return JSONResponse({"alerts": alerts})

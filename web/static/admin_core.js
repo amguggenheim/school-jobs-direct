@@ -36,7 +36,7 @@ function showKeyForm(message) {
 }
 
 // ── Tab routing ───────────────────────────────────────────────────────────
-const TAB_TITLES = { analytics: 'Analytics', query: 'Ask Data', scrape: 'Scrape Audit', salary: 'Salary Data', artemis: 'Artemis', guide: 'Data Guide' };
+const TAB_TITLES = { analytics: 'Analytics', trends: 'Trends', scrape: 'Scrape Audit', salary: 'Salary Data', artemis: 'Artemis', guide: 'Data Guide' };
 let activeTab = null;
 const tabLoaded = {};
 
@@ -64,7 +64,7 @@ function switchTab(name) {
 
   if (!tabLoaded[name]) {
     if (name === 'analytics') loadAnalytics();
-    if (name === 'query') initQueryPanel();
+    if (name === 'trends') initTrendsPanel();
     if (name === 'scrape') loadScrape();
     if (name === 'salary') loadSalary();
     if (name === 'errorlog') loadErrorLog();
@@ -257,264 +257,316 @@ async function loadSubscriberList() {
 
 // ── Analytics Query Panel ─────────────────────────────────────────────────
 
-async function initQueryPanel() {
-  if (!adminKey) return;
-  tabLoaded.query = true;
-  const panel = document.getElementById('analytics-query-panel');
-  void panel; // tab visibility handled by CSS
+// ── Trends tab ────────────────────────────────────────────────────────────
+const TRENDS_LANES = ['BA', 'BA+30', 'MA', 'MA+30', 'MA+60', 'PhD'];
+const TRENDS_COLORS = ['#3a6b4e', '#3a5a78', '#a89880', '#c4b8a8', '#7c5c3c', '#d97706'];
+let _trendsProgChart = null;
+let _trendsCompChart = null;
 
-  // Load starter questions
+function updateTrendsLane(val) {
+  document.getElementById('trends-lane-display').textContent = TRENDS_LANES[parseInt(val)];
+}
+
+function updateTrendsCola(val) {
+  document.getElementById('trends-cola-display').textContent = parseFloat(val) + '% annual COLA';
+}
+
+async function initTrendsPanel() {
+  if (!adminKey) return;
+  tabLoaded.trends = true;
+
+  // Populate district checkboxes
   try {
-    const resp = await fetch('/api/analytics/starter-questions', { headers: { 'X-Admin-Key': adminKey } });
+    const resp = await fetch('/api/salary-districts');
     if (!resp.ok) return;
     const data = await resp.json();
-    const container = document.getElementById('starter-chips');
-    container.innerHTML = (data.questions || []).map(q =>
-      `<span class="starter-chip" onclick="runStarterQuestion(this)">${esc(q)}</span>`
-    ).join('');
+    const groups = data.groups || data;
+    const container = document.getElementById('trends-district-list');
+    container.innerHTML = '';
+    groups.forEach(g => {
+      g.districts.forEach(name => {
+        const lbl = document.createElement('label');
+        lbl.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:12px;color:#44403c;cursor:pointer;padding:2px 0;';
+        lbl.innerHTML = '<input type="checkbox" name="trends-district" value="' +
+          name.replace(/"/g, '&quot;') + '" onchange="updateTrendsDistrictCount()" style="accent-color:#3a5a78;"> ' + esc(name);
+        container.appendChild(lbl);
+      });
+    });
   } catch (e) { /* non-fatal */ }
-
-  // Allow Enter key to submit
-  document.getElementById('query-input').addEventListener('keydown', e => {
-    if (e.key === 'Enter') submitQuery();
-  });
 }
 
-function runStarterQuestion(el) {
-  document.getElementById('query-input').value = el.textContent;
-  submitQuery();
+function updateTrendsDistrictCount() {
+  const checked = document.querySelectorAll('input[name="trends-district"]:checked');
+  const el = document.getElementById('trends-district-count');
+  const n = checked.length;
+  if (n === 0) { el.textContent = 'Select 1-4 districts'; el.style.color = '#8c7a64'; }
+  else if (n <= 4) { el.textContent = n + ' district' + (n > 1 ? 's' : '') + ' selected'; el.style.color = '#3a5a78'; }
+  else { el.textContent = 'Too many (' + n + '/4) — uncheck some'; el.style.color = '#c0826c'; }
 }
 
-async function submitQuery(overrideQuestion) {
-  if (!adminKey) return;
-  const input = document.getElementById('query-input');
-  const question = overrideQuestion || input.value.trim();
-  if (!question) return;
+async function loadTrendsCharts() {
+  const selected = Array.from(document.querySelectorAll('input[name="trends-district"]:checked')).map(cb => cb.value);
+  if (selected.length === 0 || selected.length > 4) { alert('Select 1-4 districts.'); return; }
 
-  const btn = document.getElementById('query-send-btn');
-  const loadingEl = document.getElementById('query-loading-indicator');
-  const resultEl = document.getElementById('query-result');
-  btn.disabled = true;
-  btn.textContent = '...';
-  resultEl.style.display = 'none';
-  loadingEl.style.display = 'block';
+  const lane = TRENDS_LANES[parseInt(document.getElementById('trends-lane-slider').value)];
+  const cola = parseFloat(document.getElementById('trends-cola-slider').value) / 100;
+
+  document.getElementById('trends-loading').style.display = 'block';
+  document.getElementById('trends-charts').style.display = 'none';
 
   try {
-    const resp = await fetch('/api/analytics/ask', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
-      body: JSON.stringify({ question })
-    });
-    if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
-    const data = await resp.json();
-    renderQueryResult(data);
-  } catch (e) {
-    document.getElementById('query-result-inner').innerHTML = `<div class="query-error">Request failed: ${esc(e.message)}</div>`;
-    resultEl.style.display = 'block';
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Ask →';
-    loadingEl.style.display = 'none';
-  }
-}
+    // Fetch progression data for all selected districts
+    const results = await Promise.all(selected.map(d =>
+      fetch(`/api/admin/trends/progression?district=${encodeURIComponent(d)}&lane=${encodeURIComponent(lane)}`, {
+        headers: { 'X-Admin-Key': adminKey }
+      }).then(r => r.ok ? r.json() : null)
+    ));
 
-let _queryChart = null;
+    // Also fetch all lanes for first district (for progression chart)
+    const allLanes = ['BA', 'MA', 'PhD'];
+    const firstDistrictLanes = await Promise.all(allLanes.map(l =>
+      fetch(`/api/admin/trends/progression?district=${encodeURIComponent(selected[0])}&lane=${encodeURIComponent(l)}`, {
+        headers: { 'X-Admin-Key': adminKey }
+      }).then(r => r.ok ? r.json() : null)
+    ));
 
-function _destroyChart() {
-  if (_queryChart) { _queryChart.destroy(); _queryChart = null; }
-  const wrap = document.getElementById('query-chart-wrap');
-  if (wrap) wrap.style.display = 'none';
-}
+    // Fetch anomalies
+    const anomalyResp = await fetch('/api/admin/trends/anomalies', { headers: { 'X-Admin-Key': adminKey } });
+    const anomalyData = anomalyResp.ok ? await anomalyResp.json() : { alerts: [] };
 
-function _fmt(v) {
-  if (v === null || v === undefined) return '—';
-  if (typeof v === 'number') {
-    return v > 999 ? v.toLocaleString() : v;
-  }
-  return v;
-}
-
-function _drawSalaryChart(rows, queryId) {
-  const wrap = document.getElementById('query-chart-wrap');
-  const canvas = document.getElementById('query-chart');
-  _destroyChart();
-  if (!wrap || !canvas) return;
-
-  if (queryId === 'salary_yoy') {
-    // Grouped bar: 2024-2025 vs 2025-2026
-    const labels = rows.map(r => r.district.replace(' School District','').replace(' Public Schools','').replace(' Schools',''));
-    const vals24 = rows.map(r => r['2024-2025'] || 0);
-    const vals25 = rows.map(r => r['2025-2026'] || 0);
-    wrap.style.display = 'block';
-    _queryChart = new Chart(canvas, {
-      type: 'bar',
-      data: {
-        labels,
-        datasets: [
-          { label: '2024-2025', data: vals24, backgroundColor: 'rgba(30,58,95,0.75)', borderRadius: 4 },
-          { label: '2025-2026', data: vals25, backgroundColor: 'rgba(59,130,246,0.75)', borderRadius: 4 },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { position: 'top' },
-          tooltip: { callbacks: { label: ctx => '$' + ctx.parsed.y.toLocaleString() } },
-        },
-        scales: {
-          y: {
-            ticks: { callback: v => '$' + v.toLocaleString(), font: { size: 11 } },
-            grid: { color: '#f1f5f9' },
-          },
-          x: { ticks: { maxRotation: 55, minRotation: 30, font: { size: 10 } }, grid: { display: false } },
-        },
-      },
-    });
-  } else if (queryId === 'salary_lane_compare') {
-    // Grouped bar: BA / MA / MA+30 / PhD per district
-    const lanes = ['BA', 'MA', 'MA+30', 'PhD'];
-    const laneColors = {
-      'BA':    'rgba(30,58,95,0.78)',
-      'MA':    'rgba(59,130,246,0.78)',
-      'MA+30': 'rgba(16,185,129,0.78)',
-      'PhD':   'rgba(139,92,246,0.78)',
-    };
-    const labels = rows.map(r => r.district.replace(' School District','').replace(' Public Schools','').replace(' Schools',''));
-    const datasets = lanes
-      .filter(l => rows.some(r => r[l] != null))
-      .map(l => ({
-        label: l,
-        data: rows.map(r => r[l] || 0),
-        backgroundColor: laneColors[l],
-        borderRadius: 4,
+    // Apply COLA to progression data
+    function applyCola(steps) {
+      return steps.map(s => ({
+        year: s.year,
+        salary: Math.round(s.salary * Math.pow(1 + cola, s.year)),
+        baseSalary: s.salary
       }));
-    wrap.style.display = 'block';
-    _queryChart = new Chart(canvas, {
-      type: 'bar',
-      data: { labels, datasets },
+    }
+
+    // ── Chart 1: Salary Progression (first district, all lanes) ──
+    if (_trendsProgChart) { _trendsProgChart.destroy(); _trendsProgChart = null; }
+    const progCanvas = document.getElementById('trends-progression-chart');
+    const progDatasets = [];
+    const laneColors = { 'BA': '#a89880', 'MA': '#3a5a78', 'PhD': '#7c5c3c' };
+    const laneWidths = { 'BA': 2, 'MA': 3, 'PhD': 2 };
+
+    firstDistrictLanes.forEach((resp, i) => {
+      if (!resp || !resp.steps.length) return;
+      const l = allLanes[i];
+      const withCola = applyCola(resp.steps);
+      progDatasets.push({
+        label: l,
+        data: withCola.map(s => ({ x: s.year, y: s.salary })),
+        borderColor: laneColors[l],
+        backgroundColor: laneColors[l] + '15',
+        borderWidth: l === lane ? 3 : laneWidths[l],
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        tension: 0.3,
+        fill: false,
+      });
+    });
+
+    document.getElementById('trends-prog-sub').textContent =
+      selected[0] + ' — all lanes, ' + (cola > 0 ? cola * 100 + '% COLA' : 'no COLA');
+
+    _trendsProgChart = new Chart(progCanvas, {
+      type: 'line',
+      data: { datasets: progDatasets },
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: { position: 'top' },
-          tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': $' + ctx.parsed.y.toLocaleString() } },
+          legend: { position: 'top', labels: { font: { size: 11 }, usePointStyle: true } },
+          tooltip: {
+            callbacks: {
+              title: ctx => 'Year ' + ctx[0].parsed.x,
+              label: ctx => ctx.dataset.label + ': $' + ctx.parsed.y.toLocaleString()
+            }
+          },
         },
         scales: {
-          y: {
-            ticks: { callback: v => '$' + v.toLocaleString(), font: { size: 11 } },
-            grid: { color: '#f1f5f9' },
+          x: {
+            type: 'linear',
+            title: { display: true, text: 'Years of Experience', font: { size: 11 }, color: '#a89880' },
+            ticks: { font: { size: 10 }, color: '#a89880' },
+            grid: { display: false },
           },
-          x: { ticks: { maxRotation: 55, minRotation: 30, font: { size: 10 } }, grid: { display: false } },
+          y: {
+            ticks: { callback: v => '$' + (v / 1000).toFixed(0) + 'k', font: { size: 10 }, color: '#a89880' },
+            grid: { color: '#ede8e2' },
+          },
         },
       },
     });
-  } else if (queryId === 'salary_comparison') {
-    // Single bar sorted by salary, colored by school_year
-    const years = [...new Set(rows.map(r => r.school_year))].sort();
-    const colors = { '2024-2025': 'rgba(30,58,95,0.75)', '2025-2026': 'rgba(59,130,246,0.75)' };
-    const datasets = years.map(yr => ({
-      label: yr,
-      data: rows.filter(r => r.school_year === yr).map(r => ({ x: r.district.replace(' School District','').replace(' Public Schools','').replace(' Schools',''), y: r.salary })),
-      backgroundColor: colors[yr] || 'rgba(99,102,241,0.7)',
-      borderRadius: 4,
-    }));
-    wrap.style.display = 'block';
-    _queryChart = new Chart(canvas, {
-      type: 'bar',
-      data: { datasets },
+
+    // ── Chart 2: District Comparison (same lane, multiple districts) ──
+    if (_trendsCompChart) { _trendsCompChart.destroy(); _trendsCompChart = null; }
+    const compCanvas = document.getElementById('trends-comparison-chart');
+    const compDatasets = [];
+
+    results.forEach((resp, i) => {
+      if (!resp || !resp.steps.length) return;
+      const withCola = applyCola(resp.steps);
+      const shortName = selected[i].replace(' School District', '').replace(' Public Schools', '').replace(' Schools', '');
+      compDatasets.push({
+        label: shortName,
+        data: withCola.map(s => ({ x: s.year, y: s.salary })),
+        borderColor: TRENDS_COLORS[i],
+        borderWidth: 2.5,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        tension: 0.3,
+        fill: false,
+      });
+    });
+
+    document.getElementById('trends-comp-sub').textContent =
+      lane + ' lane — ' + selected.length + ' district' + (selected.length > 1 ? 's' : '') +
+      (cola > 0 ? ' — ' + (cola * 100) + '% COLA' : '');
+
+    document.getElementById('trends-cola-note').textContent =
+      cola > 0
+        ? 'Projected with ' + (cola * 100) + '% annual COLA assumption applied to current schedule rates.'
+        : 'Showing current schedule rates without COLA adjustment.';
+
+    _trendsCompChart = new Chart(compCanvas, {
+      type: 'line',
+      data: { datasets: compDatasets },
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: { position: 'top' },
-          tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': $' + ctx.parsed.y.toLocaleString() } },
+          legend: { position: 'top', labels: { font: { size: 11 }, usePointStyle: true } },
+          tooltip: {
+            callbacks: {
+              title: ctx => 'Year ' + ctx[0].parsed.x,
+              label: ctx => ctx.dataset.label + ': $' + ctx.parsed.y.toLocaleString()
+            }
+          },
         },
         scales: {
-          y: {
-            ticks: { callback: v => '$' + v.toLocaleString(), font: { size: 11 } },
-            grid: { color: '#f1f5f9' },
+          x: {
+            type: 'linear',
+            title: { display: true, text: 'Years of Experience', font: { size: 11 }, color: '#a89880' },
+            ticks: { font: { size: 10 }, color: '#a89880' },
+            grid: { display: false },
           },
-          x: { ticks: { maxRotation: 55, minRotation: 30, font: { size: 10 } }, grid: { display: false } },
+          y: {
+            ticks: { callback: v => '$' + (v / 1000).toFixed(0) + 'k', font: { size: 10 }, color: '#a89880' },
+            grid: { color: '#ede8e2' },
+          },
         },
       },
     });
-  }
-}
 
-function renderQueryResult(data) {
-  const el = document.getElementById('query-result');
-  const inner = document.getElementById('query-result-inner');
-  _destroyChart();
-  let html = '';
-
-  if (data.error) {
-    inner.innerHTML = `<div class="query-error">${esc(data.error)}</div>`;
-    el.style.display = 'block';
-    return;
-  }
-
-  if (data.disambiguation) {
-    const d = data.disambiguation;
-    inner.innerHTML = `
-      <div class="query-disambiguation">
-        <p>${esc(d.message)}</p>
-        <div class="disambiguation-btns">
-          ${d.matches.map(m =>
-            `<button class="disambiguation-btn" onclick="resolveDisambiguation('${esc(m)}')">${esc(m)}</button>`
-          ).join('')}
+    // ── Anomaly alerts ──
+    const alertsEl = document.getElementById('trends-anomalies');
+    const alerts = anomalyData.alerts || [];
+    if (alerts.length === 0) {
+      alertsEl.innerHTML = '<p style="color:#a89880;font-size:13px;">No anomalies detected.</p>';
+    } else {
+      const dotColors = { red: '#c0826c', yellow: '#d97706', green: '#3a6b4e' };
+      alertsEl.innerHTML = alerts.map(a => `
+        <div style="display:flex;gap:10px;padding:8px 0;border-bottom:1px solid #ede8e2;">
+          <span style="width:8px;height:8px;border-radius:50%;background:${dotColors[a.severity] || '#a89880'};margin-top:5px;flex-shrink:0;"></span>
+          <div>
+            <div style="font-size:13px;color:#44403c;"><strong>${esc(a.district)}</strong> — ${esc(a.message)}</div>
+            <div style="font-size:11px;color:#a89880;margin-top:2px;">${esc(a.detail)}</div>
+          </div>
         </div>
-      </div>`;
-    el.style.display = 'block';
-    return;
+      `).join('');
+    }
+
+    // ── Job Trends charts ──
+    await loadJobTrendsCharts();
+
+    document.getElementById('trends-loading').style.display = 'none';
+    document.getElementById('trends-charts').style.display = 'block';
+
+  } catch (e) {
+    document.getElementById('trends-loading').innerHTML = '<p style="color:#c0826c;">Error loading trends: ' + esc(e.message) + '</p>';
   }
-
-  if (data.explanation) {
-    html += `<div class="query-result-explanation">${esc(data.explanation)}</div>`;
-  }
-
-  if (data.query_id && data.params) {
-    const paramStr = Object.entries(data.params)
-      .filter(([,v]) => v !== null && v !== undefined)
-      .map(([k,v]) => `${k}: ${v}`).join(' · ');
-    html += `<div class="query-result-meta">Query: <strong>${esc(data.query_id)}</strong>${paramStr ? ' · ' + esc(paramStr) : ''}</div>`;
-  }
-
-  const rows = Array.isArray(data.data) ? data.data : (data.data ? [data.data] : []);
-
-  // Draw chart for salary queries
-  if (rows.length > 0 && ['salary_yoy', 'salary_comparison', 'salary_lane_compare'].includes(data.query_id)) {
-    _drawSalaryChart(rows, data.query_id);
-  }
-
-  if (rows.length === 0) {
-    html += `<div class="section-empty">No results found.</div>`;
-  } else {
-    const cols = Object.keys(rows[0]);
-    html += `<div class="query-result-table"><table>
-      <thead><tr>${cols.map(c => `<th>${esc(c.replace(/_/g,' '))}</th>`).join('')}</tr></thead>
-      <tbody>
-        ${rows.map(row => `<tr>${cols.map(c => {
-          const v = row[c];
-          const isChange = c === 'change_%';
-          const fmt = isChange && v !== null ? (v > 0 ? '+' : '') + v + '%' : _fmt(v);
-          const color = isChange && v !== null ? (v > 0 ? 'color:#16a34a' : v < 0 ? 'color:#dc2626' : '') : '';
-          return `<td style="${color}">${esc(String(fmt))}</td>`;
-        }).join('')}</tr>`).join('')}
-      </tbody>
-    </table></div>`;
-  }
-
-  inner.innerHTML = html;
-  el.style.display = 'block';
 }
 
-function resolveDisambiguation(districtName) {
-  const input = document.getElementById('query-input');
-  const original = input.value.trim();
-  // Append the exact district name so Gemini has no ambiguity
-  input.value = original + ` — district: ${districtName}`;
-  submitQuery();
+let _trendsPostingsChart = null;
+let _trendsDistrictsChart = null;
+
+async function loadJobTrendsCharts() {
+  try {
+    // Posting trends (daily new jobs)
+    const postResp = await fetch('/api/analytics/posting-trends?days=90', { headers: { 'X-Admin-Key': adminKey } });
+    if (postResp.ok) {
+      const postData = await postResp.json();
+      if (_trendsPostingsChart) { _trendsPostingsChart.destroy(); _trendsPostingsChart = null; }
+      const canvas = document.getElementById('trends-postings-chart');
+      const labels = postData.map(d => d.date);
+      const values = postData.map(d => d.count);
+      _trendsPostingsChart = new Chart(canvas, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: 'New postings',
+            data: values,
+            borderColor: '#3a5a78',
+            backgroundColor: 'rgba(58,90,120,0.08)',
+            borderWidth: 1.5,
+            pointRadius: 0,
+            pointHoverRadius: 3,
+            tension: 0.3,
+            fill: true,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { maxTicksLimit: 8, font: { size: 10 }, color: '#a89880' }, grid: { display: false } },
+            y: { ticks: { font: { size: 10 }, color: '#a89880' }, grid: { color: '#ede8e2' }, beginAtZero: true },
+          },
+        },
+      });
+    }
+
+    // Jobs by district (horizontal bar, top 15)
+    const distResp = await fetch('/api/analytics/jobs-by-district?days=90', { headers: { 'X-Admin-Key': adminKey } });
+    if (distResp.ok) {
+      const distData = await distResp.json();
+      if (_trendsDistrictsChart) { _trendsDistrictsChart.destroy(); _trendsDistrictsChart = null; }
+      const canvas = document.getElementById('trends-districts-chart');
+      const sorted = distData.sort((a, b) => b.count - a.count).slice(0, 15);
+      const labels = sorted.map(d => d.district.replace(' School District', '').replace(' Public Schools', '').replace(' Schools', ''));
+      const values = sorted.map(d => d.count);
+      _trendsDistrictsChart = new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            backgroundColor: 'rgba(58,90,120,0.65)',
+            borderRadius: 3,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          indexAxis: 'y',
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { font: { size: 10 }, color: '#a89880' }, grid: { color: '#ede8e2' }, beginAtZero: true },
+            y: { ticks: { font: { size: 10 }, color: '#44403c' }, grid: { display: false } },
+          },
+        },
+      });
+    }
+  } catch (e) {
+    // Non-fatal — salary trends still show
+    console.error('Job trends load error:', e);
+  }
 }
 
 // ── Scrape Audit tab ──────────────────────────────────────────────────────

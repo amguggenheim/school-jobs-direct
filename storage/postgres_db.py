@@ -1832,6 +1832,130 @@ class PostgresDB:
                 for r in cur.fetchall()
             ]
 
+    def get_salary_progression(
+        self, district: str, lane: str = "MA", school_year: str = "2025-2026"
+    ) -> List[Dict[str, Any]]:
+        """Return salary at every experience step for a district/lane/year.
+
+        Applies lane fallback so districts with non-standard lane names still work.
+        """
+        lanes_to_try = [lane] + self._LANE_FALLBACKS.get(lane, [])
+        placeholders = ",".join(["%s"] * len(lanes_to_try))
+        lane_params = tuple(l.lower() for l in lanes_to_try)
+
+        sql = f"""
+            SELECT DISTINCT ON (experience_years)
+                experience_years, salary_amount, education_lane
+            FROM salary_schedules
+            WHERE district_name = %s
+              AND LOWER(education_lane) IN ({placeholders})
+              AND school_year = %s
+            ORDER BY experience_years,
+                     array_position(ARRAY[{placeholders}]::text[], LOWER(education_lane))
+        """
+        params = (district,) + lane_params + (school_year,) + lane_params
+        with self._cursor() as cur:
+            cur.execute(sql, params)
+            return [
+                {"year": r[0], "salary": r[1], "lane": r[2]}
+                for r in cur.fetchall()
+            ]
+
+    def get_salary_anomalies(
+        self, school_year_old: str = "2024-2025", school_year_new: str = "2025-2026"
+    ) -> List[Dict[str, Any]]:
+        """Detect salary anomalies between two school years.
+
+        Flags: frozen salaries, large jumps, truncated schedules, new/removed stipends.
+        """
+        alerts = []
+
+        # 1) YoY changes for BA entry (step 0) — find outliers
+        yoy = self.get_salary_yoy(lane="BA", experience=0)
+        changes = [r["change_%"] for r in yoy if r["change_%"] is not None]
+        if changes:
+            import statistics
+            mean_change = statistics.mean(changes)
+            std_change = statistics.pstdev(changes) if len(changes) > 1 else 0
+
+            for r in yoy:
+                pct = r["change_%"]
+                if pct is None:
+                    continue
+                if pct == 0 and r.get("2024-2025"):
+                    alerts.append({
+                        "severity": "red",
+                        "district": r["district"],
+                        "message": f"BA salary frozen at ${r['2025-2026']:,.0f} — no change from prior year.",
+                        "detail": "Frozen schedule",
+                    })
+                elif std_change > 0 and abs(pct - mean_change) > 2 * std_change:
+                    direction = "above" if pct > mean_change else "below"
+                    alerts.append({
+                        "severity": "yellow",
+                        "district": r["district"],
+                        "message": f"{pct:+.1f}% BA change is >2 std dev {direction} mean ({mean_change:.1f}%).",
+                        "detail": "Outlier change",
+                    })
+
+        # 2) Truncated schedules — districts with max step < 20
+        sql = """
+            SELECT district_name, MAX(experience_years) AS max_step
+            FROM salary_schedules
+            WHERE school_year = %s
+            GROUP BY district_name
+            HAVING MAX(experience_years) < 20
+            ORDER BY MAX(experience_years)
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (school_year_new,))
+            for r in cur.fetchall():
+                alerts.append({
+                    "severity": "yellow",
+                    "district": r[0],
+                    "message": f"Schedule maxes out at step {r[1]}. Most districts go to 25+.",
+                    "detail": "Truncated schedule",
+                })
+
+        # 3) New or removed stipends
+        sql_rules = """
+            SELECT r1.district_name,
+                   r1.stipends AS old_stipends,
+                   r2.stipends AS new_stipends
+            FROM salary_rules r1
+            FULL OUTER JOIN salary_rules r2
+              ON r1.district_name = r2.district_name
+            WHERE r1.school_year = %s AND r2.school_year = %s
+              AND r1.stipends IS DISTINCT FROM r2.stipends
+        """
+        try:
+            with self._cursor() as cur:
+                cur.execute(sql_rules, (school_year_old, school_year_new))
+                for r in cur.fetchall():
+                    import json as _json
+                    old = set((s.get("name", "") for s in (_json.loads(r[1]) if r[1] else [])))
+                    new = set((s.get("name", "") for s in (_json.loads(r[2]) if r[2] else [])))
+                    added = new - old
+                    removed = old - new
+                    if added:
+                        alerts.append({
+                            "severity": "green",
+                            "district": r[0],
+                            "message": f"New stipend(s) for {school_year_new}: {', '.join(added)}.",
+                            "detail": "New stipend detected",
+                        })
+                    if removed:
+                        alerts.append({
+                            "severity": "red",
+                            "district": r[0],
+                            "message": f"Removed stipend(s): {', '.join(removed)}.",
+                            "detail": "Stipend removed",
+                        })
+        except Exception:
+            pass  # stipends column may not exist in all environments
+
+        return alerts
+
     def get_job_lifecycle_stats(self, district: str = None) -> Dict[str, Any]:
         """Return active/inactive job counts and average days-active per district (or all)."""
         base_where = "WHERE LOWER(district) = LOWER(%s)" if district else ""
