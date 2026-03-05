@@ -2194,6 +2194,8 @@ input, select, button {
     max-width: 100%;
   }
 
+  .salary-faq-link { text-align: left !important; }
+
   /* Remove outline on touch devices to avoid visual clutter */
   button:focus:not(:focus-visible),
   a:focus:not(:focus-visible) {
