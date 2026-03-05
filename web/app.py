@@ -1436,6 +1436,39 @@ def run_scrape() -> None:
     # Invalidate response cache so fresh data is served immediately
     _cache_clear()
 
+    # Send scrape audit email to admin
+    if result is not None:
+        # Query aged-out jobs (hidden from site but still in DB)
+        aged_out_jobs: list[dict] = []
+        try:
+            aged_out_jobs = db.get_aged_out_jobs()
+        except Exception as exc:
+            logger.error("Failed to query aged-out jobs: %s", exc)
+
+        # Query subscriber snapshot for audit
+        subscribers_snapshot: list[dict] = []
+        try:
+            subscribers_snapshot = db.get_all_subscribers()
+        except Exception as exc:
+            logger.error("Failed to query subscribers for audit: %s", exc)
+
+        try:
+            _email_service.send_scrape_audit_email(
+                excluded_jobs=result.excluded_jobs,
+                missing_location_jobs=result.missing_location_jobs,
+                zero_job_districts=result.zero_job_districts,
+                district_job_counts=result.district_job_counts,
+                stale_districts=result.stale_districts,
+                auto_disabled_districts=result.auto_disabled_districts,
+                url_updated_districts=result.url_updated_districts,
+                district_scrapers=result.district_scrapers,
+                prev_counts=result.prev_counts,
+                aged_out_jobs=aged_out_jobs,
+                subscribers=subscribers_snapshot,
+            )
+        except Exception as exc:
+            logger.error("Failed to send exclusion audit email: %s", exc)
+
     # Subscriber alert emails are sent once daily via a separate scheduled job,
     # not after every scrape run. See send_subscriber_emails cron job below.
 
@@ -1476,255 +1509,9 @@ def auto_repair_probe() -> None:
         except Exception as exc:
             logger.warning("auto_repair_probe: %s probe failed: %s", district_name, exc)
 
-    # Query aged-out jobs (hidden from site but still in DB)
-    aged_out_jobs: list[dict] = []
-    try:
-        aged_out_jobs = db.get_aged_out_jobs()
-    except Exception as exc:
-        logger.error("Failed to query aged-out jobs: %s", exc)
 
-    # Query subscriber snapshot for audit
-    subscribers_snapshot: list[dict] = []
-    try:
-        subscribers_snapshot = db.get_all_subscribers()
-    except Exception as exc:
-        logger.error("Failed to query subscribers for audit: %s", exc)
-
-    # Send comprehensive audit email to admin using EmailService
-    try:
-        _email_service.send_scrape_audit_email(
-            excluded_jobs=result.excluded_jobs,
-            missing_location_jobs=result.missing_location_jobs,
-            zero_job_districts=result.zero_job_districts,
-            district_job_counts=result.district_job_counts,
-            stale_districts=result.stale_districts,
-            auto_disabled_districts=result.auto_disabled_districts,
-            url_updated_districts=result.url_updated_districts,
-            district_scrapers=result.district_scrapers,
-            prev_counts=result.prev_counts,
-            aged_out_jobs=aged_out_jobs,
-            subscribers=subscribers_snapshot,
-        )
-    except Exception as exc:
-        logger.error("Failed to send exclusion audit email: %s", exc)
-
-
-# ---------------------------------------------------------------------------
-# Email notifications
-# ---------------------------------------------------------------------------
-
-def send_exclusion_audit(
-    excluded_jobs: list[tuple[str, str, str]],
-    missing_location_jobs: list[tuple[str, str]] | None = None,
-    zero_job_districts: list[str] | None = None,
-    district_job_counts: dict[str, int] | None = None,
-    stale_districts: list[tuple[str, int, int]] | None = None,
-    auto_disabled_districts: list[str] | None = None,
-    url_updated_districts: list[tuple[str, str, str]] | None = None,
-    district_scrapers: dict[str, str] | None = None,
-    prev_counts: dict[str, int] | None = None,
-    aged_out_jobs: list[dict] | None = None,
-    subscribers: list[dict] | None = None,
-) -> None:
-    """
-    Email the admin a scrape audit report.
-
-    REFACTORED: This function now delegates to EmailService.
-    The original 354-line God function has been decomposed into:
-    - EmailReportBuilder: Composable HTML section builders
-    - EmailService: SMTP communication and email sending
-    - EmailConfig: Environment variable configuration
-
-    Sections (in order, each optional):
-    - Auto-disabled districts (5 consecutive 0-job runs)
-    - URL redirects detected and updated
-    - Scraper health: districts that returned 0 jobs
-    - Staleness alerts: districts with >50% job count drop
-    - Per-district job count summary table
-    - Exclusion audit: jobs excluded and the matching term
-    - Missing locations: jobs with no location extracted
-    - Aged-out jobs (>90 days old)
-    - Subscriber snapshot
-    """
-    _email_service.send_scrape_audit_email(
-        excluded_jobs=excluded_jobs,
-        missing_location_jobs=missing_location_jobs,
-        zero_job_districts=zero_job_districts,
-        district_job_counts=district_job_counts,
-        stale_districts=stale_districts,
-        auto_disabled_districts=auto_disabled_districts,
-        url_updated_districts=url_updated_districts,
-        district_scrapers=district_scrapers,
-        prev_counts=prev_counts,
-        aged_out_jobs=aged_out_jobs,
-        subscribers=subscribers,
-    )
-
-
-def send_subscriber_emails() -> None:
-    """Send email notifications to active subscribers with matching jobs."""
-    try:
-        subscribers = db.get_active_subscribers()
-    except Exception as exc:
-        logger.error("Could not load subscribers: %s", exc)
-        return
-
-    if not subscribers:
-        logger.info("No active subscribers to notify.")
-        return
-
-    for sub in subscribers:
-        try:
-            matching_jobs = db.get_jobs_for_subscriber(sub)
-
-            if not matching_jobs:
-                continue
-
-            email_addr = sub["email"]
-            token = sub.get("unsubscribe_token", "")
-            unsub_link = f"{BASE_URL}/api/unsubscribe?email={quote(email_addr)}&token={quote(token)}"
-
-            html_body = _build_email_html(
-                title="Your Job Listings",
-                intro="Here are today's job listings matching your alert.",
-                jobs=matching_jobs,
-                unsub_link=unsub_link,
-            )
-
-            subject = f"OneBoard \u2014 {len(matching_jobs)} new job listings"
-            if _brevo_send(email_addr, subject, html_body):
-                logger.info("Sent notification email to %s (%d jobs).", email_addr, len(matching_jobs))
-        except Exception as exc:
-            logger.error("Failed to send email to %s: %s", sub.get("email"), exc)
-
-
-# ---------------------------------------------------------------------------
-# Daily stats email (admin-only)
-# ---------------------------------------------------------------------------
-
-def send_daily_stats_email() -> None:
-    """Send a daily summary email to the admin with key metrics."""
-    admin_email = os.environ.get("ADMIN_EMAIL")
-    if not admin_email:
-        logger.warning("ADMIN_EMAIL not configured; skipping daily stats email.")
-        return
-
-    try:
-        ninety_days_ago = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
-        one_week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
-        one_day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
-
-        total_jobs = db.count_jobs_since(ninety_days_ago)
-        new_this_week = db.count_jobs_since(one_week_ago)
-        new_today = db.count_jobs_since(one_day_ago)
-        total_districts = db.count_active_districts()
-        total_subscribers = db.count_subscribers()
-
-        # Analytics stats
-        analytics = db.get_pageview_stats(days=30)
-        total_pageviews = analytics.get('total_pageviews', 0)
-        unique_visitors = analytics.get('unique_visitors', 0)
-
-        # New signups in last 24 hours
-        with db._cursor() as cur:
-            cur.execute(
-                "SELECT COUNT(*) FROM subscribers WHERE created_at >= NOW() - INTERVAL '1 day'"
-            )
-            new_signups_today = cur.fetchone()[0]
-
-        # Scraper health — errors and silent failures from recent runs
-        intel = db.get_district_intelligence()
-        error_rows = ""
-        for name, info in sorted(intel.items()):
-            err = (getattr(_last_scrape_result, "district_errors", {}) or {}).get(name, "")
-            silent = info.get("silent_failure", False)
-            if err:
-                error_rows += (
-                    f"<tr>"
-                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;font-weight:600;color:#c53030;'>{name}</td>"
-                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;font-family:monospace;font-size:12px;color:#c53030;'>{err}</td>"
-                    f"</tr>"
-                )
-            elif silent:
-                error_rows += (
-                    f"<tr>"
-                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;font-weight:600;color:#b7791f;'>{name}</td>"
-                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;font-size:12px;color:#b7791f;'>Silent failure — 3 successful runs returning 0 jobs</td>"
-                    f"</tr>"
-                )
-
-        scraper_health_section = ""
-        if error_rows:
-            scraper_health_section = (
-                f"<h3 style='color:#c53030;margin-top:20px;'>⚠️ Scraper Issues</h3>"
-                f"<table style='border-collapse:collapse;width:100%;margin-bottom:24px;'>"
-                f"<tr style='background:#fff5f5;'>"
-                f"<th style='padding:6px 10px;text-align:left;'>District</th>"
-                f"<th style='padding:6px 10px;text-align:left;'>Error</th>"
-                f"</tr>"
-                f"{error_rows}"
-                f"</table>"
-            )
-
-        # Per-district breakdown
-        districts = db.get_districts()
-        district_rows = ""
-        for d in sorted(districts, key=lambda x: x.get("name", "")):
-            name = d.get("name", "Unknown")
-            scraper = d.get("scraper", "?")
-            active = "Active" if d.get("active", True) else "Disabled"
-            district_rows += (
-                f"<tr>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{name}</td>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{scraper}</td>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{active}</td>"
-                f"</tr>"
-            )
-
-        today_str = datetime.now(timezone.utc).strftime("%B %d, %Y")
-        html_body = (
-            f"<html><body style='font-family:sans-serif;color:#333;'>"
-            f"<h2 style='color:#1e3a5f;'>OneBoard Daily Stats &mdash; {today_str}</h2>"
-            f"<h3 style='color:#2c5282;margin-top:20px;'>Site Analytics (30 days)</h3>"
-            f"<table style='border-collapse:collapse;margin-bottom:24px;'>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>Total Pageviews</td>"
-            f"<td style='padding:8px 16px;'>{total_pageviews}</td></tr>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>Unique Visitors</td>"
-            f"<td style='padding:8px 16px;'>{unique_visitors}</td></tr>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>New Signups Today</td>"
-            f"<td style='padding:8px 16px;'>{new_signups_today}</td></tr>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>Total Subscribers</td>"
-            f"<td style='padding:8px 16px;'>{total_subscribers}</td></tr>"
-            f"</table>"
-            f"<h3 style='color:#2c5282;margin-top:20px;'>Job Listings</h3>"
-            f"<table style='border-collapse:collapse;margin-bottom:24px;'>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>Total Jobs (90d)</td>"
-            f"<td style='padding:8px 16px;'>{total_jobs}</td></tr>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>New Today</td>"
-            f"<td style='padding:8px 16px;'>{new_today}</td></tr>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>New This Week</td>"
-            f"<td style='padding:8px 16px;'>{new_this_week}</td></tr>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>Active Districts</td>"
-            f"<td style='padding:8px 16px;'>{total_districts}</td></tr>"
-            f"</table>"
-            f"{scraper_health_section}"
-            f"<h3 style='color:#1e3a5f;'>Districts ({len(districts)})</h3>"
-            f"<table style='border-collapse:collapse;width:100%;'>"
-            f"<tr style='background:#f5f5f5;'>"
-            f"<th style='padding:6px 10px;text-align:left;'>District</th>"
-            f"<th style='padding:6px 10px;text-align:left;'>Platform</th>"
-            f"<th style='padding:6px 10px;text-align:left;'>Status</th>"
-            f"</tr>"
-            f"{district_rows}"
-            f"</table>"
-            f"</body></html>"
-        )
-
-        subject = f"{'⚠️ ' if error_rows else ''}OneBoard Daily Stats - {today_str}"
-        if _brevo_send(admin_email, subject, html_body):
-            logger.info("Sent daily stats email to %s.", admin_email)
-    except Exception as exc:
-        logger.error("Failed to send daily stats email: %s", exc)
+# Email cron functions extracted to web/services/email_cron.py
+from web.services.email_cron import send_subscriber_emails, send_daily_stats_email  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
