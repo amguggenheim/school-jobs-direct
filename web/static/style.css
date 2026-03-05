@@ -498,18 +498,17 @@ input, select, button {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 12px;
+  padding: 6px 18px;
   border-radius: var(--radius-full);
-  border: none;
-  background: transparent;
+  border: 1px solid var(--accent);
+  background: var(--white);
   color: var(--accent);
   font-family: var(--font-body);
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   font-weight: 500;
   text-decoration: none;
-  transition: opacity 0.2s;
+  transition: all 0.2s;
   white-space: nowrap;
-  opacity: 0.65;
 }
 .category-alert-pill::before {
   content: '';
@@ -522,8 +521,8 @@ input, select, button {
   flex-shrink: 0;
 }
 .category-alert-pill:hover {
-  opacity: 1;
-  text-decoration: underline;
+  border-color: var(--accent);
+  background: rgba(58, 90, 120, 0.06);
 }
 /* All pill → dark fill when active */
 .pill[data-cat="all"].active { background: var(--warm-800); color: var(--white); border-color: var(--warm-800); }
