@@ -386,10 +386,13 @@
           if (d.change > 0) changeCls = 'change-positive';
           if (d.change < 0) changeCls = 'change-negative';
 
+          const uptime = d.uptime_days != null ? (d.uptime_days + 'd') : '–';
+          const uptimeCls = d.uptime_days == null ? 'change-zero' : d.uptime_days >= 30 ? 'change-positive' : d.uptime_days >= 7 ? '' : 'change-negative';
+
           const errorRow = d.error
-            ? `<tr style="background:#fff5f5;"><td colspan="6" style="padding:4px 12px 8px 24px;font-size:12px;color:#c53030;font-family:monospace;">${escHtml(d.error)}</td></tr>`
+            ? `<tr style="background:#fff5f5;"><td colspan="7" style="padding:4px 12px 8px 24px;font-size:12px;color:#c53030;font-family:monospace;">${escHtml(d.error)}</td></tr>`
             : (d.silent_failure
-              ? `<tr style="background:#fffaf0;"><td colspan="6" style="padding:4px 12px 8px 24px;font-size:12px;color:#b7791f;">3 consecutive successful runs with 0 jobs — scraper may be broken silently</td></tr>`
+              ? `<tr style="background:#fffaf0;"><td colspan="7" style="padding:4px 12px 8px 24px;font-size:12px;color:#b7791f;">3 consecutive successful runs with 0 jobs — scraper may be broken silently</td></tr>`
               : '');
 
           return `<tr>
@@ -397,6 +400,7 @@
             <td>${d.jobs}</td>
             <td>${d.previous}</td>
             <td class="${changeCls}">${changeStr}</td>
+            <td class="${uptimeCls}">${uptime}</td>
             <td><span class="badge badge-gray">${escHtml(d.scraper || '–')}</span></td>
             <td>${statusBadge} ${actionBtn}</td>
           </tr>${errorRow}`;
@@ -404,7 +408,7 @@
         document.getElementById('district-health-body').innerHTML = `
           <table>
             <thead><tr>
-              <th>District</th><th>Jobs</th><th>Previous</th><th>Change</th><th>Scraper</th><th>Status</th>
+              <th>District</th><th>Jobs</th><th>Previous</th><th>Change</th><th>Uptime</th><th>Scraper</th><th>Status</th>
             </tr></thead>
             <tbody>${rows}</tbody>
           </table>`;

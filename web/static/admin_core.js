@@ -887,7 +887,7 @@ function renderScrape(data) {
     document.getElementById('district-health-body').innerHTML = `
       <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
       <table style="min-width:520px;">
-        <thead><tr><th>District</th><th>Jobs</th><th>Last New Job</th><th>24h Δ</th><th>Scraper</th><th>Status</th></tr></thead>
+        <thead><tr><th>District</th><th>Jobs</th><th>Last New Job</th><th>24h Δ</th><th>Uptime</th><th>Scraper</th><th>Status</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       </div>`;
@@ -998,11 +998,16 @@ function buildDistrictRow(d) {
   const delta = delta24h(d.new_24h, d.new_prev_24h);
 
   const safeName = esc(d.name);
+  // Uptime
+  const uptime = d.uptime_days != null ? (d.uptime_days + 'd') : '–';
+  const uptimeCls = d.uptime_days == null ? '' : d.uptime_days >= 30 ? 'change-positive' : d.uptime_days >= 7 ? '' : 'change-negative';
+
   return `<tr data-district="${safeName}" data-error="${esc(d.error || '')}">
     <td>${safeName}</td>
     <td>${d.jobs}</td>
     <td class="${lastNewCls}">${lastNew}</td>
     <td>${delta}</td>
+    <td class="${uptimeCls}">${uptime}</td>
     <td><span class="badge badge-gray">${esc(d.scraper || '–')}</span></td>
     <td>
       ${badge}

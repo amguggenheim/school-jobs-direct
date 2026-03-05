@@ -107,6 +107,15 @@ async def admin_scrape_audit(
         disabled = name in result.auto_disabled_districts
         intel = intelligence.get(name, {})
         last_new_job = intel.get("last_new_job_found")
+        last_error_at = intel.get("last_error_at")
+        first_run_at = intel.get("first_run_at")
+        # Uptime = days since last error (or since first run if never errored)
+        if last_error_at:
+            uptime_days = (datetime.now(timezone.utc) - last_error_at.replace(tzinfo=timezone.utc if last_error_at.tzinfo is None else last_error_at.tzinfo)).days
+        elif first_run_at:
+            uptime_days = (datetime.now(timezone.utc) - first_run_at.replace(tzinfo=timezone.utc if first_run_at.tzinfo is None else first_run_at.tzinfo)).days
+        else:
+            uptime_days = None
         district_health.append({
             "name": name,
             "jobs": curr,
@@ -122,6 +131,7 @@ async def admin_scrape_audit(
             "last_new_job": last_new_job.isoformat() if last_new_job else None,
             "new_24h": int(intel.get("new_24h", 0)),
             "new_prev_24h": int(intel.get("new_prev_24h", 0)),
+            "uptime_days": uptime_days,
         })
 
     district_health.sort(key=_severity)
