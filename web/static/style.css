@@ -347,10 +347,11 @@ input, select, button {
 .mobile-only { display: none; }
 
 .hero-subtitle {
-  font-size: 1.2rem;
+  font-size: 1.1rem;
   color: var(--warm-500);
   margin-bottom: 32px;
   line-height: 1.6;
+  white-space: nowrap;
 }
 
 .hero-stats {
@@ -2353,6 +2354,7 @@ input, select, button {
     margin-top: 18px;
     margin-bottom: 20px;
     line-height: 1.5;
+    white-space: normal;
   }
 
   .hero-stats {
