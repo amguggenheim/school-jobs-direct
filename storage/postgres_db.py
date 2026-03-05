@@ -368,6 +368,12 @@ class PostgresDB:
                 ALTER TABLE districts
                 ADD COLUMN IF NOT EXISTS city_state TEXT DEFAULT '';
             """)
+            # Artemis portal URL columns (unified SSoT — replaces colorado_districts.csv)
+            for col in ("domain", "boarddocs_url", "diligent_url", "boardbook_url", "website_url", "portal_type"):
+                cur.execute(f"""
+                    ALTER TABLE districts
+                    ADD COLUMN IF NOT EXISTS {col} TEXT DEFAULT '';
+                """)
 
             # Salary rules: audit override storage
             cur.execute("""
@@ -1303,22 +1309,56 @@ class PostgresDB:
         scraper: str,
         notes: str = "",
         city_state: str = "",
+        domain: str = "",
+        boarddocs_url: str = "",
+        diligent_url: str = "",
+        boardbook_url: str = "",
+        website_url: str = "",
+        portal_type: str = "",
     ) -> bool:
         """Add a new district. Returns ``True`` on success, ``False`` if the
         district already exists."""
         sql = """
-            INSERT INTO districts (name, region, url, scraper, notes, city_state)
-            VALUES (%s, %s, %s, %s, %s, %s)
+            INSERT INTO districts (name, region, url, scraper, notes, city_state,
+                                   domain, boarddocs_url, diligent_url, boardbook_url, website_url, portal_type)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (name) DO UPDATE SET
                 region = EXCLUDED.region,
                 url = EXCLUDED.url,
                 scraper = EXCLUDED.scraper,
                 notes = EXCLUDED.notes,
-                city_state = EXCLUDED.city_state;
+                city_state = EXCLUDED.city_state,
+                domain = EXCLUDED.domain,
+                boarddocs_url = EXCLUDED.boarddocs_url,
+                diligent_url = EXCLUDED.diligent_url,
+                boardbook_url = EXCLUDED.boardbook_url,
+                website_url = EXCLUDED.website_url,
+                portal_type = EXCLUDED.portal_type;
         """
         with self._cursor() as cur:
-            cur.execute(sql, (name, region, url, scraper, notes, city_state))
+            cur.execute(sql, (name, region, url, scraper, notes, city_state,
+                              domain, boarddocs_url, diligent_url, boardbook_url, website_url, portal_type))
             return cur.rowcount > 0
+
+    def get_districts_for_artemis(self, name: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Load districts with Artemis portal metadata from the unified table.
+
+        Returns dicts with: name, domain, boarddocs_url, diligent_url,
+        boardbook_url, website_url, portal_type.  Filters to districts
+        that have at least a domain set (i.e. have Artemis-relevant data).
+        """
+        sql = """SELECT name, domain, boarddocs_url, diligent_url,
+                        boardbook_url, website_url, portal_type
+                 FROM districts
+                 WHERE domain != '' AND domain IS NOT NULL"""
+        params: List[Any] = []
+        if name:
+            sql += " AND name = %s"
+            params.append(name)
+        sql += " ORDER BY name;"
+        with self._cursor() as cur:
+            cur.execute(sql, params)
+            return self._fetchall_dicts(cur)
 
     def update_district_url(self, name: str, new_url: str) -> None:
         """Update a district's URL (e.g. after detecting a redirect)."""
@@ -2975,6 +3015,34 @@ class PostgresDB:
                 """,
             )
             return cur.rowcount
+
+    def get_interrupted_jobs(self, max_age_hours: int = 6) -> List[Dict]:
+        """Return recently interrupted jobs that may be resumable.
+
+        Only returns jobs interrupted within the last max_age_hours (default 6h)
+        to avoid re-running ancient stale tasks.
+        """
+        with self._cursor() as cur:
+            cur.execute(
+                """SELECT job_id, job_type, status, payload, created_at, updated_at
+                   FROM job_tracking
+                   WHERE status = 'interrupted'
+                     AND updated_at > NOW() - INTERVAL '%s hours'
+                   ORDER BY created_at DESC""",
+                (max_age_hours,),
+            )
+            rows = cur.fetchall()
+            return [
+                {
+                    "job_id": r[0],
+                    "job_type": r[1],
+                    "status": r[2],
+                    "payload": r[3] if isinstance(r[3], dict) else json.loads(r[3]),
+                    "created_at": r[4],
+                    "updated_at": r[5],
+                }
+                for r in rows
+            ]
 
     def purge_job_tracking(self, max_age_hours: int = 48) -> int:
         """Delete job tracking records older than max_age_hours. Returns count."""

@@ -1556,8 +1556,61 @@ async def get_stats():
 # Seed districts from YAML on startup
 # ---------------------------------------------------------------------------
 
+def _load_artemis_csv() -> dict[str, dict]:
+    """Load colorado_districts.csv into {lowercase_name: {domain, boarddocs_url, ...}}.
+
+    Used during seeding to merge Artemis portal URLs into the unified districts table.
+    """
+    import csv as _csv
+    csv_path = Path(_PROJECT_ROOT) / "data" / "colorado_districts.csv"
+    if not csv_path.exists():
+        return {}
+    result: dict[str, dict] = {}
+    with open(csv_path, newline="", encoding="utf-8") as f:
+        for row in _csv.DictReader(f):
+            name = (row.get("district") or "").strip()
+            if not name:
+                continue
+            result[name.lower()] = {
+                "domain": (row.get("domain") or "").strip(),
+                "boarddocs_url": (row.get("boarddocs_url") or "").strip(),
+                "diligent_url": (row.get("diligent_url") or "").strip(),
+                "boardbook_url": (row.get("boardbook_url") or "").strip(),
+                "website_url": (row.get("website_url") or "").strip(),
+            }
+    return result
+
+
+def _match_csv_portal(name: str, csv_data: dict[str, dict]) -> dict:
+    """Match a YAML district name to CSV portal data.  Returns portal dict or empty."""
+    nl = name.lower()
+    # Exact match
+    if nl in csv_data:
+        return csv_data[nl]
+    # Substring match: CSV name in YAML name or vice versa
+    for csv_name, portal in csv_data.items():
+        if csv_name in nl or nl in csv_name:
+            return portal
+    return {}
+
+
+def _infer_portal_type(portal: dict) -> str:
+    """Infer board meeting portal type from URLs."""
+    if portal.get("boarddocs_url"):
+        return "boarddocs"
+    if portal.get("diligent_url"):
+        return "diligent"
+    if portal.get("boardbook_url"):
+        return "boardbook"
+    return ""
+
+
 def seed_districts_from_yaml() -> None:
-    """Load district_registry.yaml and insert any missing districts into Postgres."""
+    """Load district_registry.yaml + colorado_districts.csv and upsert into Postgres.
+
+    YAML provides scraper config (all regions). CSV provides Artemis portal URLs
+    (Colorado only). Both are merged into the unified districts table.
+    """
     from utils.config_loader import load_yaml
 
     config_dir = Path(_PROJECT_ROOT) / "config"
@@ -1569,9 +1622,16 @@ def seed_districts_from_yaml() -> None:
     registry = load_yaml(str(registry_path))
     all_districts = registry.get("districts", {})
 
+    # Load CSV portal data for merging
+    csv_data = _load_artemis_csv()
+
     count = 0
     for name, info in all_districts.items():
         is_active = info.get("active", True)
+
+        # Merge portal URLs from CSV if available
+        portal = _match_csv_portal(name, csv_data)
+
         added = db.add_district(
             name=name,
             region=info.get("region", ""),
@@ -1579,6 +1639,12 @@ def seed_districts_from_yaml() -> None:
             scraper=info.get("scraper", "generic_html"),
             notes=info.get("notes", ""),
             city_state=info.get("city_state", ""),
+            domain=portal.get("domain", ""),
+            boarddocs_url=portal.get("boarddocs_url", ""),
+            diligent_url=portal.get("diligent_url", ""),
+            boardbook_url=portal.get("boardbook_url", ""),
+            website_url=portal.get("website_url", ""),
+            portal_type=_infer_portal_type(portal),
         )
         if added:
             count += 1
@@ -1994,6 +2060,16 @@ async def _startup_event() -> None:
             logger.info("Purged %d old job tracking records.", purged)
     except Exception as exc:
         logger.error("Failed to purge job tracking: %s", exc)
+
+    # Resume interrupted background tasks (extractions, Artemis runs) after deploy
+    try:
+        import web.app as _self_module
+        from web.services.task_resumption import resume_interrupted_tasks
+        resumed = resume_interrupted_tasks(_self_module)
+        if resumed:
+            logger.info("Resumed %d interrupted background tasks.", resumed)
+    except Exception as exc:
+        logger.warning("Task resumption failed (non-fatal): %s", exc)
 
     if os.environ.get("RUN_SCRAPER", "").lower() != "true":
         logger.info("RUN_SCRAPER is not enabled; background scraper will not run.")

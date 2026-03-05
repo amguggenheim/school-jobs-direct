@@ -233,24 +233,63 @@ async def artemis_run_start(request: Request, background_tasks: BackgroundTasks)
         art_logger.setLevel(logging.DEBUG)
 
         try:
-            # Fuzzy match district
-            row = _match_district_row(district)
-            if row:
-                matched_name = row["district"]
-            else:
-                matched_name = district
+            # Load district from unified DB table (SSoT)
+            app = _get_app()
+            db_rows = app.db.get_districts_for_artemis(name=None)
+            # Fuzzy match against DB names
+            matched_row = None
+            dist_lower = district.lower().strip()
+            for r in db_rows:
+                if r["name"].lower() == dist_lower:
+                    matched_row = r
+                    break
+            if not matched_row:
+                for r in db_rows:
+                    if dist_lower in r["name"].lower() or r["name"].lower() in dist_lower:
+                        matched_row = r
+                        break
+            # Fall back to CSV if DB has no portal data yet
+            if not matched_row:
+                row = _match_district_row(district)
+                if row:
+                    matched_row = {
+                        "name": row["district"],
+                        "domain": row.get("domain", ""),
+                        "boarddocs_url": row.get("boarddocs_url", ""),
+                        "diligent_url": row.get("diligent_url", ""),
+                        "boardbook_url": row.get("boardbook_url", ""),
+                        "website_url": row.get("website_url", ""),
+                        "portal_type": "",
+                    }
 
-            job["progress"] = f"Matched: {matched_name}"
-            job["log_lines"].append(f"District: {matched_name}")
-
-            # Load full district profile via Artemis CSV (runs _dna_check)
-            loaded = load_districts(only=matched_name)
-            if not loaded:
+            if not matched_row:
                 job["status"] = "error"
                 job["error"] = f"District '{district}' not found in registry"
                 return
 
-            d = loaded[0]
+            matched_name = matched_row["name"]
+            job["progress"] = f"Matched: {matched_name}"
+            job["log_lines"].append(f"District: {matched_name}")
+
+            # Build Artemis district dict from DB row
+            d = {
+                "name": matched_name,
+                "domain": matched_row.get("domain", ""),
+                "boarddocs_url": matched_row.get("boarddocs_url", ""),
+                "diligent_url": matched_row.get("diligent_url", ""),
+                "boardbook_url": matched_row.get("boardbook_url", ""),
+                "website_url": matched_row.get("website_url", ""),
+                "portal_type": matched_row.get("portal_type", ""),
+            }
+            # Infer portal type if not stored
+            if not d["portal_type"]:
+                if d["boarddocs_url"]:
+                    d["portal_type"] = "boarddocs"
+                elif d["diligent_url"]:
+                    d["portal_type"] = "diligent"
+                elif d["boardbook_url"]:
+                    d["portal_type"] = "boardbook"
+
             portal = d.get("portal_type") or "web-only"
             job["log_lines"].append(f"Portal type: {portal}")
 
