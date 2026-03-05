@@ -149,7 +149,7 @@ class TestPostingTrends:
     def test_date_range_params_forwarded(self, client):
         import web.app as app_mod
         captured = {}
-        def _capture(days, start_date, end_date):
+        def _capture(days, start_date, end_date, district=None):
             captured.update(start=start_date, end=end_date)
             return []
         with patch.object(app_mod.db, "get_posting_trends", side_effect=_capture):

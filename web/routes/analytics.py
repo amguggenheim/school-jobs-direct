@@ -90,13 +90,14 @@ async def analytics_posting_trends(
     days: int = Query(90, ge=1, le=730),
     start_date: str = Query(None, description="YYYY-MM-DD, overrides days when paired with end_date"),
     end_date: str = Query(None, description="YYYY-MM-DD exclusive"),
+    district: str = Query(None, description="Filter to a single district"),
 ):
     """Daily new-job counts. Pass start_date+end_date for school-year queries."""
     _get_app()._check_admin_key(request)
     db = _get_app().db
     try:
         return JSONResponse(
-            await run_in_threadpool(db.get_posting_trends, days, start_date, end_date)
+            await run_in_threadpool(db.get_posting_trends, days, start_date, end_date, district)
         )
     except Exception as exc:
         logger.error("analytics_posting_trends: %s", exc)
@@ -600,6 +601,18 @@ async def trends_anomalies(request: Request):
     return JSONResponse({"alerts": alerts})
 
 
+@router.get("/api/admin/trends/salary-distribution")
+async def trends_salary_distribution(
+    request: Request,
+    lane: str = Query("ba", description="Lane prefix: ba, ma, phd"),
+):
+    """Entry salary distribution histogram across all districts."""
+    _get_app()._check_admin_key(request)
+    db = _get_app().db
+    data = await run_in_threadpool(db.get_entry_salary_distribution, lane)
+    return JSONResponse(data)
+
+
 @router.get("/api/admin/trends/posting-duration")
 async def trends_posting_duration(request: Request):
     """Average posting duration by category and district."""
@@ -623,8 +636,8 @@ async def trends_hot_roles(
 
 @router.get("/api/admin/trends/seasonality")
 async def trends_seasonality(request: Request):
-    """Monthly posting volume for seasonality analysis."""
+    """Weekly posting volume for seasonality analysis."""
     _get_app()._check_admin_key(request)
     db = _get_app().db
-    data = await run_in_threadpool(db.get_monthly_posting_volume)
-    return JSONResponse({"months": data})
+    data = await run_in_threadpool(db.get_weekly_posting_volume)
+    return JSONResponse({"weeks": data})

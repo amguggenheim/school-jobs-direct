@@ -1519,9 +1519,13 @@ class PostgresDB:
         days: int = 90,
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
+        district: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """Return daily new-job counts. Accepts rolling days or explicit date range."""
         where, params = self._date_where(days, start_date, end_date)
+        if district:
+            where += " AND LOWER(district) = LOWER(%s)"
+            params = params + (district,)
         sql = f"""
             SELECT DATE(first_seen) AS date, COUNT(*) AS new_jobs
             FROM jobs
@@ -2026,22 +2030,19 @@ class PostgresDB:
                 for r in cur.fetchall()
             ]
 
-    def get_monthly_posting_volume(self) -> List[Dict[str, Any]]:
-        """Monthly posting counts for seasonality analysis.
-
-        Only useful once 12+ months of data exist.
-        """
+    def get_weekly_posting_volume(self) -> List[Dict[str, Any]]:
+        """Weekly posting counts for seasonality analysis."""
         sql = """
-            SELECT TO_CHAR(first_seen, 'YYYY-MM') AS month,
+            SELECT DATE_TRUNC('week', first_seen)::date AS week_start,
                    COUNT(*) AS count
             FROM jobs
             WHERE first_seen >= NOW() - INTERVAL '18 months'
-            GROUP BY TO_CHAR(first_seen, 'YYYY-MM')
-            ORDER BY month;
+            GROUP BY DATE_TRUNC('week', first_seen)::date
+            ORDER BY week_start;
         """
         with self._cursor() as cur:
             cur.execute(sql)
-            return [{"month": r[0], "count": r[1]} for r in cur.fetchall()]
+            return [{"week": r[0].isoformat(), "count": r[1]} for r in cur.fetchall()]
 
     def get_job_lifecycle_stats(self, district: str = None) -> Dict[str, Any]:
         """Return active/inactive job counts and average days-active per district (or all)."""

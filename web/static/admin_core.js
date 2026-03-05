@@ -262,6 +262,7 @@ const TRENDS_LANES = ['BA', 'BA+30', 'MA', 'MA+30', 'MA+60', 'PhD'];
 const TRENDS_COLORS = ['#3a6b4e', '#3a5a78', '#a89880', '#c4b8a8', '#7c5c3c', '#d97706'];
 let _trendsProgChart = null;
 let _trendsCompChart = null;
+let _trendsHistChart = null;
 
 function updateTrendsLane(val) {
   document.getElementById('trends-lane-display').textContent = TRENDS_LANES[parseInt(val)];
@@ -330,9 +331,13 @@ async function loadSalaryTrends() {
       }).then(r => r.ok ? r.json() : null)
     ));
 
-    // Fetch anomalies
-    const anomalyResp = await fetch('/api/admin/trends/anomalies', { headers: { 'X-Admin-Key': adminKey } });
+    // Fetch anomalies + salary distribution in parallel
+    const [anomalyResp, histResp] = await Promise.all([
+      fetch('/api/admin/trends/anomalies', { headers: { 'X-Admin-Key': adminKey } }),
+      fetch(`/api/admin/trends/salary-distribution?lane=${encodeURIComponent(lane)}`, { headers: { 'X-Admin-Key': adminKey } }),
+    ]);
     const anomalyData = anomalyResp.ok ? await anomalyResp.json() : { alerts: [] };
+    const histData = histResp.ok ? await histResp.json() : { salaries: [] };
 
     // Apply COLA to progression data
     function applyCola(steps) {
@@ -470,6 +475,38 @@ async function loadSalaryTrends() {
       },
     });
 
+    // ── Chart 3: Salary Distribution Histogram ──
+    if (_trendsHistChart) { _trendsHistChart.destroy(); _trendsHistChart = null; }
+    const salaries = histData.salaries || [];
+    if (salaries.length > 0) {
+      const binSize = 2000;
+      const minBin = Math.floor(salaries[0] / binSize) * binSize;
+      const maxBin = Math.ceil(salaries[salaries.length - 1] / binSize) * binSize;
+      const bins = [];
+      for (let b = minBin; b < maxBin; b += binSize) bins.push({ lo: b, hi: b + binSize, count: 0 });
+      salaries.forEach(s => {
+        const idx = Math.min(Math.floor((s - minBin) / binSize), bins.length - 1);
+        if (idx >= 0) bins[idx].count++;
+      });
+      _trendsHistChart = new Chart(document.getElementById('trends-histogram-chart'), {
+        type: 'bar',
+        data: {
+          labels: bins.map(b => '$' + (b.lo / 1000).toFixed(0) + 'k'),
+          datasets: [{ data: bins.map(b => b.count), backgroundColor: 'rgba(58,90,120,0.55)', borderRadius: 3 }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { title: { display: true, text: 'Entry Salary', font: { size: 10 }, color: '#a89880' }, ticks: { font: { size: 9 }, color: '#a89880', maxRotation: 45 }, grid: { display: false } },
+            y: { title: { display: true, text: 'Districts', font: { size: 10 }, color: '#a89880' }, ticks: { font: { size: 10 }, color: '#a89880', stepSize: 1 }, grid: { color: '#ede8e2' }, beginAtZero: true },
+          },
+        },
+      });
+      const statsEl = document.getElementById('trends-histogram-stats');
+      if (statsEl) statsEl.textContent = histData.count + ' districts — Median: $' + (histData.median || 0).toLocaleString() + ' | Min: $' + (histData.min || 0).toLocaleString() + ' | Max: $' + (histData.max || 0).toLocaleString();
+    }
+
     // ── YoY Comparison Table ──
     try {
       const yoyResp = await fetch(`/api/analytics/salary-comparison?lane=${encodeURIComponent(lane)}&experience=0`, {
@@ -560,6 +597,15 @@ async function loadJobMarketTrends() {
       fetch('/api/admin/trends/seasonality', { headers: hdrs }),
     ]);
 
+    // Parse district data once, reuse for dropdown + chart
+    let distParsed = [];
+    if (distResp.ok) {
+      distParsed = (await distResp.json()).sort((a, b) => b.job_count - a.job_count);
+      const sel = document.getElementById('trends-postings-district');
+      sel.innerHTML = '<option value="">All Districts</option>' +
+        distParsed.map(d => '<option value="' + esc(d.district) + '">' + esc(_shortDist(d.district)) + '</option>').join('');
+    }
+
     // 1) New Postings line chart
     if (postResp.ok) {
       const postData = await postResp.json();
@@ -570,7 +616,7 @@ async function loadJobMarketTrends() {
           labels: postData.map(d => d.date),
           datasets: [{
             label: 'New postings',
-            data: postData.map(d => d.count),
+            data: postData.map(d => d.new_jobs),
             borderColor: '#3a5a78',
             backgroundColor: 'rgba(58,90,120,0.08)',
             borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 3, tension: 0.3, fill: true,
@@ -588,14 +634,14 @@ async function loadJobMarketTrends() {
     }
 
     // 2) Jobs by district bar chart
-    if (distResp.ok) {
-      const distData = (await distResp.json()).sort((a, b) => b.count - a.count).slice(0, 15);
+    if (distParsed.length > 0) {
+      const distData = distParsed.slice(0, 15);
       _jmDestroy('districts');
       _jmCharts.districts = new Chart(document.getElementById('trends-districts-chart'), {
         type: 'bar',
         data: {
           labels: distData.map(d => _shortDist(d.district)),
-          datasets: [{ data: distData.map(d => d.count), backgroundColor: 'rgba(58,90,120,0.65)', borderRadius: 3 }],
+          datasets: [{ data: distData.map(d => d.job_count), backgroundColor: 'rgba(58,90,120,0.65)', borderRadius: 3 }],
         },
         options: {
           responsive: true, maintainAspectRatio: false, indexAxis: 'y',
@@ -685,14 +731,14 @@ async function loadJobMarketTrends() {
     // 5) Seasonality chart
     if (seasonResp.ok) {
       const seasonData = await seasonResp.json();
-      const months = seasonData.months || [];
+      const weeks = seasonData.weeks || [];
       _jmDestroy('seasonality');
-      if (months.length > 0) {
+      if (weeks.length > 0) {
         _jmCharts.seasonality = new Chart(document.getElementById('trends-seasonality-chart'), {
           type: 'bar',
           data: {
-            labels: months.map(m => m.month),
-            datasets: [{ data: months.map(m => m.count), backgroundColor: 'rgba(58,90,120,0.55)', borderRadius: 3 }],
+            labels: weeks.map(w => w.week),
+            datasets: [{ data: weeks.map(w => w.count), backgroundColor: 'rgba(58,90,120,0.55)', borderRadius: 3 }],
           },
           options: {
             responsive: true, maintainAspectRatio: false,
@@ -712,6 +758,38 @@ async function loadJobMarketTrends() {
   } catch (e) {
     document.getElementById('job-market-loading').innerHTML = '<p style="color:#c0826c;">Error: ' + esc(e.message) + '</p>';
   }
+}
+
+async function refreshPostingsChart() {
+  const district = document.getElementById('trends-postings-district').value;
+  const url = '/api/analytics/posting-trends?days=90' + (district ? '&district=' + encodeURIComponent(district) : '');
+  try {
+    const resp = await fetch(url, { headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) return;
+    const postData = await resp.json();
+    _jmDestroy('postings');
+    _jmCharts.postings = new Chart(document.getElementById('trends-postings-chart'), {
+      type: 'line',
+      data: {
+        labels: postData.map(d => d.date),
+        datasets: [{
+          label: 'New postings',
+          data: postData.map(d => d.new_jobs),
+          borderColor: '#3a5a78',
+          backgroundColor: 'rgba(58,90,120,0.08)',
+          borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 3, tension: 0.3, fill: true,
+        }],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { maxTicksLimit: 8, font: { size: 10 }, color: '#a89880' }, grid: { display: false } },
+          y: { ticks: { font: { size: 10 }, color: '#a89880' }, grid: { color: '#ede8e2' }, beginAtZero: true },
+        },
+      },
+    });
+  } catch (e) { /* non-fatal */ }
 }
 
 // ── Scrape Audit tab ──────────────────────────────────────────────────────
