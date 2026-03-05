@@ -119,6 +119,19 @@
     }
     .footer a { color: #44403c; text-decoration: none; }
     .footer a:hover { text-decoration: underline; }
+    .clear-btn {
+      padding: 2px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #f5f0eb;
+      border: 1px solid #d6cbbf;
+      border-radius: 4px;
+      cursor: pointer;
+      color: #56493c;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .clear-btn:hover { background: #e8e0d6; }
     .no-data-state {
       text-align: center;
       padding: 60px 20px;
@@ -356,11 +369,18 @@
       } else {
         const rows = health.map(d => {
           let statusBadge = '<span class="badge badge-green">OK</span>';
+          let actionBtn = '';
           if (d.error)           statusBadge = '<span class="badge badge-red">Error</span>';
           else if (d.disabled)   statusBadge = '<span class="badge badge-red">Disabled</span>';
           else if (d.silent_failure) statusBadge = '<span class="badge badge-orange">Silent</span>';
-          else if (d.stale)      statusBadge = '<span class="badge badge-orange">Stale</span>';
-          else if (d.zero)       statusBadge = '<span class="badge badge-red">Zero</span>';
+          else if (d.stale) {
+            statusBadge = '<span class="badge badge-orange">Stale</span>';
+            actionBtn = `<button class="clear-btn" onclick="dismissAlert('stale','${escHtml(d.name)}',this)">Clear</button>`;
+          }
+          else if (d.zero) {
+            statusBadge = '<span class="badge badge-red">Zero</span>';
+            actionBtn = `<button class="clear-btn" onclick="dismissAlert('zero','${escHtml(d.name)}',this)">Clear</button>`;
+          }
 
           let changeCls = 'change-zero';
           let changeStr = d.change === 0 ? '–' : (d.change > 0 ? `+${d.change}` : `${d.change}`);
@@ -379,7 +399,7 @@
             <td>${d.previous}</td>
             <td class="${changeCls}">${changeStr}</td>
             <td><span class="badge badge-gray">${escHtml(d.scraper || '–')}</span></td>
-            <td>${statusBadge}</td>
+            <td>${statusBadge} ${actionBtn}</td>
           </tr>${errorRow}`;
         }).join('');
         document.getElementById('district-health-body').innerHTML = `
@@ -432,6 +452,26 @@
         <span>DB Last Scrape: <strong>${db.last_scrape_time ? new Date(db.last_scrape_time).toLocaleString() : '–'}</strong></span>
         <a href="/admin#analytics">Analytics Dashboard &rarr;</a>
       `;
+    }
+
+    async function dismissAlert(type, district, btn) {
+      try {
+        btn.disabled = true;
+        btn.textContent = '...';
+        const resp = await fetch(`/api/admin/dismiss-${type}`, {
+          method: 'POST',
+          headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ district }),
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        // Update the row in place — swap badge to OK, remove button
+        const td = btn.parentElement;
+        td.innerHTML = '<span class="badge badge-green">OK</span>';
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'Clear';
+        alert('Failed to clear: ' + err.message);
+      }
     }
 
     function escHtml(str) {

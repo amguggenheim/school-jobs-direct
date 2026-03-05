@@ -319,6 +319,23 @@ async def admin_dismiss_stale(request: Request):
     return JSONResponse({"ok": True, "district": district})
 
 
+@router.post("/api/admin/dismiss-zero")
+async def admin_dismiss_zero(request: Request):
+    """Mark a zero-job district as acknowledged (removes from zero list until next scrape)."""
+    app = _get_app()
+    app._check_admin_key(request)
+    body = await request.json()
+    district = (body.get("district") or "").strip()
+    if not district:
+        raise HTTPException(status_code=400, detail="district required")
+    if app._last_scrape_result is not None:
+        app._last_scrape_result.zero_job_districts = [
+            d for d in app._last_scrape_result.zero_job_districts if d != district
+        ]
+    logger.info("Admin dismissed zero-job alert for: %s", district)
+    return JSONResponse({"ok": True, "district": district})
+
+
 @router.post("/api/admin/enable-district")
 async def admin_enable_district(
     request: Request,
