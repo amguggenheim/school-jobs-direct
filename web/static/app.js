@@ -1410,7 +1410,7 @@ function initSearchAutocomplete(input) {
     for (var i = 0; i < suggestions.length; i++) {
       var s = suggestions[i];
       html += '<li role="option" data-value="' + escapeHTML(s.text) + '" data-type="' + s.type + '">' +
-        highlightMatch(s.text, query) +
+        '<span>' + highlightMatch(s.text, query) + '</span>' +
         '<span class="ac-type">' + s.type + '</span></li>';
     }
     dropdown.innerHTML = html;

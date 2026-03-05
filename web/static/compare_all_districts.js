@@ -128,7 +128,6 @@ function renderCompareAll(results, params) {
 
   results.forEach((r, i) => {
     const rowBg = i === 0 ? '#d9ede1' : i % 2 === 0 ? '#e8f2ec' : '#f8f8f6';
-    const rowStyle = i === 0 ? 'border-left: 3px solid #332e2a;' : '';
     const rankColor = '#241f1c';
 
     const stipendsApplied = r.stipends_applied.length
@@ -140,7 +139,7 @@ function renderCompareAll(results, params) {
       : '';
 
     html += `
-      <tr style="background: ${rowBg}; border-bottom: 1px solid #c4b8a8; ${rowStyle}">
+      <tr style="background: ${rowBg}; border-bottom: 1px solid #c4b8a8;">
         <td style="padding: 12px 16px; text-align: center; font-weight: 700; font-size: 15px; color: ${rankColor};">${i + 1}</td>
         <td style="padding: 12px 16px;">
           <div style="font-weight: 600; color: #1e293b;">${r.district}</div>

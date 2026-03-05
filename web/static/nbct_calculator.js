@@ -193,8 +193,8 @@ function displayNBCTResults(results) {
       <div style="background: #e8f2ec; border: 1px solid #7daa8e; border-radius: 10px; padding: 16px; text-align: center; margin-bottom: 20px;">
         <div style="font-size: 0.75rem; color: #3a6b4e; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px;">Best NBCT Value</div>
         <div style="font-size: 1.1rem; font-weight: 700; color: #241f1c; margin-bottom: 2px;">${best.district}</div>
-        <div style="font-size: 1.3rem; font-weight: 700; color: #241f1c;">+$${best.annualGain.toLocaleString()}/year</div>
-        <div style="font-size: 0.8rem; color: #5a8c6a;">+$${best.lifetimeGain.toLocaleString()} over ${yearsRemaining} years</div>
+        <div style="font-size: 1.3rem; font-weight: 700; color: #241f1c;">+$${Math.round(best.annualGain).toLocaleString()}/year</div>
+        <div style="font-size: 0.8rem; color: #5a8c6a;">+$${Math.round(best.lifetimeGain).toLocaleString()} over ${yearsRemaining} years</div>
       </div>`;
   }
 
@@ -212,20 +212,20 @@ function displayNBCTResults(results) {
         <div class="roi-stat-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
           <div style="background: #e8f2ec; border: 1px solid #7daa8e; border-radius: 8px; padding: 12px; text-align: center;">
             <div style="font-size: 0.7rem; color: #3a6b4e; font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">Annual NBCT Gain</div>
-            <div style="font-size: 1.3rem; font-weight: 700; color: #241f1c;">+$${r.annualGain.toLocaleString()}</div>
+            <div style="font-size: 1.3rem; font-weight: 700; color: #241f1c;">+$${Math.round(r.annualGain).toLocaleString()}</div>
             <div style="font-size: 0.75rem; color: #5a8c6a;">per year</div>
           </div>
           <div style="background: #e8f2ec; border: 1px solid #7daa8e; border-radius: 8px; padding: 12px; text-align: center;">
             <div style="font-size: 0.7rem; color: #3a6b4e; font-weight: 600; text-transform: uppercase; margin-bottom: 4px;">Lifetime NBCT Gain</div>
-            <div style="font-size: 1.3rem; font-weight: 700; color: #241f1c;">+$${r.lifetimeGain.toLocaleString()}</div>
+            <div style="font-size: 1.3rem; font-weight: 700; color: #241f1c;">+$${Math.round(r.lifetimeGain).toLocaleString()}</div>
             <div style="font-size: 0.75rem; color: #5a8c6a;">over ${r.yearsRemaining} years</div>
           </div>
         </div>
-        <div style="font-size: 0.8rem; color: #8c7a64; margin-top: 10px;">Salary: $${r.salaryWithoutNBCT.toLocaleString()} &rarr; $${r.salaryWithNBCT.toLocaleString()} with NBCT</div>`;
+        <div style="font-size: 0.8rem; color: #8c7a64; margin-top: 10px;">Salary: $${Math.round(r.salaryWithoutNBCT).toLocaleString()} &rarr; $${Math.round(r.salaryWithNBCT).toLocaleString()} with NBCT</div>`;
     } else {
       html += `
         <div style="font-size: 0.85rem; color: #8c7a64; font-style: italic;">
-          No NBCT stipend &mdash; salary stays at $${r.salaryWithoutNBCT.toLocaleString()}
+          No NBCT stipend &mdash; salary stays at $${Math.round(r.salaryWithoutNBCT).toLocaleString()}
         </div>`;
     }
 

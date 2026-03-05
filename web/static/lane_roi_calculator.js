@@ -309,9 +309,9 @@ function renderMultiROIView(container, results, requestedDistricts) {
   sorted.forEach((r, i) => {
     const isBest = i === 0;
     const rowBg = isBest ? '#eef6f1' : (i % 2 === 0 ? '#faf8f5' : '#f5f0eb');
-    const rowBorderLeft = isBest ? 'border-left: 3px solid #5a9a72;' : '';
+
     html += `
-          <tr style="background: ${rowBg}; border-bottom: 1px solid #ddd5c8; ${rowBorderLeft}">
+          <tr style="background: ${rowBg}; border-bottom: 1px solid #ddd5c8;">
             <td style="padding: 10px 12px; font-weight: ${isBest ? '700' : '500'}; color: #241f1c;">
               ${r.district}${isBest ? ' <span style="font-size:0.7rem;background:#4a8c63;color:white;padding:1px 6px;border-radius:4px;margin-left:4px;vertical-align:middle;">Best</span>' : ''}
               <div class="roi-mobile-detail" style="display:none;font-size:0.75rem;font-weight:400;color:#8c7a64;margin-top:3px;">

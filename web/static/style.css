@@ -341,6 +341,7 @@ input, select, button {
   color: var(--warm-900);
 }
 .mobile-br { display: none; }
+.desktop-dot { display: inline; }
 
 .hero-subtitle {
   font-size: 1.2rem;
@@ -2331,6 +2332,7 @@ input, select, button {
     margin-bottom: 12px;
   }
   .mobile-br { display: inline; }
+  .desktop-dot { display: none; }
 
   .hero-subtitle {
     font-size: 0.9rem;
