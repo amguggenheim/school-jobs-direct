@@ -837,7 +837,6 @@ function renderScrape(data) {
     { label: 'New Jobs',           value: s.new_jobs ?? 0,                cls: '' },
     { label: 'Excluded',           value: s.excluded_count ?? 0,          cls: s.excluded_count > 0 ? 'warn' : '' },
     { label: 'Missing Locations',  value: s.missing_location_count ?? 0,  cls: s.missing_location_count > 0 ? 'warn' : '' },
-    { label: 'Zero Districts',     value: s.zero_district_count ?? 0,     cls: s.zero_district_count > 0 ? 'alert' : '' },
     { label: 'Stale Districts',    value: s.stale_district_count ?? 0,    cls: s.stale_district_count > 0 ? 'alert' : '' },
     { label: 'Auto-Disabled',      value: s.auto_disabled_count ?? 0,     cls: s.auto_disabled_count > 0 ? 'alert' : '' },
   ];

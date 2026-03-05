@@ -793,16 +793,22 @@ class PostgresDB:
         where = " WHERE " + " AND ".join(clauses)
         # Safety: f-string only inserts SQL structure (column names, operators, %s placeholders).
         # All user-supplied values are in `params` and passed to execute() separately.
-        # Diverse interleaving: round-robin by category first, then by district within
-        # each category, so the feed shows sped → admin → secondary → support → ...
-        # from different districts rather than clustering by type or geography.
+        # Diverse interleaving: round-robin by (category, district) pairs.
+        # Within each category, cycle through districts so consecutive rows
+        # come from different districts. Then interleave categories so the
+        # feed alternates: sped(DistA) → admin(DistB) → secondary(DistC) → ...
         sql = f"""SELECT * FROM (
                     SELECT *,
-                      ROW_NUMBER() OVER (PARTITION BY category ORDER BY last_seen DESC) as cat_rank,
-                      ROW_NUMBER() OVER (PARTITION BY district ORDER BY last_seen DESC) as district_rank
+                      ROW_NUMBER() OVER (
+                        PARTITION BY category
+                        ORDER BY district, last_seen DESC
+                      ) as cat_rank,
+                      DENSE_RANK() OVER (
+                        ORDER BY category
+                      ) as cat_ord
                     FROM jobs{where}
                   ) ranked
-                  ORDER BY LEAST(cat_rank, district_rank) ASC, cat_rank ASC, last_seen DESC;"""
+                  ORDER BY cat_rank ASC, cat_ord ASC, last_seen DESC;"""
 
         with self._cursor() as cur:
             cur.execute(sql, params)
