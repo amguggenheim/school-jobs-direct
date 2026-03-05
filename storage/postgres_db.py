@@ -793,20 +793,16 @@ class PostgresDB:
         where = " WHERE " + " AND ".join(clauses)
         # Safety: f-string only inserts SQL structure (column names, operators, %s placeholders).
         # All user-supplied values are in `params` and passed to execute() separately.
-        # Priority scoring: Teachers (3), Admin/Executive (2), Other (1)
-        # Geographic diversity: ROW_NUMBER per district ensures we cycle through districts
-        # This gives ~70% teachers, ~30% admin, with geographic diversity
+        # Diverse interleaving: round-robin by category first, then by district within
+        # each category, so the feed shows sped → admin → secondary → support → ...
+        # from different districts rather than clustering by type or geography.
         sql = f"""SELECT * FROM (
                     SELECT *,
-                      CASE
-                        WHEN LOWER(category) IN ('teacher', 'elementary', 'primary', 'secondary', 'middle_school', 'high_school', 'special_education') THEN 3
-                        WHEN LOWER(category) IN ('administrator', 'executive', 'school_admin', 'principal', 'assistant_principal') THEN 2
-                        ELSE 1
-                      END as priority,
+                      ROW_NUMBER() OVER (PARTITION BY category ORDER BY last_seen DESC) as cat_rank,
                       ROW_NUMBER() OVER (PARTITION BY district ORDER BY last_seen DESC) as district_rank
                     FROM jobs{where}
                   ) ranked
-                  ORDER BY priority DESC, district_rank ASC, last_seen DESC;"""
+                  ORDER BY LEAST(cat_rank, district_rank) ASC, cat_rank ASC, last_seen DESC;"""
 
         with self._cursor() as cur:
             cur.execute(sql, params)
@@ -1915,9 +1911,9 @@ class PostgresDB:
             cur.execute(sql, (school_year_new,))
             for r in cur.fetchall():
                 alerts.append({
-                    "severity": "yellow",
+                    "severity": "green",
                     "district": r[0],
-                    "message": f"Schedule maxes out at step {r[1]}. Most districts go to 25+.",
+                    "message": f"Schedule maxes out at step {r[1]} — teachers reach top pay faster.",
                     "detail": "Truncated schedule",
                 })
 
