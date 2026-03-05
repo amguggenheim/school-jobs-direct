@@ -335,11 +335,12 @@ input, select, button {
   font-family: var(--font-display);
   font-size: 2.1rem;
   font-weight: 700;
-  margin-bottom: 16px;
+  margin-bottom: 20px;
   letter-spacing: -0.02em;
   line-height: 1.15;
   color: var(--warm-900);
 }
+.mobile-br { display: none; }
 
 .hero-subtitle {
   font-size: 1.2rem;
@@ -2322,8 +2323,9 @@ input, select, button {
 
   .hero h1 {
     font-size: 1.6rem;
-    margin-bottom: 8px;
+    margin-bottom: 12px;
   }
+  .mobile-br { display: inline; }
 
   .hero-subtitle {
     font-size: 0.9rem;
