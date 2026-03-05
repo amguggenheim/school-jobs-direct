@@ -861,14 +861,16 @@ function renderScrape(data) {
   const scraperMap = {};
   health.forEach(d => {
     const s = d.scraper || 'unknown';
-    if (!scraperMap[s]) scraperMap[s] = { districts: 0, healthy: 0, errors: 0, totalUptime: 0, uptimeCount: 0, totalJobs: 0 };
+    if (!scraperMap[s]) scraperMap[s] = { districts: 0, healthy: 0, errors: 0, totalUptime: 0, uptimeCount: 0, totalJobs: 0, districtList: [] };
     const m = scraperMap[s];
     m.districts++;
     m.totalJobs += d.jobs || 0;
     if (d.error) m.errors++;
     else m.healthy++;
     if (d.uptime_days != null) { m.totalUptime += d.uptime_days; m.uptimeCount++; }
+    m.districtList.push({ name: d.name, jobs: d.jobs, error: d.error, uptime_days: d.uptime_days });
   });
+  let scraperIdx = 0;
   const scraperRows = Object.entries(scraperMap)
     .sort((a, b) => b[1].districts - a[1].districts)
     .map(([name, m]) => {
@@ -876,14 +878,23 @@ function renderScrape(data) {
       const avgUptime = m.uptimeCount > 0 ? Math.round(m.totalUptime / m.uptimeCount) : 0;
       const pctCls = pct === 100 ? 'change-positive' : pct >= 80 ? '' : 'change-negative';
       const uptimeCls = avgUptime >= 30 ? 'change-positive' : avgUptime >= 7 ? '' : 'change-negative';
-      return `<tr>
-        <td><strong>${esc(name)}</strong></td>
+      const rowId = 'scraper-detail-' + (scraperIdx++);
+      const distRows = m.districtList.sort((a, b) => (b.jobs || 0) - (a.jobs || 0)).map(dd => {
+        const uCls = dd.uptime_days == null ? '' : dd.uptime_days >= 30 ? 'change-positive' : dd.uptime_days >= 7 ? '' : 'change-negative';
+        const status = dd.error ? '<span style="color:#c0826c;">Error</span>' : '<span style="color:#3a6b4e;">OK</span>';
+        return `<tr><td style="padding-left:28px;">${esc(dd.name)}</td><td>${dd.jobs}</td><td class="${uCls}">${dd.uptime_days != null ? dd.uptime_days + 'd' : '–'}</td><td>${status}</td></tr>`;
+      }).join('');
+      return `<tr style="cursor:pointer;" onclick="var el=document.getElementById('${rowId}');el.style.display=el.style.display==='none'?'':'none';">
+        <td><strong>${esc(name)}</strong> <span style="font-size:10px;color:#a89880;">▼</span></td>
         <td>${m.districts}</td>
         <td>${m.totalJobs}</td>
         <td class="${pctCls}">${pct}%</td>
         <td class="${uptimeCls}">${avgUptime}d</td>
         <td>${m.errors > 0 ? '<span style="color:#c0826c;font-weight:600;">' + m.errors + ' failing</span>' : '<span style="color:#3a6b4e;">All clear</span>'}</td>
-      </tr>`;
+      </tr>
+      <tr id="${rowId}" style="display:none;"><td colspan="6" style="padding:0;">
+        <table style="width:100%;background:#faf8f5;"><thead><tr><th style="padding-left:28px;">District</th><th>Jobs</th><th>Uptime</th><th>Status</th></tr></thead><tbody>${distRows}</tbody></table>
+      </td></tr>`;
     }).join('');
   document.getElementById('scraper-health-table').innerHTML = scraperRows
     ? `<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
