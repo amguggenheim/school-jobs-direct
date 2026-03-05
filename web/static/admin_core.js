@@ -261,7 +261,6 @@ async function loadSubscriberList() {
 const TRENDS_LANES = ['BA', 'BA+30', 'MA', 'MA+30', 'MA+60', 'PhD'];
 const TRENDS_COLORS = ['#3a6b4e', '#3a5a78', '#a89880', '#c4b8a8', '#7c5c3c', '#d97706'];
 let _trendsProgChart = null;
-let _trendsCompChart = null;
 
 
 function updateTrendsLane(val) {
@@ -323,14 +322,6 @@ async function loadSalaryTrends() {
       }).then(r => r.ok ? r.json() : null)
     ));
 
-    // Also fetch all lanes for first district (for progression chart)
-    const allLanes = ['BA', 'MA', 'PhD'];
-    const firstDistrictLanes = await Promise.all(allLanes.map(l =>
-      fetch(`/api/admin/trends/progression?district=${encodeURIComponent(selected[0])}&lane=${encodeURIComponent(l)}`, {
-        headers: { 'X-Admin-Key': adminKey }
-      }).then(r => r.ok ? r.json() : null)
-    ));
-
     // Fetch anomalies
     const anomalyResp = await fetch('/api/admin/trends/anomalies', { headers: { 'X-Admin-Key': adminKey } });
     const anomalyData = anomalyResp.ok ? await anomalyResp.json() : { alerts: [] };
@@ -344,23 +335,21 @@ async function loadSalaryTrends() {
       }));
     }
 
-    // ── Chart 1: Salary Progression (first district, all lanes) ──
+    // ── Chart 1: Salary Progression (selected lane, all districts) ──
     if (_trendsProgChart) { _trendsProgChart.destroy(); _trendsProgChart = null; }
     const progCanvas = document.getElementById('trends-progression-chart');
     const progDatasets = [];
-    const laneColors = { 'BA': '#a89880', 'MA': '#3a5a78', 'PhD': '#7c5c3c' };
-    const laneWidths = { 'BA': 2, 'MA': 3, 'PhD': 2 };
 
-    firstDistrictLanes.forEach((resp, i) => {
+    results.forEach((resp, i) => {
       if (!resp || !resp.steps.length) return;
-      const l = allLanes[i];
       const withCola = applyCola(resp.steps);
+      const shortName = selected[i].replace(' School District', '').replace(' Public Schools', '').replace(' Schools', '');
       progDatasets.push({
-        label: l,
+        label: shortName,
         data: withCola.map(s => ({ x: s.year, y: s.salary })),
-        borderColor: laneColors[l],
-        backgroundColor: laneColors[l] + '15',
-        borderWidth: l === lane ? 3 : laneWidths[l],
+        borderColor: TRENDS_COLORS[i],
+        backgroundColor: TRENDS_COLORS[i] + '15',
+        borderWidth: 2.5,
         pointRadius: 0,
         pointHoverRadius: 4,
         tension: 0.3,
@@ -369,7 +358,20 @@ async function loadSalaryTrends() {
     });
 
     document.getElementById('trends-prog-sub').textContent =
-      selected[0] + ' — all lanes, ' + (cola > 0 ? cola * 100 + '% COLA' : 'no COLA');
+      lane + ' lane — ' + selected.length + ' district' + (selected.length > 1 ? 's' : '') +
+      (cola > 0 ? ' — ' + (cola * 100) + '% COLA adjusted' : ' — no COLA');
+
+    // Compute Y-axis bounds with 10% padding
+    const allProgSalaries = progDatasets.flatMap(ds => ds.data.map(d => d.y));
+    const progMin = Math.min(...allProgSalaries);
+    const progMax = Math.max(...allProgSalaries);
+    const progPad = (progMax - progMin) * 0.1 || 5000;
+
+    const colaNote = document.getElementById('trends-cola-note');
+    if (colaNote) colaNote.textContent =
+      cola > 0
+        ? 'Projected with ' + (cola * 100) + '% annual COLA assumption applied to current schedule rates.'
+        : 'Showing current schedule rates without COLA adjustment.';
 
     _trendsProgChart = new Chart(progCanvas, {
       type: 'line',
@@ -395,75 +397,8 @@ async function loadSalaryTrends() {
             grid: { display: false },
           },
           y: {
-            ticks: { callback: v => '$' + (v / 1000).toFixed(0) + 'k', font: { size: 10 }, color: '#a89880' },
-            grid: { color: '#ede8e2' },
-          },
-        },
-      },
-    });
-
-    // ── Chart 2: District Comparison (same lane, multiple districts) ──
-    if (_trendsCompChart) { _trendsCompChart.destroy(); _trendsCompChart = null; }
-    const compCanvas = document.getElementById('trends-comparison-chart');
-    const compDatasets = [];
-
-    results.forEach((resp, i) => {
-      if (!resp || !resp.steps.length) return;
-      const withCola = applyCola(resp.steps);
-      const shortName = selected[i].replace(' School District', '').replace(' Public Schools', '').replace(' Schools', '');
-      compDatasets.push({
-        label: shortName,
-        data: withCola.map(s => ({ x: s.year, y: s.salary })),
-        borderColor: TRENDS_COLORS[i],
-        borderWidth: 2.5,
-        pointRadius: 0,
-        pointHoverRadius: 4,
-        tension: 0.3,
-        fill: false,
-      });
-    });
-
-    document.getElementById('trends-comp-sub').textContent =
-      lane + ' lane — ' + selected.length + ' district' + (selected.length > 1 ? 's' : '') +
-      (cola > 0 ? ' — ' + (cola * 100) + '% COLA' : '');
-
-    document.getElementById('trends-cola-note').textContent =
-      cola > 0
-        ? 'Projected with ' + (cola * 100) + '% annual COLA assumption applied to current schedule rates.'
-        : 'Showing current schedule rates without COLA adjustment.';
-
-    // Compute Y-axis bounds with 10% padding
-    const allCompSalaries = compDatasets.flatMap(ds => ds.data.map(d => d.y));
-    const compMin = Math.min(...allCompSalaries);
-    const compMax = Math.max(...allCompSalaries);
-    const compPad = (compMax - compMin) * 0.1 || 5000;
-
-    _trendsCompChart = new Chart(compCanvas, {
-      type: 'line',
-      data: { datasets: compDatasets },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: 'index', intersect: false },
-        plugins: {
-          legend: { position: 'top', labels: { font: { size: 11 }, usePointStyle: true } },
-          tooltip: {
-            callbacks: {
-              title: ctx => 'Year ' + ctx[0].parsed.x,
-              label: ctx => ctx.dataset.label + ': $' + ctx.parsed.y.toLocaleString()
-            }
-          },
-        },
-        scales: {
-          x: {
-            type: 'linear',
-            title: { display: true, text: 'Years of Experience', font: { size: 11 }, color: '#a89880' },
-            ticks: { font: { size: 10 }, color: '#a89880' },
-            grid: { display: false },
-          },
-          y: {
-            min: Math.floor((compMin - compPad) / 1000) * 1000,
-            max: Math.ceil((compMax + compPad) / 1000) * 1000,
+            min: Math.floor((progMin - progPad) / 1000) * 1000,
+            max: Math.ceil((progMax + progPad) / 1000) * 1000,
             ticks: { callback: v => '$' + (v / 1000).toFixed(0) + 'k', font: { size: 10 }, color: '#a89880' },
             grid: { color: '#ede8e2' },
           },
@@ -566,7 +501,7 @@ async function loadJobMarketTrends() {
     if (distResp.ok) {
       distParsed = (await distResp.json()).sort((a, b) => b.job_count - a.job_count);
       const distOpts = '<option value="">All Districts</option>' +
-        distParsed.map(d => '<option value="' + esc(d.district) + '">' + esc(_shortDist(d.district)) + '</option>').join('');
+        distParsed.map(d => '<option value="' + esc(d.district) + '">' + esc(d.district) + '</option>').join('');
       document.getElementById('trends-postings-district').innerHTML = distOpts;
       document.getElementById('trends-duration-district').innerHTML = distOpts;
       document.getElementById('trends-hotroles-district').innerHTML = distOpts;
