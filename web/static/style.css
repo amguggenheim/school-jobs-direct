@@ -1179,13 +1179,13 @@ input, select, button {
 
 /* Validation error state */
 .input-error {
-  border: 2px solid #e53e3e !important;
-  box-shadow: 0 0 0 3px rgba(229,62,62,0.15) !important;
+  border: 2px solid #c0826c !important;
+  box-shadow: 0 0 0 3px rgba(192,130,108,0.15) !important;
 }
 
 .input-error:focus {
-  border-color: #e53e3e !important;
-  box-shadow: 0 0 0 3px rgba(229,62,62,0.25) !important;
+  border-color: #c0826c !important;
+  box-shadow: 0 0 0 3px rgba(192,130,108,0.25) !important;
 }
 
 .form-status {
