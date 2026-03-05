@@ -856,6 +856,43 @@ function renderScrape(data) {
       <div class="stat-value">${c.value}</div>
     </div>`).join('');
 
+  // Scraper health summary table
+  const health = data.district_health || [];
+  const scraperMap = {};
+  health.forEach(d => {
+    const s = d.scraper || 'unknown';
+    if (!scraperMap[s]) scraperMap[s] = { districts: 0, healthy: 0, errors: 0, totalUptime: 0, uptimeCount: 0, totalJobs: 0 };
+    const m = scraperMap[s];
+    m.districts++;
+    m.totalJobs += d.jobs || 0;
+    if (d.error) m.errors++;
+    else m.healthy++;
+    if (d.uptime_days != null) { m.totalUptime += d.uptime_days; m.uptimeCount++; }
+  });
+  const scraperRows = Object.entries(scraperMap)
+    .sort((a, b) => b[1].districts - a[1].districts)
+    .map(([name, m]) => {
+      const pct = m.districts > 0 ? Math.round(m.healthy / m.districts * 100) : 0;
+      const avgUptime = m.uptimeCount > 0 ? Math.round(m.totalUptime / m.uptimeCount) : 0;
+      const pctCls = pct === 100 ? 'change-positive' : pct >= 80 ? '' : 'change-negative';
+      const uptimeCls = avgUptime >= 30 ? 'change-positive' : avgUptime >= 7 ? '' : 'change-negative';
+      return `<tr>
+        <td><strong>${esc(name)}</strong></td>
+        <td>${m.districts}</td>
+        <td>${m.totalJobs}</td>
+        <td class="${pctCls}">${pct}%</td>
+        <td class="${uptimeCls}">${avgUptime}d</td>
+        <td>${m.errors > 0 ? '<span style="color:#c0826c;font-weight:600;">' + m.errors + ' failing</span>' : '<span style="color:#3a6b4e;">All clear</span>'}</td>
+      </tr>`;
+    }).join('');
+  document.getElementById('scraper-health-table').innerHTML = scraperRows
+    ? `<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
+       <table style="min-width:480px;">
+         <thead><tr><th>Scraper</th><th>Districts</th><th>Active Jobs</th><th>Health</th><th>Avg Uptime</th><th>Status</th></tr></thead>
+         <tbody>${scraperRows}</tbody>
+       </table></div>`
+    : '';
+
   // Alerts
   let alertsHtml = '';
   if ((data.auto_disabled_districts || []).length > 0) {
@@ -879,7 +916,6 @@ function renderScrape(data) {
   document.getElementById('alerts-section').innerHTML = alertsHtml;
 
   // District health table
-  const health = data.district_health || [];
   if (!health.length) {
     document.getElementById('district-health-body').innerHTML = '<p class="section-empty">No district data.</p>';
   } else {
