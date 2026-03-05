@@ -324,12 +324,11 @@ input, select, button {
   background: var(--cream);
   color: var(--warm-900);
   padding: 64px 24px 48px;
-  text-align: center;
+  text-align: left;
 }
 
 .hero-inner {
   max-width: 720px;
-  margin: 0 auto;
 }
 
 .hero h1 {
@@ -351,12 +350,10 @@ input, select, button {
 
 .hero-stats {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 48px;
   border-top: 1px solid var(--sand-200);
   padding-top: 24px;
-  max-width: 420px;
-  margin: 0 auto;
 }
 
 .stat {
