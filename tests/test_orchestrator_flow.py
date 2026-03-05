@@ -562,9 +562,8 @@ class TestCategorizeJobs:
         assert len(matched) == 1
         assert matched[0].category == "elementary"
 
-    def test_unmatched_job_gets_other_category(self):
-        """Protects against: jobs with no category match having category=None
-        instead of 'other', causing KeyError when the frontend filters by category."""
+    def test_unmatched_job_is_excluded(self):
+        """Unmatched jobs (no category) are excluded rather than kept as 'other'."""
         orch = self._orch()
         listing = _make_listing(title="Unusual Role")
         result = ScrapeResult()
@@ -573,8 +572,8 @@ class TestCategorizeJobs:
              patch("utils.text_match.matches_any_title", return_value=None):
             matched = orch._categorize_jobs("Denver", [listing], {}, result)
 
-        assert len(matched) == 1
-        assert matched[0].category == "other"
+        assert len(matched) == 0
+        assert len(result.excluded_jobs) == 1
 
     def test_empty_listings_returns_empty(self):
         """Protects against: crashing on an empty listing list instead of returning

@@ -111,8 +111,8 @@ class TestClearCategoryMatches:
     def test_senior_admin_director_of(self):
         assert _cat("Director of Human Resources") == "senior_admin"
 
-    def test_senior_admin_coordinator(self):
-        assert _cat("Coordinator, Restorative Practices") == "senior_admin"
+    def test_coordinator_restorative_practices(self):
+        assert _cat("Coordinator, Restorative Practices") == "student_support"
 
     def test_instructional_coach_phase1(self):
         # Phase 1 catches it before any exclusion can apply

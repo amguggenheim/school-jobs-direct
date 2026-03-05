@@ -469,7 +469,10 @@ class ScrapeOrchestrator:
                 title_patterns,
                 listing.location or "",
             )
-            listing.category = cat if cat else "other"
+            if not cat:
+                result.excluded_jobs.append((listing.title, district_name, "no category match"))
+                continue
+            listing.category = cat
             matched.append(listing)
 
         return matched

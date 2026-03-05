@@ -567,6 +567,58 @@ class PostgresDB:
                 if cur.rowcount:
                     logger.info("Deactivated %d job(s) matching exclusion pattern '%s'.", cur.rowcount, pat)
 
+            # Recategorize jobs affected by Phase 0 override changes.
+            _recat = [
+                ("early_childhood", "%early childhood%", "senior_admin"),
+                ("student_support", "%social worker%", "senior_admin"),
+                ("student_support", "%restorative practice%", "senior_admin"),
+                ("school_admin", "%climate and culture%", "senior_admin"),
+            ]
+            for new_cat, pat, old_cat in _recat:
+                cur.execute(
+                    "UPDATE jobs SET category = %s WHERE is_active = TRUE AND LOWER(category) = %s AND LOWER(title) LIKE %s",
+                    (new_cat, old_cat, pat),
+                )
+                if cur.rowcount:
+                    logger.info("Recategorized %d job(s) matching '%s' from %s → %s.", cur.rowcount, pat, old_cat, new_cat)
+
+            # Deactivate uncategorized ("other") jobs — these should not appear on the board.
+            cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(category) = 'other'")
+            if cur.rowcount:
+                logger.info("Deactivated %d 'other' category job(s).", cur.rowcount)
+
+            # Deactivate charter school jobs.
+            cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE '%charter%'")
+            if cur.rowcount:
+                logger.info("Deactivated %d charter school job(s).", cur.rowcount)
+
+            # Fix PeopleSoft deep links (Jeffco) — replace broken job-specific
+            # URLs with the main search page URL.
+            cur.execute(r"""
+                UPDATE jobs SET url = regexp_replace(
+                    url,
+                    'Page=HRS_APP_JBPST_FL&Action=U&FOCUS=Applicant&SiteId=\d+&JobOpeningId=\d+&PostingSeq=\d+',
+                    'FOCUS=Applicant&SiteId=3'
+                )
+                WHERE url LIKE '%HRS_APP_JBPST_FL%'
+            """)
+            if cur.rowcount:
+                logger.info("Fixed %d PeopleSoft deep link URL(s).", cur.rowcount)
+
+            # Fix Oracle HCM proxy-domain URLs (DPS, etc.) — rewrite to use
+            # the Oracle cloud host directly so deep links work.
+            _oracle_url_fixes = [
+                ("dpsjobboard.dpsk12.org", "esgj.fa.us2.oraclecloud.com"),
+                ("careers.dpsk12.org", "esgj.fa.us2.oraclecloud.com"),
+            ]
+            for old_host, new_host in _oracle_url_fixes:
+                cur.execute(
+                    "UPDATE jobs SET url = REPLACE(url, %s, %s) WHERE url LIKE %s",
+                    (old_host, new_host, f"%{old_host}%"),
+                )
+                if cur.rowcount:
+                    logger.info("Fixed %d Oracle HCM URL(s): %s → %s.", cur.rowcount, old_host, new_host)
+
         logger.info("Database tables verified / created.")
 
     def _fetchall_dicts(self, cur) -> List[Dict[str, Any]]:

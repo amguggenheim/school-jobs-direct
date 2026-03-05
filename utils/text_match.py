@@ -27,6 +27,11 @@ def matches_any_title(
     title_lower = job_title.lower()
     check_text = f"{title_lower} {location.lower()}"
 
+    # Phase 0: Explicit category overrides — checked first to beat all other phases.
+    for pattern, forced_cat in _CATEGORY_OVERRIDES:
+        if pattern in title_lower:
+            return forced_cat
+
     # Phase 1: Check title-only for role categories (highest priority first).
     # Admin titles always win — "Principal, Elementary" → school_admin, not elementary.
     title_only_first = [
@@ -42,11 +47,6 @@ def matches_any_title(
         for term in terms:
             if term in title_lower:
                 return category
-
-    # Phase 1.5: Explicit category overrides — beat the general priority order.
-    for pattern, forced_cat in _CATEGORY_OVERRIDES:
-        if pattern in title_lower:
-            return forced_cat
 
     # Phase 2: Check combined title+location for school-level categories
     # so that location indicators (e.g. "Elementary School") contribute.
@@ -86,7 +86,11 @@ def matches_any_title(
 # Used when a title would otherwise be miscategorized due to competing patterns.
 # Phase 1 (admin/coach) still takes precedence — these only override phase 2+.
 _CATEGORY_OVERRIDES: list[tuple[str, str]] = [
+    ("early childhood", "early_childhood"),
     ("dual language", "elementary"),
+    ("social worker", "student_support"),
+    ("restorative practice", "student_support"),
+    ("climate and culture", "school_admin"),
 ]
 
 

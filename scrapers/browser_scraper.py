@@ -256,11 +256,12 @@ class BrowserScraper(BaseScraper):
             if title.lower() in ("search jobs", "clear search", "save search", "job title"):
                 continue
 
+            # PeopleSoft deep links require an active session/cookies.
+            # Link to the main search page so the browser can establish
+            # a session — the user can then search by job ID/title.
             job_url = (
                 f"{base}/psc/careers/EMPLOYEE/APPLICANT/c/"
-                f"HRS_HRAM_FL.HRS_CG_SEARCH_FL.GBL?Page=HRS_APP_JBPST_FL"
-                f"&Action=U&FOCUS=Applicant&SiteId=3&JobOpeningId={job_id}"
-                f"&PostingSeq=1"
+                f"HRS_HRAM_FL.HRS_CG_SEARCH_FL.GBL?FOCUS=Applicant&SiteId=3"
             )
 
             location = job.get("location", "") or job.get("department", "")

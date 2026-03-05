@@ -12,7 +12,6 @@ director of
 director,
 program director
 coordinator,
-early childhood lead
 coordinator, alternative licensure
 coordinator - alternative licensure
 assistant director for curriculum and instruction
@@ -725,3 +724,4 @@ migrant
 !advisor-gt
 !student support assistant
 !school support assistant
+!charter

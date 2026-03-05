@@ -70,9 +70,10 @@ class OracleHCMScraper(BaseScraper):
 
         api_base = f"https://{api_host}/hcmRestApi/resources/latest/recruitingCEJobRequisitions"
 
-        # Determine the frontend URL for building job detail links
-        frontend_base = f"{parsed.scheme}://{parsed.netloc}"
-        site_path = self._extract_site_path(parsed.path)
+        # Always use the Oracle cloud host for job detail URLs.
+        # Proxy domains (e.g. dpsjobboard.dpsk12.org) don't support deep links.
+        frontend_base = f"https://{api_host}"
+        site_path = f"/hcmUI/CandidateExperience/en/sites/{site_number}"
 
         listings = self._fetch_from_api(api_base, site_number, frontend_base, site_path)
 
