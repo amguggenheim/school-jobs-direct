@@ -576,10 +576,8 @@ async function displayComparisonResults(results) {
     const isHighest = result.total_salary === highest;
     const isLowest = result.total_salary === lowest;
     const bgColor = isHighest ? '#d9ede1' : index % 2 === 1 ? '#f5f2ee' : '#faf8f5';
-    const borderLeft = isHighest ? '3px solid #332e2a' : 'none';
-
     html += `
-      <div class="cg-row" style="background: ${bgColor}; border-left: ${borderLeft}; border-bottom: 1px solid #c4b8a8;">
+      <div class="cg-row" style="background: ${bgColor}; border-bottom: 1px solid #c4b8a8;">
         <div class="cg-district">
           ${result.district}
           ${isHighest ? '<span style="color: #3a6b4e; font-size: 11px; margin-left: 6px; font-weight: 600;">Highest</span>' : ''}
