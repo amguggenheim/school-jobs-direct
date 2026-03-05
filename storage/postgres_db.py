@@ -1956,6 +1956,93 @@ class PostgresDB:
 
         return alerts
 
+    def get_posting_duration_stats(self) -> Dict[str, Any]:
+        """Average posting duration (days visible) by category and by district.
+
+        Only includes closed jobs (is_active = FALSE) with a valid last_active.
+        """
+        by_category_sql = """
+            SELECT category,
+                   COUNT(*) AS count,
+                   ROUND(AVG(EXTRACT(EPOCH FROM (last_active - first_seen)) / 86400)::numeric, 1) AS avg_days,
+                   ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (
+                       ORDER BY EXTRACT(EPOCH FROM (last_active - first_seen)) / 86400
+                   )::numeric, 1) AS median_days
+            FROM jobs
+            WHERE NOT is_active
+              AND last_active IS NOT NULL
+              AND last_active > first_seen
+              AND category != ''
+            GROUP BY category
+            HAVING COUNT(*) >= 5
+            ORDER BY avg_days DESC;
+        """
+        by_district_sql = """
+            SELECT district,
+                   COUNT(*) AS count,
+                   ROUND(AVG(EXTRACT(EPOCH FROM (last_active - first_seen)) / 86400)::numeric, 1) AS avg_days,
+                   ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (
+                       ORDER BY EXTRACT(EPOCH FROM (last_active - first_seen)) / 86400
+                   )::numeric, 1) AS median_days
+            FROM jobs
+            WHERE NOT is_active
+              AND last_active IS NOT NULL
+              AND last_active > first_seen
+            GROUP BY district
+            HAVING COUNT(*) >= 3
+            ORDER BY avg_days DESC;
+        """
+        with self._cursor() as cur:
+            cur.execute(by_category_sql)
+            by_category = [
+                {"category": r[0], "count": r[1], "avg_days": float(r[2]), "median_days": float(r[3])}
+                for r in cur.fetchall()
+            ]
+            cur.execute(by_district_sql)
+            by_district = [
+                {"district": r[0], "count": r[1], "avg_days": float(r[2]), "median_days": float(r[3])}
+                for r in cur.fetchall()
+            ]
+        return {"by_category": by_category, "by_district": by_district}
+
+    def get_hot_roles(self, days: int = 30) -> List[Dict[str, Any]]:
+        """Roles posted by 3+ districts simultaneously in the last N days."""
+        sql = """
+            SELECT category,
+                   COUNT(DISTINCT district) AS district_count,
+                   COUNT(*) AS total_postings
+            FROM jobs
+            WHERE is_active
+              AND category != ''
+              AND first_seen >= NOW() - INTERVAL '%s days'
+            GROUP BY category
+            HAVING COUNT(DISTINCT district) >= 3
+            ORDER BY district_count DESC, total_postings DESC;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (days,))
+            return [
+                {"category": r[0], "district_count": r[1], "total_postings": r[2]}
+                for r in cur.fetchall()
+            ]
+
+    def get_monthly_posting_volume(self) -> List[Dict[str, Any]]:
+        """Monthly posting counts for seasonality analysis.
+
+        Only useful once 12+ months of data exist.
+        """
+        sql = """
+            SELECT TO_CHAR(first_seen, 'YYYY-MM') AS month,
+                   COUNT(*) AS count
+            FROM jobs
+            WHERE first_seen >= NOW() - INTERVAL '18 months'
+            GROUP BY TO_CHAR(first_seen, 'YYYY-MM')
+            ORDER BY month;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql)
+            return [{"month": r[0], "count": r[1]} for r in cur.fetchall()]
+
     def get_job_lifecycle_stats(self, district: str = None) -> Dict[str, Any]:
         """Return active/inactive job counts and average days-active per district (or all)."""
         base_where = "WHERE LOWER(district) = LOWER(%s)" if district else ""

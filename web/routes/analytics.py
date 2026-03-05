@@ -598,3 +598,33 @@ async def trends_anomalies(request: Request):
     db = _get_app().db
     alerts = await run_in_threadpool(db.get_salary_anomalies)
     return JSONResponse({"alerts": alerts})
+
+
+@router.get("/api/admin/trends/posting-duration")
+async def trends_posting_duration(request: Request):
+    """Average posting duration by category and district."""
+    _get_app()._check_admin_key(request)
+    db = _get_app().db
+    data = await run_in_threadpool(db.get_posting_duration_stats)
+    return JSONResponse(data)
+
+
+@router.get("/api/admin/trends/hot-roles")
+async def trends_hot_roles(
+    request: Request,
+    days: int = Query(30, ge=7, le=365),
+):
+    """Roles posted by 3+ districts in the last N days."""
+    _get_app()._check_admin_key(request)
+    db = _get_app().db
+    data = await run_in_threadpool(db.get_hot_roles, days)
+    return JSONResponse({"roles": data, "days": days})
+
+
+@router.get("/api/admin/trends/seasonality")
+async def trends_seasonality(request: Request):
+    """Monthly posting volume for seasonality analysis."""
+    _get_app()._check_admin_key(request)
+    db = _get_app().db
+    data = await run_in_threadpool(db.get_monthly_posting_volume)
+    return JSONResponse({"months": data})

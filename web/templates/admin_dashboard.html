@@ -137,10 +137,16 @@
       <!-- ── Trends tab ── -->
       <div id="tab-trends" class="tab-panel">
         <div style="max-width: 900px;">
-          <h2>Salary Trends</h2>
-          <p style="color:#8c7a64;font-size:14px;margin-bottom:20px;">Progression curves, district comparisons, and schedule anomalies.</p>
 
-          <!-- Controls -->
+          <!-- ═══════════════════════════════════════════ -->
+          <!-- SECTION 1: SALARY TRENDS                   -->
+          <!-- ═══════════════════════════════════════════ -->
+          <div style="border-bottom:2px solid #d6cbbf;padding-bottom:8px;margin-bottom:20px;">
+            <h2 style="margin:0;">Salary Trends</h2>
+            <p style="color:#8c7a64;font-size:13px;margin:4px 0 0;">Progression curves, district comparisons, and schedule anomalies.</p>
+          </div>
+
+          <!-- Salary Controls -->
           <div style="display:flex;gap:20px;margin-bottom:24px;flex-wrap:wrap;">
             <div style="flex:1;min-width:200px;">
               <label style="display:block;font-size:12px;font-weight:600;color:#44403c;margin-bottom:6px;">Districts (up to 4)</label>
@@ -164,15 +170,14 @@
               </div>
               <div id="trends-cola-display" style="text-align:center;font-size:14px;font-weight:600;color:#44403c;margin-top:6px;">2.5% annual COLA</div>
 
-              <button onclick="loadTrendsCharts()" style="margin-top:16px;width:100%;padding:10px;background:#3a5a78;color:white;border:none;border-radius:6px;font-weight:600;font-size:14px;cursor:pointer;">Load Trends</button>
+              <button onclick="loadSalaryTrends()" style="margin-top:16px;width:100%;padding:10px;background:#3a5a78;color:white;border:none;border-radius:6px;font-weight:600;font-size:14px;cursor:pointer;">Load Salary Trends</button>
             </div>
           </div>
 
-          <!-- Charts -->
-          <div id="trends-loading" style="display:none;text-align:center;padding:40px;color:#8c7a64;">Loading trend data...</div>
+          <!-- Salary Charts -->
+          <div id="salary-trends-loading" style="display:none;text-align:center;padding:40px;color:#8c7a64;">Loading salary trends...</div>
 
-          <div id="trends-charts" style="display:none;">
-            <!-- Progression chart -->
+          <div id="salary-trends-charts" style="display:none;">
             <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;">
               <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">Salary Progression</h3>
               <p id="trends-prog-sub" style="font-size:12px;color:#a89880;margin-bottom:14px;">How salary grows from year 0 to max step</p>
@@ -181,7 +186,6 @@
               </div>
             </div>
 
-            <!-- District comparison chart -->
             <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;">
               <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">District Comparison</h3>
               <p id="trends-comp-sub" style="font-size:12px;color:#a89880;margin-bottom:14px;">Same lane across selected districts</p>
@@ -191,16 +195,31 @@
               <p id="trends-cola-note" style="font-size:11px;color:#a89880;margin-top:10px;text-align:center;">Projected with 2.5% annual COLA assumption applied to current schedule rates.</p>
             </div>
 
-            <!-- Anomaly alerts -->
             <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;">
               <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">Schedule Changes &amp; Outliers</h3>
               <p style="font-size:12px;color:#a89880;margin-bottom:14px;">Auto-detected from year-over-year salary schedule comparisons</p>
               <div id="trends-anomalies">
-                <p style="color:#a89880;font-size:13px;">Click "Load Trends" to detect anomalies.</p>
+                <p style="color:#a89880;font-size:13px;">Click "Load Salary Trends" to detect anomalies.</p>
               </div>
             </div>
 
-            <!-- Job Trends -->
+            <div id="trends-yoy-table" style="margin-bottom:20px;"></div>
+          </div>
+
+          <!-- ═══════════════════════════════════════════ -->
+          <!-- SECTION 2: JOB MARKET                      -->
+          <!-- ═══════════════════════════════════════════ -->
+          <div style="border-bottom:2px solid #d6cbbf;padding-bottom:8px;margin-bottom:20px;margin-top:40px;">
+            <h2 style="margin:0;">Job Market</h2>
+            <p style="color:#8c7a64;font-size:13px;margin:4px 0 0;">Posting volume, duration, hot roles, and seasonality.</p>
+          </div>
+
+          <button onclick="loadJobMarketTrends()" style="margin-bottom:24px;padding:10px 24px;background:#3a5a78;color:white;border:none;border-radius:6px;font-weight:600;font-size:14px;cursor:pointer;">Load Job Market Data</button>
+
+          <div id="job-market-loading" style="display:none;text-align:center;padding:40px;color:#8c7a64;">Loading job market data...</div>
+
+          <div id="job-market-charts" style="display:none;">
+            <!-- Row 1: Posting volume + Jobs by district -->
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px;">
               <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;">
                 <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">New Postings (90 days)</h3>
@@ -214,6 +233,42 @@
                 <p style="font-size:12px;color:#a89880;margin-bottom:14px;">Active listings per district (top 15)</p>
                 <div style="position:relative;height:220px;">
                   <canvas id="trends-districts-chart"></canvas>
+                </div>
+              </div>
+            </div>
+
+            <!-- Row 2: Posting duration + Hot roles -->
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px;">
+              <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;">
+                <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">Posting Duration by Role</h3>
+                <p style="font-size:12px;color:#a89880;margin-bottom:14px;">Average days a posting stays active, by category</p>
+                <div style="position:relative;height:250px;">
+                  <canvas id="trends-duration-chart"></canvas>
+                </div>
+              </div>
+              <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;">
+                <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">Hot Roles (Last 30 Days)</h3>
+                <p style="font-size:12px;color:#a89880;margin-bottom:14px;">Roles actively posted across 3+ districts</p>
+                <div id="trends-hot-roles">
+                  <p style="color:#a89880;font-size:13px;">Loading...</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Row 3: Seasonality + Duration by district -->
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px;">
+              <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;">
+                <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">Monthly Posting Volume</h3>
+                <p style="font-size:12px;color:#a89880;margin-bottom:14px;">Seasonality — when do districts post the most?</p>
+                <div style="position:relative;height:220px;">
+                  <canvas id="trends-seasonality-chart"></canvas>
+                </div>
+              </div>
+              <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;">
+                <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">Posting Duration by District</h3>
+                <p style="font-size:12px;color:#a89880;margin-bottom:14px;">Which districts fill positions fastest?</p>
+                <div style="position:relative;height:220px;">
+                  <canvas id="trends-duration-district-chart"></canvas>
                 </div>
               </div>
             </div>
