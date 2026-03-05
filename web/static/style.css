@@ -2350,6 +2350,7 @@ input, select, button {
 
   .hero-subtitle {
     font-size: 0.9rem;
+    margin-top: 18px;
     margin-bottom: 20px;
     line-height: 1.5;
   }
@@ -3024,6 +3025,7 @@ input, select, button {
 
   .hero-subtitle {
     font-size: 0.85rem;
+    margin-top: 16px;
     margin-bottom: 16px;
   }
 
