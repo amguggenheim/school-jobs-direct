@@ -1911,7 +1911,7 @@ class PostgresDB:
             cur.execute(sql, (school_year_new,))
             for r in cur.fetchall():
                 alerts.append({
-                    "severity": "green",
+                    "severity": "info",
                     "district": r[0],
                     "message": f"Schedule maxes out at step {r[1]} — teachers reach top pay faster.",
                     "detail": "Truncated schedule",

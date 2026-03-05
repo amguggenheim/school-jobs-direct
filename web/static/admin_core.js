@@ -457,7 +457,7 @@ async function loadSalaryTrends() {
     if (alerts.length === 0) {
       alertsEl.innerHTML = '<p style="color:#a89880;font-size:13px;">No anomalies detected.</p>';
     } else {
-      const dotColors = { red: '#c0826c', yellow: '#d97706', green: '#3a6b4e' };
+      const dotColors = { red: '#c0826c', yellow: '#d97706', green: '#3a6b4e', info: '#44403c' };
       alertsEl.innerHTML = alerts.map(a => `
         <div style="display:flex;gap:10px;padding:8px 0;border-bottom:1px solid #ede8e2;">
           <span style="width:8px;height:8px;border-radius:50%;background:${dotColors[a.severity] || '#a89880'};margin-top:5px;flex-shrink:0;"></span>
