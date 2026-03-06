@@ -111,6 +111,187 @@ async def get_salary_rules(district: str):
 
 
 # ---------------------------------------------------------------------------
+# Lane fallback chain — shared constant
+# ---------------------------------------------------------------------------
+
+_LANE_FALLBACKS: dict[str, list[str]] = {
+    "PhD": ["EdD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+    "EdD": ["PhD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+    "MA+90": ["MA+60", "MA+45", "MA+30", "MA+15", "MA"],
+    "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
+    "MA+45": ["MA+30", "MA+15", "MA"],
+    "MA+30": ["MA+15", "MA"],
+    "MA+15": ["MA"],
+    "BA+90": ["BA+60", "BA+45", "BA+30", "BA+15", "BA"],
+    "BA+60": ["BA+45", "BA+30", "BA+15", "BA"],
+    "BA+45": ["BA+30", "BA+15", "BA"],
+    "BA+30": ["BA+15", "BA"],
+    "BA+15": ["BA"],
+}
+
+_STIPEND_LABELS: dict[str, str] = {
+    "nbct": "NBCT Certification",
+    "phd": "PhD/Doctoral Stipend",
+    "doctorate": "Doctoral Stipend",
+    "edd": "EdD Stipend",
+    "bilingual": "Bilingual Stipend",
+    "hard_to_fill": "Hard-to-Fill Stipend",
+    "national_board": "National Board Stipend",
+    "sped": "Special Education Stipend",
+    "special_ed": "Special Education Stipend",
+    "special_education": "Special Education Stipend",
+}
+
+
+# ---------------------------------------------------------------------------
+# Pure helpers extracted from calculate_salary
+# ---------------------------------------------------------------------------
+
+def _resolve_salary_lane(cur, db, district: str, school_year: str,
+                         credited_exp: int, lane: str):
+    """Try lane lookup with floor-match, fallback chain, and perf-lane mapping.
+
+    Returns (salary_amount, resolved_lane) or raises HTTPException(404).
+    """
+    _SALARY_SQL = (
+        "SELECT salary_amount FROM salary_schedules "
+        "WHERE district_name = %s AND school_year = %s "
+        "AND experience_years = %s AND LOWER(education_lane) = LOWER(%s)"
+    )
+
+    # 1. Try requested lane directly
+    cur.execute(_SALARY_SQL, (district, school_year, credited_exp, lane))
+    row = cur.fetchone()
+    if row:
+        return row[0], lane
+
+    # 2. Floor-match for non-standard lanes (e.g. Englewood BA+20)
+    base_deg, parsed_credits = _parse_lane(lane)
+    if parsed_credits is not None:
+        matched = db.resolve_floor_match_lane(district, school_year, base_deg, parsed_credits)
+        if matched:
+            cur.execute(_SALARY_SQL, (district, school_year, credited_exp, matched))
+            row = cur.fetchone()
+            if row:
+                return row[0], matched
+
+    # 3. Standard fallback chain
+    if lane in _LANE_FALLBACKS:
+        for fallback_lane in _LANE_FALLBACKS[lane]:
+            cur.execute(_SALARY_SQL, (district, school_year, credited_exp, fallback_lane))
+            row = cur.fetchone()
+            if row:
+                return row[0], fallback_lane
+
+    # 4. Performance-schedule mapping (e.g. Falcon D49)
+    perf_lane = _PERF_LANE_MAP.get(lane)
+    if perf_lane:
+        cur.execute(_SALARY_SQL, (district, school_year, credited_exp, perf_lane))
+        row = cur.fetchone()
+        if row:
+            return row[0], perf_lane
+
+    raise HTTPException(status_code=404, detail="Salary data not available for this combination")
+
+
+def _apply_stipends(base_salary: int, stipends: dict, *,
+                    lane: str, attempted_lane: str,
+                    nbct: bool, bilingual: bool, sped: bool,
+                    hard_to_fill: bool):
+    """Calculate stipends and sign-on bonuses from the rules stipends dict.
+
+    Returns (total_salary, applied_stipends_list, signon_bonuses_list).
+    """
+    total_salary = base_salary
+    applied = []
+    is_phd = lane == "PhD" or attempted_lane == "PhD"
+
+    if nbct and "nbct" in stipends:
+        amt = int(stipends["nbct"])
+        total_salary += amt
+        applied.append({"name": "NBCT District Bonus", "amount": amt})
+    if nbct and "nbct_pct" in stipends:
+        pct = float(stipends["nbct_pct"])
+        amt = int(base_salary * pct / 100)
+        total_salary += amt
+        applied.append({"name": f"NBCT District Bonus ({pct:.0f}% of base)", "amount": amt})
+
+    if is_phd:
+        for phd_key in ("phd", "doctorate", "edd"):
+            if phd_key in stipends:
+                amt = int(stipends[phd_key])
+                total_salary += amt
+                applied.append({"name": _STIPEND_LABELS.get(phd_key, phd_key.upper()), "amount": amt})
+                break
+
+    if bilingual and "bilingual" in stipends:
+        amt = int(stipends["bilingual"])
+        total_salary += amt
+        applied.append({"name": "Bilingual Stipend", "amount": amt})
+
+    if sped:
+        for sped_key in ("sped", "special_ed", "special_education"):
+            if sped_key in stipends:
+                amt = int(stipends[sped_key])
+                total_salary += amt
+                applied.append({"name": "Special Education Stipend", "amount": amt})
+                break
+
+    if sped:
+        for pct_key in ("sped_pct", "special_ed_pct"):
+            if pct_key in stipends:
+                pct = float(stipends[pct_key])
+                amt = int(base_salary * pct / 100)
+                total_salary += amt
+                applied.append({"name": f"SpEd Differential ({pct:.0f}% of base)", "amount": amt})
+                break
+
+    if hard_to_fill and "hard_to_fill" in stipends:
+        amt = int(stipends["hard_to_fill"])
+        total_salary += amt
+        applied.append({"name": "Hard-to-Fill Stipend", "amount": amt})
+
+    signon = []
+    if "hiring_bonus" in stipends and int(stipends.get("hiring_bonus") or 0) > 0:
+        signon.append({"name": "New Teacher Hiring Bonus", "amount": int(stipends["hiring_bonus"])})
+    for condition, keys, label in [
+        (sped, ("sped_signon", "special_ed_signon"), "SpEd Sign-On Bonus"),
+        (bilingual, ("bilingual_signon",), "Bilingual Sign-On Bonus"),
+        (nbct, ("nbct_signon",), "NBCT Sign-On Bonus"),
+        (hard_to_fill, ("hard_to_fill_signon", "htf_signon"), "Hard-to-Fill Sign-On Bonus"),
+        (is_phd, ("phd_signon",), "PhD Sign-On Bonus"),
+    ]:
+        if condition:
+            for k in keys:
+                if k in stipends:
+                    signon.append({"name": label, "amount": int(stipends[k])})
+                    break
+
+    return total_salary, applied, signon
+
+
+def _build_salary_notes(district: str, lane: str, attempted_lane: str,
+                        experience: int, years_credited: int,
+                        max_exp) -> str:
+    """Assemble the user-facing notes string."""
+    notes = ""
+    if experience > years_credited:
+        notes = (f"Experience capped at {max_exp} years for new hires. "
+                 f"Your {experience} years of experience will be credited as {years_credited} years.")
+
+    if attempted_lane != lane:
+        lane_note = f" This district's highest education lane is {attempted_lane}."
+        notes = notes + lane_note if notes else lane_note.strip()
+
+    if district == "Cherry Creek School District":
+        ccsd_note = (" If you are in a hard-to-hire position, you may be granted "
+                     "additional years of experience beyond the standard cap.")
+        notes = notes + ccsd_note if notes else ccsd_note.strip()
+
+    return notes
+
+
+# ---------------------------------------------------------------------------
 # POST /api/calculate-salary
 # ---------------------------------------------------------------------------
 
@@ -120,7 +301,7 @@ async def calculate_salary(body: dict):
     district = body.get("district")
     experience = int(body.get("experience", 0))
     lane = body.get("lane")
-    credits = body.get("credits")  # exact graduate credits — enables floor-match when present
+    credits = body.get("credits")
     if credits is not None:
         credits = int(credits)
     nbct = body.get("nbct", False)
@@ -131,15 +312,15 @@ async def calculate_salary(body: dict):
     if not district or not lane:
         raise HTTPException(status_code=400, detail="District and lane are required")
 
-    # Validate input experience before processing
     try:
         validate_experience_years(experience)
     except SalaryValidationError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
     try:
-        # Get rules — always use the current school year for salary calculations
-        with _get_db()._cursor() as cur:
+        db = _get_db()
+        with db._cursor() as cur:
+            # Fetch rules for current school year
             cur.execute(
                 "SELECT max_entry_experience, stipends, school_year, extra_rules FROM salary_rules "
                 "WHERE district_name = %s AND school_year = %s",
@@ -151,7 +332,6 @@ async def calculate_salary(body: dict):
                 stipends = stipends_json or {}
                 extra_rules = extra_rules_json or {}
             else:
-                # No rules row — fall back to salary_schedules for school year
                 cur.execute(
                     "SELECT school_year FROM salary_schedules WHERE district_name = %s "
                     "ORDER BY (school_year = %s) DESC, school_year DESC LIMIT 1",
@@ -165,196 +345,38 @@ async def calculate_salary(body: dict):
                 stipends = {}
                 extra_rules = {}
 
-            # Apply max experience rule — use hard-to-fill max if eligible
+            # Apply experience cap
             htf_max = extra_rules.get("hard_to_fill_max_experience") if hard_to_fill else None
             if isinstance(htf_max, dict):
                 htf_max = htf_max.get("v")
             effective_max = htf_max if (htf_max is not None and isinstance(htf_max, (int, float))) else max_exp
             credited_exp = min(experience, effective_max) if effective_max else experience
-            years_credited = credited_exp  # save year-based cap before step conversion
+            years_credited = credited_exp  # snapshot before step conversion
             credited_exp = _apply_experience_to_step(credited_exp, extra_rules)
 
-            # Floor-match lane: when the caller supplies exact graduate credits,
-            # resolve to the highest lane whose threshold ≤ user's credits.
-            # E.g. user has BA+22 → matches BA+18 if that's the highest ≤ 22 available.
+            # Floor-match lane from exact graduate credits
             if credits is not None:
                 base_deg, _ = _parse_lane(lane)
-                matched_lane = _get_db().resolve_floor_match_lane(district, school_year, base_deg, credits)
+                matched_lane = db.resolve_floor_match_lane(district, school_year, base_deg, credits)
                 if matched_lane:
                     lane = matched_lane
 
-            # Get base salary with fallback for unavailable lanes
-            # If PhD not available, try MA+90, then MA+60, etc.
-            lane_fallbacks = {
-                "PhD": ["EdD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-                "EdD": ["PhD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-                "MA+90": ["MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-                "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
-                "MA+45": ["MA+30", "MA+15", "MA"],
-                "MA+30": ["MA+15", "MA"],
-                "MA+15": ["MA"],
-                "BA+90": ["BA+60", "BA+45", "BA+30", "BA+15", "BA"],
-                "BA+60": ["BA+45", "BA+30", "BA+15", "BA"],
-                "BA+45": ["BA+30", "BA+15", "BA"],
-                "BA+30": ["BA+15", "BA"],
-                "BA+15": ["BA"],
-            }
-
-            attempted_lane = lane
-            salary_row = None
-
-            # Try requested lane first (case-insensitive to handle varied import formats)
-            cur.execute(
-                "SELECT salary_amount FROM salary_schedules WHERE district_name = %s AND school_year = %s AND experience_years = %s AND LOWER(education_lane) = LOWER(%s)",
-                (district, school_year, credited_exp, lane)
+            # Resolve salary lane (with fallback chain)
+            base_salary, attempted_lane = _resolve_salary_lane(
+                cur, db, district, school_year, credited_exp, lane
             )
-            salary_row = cur.fetchone()
 
-            # Floor-match first — precise for districts with non-standard lanes (e.g. Englewood BA+20)
-            if not salary_row:
-                base_deg, parsed_credits = _parse_lane(lane)
-                if parsed_credits is not None:
-                    matched = _get_db().resolve_floor_match_lane(district, school_year, base_deg, parsed_credits)
-                    if matched:
-                        cur.execute(
-                            "SELECT salary_amount FROM salary_schedules WHERE district_name = %s AND school_year = %s AND experience_years = %s AND LOWER(education_lane) = LOWER(%s)",
-                            (district, school_year, credited_exp, matched)
-                        )
-                        salary_row = cur.fetchone()
-                        if salary_row:
-                            attempted_lane = matched
-
-            # Standard fallback chain if floor-match didn't work
-            if not salary_row and lane in lane_fallbacks:
-                for fallback_lane in lane_fallbacks[lane]:
-                    cur.execute(
-                        "SELECT salary_amount FROM salary_schedules WHERE district_name = %s AND school_year = %s AND experience_years = %s AND LOWER(education_lane) = LOWER(%s)",
-                        (district, school_year, credited_exp, fallback_lane)
-                    )
-                    salary_row = cur.fetchone()
-                    if salary_row:
-                        attempted_lane = fallback_lane
-                        break
-
-            # Performance-schedule districts (e.g. Falcon D49) use non-standard lane names
-            if not salary_row:
-                perf_lane = _PERF_LANE_MAP.get(lane)
-                if perf_lane:
-                    cur.execute(
-                        "SELECT salary_amount FROM salary_schedules WHERE district_name = %s "
-                        "AND school_year = %s AND experience_years = %s AND LOWER(education_lane) = LOWER(%s)",
-                        (district, school_year, credited_exp, perf_lane),
-                    )
-                    salary_row = cur.fetchone()
-                    if salary_row:
-                        attempted_lane = perf_lane
-
-            if not salary_row:
-                raise HTTPException(status_code=404, detail="Salary data not available for this combination")
-
-            base_salary = salary_row[0]
-            total_salary = base_salary
-            applied_stipends = []
-
-            # Add qualifying stipends
-            _STIPEND_LABELS = {
-                "nbct": "NBCT Certification",
-                "phd": "PhD/Doctoral Stipend",
-                "doctorate": "Doctoral Stipend",
-                "edd": "EdD Stipend",
-                "bilingual": "Bilingual Stipend",
-                "hard_to_fill": "Hard-to-Fill Stipend",
-                "national_board": "National Board Stipend",
-                "sped": "Special Education Stipend",
-                "special_ed": "Special Education Stipend",
-                "special_education": "Special Education Stipend",
-            }
-            if nbct and "nbct" in stipends:
-                nbct_amount = int(stipends["nbct"])
-                total_salary += nbct_amount
-                applied_stipends.append({"name": "NBCT District Bonus", "amount": nbct_amount})
-            if nbct and "nbct_pct" in stipends:
-                pct = float(stipends["nbct_pct"])
-                pct_amount = int(base_salary * pct / 100)
-                total_salary += pct_amount
-                applied_stipends.append({"name": f"NBCT District Bonus ({pct:.0f}% of base)", "amount": pct_amount})
-
-            # PhD/doctoral stipend applies if the user is in the PhD lane
-            if lane == "PhD" or attempted_lane == "PhD":
-                for phd_key in ("phd", "doctorate", "edd"):
-                    if phd_key in stipends:
-                        phd_amount = int(stipends[phd_key])
-                        total_salary += phd_amount
-                        applied_stipends.append({
-                            "name": _STIPEND_LABELS.get(phd_key, phd_key.upper()),
-                            "amount": phd_amount,
-                        })
-                        break  # Only one PhD-type stipend
-
-            # Bilingual stipend applies if user holds a bilingual/EL endorsement
-            if bilingual and "bilingual" in stipends:
-                bilingual_amount = int(stipends["bilingual"])
-                total_salary += bilingual_amount
-                applied_stipends.append({"name": "Bilingual Stipend", "amount": bilingual_amount})
-
-            # SpEd flat stipend
-            if sped:
-                for sped_key in ("sped", "special_ed", "special_education"):
-                    if sped_key in stipends:
-                        sped_amount = int(stipends[sped_key])
-                        total_salary += sped_amount
-                        applied_stipends.append({"name": "Special Education Stipend", "amount": sped_amount})
-                        break
-
-            # SpEd percentage differential (e.g. 15% of base — stored as integer 15)
-            if sped:
-                for pct_key in ("sped_pct", "special_ed_pct"):
-                    if pct_key in stipends:
-                        pct = float(stipends[pct_key])
-                        pct_amount = int(base_salary * pct / 100)
-                        total_salary += pct_amount
-                        applied_stipends.append({"name": f"SpEd Differential ({pct:.0f}% of base)", "amount": pct_amount})
-                        break
-
-            # Hard-to-fill stipend applies if user is licensed in a shortage subject
-            if hard_to_fill and "hard_to_fill" in stipends:
-                htf_amount = int(stipends["hard_to_fill"])
-                total_salary += htf_amount
-                applied_stipends.append({"name": "Hard-to-Fill Stipend", "amount": htf_amount})
-
-            # Collect sign-on bonuses — displayed separately, never added to annual salary
-            signon_bonuses = []
-            # General hiring bonus applies to all incoming teachers unconditionally
-            if "hiring_bonus" in stipends and int(stipends.get("hiring_bonus") or 0) > 0:
-                signon_bonuses.append({"name": "New Teacher Hiring Bonus", "amount": int(stipends["hiring_bonus"])})
-            _SIGNON_CHECKS = [
-                (sped, ("sped_signon", "special_ed_signon"), "SpEd Sign-On Bonus"),
-                (bilingual, ("bilingual_signon",), "Bilingual Sign-On Bonus"),
-                (nbct, ("nbct_signon",), "NBCT Sign-On Bonus"),
-                (hard_to_fill, ("hard_to_fill_signon", "htf_signon"), "Hard-to-Fill Sign-On Bonus"),
-                (lane == "PhD" or attempted_lane == "PhD", ("phd_signon",), "PhD Sign-On Bonus"),
-            ]
-            for condition, keys, label in _SIGNON_CHECKS:
-                if condition:
-                    for k in keys:
-                        if k in stipends:
-                            signon_bonuses.append({"name": label, "amount": int(stipends[k])})
-                            break
+            # Calculate stipends
+            total_salary, applied_stipends, signon_bonuses = _apply_stipends(
+                base_salary, stipends,
+                lane=lane, attempted_lane=attempted_lane,
+                nbct=nbct, bilingual=bilingual, sped=sped, hard_to_fill=hard_to_fill,
+            )
 
             # Build notes
-            notes = ""
-            if experience > years_credited:
-                notes = f"Experience capped at {max_exp} years for new hires. Your {experience} years of experience will be credited as {years_credited} years."
-
-            # Add note if lane was adjusted
-            if attempted_lane != lane:
-                lane_note = f" This district's highest education lane is {attempted_lane}."
-                notes = notes + lane_note if notes else lane_note.strip()
-
-            # Add CCSD hard-to-hire note
-            if district == "Cherry Creek School District":
-                ccsd_note = " If you are in a hard-to-hire position, you may be granted additional years of experience beyond the standard cap."
-                notes = notes + ccsd_note if notes else ccsd_note.strip()
+            notes = _build_salary_notes(
+                district, lane, attempted_lane, experience, years_credited, max_exp
+            )
 
             result = {
                 "district": district,
@@ -371,15 +393,11 @@ async def calculate_salary(body: dict):
                 "notes": notes
             }
 
-            # Validate result before returning to user
             try:
                 validate_salary_calculation_result(result)
             except SalaryValidationError as e:
                 logger.error(f"Salary validation failed: {e}")
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"Data integrity error: {str(e)}"
-                )
+                raise HTTPException(status_code=500, detail=f"Data integrity error: {str(e)}")
 
             return result
     except HTTPException:
