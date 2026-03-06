@@ -321,7 +321,7 @@ class TestDistrictRequest:
         import web.app as app_mod
         with (
             patch.object(app_mod.db, "add_district_request"),
-            patch.object(app_mod, "_brevo_send", return_value=True),
+            patch("web.routes.subscribers._brevo_send", return_value=True),
             patch.dict(os.environ, {"ADMIN_EMAIL": "admin@test.com"}),
         ):
             r = client.post("/api/districts/request",
@@ -332,7 +332,7 @@ class TestDistrictRequest:
         import web.app as app_mod
         with (
             patch.object(app_mod.db, "add_district_request") as mock_add,
-            patch.object(app_mod, "_brevo_send", return_value=True),
+            patch("web.routes.subscribers._brevo_send", return_value=True),
             patch.dict(os.environ, {"ADMIN_EMAIL": ""}),
         ):
             client.post("/api/districts/request", json={
@@ -358,7 +358,7 @@ class TestContact:
     def test_returns_201_with_admin_email(self, client):
         import web.app as app_mod
         with (
-            patch.object(app_mod, "_brevo_send", return_value=True),
+            patch("web.routes.subscribers._brevo_send", return_value=True),
             patch.dict(os.environ, {"ADMIN_EMAIL": "admin@test.com"}),
         ):
             r = client.post("/api/contact",

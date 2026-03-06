@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import collections
 import logging
+import threading
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -27,6 +28,7 @@ class JobTracker:
 
     def __init__(self, db: Any) -> None:
         self._db = db
+        self._lock = threading.Lock()
         self._cache: Dict[str, dict] = {}       # job_id → payload
         self._meta: Dict[str, dict] = {}         # job_id → {job_type, created_at}
         self._dirty: set = set()                 # job_ids needing DB flush
@@ -38,12 +40,13 @@ class JobTracker:
 
     def create(self, job_id: str, job_type: str, payload: dict) -> dict:
         """Create a new tracked job. Writes to cache AND DB immediately."""
-        self._cache[job_id] = payload
-        self._meta[job_id] = {
-            "job_type": job_type,
-            "created_at": datetime.now(timezone.utc),
-        }
-        self._dirty.discard(job_id)
+        with self._lock:
+            self._cache[job_id] = payload
+            self._meta[job_id] = {
+                "job_type": job_type,
+                "created_at": datetime.now(timezone.utc),
+            }
+            self._dirty.discard(job_id)
         try:
             status = payload.get("status", "running")
             self._db.upsert_job_tracking(job_id, job_type, status, payload)
@@ -53,21 +56,23 @@ class JobTracker:
 
     def get(self, job_id: str) -> Optional[dict]:
         """Get a job payload. Cache-first, falls back to DB."""
-        if job_id in self._cache:
-            return self._cache[job_id]
+        with self._lock:
+            if job_id in self._cache:
+                return self._cache[job_id]
         # DB fallback
         try:
             row = self._db.get_job_tracking(job_id)
             if row:
                 payload = row["payload"]
-                self._cache[job_id] = payload
-                self._meta[job_id] = {
-                    "job_type": row["job_type"],
-                    "created_at": row["created_at"],
-                }
                 # Reconstruct deque for log_lines if present
                 if "log_lines" in payload and isinstance(payload["log_lines"], list):
                     payload["log_lines"] = collections.deque(payload["log_lines"], maxlen=500)
+                with self._lock:
+                    self._cache[job_id] = payload
+                    self._meta[job_id] = {
+                        "job_type": row["job_type"],
+                        "created_at": row["created_at"],
+                    }
                 return payload
         except Exception as exc:
             logger.warning("JobTracker: DB read failed for get(%s): %s", job_id, exc)
@@ -79,16 +84,18 @@ class JobTracker:
         Callers can mutate the returned dict directly. Call flush() later
         to persist changes to DB.
         """
-        if job_id in self._cache:
-            return self._cache[job_id]
+        with self._lock:
+            if job_id in self._cache:
+                return self._cache[job_id]
         # Try loading from DB first
         return self.get(job_id)
 
     def update(self, job_id: str, **fields: Any) -> None:
         """Update fields on a cached job. Marks dirty (call flush() to persist)."""
-        if job_id in self._cache:
-            self._cache[job_id].update(fields)
-            self._dirty.add(job_id)
+        with self._lock:
+            if job_id in self._cache:
+                self._cache[job_id].update(fields)
+                self._dirty.add(job_id)
 
     def flush(self, job_id: str) -> None:
         """Persist a cached job to the database."""
@@ -133,15 +140,16 @@ class JobTracker:
     def purge_old(self, max_age_hours: int = 48) -> int:
         """Remove jobs older than max_age_hours from cache and DB."""
         now = datetime.now(timezone.utc)
-        expired = []
-        for jid, meta in list(self._meta.items()):
-            created = meta.get("created_at")
-            if created and (now - created).total_seconds() > max_age_hours * 3600:
-                expired.append(jid)
-        for jid in expired:
-            self._cache.pop(jid, None)
-            self._meta.pop(jid, None)
-            self._dirty.discard(jid)
+        with self._lock:
+            expired = []
+            for jid, meta in list(self._meta.items()):
+                created = meta.get("created_at")
+                if created and (now - created).total_seconds() > max_age_hours * 3600:
+                    expired.append(jid)
+            for jid in expired:
+                self._cache.pop(jid, None)
+                self._meta.pop(jid, None)
+                self._dirty.discard(jid)
 
         db_purged = 0
         try:

@@ -829,7 +829,7 @@ class TestSubscribersEndpoint:
         mock_db.get_jobs_for_subscriber.return_value = []
 
         with patch("web.app.db", mock_db), \
-             patch("web.app._brevo_send", return_value=True):
+             patch("web.routes.subscribers._brevo_send", return_value=True):
             resp = client.post("/api/subscribers", json={
                 "email": "teacher@school.edu", "frequency": "daily",
             })
@@ -870,7 +870,7 @@ class TestSubscribersEndpoint:
         mock_db.get_jobs_for_subscriber.return_value = []
 
         with patch("web.app.db", mock_db), \
-             patch("web.app._brevo_send", return_value=True):
+             patch("web.routes.subscribers._brevo_send", return_value=True):
             resp = client.post("/api/subscribers", json={
                 "email": "t@t.com", "frequency": "weekly",
                 "districts": ["Denver Public Schools"],

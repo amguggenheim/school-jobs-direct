@@ -203,7 +203,8 @@ def _resume_artemis(app_module: Any, tracker: Any, job_id: str, payload: dict) -
             d = loaded[0]
             job["log_lines"].append(f"District: {d['name']} (portal: {d.get('portal_type', 'web-only')})")
 
-            current_year = 2026
+            from web.routes.salary import current_calendar_year
+            current_year = current_calendar_year()
             target_years = list(range(current_year - 3, current_year + 1))
 
             def _progress(msg):

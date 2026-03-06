@@ -34,6 +34,11 @@ router = APIRouter()
 
 CURRENT_SCHOOL_YEAR = "2025-2026"
 
+def current_calendar_year() -> int:
+    """Return the current calendar year. Centralized to avoid hardcoded years."""
+    from datetime import date
+    return date.today().year
+
 # Performance-based districts (e.g. Falcon D49) use non-standard education lane names.
 # This map converts any standard lane selector to the nearest performance lane name.
 _PERF_LANE_MAP: dict[str, str] = {

@@ -5,6 +5,7 @@ Refactored from the 354-line send_exclusion_audit() God function
 into a clean, testable, composable HTML builder.
 """
 import logging
+from html import escape as _esc
 from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
@@ -28,7 +29,7 @@ class EmailReportBuilder:
         if not districts:
             return self
 
-        disabled_items = "".join(f"<li>{d}</li>" for d in sorted(districts))
+        disabled_items = "".join(f"<li>{_esc(d)}</li>" for d in sorted(districts))
         html = (
             f"<h2 style='color:#c0392b;margin-top:32px;'>Auto-Disabled &mdash; "
             f"{len(districts)} District(s)</h2>"
@@ -52,9 +53,9 @@ class EmailReportBuilder:
         for name, old_url, new_url in sorted(updates, key=lambda x: x[0]):
             url_rows += (
                 f"<tr>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{name}</td>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'><code>{old_url}</code></td>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'><code>{new_url}</code></td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{_esc(name)}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'><code>{_esc(old_url)}</code></td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'><code>{_esc(new_url)}</code></td>"
                 f"</tr>"
             )
 
@@ -80,7 +81,7 @@ class EmailReportBuilder:
         if not districts:
             return self
 
-        district_items = "".join(f"<li>{d}</li>" for d in sorted(districts))
+        district_items = "".join(f"<li>{_esc(d)}</li>" for d in sorted(districts))
         html = (
             f"<h2 style='color:#c0392b;margin-top:32px;'>Scraper Health &mdash; "
             f"{len(districts)} Districts Returned 0 Jobs</h2>"
@@ -104,7 +105,7 @@ class EmailReportBuilder:
             pct = round((1 - curr / prev) * 100) if prev else 0
             stale_rows += (
                 f"<tr>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{name}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{_esc(name)}</td>"
                 f"<td style='padding:8px;border-bottom:1px solid #eee;'>{prev}</td>"
                 f"<td style='padding:8px;border-bottom:1px solid #eee;'>{curr}</td>"
                 f"<td style='padding:8px;border-bottom:1px solid #eee;color:#c0392b;'>-{pct}%</td>"
@@ -189,9 +190,9 @@ class EmailReportBuilder:
             summary_rows += (
                 f"<tr style='background:{row_bg};'>"
                 f"<td style='padding:6px 10px;border-bottom:1px solid #e0e0e0;font-size:16px;width:30px;'>{flag}</td>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #e0e0e0;font-weight:600;'>{name}</td>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #e0e0e0;color:#666;'>{scraper}</td>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #e0e0e0;'>{status}</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #e0e0e0;font-weight:600;'>{_esc(name)}</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #e0e0e0;color:#666;'>{_esc(scraper)}</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #e0e0e0;'>{_esc(status)}</td>"
                 f"</tr>"
             )
 
@@ -229,9 +230,9 @@ class EmailReportBuilder:
         for title, district, term in sorted(excluded_jobs, key=lambda x: x[1]):
             rows_html += (
                 f"<tr>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{title}</td>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{district}</td>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'><code>{term}</code></td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{_esc(title)}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{_esc(district)}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'><code>{_esc(term)}</code></td>"
                 f"</tr>"
             )
 
@@ -263,8 +264,8 @@ class EmailReportBuilder:
         for title, district in sorted(missing_jobs, key=lambda x: x[1]):
             missing_rows += (
                 f"<tr>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{title}</td>"
-                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{district}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{_esc(title)}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{_esc(district)}</td>"
                 f"</tr>"
             )
 
@@ -297,9 +298,9 @@ class EmailReportBuilder:
             for j in by_district[district]:
                 aged_rows += (
                     f"<tr>"
-                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{j['title']}</td>"
-                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{district}</td>"
-                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{j['date']}</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{_esc(j['title'])}</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{_esc(district)}</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{_esc(str(j['date']))}</td>"
                     f"</tr>"
                 )
 
@@ -332,9 +333,9 @@ class EmailReportBuilder:
             created = str(s.get("created_at", ""))[:10]
             sub_rows += (
                 f"<tr>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{email}</td>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{freq}</td>"
-                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{created}</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{_esc(email)}</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{_esc(freq)}</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>{_esc(created)}</td>"
                 f"</tr>"
             )
 

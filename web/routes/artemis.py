@@ -19,6 +19,8 @@ import uuid as _uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from web.routes.salary import current_calendar_year
+
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
@@ -294,7 +296,7 @@ async def artemis_run_start(request: Request, background_tasks: BackgroundTasks)
             job["log_lines"].append(f"Portal type: {portal}")
 
             # Build target years from years_back
-            current_year = 2026
+            current_year = current_calendar_year()
             target_years = list(range(current_year - years_back, current_year + 1))
             job["log_lines"].append(f"Target years: {target_years}")
 

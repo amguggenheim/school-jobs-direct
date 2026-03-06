@@ -11,7 +11,6 @@ import time as _time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, List, Optional
-from urllib.parse import quote
 
 # Ensure project root is on sys.path so we can import sibling packages.
 _PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
@@ -19,19 +18,16 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from contextlib import asynccontextmanager
-from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, field_validator
+
 from starlette.concurrency import run_in_threadpool
 
-from storage.postgres_db import PostgresDB, _generate_job_id, _parse_lane
-from storage.models import JobListing
-from utils.sender import send_email as _brevo_send
-from utils.salary_utils import lane_sort_key as _lane_sort_key, parse_filename_hint as _parse_filename_hint
+from storage.postgres_db import PostgresDB
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -1519,15 +1515,8 @@ from web.services.email_cron import send_subscriber_emails, send_daily_stats_ema
 # APScheduler startup
 # ---------------------------------------------------------------------------
 
-async def _startup_event() -> None:
-    """Seed districts and start the background scraper if enabled."""
-    # Always seed districts from YAML
-    try:
-        seed_districts_from_yaml()
-    except Exception as exc:
-        logger.error("Failed to seed districts: %s", exc)
-
-    # Restore last scrape result from DB so admin dashboard isn't blank after restart
+def _restore_scrape_state() -> None:
+    """Restore last scrape result from DB so admin dashboard isn't blank after restart."""
     global _last_scrape_result, _last_scrape_timestamp
     try:
         saved = db.load_scrape_summary()
@@ -1538,6 +1527,9 @@ async def _startup_event() -> None:
     except Exception as exc:
         logger.warning("Could not restore scrape summary from DB: %s", exc)
 
+
+def _cleanup_database() -> None:
+    """Run startup DB maintenance: clean titles, purge exclusions/old records."""
     # Clean corrupted job titles (JavaScript document.write artifacts)
     try:
         with db._cursor() as cur:
@@ -1555,13 +1547,11 @@ async def _startup_event() -> None:
     except Exception as exc:
         logger.error("Failed to clean corrupted titles: %s", exc)
 
-    # Purge jobs matching current exclusion terms
     try:
         purge_excluded_jobs()
     except Exception as exc:
         logger.error("Failed to purge excluded jobs: %s", exc)
 
-    # Purge jobs older than 90 days
     try:
         deleted = db.purge_old_records(days=90)
         if deleted:
@@ -1569,7 +1559,6 @@ async def _startup_event() -> None:
     except Exception as exc:
         logger.error("Failed to purge old records: %s", exc)
 
-    # Purge old job tracking records (>48h)
     try:
         purged = job_tracker.purge_old(48)
         if purged:
@@ -1577,15 +1566,10 @@ async def _startup_event() -> None:
     except Exception as exc:
         logger.error("Failed to purge job tracking: %s", exc)
 
-    # Purge scrape_runs older than 90 days
-    try:
-        purged = db.purge_old_scrape_runs(keep_days=90)
-        if purged:
-            logger.info("Purged %d scrape_runs older than 90 days.", purged)
-    except Exception as exc:
-        logger.error("Failed to purge old scrape_runs: %s", exc)
 
-    # Resume interrupted background tasks (extractions, Artemis runs) after deploy
+
+def _resume_background_tasks() -> None:
+    """Resume interrupted background tasks (extractions, Artemis runs) after deploy."""
     try:
         import web.app as _self_module
         from web.services.task_resumption import resume_interrupted_tasks
@@ -1595,14 +1579,12 @@ async def _startup_event() -> None:
     except Exception as exc:
         logger.warning("Task resumption failed (non-fatal): %s", exc)
 
-    if os.environ.get("RUN_SCRAPER", "").lower() != "true":
-        logger.info("RUN_SCRAPER is not enabled; background scraper will not run.")
-        return
 
+def _configure_scheduler() -> None:
+    """Set up APScheduler with scrape cron, email cron, and maintenance jobs."""
     from apscheduler.schedulers.background import BackgroundScheduler
 
     global _scheduler
-    # Support multiple scrape times via SCRAPE_TIMES (comma-separated) or legacy SCRAPE_TIME
     scrape_times_raw = os.environ.get("SCRAPE_TIMES", "") or os.environ.get("SCRAPE_TIME", "08:00")
     scrape_entries = [t.strip() for t in scrape_times_raw.split(",") if t.strip()]
     if not scrape_entries:
@@ -1619,22 +1601,11 @@ async def _startup_event() -> None:
         scheduler.add_job(run_scrape, "cron", hour=hour, minute=minute, id=f"scrape_{idx}")
         logger.info("Scheduled scrape at %02d:%02d UTC.", hour, minute)
 
-    # Daily stats email at 07:00 UTC (before most US users wake up)
     scheduler.add_job(send_daily_stats_email, "cron", hour=7, minute=0, id="daily_stats")
-    logger.info("Scheduled daily stats email at 07:00 UTC.")
-
-    # Subscriber alert emails once daily at 08:30 UTC (after morning scrape finishes)
     scheduler.add_job(send_subscriber_emails, "cron", hour=8, minute=30, id="daily_subscriber_emails")
-    logger.info("Scheduled subscriber alert emails at 08:30 UTC.")
-
-    # Purge old job tracking records every 6 hours
     scheduler.add_job(job_tracker.purge_old, "interval", hours=6, args=[48], id="purge_job_tracking")
-
-    # Auto-repair probe: daily at 03:00 UTC, test broken districts and clear if recovered
     scheduler.add_job(auto_repair_probe, "cron", hour=3, minute=0, id="auto_repair_probe")
-    logger.info("Scheduled auto-repair probe at 03:00 UTC.")
 
-    # Also run once at startup after a 30-second delay.
     scheduler.add_job(
         run_scrape,
         "date",
@@ -1646,6 +1617,24 @@ async def _startup_event() -> None:
         "Background scraper scheduled: %d daily runs, initial run in 30 seconds.",
         len(scrape_entries),
     )
+
+
+async def _startup_event() -> None:
+    """Seed districts, clean DB, resume tasks, and start the background scraper."""
+    try:
+        seed_districts_from_yaml()
+    except Exception as exc:
+        logger.error("Failed to seed districts: %s", exc)
+
+    _restore_scrape_state()
+    _cleanup_database()
+    _resume_background_tasks()
+
+    if os.environ.get("RUN_SCRAPER", "").lower() != "true":
+        logger.info("RUN_SCRAPER is not enabled; background scraper will not run.")
+        return
+
+    _configure_scheduler()
 
 
 async def _shutdown_event() -> None:

@@ -44,7 +44,8 @@ def _app():
 class TestParseLane:
     @pytest.fixture(autouse=True)
     def _import(self, _app):
-        self.fn = _app._parse_lane
+        from storage.postgres_db import _parse_lane
+        self.fn = _parse_lane
 
     def test_ba_returns_ba_none(self):
         assert self.fn("BA") == ("BA", None)

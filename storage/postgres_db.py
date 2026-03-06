@@ -222,6 +222,17 @@ CREATE TABLE IF NOT EXISTS job_tracking (
 );
 CREATE INDEX IF NOT EXISTS idx_job_tracking_type_status ON job_tracking (job_type, status);
 CREATE INDEX IF NOT EXISTS idx_job_tracking_created ON job_tracking (created_at);
+
+CREATE TABLE IF NOT EXISTS scraper_failures (
+    id              SERIAL PRIMARY KEY,
+    district_name   TEXT NOT NULL,
+    scraper_type    TEXT NOT NULL,
+    error_message   TEXT DEFAULT '',
+    error_type      TEXT DEFAULT 'unknown',
+    failed_at       TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_scraper_failures_district_time
+    ON scraper_failures (district_name, failed_at DESC);
 """
 
 # ---------------------------------------------------------------------------
@@ -681,96 +692,37 @@ class PostgresDB:
     # Jobs
     # ------------------------------------------------------------------
 
-    def upsert_job(self, job: JobListing) -> bool:
-        """Insert a new job or update *last_seen* if it already exists.
+    _UPSERT_JOB_SQL = """
+        INSERT INTO jobs (
+            job_id, district, title, url, category, location,
+            posted_date, closing_date, description_snippet,
+            first_seen, last_seen, is_active, notified
+        ) VALUES (
+            %s, %s, %s, %s, %s, %s,
+            %s, %s, %s,
+            %s, %s, TRUE, %s
+        )
+        ON CONFLICT (job_id) DO UPDATE
+            SET last_seen           = EXCLUDED.last_seen,
+                is_active           = TRUE,
+                url                 = EXCLUDED.url,
+                category            = COALESCE(NULLIF(EXCLUDED.category, ''), jobs.category),
+                location            = COALESCE(NULLIF(EXCLUDED.location, ''), jobs.location),
+                posted_date         = COALESCE(NULLIF(EXCLUDED.posted_date, ''), jobs.posted_date),
+                closing_date        = COALESCE(NULLIF(EXCLUDED.closing_date, ''), jobs.closing_date),
+                description_snippet = COALESCE(NULLIF(EXCLUDED.description_snippet, ''), jobs.description_snippet),
+                notified            = CASE
+                                        WHEN jobs.is_active = FALSE THEN FALSE
+                                        ELSE jobs.notified
+                                      END
+        RETURNING (xmax = 0) AS is_new;
+    """
 
-        Returns ``True`` when the job is brand-new, ``False`` on update.
-        On conflict, is_active is always reset to TRUE (handles reactivation).
-        notified is reset to FALSE if the job was previously inactive so that
-        subscribers are alerted about the reposted opening.
-        """
+    def _upsert_job_exec(self, job: JobListing, cur) -> bool:
+        """Execute the upsert SQL on the given cursor. Returns True if new."""
         now = _now()
         job_id = job.job_id or _generate_job_id(job.district, job.title, job.url, job.location or "")
-
-        sql = """
-            INSERT INTO jobs (
-                job_id, district, title, url, category, location,
-                posted_date, closing_date, description_snippet,
-                first_seen, last_seen, is_active, notified
-            ) VALUES (
-                %s, %s, %s, %s, %s, %s,
-                %s, %s, %s,
-                %s, %s, TRUE, %s
-            )
-            ON CONFLICT (job_id) DO UPDATE
-                SET last_seen           = EXCLUDED.last_seen,
-                    is_active           = TRUE,
-                    url                 = EXCLUDED.url,
-                    category            = COALESCE(NULLIF(EXCLUDED.category, ''), jobs.category),
-                    location            = COALESCE(NULLIF(EXCLUDED.location, ''), jobs.location),
-                    posted_date         = COALESCE(NULLIF(EXCLUDED.posted_date, ''), jobs.posted_date),
-                    closing_date        = COALESCE(NULLIF(EXCLUDED.closing_date, ''), jobs.closing_date),
-                    description_snippet = COALESCE(NULLIF(EXCLUDED.description_snippet, ''), jobs.description_snippet),
-                    notified            = CASE
-                                            WHEN jobs.is_active = FALSE THEN FALSE
-                                            ELSE jobs.notified
-                                          END
-            RETURNING (xmax = 0) AS is_new;
-        """
-
-        with self._cursor() as cur:
-            cur.execute(sql, (
-                job_id,
-                job.district,
-                job.title,
-                job.url,
-                job.category or "",
-                job.location or "",
-                job.posted_date or None,
-                job.closing_date or None,
-                job.description_snippet or "",
-                now,
-                now,
-                job.notified,
-            ))
-            row = cur.fetchone()
-            return bool(row and row[0])
-
-    def upsert_job_cur(self, job: JobListing, cur) -> bool:
-        """Upsert a job using an externally provided cursor.
-
-        Identical to ``upsert_job`` but uses the caller's cursor so the
-        operation participates in an existing transaction.  Returns ``True``
-        when the row is brand-new.
-        """
-        now = _now()
-        job_id = job.job_id or _generate_job_id(job.district, job.title, job.url, job.location or "")
-        sql = """
-            INSERT INTO jobs (
-                job_id, district, title, url, category, location,
-                posted_date, closing_date, description_snippet,
-                first_seen, last_seen, is_active, notified
-            ) VALUES (
-                %s, %s, %s, %s, %s, %s,
-                %s, %s, %s,
-                %s, %s, TRUE, %s
-            )
-            ON CONFLICT (job_id) DO UPDATE
-                SET last_seen           = EXCLUDED.last_seen,
-                    is_active           = TRUE,
-                    url                 = EXCLUDED.url,
-                    category            = COALESCE(NULLIF(EXCLUDED.category, ''), jobs.category),
-                    location            = COALESCE(NULLIF(EXCLUDED.location, ''), jobs.location),
-                    posted_date         = COALESCE(NULLIF(EXCLUDED.posted_date, ''), jobs.posted_date),
-                    closing_date        = COALESCE(NULLIF(EXCLUDED.closing_date, ''), jobs.closing_date),
-                    description_snippet = COALESCE(NULLIF(EXCLUDED.description_snippet, ''), jobs.description_snippet),
-                    notified            = CASE
-                                            WHEN jobs.is_active = FALSE THEN FALSE
-                                            ELSE jobs.notified
-                                          END
-            RETURNING (xmax = 0) AS is_new;
-        """
-        cur.execute(sql, (
+        cur.execute(self._UPSERT_JOB_SQL, (
             job_id, job.district, job.title, job.url,
             job.category or "", job.location or "",
             job.posted_date or None, job.closing_date or None,
@@ -779,6 +731,26 @@ class PostgresDB:
         ))
         row = cur.fetchone()
         return bool(row and row[0])
+
+    def upsert_job(self, job: JobListing) -> bool:
+        """Insert a new job or update *last_seen* if it already exists.
+
+        Returns ``True`` when the job is brand-new, ``False`` on update.
+        On conflict, is_active is always reset to TRUE (handles reactivation).
+        notified is reset to FALSE if the job was previously inactive so that
+        subscribers are alerted about the reposted opening.
+        """
+        with self._cursor() as cur:
+            return self._upsert_job_exec(job, cur)
+
+    def upsert_job_cur(self, job: JobListing, cur) -> bool:
+        """Upsert a job using an externally provided cursor.
+
+        Identical to ``upsert_job`` but uses the caller's cursor so the
+        operation participates in an existing transaction.  Returns ``True``
+        when the row is brand-new.
+        """
+        return self._upsert_job_exec(job, cur)
 
     def get_all_jobs(
         self,
@@ -1098,6 +1070,23 @@ class PostgresDB:
     # Scrape runs
     # ------------------------------------------------------------------
 
+    _LOG_SCRAPE_RUN_SQL = """
+        INSERT INTO scrape_runs
+            (run_time, district, jobs_found, jobs_matched, new_jobs, errors, duration_seconds, status)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
+    """
+
+    def _log_scrape_run_exec(
+        self, cur, district: str, jobs_found: int, jobs_matched: int,
+        new_jobs: int, errors: str, duration_seconds: float, status: str,
+    ) -> None:
+        if not status:
+            status = "fail" if errors else "success"
+        cur.execute(self._LOG_SCRAPE_RUN_SQL, (
+            _now(), district, jobs_found, jobs_matched,
+            new_jobs, errors, duration_seconds, status,
+        ))
+
     def log_scrape_run(
         self,
         district: str,
@@ -1109,18 +1098,11 @@ class PostgresDB:
         status: str = "",
     ) -> None:
         """Record a single scrape run."""
-        if not status:
-            status = "fail" if errors else "success"
-        sql = """
-            INSERT INTO scrape_runs
-                (run_time, district, jobs_found, jobs_matched, new_jobs, errors, duration_seconds, status)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
-        """
         with self._cursor() as cur:
-            cur.execute(sql, (
-                _now(), district, jobs_found, jobs_matched,
+            self._log_scrape_run_exec(
+                cur, district, jobs_found, jobs_matched,
                 new_jobs, errors, duration_seconds, status,
-            ))
+            )
 
     def log_scrape_run_cur(
         self,
@@ -1134,17 +1116,10 @@ class PostgresDB:
         status: str = "",
     ) -> None:
         """Log a scrape run using an externally provided cursor (for transactions)."""
-        if not status:
-            status = "fail" if errors else "success"
-        sql = """
-            INSERT INTO scrape_runs
-                (run_time, district, jobs_found, jobs_matched, new_jobs, errors, duration_seconds, status)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
-        """
-        cur.execute(sql, (
-            _now(), district, jobs_found, jobs_matched,
+        self._log_scrape_run_exec(
+            cur, district, jobs_found, jobs_matched,
             new_jobs, errors, duration_seconds, status,
-        ))
+        )
 
     def get_district_intelligence(self) -> Dict[str, Dict[str, Any]]:
         """Return per-district maintenance intelligence in a single query.
