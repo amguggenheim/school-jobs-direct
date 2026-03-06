@@ -191,14 +191,22 @@ async function loadAnalytics(force) {
   loading.style.display = 'block';
   content.style.display = 'none';
 
+  function fmtTime(secs) {
+    if (!secs) return '–';
+    const m = Math.floor(secs / 60), s = secs % 60;
+    return m > 0 ? `${m}m ${s}s` : `${s}s`;
+  }
+
   try {
-    const resp = await fetch('/api/admin/analytics?days=30', { headers: { 'X-Admin-Key': adminKey } });
+    const excludeSelf = document.getElementById('exclude-self-toggle')?.checked ? '&exclude_self=true' : '';
+    const resp = await fetch(`/api/admin/analytics?days=30${excludeSelf}`, { headers: { 'X-Admin-Key': adminKey } });
     if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const data = await resp.json();
 
     document.getElementById('total-views').textContent = (data.total_pageviews ?? 0).toLocaleString();
     document.getElementById('unique-visitors').textContent = (data.unique_visitors ?? 0).toLocaleString();
+    document.getElementById('avg-time-on-page').textContent = fmtTime(data.avg_time_on_page_seconds);
     document.getElementById('total-subscribers').textContent = (data.total_subscribers ?? 0).toLocaleString();
     document.getElementById('active-jobs').textContent = (data.active_jobs ?? 0).toLocaleString();
 
@@ -209,9 +217,21 @@ async function loadAnalytics(force) {
           <td>${esc(day.date)}</td>
           <td>${(day.views ?? 0).toLocaleString()}</td>
           <td>${(day.unique_visitors ?? 0).toLocaleString()}</td>
+          <td>${fmtTime(day.avg_time_on_page_seconds)}</td>
         </tr>`).join('');
     } else {
-      tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;color:#666;">No data available</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#666;">No data available</td></tr>';
+    }
+
+    const pageStatsEl = document.getElementById('page-stats-body');
+    if (pageStatsEl && data.page_stats && data.page_stats.length > 0) {
+      pageStatsEl.innerHTML = data.page_stats.map(p => `
+        <tr>
+          <td>${esc(p.path)}</td>
+          <td>${(p.views ?? 0).toLocaleString()}</td>
+          <td>${(p.unique_visitors ?? 0).toLocaleString()}</td>
+          <td>${fmtTime(p.avg_time_on_page_seconds)}</td>
+        </tr>`).join('');
     }
 
     loading.style.display = 'none';

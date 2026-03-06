@@ -15,9 +15,11 @@ Endpoints:
   GET   /api/analytics/job-lifecycle
   POST  /api/analytics/ask
   GET   /api/analytics/starter-questions
+  POST  /api/log-time
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -40,16 +42,44 @@ def _get_app():
     return _app
 
 
+def _ip_hash(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    ip = forwarded.split(",")[0].strip() if forwarded else (
+        request.client.host if request.client else "unknown"
+    )
+    return hashlib.sha256(ip.encode()).hexdigest()[:16]
+
+
+@router.post("/api/log-time")
+async def log_time(request: Request):
+    """Record time-on-page sent by the frontend beacon. No auth required."""
+    try:
+        body = await request.json()
+        path = str(body.get("path", "/"))[:200]
+        seconds = int(body.get("seconds", 0))
+        if seconds < 1 or seconds > 3600:
+            return JSONResponse({"ok": False})
+        ip_hash = _ip_hash(request)
+        db = _get_app().db
+        await run_in_threadpool(db.log_time_on_page, path, ip_hash, seconds)
+        return JSONResponse({"ok": True})
+    except Exception as exc:
+        logger.debug("log_time: %s", exc)
+        return JSONResponse({"ok": False})
+
+
 @router.get("/api/admin/analytics")
 async def admin_analytics(
     request: Request,
     days: int = Query(30, description="Number of days to analyze"),
+    exclude_self: bool = Query(False, description="Exclude the requesting admin's own visits"),
     _: None = Depends(require_admin),
 ):
     """Admin-only endpoint to view site analytics."""
     db = _get_app().db
+    exclude_ip = _ip_hash(request) if exclude_self else None
     try:
-        stats = await run_in_threadpool(db.get_pageview_stats, days)
+        stats = await run_in_threadpool(db.get_pageview_stats, days, exclude_ip)
         # Augment with subscriber + active-job counts for the header stat cards
         try:
             stats["total_subscribers"] = await run_in_threadpool(db.count_subscribers)

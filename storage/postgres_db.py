@@ -681,6 +681,11 @@ class PostgresDB:
                 if cur.rowcount:
                     logger.info("Fixed %d Oracle HCM URL(s): %s → %s.", cur.rowcount, old_host, new_host)
 
+            cur.execute("""
+                ALTER TABLE pageviews
+                ADD COLUMN IF NOT EXISTS time_on_page_seconds INTEGER;
+            """)
+
         logger.info("Database tables verified / created.")
 
     def _fetchall_dicts(self, cur) -> List[Dict[str, Any]]:
@@ -1587,44 +1592,98 @@ class PostgresDB:
                 (path, ip_hash, user_agent[:500])  # Truncate user agent
             )
 
-    def get_pageview_stats(self, days: int = 30) -> Dict[str, Any]:
-        """Get page view statistics for the last N days."""
+    def log_time_on_page(self, path: str, ip_hash: str, seconds: int) -> None:
+        """Update the most recent unrecorded pageview for this visitor with time spent."""
         with self._cursor() as cur:
-            # Total pageviews
             cur.execute(
-                "SELECT COUNT(*) FROM pageviews WHERE visited_at >= NOW() - INTERVAL '%s days'",
-                (days,)
+                """UPDATE pageviews SET time_on_page_seconds = %s
+                   WHERE id = (
+                       SELECT id FROM pageviews
+                       WHERE ip_hash = %s AND path = %s AND time_on_page_seconds IS NULL
+                       ORDER BY visited_at DESC
+                       LIMIT 1
+                   )""",
+                (seconds, ip_hash, path),
+            )
+
+    def get_pageview_stats(self, days: int = 30, exclude_ip_hash: str = None) -> Dict[str, Any]:
+        """Get page view statistics for the last N days.
+
+        Pass exclude_ip_hash to filter out a specific visitor (e.g. the admin themselves).
+        """
+        exclude_clause = "AND ip_hash != %s" if exclude_ip_hash else ""
+
+        def params(*base):
+            return (*base, exclude_ip_hash) if exclude_ip_hash else base
+
+        with self._cursor() as cur:
+            cur.execute(
+                f"SELECT COUNT(*) FROM pageviews WHERE visited_at >= NOW() - INTERVAL '%s days' {exclude_clause}",
+                params(days),
             )
             total_views = cur.fetchone()[0]
 
-            # Unique visitors (by IP hash)
             cur.execute(
-                "SELECT COUNT(DISTINCT ip_hash) FROM pageviews WHERE visited_at >= NOW() - INTERVAL '%s days'",
-                (days,)
+                f"SELECT COUNT(DISTINCT ip_hash) FROM pageviews WHERE visited_at >= NOW() - INTERVAL '%s days' {exclude_clause}",
+                params(days),
             )
             unique_visitors = cur.fetchone()[0]
 
-            # Views by day
             cur.execute(
-                """SELECT DATE(visited_at) as date, COUNT(*) as views, COUNT(DISTINCT ip_hash) as unique_visitors
-                   FROM pageviews
-                   WHERE visited_at >= NOW() - INTERVAL '%s days'
-                   GROUP BY DATE(visited_at)
-                   ORDER BY date DESC""",
-                (days,)
+                f"""SELECT ROUND(AVG(time_on_page_seconds) FILTER (WHERE time_on_page_seconds IS NOT NULL))::INTEGER
+                    FROM pageviews
+                    WHERE visited_at >= NOW() - INTERVAL '%s days' {exclude_clause}""",
+                params(days),
+            )
+            avg_time = cur.fetchone()[0]
+
+            cur.execute(
+                f"""SELECT DATE(visited_at) as date,
+                           COUNT(*) as views,
+                           COUNT(DISTINCT ip_hash) as unique_visitors,
+                           ROUND(AVG(time_on_page_seconds) FILTER (WHERE time_on_page_seconds IS NOT NULL))::INTEGER as avg_time
+                    FROM pageviews
+                    WHERE visited_at >= NOW() - INTERVAL '%s days' {exclude_clause}
+                    GROUP BY DATE(visited_at)
+                    ORDER BY date DESC""",
+                params(days),
             )
             daily_stats = []
             for row in cur.fetchall():
                 daily_stats.append({
                     'date': row[0].isoformat() if row[0] else None,
                     'views': row[1],
-                    'unique_visitors': row[2]
+                    'unique_visitors': row[2],
+                    'avg_time_on_page_seconds': row[3],
                 })
+
+            cur.execute(
+                f"""SELECT path,
+                           COUNT(*) as views,
+                           COUNT(DISTINCT ip_hash) as unique_visitors,
+                           ROUND(AVG(time_on_page_seconds) FILTER (WHERE time_on_page_seconds IS NOT NULL))::INTEGER as avg_time
+                    FROM pageviews
+                    WHERE visited_at >= NOW() - INTERVAL '%s days' {exclude_clause}
+                    GROUP BY path
+                    ORDER BY views DESC""",
+                params(days),
+            )
+            page_stats = [
+                {
+                    'path': row[0],
+                    'views': row[1],
+                    'unique_visitors': row[2],
+                    'avg_time_on_page_seconds': row[3],
+                }
+                for row in cur.fetchall()
+            ]
 
             return {
                 'total_pageviews': total_views,
                 'unique_visitors': unique_visitors,
-                'daily_stats': daily_stats
+                'avg_time_on_page_seconds': avg_time,
+                'daily_stats': daily_stats,
+                'page_stats': page_stats,
             }
 
     # ------------------------------------------------------------------

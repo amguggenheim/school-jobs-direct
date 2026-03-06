@@ -463,6 +463,21 @@
     </div>
   </footer>
 
+  <script>
+    (function() {
+      var start = Date.now();
+      function sendTime() {
+        var secs = Math.round((Date.now() - start) / 1000);
+        if (secs < 1) return;
+        navigator.sendBeacon('/api/log-time', JSON.stringify({path: '/salary-calculator', seconds: secs}));
+      }
+      document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'hidden') sendTime();
+      });
+      window.addEventListener('pagehide', sendTime);
+    })();
+  </script>
+
   <!-- html2canvas library for generating share cards -->
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 

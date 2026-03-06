@@ -393,8 +393,9 @@ async def log_pageviews(request: Request, call_next):
     response = await call_next(request)
 
     # Only log successful HTML page loads (not API calls, static files, or errors)
+    _TRACKED_PATHS = {"/", "/index.html", "/salary-calculator"}
     if (response.status_code == 200 and
-        request.url.path in ["/", "/index.html"] and
+        request.url.path in _TRACKED_PATHS and
         request.method == "GET"):
         try:
             # Use X-Forwarded-For (set by Render's proxy) for the real client IP

@@ -558,5 +558,19 @@
   </footer>
 
   <script src="/static/app.js?v={{ sv }}"></script>
+  <script>
+    (function() {
+      var start = Date.now();
+      function sendTime() {
+        var secs = Math.round((Date.now() - start) / 1000);
+        if (secs < 1) return;
+        navigator.sendBeacon('/api/log-time', JSON.stringify({path: '/', seconds: secs}));
+      }
+      document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'hidden') sendTime();
+      });
+      window.addEventListener('pagehide', sendTime);
+    })();
+  </script>
 </body>
 </html>
