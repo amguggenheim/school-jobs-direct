@@ -7,6 +7,8 @@ Endpoints:
   GET  /api/admin/artemis-log/{job_id}     (poll running artemis job)
   POST /api/admin/bulk-dig                 (bulk historical dig)
   GET  /api/admin/bulk-dig/{job_id}        (poll bulk dig job)
+  POST /api/admin/bulk-dig/{job_id}/resume (resume interrupted dig)
+  GET  /api/admin/interrupted-digs         (list interrupted dig jobs)
   POST /api/admin/bulk-discover            (multi-district discovery — no downloads)
   GET  /api/admin/bulk-discover/{job_id}   (poll bulk discover job)
 """
@@ -399,6 +401,7 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks, _:
         "auto_submit": auto_submit,
         "districts_done": 0,
         "districts_total": len(districts),
+        "districts_completed": [],
         "started_at": _time.time(),
     })
 
@@ -498,6 +501,11 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks, _:
                 # Write partial progress after each district
                 dig_job["districts_done"] += 1
                 dig_job["summary"] = dict(summary)
+                completed = dig_job.get("districts_completed", [])
+                if name not in completed:
+                    completed.append(name)
+                    dig_job["districts_completed"] = completed
+                tracker.flush(job_id)
 
             dig_job["current_district"] = None
             dig_job["status"] = "done"
@@ -529,6 +537,202 @@ async def bulk_dig_poll(job_id: str, request: Request, _: None = Depends(require
         raise HTTPException(status_code=404, detail="Dig job not found")
     tracker.flush(job_id)
     return JSONResponse(job)
+
+
+# =============================================================================
+# POST /api/admin/bulk-dig/{job_id}/resume  (resume interrupted dig)
+# =============================================================================
+
+@router.post("/api/admin/bulk-dig/{job_id}/resume")
+async def bulk_dig_resume(job_id: str, request: Request, background_tasks: BackgroundTasks, _: None = Depends(require_admin)):
+    """Resume an interrupted bulk dig from where it left off."""
+    tracker = _get_app().job_tracker
+    old_job = tracker.get(job_id)
+    if not old_job:
+        raise HTTPException(status_code=404, detail="Dig job not found")
+    if old_job.get("status") not in ("interrupted", "error"):
+        raise HTTPException(status_code=400, detail=f"Job status is '{old_job.get('status')}', can only resume interrupted or errored jobs")
+
+    # Figure out which districts are remaining
+    all_districts = old_job.get("districts", [])
+    completed_names = set(old_job.get("districts_completed", []))
+    # Also count districts present in summary as completed (backward compat)
+    for name in old_job.get("summary", {}):
+        completed_names.add(name)
+    remaining = [d for d in all_districts if d.get("district", d) not in completed_names]
+
+    if not remaining:
+        raise HTTPException(status_code=400, detail="All districts were already completed")
+
+    auto_submit = old_job.get("auto_submit", False)
+
+    # Create a new job that carries forward the old summary
+    new_job_id = _uuid.uuid4().hex[:10]
+    tracker.create(new_job_id, "dig", {
+        "status": "running",
+        "log": [f"Resuming dig {job_id} — {len(completed_names)} done, {len(remaining)} remaining"],
+        "summary": dict(old_job.get("summary", {})),
+        "error": None,
+        "current_district": None,
+        "districts": all_districts,
+        "auto_submit": auto_submit,
+        "districts_done": len(completed_names),
+        "districts_total": len(all_districts),
+        "districts_completed": list(completed_names),
+        "resumed_from": job_id,
+        "started_at": _time.time(),
+    })
+
+    def _run():
+        import sys as _sys
+        import threading as _threading
+        _sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+        from artemis.main import load_districts, run_district as _art_run_district
+        from artemis.utils.manifest import Manifest as _ArtManifest
+        from artemis.utils import safe_slug as _safe_slug
+
+        _ALL_SCRAPERS = ["boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"]
+
+        dig_job = tracker.get_ref(new_job_id)
+
+        def _log(msg: str):
+            logger.info("[BulkDig:%s] %s", new_job_id, msg)
+            dig_job["log"].append(msg)
+
+        art_manifest = _ArtManifest(_DIG_VAULT_DIR / "manifest.csv")
+        summary = dict(dig_job.get("summary", {}))
+        try:
+            for row in remaining:
+                name = row["district"] if isinstance(row, dict) else str(row)
+                summary[name] = {"total": 0, "queued": 0}
+                dig_job["current_district"] = name
+
+                loaded = load_districts(only=name)
+                if not loaded:
+                    _log(f"[{name}] Not found in Artemis district CSV — skipping")
+                    dig_job["districts_done"] += 1
+                    dig_job["summary"] = dict(summary)
+                    completed = dig_job.get("districts_completed", [])
+                    if name not in completed:
+                        completed.append(name)
+                        dig_job["districts_completed"] = completed
+                    tracker.flush(new_job_id)
+                    continue
+
+                d = loaded[0]
+                portal = d.get("portal_type") or "web-only"
+                _log(f"[{name}] Portal: {portal} — running all scrapers…")
+
+                try:
+                    result = _art_run_district(
+                        d, art_manifest, _ALL_SCRAPERS,
+                        dry_run=False, vault_root=_DIG_VAULT_DIR,
+                    )
+                    n = sum(c.get("downloaded", 0) for c in result.values())
+                    summary[name]["total"] = n
+                    detail = " · ".join(
+                        f"{src}:{c['downloaded']}"
+                        for src, c in result.items() if c.get("downloaded", 0) > 0
+                    )
+                    _log(f"[{name}] {n} PDFs downloaded" + (f" ({detail})" if detail else ""))
+                except Exception as exc:
+                    _log(f"[{name}] Error: {exc}")
+
+                if auto_submit:
+                    _app = _get_app()
+                    _log(f"[{name}] Queuing PDFs for Gemini extraction…")
+                    queued = 0
+                    district_dir = _DIG_VAULT_DIR / _safe_slug(name)
+                    if district_dir.exists():
+                        for pdf_path in sorted(district_dir.rglob("*.pdf")):
+                            try:
+                                pdf_bytes = pdf_path.read_bytes()
+                                wiz_job_id = _uuid.uuid4().hex[:10]
+                                tracker.create(wiz_job_id, "extract", {
+                                    "status": "running",
+                                    "progress": "Queued from historical dig…",
+                                    "result": None,
+                                    "error": None,
+                                })
+
+                                def _extract(wjid=wiz_job_id, pb=pdf_bytes, fn=pdf_path.name):
+                                    wiz_ref = tracker.get_ref(wjid)
+                                    def _upd(msg):
+                                        wiz_ref["progress"] = msg
+                                    try:
+                                        res = _app._run_salary_gemini(pb, fn, progress_cb=_upd)
+                                        wiz_ref["status"] = "done"
+                                        wiz_ref["result"] = res
+                                        tracker.flush(wjid)
+                                    except Exception as exc:
+                                        wiz_ref["status"] = "error"
+                                        wiz_ref["error"] = str(exc)
+                                        tracker.flush(wjid)
+
+                                _threading.Thread(target=_extract, daemon=True).start()
+                                queued += 1
+                            except Exception as exc:
+                                _log(f"[{name}] Queue error for {pdf_path.name}: {exc}")
+
+                    summary[name]["queued"] = queued
+                    _log(f"[{name}] {queued} PDFs queued for wizard extraction")
+
+                dig_job["districts_done"] += 1
+                dig_job["summary"] = dict(summary)
+                completed = dig_job.get("districts_completed", [])
+                if name not in completed:
+                    completed.append(name)
+                    dig_job["districts_completed"] = completed
+                tracker.flush(new_job_id)
+
+            dig_job["current_district"] = None
+            dig_job["status"] = "done"
+            dig_job["summary"] = summary
+            total = sum(v["total"] for v in summary.values())
+            _log(f"Resumed dig complete — {total} total PDFs harvested")
+            tracker.flush(new_job_id)
+
+        except Exception as exc:
+            logger.error("Resumed dig job %s failed: %s", new_job_id, exc, exc_info=True)
+            dig_job["status"] = "error"
+            dig_job["error"] = str(exc)
+            tracker.flush(new_job_id)
+
+    background_tasks.add_task(_run)
+    return JSONResponse({"job_id": new_job_id, "resumed_from": job_id, "remaining": len(remaining)})
+
+
+# =============================================================================
+# GET /api/admin/interrupted-digs  (list interrupted dig jobs)
+# =============================================================================
+
+@router.get("/api/admin/interrupted-digs")
+async def list_interrupted_digs(request: Request, _: None = Depends(require_admin)):
+    """Return dig jobs that were interrupted (e.g. by a redeploy)."""
+    tracker = _get_app().job_tracker
+    all_digs = tracker.list_by_type("dig", limit=20)
+    interrupted = []
+    for jid, job in all_digs:
+        if job.get("status") in ("interrupted", "error"):
+            completed = set(job.get("districts_completed", []))
+            # backward compat: count summary keys as completed
+            for name in job.get("summary", {}):
+                completed.add(name)
+            all_districts = job.get("districts", [])
+            total = len(all_districts)
+            done = len(completed)
+            remaining = total - done
+            if remaining > 0:
+                interrupted.append({
+                    "job_id": jid,
+                    "status": job.get("status"),
+                    "districts_done": done,
+                    "districts_total": total,
+                    "districts_remaining": remaining,
+                    "started_at": job.get("started_at"),
+                    "auto_submit": job.get("auto_submit", False),
+                })
+    return JSONResponse({"interrupted": interrupted})
 
 
 # =============================================================================

@@ -1,5 +1,151 @@
 // ── admin_artemis.js ── Live search, bulk dig, historical dig, result card helpers
 
+// ── Interrupted Dig Resume ──────────────────────────────────────────────
+
+async function checkInterruptedDigs() {
+  if (!adminKey) return;
+  try {
+    const resp = await fetch('/api/admin/interrupted-digs', {
+      headers: { 'X-Admin-Key': adminKey },
+    });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const digs = data.interrupted || [];
+    const container = document.getElementById('interrupted-digs');
+    if (!container || !digs.length) {
+      if (container) container.style.display = 'none';
+      return;
+    }
+    container.style.display = 'block';
+    container.innerHTML = digs.map(d => {
+      const ago = d.started_at ? _timeAgo(d.started_at) : '';
+      return `<div style="display:flex;align-items:center;gap:12px;padding:12px 16px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;margin-bottom:8px;">
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:13px;font-weight:600;color:#92400e;">
+            Interrupted dig — ${d.districts_done}/${d.districts_total} districts done, ${d.districts_remaining} remaining
+          </div>
+          <div style="font-size:11px;color:#b45309;margin-top:2px;">Job ${esc(d.job_id)}${ago ? ' · started ' + ago : ''}${d.auto_submit ? ' · auto-submit ON' : ''}</div>
+        </div>
+        <button onclick="resumeDig('${esc(d.job_id)}')" style="padding:6px 16px;background:#241f1c;color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">
+          Resume
+        </button>
+      </div>`;
+    }).join('');
+  } catch (_) { /* ignore */ }
+}
+
+function _timeAgo(ts) {
+  const diff = Math.round(Date.now() / 1000 - ts);
+  if (diff < 60) return 'just now';
+  if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+  if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+  return Math.floor(diff / 86400) + 'd ago';
+}
+
+async function resumeDig(jobId) {
+  if (!adminKey) return;
+  const btn = event.target;
+  btn.disabled = true;
+  btn.textContent = 'Resuming…';
+
+  try {
+    const resp = await fetch(`/api/admin/bulk-dig/${jobId}/resume`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+    });
+    if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({ detail: 'HTTP ' + resp.status }));
+      alert('Resume failed: ' + (err.detail || 'unknown'));
+      btn.disabled = false;
+      btn.textContent = 'Resume';
+      return;
+    }
+    const data = await resp.json();
+    const newJobId = data.job_id;
+
+    // Replace the interrupted banner with a progress board
+    const container = document.getElementById('interrupted-digs');
+    container.innerHTML = `
+      <div style="background:#f5f0eb;border:1px solid #d6cbbf;border-radius:10px;padding:20px 24px;">
+        <div style="font-size:14px;font-weight:700;color:#0f172a;margin-bottom:12px;">Resumed Dig — ${data.remaining} districts remaining</div>
+        <div style="background:#d6cbbf;border-radius:6px;height:6px;overflow:hidden;margin-bottom:6px;">
+          <div id="resume-pb-fill" style="width:0%;height:100%;background:#241f1c;transition:width 0.4s ease;border-radius:6px;"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:12px;">
+          <div id="resume-pb-header" style="font-size:13px;color:#64748b;">Starting…</div>
+          <div id="resume-pb-elapsed" style="font-size:13px;color:#94a3b8;font-variant-numeric:tabular-nums;"></div>
+        </div>
+        <details>
+          <summary style="font-size:12px;font-weight:600;color:#475569;cursor:pointer;padding:4px 0;">Live Log</summary>
+          <pre id="resume-log" style="background:#0f172a;color:#d6cbbf;border-radius:8px;padding:14px 16px;font-size:12px;font-family:'SF Mono',Monaco,Consolas,monospace;max-height:300px;overflow-y:auto;margin:6px 0 0;line-height:1.5;white-space:pre-wrap;word-break:break-word;"></pre>
+        </details>
+      </div>`;
+
+    // Poll the new job
+    const startedAt = Date.now() / 1000;
+    const elapsedEl = document.getElementById('resume-pb-elapsed');
+    const _elapsedTimer = setInterval(() => {
+      const s = Math.round(Date.now() / 1000 - startedAt);
+      const mm = String(Math.floor(s / 60)).padStart(2, '0');
+      const ss = String(s % 60).padStart(2, '0');
+      if (elapsedEl) elapsedEl.textContent = mm + ':' + ss;
+    }, 1000);
+
+    const logEl = document.getElementById('resume-log');
+    let lastLogLen = 0;
+    const poll = setInterval(async () => {
+      try {
+        const r = await fetch(`/api/admin/bulk-dig/${newJobId}`, {
+          headers: { 'X-Admin-Key': adminKey },
+        });
+        if (!r.ok) return;
+        const job = await r.json();
+
+        if (logEl && job.log && job.log.length > lastLogLen) {
+          logEl.textContent += job.log.slice(lastLogLen).join('\n') + '\n';
+          logEl.scrollTop = logEl.scrollHeight;
+          lastLogLen = job.log.length;
+        }
+
+        const done = job.districts_done || 0;
+        const total = job.districts_total || 1;
+        const pct = Math.round((done / total) * 100);
+        const pbFill = document.getElementById('resume-pb-fill');
+        const pbHeader = document.getElementById('resume-pb-header');
+        if (pbFill) pbFill.style.width = pct + '%';
+
+        if (job.status === 'done') {
+          clearInterval(poll);
+          clearInterval(_elapsedTimer);
+          if (pbFill) pbFill.style.background = '#16a34a';
+          const totalPdfs = Object.values(job.summary || {}).reduce((s, v) => s + (v.total || 0), 0);
+          if (pbHeader) pbHeader.textContent = `Resumed dig complete — ${totalPdfs} PDFs found across ${total} districts`;
+        } else if (job.status === 'error') {
+          clearInterval(poll);
+          clearInterval(_elapsedTimer);
+          if (pbFill) pbFill.style.background = '#dc2626';
+          if (pbHeader) pbHeader.textContent = 'Resumed dig failed';
+        } else {
+          if (pbHeader) pbHeader.textContent = `Running — ${done} / ${total} districts complete`;
+        }
+      } catch (_) { /* keep polling */ }
+    }, 2500);
+
+  } catch (e) {
+    alert('Resume failed: ' + e.message);
+    btn.disabled = false;
+    btn.textContent = 'Resume';
+  }
+}
+
+// Check on page load (after admin key is set)
+if (typeof window._checkInterruptedOnReady === 'undefined') {
+  window._checkInterruptedOnReady = true;
+  // Wait a tick for adminKey to be set by admin_core.js
+  setTimeout(checkInterruptedDigs, 500);
+}
+
 // ── Artemis Live Search ─────────────────────────────────────────────────
 
 let _artPollTimer = null;
