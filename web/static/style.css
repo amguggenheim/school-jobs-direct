@@ -916,6 +916,11 @@ input, select, button {
   flex-shrink: 0;
 }
 
+.job-card-city {
+  font-size: 0.8em;
+  color: var(--warm-400);
+}
+
 .job-card-date {
   font-size: 0.8rem;
   color: var(--warm-400);
