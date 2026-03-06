@@ -2504,6 +2504,10 @@ input, select, button {
     font-size: 1rem;
   }
 
+  .job-card-location {
+    font-size: 0.8rem;
+  }
+
   .job-card-meta {
     gap: 10px;
     font-size: 0.8rem;
@@ -3152,6 +3156,10 @@ input, select, button {
   .job-card-title {
     font-size: 0.95rem;
     line-height: 1.4;
+  }
+
+  .job-card-location {
+    font-size: 0.75rem;
   }
 
   .job-card-meta {
