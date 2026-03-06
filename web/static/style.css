@@ -2832,9 +2832,8 @@ input, select, button {
     overflow-wrap: break-word;
   }
 
-  /* Ensure large numbers don't overflow */
-  #salary-results [style*="font-size: 48px"],
-  #salary-results [style*="font-size: clamp"] {
+  /* Ensure large salary numbers don't overflow */
+  #salary-results [style*="font-size: 48px"] {
     font-size: clamp(28px, 8vw, 48px) !important;
   }
 
