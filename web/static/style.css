@@ -2316,6 +2316,11 @@ input, select, button {
   .salary-summary-grid {
     grid-template-columns: 1fr !important;
   }
+
+  #salary-results * {
+    box-sizing: border-box !important;
+    max-width: 100% !important;
+  }
 }
 
 /* ===== Responsive ===== */

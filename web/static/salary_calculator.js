@@ -538,22 +538,22 @@ async function displayComparisonResults(results) {
   };
 
   let html = `
-    <div style="display: flex; flex-direction: column; gap: 28px; max-width: 100%; overflow: hidden;">
+    <div style="display: flex; flex-direction: column; gap: 28px; max-width: 100%; overflow: hidden; box-sizing: border-box;">
     <!-- Screenshot-worthy comparison card -->
-    <div style="background: #f9f9f8; border-radius: 12px; overflow: hidden; border: 2px solid #c4b8a8; box-shadow: 0 4px 16px rgba(36,31,28,0.10);">
+    <div style="background: #f9f9f8; border-radius: 12px; overflow: hidden; border: 2px solid #c4b8a8; box-shadow: 0 4px 16px rgba(36,31,28,0.10); box-sizing: border-box; max-width: 100%;">
       <!-- OneBoard branded header -->
-      <div style="background: #f9f9f8; padding: clamp(10px, 3vw, 18px); text-align: center; border-bottom: 1px solid #ddd5c8;">
+      <div style="background: #f9f9f8; padding: clamp(10px, 3vw, 18px); text-align: center; border-bottom: 1px solid #ddd5c8; box-sizing: border-box;">
         <div style="margin-bottom: 4px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.1rem; font-weight: 700; color: #332e2a; letter-spacing: -0.01em;">One<span style="color: #3a5a78;">Board</span></div>
         <div style="font-size: clamp(17px, 4.5vw, 24px); font-weight: 800; letter-spacing: -0.5px; margin-bottom: 3px; color: #241f1c;">Salary Comparison</div>
         <div style="font-size: clamp(11px, 2.5vw, 13px); font-weight: 500; color: #8c7a64; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${wizardData.experience} yrs experience &nbsp;•&nbsp; ${laneDisplay[wizardData.lane] || wizardData.lane}</div>
 
         <div class="salary-summary-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: clamp(6px, 2vw, 12px); margin-top: 10px;">
-          <div style="background: #e8f2ec; border: 1px solid #7daa8e; padding: clamp(6px, 2vw, 12px); border-radius: 8px;">
+          <div style="background: #e8f2ec; border: 1px solid #7daa8e; padding: clamp(6px, 2vw, 12px); border-radius: 8px; box-sizing: border-box;">
             <div style="font-size: 10px; color: #3a6b4e; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Highest</div>
             <div style="font-size: clamp(14px, 4.5vw, 20px); font-weight: 700; margin-bottom: 2px; color: #241f1c;">$${highest.toLocaleString()}</div>
             <div style="font-size: 12px; color: #5a8c6a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${results[0].district}</div>
           </div>
-          <div style="background: #f5f0eb; border: 1px solid #ddd5c8; padding: clamp(6px, 2vw, 12px); border-radius: 8px;">
+          <div style="background: #f5f0eb; border: 1px solid #ddd5c8; padding: clamp(6px, 2vw, 12px); border-radius: 8px; box-sizing: border-box;">
             <div style="font-size: 10px; color: #b0a492; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Lowest</div>
             <div style="font-size: clamp(14px, 4.5vw, 20px); font-weight: 700; margin-bottom: 2px; color: #8c7a64;">$${lowest.toLocaleString()}</div>
             <div style="font-size: 12px; color: #a89880; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${results[results.length - 1].district}</div>
@@ -638,7 +638,7 @@ async function displayComparisonResults(results) {
       return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;border-bottom:1px solid #d6cbbf;">${r.district}</td><td style="padding:8px 12px;font-size:13px;color:#56493c;white-space:pre-line;border-bottom:1px solid #d6cbbf;">${text}</td></tr>`;
     }).join('');
     longevitySection = `
-      <div style="background:#f9f9f8;border:2px solid #c4b8a8;border-radius:10px;overflow:hidden;box-shadow:0 4px 16px rgba(36,31,28,0.10);">
+      <div style="background:#f9f9f8;border:2px solid #c4b8a8;border-radius:10px;overflow:hidden;box-shadow:0 4px 16px rgba(36,31,28,0.10);box-sizing:border-box;max-width:100%;">
         <details>
           <summary style="padding:12px 16px;font-size:13px;font-weight:600;color:#56493c;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
             Longevity Bonuses
@@ -663,7 +663,7 @@ async function displayComparisonResults(results) {
       `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;border-bottom:1px solid #d6cbbf;">${r.district}</td><td style="padding:8px 12px;font-size:13px;color:#56493c;white-space:pre-line;border-bottom:1px solid #d6cbbf;">${r.further_incentives_notes.trim()}</td></tr>`
     ).join('');
     furtherIncentivesSection = `
-      <div style="background:#f9f9f8;border:2px solid #c4b8a8;border-radius:10px;overflow:hidden;box-shadow:0 4px 16px rgba(36,31,28,0.10);">
+      <div style="background:#f9f9f8;border:2px solid #c4b8a8;border-radius:10px;overflow:hidden;box-shadow:0 4px 16px rgba(36,31,28,0.10);box-sizing:border-box;max-width:100%;">
         <details>
           <summary style="padding:12px 16px;font-size:13px;font-weight:600;color:#56493c;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
             Further Incentives
@@ -697,7 +697,7 @@ async function displayComparisonResults(results) {
     ${furtherIncentivesSection}
 
     <!-- Lifetime earnings difference (separate box) -->
-    <div style="background: #f9f9f8; border: 2px solid #c4b8a8; border-radius: 10px; padding: 24px; text-align: center; box-shadow: 0 4px 16px rgba(36,31,28,0.10);">
+    <div style="background: #f9f9f8; border: 2px solid #c4b8a8; border-radius: 10px; padding: 24px; text-align: center; box-shadow: 0 4px 16px rgba(36,31,28,0.10); box-sizing: border-box; max-width: 100%;">
       <div style="font-size: 14px; color: #9c8870; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; margin-bottom: 8px;">Lifetime Earnings Difference</div>
       <div id="lifetime-diff-districts" style="font-size: 13px; color: #6b5c4d; margin-bottom: 6px;"></div>
       <div id="lifetime-diff-amount" style="font-size: clamp(26px, 6vw, 36px); font-weight: 700; color: #332e2a;"></div>
