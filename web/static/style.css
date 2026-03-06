@@ -2322,10 +2322,25 @@ input, select, button {
     grid-template-columns: 1fr !important;
   }
 
-  #salary-results,
+  #step-results {
+    overflow: hidden !important;
+    width: 100% !important;
+  }
+
+  #salary-results {
+    overflow: hidden !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+  }
+
   #salary-results * {
     max-width: 100% !important;
     overflow-wrap: break-word;
+  }
+
+  #salary-results table {
+    table-layout: fixed !important;
+    width: 100% !important;
   }
 }
 
@@ -2333,7 +2348,15 @@ input, select, button {
 @media (max-width: 768px) {
   /* Prevent horizontal scroll on mobile */
   html, body {
-    overflow-x: hidden;
+    overflow-x: hidden !important;
+    width: 100% !important;
+  }
+  .page-section {
+    overflow-x: hidden !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
   }
   * {
     max-width: 100%;

@@ -708,6 +708,13 @@ async function displayComparisonResults(results) {
 
   resultsDiv.innerHTML = html;
 
+  // Force-clamp width on mobile to prevent overflow
+  if (window.innerWidth < 900) {
+    resultsDiv.style.overflow = 'hidden';
+    resultsDiv.style.maxWidth = '100%';
+    resultsDiv.style.width = '100%';
+  }
+
   // Populate share card data and show share section
   await populateShareCardData(results);
 
