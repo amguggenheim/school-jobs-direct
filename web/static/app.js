@@ -442,15 +442,39 @@ function jobCardHTML(job) {
   }
   var jsonLdTag = '<script type="application/ld+json">' + JSON.stringify(jsonLd) + '<\/script>';
 
-  // Line 2: school site (location with optional city_state suffix)
+  // Line 2: school site — extract building name, show city separately after a divider
   var locationLine = '';
   if (job.location || job.city_state) {
     var loc = job.location || '';
     var cs = job.city_state || '';
-    // Avoid duplicating city info already embedded in the location string
-    var showCity = cs && loc && loc.toLowerCase() !== cs.toLowerCase() && loc.toLowerCase().indexOf(cs.split(',')[0].toLowerCase()) === -1;
-    var locText = escapeHTML(loc || cs);
-    if (showCity) locText += ' <span class="job-card-city">&middot; ' + escapeHTML(cs) + '</span>';
+    // Strip trailing city/state from location to get just the school name
+    // e.g. "Discovery Canyon Campus Middle School, Colorado Springs, CO" → school + city
+    var school = loc;
+    var city = cs;
+    if (loc && cs) {
+      // Try stripping city_state or its city portion from end of location
+      var csCity = cs.split(',')[0].trim().toLowerCase();
+      var idx = loc.toLowerCase().lastIndexOf(csCity);
+      if (idx > 0) {
+        // Strip from the separator before the city match
+        var before = loc.substring(0, idx).replace(/[\s,\-–—]+$/, '').trim();
+        if (before) school = before;
+        city = cs;
+      } else if (loc.toLowerCase() === cs.toLowerCase()) {
+        school = '';
+        city = cs;
+      }
+    }
+    // Also handle " - City, State" pattern in location itself when no city_state
+    if (school && !city && school.indexOf(' - ') > 0) {
+      var dashParts = school.split(' - ');
+      if (dashParts.length === 2 && dashParts[1].indexOf(',') > -1) {
+        school = dashParts[0].trim();
+        city = dashParts[1].trim();
+      }
+    }
+    var locText = escapeHTML(school || city);
+    if (school && city) locText += ' <span class="job-card-city">&middot; ' + escapeHTML(city) + '</span>';
     locationLine = '<div class="job-card-location">' + ICON_MAP_PIN + ' ' + locText + '</div>';
   }
 

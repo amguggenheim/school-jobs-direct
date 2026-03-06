@@ -567,6 +567,27 @@ def _title_case(text: str) -> str:
     return " ".join(result)
 
 
+def _normalize_location(loc: str) -> str:
+    """Normalize location casing per segment (split on ' - ' or ', ').
+
+    Handles mixed strings like 'MICHAEL E. CAPUANO ECC - Somerville, Massachusetts'
+    by title-casing only the segments that are mostly uppercase.
+    """
+    if not loc or len(loc) <= 2:
+        return loc
+    # Split on ' - ' first (school - city pattern), then normalize each part
+    parts = loc.split(" - ")
+    normalized = []
+    for part in parts:
+        part = part.strip()
+        alpha = [c for c in part if c.isalpha()]
+        if alpha and sum(1 for c in alpha if c.isupper()) / len(alpha) > 0.5:
+            normalized.append(_title_case(part))
+        else:
+            normalized.append(part)
+    return " - ".join(normalized)
+
+
 def _clean_title(title: str) -> str:
     """Strip JavaScript document.write() artifacts and normalize casing."""
     if not title:
@@ -727,12 +748,7 @@ def _serialize_row(row: dict) -> dict:
         elif k == "title" and isinstance(v, str):
             out[k] = _clean_title(v)
         elif k == "location" and isinstance(v, str) and len(v) > 2:
-            # Normalize ALL CAPS or mostly-uppercase locations to title case
-            alpha = [c for c in v if c.isalpha()]
-            if alpha and sum(1 for c in alpha if c.isupper()) / len(alpha) > 0.6:
-                out[k] = _title_case(v)
-            else:
-                out[k] = v
+            out[k] = _normalize_location(v)
         elif k == "posted_date":
             out[k] = _validate_date(v) if isinstance(v, str) else v
         else:
