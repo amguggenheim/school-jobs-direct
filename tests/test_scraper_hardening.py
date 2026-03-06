@@ -499,12 +499,28 @@ class TestResumeArtemisJobs:
         assert "no district" in mock_mark.call_args[0][3].lower()
 
 
-class TestBulkJobsNotResumable:
-    """resume_interrupted_tasks() marks bulk dig/discover as failed (not resumable)."""
+class TestBulkJobsResumable:
+    """resume_interrupted_tasks() resumes bulk dig/discover with remaining districts."""
 
-    def test_dig_marked_not_resumable(self):
-        """Protects against: a complex multi-district bulk dig being naively re-run
-        from scratch after deploy, causing duplicate downloads and vault corruption."""
+    def test_dig_resumed_with_districts(self):
+        """Bulk dig with district list in payload is resumed after deploy."""
+        from web.services.task_resumption import resume_interrupted_tasks
+
+        app_module = MagicMock()
+        tracker = MagicMock()
+        payload = {"districts": [{"district": "A"}, {"district": "B"}], "summary": {}, "log": []}
+        tracker.get_ref.return_value = payload
+        app_module.job_tracker = tracker
+
+        app_module.db.get_interrupted_jobs.return_value = [
+            {"job_id": "dig-001", "job_type": "dig", "payload": payload}
+        ]
+
+        result = resume_interrupted_tasks(app_module)
+        assert result == 1
+
+    def test_dig_not_resumable_without_districts(self):
+        """Bulk dig without district list falls back to not-resumable."""
         from web.services.task_resumption import resume_interrupted_tasks
 
         app_module = MagicMock()
@@ -512,24 +528,31 @@ class TestBulkJobsNotResumable:
         app_module.job_tracker = tracker
 
         app_module.db.get_interrupted_jobs.return_value = [
-            {
-                "job_id": "dig-001",
-                "job_type": "dig",
-                "payload": {"districts": ["A", "B", "C"]},
-            }
+            {"job_id": "dig-001", "job_type": "dig", "payload": {"log": []}}
         ]
 
         result = resume_interrupted_tasks(app_module)
-
         assert result == 0
-        tracker.update.assert_called_once()
-        call_kwargs = tracker.update.call_args[1]
-        assert call_kwargs["status"] == "error"
-        assert "re-trigger manually" in call_kwargs["error"].lower()
-        tracker.flush.assert_called_once_with("dig-001")
 
-    def test_bulk_discover_marked_not_resumable(self):
-        """Protects against: bulk-discover being re-run after deploy."""
+    def test_bulk_discover_resumed_with_districts(self):
+        """Bulk discover with district list is resumed after deploy."""
+        from web.services.task_resumption import resume_interrupted_tasks
+
+        app_module = MagicMock()
+        tracker = MagicMock()
+        payload = {"districts": ["X", "Y"], "results_by_district": {}, "log_lines": []}
+        tracker.get_ref.return_value = payload
+        app_module.job_tracker = tracker
+
+        app_module.db.get_interrupted_jobs.return_value = [
+            {"job_id": "disc-002", "job_type": "bulk-discover", "payload": payload}
+        ]
+
+        result = resume_interrupted_tasks(app_module)
+        assert result == 1
+
+    def test_bulk_discover_not_resumable_without_districts(self):
+        """Bulk discover without district list falls back to not-resumable."""
         from web.services.task_resumption import resume_interrupted_tasks
 
         app_module = MagicMock()
@@ -537,19 +560,11 @@ class TestBulkJobsNotResumable:
         app_module.job_tracker = tracker
 
         app_module.db.get_interrupted_jobs.return_value = [
-            {
-                "job_id": "disc-002",
-                "job_type": "bulk-discover",
-                "payload": {"districts": ["X", "Y"]},
-            }
+            {"job_id": "disc-002", "job_type": "bulk-discover", "payload": {}}
         ]
 
         result = resume_interrupted_tasks(app_module)
-
         assert result == 0
-        tracker.update.assert_called_once()
-        assert tracker.update.call_args[1]["status"] == "error"
-        tracker.flush.assert_called_once_with("disc-002")
 
 
 class TestMarkNotResumable:

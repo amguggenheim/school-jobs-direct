@@ -442,6 +442,18 @@ function jobCardHTML(job) {
   }
   var jsonLdTag = '<script type="application/ld+json">' + JSON.stringify(jsonLd) + '<\/script>';
 
+  // Line 2: school site (location with optional city_state suffix)
+  var locationLine = '';
+  if (job.location || job.city_state) {
+    var loc = job.location || '';
+    var cs = job.city_state || '';
+    // Avoid duplicating city info already embedded in the location string
+    var showCity = cs && loc && loc.toLowerCase() !== cs.toLowerCase() && loc.toLowerCase().indexOf(cs.split(',')[0].toLowerCase()) === -1;
+    var locText = escapeHTML(loc || cs);
+    if (showCity) locText += ' <span class="job-card-city">&middot; ' + escapeHTML(cs) + '</span>';
+    locationLine = '<div class="job-card-location">' + ICON_MAP_PIN + ' ' + locText + '</div>';
+  }
+
   return (
     '<article class="job-card ' + categoryClass + '">' +
       jsonLdTag +
@@ -449,16 +461,12 @@ function jobCardHTML(job) {
         '<div class="job-card-title">' +
           escapeHTML(job.title || 'Untitled Position') +
           newTag +
+          ' <span class="tag ' + tagClass + '">' + escapeHTML(catLabel) + '</span>' +
         '</div>' +
-        '<div class="job-card-tag">' +
-          '<span class="tag ' + tagClass + '">' + escapeHTML(catLabel) + '</span>' +
-        '</div>' +
+        locationLine +
         '<div class="job-card-meta">' +
           '<span>' + ICON_BUILDING + ' ' + escapeHTML(job.district || '') + '</span>' +
-          (job.location || job.city_state ? '<span>' + ICON_MAP_PIN + ' ' + escapeHTML(job.location || job.city_state) + (job.location && job.city_state && job.location.toLowerCase() !== job.city_state.toLowerCase() ? ' <span class="job-card-city">&middot; ' + escapeHTML(job.city_state) + '</span>' : '') + '</span>' : '') +
-        '</div>' +
-        '<div class="job-card-date">' +
-          ICON_CALENDAR + ' ' + formatDate(job.posted_date || job.first_seen) +
+          '<span>' + ICON_CALENDAR + ' ' + formatDate(job.posted_date || job.first_seen) + '</span>' +
         '</div>' +
       '</div>' +
       '<div class="job-card-actions">' + viewBtn + '</div>' +

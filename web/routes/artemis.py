@@ -371,7 +371,7 @@ async def artemis_log_poll(job_id: str, request: Request, _: None = Depends(requ
 # Wires the CLI scripts into the admin UI as a background job.
 # ---------------------------------------------------------------------------
 
-_DIG_VAULT_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "vault"
+from artemis.config import VAULT_ROOT as _DIG_VAULT_DIR
 _DIG_VAULT_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -395,6 +395,8 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks, _:
         "summary": {},
         "error": None,
         "current_district": None,
+        "districts": districts,
+        "auto_submit": auto_submit,
         "districts_done": 0,
         "districts_total": len(districts),
         "started_at": _time.time(),
@@ -553,6 +555,8 @@ async def bulk_discover_start(request: Request, background_tasks: BackgroundTask
         "log_lines": collections.deque(maxlen=500),
         "results_by_district": {},
         "current_district": None,
+        "districts": districts,
+        "years_back": years_back,
         "districts_done": 0,
         "districts_total": len(districts),
         "started_at": _time.time(),
@@ -573,7 +577,7 @@ async def bulk_discover_start(request: Request, background_tasks: BackgroundTask
         art_logger.addHandler(handler)
         art_logger.setLevel(logging.DEBUG)
 
-        current_year = 2026
+        current_year = current_calendar_year()
         target_years = list(range(current_year - years_back, current_year + 1))
         all_scrapers = ["nctq", "boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"]
 

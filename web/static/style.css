@@ -890,8 +890,28 @@ input, select, button {
   top: -1px;
 }
 
-.job-card-tag {
-  margin: 4px 0 6px;
+.job-card-title .tag {
+  font-size: 0.7rem;
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
+  margin-left: 6px;
+}
+
+.job-card-location {
+  font-size: 0.85rem;
+  color: var(--warm-500);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+
+.job-card-location svg {
+  width: 14px;
+  height: 14px;
+  color: var(--warm-400);
+  flex-shrink: 0;
 }
 
 .job-card-meta {

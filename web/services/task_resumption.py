@@ -64,11 +64,17 @@ def resume_interrupted_tasks(app_module: Any) -> int:
                 _resume_artemis(app_module, tracker, job_id, payload)
                 resumed += 1
             elif job_type == "dig":
-                # Bulk digs are complex multi-district operations.
-                # Mark as failed with a clear message rather than risk partial re-runs.
-                _mark_not_resumable(tracker, job_id, payload, "Bulk dig interrupted by deploy — please re-trigger manually")
+                if payload.get("districts"):
+                    _resume_bulk_dig(app_module, tracker, job_id, payload)
+                    resumed += 1
+                else:
+                    _mark_not_resumable(tracker, job_id, payload, "Bulk dig interrupted — no district list in payload, please re-trigger manually")
             elif job_type == "bulk-discover":
-                _mark_not_resumable(tracker, job_id, payload, "Bulk discover interrupted by deploy — please re-trigger manually")
+                if payload.get("districts"):
+                    _resume_bulk_discover(app_module, tracker, job_id, payload)
+                    resumed += 1
+                else:
+                    _mark_not_resumable(tracker, job_id, payload, "Bulk discover interrupted — no district list in payload, please re-trigger manually")
             else:
                 logger.info("task_resumption: unknown job type '%s' for job %s, skipping.", job_type, job_id)
         except Exception as exc:
@@ -236,3 +242,185 @@ def _resume_artemis(app_module: Any, tracker: Any, job_id: str, payload: dict) -
     t = threading.Thread(target=_run, daemon=True)
     t.start()
     logger.info("task_resumption: resumed artemis job %s (district: %s)", job_id, district)
+
+
+def _resume_bulk_discover(app_module: Any, tracker: Any, job_id: str, payload: dict) -> None:
+    """Resume an interrupted bulk-discover by re-running remaining districts."""
+    import threading
+
+    districts = payload.get("districts", [])
+    done_names = set(payload.get("results_by_district", {}).keys())
+    remaining = [d for d in districts if str(d).strip() not in done_names]
+
+    if not remaining:
+        payload["status"] = "done"
+        payload["current_district"] = None
+        tracker.flush(job_id)
+        return
+
+    payload["status"] = "running"
+    payload["current_district"] = "Resuming after deploy..."
+    payload["error"] = None
+    if "log_lines" not in payload or not hasattr(payload.get("log_lines"), "append"):
+        payload["log_lines"] = collections.deque(maxlen=500)
+    payload["log_lines"].append("--- Resumed after server deploy ---")
+    payload["log_lines"].append(f"Skipping {len(done_names)} already-completed districts, {len(remaining)} remaining")
+    tracker.flush(job_id)
+
+    def _run():
+        import sys as _sys
+        _sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+        from artemis.main import load_districts, run_district_for_web
+        from web.routes.salary import current_calendar_year
+
+        job = tracker.get_ref(job_id)
+        years_back = payload.get("years_back", 3)
+        current_year = current_calendar_year()
+        target_years = list(range(current_year - years_back, current_year + 1))
+        all_scrapers = ["nctq", "boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"]
+
+        try:
+            for district_name in remaining:
+                district_name = str(district_name).strip()
+                if not district_name:
+                    continue
+
+                job["current_district"] = district_name
+                job["log_lines"].append(f"")
+                job["log_lines"].append(f"District: {district_name}")
+
+                loaded = load_districts(only=district_name)
+                if not loaded:
+                    job["log_lines"].append(f"  Not found in registry — skipping")
+                    job["results_by_district"][district_name] = []
+                    job["districts_done"] += 1
+                    continue
+
+                d = loaded[0]
+                district_results = []
+
+                def _result(cand, _dr=district_results):
+                    _dr.append(cand)
+
+                def _progress(msg):
+                    job["current_district"] = msg
+
+                result = run_district_for_web(
+                    d, scrapers=all_scrapers,
+                    target_years=target_years,
+                    progress_cb=_progress, result_cb=_result,
+                )
+
+                district_results.sort(key=lambda r: r.get("score", 0), reverse=True)
+                job["results_by_district"][district_name] = district_results
+                job["districts_done"] += 1
+                job["log_lines"].append(
+                    f"  {result['scored_candidates']} results (best score: {result['best_score']})"
+                )
+
+            job["current_district"] = None
+            job["status"] = "done"
+            elapsed = _time.time() - job["started_at"]
+            m, s = divmod(int(elapsed), 60)
+            total_results = sum(len(v) for v in job["results_by_district"].values())
+            job["log_lines"].append(f"BULK DISCOVER COMPLETE (resumed) — {m:02d}:{s:02d}")
+            job["log_lines"].append(f"Total: {total_results} across {len(districts)} districts")
+            tracker.flush(job_id)
+
+        except Exception as exc:
+            logger.error("task_resumption: bulk-discover re-run failed for %s: %s", job_id, exc)
+            job["status"] = "error"
+            job["error"] = f"Resume failed: {exc}"
+            tracker.flush(job_id)
+
+    t = threading.Thread(target=_run, daemon=True)
+    t.start()
+    logger.info("task_resumption: resumed bulk-discover job %s (%d remaining)", job_id, len(remaining))
+
+
+def _resume_bulk_dig(app_module: Any, tracker: Any, job_id: str, payload: dict) -> None:
+    """Resume an interrupted bulk-dig by re-running remaining districts."""
+    import threading
+
+    districts = payload.get("districts", [])
+    done_names = set(payload.get("summary", {}).keys())
+    remaining = [d for d in districts if d.get("district", "") not in done_names]
+
+    if not remaining:
+        payload["status"] = "done"
+        payload["current_district"] = None
+        tracker.flush(job_id)
+        return
+
+    payload["status"] = "running"
+    payload["current_district"] = "Resuming after deploy..."
+    payload["error"] = None
+    payload["log"].append("--- Resumed after server deploy ---")
+    payload["log"].append(f"Skipping {len(done_names)} done, {len(remaining)} remaining")
+    tracker.flush(job_id)
+
+    def _run():
+        import sys as _sys
+        _sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+        from artemis.main import load_districts, run_district as _art_run_district
+        from artemis.utils.manifest import Manifest as _ArtManifest
+        from artemis.utils import safe_slug as _safe_slug
+        from artemis.config import VAULT_ROOT
+
+        job = tracker.get_ref(job_id)
+        summary = job.get("summary", {})
+        auto_submit = payload.get("auto_submit", False)
+        vault_dir = VAULT_ROOT
+        vault_dir.mkdir(parents=True, exist_ok=True)
+        art_manifest = _ArtManifest(vault_dir / "manifest.csv")
+        all_scrapers = ["boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"]
+
+        def _log(msg):
+            logger.info("[BulkDig:%s] %s", job_id, msg)
+            job["log"].append(msg)
+
+        try:
+            for row in remaining:
+                name = row["district"]
+                summary[name] = {"total": 0, "queued": 0}
+                job["current_district"] = name
+
+                loaded = load_districts(only=name)
+                if not loaded:
+                    _log(f"[{name}] Not found — skipping")
+                    job["districts_done"] += 1
+                    job["summary"] = dict(summary)
+                    continue
+
+                d = loaded[0]
+                _log(f"[{name}] Resuming dig…")
+
+                try:
+                    result = _art_run_district(
+                        d, art_manifest, all_scrapers,
+                        dry_run=False, vault_root=vault_dir,
+                    )
+                    n = sum(c.get("downloaded", 0) for c in result.values())
+                    summary[name]["total"] = n
+                    _log(f"[{name}] {n} PDFs downloaded")
+                except Exception as exc:
+                    _log(f"[{name}] Error: {exc}")
+
+                job["districts_done"] += 1
+                job["summary"] = dict(summary)
+
+            job["current_district"] = None
+            job["status"] = "done"
+            total = sum(v["total"] for v in summary.values())
+            _log(f"Dig complete (resumed) — {total} PDFs across {len(districts)} districts")
+            tracker.flush(job_id)
+
+        except Exception as exc:
+            logger.error("task_resumption: bulk-dig re-run failed for %s: %s", job_id, exc)
+            job["status"] = "error"
+            job["error"] = f"Resume failed: {exc}"
+            tracker.flush(job_id)
+
+    t = threading.Thread(target=_run, daemon=True)
+    t.start()
+    logger.info("task_resumption: resumed bulk-dig job %s (%d remaining)", job_id, len(remaining))
