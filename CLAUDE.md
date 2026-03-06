@@ -12,7 +12,7 @@ Hosted on Render.com (Docker + PostgreSQL). Two environments: production (main b
 
 - **Do not refactor and add features at the same time.** Fix bugs in isolation. Add features in isolation.
 - **Run the test suite after every non-trivial change.** `cd /path/to/project && python -m pytest tests/ -q`
-- **1,312 tests, all must pass.** If a test breaks, fix it before shipping.
+- **1,690 tests, all must pass.** If a test breaks, fix it before shipping.
 - **app.py is ~1,650 lines** after extracting routes, subscribers, and email cron into separate modules.
 - **No over-engineering.** Don't add abstractions for one-time use. Don't add error handling for scenarios that can't happen.
 
@@ -48,13 +48,14 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `web/routes/salary_wizard.py` | Salary wizard admin CRUD (import, rename, audit, history, overrides) |
 | `web/routes/salary.py` | Public + admin salary API routes |
 | `web/routes/analytics.py` | Analytics API endpoints |
-| `web/routes/artemis.py` | Artemis admin routes (CBA hunt, dig triggers) |
+| `web/routes/artemis.py` | Artemis admin routes (CBA hunt, dig triggers, bulk dig resume) |
 | `web/routes/gemini.py` | Gemini extraction endpoints |
 | `web/services/gemini_extraction.py` | Gemini PDF → salary grid parsing + audit annotation |
 | `web/services/salary_validator.py` | Sanity bounds for salary amounts/experience |
 | `web/services/cba_hunt.py` | CBA PDF search (Bing + DDG + BoardDocs) |
 | `web/services/email_report_builder.py` | HTML for daily stats email |
 | `web/services/scrape_orchestrator.py` | Fan-out scrape + upsert logic |
+| `web/services/job_tracker.py` | Hybrid in-memory + Postgres job tracker (survives redeploys) |
 | `web/static/salary_calculator.js` | Salary wizard frontend — multi-step, comparison, ROI |
 | `web/static/app.js` | Job board frontend |
 | `web/templates/` | Jinja2 templates (index, salary_calculator, admin_dashboard, admin_scrape, etc.) |
@@ -66,7 +67,7 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `config/job_titles.txt` | Category patterns + exclusions (lines starting with `!`) |
 | `config/district_registry.yaml` | All districts: name, URL, scraper type, region |
 | `data/*.csv` | Salary schedule CSVs (one per district) |
-| `tests/` | 1,312 pytest tests across 28 files (69% coverage) |
+| `tests/` | 1,690 pytest tests (69% coverage) |
 
 ---
 
@@ -262,7 +263,7 @@ The scraper cron will NOT run locally unless `RUN_SCRAPER=true`. Safe to omit.
 ## Testing
 
 ```bash
-python3 -m pytest tests/ -q        # all 1,312 tests
+python3 -m pytest tests/ -q        # all 1,690 tests
 python3 -m pytest tests/ -v        # verbose
 python3 -m pytest tests/test_scrapers.py -v   # specific file
 ```
@@ -290,6 +291,7 @@ python3 -m pytest tests/test_scrapers.py -v   # specific file
 
 - **`app.py` is ~1,650 lines** after extracting routes into `web/routes/`, subscribers into `web/routes/subscribers.py`, and email cron into `web/services/email_cron.py`. Remaining: public pages, scrape triggers, salary calculator, rate limiting.
 - **`_extract_jobs` and `_hunt_jobs`** are plain dicts in process memory. Lost on restart/redeploy. Running salary wizard jobs will show as missing after a deploy.
+- **JobTracker** (`web/services/job_tracker.py`) — hybrid in-memory + Postgres tracker for long-running jobs. On startup, marks orphaned running jobs as "interrupted". Bulk dig jobs track `districts_completed` and can be resumed via `POST /api/admin/bulk-dig/{job_id}/resume`. Check interrupted digs via `GET /api/admin/interrupted-digs`.
 - **Single Gemini key** — if it's rotated or rate-limited, salary wizard and analytics "Ask" both break simultaneously.
 - **`experience_to_step` vs `max_entry_experience`** — these are mutually exclusive patterns. BVSD uses step-band (no year cap). Most districts use a year cap. Don't set both.
 - **`years_credited` must be snapshotted BEFORE `_apply_experience_to_step()`** — the function returns a step number, not years. The note string must use the pre-conversion value.

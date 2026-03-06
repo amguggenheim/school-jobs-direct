@@ -100,7 +100,7 @@ python3 -m artemis.main --dry-run
              ▼                        ▼
     ┌────────────────┐      ┌────────────────┐
     │  Email Service │      │  ATS Platforms │
-    │  (Gmail SMTP)  │      │   (8+ systems) │
+    │    (Brevo)     │      │   (8+ systems) │
     └────────────────┘      └────────────────┘
 ```
 
@@ -110,60 +110,82 @@ python3 -m artemis.main --dry-run
 
 ```
 school-jobs-direct/
+├── artemis/                         # Bulk PDF harvester (Artemis)
+│   ├── main.py                      # CLI entry point
+│   ├── config.py                    # Scoring thresholds, target years
+│   ├── orchestrator.py              # Per-district scrape coordinator
+│   ├── utils/scorer.py              # Unified PDF relevance scorer
+│   └── scrapers/                    # 7 source scrapers (boarddocs, wayback, etc.)
+│
 ├── config/
-│   ├── district_registry.yaml    # District definitions
-│   ├── job_titles.txt             # Title matching patterns
-│   ├── exclusions.txt             # Excluded job keywords
-│   ├── positions.json             # Subscription categories
-│   └── scraper_config.yaml        # Scraper timeouts/thresholds
+│   ├── district_registry.yaml       # District definitions
+│   ├── job_titles.txt               # Title matching patterns + exclusions
+│   ├── positions.json               # Subscription categories
+│   └── scraper_config.yaml          # Scraper timeouts/thresholds
 │
 ├── data/
-│   ├── *_salary_schedule.csv      # District salary grids
-│   └── salary_rules.csv           # Experience caps, stipends
+│   ├── colorado_districts.csv       # District registry for Artemis
+│   ├── *_salary_schedule.csv        # District salary grids
+│   └── salary_rules.csv             # Experience caps, stipends
 │
 ├── scrapers/
-│   ├── base.py                    # Base scraper class
-│   ├── registry.py                # Scraper factory
-│   ├── applitrack.py              # Frontline/Applitrack
-│   ├── redrover.py                # RedRover K12 (Playwright)
-│   ├── schoolspring.py            # PowerSchool SchoolSpring
-│   ├── oracle_hcm.py              # Oracle HCM (Playwright)
-│   ├── workday.py                 # Workday ATS
-│   ├── peoplesoft.py              # PeopleSoft (Playwright)
+│   ├── base.py                      # Base scraper class
+│   ├── registry.py                  # Scraper factory
+│   ├── applitrack.py                # Frontline/Applitrack
+│   ├── redrover.py                  # RedRover K12 (Playwright)
+│   ├── schoolspring.py              # PowerSchool SchoolSpring
+│   ├── oracle_hcm.py               # Oracle HCM (Playwright)
+│   ├── workday.py                   # Workday ATS
 │   └── ...
 │
 ├── scripts/
-│   ├── import_salary_data.py      # CSV → PostgreSQL import
-│   └── import_all_salaries.py     # Batch import script
+│   ├── import_salary_data.py        # CSV → PostgreSQL import
+│   ├── import_all_salaries.py       # Batch import script
+│   └── tag_districts.py             # Tag districts before Artemis run
 │
 ├── storage/
-│   └── postgres_db.py             # Database layer
+│   ├── postgres_db.py               # Database layer (~1,800 lines)
+│   └── models.py                    # JobListing dataclass
 │
 ├── utils/
-│   ├── config_loader.py           # YAML config parser
-│   ├── scraper_config_loader.py   # Scraper config (NEW)
-│   ├── text_match.py              # Job title categorization
-│   └── email_builder.py           # HTML email templates
+│   ├── config_loader.py             # YAML config parser
+│   ├── text_match.py                # Job title categorization
+│   └── sender.py                    # Brevo API email wrapper
 │
 ├── web/
-│   ├── app.py                     # FastAPI main application
-│   ├── services/                  # Business logic (NEW)
-│   │   ├── salary_validator.py   # Salary sanity checks
-│   │   └── __init__.py
+│   ├── app.py                       # FastAPI main application (~1,650 lines)
+│   ├── routes/
+│   │   ├── artemis.py               # Artemis admin (hunt, dig, resume)
+│   │   ├── salary.py                # Public + admin salary API
+│   │   ├── salary_wizard.py         # Salary wizard admin CRUD
+│   │   ├── scrape_audit.py          # Scrape audit admin routes
+│   │   ├── subscribers.py           # Subscriber CRUD, contact form
+│   │   ├── analytics.py             # Analytics API
+│   │   └── gemini.py                # Gemini extraction endpoints
+│   ├── services/
+│   │   ├── cba_hunt.py              # CBA PDF search (Bing + DDG + BoardDocs)
+│   │   ├── email_cron.py            # Scheduled email jobs
+│   │   ├── email_service.py         # Digest + subscriber alerts via Brevo
+│   │   ├── gemini_extraction.py     # PDF → salary grid via Gemini
+│   │   ├── job_tracker.py           # Hybrid in-memory + Postgres job tracker
+│   │   ├── salary_validator.py      # Salary sanity checks
+│   │   └── scrape_orchestrator.py   # Fan-out scrape + upsert
 │   ├── static/
-│   │   ├── app.js                 # Frontend logic
-│   │   ├── styles.css             # Global styles
-│   │   └── salary_calculator.js   # Calculator UI
+│   │   ├── app.js                   # Job board frontend
+│   │   ├── style.css                # Global styles
+│   │   ├── salary_calculator.js     # Salary wizard UI
+│   │   └── admin_artemis.js         # Artemis admin panel JS
 │   └── templates/
-│       ├── index.html             # Main job board
-│       ├── salary_calculator.html # Salary comparison
-│       ├── ethics.html            # Data ethics page
-│       └── admin_analytics.html   # Admin dashboard
+│       ├── index.html               # Main job board
+│       ├── salary_calculator.html   # Salary comparison wizard
+│       ├── admin_dashboard.html     # Admin panel
+│       └── ...
 │
-├── Dockerfile                     # Production container
-├── render.yaml                    # Render.com deployment
-├── requirements.txt               # Python dependencies
-└── .env.example                   # Environment variables template
+├── tests/                           # 1,690 pytest tests
+├── Dockerfile                       # Production container
+├── render.yaml                      # Render.com deployment
+├── requirements.txt                 # Python dependencies
+└── CLAUDE.md                        # Architecture guide for Claude
 ```
 
 ---
@@ -271,8 +293,7 @@ nano .env
 
 Required variables:
 - `DATABASE_URL` - PostgreSQL connection string
-- `GMAIL_ADDRESS` - Gmail for sending alerts
-- `GMAIL_APP_PASSWORD` - Gmail app password ([get one](https://myaccount.google.com/apppasswords))
+- `BREVO_API_KEY` - Brevo API key for transactional email
 - `ADMIN_API_KEY` - Secure random key for admin endpoints
 
 ### 4. Import Salary Data
@@ -368,10 +389,13 @@ CREATE TABLE districts (
 ## 🧪 Testing
 
 ```bash
-# Run test scraper for single district
-curl "http://localhost:8000/api/admin/scrape-test?district=Denver+Public+Schools&key=YOUR_ADMIN_KEY"
+# Run full test suite (1,690 tests)
+python3 -m pytest tests/ -q
 
-# Test salary calculator
+# Run specific test file
+python3 -m pytest tests/test_scrapers.py -v
+
+# Test salary calculator endpoint
 curl -X POST http://localhost:8000/api/calculate-salary \
   -H "Content-Type: application/json" \
   -d '{"district":"Denver Public Schools","experience":5,"lane":"MA","nbct":false}'
@@ -475,6 +499,9 @@ Proprietary - All Rights Reserved
 
 ## 🔄 Recent Updates
 
+- **Mar 2026**: Artemis bulk dig resume — interrupted digs survive Render redeploys and can be resumed from admin panel
+- **Mar 2026**: Mobile responsive fixes — salary comparison cards, job category pills, 900px breakpoint
+- **Mar 2026**: NCTQ scraper added to Artemis (5 Colorado districts)
 - **Feb 2026**: Added salary validation layer
 - **Feb 2026**: Geographic diversity in job prioritization
 - **Feb 2026**: Admin analytics dashboard
@@ -483,5 +510,5 @@ Proprietary - All Rights Reserved
 
 ---
 
-**Last Updated**: February 2026
-**Version**: 1.4.0
+**Last Updated**: March 2026
+**Version**: 1.5.0
