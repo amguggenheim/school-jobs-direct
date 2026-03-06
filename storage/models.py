@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from html import unescape as _html_unescape
 
 
 @dataclass
@@ -18,3 +19,9 @@ class JobListing:
     first_seen: str = ""
     last_seen: str = ""
     notified: bool = False
+
+    def __post_init__(self):
+        if self.title:
+            self.title = _html_unescape(self.title)
+        if self.location:
+            self.location = _html_unescape(self.location)
