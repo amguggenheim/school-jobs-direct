@@ -179,6 +179,22 @@ async def admin_list_subscribers(request: Request, _: None = Depends(require_adm
         raise HTTPException(status_code=500, detail=str(exc))
 
 
+@router.delete("/api/admin/subscribers/{email}")
+async def admin_unsubscribe(email: str, request: Request, _: None = Depends(require_admin)):
+    """Admin-only: deactivate a subscriber by email."""
+    db = _get_app().db
+    try:
+        success = await run_in_threadpool(db.admin_deactivate_subscriber, email)
+        if not success:
+            raise HTTPException(status_code=404, detail="Subscriber not found or already inactive")
+        return JSONResponse({"ok": True})
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("admin_unsubscribe: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
 @router.get("/api/analytics/subscriber-growth")
 async def analytics_subscriber_growth(
     request: Request,

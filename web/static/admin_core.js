@@ -234,7 +234,7 @@ async function loadSubscriberList() {
     const subs = await resp.json();
     const tbody = document.getElementById('subscribers-rows');
     if (!subs.length) {
-      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#666;">No subscribers yet</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#666;">No subscribers yet</td></tr>';
     } else {
       tbody.innerHTML = subs.map(s => {
         const districts = (s.districts || []).join(', ') || '–';
@@ -245,6 +245,7 @@ async function loadSubscriberList() {
           <td style="font-size:12px;max-width:200px;word-break:break-word;">${esc(districts)}</td>
           <td>${esc(freq)}</td>
           <td style="white-space:nowrap;">${esc(date)}</td>
+          <td><button class="btn btn-sm" onclick="adminUnsubscribe('${esc(s.email)}')" style="font-size:11px;padding:3px 8px;background:#c0826c;color:#fff;border:none;border-radius:4px;cursor:pointer;">Unsub</button></td>
         </tr>`;
       }).join('');
     }
@@ -252,6 +253,20 @@ async function loadSubscriberList() {
     document.getElementById('subscribers-body').style.display = 'block';
   } catch (e) {
     document.getElementById('subscribers-loading').textContent = 'Failed to load subscribers.';
+  }
+}
+
+async function adminUnsubscribe(email) {
+  if (!confirm(`Unsubscribe ${email}?`)) return;
+  try {
+    const resp = await fetch(`/api/admin/subscribers/${encodeURIComponent(email)}`, {
+      method: 'DELETE',
+      headers: { 'X-Admin-Key': adminKey }
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    loadSubscriberList();
+  } catch (e) {
+    alert('Failed to unsubscribe: ' + e.message);
   }
 }
 

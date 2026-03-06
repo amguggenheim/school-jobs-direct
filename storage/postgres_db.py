@@ -1526,6 +1526,13 @@ class PostgresDB:
             cur.execute(sql, (email, token))
             return cur.rowcount > 0
 
+    def admin_deactivate_subscriber(self, email: str) -> bool:
+        """Admin-only: deactivate a subscriber by email (no token needed)."""
+        sql = "UPDATE subscribers SET active = FALSE WHERE email = %s AND active = TRUE;"
+        with self._cursor() as cur:
+            cur.execute(sql, (email,))
+            return cur.rowcount > 0
+
     def count_subscribers(self) -> int:
         """Return the number of active subscribers."""
         with self._cursor() as cur:
