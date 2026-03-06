@@ -535,6 +535,19 @@ _TITLE_SMALL_WORDS = {
     "at", "to", "of", "by", "as", "is", "if", "vs",
 }
 
+# Common short words that happen to be all-caps in ALL CAPS text but aren't acronyms
+_TITLE_NOT_ACRONYMS = {
+    "math", "east", "west", "north", "south", "park", "high", "arts",
+    "city", "hill", "lake", "view", "peak", "mesa", "fork", "rock",
+    "tree", "pine", "oak", "elk", "bear", "deer", "fox", "hawk",
+    "new", "old", "red", "blue", "gold", "camp", "fort", "bay",
+    "day", "year", "fall", "rise", "star", "sun", "moon", "wind",
+    "gate", "dale", "vale", "glen", "wood", "land", "sand", "creek",
+    "best", "head", "lead", "main", "full", "part", "long", "free",
+    "dual", "aide", "dean", "tech", "test", "core", "base", "fine",
+    "open", "late", "life", "home", "work", "team", "data", "next",
+}
+
 
 def _title_case(text: str) -> str:
     """Convert text to proper title case, keeping small words lowercase.
@@ -558,7 +571,14 @@ def _title_case(text: str) -> str:
                 else:
                     result.append("(" + inner.capitalize())
             else:
-                result.append(word.capitalize())
+                # Preserve short all-caps words that look like acronyms (ECC, STEM, IB, PK)
+                # but not common English words (MATH, EAST, PARK, HIGH, etc.)
+                if (word.isupper() and 2 <= len(word) <= 4 and word.isalpha()
+                        and word.lower() not in _TITLE_NOT_ACRONYMS
+                        and word.lower() not in _TITLE_SMALL_WORDS):
+                    result.append(word)
+                else:
+                    result.append(word.capitalize())
         else:
             if word.startswith("("):
                 result.append("(" + check)

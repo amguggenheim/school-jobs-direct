@@ -2167,6 +2167,11 @@ input, select, button {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 16px;
+    align-items: stretch;
+  }
+
+  .jobs-list .job-card {
+    height: 100%;
   }
 
   .load-more-btn {
