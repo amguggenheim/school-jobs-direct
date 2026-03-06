@@ -726,8 +726,13 @@ def _serialize_row(row: dict) -> dict:
             out[k] = v.isoformat()
         elif k == "title" and isinstance(v, str):
             out[k] = _clean_title(v)
-        elif k == "location" and isinstance(v, str) and v.isupper() and len(v) > 2:
-            out[k] = _title_case(v)
+        elif k == "location" and isinstance(v, str) and len(v) > 2:
+            # Normalize ALL CAPS or mostly-uppercase locations to title case
+            alpha = [c for c in v if c.isalpha()]
+            if alpha and sum(1 for c in alpha if c.isupper()) / len(alpha) > 0.6:
+                out[k] = _title_case(v)
+            else:
+                out[k] = v
         elif k == "posted_date":
             out[k] = _validate_date(v) if isinstance(v, str) else v
         else:
