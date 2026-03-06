@@ -898,6 +898,10 @@ input, select, button {
   margin-left: 6px;
 }
 
+.job-card-category {
+  margin-bottom: 4px;
+}
+
 .job-card-location {
   font-size: 0.85rem;
   color: var(--warm-500);
@@ -2270,6 +2274,50 @@ input, select, button {
   display: none;
 }
 
+/* Comparison grid: collapse to card layout on narrow screens (900px catches tablets & large phones) */
+@media (max-width: 900px) {
+  .cg-header {
+    display: none !important;
+  }
+
+  .cg-desktop-only {
+    display: none !important;
+  }
+
+  .cg-mobile-detail {
+    display: block !important;
+  }
+
+  .comparison-grid {
+    display: block !important;
+    overflow: hidden !important;
+  }
+
+  .cg-row {
+    display: block !important;
+    grid-template-columns: none !important;
+    padding: 12px !important;
+  }
+
+  .cg-district {
+    display: block !important;
+    width: 100% !important;
+    font-size: 14px !important;
+    margin-bottom: 4px;
+  }
+
+  .cg-salary {
+    display: block !important;
+    width: 100% !important;
+    font-size: 18px !important;
+    text-align: left !important;
+  }
+
+  .salary-summary-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 /* ===== Responsive ===== */
 @media (max-width: 768px) {
   /* Prevent horizontal scroll on mobile */
@@ -2689,6 +2737,29 @@ input, select, button {
     font-weight: 700;
     color: #241f1c;
     text-align: left !important;
+  }
+
+  /* Longevity/incentives tables: stack on mobile */
+  #salary-results table {
+    table-layout: fixed !important;
+    width: 100% !important;
+  }
+
+  #salary-results table td,
+  #salary-results table th {
+    word-break: break-word !important;
+    font-size: 12px !important;
+    padding: 8px !important;
+  }
+
+  #salary-results details summary {
+    flex-wrap: wrap !important;
+  }
+
+  #salary-results details summary span {
+    display: block !important;
+    margin-left: 0 !important;
+    margin-top: 2px;
   }
 
   /* ROI calculator table mobile responsive */

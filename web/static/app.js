@@ -485,8 +485,8 @@ function jobCardHTML(job) {
         '<div class="job-card-title">' +
           escapeHTML(job.title || 'Untitled Position') +
           newTag +
-          ' <span class="tag ' + tagClass + '">' + escapeHTML(catLabel) + '</span>' +
         '</div>' +
+        '<div class="job-card-category"><span class="tag ' + tagClass + '">' + escapeHTML(catLabel) + '</span></div>' +
         locationLine +
         '<div class="job-card-meta">' +
           '<span>' + ICON_BUILDING + ' ' + escapeHTML(job.district || '') + '</span>' +
