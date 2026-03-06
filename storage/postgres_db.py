@@ -304,6 +304,22 @@ class PostgresDB:
         if self._pool and not self._pool.closed:
             self._pool.putconn(conn)
 
+    def pool_stats(self) -> dict:
+        """Return connection pool usage stats."""
+        if not self._pool or self._pool.closed:
+            return {"status": "closed", "min": self._POOL_MIN, "max": self._POOL_MAX}
+        # ThreadedConnectionPool tracks connections in _used and _pool dicts
+        used = len(getattr(self._pool, "_used", {}))
+        available = len(getattr(self._pool, "_pool", []))
+        return {
+            "status": "ok",
+            "min": self._POOL_MIN,
+            "max": self._POOL_MAX,
+            "used": used,
+            "available": available,
+            "total": used + available,
+        }
+
     def _cursor(self):
         """Return a context-managed cursor that auto-returns the connection."""
         return _PooledCursor(self)

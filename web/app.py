@@ -782,7 +782,8 @@ async def health_check():
     try:
         with db._cursor() as cur:
             cur.execute("SELECT 1")
-        return {"status": "ok"}
+        pool = db.pool_stats()
+        return {"status": "ok", "pool": pool}
     except Exception:
         return JSONResponse({"status": "error"}, status_code=503)
 
