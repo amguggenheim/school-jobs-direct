@@ -358,10 +358,16 @@ async def artemis_log_poll(job_id: str, request: Request, _: None = Depends(requ
     sorted_results = sorted(job.get("results", []), key=lambda r: r.get("score", 0), reverse=True)
 
     tracker.flush(job_id)
+
+    raw_lines = job.get("log_lines", [])
+    if isinstance(raw_lines, str):
+        raw_lines = raw_lines.splitlines()
+    log_lines = list(raw_lines) if not isinstance(raw_lines, list) else raw_lines
+
     return JSONResponse({
         "status": job["status"],
         "progress": job["progress"],
-        "log_lines": list(job.get("log_lines", [])),
+        "log_lines": log_lines,
         "results": sorted_results,
         "error": job.get("error"),
         "elapsed": f"{m:02d}:{s:02d}",
@@ -536,7 +542,26 @@ async def bulk_dig_poll(job_id: str, request: Request, _: None = Depends(require
     if not job:
         raise HTTPException(status_code=404, detail="Dig job not found")
     tracker.flush(job_id)
-    return JSONResponse(job)
+
+    # Safely extract log — must always be a list of strings
+    raw_log = job.get("log", [])
+    if isinstance(raw_log, str):
+        raw_log = raw_log.splitlines()
+    log = list(raw_log) if not isinstance(raw_log, list) else raw_log
+
+    return JSONResponse({
+        "status": job.get("status"),
+        "log": log,
+        "summary": job.get("summary", {}),
+        "error": job.get("error"),
+        "current_district": job.get("current_district"),
+        "districts": job.get("districts", []),
+        "auto_submit": job.get("auto_submit", False),
+        "districts_done": job.get("districts_done", 0),
+        "districts_total": job.get("districts_total", 0),
+        "districts_completed": list(job.get("districts_completed", [])),
+        "started_at": job.get("started_at"),
+    })
 
 
 # =============================================================================
@@ -876,13 +901,20 @@ async def bulk_discover_poll(job_id: str, request: Request, _: None = Depends(re
     m, s = divmod(int(elapsed), 60)
 
     tracker.flush(job_id)
+
+    # Safely extract log_lines — must always be a list of strings
+    raw_lines = job.get("log_lines", [])
+    if isinstance(raw_lines, str):
+        raw_lines = raw_lines.splitlines()
+    log_lines = list(raw_lines) if not isinstance(raw_lines, list) else raw_lines
+
     return JSONResponse({
         "status": job["status"],
         "current_district": job.get("current_district"),
         "districts_done": job.get("districts_done", 0),
         "districts_total": job.get("districts_total", 0),
         "results_by_district": job.get("results_by_district", {}),
-        "log_lines": list(job.get("log_lines", [])),
+        "log_lines": log_lines,
         "error": job.get("error"),
         "elapsed": f"{m:02d}:{s:02d}",
     })

@@ -65,8 +65,15 @@ class JobTracker:
             if row:
                 payload = row["payload"]
                 # Reconstruct deque for log_lines if present
-                if "log_lines" in payload and isinstance(payload["log_lines"], list):
-                    payload["log_lines"] = collections.deque(payload["log_lines"], maxlen=500)
+                if "log_lines" in payload:
+                    ll = payload["log_lines"]
+                    if isinstance(ll, str):
+                        ll = ll.splitlines()
+                    if isinstance(ll, list):
+                        payload["log_lines"] = collections.deque(ll, maxlen=500)
+                # Ensure 'log' is always a list (bulk dig uses this field)
+                if "log" in payload and isinstance(payload["log"], str):
+                    payload["log"] = payload["log"].splitlines()
                 with self._lock:
                     self._cache[job_id] = payload
                     self._meta[job_id] = {
@@ -177,8 +184,15 @@ class JobTracker:
                 jid = row["job_id"]
                 payload = row["payload"]
                 # Reconstruct deque for log_lines if present
-                if "log_lines" in payload and isinstance(payload["log_lines"], list):
-                    payload["log_lines"] = collections.deque(payload["log_lines"], maxlen=500)
+                if "log_lines" in payload:
+                    ll = payload["log_lines"]
+                    if isinstance(ll, str):
+                        ll = ll.splitlines()
+                    if isinstance(ll, list):
+                        payload["log_lines"] = collections.deque(ll, maxlen=500)
+                # Ensure 'log' is always a list
+                if "log" in payload and isinstance(payload["log"], str):
+                    payload["log"] = payload["log"].splitlines()
                 self._cache[jid] = payload
                 self._meta[jid] = {
                     "job_type": row["job_type"],
