@@ -48,6 +48,19 @@ def client():
             yield c
 
 
+@pytest.fixture(autouse=True)
+def _clean_job_tracker():
+    """Remove any jobs created during tests."""
+    import web.app as app_mod
+    old_cache = dict(app_mod.job_tracker._cache)
+    old_meta = dict(app_mod.job_tracker._meta)
+    yield
+    app_mod.job_tracker._cache.clear()
+    app_mod.job_tracker._cache.update(old_cache)
+    app_mod.job_tracker._meta.clear()
+    app_mod.job_tracker._meta.update(old_meta)
+
+
 def _headers():
     return {"X-Admin-Key": _ADMIN_KEY}
 

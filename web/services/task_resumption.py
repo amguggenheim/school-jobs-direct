@@ -130,7 +130,7 @@ def _resume_extract(app_module: Any, tracker: Any, job_id: str, payload: dict) -
     # Re-run extraction in background thread
     def _run():
         try:
-            from web.services.gemini_extraction import run_salary_gemini
+            from web.services.gemini_extraction import _run_salary_gemini as run_salary_gemini
             with open(pdf_path, "rb") as f:
                 pdf_bytes = f.read()
 
