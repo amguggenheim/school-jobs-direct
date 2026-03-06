@@ -19,9 +19,11 @@ import logging
 import uuid as _uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
+
+from web.auth import require_admin
 
 logger = logging.getLogger("school_jobs_direct")
 
@@ -34,10 +36,9 @@ def _get_app():
 
 
 @router.get("/api/admin/scrape-health")
-async def admin_scrape_health(request: Request):
+async def admin_scrape_health(request: Request, _: None = Depends(require_admin)):
     """Lightweight health status for the last scrape run (used by admin dashboard badge)."""
     app = _get_app()
-    app._check_admin_key(request)
     if app._last_scrape_result is None:
         return JSONResponse({"status": "no_data", "timestamp": None})
     r = app._last_scrape_result
@@ -58,10 +59,10 @@ async def admin_scrape_health(request: Request):
 @router.get("/api/admin/scrape-audit")
 async def admin_scrape_audit(
     request: Request,
+    _: None = Depends(require_admin),
 ):
     """Admin-only endpoint to view last scrape audit data."""
     app = _get_app()
-    app._check_admin_key(request)
 
     if app._last_scrape_result is None:
         return JSONResponse({
@@ -178,10 +179,9 @@ async def admin_scrape_audit(
 
 
 @router.get("/api/admin/scrape-status")
-async def admin_scrape_status(request: Request):
+async def admin_scrape_status(request: Request, _: None = Depends(require_admin)):
     """Return whether a scrape is currently running."""
     app = _get_app()
-    app._check_admin_key(request)
     return JSONResponse({"running": app._scrape_running})
 
 
@@ -189,10 +189,10 @@ async def admin_scrape_status(request: Request):
 async def trigger_scrape(
     request: Request,
     background_tasks: BackgroundTasks,
+    _: None = Depends(require_admin),
 ):
     """Admin-only endpoint to manually trigger a full scrape run."""
     app = _get_app()
-    app._check_admin_key(request)
 
     if app._scrape_running:
         return {"message": "Scrape already in progress. Please wait for it to complete."}
@@ -210,10 +210,10 @@ async def admin_rescrape_district(
     request: Request,
     background_tasks: BackgroundTasks,
     district: str = Query(..., description="District name"),
+    _: None = Depends(require_admin),
 ):
     """Launch async re-scrape of a single district, return job_id for polling."""
     app = _get_app()
-    app._check_admin_key(request)
 
     job_id = _uuid.uuid4().hex[:10]
     tracker = app.job_tracker
@@ -303,9 +303,8 @@ async def admin_rescrape_district(
 
 
 @router.get("/api/admin/rescrape/{job_id}")
-async def admin_rescrape_status(job_id: str, request: Request):
+async def admin_rescrape_status(job_id: str, request: Request, _: None = Depends(require_admin)):
     """Poll the status of an async rescrape job."""
-    _get_app()._check_admin_key(request)
     tracker = _get_app().job_tracker
     job = tracker.get(job_id)
     if not job:
@@ -315,10 +314,9 @@ async def admin_rescrape_status(job_id: str, request: Request):
 
 
 @router.post("/api/admin/dismiss-stale")
-async def admin_dismiss_stale(request: Request):
+async def admin_dismiss_stale(request: Request, _: None = Depends(require_admin)):
     """Remove a district from the in-memory stale list without re-scraping."""
     app = _get_app()
-    app._check_admin_key(request)
     body = await request.json()
     district = (body.get("district") or "").strip()
     if not district:
@@ -332,10 +330,9 @@ async def admin_dismiss_stale(request: Request):
 
 
 @router.post("/api/admin/dismiss-zero")
-async def admin_dismiss_zero(request: Request):
+async def admin_dismiss_zero(request: Request, _: None = Depends(require_admin)):
     """Mark a zero-job district as acknowledged (removes from zero list until next scrape)."""
     app = _get_app()
-    app._check_admin_key(request)
     body = await request.json()
     district = (body.get("district") or "").strip()
     if not district:
@@ -352,10 +349,10 @@ async def admin_dismiss_zero(request: Request):
 async def admin_enable_district(
     request: Request,
     district: str = Query(..., description="District name to re-enable"),
+    _: None = Depends(require_admin),
 ):
     """Re-enable a district that was auto-disabled after consecutive zero-job runs."""
     app = _get_app()
-    app._check_admin_key(request)
 
     try:
         await run_in_threadpool(app.db.set_district_active, district, True)
@@ -367,10 +364,9 @@ async def admin_enable_district(
 
 
 @router.post("/api/admin/clear-repair")
-async def admin_clear_repair(request: Request):
+async def admin_clear_repair(request: Request, _: None = Depends(require_admin)):
     """Clear the needs_repair flag for a district (circuit breaker reset)."""
     app = _get_app()
-    app._check_admin_key(request)
     body = await request.json()
     district = str(body.get("district", "")).strip()
     if not district:
@@ -383,7 +379,7 @@ async def admin_clear_repair(request: Request):
 
 
 @router.get("/api/admin/scraper-health")
-async def admin_scraper_health(request: Request):
+async def admin_scraper_health(request: Request, _: None = Depends(require_admin)):
     """Admin health dashboard: slowest scrapers, repair status, job volume delta.
 
     Returns:
@@ -393,7 +389,6 @@ async def admin_scraper_health(request: Request):
         - job_volume: total jobs found in last 24h vs prior 24h
     """
     app = _get_app()
-    app._check_admin_key(request)
 
     db = app.db
 

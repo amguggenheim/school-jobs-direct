@@ -41,7 +41,8 @@ logger = logging.getLogger("salary_wizard")
 
 DATA_DIR = _PROJECT_ROOT / "data"
 OUTPUT_DIR = DATA_DIR / "salaries"
-CURRENT_SCHOOL_YEAR = "2025-2026"  # year used by the salary calculator
+from web.routes.salary import current_school_year as _current_school_year
+CURRENT_SCHOOL_YEAR = _current_school_year()
 
 # ── Audit thresholds ─────────────────────────────────────────────────────────
 SALARY_MIN = 35_000        # flag salaries below this

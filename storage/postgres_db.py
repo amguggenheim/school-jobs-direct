@@ -758,6 +758,7 @@ class PostgresDB:
         categories: Optional[List[str]] = None,
         search: Optional[str] = None,
         region_districts: Optional[List[str]] = None,
+        limit: int = 5000,
     ) -> List[Dict[str, Any]]:
         """Return jobs with optional filters.
 
@@ -833,7 +834,9 @@ class PostgresDB:
                       ) as cat_ord
                     FROM jobs{where}
                   ) ranked
-                  ORDER BY cd_rank ASC, dist_ord ASC, cat_ord ASC, last_seen DESC;"""
+                  ORDER BY cd_rank ASC, dist_ord ASC, cat_ord ASC, last_seen DESC
+                  LIMIT %s;"""
+        params.append(limit)
 
         with self._cursor() as cur:
             cur.execute(sql, params)

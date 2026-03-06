@@ -21,53 +21,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from utils.config_loader import load_yaml
 
 
-# ---------------------------------------------------------------------------
-# Name normalization: CSV names don't always match YAML names.
-# This map resolves known mismatches.  Keys = CSV "district" column (lowered),
-# Values = canonical YAML name.
-# ---------------------------------------------------------------------------
-
-_CSV_TO_YAML_NAME: dict[str, str] = {
-    "adams 12 five star": "Adams 12 Five Star Schools",
-    "jeffco public schools": "Jefferson County Public Schools",
-    "cherry creek schools": "Cherry Creek School District",
-    "boulder valley sd": "Boulder Valley School District",
-    "douglas county sd": "Douglas County School District",
-    "st. vrain valley sd": "St Vrain Valley Schools",
-    "poudre school district": "Poudre School District",
-    "thompson school district": "Thompson School District",
-    "brighton sd 27j": "Brighton 27J School District",
-    "mesa county valley sd 51": "Mesa County Valley School District 51",
-    "pueblo city schools d60": "Pueblo City Schools",
-    "littleton public schools": "Littleton Public Schools",
-    "academy sd 20": "Academy School District 20",
-    "greeley-evans district 6": "Greeley-Evans School District 6",
-    "colorado springs sd 11": "Colorado Springs School District 11",
-    "falcon sd 49": "Falcon School District 49",
-    "harrison sd 2": "Harrison School District 2",
-    "cheyenne mountain sd 12": "Cheyenne Mountain School District 12",
-    "widefield sd 3": "Widefield School District 3",
-    "fountain-fort carson sd 8": "Fountain-Fort Carson School District 8",
-    "pueblo county sd 70": "Pueblo County School District 70",
-    "adams county sd 14": "Adams County 14",
-    "westminster public schools": "Westminster Public Schools",
-    "mapleton public schools": "Mapleton Public Schools",
-    "englewood schools": "Englewood Schools",
-    "montrose county sd re-1j": "Montrose County School District RE-1J",
-    "delta county sd 50j": "Delta County School District 50J",
-    "eagle county schools re-50j": "Eagle County Schools RE 50J",
-    "summit sd re-1": "Summit School District RE-1",
-    "roaring fork sd re-1": "Roaring Fork School District RE-1",
-    "steamboat springs sd re-2": "Steamboat Springs School District RE-2",
-    "durango sd 9-r": "Durango School District 9-R",
-    "gunnison watershed sd re-1j": "Gunnison Watershed School District RE-1J",
-    "woodland park re-2": "Woodland Park School District RE-2",
-    "elizabeth sd c-1": "Elizabeth School District C-1",
-    "aspen sd 1": "Aspen School District 1",
-    "telluride sd r-1": "Telluride School District R-1",
-    "grand valley sd 35j": "Grand Valley School District 35J",
-    "weld re-4 (windsor)": "Weld RE-4 School District",
-}
+from config.district_aliases import CSV_TO_YAML_NAME as _CSV_TO_YAML_NAME
 
 
 def _infer_portal_type(d: dict) -> str:

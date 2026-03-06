@@ -24,11 +24,12 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from utils.salary_utils import lane_sort_key as _lane_sort_key
+from web.auth import require_admin
 from web.services.gemini_extraction import _annotate_salary_rows, _audit_salary_rows
 
 logger = logging.getLogger("school_jobs_direct")
@@ -43,9 +44,8 @@ def _get_app():
 
 
 @router.get("/api/admin/salary-source-urls")
-async def salary_source_urls(request: Request):
+async def salary_source_urls(request: Request, _: None = Depends(require_admin)):
     """Return all stored source URLs keyed by district_name → list of {school_year, source_url}."""
-    _get_app()._check_admin_key(request)
     try:
         rows = await run_in_threadpool(_get_app().db.get_source_urls)
     except Exception as exc:
@@ -61,14 +61,13 @@ async def salary_source_urls(request: Request):
 
 
 @router.get("/api/admin/proxy-pdf")
-async def proxy_pdf(url: str, request: Request):
+async def proxy_pdf(url: str, request: Request, _: None = Depends(require_admin)):
     """Fetch a remote PDF and stream it back as a download.
 
     Used by the admin hunt results UI so PDFs can be saved locally without
     the browser CORS-blocking cross-origin PDF fetches.
     Only PDFs are proxied (Content-Type or first bytes must be application/pdf).
     """
-    _get_app()._check_admin_key(request)
 
     import urllib.parse as _urlparse
     parsed = _urlparse.urlparse(url)
@@ -117,10 +116,10 @@ async def proxy_pdf(url: str, request: Request):
 @router.post("/api/admin/salary-wizard/import")
 async def salary_wizard_import(
     request: Request,
+    _: None = Depends(require_admin),
 ):
     """Import extracted salary data into the database."""
     app = _get_app()
-    app._check_admin_key(request)
     db = app.db
 
     body = await request.json()
@@ -320,9 +319,9 @@ async def salary_wizard_get_district(
     district_name: str,
     request: Request,
     school_year: Optional[str] = Query(None),
+    _: None = Depends(require_admin),
 ):
     """Return the full annotated salary grid for one district (for the visual auditor)."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
 
     try:
@@ -368,9 +367,9 @@ async def salary_wizard_clear_audit(
     district_name: str,
     request: Request,
     school_year: str = Query(...),
+    _: None = Depends(require_admin),
 ):
     """Mark the audit as manually cleared for this district+year."""
-    _get_app()._check_admin_key(request)
     try:
         await run_in_threadpool(_get_app().db.set_audit_cleared, district_name, school_year, True)
         _get_app()._response_cache.pop("salary_districts", None)
@@ -384,9 +383,9 @@ async def salary_wizard_unset_audit_cleared(
     district_name: str,
     request: Request,
     school_year: str = Query(...),
+    _: None = Depends(require_admin),
 ):
     """Remove the manual audit-cleared flag for this district+year."""
-    _get_app()._check_admin_key(request)
     try:
         await run_in_threadpool(_get_app().db.set_audit_cleared, district_name, school_year, False)
         _get_app()._response_cache.pop("salary_districts", None)
@@ -400,9 +399,9 @@ async def salary_wizard_delete_district(
     district_name: str,
     request: Request,
     school_year: Optional[str] = Query(None),
+    _: None = Depends(require_admin),
 ):
     """Delete salary data for a district. If school_year is given, deletes only that year."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
 
     try:
@@ -419,9 +418,8 @@ async def salary_wizard_delete_district(
 
 
 @router.patch("/api/admin/salary-wizard/district/{district_name}/rules")
-async def salary_wizard_patch_rules(district_name: str, request: Request):
+async def salary_wizard_patch_rules(district_name: str, request: Request, _: None = Depends(require_admin)):
     """Update salary rules for a district without touching the schedule rows."""
-    _get_app()._check_admin_key(request)
     body = await request.json()
 
     def _pi(v):
@@ -470,9 +468,8 @@ async def salary_wizard_patch_rules(district_name: str, request: Request):
 
 
 @router.post("/api/admin/salary-wizard/rename-district")
-async def salary_wizard_rename_district(request: Request):
+async def salary_wizard_rename_district(request: Request, _: None = Depends(require_admin)):
     """Rename a district across all salary tables (schedules, rules, history)."""
-    _get_app()._check_admin_key(request)
     body = await request.json()
     old_name = (body.get("old_name") or "").strip()
     new_name = (body.get("new_name") or "").strip()
@@ -504,9 +501,8 @@ async def salary_wizard_rename_district(request: Request):
 
 
 @router.patch("/api/admin/salary-wizard/district/{district_name}/rename-lane")
-async def salary_wizard_rename_lane(district_name: str, request: Request):
+async def salary_wizard_rename_lane(district_name: str, request: Request, _: None = Depends(require_admin)):
     """Rename an education lane for a specific district+year."""
-    _get_app()._check_admin_key(request)
     body = await request.json()
     school_year = (body.get("school_year") or "").strip()
     old_lane = (body.get("old_lane") or "").strip()
@@ -533,9 +529,9 @@ async def salary_wizard_rename_lane(district_name: str, request: Request):
 async def salary_history_list(
     district_name: str,
     request: Request,
+    _: None = Depends(require_admin),
 ):
     """List all version snapshots for a district (metadata only, no schedule blob)."""
-    _get_app()._check_admin_key(request)
 
     try:
         snapshots = await run_in_threadpool(_get_app().db.get_salary_history_snapshots, district_name)
@@ -550,9 +546,9 @@ async def salary_history_list(
 async def salary_history_delete(
     snapshot_id: int,
     request: Request,
+    _: None = Depends(require_admin),
 ):
     """Delete one version snapshot from salary_history by id."""
-    _get_app()._check_admin_key(request)
 
     try:
         deleted = await run_in_threadpool(_get_app().db.delete_salary_history_snapshot, snapshot_id)
@@ -570,9 +566,9 @@ async def salary_history_delete(
 @router.post("/api/admin/salary-wizard/verify-override")
 async def salary_wizard_set_override(
     request: Request,
+    _: None = Depends(require_admin),
 ):
     """Mark a specific lane+step cell as manually verified, silencing audit flags for it."""
-    _get_app()._check_admin_key(request)
 
     body = await request.json()
     district_name = body.get("district_name", "").strip()
@@ -604,9 +600,9 @@ async def salary_wizard_delete_override(
     district_name: str = Query(...),
     lane: str = Query(...),
     step: int = Query(...),
+    _: None = Depends(require_admin),
 ):
     """Remove a manually verified override, re-enabling audit checks for that cell."""
-    _get_app()._check_admin_key(request)
 
     try:
         await run_in_threadpool(_get_app().db.delete_audit_override, district_name, lane, step)
@@ -619,9 +615,8 @@ async def salary_wizard_delete_override(
 
 
 @router.get("/api/admin/salary-coverage")
-async def admin_salary_coverage(request: Request):
+async def admin_salary_coverage(request: Request, _: None = Depends(require_admin)):
     """Return salary schedule coverage + per-district audit status from the DB."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
 
     try:

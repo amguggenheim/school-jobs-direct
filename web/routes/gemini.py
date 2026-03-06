@@ -19,11 +19,12 @@ import logging
 import os
 import uuid as _uuid
 
-from fastapi import APIRouter, BackgroundTasks, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from utils.salary_utils import parse_filename_hint as _parse_filename_hint
+from web.auth import require_admin
 from web.routes.salary import CURRENT_SCHOOL_YEAR as _CURRENT_SCHOOL_YEAR
 from web.services.gemini_extraction import (
     _audit_salary_rows,
@@ -52,10 +53,9 @@ async def salary_wizard_extract(
     request: Request,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    _: None = Depends(require_admin),
 ):
     """Upload a salary schedule PDF, start async Gemini extraction, return {job_id}."""
-    _get_app()._check_admin_key(request)
-
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
 
@@ -201,9 +201,8 @@ async def salary_wizard_extract(
 # =============================================================================
 
 @router.get("/api/admin/salary-wizard/job/{job_id}")
-async def salary_wizard_job_status(job_id: str, request: Request):
+async def salary_wizard_job_status(job_id: str, request: Request, _: None = Depends(require_admin)):
     """Poll the status of an async salary extraction job."""
-    _get_app()._check_admin_key(request)
     tracker = _get_app().job_tracker
     job = tracker.get(job_id)
     if not job:
@@ -285,13 +284,13 @@ async def cba_serve_pdf(
 async def cba_store_pdf(
     request: Request,
     file: UploadFile = File(...),
+    _: None = Depends(require_admin),
 ):
     """Store a CBA PDF for later reference without running Gemini extraction.
 
     Returns the cba_pdf_key which can be used to view:
       /api/admin/cba/pdf/{cba_pdf_key}
     """
-    _get_app()._check_admin_key(request)
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
     pdf_bytes = await file.read()
@@ -317,13 +316,13 @@ async def cba_store_pdf(
 async def salary_wizard_store_pdf(
     request: Request,
     file: UploadFile = File(...),
+    _: None = Depends(require_admin),
 ):
     """Store a PDF for later reference without running Gemini extraction.
 
     Returns the pdf_key which can be used to build a source_url:
       /api/admin/salary-wizard/pdf/{pdf_key}
     """
-    _get_app()._check_admin_key(request)
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
     pdf_bytes = await file.read()
@@ -349,10 +348,9 @@ async def salary_wizard_store_pdf(
 async def cba_rules_extract(
     request: Request,
     file: UploadFile = File(...),
+    _: None = Depends(require_admin),
 ):
     """Upload a CBA PDF, extract rules with citations via Gemini."""
-    _get_app()._check_admin_key(request)
-
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
 
@@ -390,9 +388,8 @@ async def cba_rules_extract(
 # =============================================================================
 
 @router.patch("/api/admin/salary-wizard/district/{district_name}/source-url")
-async def salary_wizard_patch_source_url(district_name: str, request: Request):
+async def salary_wizard_patch_source_url(district_name: str, request: Request, _: None = Depends(require_admin)):
     """Update only the source_url for a district+year without touching other rules fields."""
-    _get_app()._check_admin_key(request)
     body = await request.json()
     school_year = (body.get("school_year") or "").strip()
     source_url = (body.get("source_url") or "").strip()

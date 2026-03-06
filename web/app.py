@@ -18,7 +18,7 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
@@ -326,24 +326,22 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 # Rate limiter — tiered sliding-window counter per IP
 # ---------------------------------------------------------------------------
-_RATE_WINDOW = 60  # seconds
+_RATE_WINDOW = int(os.environ.get("RATE_WINDOW", "60"))  # seconds
 
 # Tiered rate limits: endpoint prefix -> (limit per window, descriptive tier name)
+# Override per-tier via env: RATE_LIMIT_READ=120, RATE_LIMIT_WRITE=30, etc.
 _RATE_LIMITS = {
-    # Read-only endpoints (high traffic, safe to be generous)
     "read": {
-        "limit": 60,
+        "limit": int(os.environ.get("RATE_LIMIT_READ", "60")),
         "endpoints": ("/api/jobs", "/api/districts", "/api/stats", "/api/positions"),
     },
-    # Write endpoints (user actions, moderate limits)
     "write": {
-        "limit": 15,
+        "limit": int(os.environ.get("RATE_LIMIT_WRITE", "15")),
         "endpoints": ("/api/subscribers", "/api/contact", "/api/districts/detect",
                      "/api/districts/request", "/api/unsubscribe"),
     },
-    # Salary calculator endpoints (compute-heavy DB + occasional Gemini calls)
     "calc": {
-        "limit": 30,
+        "limit": int(os.environ.get("RATE_LIMIT_CALC", "30")),
         "endpoints": (
             "/api/calculate-salary",
             "/api/calculate-lifetime-earnings",
@@ -351,9 +349,8 @@ _RATE_LIMITS = {
             "/api/salary-compare",
         ),
     },
-    # Sensitive endpoints (email sending, strict limits)
     "sensitive": {
-        "limit": 5,
+        "limit": int(os.environ.get("RATE_LIMIT_SENSITIVE", "5")),
         "endpoints": ("/api/preview-alert", "/api/test-alert"),
     },
 }
@@ -1039,21 +1036,20 @@ async def admin_scrape_page(request: Request):
 # Scrape audit routes moved to web/routes/scrape_audit.py
 
 
+from web.auth import require_admin  # noqa: E402 — FastAPI Depends() auth guard
+
+
 def _check_admin_key(request: Request) -> None:
-    import secrets as _secrets
-    key = request.headers.get("x-admin-key", "")
-    admin_api_key = os.environ.get("ADMIN_API_KEY", "")
-    if not admin_api_key or not _secrets.compare_digest(key, admin_api_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    """Legacy wrapper — delegates to the shared require_admin dependency."""
+    require_admin(request)
 
 
 @app.post("/api/admin/send-stats-email")
 async def admin_send_stats_email(
     request: Request,
+    _: None = Depends(require_admin),
 ):
     """Admin-only endpoint to trigger daily stats email immediately."""
-    _check_admin_key(request)
-
     try:
         await run_in_threadpool(send_daily_stats_email)
         return {"message": "Stats email sent successfully"}
@@ -1065,9 +1061,9 @@ async def admin_send_stats_email(
 @app.post("/api/admin/import-salary-data")
 async def admin_import_salary_data(
     request: Request,
+    _: None = Depends(require_admin),
 ):
     """Admin-only endpoint to import salary data from CSV files."""
-    _check_admin_key(request)
     import sys
     from pathlib import Path
 
@@ -1098,9 +1094,9 @@ async def admin_import_salary_data(
 async def scrape_test(
     request: Request,
     district: str = Query(..., description="District name to test-scrape"),
+    _: None = Depends(require_admin),
 ):
     """Run a scraper for one district without upserting to DB. Returns raw listings."""
-    _check_admin_key(request)
 
     try:
         from scrapers.registry import get_scraper
@@ -1221,47 +1217,7 @@ def _load_artemis_csv() -> dict[str, dict]:
 
 # Explicit CSV→YAML name alias map for _match_csv_portal().
 # Canonical copy lives in scripts/hydrate_districts.py — keep in sync.
-_CSV_TO_YAML_NAME: dict[str, str] = {
-    "adams 12 five star": "Adams 12 Five Star Schools",
-    "jeffco public schools": "Jefferson County Public Schools",
-    "cherry creek schools": "Cherry Creek School District",
-    "boulder valley sd": "Boulder Valley School District",
-    "douglas county sd": "Douglas County School District",
-    "st. vrain valley sd": "St Vrain Valley Schools",
-    "poudre school district": "Poudre School District",
-    "thompson school district": "Thompson School District",
-    "brighton sd 27j": "Brighton 27J School District",
-    "mesa county valley sd 51": "Mesa County Valley School District 51",
-    "pueblo city schools d60": "Pueblo City Schools",
-    "littleton public schools": "Littleton Public Schools",
-    "academy sd 20": "Academy School District 20",
-    "greeley-evans district 6": "Greeley-Evans School District 6",
-    "colorado springs sd 11": "Colorado Springs School District 11",
-    "falcon sd 49": "Falcon School District 49",
-    "harrison sd 2": "Harrison School District 2",
-    "cheyenne mountain sd 12": "Cheyenne Mountain School District 12",
-    "widefield sd 3": "Widefield School District 3",
-    "fountain-fort carson sd 8": "Fountain-Fort Carson School District 8",
-    "pueblo county sd 70": "Pueblo County School District 70",
-    "adams county sd 14": "Adams County 14",
-    "westminster public schools": "Westminster Public Schools",
-    "mapleton public schools": "Mapleton Public Schools",
-    "englewood schools": "Englewood Schools",
-    "montrose county sd re-1j": "Montrose County School District RE-1J",
-    "delta county sd 50j": "Delta County School District 50J",
-    "eagle county schools re-50j": "Eagle County Schools RE 50J",
-    "summit sd re-1": "Summit School District RE-1",
-    "roaring fork sd re-1": "Roaring Fork School District RE-1",
-    "steamboat springs sd re-2": "Steamboat Springs School District RE-2",
-    "durango sd 9-r": "Durango School District 9-R",
-    "gunnison watershed sd re-1j": "Gunnison Watershed School District RE-1J",
-    "woodland park re-2": "Woodland Park School District RE-2",
-    "elizabeth sd c-1": "Elizabeth School District C-1",
-    "aspen sd 1": "Aspen School District 1",
-    "telluride sd r-1": "Telluride School District R-1",
-    "grand valley sd 35j": "Grand Valley School District 35J",
-    "weld re-4 (windsor)": "Weld RE-4 School District",
-}
+from config.district_aliases import CSV_TO_YAML_NAME as _CSV_TO_YAML_NAME
 
 
 def _match_csv_portal(name: str, csv_data: dict[str, dict]) -> dict:

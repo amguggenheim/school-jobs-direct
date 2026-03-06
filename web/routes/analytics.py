@@ -23,9 +23,11 @@ import logging
 import os
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
+
+from web.auth import require_admin
 
 logger = logging.getLogger(__name__)
 
@@ -42,10 +44,9 @@ def _get_app():
 async def admin_analytics(
     request: Request,
     days: int = Query(30, description="Number of days to analyze"),
+    _: None = Depends(require_admin),
 ):
     """Admin-only endpoint to view site analytics."""
-    _get_app()._check_admin_key(request)
-
     db = _get_app().db
     try:
         stats = await run_in_threadpool(db.get_pageview_stats, days)
@@ -71,9 +72,9 @@ async def analytics_jobs_by_district(
     days: int = Query(90, ge=1, le=730),
     start_date: str = Query(None, description="YYYY-MM-DD, overrides days when paired with end_date"),
     end_date: str = Query(None, description="YYYY-MM-DD exclusive"),
+    _: None = Depends(require_admin),
 ):
     """Posting counts per district. Pass start_date+end_date for school-year queries."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
     try:
         return JSONResponse(
@@ -91,9 +92,9 @@ async def analytics_posting_trends(
     start_date: str = Query(None, description="YYYY-MM-DD, overrides days when paired with end_date"),
     end_date: str = Query(None, description="YYYY-MM-DD exclusive"),
     district: str = Query(None, description="Filter to a single district"),
+    _: None = Depends(require_admin),
 ):
     """Daily new-job counts. Pass start_date+end_date for school-year queries."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
     try:
         return JSONResponse(
@@ -111,9 +112,9 @@ async def analytics_top_titles(
     limit: int = Query(20, ge=1, le=100),
     start_date: str = Query(None),
     end_date: str = Query(None),
+    _: None = Depends(require_admin),
 ):
     """Most-posted job titles. Pass start_date+end_date for school-year queries."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
     try:
         return JSONResponse(
@@ -131,9 +132,9 @@ async def analytics_top_categories(
     limit: int = Query(10, ge=1, le=50),
     start_date: str = Query(None),
     end_date: str = Query(None),
+    _: None = Depends(require_admin),
 ):
     """Job counts by category. Pass start_date+end_date for school-year queries."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
     try:
         return JSONResponse(
@@ -149,9 +150,9 @@ async def analytics_district_history(
     request: Request,
     district: str = Query(...),
     months: int = Query(12, ge=1, le=60),
+    _: None = Depends(require_admin),
 ):
     """Monthly posting counts for a single district."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
     try:
         return JSONResponse(
@@ -163,9 +164,8 @@ async def analytics_district_history(
 
 
 @router.get("/api/admin/subscribers")
-async def admin_list_subscribers(request: Request):
+async def admin_list_subscribers(request: Request, _: None = Depends(require_admin)):
     """Return all active subscribers for admin view."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
     try:
         rows = await run_in_threadpool(db.get_all_subscribers)
@@ -183,9 +183,9 @@ async def admin_list_subscribers(request: Request):
 async def analytics_subscriber_growth(
     request: Request,
     days: int = Query(90, ge=1, le=730),
+    _: None = Depends(require_admin),
 ):
     """Daily subscriber signups over the last N days."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
     try:
         return JSONResponse(await run_in_threadpool(db.get_subscriber_growth, days))
@@ -199,9 +199,9 @@ async def analytics_salary_comparison(
     request: Request,
     lane: str = Query("BA"),
     experience: int = Query(0, ge=0, le=35),
+    _: None = Depends(require_admin),
 ):
     """Compare entry salaries across all districts for a given lane + experience step."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
     try:
         return JSONResponse(
@@ -216,9 +216,9 @@ async def analytics_salary_comparison(
 async def analytics_job_lifecycle(
     request: Request,
     district: str = Query(None),
+    _: None = Depends(require_admin),
 ):
     """Active/inactive job counts and average days-active (all districts or one)."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
     try:
         return JSONResponse(
@@ -465,14 +465,13 @@ def _run_query_picker(question: str) -> dict:
 @router.post("/api/analytics/ask")
 async def analytics_ask(
     request: Request,
+    _: None = Depends(require_admin),
 ):
     """Natural-language analytics question → Gemini picks a query → returns data.
 
     Body: {"question": "How many jobs did Cherry Creek post this year?"}
     Response: {"query_id", "params", "explanation", "data", "starter_questions"}
     """
-    _get_app()._check_admin_key(request)
-
     db = _get_app().db
 
     body = await request.json()
@@ -569,9 +568,8 @@ async def analytics_ask(
 
 
 @router.get("/api/analytics/starter-questions")
-async def analytics_starter_questions(request: Request):
+async def analytics_starter_questions(request: Request, _: None = Depends(require_admin)):
     """Return the pre-built starter questions for the analytics chatbot UI."""
-    _get_app()._check_admin_key(request)
     return JSONResponse({"questions": ANALYTICS_STARTER_QUESTIONS})
 
 
@@ -584,18 +582,17 @@ async def trends_progression(
     district: str = Query(..., description="District name"),
     lane: str = Query("MA", description="Education lane"),
     school_year: str = Query("2025-2026", description="School year"),
+    _: None = Depends(require_admin),
 ):
     """Return salary at every experience step for a district/lane/year."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
     data = await run_in_threadpool(db.get_salary_progression, district, lane, school_year)
     return JSONResponse({"district": district, "lane": lane, "school_year": school_year, "steps": data})
 
 
 @router.get("/api/admin/trends/anomalies")
-async def trends_anomalies(request: Request):
+async def trends_anomalies(request: Request, _: None = Depends(require_admin)):
     """Return salary anomalies between the two most recent school years."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
     alerts = await run_in_threadpool(db.get_salary_anomalies)
     return JSONResponse({"alerts": alerts})
@@ -605,9 +602,9 @@ async def trends_anomalies(request: Request):
 async def trends_salary_distribution(
     request: Request,
     lane: str = Query("ba", description="Lane prefix: ba, ma, phd"),
+    _: None = Depends(require_admin),
 ):
     """Entry salary distribution histogram across all districts."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
     data = await run_in_threadpool(db.get_entry_salary_distribution, lane)
     return JSONResponse(data)
@@ -617,9 +614,9 @@ async def trends_salary_distribution(
 async def trends_posting_duration(
     request: Request,
     district: str = Query(None, description="Filter to a single district"),
+    _: None = Depends(require_admin),
 ):
     """Average posting duration by category and district."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
     data = await run_in_threadpool(db.get_posting_duration_stats, district)
     return JSONResponse(data)
@@ -630,9 +627,9 @@ async def trends_hot_roles(
     request: Request,
     days: int = Query(30, ge=7, le=365),
     district: str = Query(None, description="Filter to a single district"),
+    _: None = Depends(require_admin),
 ):
     """Roles posted by 3+ districts in the last N days, or all roles for a single district."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
     data = await run_in_threadpool(db.get_hot_roles, days, district)
     return JSONResponse({"roles": data, "days": days})
@@ -642,9 +639,9 @@ async def trends_hot_roles(
 async def trends_seasonality(
     request: Request,
     district: str = Query(None, description="Filter to a single district"),
+    _: None = Depends(require_admin),
 ):
     """Weekly posting volume for seasonality analysis."""
-    _get_app()._check_admin_key(request)
     db = _get_app().db
     data = await run_in_threadpool(db.get_weekly_posting_volume, district)
     return JSONResponse({"weeks": data})

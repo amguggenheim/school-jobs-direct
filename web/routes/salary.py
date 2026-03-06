@@ -32,12 +32,26 @@ router = APIRouter()
 # Shared constants — also importable by app.py (salary wizard, etc.)
 # ---------------------------------------------------------------------------
 
-CURRENT_SCHOOL_YEAR = "2025-2026"
-
 def current_calendar_year() -> int:
     """Return the current calendar year. Centralized to avoid hardcoded years."""
     from datetime import date
     return date.today().year
+
+
+def current_school_year() -> str:
+    """Return the current school year string, e.g. '2025-2026'.
+
+    Uses August 1 as the rollover date: before Aug 1 we're still in the
+    previous school year (e.g. Jan 2026 → '2025-2026'), on/after Aug 1 we
+    roll to the next (e.g. Sep 2026 → '2026-2027').
+    """
+    from datetime import date
+    today = date.today()
+    start_year = today.year if today.month >= 8 else today.year - 1
+    return f"{start_year}-{start_year + 1}"
+
+
+CURRENT_SCHOOL_YEAR = current_school_year()
 
 # Performance-based districts (e.g. Falcon D49) use non-standard education lane names.
 # This map converts any standard lane selector to the nearest performance lane name.

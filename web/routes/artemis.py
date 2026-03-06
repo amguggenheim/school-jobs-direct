@@ -21,7 +21,8 @@ from pathlib import Path
 
 from web.routes.salary import current_calendar_year
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from web.auth import require_admin
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -62,9 +63,8 @@ class _ArtemisLogHandler(logging.Handler):
 # =============================================================================
 
 @router.get("/api/admin/artemis-log")
-async def artemis_error_log(request: Request, lines: int = 200):
+async def artemis_error_log(request: Request, lines: int = 200, _: None = Depends(require_admin)):
     """Return recent entries from the Artemis error.log and in-memory dig logs."""
-    _get_app()._check_admin_key(request)
     _err_path = Path.home() / "Desktop" / "OneBoard_Vault" / "error.log"
 
     file_entries: list[dict] = []
@@ -136,14 +136,12 @@ async def artemis_error_log(request: Request, lines: int = 200):
 # =============================================================================
 
 @router.post("/api/admin/artemis-calibrate")
-async def artemis_calibrate(request: Request):
+async def artemis_calibrate(request: Request, _: None = Depends(require_admin)):
     """Run the Artemis Tuner calibration over all available log data.
 
     Combines artemis.log (CLI runs) and in-memory _dig_jobs logs (web runs).
     Returns the full calibration report including paste-ready JSON.
     """
-    _get_app()._check_admin_key(request)
-
     _artemis_log = Path.home() / "Desktop" / "OneBoard_Vault" / "artemis.log"
     _error_log   = Path.home() / "Desktop" / "OneBoard_Vault" / "error.log"
     disk_lines: list[str] = []
@@ -196,9 +194,8 @@ async def artemis_calibrate(request: Request):
 # =============================================================================
 
 @router.post("/api/admin/artemis-run")
-async def artemis_run_start(request: Request, background_tasks: BackgroundTasks):
+async def artemis_run_start(request: Request, background_tasks: BackgroundTasks, _: None = Depends(require_admin)):
     """Start an Artemis live search for a single district. Returns {job_id}."""
-    _get_app()._check_admin_key(request)
     body = await request.json()
     district = str(body.get("district", "")).strip()
     years_back = int(body.get("years_back", 3))
@@ -345,9 +342,8 @@ async def artemis_run_start(request: Request, background_tasks: BackgroundTasks)
 # =============================================================================
 
 @router.get("/api/admin/artemis-log/{job_id}")
-async def artemis_log_poll(job_id: str, request: Request):
+async def artemis_log_poll(job_id: str, request: Request, _: None = Depends(require_admin)):
     """Poll status, log lines, and results for a running Artemis job."""
-    _get_app()._check_admin_key(request)
     tracker = _get_app().job_tracker
     job = tracker.get(job_id)
     if not job:
@@ -380,10 +376,8 @@ _DIG_VAULT_DIR.mkdir(parents=True, exist_ok=True)
 
 
 @router.post("/api/admin/bulk-dig")
-async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
+async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks, _: None = Depends(require_admin)):
     """Start a historical salary vault dig (Wayback + BoardDocs bulk harvest)."""
-    _get_app()._check_admin_key(request)
-
     body = await request.json()
     districts = body.get("districts", [])      # list of {district, domain, boarddocs_url}
     years = [int(y) for y in body.get("years", list(range(2020, 2027)))]
@@ -525,9 +519,8 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks):
 # =============================================================================
 
 @router.get("/api/admin/bulk-dig/{job_id}")
-async def bulk_dig_poll(job_id: str, request: Request):
+async def bulk_dig_poll(job_id: str, request: Request, _: None = Depends(require_admin)):
     """Poll status and live log for a running or completed dig job."""
-    _get_app()._check_admin_key(request)
     tracker = _get_app().job_tracker
     job = tracker.get(job_id)
     if not job:
@@ -541,11 +534,9 @@ async def bulk_dig_poll(job_id: str, request: Request):
 # =============================================================================
 
 @router.post("/api/admin/bulk-discover")
-async def bulk_discover_start(request: Request, background_tasks: BackgroundTasks):
+async def bulk_discover_start(request: Request, background_tasks: BackgroundTasks, _: None = Depends(require_admin)):
     """Start a multi-district discovery audit. Runs all scrapers for each district
     but does NOT download any PDFs — returns scored candidates with clickable links."""
-    _get_app()._check_admin_key(request)
-
     body = await request.json()
     districts = body.get("districts", [])
     years_back = int(body.get("years_back", 3))
@@ -666,9 +657,8 @@ async def bulk_discover_start(request: Request, background_tasks: BackgroundTask
 # =============================================================================
 
 @router.get("/api/admin/bulk-discover/{job_id}")
-async def bulk_discover_poll(job_id: str, request: Request):
+async def bulk_discover_poll(job_id: str, request: Request, _: None = Depends(require_admin)):
     """Poll status, progress, and results for a running bulk discover job."""
-    _get_app()._check_admin_key(request)
     tracker = _get_app().job_tracker
     job = tracker.get(job_id)
     if not job:
