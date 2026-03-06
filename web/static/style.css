@@ -1,3 +1,8 @@
+/* ===== Global Box Sizing ===== */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
 /* ===== Design Tokens ===== */
 :root {
   --font-display: 'Playfair Display', Georgia, serif;
@@ -2317,15 +2322,19 @@ input, select, button {
     grid-template-columns: 1fr !important;
   }
 
+  #salary-results,
   #salary-results * {
-    box-sizing: border-box !important;
     max-width: 100% !important;
+    overflow-wrap: break-word;
   }
 }
 
 /* ===== Responsive ===== */
 @media (max-width: 768px) {
   /* Prevent horizontal scroll on mobile */
+  html, body {
+    overflow-x: hidden;
+  }
   * {
     max-width: 100%;
   }
