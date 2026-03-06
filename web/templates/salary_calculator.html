@@ -157,7 +157,7 @@
         </div>
         <div style="display: flex; gap: 12px;">
           <button class="btn btn-outline" onclick="prevStep(1)">Back</button>
-          <button class="btn btn-primary" onclick="nextStep(3)" id="step2-next" disabled>Next</button>
+          <button class="btn btn-primary" onclick="nextStep(3)" id="step2-next">Next</button>
         </div>
       </div>
 
@@ -296,7 +296,7 @@
 
           <div style="display: flex; gap: 12px;">
             <button class="btn btn-outline" onclick="roiPrevStep(1)">Back</button>
-            <button class="btn btn-primary" onclick="roiNextStep(3)" id="roi-step2-next" disabled>Next</button>
+            <button class="btn btn-primary" onclick="roiNextStep(3)" id="roi-step2-next">Next</button>
           </div>
         </div>
 
@@ -392,7 +392,7 @@
             <p style="margin-top: 8px; font-size: 13px; color: #6b5c4d;" id="nbct-district-count">Select 1-4 districts</p>
           </div>
 
-          <button class="btn btn-primary btn-lg" onclick="calculateNBCT()" id="nbct-calculate-btn" disabled>Calculate NBCT Value</button>
+          <button class="btn btn-primary btn-lg" onclick="calculateNBCT()" id="nbct-calculate-btn">Calculate NBCT Value</button>
         </div>
 
         <!-- NBCT Results -->
@@ -783,21 +783,15 @@
         clearError(experienceInput);
         clearError(costInput);
 
-        const validateROIStep2 = () => {
+        const capValues = () => {
           let exp = parseInt(experienceInput.value);
           let cost = parseInt(costInput.value);
-          const years = parseInt(yearsInput.value);
-          if (exp > 40) { experienceInput.value = 40; exp = 40; }
-          if (cost > 250000) { costInput.value = 250000; cost = 250000; }
-          document.getElementById('roi-step2-next').disabled = !(exp >= 0 && cost > 0 && years > 0);
+          if (exp > 40) { experienceInput.value = 40; }
+          if (cost > 250000) { costInput.value = 250000; }
         };
 
-        experienceInput.addEventListener('input', validateROIStep2);
-        costInput.addEventListener('input', validateROIStep2);
-        yearsInput.addEventListener('input', validateROIStep2);
-
-        // Run initial validation in case fields are already filled
-        validateROIStep2();
+        experienceInput.addEventListener('input', capValues);
+        costInput.addEventListener('input', capValues);
       }
     }
 

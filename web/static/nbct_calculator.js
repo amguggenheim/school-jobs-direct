@@ -60,7 +60,7 @@ function updateNBCTCalculateButton() {
                 exp >= 0 && expInput.value !== '' &&
                 nbctData.districts.length >= 1 &&
                 nbctData.districts.length <= 4;
-  btn.disabled = !valid;
+  // Validation + error highlighting handled by calculateNBCT()
 }
 
 // ── Fetch NBCT data for a single district (4 calls, paired) ──────────────────

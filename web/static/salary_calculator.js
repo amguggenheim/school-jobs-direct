@@ -192,7 +192,6 @@ document.getElementById('calc-experience').addEventListener('input', function(e)
   }
 
   wizardData.experience = experience;
-  document.getElementById('step2-next').disabled = !e.target.value || e.target.value < 0;
 });
 
 // Enter key handling
