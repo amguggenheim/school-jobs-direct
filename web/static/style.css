@@ -1216,6 +1216,7 @@ input, select, button {
 .input-error {
   border: 2px solid #c0826c !important;
   box-shadow: 0 0 0 3px rgba(192,130,108,0.15) !important;
+  background-color: #fef5f3 !important;
 }
 
 .input-error:focus {
