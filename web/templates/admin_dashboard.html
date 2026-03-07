@@ -617,9 +617,6 @@
             Search PDFs, HTML pages, board meeting archives, and web sources for salary documents. Scored results are reviewable links and downloadable files.
           </p>
 
-          <!-- ── Interrupted dig banner (populated by JS) ── -->
-          <div id="interrupted-digs" style="display:none; margin-bottom:20px;"></div>
-
           <!-- ── Search form ── -->
           <div style="background:#f5f0eb; border:1px solid #d6cbbf; border-radius:10px; padding:20px 24px; margin-bottom:20px;">
             <div style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap;">
@@ -681,111 +678,53 @@
             <div id="art-results-list" style="display:flex; flex-direction:column; gap:10px;"></div>
           </div>
 
-          <!-- ── Bulk Dig (Discovery Mode — No Downloads) ── -->
+          <!-- ── Big Dig — Local CLI Reference ── -->
           <div style="margin-top:32px; border-top:1px solid #d6cbbf; padding-top:28px;">
-            <h2 style="font-size:20px; font-weight:700; color:#0f172a; margin-bottom:6px;">Bulk Dig — Discovery Audit</h2>
+            <h2 style="font-size:20px; font-weight:700; color:#0f172a; margin-bottom:6px;">Big Dig — Run Locally</h2>
             <p style="color:#64748b; font-size:14px; margin-bottom:20px;">
-              Run all scrapers across multiple districts. No files are downloaded — results are scored links you can review, view, or save individually.
+              The full bulk dig runs locally via CLI. It downloads PDFs to <code style="background:#f1f5f9; padding:1px 5px; border-radius:3px; font-size:13px;">~/Desktop/OneBoard_Vault/</code> with a manifest CSV tracking everything.
             </p>
 
-            <div style="background:#f5f0eb; border:1px solid #d6cbbf; border-radius:10px; padding:20px 24px; margin-bottom:20px;">
-              <!-- Select All / Deselect All -->
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                <label style="font-size:12px; font-weight:600; color:#475569; text-transform:uppercase; letter-spacing:0.06em;">Districts</label>
-                <button onclick="toggleBulkDigAll()" id="bd-toggle-btn"
-                  style="font-size:11px; padding:3px 10px; background:#f1f5f9; border:1px solid #d6cbbf; border-radius:4px; color:#475569; cursor:pointer; font-weight:600;">
-                  Deselect All
-                </button>
-              </div>
-
-              <!-- District checkbox grid -->
-              <div id="bd-district-list" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px 16px; margin-bottom:16px; max-height:260px; overflow-y:auto; padding-right:4px;"></div>
-
-              <!-- Years + Run button -->
-              <div style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap;">
-                <div style="min-width:140px;">
-                  <label for="bd-years" style="font-size:12px; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Years back</label>
-                  <select id="bd-years" style="width:100%; padding:8px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px; background:#fff; box-sizing:border-box;">
-                    <option value="1">Last 1 year</option>
-                    <option value="2">Last 2 years</option>
-                    <option value="3" selected>Last 3 years</option>
-                    <option value="4">Last 4 years</option>
-                    <option value="5">Last 5 years</option>
-                    <option value="6">Last 6 years</option>
-                    <option value="7">Last 7 years</option>
-                  </select>
+            <div style="background:#f5f0eb; border:1px solid #d6cbbf; border-radius:10px; padding:24px; margin-bottom:20px;">
+              <h3 style="font-size:13px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:16px;">Commands</h3>
+              <div style="display:flex; flex-direction:column; gap:12px;">
+                <div>
+                  <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Single district (fuzzy match)</div>
+                  <pre style="background:#0f172a; color:#d6cbbf; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --district "Denver"</pre>
                 </div>
                 <div>
-                  <button id="bd-btn" onclick="triggerBulkDig()"
-                    style="padding:8px 20px; background:#241f1c; color:#fff; border:none; border-radius:6px; font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap;">
-                    Run Bulk Dig
-                  </button>
+                  <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Multiple districts</div>
+                  <pre style="background:#0f172a; color:#d6cbbf; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --district "Denver" --district "Jeffco"</pre>
+                </div>
+                <div>
+                  <div style="font-size:12px; color:#64748b; margin-bottom:4px;">All districts</div>
+                  <pre style="background:#0f172a; color:#d6cbbf; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main</pre>
+                </div>
+                <div>
+                  <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Dry run (score only, no downloads)</div>
+                  <pre style="background:#0f172a; color:#d6cbbf; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --dry-run --district "Denver"</pre>
                 </div>
               </div>
             </div>
 
-            <!-- ── Progress section ── -->
-            <div id="bd-progress-wrap" style="display:none; margin-bottom:16px;">
-              <div style="background:#d6cbbf; border-radius:6px; height:6px; overflow:hidden;">
-                <div id="bd-progress-fill" style="width:0%; height:100%; background:#241f1c; transition:width 0.4s ease; border-radius:6px;"></div>
-              </div>
-              <div style="display:flex; justify-content:space-between; margin-top:6px;">
-                <div id="bd-status" style="font-size:13px; color:#64748b;"></div>
-                <div id="bd-elapsed" style="font-size:13px; color:#94a3b8; font-variant-numeric:tabular-nums;"></div>
-              </div>
+            <div style="background:#f5f0eb; border:1px solid #d6cbbf; border-radius:10px; padding:18px 20px; margin-bottom:20px;">
+              <h3 style="font-size:13px; font-weight:700; color:#475569; margin-bottom:10px;">How It Works</h3>
+              <ol style="font-size:13px; color:#334155; line-height:1.8; margin:0; padding-left:18px;">
+                <li><strong>Scout</strong> — all 7 scrapers (BoardDocs, Diligent, BoardBook, Wayback, DDG, Direct, NCTQ) discover candidate URLs</li>
+                <li><strong>Score</strong> — unified scorer ranks every candidate by salary/CBA relevance</li>
+                <li><strong>Download</strong> — PDFs above MIN_DOWNLOAD_SCORE (390) are saved to the vault</li>
+              </ol>
             </div>
 
-            <!-- ── Live log (collapsible) ── -->
-            <div id="bd-log-wrap" style="display:none; margin-bottom:20px;">
-              <details>
-                <summary style="font-size:12px; font-weight:600; color:#475569; text-transform:uppercase; letter-spacing:0.06em; cursor:pointer; padding:4px 0;">Live Log</summary>
-                <pre id="bd-log" style="background:#0f172a; color:#d6cbbf; border-radius:8px; padding:14px 16px; font-size:12px; font-family:'SF Mono',Monaco,Consolas,monospace; max-height:300px; overflow-y:auto; overflow-x:auto; margin:6px 0 0; line-height:1.5; white-space:pre-wrap; word-break:break-word;"></pre>
-              </details>
+            <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:18px 20px;">
+              <h3 style="font-size:13px; font-weight:700; color:#92400e; margin-bottom:6px;">Output</h3>
+              <p style="font-size:13px; color:#78350f; line-height:1.6; margin:0;">
+                PDFs land in <code style="background:rgba(0,0,0,0.06); padding:1px 5px; border-radius:3px;">~/Desktop/OneBoard_Vault/{district}/{source}/</code>.
+                Manifest at <code style="background:rgba(0,0,0,0.06); padding:1px 5px; border-radius:3px;">manifest.csv</code>. Full log at <code style="background:rgba(0,0,0,0.06); padding:1px 5px; border-radius:3px;">artemis.log</code>.
+                Override vault path with <code style="background:rgba(0,0,0,0.06); padding:1px 5px; border-radius:3px;">ARTEMIS_VAULT_PATH</code> env var.
+              </p>
             </div>
-
-            <!-- ── Results per district ── -->
-            <div id="bd-results" style="display:none;"></div>
           </div>
-
-          <!-- ── Collapsible docs ── -->
-          <details style="margin-top:16px;">
-            <summary style="font-size:14px; font-weight:600; color:#475569; cursor:pointer; padding:8px 0;">Render Shell Commands &amp; Reference</summary>
-            <div style="padding-top:16px;">
-
-              <div style="background:#f5f0eb; border:1px solid #d6cbbf; border-radius:10px; padding:24px; margin-bottom:24px;">
-                <h3 style="font-size:13px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:16px;">Run from Render Shell</h3>
-                <div style="display:flex; flex-direction:column; gap:12px;">
-                  <div>
-                    <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Single district</div>
-                    <pre style="background:#0f172a; color:#d6cbbf; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --district "Denver"</pre>
-                  </div>
-                  <div>
-                    <div style="font-size:12px; color:#64748b; margin-bottom:4px;">All 40 districts (30-60 min)</div>
-                    <pre style="background:#0f172a; color:#d6cbbf; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main</pre>
-                  </div>
-                  <div>
-                    <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Dry run</div>
-                    <pre style="background:#0f172a; color:#d6cbbf; border-radius:7px; padding:12px 16px; font-size:13px; overflow-x:auto; margin:0;">python3 -m artemis.main --dry-run --district "Denver"</pre>
-                  </div>
-                </div>
-              </div>
-
-              <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:18px 20px; margin-bottom:24px;">
-                <h3 style="font-size:13px; font-weight:700; color:#92400e; margin-bottom:6px;">Scrapers &amp; Portal Routing</h3>
-                <p style="font-size:13px; color:#78350f; line-height:1.6; margin-bottom:10px;">
-                  Artemis auto-detects portal type (BoardDocs / Diligent / BoardBook) from the CSV registry. Seven scrapers run by default: boarddocs, diligent, boardbook, wayback, ddg, direct, nctq.
-                </p>
-              </div>
-
-              <div style="background:#f5f0eb; border:1px solid #d6cbbf; border-radius:10px; padding:18px 20px; margin-bottom:24px;">
-                <h3 style="font-size:13px; font-weight:700; color:#475569; margin-bottom:6px;">Scoring</h3>
-                <p style="font-size:13px; color:#334155; line-height:1.6;">
-                  MIN_DOWNLOAD_SCORE = 250 (quality gate). INSTANT_WIN_SCORE = 1000 (stop early). A PDF must contain at least one relevance keyword (salary, cba, teacher, certified, etc.) in URL/title/snippet.
-                </p>
-              </div>
-
-            </div>
-          </details>
 
         </div>
       </div><!-- /#tab-artemis -->
