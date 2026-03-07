@@ -110,6 +110,7 @@ _RICH_STRONG_MATCH = ("salary", "agreement", "compensation", "pay", "bargaining"
 _DOC_TYPE_PHRASES = (
     "salary schedule",
     "collective bargaining",
+    "collaborative bargaining",
     "negotiated agreement",
     "master agreement",
     "master contract",
@@ -305,9 +306,11 @@ def score(
                 total += 20
 
     # Doc-type phrase bonus (checks both URL and rich text)
+    # +300: these are the highest-confidence signals — "salary schedule",
+    # "master agreement", etc. Must be enough to carry yearless DDG results.
     for phrase in _DOC_TYPE_PHRASES:
         if phrase in all_text:
-            total += 200
+            total += 300
             break
 
     # Rich-tier kill — catches "Teacher Calendar", "Employee Workdays" etc.
