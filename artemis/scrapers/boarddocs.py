@@ -398,6 +398,7 @@ def run(district: str, boarddocs_url: str, manifest: Manifest,
                 manifest=manifest,
                 date_str=cand.get("year", "unknown"),
                 session=session,
+                title=cand.get("title", ""),
             )
             if ok:
                 counts["downloaded"] += 1

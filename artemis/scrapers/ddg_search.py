@@ -219,8 +219,9 @@ def run(district: str, domain: str, manifest: Manifest) -> dict:
                     source="ddg",
                     dest_dir=dest_dir,
                     manifest=manifest,
-                    date_str="unknown",
+                    date_str=_year,
                     session=session,
+                    title=r["title"],
                 )
                 if ok:
                     counts["downloaded"] += 1

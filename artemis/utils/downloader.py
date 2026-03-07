@@ -9,12 +9,13 @@ Every scraper calls download_pdf() — it handles:
   - Manifest append on success
   - Error logging on failure
 
-File naming convention:
+File naming convention (when title + district + year are known):
+  {DocType} - {District} - {SchoolYear}.pdf
+  e.g. "CBA - Denver Public Schools - 2023-2024.pdf"
+  e.g. "Salary Schedule - Douglas County SD - 2024-2025.pdf"
+
+Fallback (no title/year available):
   {source}_{date}_{sanitized_name}.pdf
-  source: boarddocs | wayback | google | direct
-  date: YYYY-MM-DD or "unknown"
-  sanitized_name: urllib.parse.unquote → spaces=underscores → strip special
-                  chars → truncate to MAX_FILENAME_LENGTH chars
 """
 from __future__ import annotations
 
@@ -74,6 +75,56 @@ _HEADERS = {
 }
 
 
+_CBA_KEYWORDS = [
+    "cba", "collective bargaining", "bargaining agreement", "negotiated agreement",
+    "master agreement", "master contract", "union contract", "union agreement",
+    "labor agreement", "labor contract", "working agreement", "mou",
+    "memorandum of understanding",
+]
+_SALARY_SCHEDULE_KEYWORDS = [
+    "salary schedule", "salary grid", "step and lane", "pay scale",
+    "pay schedule", "wage schedule", "compensation schedule",
+    "salary matrix", "salary table", "pay grid",
+]
+_STIPEND_KEYWORDS = ["stipend schedule", "stipend"]
+
+
+def _infer_doc_type(title: str, url: str) -> str:
+    """Return a human-readable document type inferred from title/URL."""
+    text = (title + " " + url).lower()
+    if any(k in text for k in _CBA_KEYWORDS):
+        return "CBA"
+    if any(k in text for k in _SALARY_SCHEDULE_KEYWORDS):
+        return "Salary Schedule"
+    if any(k in text for k in _STIPEND_KEYWORDS):
+        return "Stipend Schedule"
+    if any(k in text for k in ["salary", "compensation", "pay scale", "wage"]):
+        return "Salary"
+    if any(k in text for k in ["contract", "agreement"]):
+        return "Contract"
+    return ""
+
+
+def _extract_school_year(date_str: str, url: str, title: str) -> str:
+    """Return a school year string like '2023-2024', or '' if not found."""
+    combined = f"{date_str} {title} {url}"
+    # Already a year range (e.g. "2023-2024" or "2023_2024")
+    m = re.search(r"(20\d\d)[_\-](20\d\d)", combined)
+    if m:
+        return f"{m.group(1)}-{m.group(2)}"
+    # Single year — convert to school year (July+ = start of new year)
+    m = re.search(r"(20\d\d)", date_str)
+    if m:
+        y = int(m.group(1))
+        return f"{y}-{y + 1}"
+    # Year buried in title or URL
+    m = re.search(r"(20\d\d)", combined)
+    if m:
+        y = int(m.group(1))
+        return f"{y}-{y + 1}"
+    return ""
+
+
 def sanitize_filename(raw: str) -> str:
     """Decode percent-encoding, replace spaces with underscores, strip junk.
 
@@ -96,8 +147,22 @@ def sanitize_filename(raw: str) -> str:
     return stem[:MAX_FILENAME_LENGTH]
 
 
-def build_filename(source: str, date_str: str, url: str) -> str:
-    """Return the final filename for a PDF."""
+def build_filename(source: str, date_str: str, url: str,
+                   title: str = "", district: str = "") -> str:
+    """Return the final filename for a PDF.
+
+    If doc type, district, and year can all be inferred, returns a human-readable name:
+      "CBA - Denver Public Schools - 2023-2024.pdf"
+    Otherwise falls back to the original source_date_urlstem.pdf format.
+    """
+    doc_type = _infer_doc_type(title, url)
+    year = _extract_school_year(date_str, url, title)
+
+    if doc_type and district and year:
+        safe_district = re.sub(r"[^\w\s\-]", "", district).strip()[:40]
+        return f"{doc_type} - {safe_district} - {year}.pdf"
+
+    # Fallback
     raw_name = urllib.parse.urlparse(url).path.rstrip("/").split("/")[-1] or "document"
     safe_name = sanitize_filename(raw_name)
     safe_date = re.sub(r"[^\d\-]", "", date_str)[:10] or "unknown"
@@ -112,6 +177,7 @@ def download_pdf(
     manifest: Manifest,
     date_str: str = "unknown",
     session: Optional[requests.Session] = None,
+    title: str = "",
 ) -> bool:
     """Download a PDF and record it in the manifest.
 
@@ -123,7 +189,7 @@ def download_pdf(
         return False
 
     dest_dir.mkdir(parents=True, exist_ok=True)
-    filename = build_filename(source, date_str, url)
+    filename = build_filename(source, date_str, url, title=title, district=district)
     dest = dest_dir / filename
 
     # Try to download (with retries)
