@@ -583,10 +583,23 @@
 
           <div id="detail-error" class="error-box" style="display:none;margin-bottom:16px;"></div>
 
+          <!-- PDF comparison panel -->
+          <div id="pdf-compare-panel" style="display:none; margin-bottom:16px; border:1px solid #d6cbbf; border-radius:8px; overflow:hidden;">
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 14px; background:#f0e8de; border-bottom:1px solid #d6cbbf;">
+              <span id="pdf-compare-label" style="font-size:13px; font-weight:600; color:#56493c;">📄 Source PDF</span>
+              <button onclick="closePdfCompare()" style="background:none;border:1px solid #d6cbbf;border-radius:4px;padding:2px 10px;font-size:12px;color:#6b5c4d;cursor:pointer;">✕ Close</button>
+            </div>
+            <iframe id="pdf-compare-iframe" src="" style="width:100%; height:620px; border:none; display:block; background:#e8e4e0;"></iframe>
+          </div>
+
           <!-- Salary grid -->
           <div class="section">
-            <h2>Salary Grid
-              <span style="font-size:13px;font-weight:400;color:#888;margin-left:8px;">Click any cell to edit · Hover flagged cells for details · ✓ to verify</span>
+            <h2 style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+              Salary Grid
+              <span style="font-size:13px;font-weight:400;color:#888;">Click any cell to edit · Hover flagged cells for details · ✓ to verify</span>
+              <button id="pdf-compare-btn" onclick="togglePdfCompare()" style="display:none; margin-left:auto; padding:4px 12px; font-size:12px; font-weight:600; background:#f4f6ee; color:#3a5a78; border:1px solid #90cdf4; border-radius:5px; cursor:pointer; white-space:nowrap;">
+                📄 Compare PDF
+              </button>
             </h2>
             <div class="pivot-scroll-wrapper">
               <div id="salary-pivot-container"><div class="loading">Building the grid… (there are a lot of cells)</div></div>

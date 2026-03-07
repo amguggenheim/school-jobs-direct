@@ -2266,6 +2266,22 @@ function renderSourceFiles(rules) {
   const cbaHref = cbaKey
     ? `/api/admin/cba/pdf/${cbaKey}?key=${encodeURIComponent(adminKey)}`
     : '';
+
+  // Wire up the "Compare PDF" button in the grid header
+  const compareBtn = document.getElementById('pdf-compare-btn');
+  if (compareBtn) {
+    if (srcHref) {
+      compareBtn.style.display = 'inline-block';
+      compareBtn._pdfHref = srcHref;
+      compareBtn._pdfLabel = 'Salary Schedule PDF';
+    } else {
+      compareBtn.style.display = 'none';
+      compareBtn._pdfHref = '';
+    }
+  }
+  // Close panel if district changed and no PDF
+  if (!srcHref) closePdfCompare();
+
   const row = (icon, label, href, attachHandler) => `
     <div style="display:flex;align-items:center;gap:10px;padding:9px 12px;background:#f5f0eb;border:1px solid #d6cbbf;border-radius:6px;">
       <span style="font-size:13px;font-weight:600;color:#56493c;min-width:130px;">${icon} ${label}</span>
@@ -2281,6 +2297,37 @@ function renderSourceFiles(rules) {
     ${row('📄', 'Salary Schedule', srcHref, '_attachSourcePdf')}
     ${row('📋', 'CBA', cbaHref, '_attachCbaPdf')}
   </div>`;
+}
+
+function togglePdfCompare() {
+  const panel = document.getElementById('pdf-compare-panel');
+  const btn = document.getElementById('pdf-compare-btn');
+  const iframe = document.getElementById('pdf-compare-iframe');
+  const label = document.getElementById('pdf-compare-label');
+  if (!panel) return;
+  const isOpen = panel.style.display !== 'none';
+  if (isOpen) {
+    panel.style.display = 'none';
+    iframe.src = '';
+    if (btn) btn.textContent = '📄 Compare PDF';
+  } else {
+    const href = btn._pdfHref || '';
+    if (!href) return;
+    label.textContent = '📄 ' + (btn._pdfLabel || 'Source PDF');
+    iframe.src = href;
+    panel.style.display = 'block';
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (btn) btn.textContent = '✕ Hide PDF';
+  }
+}
+
+function closePdfCompare() {
+  const panel = document.getElementById('pdf-compare-panel');
+  const iframe = document.getElementById('pdf-compare-iframe');
+  const btn = document.getElementById('pdf-compare-btn');
+  if (panel) panel.style.display = 'none';
+  if (iframe) iframe.src = '';
+  if (btn) btn.textContent = '📄 Compare PDF';
 }
 
 function renderHistoryList(snapshots) {
