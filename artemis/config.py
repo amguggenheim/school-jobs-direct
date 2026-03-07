@@ -151,7 +151,7 @@ GOOGLE_SEARCH_TERMS = [
 # ---------------------------------------------------------------------------
 
 # Stop all downloads for the session if cumulative bytes exceed this.
-MAX_SESSION_MB      = 500
+MAX_SESSION_MB      = 5000
 
 # Minimum score for a candidate URL to be downloaded.
 # 0 = grab everything except explicit kill-switch URLs (scoring disabled).
@@ -167,7 +167,7 @@ INSTANT_WIN_SCORE   = 1000
 GEMINI_SCORE_THRESHOLD = 400
 
 # Maximum number of districts to process concurrently (polite parallelism).
-MAX_WORKERS         = 5
+MAX_WORKERS         = 3
 
 # Maximum concurrent Wayback CDX requests across all worker threads.
 # Wayback rate-limits by IP; keeping this at 2 prevents synchronized 429 bursts

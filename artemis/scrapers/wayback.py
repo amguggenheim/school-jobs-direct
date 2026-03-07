@@ -30,7 +30,7 @@ from typing import Optional
 import requests
 
 from artemis.config import (
-    WAYBACK_DELAY_S, WAYBACK_CDX_LIMIT,
+    WAYBACK_DELAY_S, WAYBACK_BACKOFF_S, WAYBACK_CDX_LIMIT,
     DATE_FROM, DATE_TO, VAULT_ROOT, MIN_DOWNLOAD_SCORE,
     WAYBACK_MAX_CONCURRENT,
 )
@@ -182,15 +182,15 @@ def _cdx_fetch(
                 return []
 
             if resp.status_code == 429:
-                # Honour Retry-After if present; otherwise exponential backoff
+                # Honour Retry-After if present; otherwise use WAYBACK_BACKOFF_S as base
                 retry_after = resp.headers.get("Retry-After")
                 if retry_after:
                     try:
                         wait = float(retry_after)
                     except ValueError:
-                        wait = (2 ** attempt) * 10
+                        wait = WAYBACK_BACKOFF_S * (2 ** attempt)
                 else:
-                    wait = (2 ** attempt) * 10
+                    wait = WAYBACK_BACKOFF_S * (2 ** attempt)
                 logger.warning(
                     "Wayback CDX 429 — backing off %.0fs (attempt %d)", wait, attempt + 1
                 )
@@ -198,10 +198,10 @@ def _cdx_fetch(
                 continue
 
             if resp.status_code == 503:
-                if attempt < 2:
-                    wait = (attempt + 1) * 5  # 5 s first retry, 10 s second
+                if attempt < 3:
+                    wait = WAYBACK_BACKOFF_S * (attempt + 1)  # 60s, 120s, 180s
                     logger.warning(
-                        "Wayback CDX 503 — backing off %.0fs before retry (attempt %d/3)",
+                        "Wayback CDX 503 — backing off %.0fs before retry (attempt %d/4)",
                         wait, attempt + 1,
                     )
                     time.sleep(wait)

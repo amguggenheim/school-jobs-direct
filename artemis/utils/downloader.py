@@ -197,14 +197,25 @@ def download_pdf(
     sess = session or requests.Session()
     for attempt in range(1, DOWNLOAD_RETRIES + 2):
         try:
+            # Final attempt: disable SSL verification for legacy TLS configs
+            # (some district subdomains return TLSV1_ALERT_INTERNAL_ERROR)
+            verify = attempt <= DOWNLOAD_RETRIES
             resp = sess.get(
                 url, headers=_HEADERS,
                 timeout=(REQ_TIMEOUT, DOWNLOAD_TIMEOUT_S),
                 stream=True,
+                verify=verify,
             )
             resp.raise_for_status()
             data = resp.content
             break
+        except requests.exceptions.SSLError as exc:
+            if attempt <= DOWNLOAD_RETRIES:
+                time.sleep(2 ** attempt)
+            else:
+                logger.warning("[%s] Download failed (attempt %d): %s — %s",
+                               district, attempt, url[:80], exc)
+                return False
         except Exception as exc:
             if attempt <= DOWNLOAD_RETRIES:
                 time.sleep(2 ** attempt)
