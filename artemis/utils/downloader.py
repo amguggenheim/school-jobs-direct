@@ -183,6 +183,14 @@ def download_pdf(
 
     Returns True if newly downloaded, False if skipped or failed.
     """
+    # Normalize '+' to '%20' in URL path segments — many servers (Drupal, nginx)
+    # reject '+' as a space in paths even though it's valid in query strings.
+    # Wayback CDX and some crawlers store URLs with '+' encoding.
+    parsed = urllib.parse.urlparse(url)
+    if "+" in parsed.path:
+        fixed_path = parsed.path.replace("+", "%20")
+        url = urllib.parse.urlunparse(parsed._replace(path=fixed_path))
+
     # URL-first dedup
     if manifest.already_have_url(url):
         logger.debug("[%s] Skipping already-recorded URL: %s", district, url[:80])
