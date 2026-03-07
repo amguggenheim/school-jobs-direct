@@ -74,6 +74,12 @@ _URL_KILL_WORDS = (
     "textbook",
     "workday",
     "workdays",
+    # Vendor / finance noise — common BoardDocs attachments that are not salary docs
+    "invoice",
+    "purchase_order",
+    "sales_order",
+    "superintendent_search",
+    "award_letter",
 )
 
 _KILL_PATTERN = re.compile(
@@ -91,12 +97,17 @@ _URL_KILL_PHRASES = (
     "event_schedule", "event-schedule", "event schedule",
     "fee_schedule", "fee-schedule", "fee schedule",
     "tuition_schedule", "tuition-schedule", "tuition schedule",
-    "job_description", "job_desc", "position_description",
+    "job_description", "job_desc", "position_description", "jobdescription",
     "supply_list", "supply-list", "supply list",
     "scholarship_application", "scholarship-application", "scholarship application",
     "referral_form", "referral-form", "referral form",
     "workers_compensation", "workers-compensation", "workers compensation",
     "workers_comp", "workers-comp", "workers comp",
+    # Vendor / finance noise
+    "purchase order", "sales order", "award letter",
+    "superintendent search", "training contract", "pd contract",
+    "professional services agreement", "cooperative agreement",
+    "intergovernmental agreement",
 )
 
 # ---------------------------------------------------------------------------
@@ -152,6 +163,8 @@ _RICH_KILL_WORDS = (
     "yearbook", "textbook", "workday", "workdays",
     "scholarship application", "referral form",
     "workers compensation", "workers comp",
+    "invoice", "purchase order", "sales order",
+    "superintendent search", "award letter",
 )
 
 _RICH_KILL_PATTERN = re.compile(
