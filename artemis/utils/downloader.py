@@ -203,13 +203,19 @@ def download_pdf(
     # Try to download (with retries)
     data: Optional[bytes] = None
     sess = session or requests.Session()
+    # Build per-request headers — add Referer matching the target domain
+    # (Schoolwires/Finalsite CMS returns 403 without it)
+    req_headers = dict(_HEADERS)
+    parsed_url = urllib.parse.urlparse(url)
+    if parsed_url.scheme and parsed_url.netloc:
+        req_headers["Referer"] = f"{parsed_url.scheme}://{parsed_url.netloc}/"
     for attempt in range(1, DOWNLOAD_RETRIES + 2):
         try:
             # Final attempt: disable SSL verification for legacy TLS configs
             # (some district subdomains return TLSV1_ALERT_INTERNAL_ERROR)
             verify = attempt <= DOWNLOAD_RETRIES
             resp = sess.get(
-                url, headers=_HEADERS,
+                url, headers=req_headers,
                 timeout=(REQ_TIMEOUT, DOWNLOAD_TIMEOUT_S),
                 stream=True,
                 verify=verify,
