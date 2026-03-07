@@ -93,6 +93,10 @@ _URL_KILL_PHRASES = (
     "tuition_schedule", "tuition-schedule", "tuition schedule",
     "job_description", "job_desc", "position_description",
     "supply_list", "supply-list", "supply list",
+    "scholarship_application", "scholarship-application", "scholarship application",
+    "referral_form", "referral-form", "referral form",
+    "workers_compensation", "workers-compensation", "workers compensation",
+    "workers_comp", "workers-comp", "workers comp",
 )
 
 # ---------------------------------------------------------------------------
@@ -145,6 +149,8 @@ _DOC_TYPE_PHRASES = (
 _RICH_KILL_WORDS = (
     "calendar", "handbook", "newsletter", "brochure", "flyer",
     "yearbook", "textbook", "workday", "workdays",
+    "scholarship application", "referral form",
+    "workers compensation", "workers comp",
 )
 
 _RICH_KILL_PATTERN = re.compile(
