@@ -355,11 +355,8 @@ function _renderCBAResult(data) {
     _currentRules.cba_pdf_key = data.cba_pdf_key;
     _currentRules.rule_citations = data.rule_citations || {};
     renderSourceFiles(_currentRules);
-    // Re-render notes section to show clickable citations
-    const notesArea = document.getElementById('detail-rules-notes');
-    if (notesArea) {
-      _renderCbaNotesLinks(_currentRules.cba_pdf_key, notesArea.value);
-    }
+    // Render clickable links from the freshly extracted notes (placement notes not yet updated)
+    _renderCbaNotesLinks(_currentRules.cba_pdf_key, _cbaFormattedNotes);
   }
 
   // Auto-populate longevity textarea from extracted bonuses
@@ -2308,53 +2305,118 @@ function renderSourceFiles(rules) {
   </div>`;
 }
 
+// ── PDF.js viewer state ────────────────────────────────────────────────────
+let _pdfDoc = null;
+let _pdfCurrentPage = 1;
+let _pdfUrl = null;
+let _pdfRendering = false;
+
+(function _initPdfJs() {
+  if (typeof pdfjsLib !== 'undefined') {
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+})();
+
+async function _pdfLoad(url, pageNum) {
+  if (!url) return;
+  const wrap = document.getElementById('pdf-canvas-wrap');
+  const loading = document.getElementById('pdf-loading');
+  if (!wrap) return;
+
+  // Show loading state
+  wrap.style.display = 'none';
+  if (loading) { loading.style.display = 'flex'; }
+
+  try {
+    if (typeof pdfjsLib === 'undefined') throw new Error('PDF.js not loaded');
+    if (_pdfUrl !== url) {
+      _pdfDoc = await pdfjsLib.getDocument(url).promise;
+      _pdfUrl = url;
+    }
+    _pdfCurrentPage = Math.max(1, Math.min(pageNum || 1, _pdfDoc.numPages));
+    await _pdfRenderPage(_pdfCurrentPage);
+  } catch(e) {
+    if (loading) loading.textContent = 'Could not load PDF: ' + e.message;
+    return;
+  }
+
+  if (loading) loading.style.display = 'none';
+  wrap.style.display = 'flex';
+}
+
+async function _pdfRenderPage(pageNum) {
+  if (!_pdfDoc || _pdfRendering) return;
+  _pdfRendering = true;
+  try {
+    const page = await _pdfDoc.getPage(pageNum);
+    const canvas = document.getElementById('pdf-canvas');
+    if (!canvas) return;
+    const wrap = document.getElementById('pdf-canvas-wrap');
+    const containerWidth = (wrap ? wrap.clientWidth : 800) - 32;
+    const unscaled = page.getViewport({ scale: 1 });
+    const scale = Math.min(2, containerWidth / unscaled.width);
+    const viewport = page.getViewport({ scale });
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+    _pdfCurrentPage = pageNum;
+    const info = document.getElementById('pdf-page-info');
+    if (info) info.textContent = `p.\u00A0${pageNum}\u00A0/\u00A0${_pdfDoc.numPages}`;
+    // Scroll canvas back to top on page change
+    if (wrap) wrap.scrollTop = 0;
+  } finally {
+    _pdfRendering = false;
+  }
+}
+
+async function _pdfPrevPage() {
+  if (_pdfDoc && _pdfCurrentPage > 1) await _pdfRenderPage(_pdfCurrentPage - 1);
+}
+async function _pdfNextPage() {
+  if (_pdfDoc && _pdfCurrentPage < _pdfDoc.numPages) await _pdfRenderPage(_pdfCurrentPage + 1);
+}
+
+function _openPdfPanel(url, labelText, pageNum) {
+  const panel = document.getElementById('pdf-compare-panel');
+  const labelEl = document.getElementById('pdf-compare-label');
+  const btn = document.getElementById('pdf-compare-btn');
+  if (!panel) return;
+  if (labelEl) labelEl.textContent = labelText;
+  panel.style.display = 'block';
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (btn) btn.textContent = '\u2715 Hide PDF';
+  _pdfLoad(url, pageNum || 1);
+}
+
 function togglePdfCompare() {
   const panel = document.getElementById('pdf-compare-panel');
   const btn = document.getElementById('pdf-compare-btn');
-  const iframe = document.getElementById('pdf-compare-iframe');
-  const label = document.getElementById('pdf-compare-label');
   if (!panel) return;
   const isOpen = panel.style.display !== 'none';
   if (isOpen) {
-    panel.style.display = 'none';
-    iframe.src = '';
-    if (btn) btn.textContent = '📄 Compare PDF';
+    closePdfCompare();
   } else {
-    const href = btn._pdfHref || '';
+    const href = btn && btn._pdfHref || '';
     if (!href) return;
-    label.textContent = '📄 ' + (btn._pdfLabel || 'Source PDF');
-    iframe.src = href;
-    panel.style.display = 'block';
-    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    if (btn) btn.textContent = '✕ Hide PDF';
+    _openPdfPanel(href, '\uD83D\uDCC4 ' + (btn._pdfLabel || 'Source PDF'), 1);
   }
 }
 
 function closePdfCompare() {
   const panel = document.getElementById('pdf-compare-panel');
-  const iframe = document.getElementById('pdf-compare-iframe');
   const btn = document.getElementById('pdf-compare-btn');
   if (panel) panel.style.display = 'none';
-  if (iframe) iframe.src = '';
-  if (btn) btn.textContent = '📄 Compare PDF';
+  if (btn) btn.textContent = '\uD83D\uDCC4 Compare PDF';
+  _pdfDoc = null;
+  _pdfUrl = null;
 }
 
 function openCbaPdfPage(pageNum, lineText) {
   const cbaKey = (_currentRules && _currentRules.cba_pdf_key || '').trim();
   if (!cbaKey) return;
-  const url = `/api/admin/cba/pdf/${cbaKey}?key=${encodeURIComponent(adminKey)}#page=${pageNum}`;
-  const panel = document.getElementById('pdf-compare-panel');
-  const iframe = document.getElementById('pdf-compare-iframe');
-  const labelEl = document.getElementById('pdf-compare-label');
-  if (!panel || !iframe) return;
-  // Force page navigation by clearing src first
-  iframe.src = '';
-  setTimeout(() => { iframe.src = url; }, 30);
-  if (labelEl) labelEl.textContent = `\uD83D\uDCCB CBA \u2014 p.\u00A0${pageNum}`;
-  panel.style.display = 'block';
-  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  const btn = document.getElementById('pdf-compare-btn');
-  if (btn) btn.textContent = '\u2715 Hide PDF';
+  const url = `/api/admin/cba/pdf/${cbaKey}?key=${encodeURIComponent(adminKey)}`;
+  _openPdfPanel(url, `\uD83D\uDCCB CBA \u2014 p.\u00A0${pageNum}`, pageNum);
 }
 
 function _renderCbaNotesLinks(cbaKey, notesText) {

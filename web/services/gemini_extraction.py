@@ -1025,7 +1025,7 @@ def _build_rule_citations(raw_rules: dict) -> dict:
         "hiring_bonus",
     ):
         r = raw_rules.get(field) or {}
-        if r.get("c"):
+        if isinstance(r, dict) and r.get("c"):
             citations[field] = r["c"]
     nhp = raw_rules.get("new_hire_placement") or {}
     if nhp.get("c"):
