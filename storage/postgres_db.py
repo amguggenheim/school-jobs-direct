@@ -2885,6 +2885,7 @@ class PostgresDB:
                 "compensation_addons": extra.get("compensation_addons") or {},
                 "source_url": rules_row[12] or "",
                 "cba_pdf_key": extra.get("cba_pdf_key") or "",
+                "rule_citations": extra.get("rule_citations") or {},
                 "hard_to_fill_max_experience": extra.get("hard_to_fill_max_experience"),
                 "further_incentives_notes": extra.get("further_incentives_notes") or "",
             }
@@ -2897,6 +2898,7 @@ class PostgresDB:
             "placement_guarantee": "", "force_import_note": "",
             "effective_date": "", "pay_model": "standard",
             "compensation_addons": {}, "source_url": "",
+            "cba_pdf_key": "", "rule_citations": {},
             "hard_to_fill_max_experience": None, "further_incentives_notes": "",
         }
 

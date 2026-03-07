@@ -219,7 +219,9 @@ body {
 #content {
   flex: 1;
   min-height: 0;
+  height: 0;            /* forces flexbox to compute height so overflow-y works */
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 28px 32px;
   background: #f5f0eb;
 }

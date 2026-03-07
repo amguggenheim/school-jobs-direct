@@ -1012,6 +1012,33 @@ def _normalize_cba_result(data: dict) -> dict:
     return data
 
 
+def _build_rule_citations(raw_rules: dict) -> dict:
+    """Flatten CBA Gemini rule citations into {field_name: citation_string} dict.
+
+    These map to the inline [Art. X.Y, p. N] citations already embedded in
+    formatted_notes — stored separately so the frontend can look them up by key.
+    """
+    citations: dict = {}
+    for field in (
+        "max_entry_experience", "bilingual_stipend", "masters_stipend",
+        "doctorate_stipend", "hard_to_fill_stipend", "hard_to_fill_max_experience",
+        "hiring_bonus",
+    ):
+        r = raw_rules.get(field) or {}
+        if r.get("c"):
+            citations[field] = r["c"]
+    nhp = raw_rules.get("new_hire_placement") or {}
+    if nhp.get("c"):
+        citations["new_hire_placement"] = nhp["c"]
+    for bonus in (raw_rules.get("longevity_bonuses") or []):
+        if bonus.get("c") and bonus.get("years_threshold") is not None:
+            citations[f"longevity_{bonus['years_threshold']}"] = bonus["c"]
+    for s in (raw_rules.get("other_direct_stipends") or []):
+        if s.get("c") and s.get("name"):
+            citations[s["name"]] = s["c"]
+    return citations
+
+
 def _run_cba_gemini(pdf_bytes: bytes, filename: str) -> dict:
     """Upload CBA PDF to Gemini, extract rules with citations. Synchronous."""
     import tempfile

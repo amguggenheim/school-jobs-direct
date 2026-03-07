@@ -28,6 +28,7 @@ from web.auth import require_admin
 from web.routes.salary import CURRENT_SCHOOL_YEAR as _CURRENT_SCHOOL_YEAR
 from web.services.gemini_extraction import (
     _audit_salary_rows,
+    _build_rule_citations,
     _format_cba_notes,
     _run_cba_gemini,
     _run_salary_gemini,
@@ -373,6 +374,7 @@ async def cba_rules_extract(
         raise HTTPException(status_code=500, detail=f"CBA extraction failed: {exc}")
 
     formatted_notes = _format_cba_notes(raw)
+    rule_citations = _build_rule_citations(raw.get("rules") or {})
 
     return JSONResponse({
         "meta": raw.get("meta") or {},
@@ -380,6 +382,7 @@ async def cba_rules_extract(
         "extraction_confidence": raw.get("extraction_confidence") or {},
         "formatted_notes": formatted_notes,
         "cba_pdf_key": cba_pdf_key,
+        "rule_citations": rule_citations,
     })
 
 

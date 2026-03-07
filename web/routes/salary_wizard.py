@@ -146,6 +146,7 @@ async def salary_wizard_import(
         "placement_guarantee": rules.get("placement_guarantee") or "",
         "compensation_addons": rules.get("compensation_addons") or {},
         "cba_pdf_key": rules.get("cba_pdf_key") or "",
+        "rule_citations": rules.get("rule_citations") or {},
         "hard_to_fill_max_experience": rules.get("hard_to_fill_max_experience"),
         "further_incentives_notes": rules.get("further_incentives_notes") or "",
     }
@@ -438,6 +439,7 @@ async def salary_wizard_patch_rules(district_name: str, request: Request, _: Non
         "placement_guarantee": rules.get("placement_guarantee") or "",
         "compensation_addons": rules.get("compensation_addons") or {},
         "cba_pdf_key": rules.get("cba_pdf_key") or "",
+        "rule_citations": rules.get("rule_citations") or {},
         "hard_to_fill_max_experience": rules.get("hard_to_fill_max_experience"),
         "further_incentives_notes": rules.get("further_incentives_notes") or "",
     }

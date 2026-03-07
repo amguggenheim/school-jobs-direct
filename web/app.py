@@ -418,7 +418,12 @@ async def log_pageviews(request: Request, call_next):
 async def security_headers(request: Request, call_next):
     """Add security headers and cache-control for static assets."""
     response = await call_next(request)
-    if request.url.path == "/admin/salary-guide":
+    path = request.url.path
+    if (
+        path == "/admin/salary-guide"
+        or path.startswith("/api/admin/cba/pdf/")
+        or path.startswith("/api/admin/salary-wizard/pdf/")
+    ):
         response.headers["X-Frame-Options"] = "SAMEORIGIN"
     else:
         response.headers["X-Frame-Options"] = "DENY"

@@ -350,10 +350,16 @@ function _renderCBAResult(data) {
   _cbaFormattedNotes = data.formatted_notes || '';
   document.getElementById('cba-formatted-notes').value = _cbaFormattedNotes;
 
-  // Store CBA pdf_key in current rules and refresh source files section
+  // Store CBA pdf_key and citations in current rules, refresh source files + notes
   if (data.cba_pdf_key) {
     _currentRules.cba_pdf_key = data.cba_pdf_key;
+    _currentRules.rule_citations = data.rule_citations || {};
     renderSourceFiles(_currentRules);
+    // Re-render notes section to show clickable citations
+    const notesArea = document.getElementById('detail-rules-notes');
+    if (notesArea) {
+      _renderCbaNotesLinks(_currentRules.cba_pdf_key, notesArea.value);
+    }
   }
 
   // Auto-populate longevity textarea from extracted bonuses
@@ -1250,6 +1256,7 @@ async function openSalaryDetail(districtName, schoolYear = '', { pushState = tru
     renderDetailRules(detail.rules);
     renderSourceFiles(_currentRules);
     renderHistoryList(histData.snapshots || []);
+    _renderCbaNotesLinks(_currentRules.cba_pdf_key, _currentRules.notes || '');
   } catch(e) {
     document.getElementById('salary-pivot-container').innerHTML = '';
     document.getElementById('detail-rules').innerHTML = '';
@@ -2114,7 +2121,9 @@ function renderDetailRules(rules) {
         <textarea id="detail-rules-notes" rows="5"
           placeholder="e.g. Max 10 yrs credit at hire; BA+30 treated as MA"
           style="width:100%;padding:5px 8px;border:1px solid #d6cbbf;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
-          oninput="_currentRules.notes = this.value">${esc(notesVal)}</textarea>
+          oninput="_currentRules.notes = this.value; _renderCbaNotesLinks(_currentRules.cba_pdf_key, this.value)">${esc(notesVal)}</textarea>
+        <div id="cba-notes-links"
+          style="display:none;margin-top:8px;padding:8px 4px;background:#f5f0eb;border:1px solid #d6cbbf;border-radius:6px;"></div>
       </div>
       ${sourceHtml}
       ${sourceUrlHtml}
@@ -2328,6 +2337,59 @@ function closePdfCompare() {
   if (panel) panel.style.display = 'none';
   if (iframe) iframe.src = '';
   if (btn) btn.textContent = '📄 Compare PDF';
+}
+
+function openCbaPdfPage(pageNum, lineText) {
+  const cbaKey = (_currentRules && _currentRules.cba_pdf_key || '').trim();
+  if (!cbaKey) return;
+  const url = `/api/admin/cba/pdf/${cbaKey}?key=${encodeURIComponent(adminKey)}#page=${pageNum}`;
+  const panel = document.getElementById('pdf-compare-panel');
+  const iframe = document.getElementById('pdf-compare-iframe');
+  const labelEl = document.getElementById('pdf-compare-label');
+  if (!panel || !iframe) return;
+  // Force page navigation by clearing src first
+  iframe.src = '';
+  setTimeout(() => { iframe.src = url; }, 30);
+  if (labelEl) labelEl.textContent = `\uD83D\uDCCB CBA \u2014 p.\u00A0${pageNum}`;
+  panel.style.display = 'block';
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const btn = document.getElementById('pdf-compare-btn');
+  if (btn) btn.textContent = '\u2715 Hide PDF';
+}
+
+function _renderCbaNotesLinks(cbaKey, notesText) {
+  const el = document.getElementById('cba-notes-links');
+  if (!el) return;
+  if (!cbaKey || !notesText) { el.style.display = 'none'; return; }
+
+  // Parse lines for [... p. N ...] citation pattern
+  const lines = notesText.split('\n');
+  const items = lines.map(line => {
+    if (!line.trim()) return '';
+    const m = line.match(/\[([^\]]*?p\.\s*(\d+)[^\]]*)\]\s*$/);
+    if (m) {
+      const pageNum = parseInt(m[2], 10);
+      const citationText = m[1];
+      const lineBody = esc(line.replace(/\[.*?\]\s*$/, '').trim());
+      return `<div onclick="openCbaPdfPage(${pageNum}, ${JSON.stringify(line)})"
+        style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 10px;border-radius:5px;cursor:pointer;transition:background .12s;"
+        onmouseover="this.style.background='#ede7df'" onmouseout="this.style.background='transparent'">
+        <span style="font-size:13px;color:#332e2a;">${lineBody}</span>
+        <span style="font-size:11px;color:#3a5a78;white-space:nowrap;font-style:italic;flex-shrink:0;">${esc(citationText)} \u2192</span>
+      </div>`;
+    }
+    // Non-cited line (e.g. "Note: ..." or blank separator)
+    return `<div style="padding:3px 10px;font-size:12px;color:#6b5c4d;font-style:italic;">${esc(line)}</div>`;
+  }).filter(Boolean).join('');
+
+  if (!items) { el.style.display = 'none'; return; }
+
+  el.innerHTML = `
+    <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;margin-bottom:6px;">
+      Click rule \u2192 open CBA to page
+    </div>
+    ${items}`;
+  el.style.display = 'block';
 }
 
 function renderHistoryList(snapshots) {
