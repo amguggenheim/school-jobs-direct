@@ -446,6 +446,7 @@ async function _attachCbaPdf(input) {
     if (_currentRules) {
       _currentRules.cba_pdf_key = data.cba_pdf_key;
       renderSourceFiles(_currentRules);
+      _renderCbaNotesLinks(_currentRules.cba_pdf_key, _currentRules.notes || '');
       // Persist only the rules (no schedule rebuild needed)
       if (_currentDistrict) {
         const domRules = _readDetailRulesFromDOM();
