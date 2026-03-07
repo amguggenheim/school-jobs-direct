@@ -209,11 +209,12 @@ def download_pdf(
     parsed_url = urllib.parse.urlparse(url)
     if parsed_url.scheme and parsed_url.netloc:
         req_headers["Referer"] = f"{parsed_url.scheme}://{parsed_url.netloc}/"
-    for attempt in range(1, DOWNLOAD_RETRIES + 2):
+    max_attempts = DOWNLOAD_RETRIES + 1
+    for attempt in range(1, max_attempts + 1):
         try:
             # Final attempt: disable SSL verification for legacy TLS configs
             # (some district subdomains return TLSV1_ALERT_INTERNAL_ERROR)
-            verify = attempt <= DOWNLOAD_RETRIES
+            verify = attempt < max_attempts
             resp = sess.get(
                 url, headers=req_headers,
                 timeout=(REQ_TIMEOUT, DOWNLOAD_TIMEOUT_S),
@@ -223,15 +224,29 @@ def download_pdf(
             resp.raise_for_status()
             data = resp.content
             break
+        except requests.exceptions.HTTPError as exc:
+            status = getattr(exc.response, "status_code", 0)
+            if status == 429 and attempt < max_attempts:
+                # Wayback and other servers need a long cool-down on 429
+                wait = 30 * attempt  # 30s, 60s
+                logger.info("[%s] 429 rate-limited, backing off %ds: %s",
+                            district, wait, url[:80])
+                time.sleep(wait)
+            elif attempt < max_attempts:
+                time.sleep(2 ** attempt)
+            else:
+                logger.warning("[%s] Download failed (attempt %d): %s — %s",
+                               district, attempt, url[:80], exc)
+                return False
         except requests.exceptions.SSLError as exc:
-            if attempt <= DOWNLOAD_RETRIES:
+            if attempt < max_attempts:
                 time.sleep(2 ** attempt)
             else:
                 logger.warning("[%s] Download failed (attempt %d): %s — %s",
                                district, attempt, url[:80], exc)
                 return False
         except Exception as exc:
-            if attempt <= DOWNLOAD_RETRIES:
+            if attempt < max_attempts:
                 time.sleep(2 ** attempt)
             else:
                 logger.warning("[%s] Download failed (attempt %d): %s — %s",

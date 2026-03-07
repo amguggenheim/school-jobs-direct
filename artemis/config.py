@@ -189,7 +189,7 @@ GOOGLE_DELAY_S      = 2.0   # between search API calls
 DIRECT_DELAY_S      = 1.0   # between page fetches
 
 DOWNLOAD_TIMEOUT_S  = 30    # PDF download timeout (full content read)
-DOWNLOAD_RETRIES    = 2
+DOWNLOAD_RETRIES    = 3
 NAV_TIMEOUT_MS      = 45_000   # Playwright navigation timeout
 
 GOOGLE_MAX_RESULTS  = 20    # per query
