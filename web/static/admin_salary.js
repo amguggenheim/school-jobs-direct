@@ -2354,7 +2354,7 @@ async function _pdfRenderPage(pageNum) {
     const canvas = document.getElementById('pdf-canvas');
     if (!canvas) return;
     const wrap = document.getElementById('pdf-canvas-wrap');
-    const containerWidth = (wrap ? wrap.clientWidth : 800) - 32;
+    const containerWidth = Math.max((wrap ? (wrap.clientWidth || wrap.offsetWidth) : 0) || 760, 300) - 32;
     const unscaled = page.getViewport({ scale: 1 });
     const scale = Math.min(2, containerWidth / unscaled.width);
     const viewport = page.getViewport({ scale });
@@ -2387,7 +2387,7 @@ function _openPdfPanel(url, labelText, pageNum) {
   panel.style.display = 'block';
   panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   if (btn) btn.textContent = '\u2715 Hide PDF';
-  _pdfLoad(url, pageNum || 1);
+  requestAnimationFrame(() => _pdfLoad(url, pageNum || 1));
 }
 
 function togglePdfCompare() {
