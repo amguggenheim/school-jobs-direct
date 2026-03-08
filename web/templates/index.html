@@ -113,10 +113,18 @@
       },
       {
         "@type": "Question",
+        "name": "What is OneBoard's mission?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "OneBoard is a neutral, longitudinal research tool for K-12 educators to analyze compensation trends across the metro area. The goal is data-driven transparency — helping educators make informed career decisions and helping districts highlight their competitive incentives."
+        }
+      },
+      {
+        "@type": "Question",
         "name": "Where is the salary data sourced?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Only publicly available, primary source data from official school district BoardDocs, financial transparency pages, and career portals — the most recently ratified salary schedules and Collective Bargaining Agreements."
+          "text": "All data is sourced exclusively from publicly available records: District Master Agreements, Board of Education filings, and archived public documents via the Wayback Machine. No proprietary or non-public data is used."
         }
       },
       {
@@ -124,7 +132,7 @@
         "name": "How do you ensure data accuracy?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Every extraction goes through a multi-stage audit: a Python logic audit checks for statistical outliers, a human-in-the-loop review verifies flagged data against raw sources, and a lane normalization step ensures consistent comparisons across districts."
+          "text": "Every extraction goes through a multi-stage Human-in-the-Loop validation process: automated logic checks for outliers, side-by-side review against original PDF source documents, human sign-off before any data goes live, and lane normalization to ensure consistent comparisons across districts."
         }
       }
     ]
@@ -388,9 +396,16 @@
       <h3 class="faq-category-heading" style="margin-top: 40px;">Data Integrity &amp; Methodology</h3>
 
       <details class="faq-item">
+        <summary>What is OneBoard's mission?</summary>
+        <div class="faq-item-body"><div>
+        <p>OneBoard is a neutral, longitudinal research tool for K-12 educators to analyze compensation trends across the metro area. The goal is data-driven transparency — helping educators make informed career decisions and helping districts highlight their competitive incentives in a high-growth market.</p>
+        </div></div>
+      </details>
+
+      <details class="faq-item">
         <summary>Where is the salary data sourced?</summary>
         <div class="faq-item-body"><div>
-        <p>I only use publicly available, primary source data. I search official school district BoardDocs, financial transparency pages, and career portals to find the most recently ratified salary schedules and Collective Bargaining Agreements (CBAs).</p>
+        <p>All data is sourced exclusively from publicly available records: District Master Agreements, Board of Education filings, and archived public documents via the Wayback Machine. No proprietary or non-public data is used.</p>
         </div></div>
       </details>
 
@@ -418,11 +433,12 @@
       <details class="faq-item">
         <summary>How do you ensure data accuracy?</summary>
         <div class="faq-item-body"><div>
-        <p>Every extraction goes through a multi-stage audit:</p>
+        <p>Every extraction goes through a multi-stage Human-in-the-Loop validation process:</p>
         <ul style="margin-top:8px; padding-left:20px;">
-          <li><strong>Python Logic Audit:</strong> A robust script checks for statistical outliers or "row-shifting" errors in the extracted tables.</li>
-          <li><strong>Human-in-the-Loop (HITL):</strong> I personally audit any flagged data against the raw source before it goes live.</li>
-          <li><strong>Lane Normalization:</strong> A custom backend UI normalizes "Lanes" (e.g., ensuring an "MA+30" in one district matches an "MA+30" in another).</li>
+          <li><strong>Logic Audit:</strong> An automated script checks for statistical outliers or "row-shifting" errors in the extracted tables.</li>
+          <li><strong>Side-by-Side PDF Review:</strong> Every data point is cross-referenced against the original source document, which is stored alongside the extracted data for transparent auditing.</li>
+          <li><strong>Human Sign-Off:</strong> I personally verify any flagged data before it goes live — no unreviewed extraction reaches the calculator.</li>
+          <li><strong>Lane Normalization:</strong> A custom backend UI standardizes lane labels so an "MA+30" in one district is directly comparable to an "MA+30" in another.</li>
         </ul>
         </div></div>
       </details>
