@@ -442,6 +442,7 @@ async def salary_wizard_patch_rules(district_name: str, request: Request, _: Non
         "rule_citations": rules.get("rule_citations") or {},
         "hard_to_fill_max_experience": rules.get("hard_to_fill_max_experience"),
         "further_incentives_notes": rules.get("further_incentives_notes") or "",
+        "experience_to_step": rules.get("experience_to_step") or [],
     }
     source_url = (rules.get("source_url") or "").strip()
     try:

@@ -2531,8 +2531,11 @@ function _renderCbaNotesLinks(cbaKey, notesText) {
   if (!items) { el.style.display = 'none'; return; }
 
   el.innerHTML = `
-    <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;margin-bottom:6px;">
-      Click rule \u2192 open CBA to page
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+      <span style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;">Click rule \u2192 open CBA to page</span>
+      <button onclick="document.getElementById('cba-notes-links').style.display='none'"
+        style="background:none;border:none;font-size:14px;color:#aaa;cursor:pointer;line-height:1;padding:0 2px;"
+        title="Close">\u00d7</button>
     </div>
     ${items}`;
   el.style.display = 'block';
