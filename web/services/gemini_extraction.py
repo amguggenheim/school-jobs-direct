@@ -371,11 +371,14 @@ def _parse_gemini_json(text: str, sidecar_path: "Path | None" = None,
                 else:
                     break  # no fixable quote found; stop retrying
 
-    # ── Extra data after valid JSON (Gemini appended text/brackets) ─────────
-    if first_exc and "extra data" in (first_exc.msg or "").lower():
+    # ── Extra data / stray brackets after valid JSON (Gemini appended text) ─
+    # raw_decode stops at the first complete JSON value and ignores trailing
+    # garbage — handles both "extra data" and "Expecting ',' delimiter" when
+    # Gemini appends extra }} or other tokens after the closing brace.
+    if first_exc:
         try:
             result, _ = json.JSONDecoder().raw_decode(attempt)
-            logger.warning("[Gemini] Extra data after JSON ignored — extracted first valid object")
+            logger.warning("[Gemini] Trailing data after JSON ignored — extracted first valid object")
             return result
         except json.JSONDecodeError:
             pass
