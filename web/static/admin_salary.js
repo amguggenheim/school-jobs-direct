@@ -2096,9 +2096,29 @@ function renderDetailRules(rules) {
   const notesVal = rules.notes || '';
   const stipendEntries = Object.entries(stipends).filter(([,v]) => v);
 
+  // ── Experience-to-step band indicator ─────────────────────────────
+  const stepBands = (rules.extra_rules || {}).experience_to_step;
+  const stepBandHtml = stepBands && stepBands.length ? (() => {
+    const rows = stepBands.map(b => {
+      const range = b.max >= 999 ? `${b.min}+ yrs` : b.min === b.max ? `${b.min} yrs` : `${b.min}–${b.max} yrs`;
+      return `<span style="display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid #d6cbbf;border-radius:6px;padding:2px 8px;font-size:12px;color:#56493c;">
+        <span style="color:#888;">${range}</span>
+        <span style="color:#bbb;">→</span>
+        <span style="font-weight:600;">row&nbsp;${esc(String(b.step))}</span>
+      </span>`;
+    }).join('');
+    return `<div style="margin-bottom:18px;padding:11px 14px;background:#eef4fb;border:1px solid #bee3f8;border-radius:8px;">
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#2b6cb0;margin-bottom:8px;">
+        ⚙ Step-Band Conversion Active <span style="font-weight:400;font-size:10px;color:#4a90d9;">(set on backend — replaces max entry cap)</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">${rows}</div>
+    </div>`;
+  })() : '';
+
   document.getElementById('detail-rules').innerHTML = `
     ${forceNoteHtml}
     ${flagsHtml}
+    ${stepBandHtml}
     <div class="rules-grid">
       <div class="rule-item">
         <label>Max Entry Credit (yrs) <span style="font-weight:400;color:#999;font-size:10px;">general</span></label>
