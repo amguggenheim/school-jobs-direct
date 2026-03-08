@@ -72,6 +72,7 @@ async def salary_wizard_extract(
     sidecar_path = _get_app()._WIZARD_PDF_DIR / f"{pdf_key}.raw.txt"
 
     filename = file.filename
+    await run_in_threadpool(_get_app().db.store_salary_pdf, pdf_key, pdf_bytes, filename)
     job_id = _uuid.uuid4().hex[:10]
     tracker = _get_app().job_tracker
     tracker.create(job_id, "extract", {"status": "running", "progress": "\U0001f4e4 Uploading to Gemini\u2026", "result": None, "error": None})
@@ -240,7 +241,11 @@ async def salary_wizard_serve_pdf(
 
     pdf_path = _get_app()._WIZARD_PDF_DIR / f"{pdf_key}.pdf"
     if not pdf_path.exists():
-        raise HTTPException(status_code=404, detail="PDF not found. Re-upload the file.")
+        row = await run_in_threadpool(_get_app().db.get_salary_pdf, pdf_key)
+        if not row:
+            raise HTTPException(status_code=404, detail="PDF not found. Re-upload the file.")
+        pdf_bytes, _fn = row
+        pdf_path.write_bytes(pdf_bytes)
 
     return FileResponse(
         str(pdf_path),
@@ -338,6 +343,7 @@ async def salary_wizard_store_pdf(
     pdf_path = _get_app()._WIZARD_PDF_DIR / f"{pdf_key}.pdf"
     if not pdf_path.exists():
         pdf_path.write_bytes(pdf_bytes)
+    await run_in_threadpool(_get_app().db.store_salary_pdf, pdf_key, pdf_bytes, file.filename)
     logger.info("Stored PDF %s (%d bytes) as key %s", file.filename, len(pdf_bytes), pdf_key)
     return JSONResponse({
         "pdf_key": pdf_key,

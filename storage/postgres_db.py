@@ -240,6 +240,13 @@ CREATE TABLE IF NOT EXISTS cba_pdfs (
     filename  TEXT DEFAULT '',
     stored_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS salary_pdfs (
+    pdf_key   TEXT PRIMARY KEY,
+    pdf_data  BYTEA NOT NULL,
+    filename  TEXT DEFAULT '',
+    stored_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
 """
 
 # ---------------------------------------------------------------------------
@@ -3232,6 +3239,30 @@ class PostgresDB:
         with self._cursor() as cur:
             cur.execute(
                 "SELECT pdf_data, filename FROM cba_pdfs WHERE pdf_key = %s",
+                (pdf_key,),
+            )
+            row = cur.fetchone()
+            if row:
+                return bytes(row[0]), row[1]
+            return None
+
+    def store_salary_pdf(self, pdf_key: str, pdf_data: bytes, filename: str) -> None:
+        """Upsert a salary schedule PDF into the database."""
+        with self._cursor() as cur:
+            cur.execute(
+                r"""
+                INSERT INTO salary_pdfs (pdf_key, pdf_data, filename)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (pdf_key) DO NOTHING
+                """,
+                (pdf_key, pdf_data, filename),
+            )
+
+    def get_salary_pdf(self, pdf_key: str):
+        """Return (pdf_data: bytes, filename: str) or None if not found."""
+        with self._cursor() as cur:
+            cur.execute(
+                "SELECT pdf_data, filename FROM salary_pdfs WHERE pdf_key = %s",
                 (pdf_key,),
             )
             row = cur.fetchone()
