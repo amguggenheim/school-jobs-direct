@@ -129,13 +129,28 @@ class BrowserScraper(BaseScraper):
             or "sign in" in body_text.lower()[:500]
         )
         if on_login_page:
-            logger.info(f"[{self.district_name}] Login/cookie gate detected at {current_url}, retrying target URL")
+            logger.info(f"[{self.district_name}] Login/cookie gate detected at {current_url}, clicking sign-in link to establish session")
+            # Click the "Sign in to PeopleSoft" link so the site can set session cookies,
+            # then navigate to the jobs URL. Directly re-fetching the URL leaves the
+            # cookie gate in place because no session was established.
+            try:
+                page.locator("a").filter(has_text="Sign in").first.click(timeout=8000)
+                page.wait_for_load_state("networkidle", timeout=30000)
+            except Exception:
+                pass
             page.wait_for_timeout(3000)
             page.goto(jobs_url, wait_until="networkidle", timeout=60000)
             page.wait_for_timeout(5000)
-            # If still on login page after retry, bail out
-            if "cmd=login" in page.url or "errorpg=ckreq" in page.url.lower():
-                logger.error(f"[{self.district_name}] Still on login page after retry — skipping scrape")
+            # Bail out if still gated — check both URL and body text
+            retry_body = page.inner_text("body")
+            still_gated = (
+                "cmd=login" in page.url
+                or "errorpg=ckreq" in page.url.lower()
+                or "cookies enabled" in retry_body.lower()
+                or ("sign in" in retry_body.lower()[:500] and "job title" not in retry_body.lower())
+            )
+            if still_gated:
+                logger.error(f"[{self.district_name}] Still on login/cookie gate after retry — skipping scrape")
                 return []
 
         # Get the content frame (PeopleSoft loads content in an iframe)
