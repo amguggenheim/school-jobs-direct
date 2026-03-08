@@ -363,6 +363,38 @@ async def admin_enable_district(
         raise HTTPException(status_code=500, detail=str(exc))
 
 
+@router.get("/api/admin/districts")
+async def admin_list_districts(request: Request, _: None = Depends(require_admin)):
+    """List all districts with their active status."""
+    app = _get_app()
+    try:
+        districts = await run_in_threadpool(app.db.get_districts, False)
+        return JSONResponse([
+            {"name": d["name"], "active": d.get("active", True), "scraper": d.get("scraper", "")}
+            for d in districts
+        ])
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.post("/api/admin/toggle-district")
+async def admin_toggle_district(
+    request: Request,
+    district: str = Query(..., description="District name"),
+    active: bool = Query(..., description="Set active status"),
+    _: None = Depends(require_admin),
+):
+    """Toggle a district's active status."""
+    app = _get_app()
+    try:
+        await run_in_threadpool(app.db.set_district_active, district, active)
+        status = "enabled" if active else "disabled"
+        logger.info("Admin %s district: %s", status, district)
+        return JSONResponse({"success": True, "district": district, "active": active})
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
 @router.post("/api/admin/clear-repair")
 async def admin_clear_repair(request: Request, _: None = Depends(require_admin)):
     """Clear the needs_repair flag for a district (circuit breaker reset)."""

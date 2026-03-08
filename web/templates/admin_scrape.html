@@ -196,6 +196,14 @@
 
       <div id="content" style="display: none;">
 
+        <!-- Manage Districts (always visible) -->
+        <div class="section">
+          <h2>Manage Districts</h2>
+          <div id="manage-districts-body">
+            <div class="loading">Loading...</div>
+          </div>
+        </div>
+
         <!-- No data state -->
         <div id="no-data" class="no-data-state" style="display: none;">
           <h2>No scrape data yet</h2>
@@ -298,6 +306,7 @@
     }
 
     function renderAudit(data) {
+      loadDistricts();
       if (data.status === 'no_data') {
         document.getElementById('no-data').style.display = 'block';
         document.getElementById('audit-data').style.display = 'none';
@@ -474,6 +483,59 @@
         btn.disabled = false;
         btn.textContent = 'Clear';
         alert('Failed to clear: ' + err.message);
+      }
+    }
+
+    async function loadDistricts() {
+      try {
+        const resp = await fetch('/api/admin/districts', { headers: { 'X-Admin-Key': adminKey } });
+        if (!resp.ok) return;
+        const districts = await resp.json();
+        const inactive = districts.filter(d => !d.active);
+        const active = districts.filter(d => d.active);
+        // Show inactive first, then active
+        const sorted = [...inactive, ...active];
+        const rows = sorted.map(d => {
+          const badge = d.active
+            ? '<span class="badge badge-green">Active</span>'
+            : '<span class="badge badge-red">Disabled</span>';
+          const btn = d.active
+            ? `<button class="clear-btn" style="color:#c53030;border-color:#c53030;" onclick="toggleDistrict('${escHtml(d.name).replace(/'/g,"\\'")}',false,this)">Disable</button>`
+            : `<button class="clear-btn" style="color:#276749;border-color:#276749;" onclick="toggleDistrict('${escHtml(d.name).replace(/'/g,"\\'")}',true,this)">Enable</button>`;
+          return `<tr${d.active ? '' : ' style="background:#fff5f5;"'}>
+            <td>${escHtml(d.name)}</td>
+            <td><span class="badge badge-gray">${escHtml(d.scraper || '–')}</span></td>
+            <td>${badge} ${btn}</td>
+          </tr>`;
+        }).join('');
+        document.getElementById('manage-districts-body').innerHTML = `
+          <p style="font-size:13px;color:#888;margin-bottom:12px;">${districts.length} districts (${inactive.length} disabled)</p>
+          <div style="overflow-x:auto;max-height:400px;overflow-y:auto;">
+          <table>
+            <thead><tr><th>District</th><th>Scraper</th><th>Status</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>`;
+      } catch (err) {
+        document.getElementById('manage-districts-body').innerHTML = '<p class="section-empty">Could not load districts.</p>';
+      }
+    }
+
+    async function toggleDistrict(name, active, btn) {
+      const action = active ? 'enable' : 'disable';
+      if (!confirm(`${active ? 'Enable' : 'Disable'} "${name}"?`)) return;
+      try {
+        btn.disabled = true;
+        btn.textContent = '...';
+        const resp = await fetch(`/api/admin/toggle-district?district=${encodeURIComponent(name)}&active=${active}`, {
+          method: 'POST',
+          headers: { 'X-Admin-Key': adminKey },
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        loadDistricts();
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = active ? 'Enable' : 'Disable';
+        alert('Failed: ' + err.message);
       }
     }
 
