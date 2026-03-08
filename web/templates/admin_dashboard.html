@@ -592,6 +592,10 @@
                 <button onclick="_pdfPrevPage()" style="background:none;border:1px solid #d6cbbf;border-radius:4px;padding:1px 8px;cursor:pointer;color:#56493c;">‹</button>
                 <span id="pdf-page-info" style="white-space:nowrap;min-width:60px;text-align:center;">p. — / —</span>
                 <button onclick="_pdfNextPage()" style="background:none;border:1px solid #d6cbbf;border-radius:4px;padding:1px 8px;cursor:pointer;color:#56493c;">›</button>
+                <span style="width:1px;height:14px;background:#d6cbbf;display:inline-block;margin:0 2px;"></span>
+                <button onclick="_pdfZoom(-0.25)" style="background:none;border:1px solid #d6cbbf;border-radius:4px;padding:1px 8px;cursor:pointer;color:#56493c;">−</button>
+                <span id="pdf-zoom-info" style="white-space:nowrap;min-width:36px;text-align:center;">100%</span>
+                <button onclick="_pdfZoom(+0.25)" style="background:none;border:1px solid #d6cbbf;border-radius:4px;padding:1px 8px;cursor:pointer;color:#56493c;">+</button>
               </div>
               <button onclick="closePdfCompare()" style="background:none;border:1px solid #d6cbbf;border-radius:4px;padding:2px 10px;font-size:12px;color:#6b5c4d;cursor:pointer;margin-left:auto;">✕ Close</button>
             </div>

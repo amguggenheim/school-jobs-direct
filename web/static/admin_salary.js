@@ -2311,6 +2311,7 @@ let _pdfDoc = null;
 let _pdfCurrentPage = 1;
 let _pdfUrl = null;
 let _pdfRendering = false;
+let _pdfZoomLevel = 1.0;
 
 (function _initPdfJs() {
   if (typeof pdfjsLib !== 'undefined') {
@@ -2356,7 +2357,7 @@ async function _pdfRenderPage(pageNum) {
     const wrap = document.getElementById('pdf-canvas-wrap');
     const containerWidth = Math.max((wrap ? (wrap.clientWidth || wrap.offsetWidth) : 0) || 760, 300) - 32;
     const unscaled = page.getViewport({ scale: 1 });
-    const scale = Math.min(2, containerWidth / unscaled.width);
+    const scale = Math.min(2, containerWidth / unscaled.width) * _pdfZoomLevel;
     const viewport = page.getViewport({ scale });
     canvas.width = viewport.width;
     canvas.height = viewport.height;
@@ -2364,6 +2365,8 @@ async function _pdfRenderPage(pageNum) {
     _pdfCurrentPage = pageNum;
     const info = document.getElementById('pdf-page-info');
     if (info) info.textContent = `p.\u00A0${pageNum}\u00A0/\u00A0${_pdfDoc.numPages}`;
+    const zoomInfo = document.getElementById('pdf-zoom-info');
+    if (zoomInfo) zoomInfo.textContent = Math.round(_pdfZoomLevel * 100) + '%';
     // Scroll canvas back to top on page change
     if (wrap) wrap.scrollTop = 0;
   } finally {
@@ -2376,6 +2379,10 @@ async function _pdfPrevPage() {
 }
 async function _pdfNextPage() {
   if (_pdfDoc && _pdfCurrentPage < _pdfDoc.numPages) await _pdfRenderPage(_pdfCurrentPage + 1);
+}
+async function _pdfZoom(delta) {
+  _pdfZoomLevel = Math.max(0.5, Math.min(4, _pdfZoomLevel + delta));
+  if (_pdfDoc) await _pdfRenderPage(_pdfCurrentPage);
 }
 
 function _openPdfPanel(url, labelText, pageNum) {
@@ -2411,6 +2418,7 @@ function closePdfCompare() {
   if (btn) btn.textContent = '\uD83D\uDCC4 Compare PDF';
   _pdfDoc = null;
   _pdfUrl = null;
+  _pdfZoomLevel = 1.0;
 }
 
 function openCbaPdfPage(pageNum, lineText) {
