@@ -1131,7 +1131,7 @@ def _format_cba_notes(data: dict) -> str:
     if nhp.get("out_of_field_credit_pct") is not None:
         lines.append(f"• Out-of-field credit: {nhp['out_of_field_credit_pct']}%{_c(nhp.get('c'))}")
     if nhp.get("notes"):
-        lines.append(f"• Placement: {nhp['notes']}")
+        lines.append(f"• Placement: {nhp['notes']}{_c(nhp.get('c'))}")
 
     r = rules.get("bilingual_stipend") or {}
     if r.get("v") is not None:
