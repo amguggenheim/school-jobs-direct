@@ -373,6 +373,10 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
         if any(p in url for p in ("PageType=3", "/Centricity/", "schoolwires.net")):
             logger.warning("[%s] [SKIPPED_SCHOOLWIRES] manual download required: %s",
                            name, url[:120])
+            counts[source]["schoolwires_skipped"] = counts[source].get("schoolwires_skipped", 0) + 1
+            counts[source].setdefault("schoolwires_titles", []).append(
+                (cand.get("title") or url)[:80]
+            )
             continue
 
         dest_dir = _vault_root / safe_slug(name) / source
@@ -655,6 +659,26 @@ def main(argv=None):
         total_er = sum(c.get("errors", 0) for c in result.values())
         if total_dl or total_er:
             log.info("  %-40s  %3d PDFs  %2d errors", dname[:40], total_dl, total_er)
+
+    # ---- Manual download suggestions --------------------------------------
+    manual: dict[str, list[str]] = {}
+    for dname, result in per_district.items():
+        titles = []
+        for counts in result.values():
+            titles.extend(counts.get("schoolwires_titles", []))
+        if titles:
+            manual[dname] = titles
+
+    if manual:
+        log.info("")
+        log.info("─" * 60)
+        log.info("MANUAL DOWNLOADS NEEDED (SchoolWires — blocked by CMS):")
+        log.info("─" * 60)
+        for dname, titles in manual.items():
+            log.info("  %s", dname)
+            for t in titles:
+                log.info("    • %s", t)
+        log.info("")
 
     log.info("")
     log.info("Vault location: %s", cfg.VAULT_ROOT)
