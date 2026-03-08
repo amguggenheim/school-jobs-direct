@@ -233,6 +233,13 @@ CREATE TABLE IF NOT EXISTS scraper_failures (
 );
 CREATE INDEX IF NOT EXISTS idx_scraper_failures_district_time
     ON scraper_failures (district_name, failed_at DESC);
+
+CREATE TABLE IF NOT EXISTS cba_pdfs (
+    pdf_key   TEXT PRIMARY KEY,
+    pdf_data  BYTEA NOT NULL,
+    filename  TEXT DEFAULT '',
+    stored_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
 """
 
 # ---------------------------------------------------------------------------
@@ -3203,6 +3210,34 @@ class PostgresDB:
                 (max_age_hours,),
             )
             return cur.rowcount
+
+    # ------------------------------------------------------------------
+    # CBA PDFs
+    # ------------------------------------------------------------------
+
+    def store_cba_pdf(self, pdf_key: str, pdf_data: bytes, filename: str) -> None:
+        """Upsert a CBA PDF into the database."""
+        with self._cursor() as cur:
+            cur.execute(
+                r"""
+                INSERT INTO cba_pdfs (pdf_key, pdf_data, filename)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (pdf_key) DO NOTHING
+                """,
+                (pdf_key, pdf_data, filename),
+            )
+
+    def get_cba_pdf(self, pdf_key: str):
+        """Return (pdf_data: bytes, filename: str) or None if not found."""
+        with self._cursor() as cur:
+            cur.execute(
+                "SELECT pdf_data, filename FROM cba_pdfs WHERE pdf_key = %s",
+                (pdf_key,),
+            )
+            row = cur.fetchone()
+            if row:
+                return bytes(row[0]), row[1]
+            return None
 
     # ------------------------------------------------------------------
     # Lifecycle

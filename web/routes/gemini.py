@@ -269,7 +269,11 @@ async def cba_serve_pdf(
         raise HTTPException(status_code=400, detail="Invalid PDF key.")
     pdf_path = _get_app()._WIZARD_PDF_DIR / f"cba_{cba_pdf_key}.pdf"
     if not pdf_path.exists():
-        raise HTTPException(status_code=404, detail="CBA PDF not found. Re-upload the file.")
+        row = await run_in_threadpool(_get_app().db.get_cba_pdf, cba_pdf_key)
+        if not row:
+            raise HTTPException(status_code=404, detail="CBA PDF not found. Re-upload the file.")
+        pdf_bytes, filename = row
+        pdf_path.write_bytes(pdf_bytes)
     return FileResponse(
         str(pdf_path),
         media_type="application/pdf",
@@ -301,6 +305,7 @@ async def cba_store_pdf(
     pdf_path = _get_app()._WIZARD_PDF_DIR / f"cba_{cba_pdf_key}.pdf"
     if not pdf_path.exists():
         pdf_path.write_bytes(pdf_bytes)
+    await run_in_threadpool(_get_app().db.store_cba_pdf, cba_pdf_key, pdf_bytes, file.filename)
     logger.info("Stored CBA PDF %s (%d bytes) as key %s", file.filename, len(pdf_bytes), cba_pdf_key)
     return JSONResponse({
         "cba_pdf_key": cba_pdf_key,
@@ -364,6 +369,7 @@ async def cba_rules_extract(
     cba_pdf_path = _get_app()._WIZARD_PDF_DIR / f"cba_{cba_pdf_key}.pdf"
     if not cba_pdf_path.exists():
         cba_pdf_path.write_bytes(pdf_bytes)
+    await run_in_threadpool(_get_app().db.store_cba_pdf, cba_pdf_key, pdf_bytes, file.filename)
 
     try:
         raw = await run_in_threadpool(_run_cba_gemini, pdf_bytes, file.filename)
