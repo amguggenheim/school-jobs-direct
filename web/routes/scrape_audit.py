@@ -276,6 +276,16 @@ async def admin_rescrape_district(
                     s for s in result.stale_districts if s[0] == district
                 )
 
+            # Persist the updated in-memory result so it survives the next restart
+            if app._last_scrape_result is not None:
+                try:
+                    from web.app import _scrape_result_to_dict
+                    app.db.save_scrape_summary(
+                        _scrape_result_to_dict(app._last_scrape_result, app._last_scrape_timestamp)
+                    )
+                except Exception as exc:
+                    logger.warning("Failed to persist scrape summary after rescrape: %s", exc)
+
             jobs = result.district_job_counts.get(district, 0)
             prev = result.prev_counts.get(district, 0)
 
