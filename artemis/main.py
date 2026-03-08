@@ -369,6 +369,12 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
         logger.info("[%s] [%s_FOUND] score=%d  %s",
                     name, source.upper(), s, (cand.get("title") or url)[:80])
 
+        # SchoolWires/Centricity viewer — blocks all direct downloads
+        if any(p in url for p in ("PageType=3", "/Centricity/", "schoolwires.net")):
+            logger.warning("[%s] [SKIPPED_SCHOOLWIRES] manual download required: %s",
+                           name, url[:120])
+            continue
+
         dest_dir = _vault_root / safe_slug(name) / source
         try:
             ok = download_pdf(
