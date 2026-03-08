@@ -2902,6 +2902,7 @@ class PostgresDB:
                 "rule_citations": extra.get("rule_citations") or {},
                 "hard_to_fill_max_experience": extra.get("hard_to_fill_max_experience"),
                 "further_incentives_notes": extra.get("further_incentives_notes") or "",
+                "experience_to_step": extra.get("experience_to_step") or [],
             }
 
         _empty_rules: Dict[str, Any] = {
@@ -2914,6 +2915,7 @@ class PostgresDB:
             "compensation_addons": {}, "source_url": "",
             "cba_pdf_key": "", "rule_citations": {},
             "hard_to_fill_max_experience": None, "further_incentives_notes": "",
+            "experience_to_step": [],
         }
 
         # Build per-year rules map and keep latest as the default "rules" key

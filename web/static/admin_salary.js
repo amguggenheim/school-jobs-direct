@@ -2097,7 +2097,7 @@ function renderDetailRules(rules) {
   const stipendEntries = Object.entries(stipends).filter(([,v]) => v);
 
   // ── Experience-to-step band indicator ─────────────────────────────
-  const stepBands = (rules.extra_rules || {}).experience_to_step;
+  const stepBands = rules.experience_to_step;
   const stepBandHtml = stepBands && stepBands.length ? (() => {
     const rows = stepBands.map(b => {
       const range = b.max >= 999 ? `${b.min}+ yrs` : b.min === b.max ? `${b.min} yrs` : `${b.min}–${b.max} yrs`;
