@@ -121,19 +121,26 @@ async def admin_scrape_audit(
         intel = intelligence.get(name, {})
         last_new_job = intel.get("last_new_job_found")
         last_error_at = intel.get("last_error_at")
+        last_clean_at = intel.get("last_clean_at")
         first_run_at = intel.get("first_run_at")
-        # Uptime = days since last error. If currently erroring/skipped, show 0.
-        # Don't use historical "days since last error" when the district is currently broken.
         current_error = district_errors.get(name, "")
         current_skipped = name in skipped
+
+        def _days_since(dt):
+            if dt is None:
+                return None
+            tz = timezone.utc
+            return (datetime.now(tz) - dt.replace(tzinfo=tz if dt.tzinfo is None else dt.tzinfo)).days
+
         if current_error or current_skipped:
             uptime_days = 0
+        elif last_clean_at and (last_error_at is None or last_clean_at >= last_error_at):
+            # Last run was clean — uptime = days since that clean run (resets near 0 after a fresh scrape)
+            uptime_days = _days_since(last_clean_at)
         elif last_error_at:
-            uptime_days = (datetime.now(timezone.utc) - last_error_at.replace(tzinfo=timezone.utc if last_error_at.tzinfo is None else last_error_at.tzinfo)).days
-        elif first_run_at:
-            uptime_days = (datetime.now(timezone.utc) - first_run_at.replace(tzinfo=timezone.utc if first_run_at.tzinfo is None else first_run_at.tzinfo)).days
+            uptime_days = _days_since(last_error_at)
         else:
-            uptime_days = None
+            uptime_days = _days_since(first_run_at)
         district_health.append({
             "name": name,
             "jobs": curr,
@@ -256,6 +263,12 @@ async def admin_rescrape_district(
             # Partially update the in-memory last scrape result
             if app._last_scrape_result is not None:
                 app._last_scrape_result.district_job_counts[district] = result.district_job_counts.get(district, 0)
+                if district in result.district_scrapers:
+                    app._last_scrape_result.district_scrapers[district] = result.district_scrapers[district]
+                # Remove from skipped now that it scraped successfully
+                app._last_scrape_result.skipped_districts = [
+                    d for d in getattr(app._last_scrape_result, "skipped_districts", []) if d != district
+                ]
                 errors = getattr(app._last_scrape_result, "district_errors", {})
                 if district in result.district_errors:
                     errors[district] = result.district_errors[district]
