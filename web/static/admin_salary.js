@@ -2312,6 +2312,8 @@ let _pdfCurrentPage = 1;
 let _pdfUrl = null;
 let _pdfRendering = false;
 let _pdfZoomLevel = 1.0;
+let _pdfSearchText = '';
+const _pdfHighlightMap = {}; // pageNum → raw lineBody text for highlighting
 
 (function _initPdfJs() {
   if (typeof pdfjsLib !== 'undefined') {
@@ -2367,11 +2369,57 @@ async function _pdfRenderPage(pageNum) {
     if (info) info.textContent = `p.\u00A0${pageNum}\u00A0/\u00A0${_pdfDoc.numPages}`;
     const zoomInfo = document.getElementById('pdf-zoom-info');
     if (zoomInfo) zoomInfo.textContent = Math.round(_pdfZoomLevel * 100) + '%';
-    // Scroll canvas back to top on page change
     if (wrap) wrap.scrollTop = 0;
+    await _pdfRenderTextLayer(page, viewport);
   } finally {
     _pdfRendering = false;
   }
+}
+
+async function _pdfRenderTextLayer(page, viewport) {
+  const container = document.getElementById('pdf-text-layer');
+  if (!container || typeof pdfjsLib === 'undefined') return;
+  container.innerHTML = '';
+  container.style.width = viewport.width + 'px';
+  container.style.height = viewport.height + 'px';
+  try {
+    const textContent = await page.getTextContent();
+    await pdfjsLib.renderTextLayer({ textContentSource: textContent, container, viewport }).promise;
+  } catch(_) {
+    return; // scanned PDF — no text layer, silently skip
+  }
+  if (_pdfSearchText) _pdfHighlightMatches(container, _pdfSearchText);
+}
+
+function _pdfHighlightMatches(container, searchText) {
+  const spans = Array.from(container.querySelectorAll('span'));
+  if (!spans.length) return;
+
+  // Build full concatenated text and track per-span char ranges
+  let fullText = '';
+  const spanData = spans.map(span => {
+    const start = fullText.length;
+    fullText += span.textContent || '';
+    return { span, start, end: fullText.length };
+  });
+
+  // Try matching longest prefix of search words that exists in the text
+  const needle = searchText.toLowerCase().replace(/\s+/g, ' ').trim();
+  const haystack = fullText.toLowerCase();
+  const words = needle.split(' ').filter(Boolean);
+  let matchStart = -1, matchEnd = -1;
+  for (let len = words.length; len >= Math.min(3, words.length); len--) {
+    const phrase = words.slice(0, len).join(' ');
+    const idx = haystack.indexOf(phrase);
+    if (idx !== -1) { matchStart = idx; matchEnd = idx + phrase.length; break; }
+  }
+  if (matchStart === -1) return;
+
+  for (const { span, start, end } of spanData) {
+    if (end > matchStart && start < matchEnd) span.classList.add('pdf-highlight');
+  }
+  const first = container.querySelector('.pdf-highlight');
+  if (first) setTimeout(() => first.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
 }
 
 async function _pdfPrevPage() {
@@ -2419,11 +2467,13 @@ function closePdfCompare() {
   _pdfDoc = null;
   _pdfUrl = null;
   _pdfZoomLevel = 1.0;
+  _pdfSearchText = '';
 }
 
-function openCbaPdfPage(pageNum, lineText) {
+function openCbaPdfPage(pageNum) {
   const cbaKey = (_currentRules && _currentRules.cba_pdf_key || '').trim();
   if (!cbaKey) return;
+  _pdfSearchText = _pdfHighlightMap[pageNum] || '';
   const url = `/api/admin/cba/pdf/${cbaKey}?key=${encodeURIComponent(adminKey)}`;
   _openPdfPanel(url, `\uD83D\uDCCB CBA \u2014 p.\u00A0${pageNum}`, pageNum);
 }
@@ -2433,6 +2483,9 @@ function _renderCbaNotesLinks(cbaKey, notesText) {
   if (!el) return;
   if (!cbaKey || !notesText) { el.style.display = 'none'; return; }
 
+  // Reset highlight map for this render
+  Object.keys(_pdfHighlightMap).forEach(k => delete _pdfHighlightMap[k]);
+
   // Parse lines for [... p. N ...] citation pattern
   const lines = notesText.split('\n');
   const items = lines.map(line => {
@@ -2441,7 +2494,9 @@ function _renderCbaNotesLinks(cbaKey, notesText) {
     if (m) {
       const pageNum = parseInt(m[2], 10);
       const citationText = m[1];
-      const lineBody = esc(line.replace(/\[.*?\]\s*$/, '').trim());
+      const rawBody = line.replace(/\[.*?\]\s*$/, '').replace(/^[•\-\*]\s*/, '').trim();
+      _pdfHighlightMap[pageNum] = rawBody;
+      const lineBody = esc(rawBody);
       return `<div onclick="openCbaPdfPage(${pageNum})"
         style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 10px;border-radius:5px;cursor:pointer;transition:background .12s;"
         onmouseover="this.style.background='#ede7df'" onmouseout="this.style.background='transparent'">
