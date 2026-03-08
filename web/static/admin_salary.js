@@ -1663,8 +1663,10 @@ function startLaneRename(th, currentLane) {
       <button onclick="_addLaneChip('${thId}',document.getElementById('lane-rename-custom').value);this.closest('.lane-rename-popup').__refresh()" style="background:#276749;color:#fff;border:none;border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer;">Add</button>
       <button onclick="this.closest('.lane-rename-popup').remove()" style="background:#d6cbbf;color:#56493c;border:none;border-radius:4px;padding:4px 8px;font-size:12px;cursor:pointer;">✕</button>
     </div>
-    <div style="margin-top:8px;border-top:1px solid #d6cbbf;padding-top:8px;">
-      <button onclick="deleteColumn('${primJs}');this.closest('.lane-rename-popup').remove();" style="width:100%;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;">🗑 Delete column</button>
+    <div style="margin-top:8px;border-top:1px solid #d6cbbf;padding-top:8px;display:flex;gap:6px;">
+      <button onclick="confirmLaneRename('${primJs}', (document.querySelector('[data-lrp-id=\\'${thId}\\']').dataset.lanes||'').split(',').filter(Boolean)[0]||'${primJs}')"
+        style="flex:1;background:#276749;color:#fff;border:none;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;font-weight:600;">Save Rename</button>
+      <button onclick="deleteColumn('${primJs}');this.closest('.lane-rename-popup').remove();" style="background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;">🗑 Delete</button>
     </div>`;
     return h;
   }
