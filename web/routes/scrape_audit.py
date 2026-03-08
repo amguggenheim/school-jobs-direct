@@ -377,6 +377,36 @@ async def admin_list_districts(request: Request, _: None = Depends(require_admin
         raise HTTPException(status_code=500, detail=str(exc))
 
 
+@router.post("/api/admin/add-district")
+async def admin_add_district(
+    request: Request,
+    _: None = Depends(require_admin),
+):
+    """Add a new district to the database."""
+    app = _get_app()
+    body = await request.json()
+    try:
+        name = body.get("name", "").strip()
+        region = body.get("region", "").strip()
+        city_state = body.get("city_state", "").strip()
+        url = body.get("url", "").strip()
+        scraper = body.get("scraper", "generic_html").strip()
+        notes = body.get("notes", "").strip()
+
+        if not name or not url:
+            raise HTTPException(status_code=422, detail="name and url are required")
+
+        await run_in_threadpool(
+            app.db.add_district, name, region, url, scraper=scraper, notes=notes, city_state=city_state
+        )
+        logger.info("Admin added district: %s", name)
+        return JSONResponse({"success": True, "district": name})
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
 @router.post("/api/admin/toggle-district")
 async def admin_toggle_district(
     request: Request,
