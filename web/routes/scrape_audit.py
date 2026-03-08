@@ -100,9 +100,17 @@ async def admin_scrape_audit(
         if d["zero"]:          return 4
         return 5
 
-    # Build district health table
+    # Build district health table — include both successful scrapers AND errored ones.
+    # Errored districts land in district_errors but never in district_job_counts,
+    # so they'd be invisible without this union.
+    district_errors = getattr(result, "district_errors", {})
+    all_district_names = sorted(
+        set(result.district_job_counts) | {k for k in district_errors if not k.startswith("__")}
+    )
+
     district_health = []
-    for name, curr in sorted(result.district_job_counts.items()):
+    for name in all_district_names:
+        curr = result.district_job_counts.get(name, 0)
         prev = result.prev_counts.get(name, 0)
         change = curr - prev
         pct_change = round((change / prev * 100) if prev else 0, 1)
@@ -129,7 +137,7 @@ async def admin_scrape_audit(
             "stale": stale,
             "disabled": disabled,
             "zero": curr == 0,
-            "error": getattr(result, "district_errors", {}).get(name, ""),
+            "error": district_errors.get(name, ""),
             "silent_failure": bool(intel.get("silent_failure", False)),
             "last_new_job": last_new_job.isoformat() if last_new_job else None,
             "new_24h": int(intel.get("new_24h", 0)),
