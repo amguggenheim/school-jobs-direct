@@ -1629,6 +1629,7 @@ function startLaneRename(th, currentLane) {
     const active = (th.dataset.lanes || '').split(',').filter(Boolean);
     const primaryLane = active[0] || currentLane;
     const primJs = primaryLane.replace(/'/g, "\\'");
+    const currentLaneJs = currentLane.replace(/'/g, "\\'");
 
     let h = `<div style="font-size:12px;color:#6b5c4d;margin-bottom:6px;">Lane tags for this column</div>`;
 
@@ -1664,7 +1665,7 @@ function startLaneRename(th, currentLane) {
       <button onclick="this.closest('.lane-rename-popup').remove()" style="background:#d6cbbf;color:#56493c;border:none;border-radius:4px;padding:4px 8px;font-size:12px;cursor:pointer;">✕</button>
     </div>
     <div style="margin-top:8px;border-top:1px solid #d6cbbf;padding-top:8px;display:flex;gap:6px;">
-      <button onclick="_saveRename('${thId}','${primJs}')"
+      <button onclick="_saveRename('${thId}','${currentLaneJs}')"
         style="flex:1;background:#276749;color:#fff;border:none;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;font-weight:600;">Save Rename</button>
       <button onclick="deleteColumn('${primJs}');this.closest('.lane-rename-popup').remove();" style="background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;">🗑 Delete</button>
     </div>`;
