@@ -2434,7 +2434,7 @@ function _renderCbaNotesLinks(cbaKey, notesText) {
       const pageNum = parseInt(m[2], 10);
       const citationText = m[1];
       const lineBody = esc(line.replace(/\[.*?\]\s*$/, '').trim());
-      return `<div onclick="openCbaPdfPage(${pageNum}, ${JSON.stringify(line)})"
+      return `<div onclick="openCbaPdfPage(${pageNum})"
         style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 10px;border-radius:5px;cursor:pointer;transition:background .12s;"
         onmouseover="this.style.background='#ede7df'" onmouseout="this.style.background='transparent'">
         <span style="font-size:13px;color:#332e2a;">${lineBody}</span>
