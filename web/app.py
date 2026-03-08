@@ -255,6 +255,7 @@ def _scrape_result_to_dict(result: ScrapeResult, timestamp: Optional[str] = None
         "url_updated_districts": [list(x) for x in result.url_updated_districts],
         "prev_counts": result.prev_counts,
         "district_errors": result.district_errors,
+        "skipped_districts": result.skipped_districts,
     }
 
 
@@ -272,6 +273,7 @@ def _dict_to_scrape_result(data: dict):
     result.url_updated_districts = [tuple(x) for x in data.get("url_updated_districts", [])]
     result.prev_counts = data.get("prev_counts", {})
     result.district_errors = data.get("district_errors", {})
+    result.skipped_districts = data.get("skipped_districts", [])
     return result
 
 # ---------------------------------------------------------------------------
