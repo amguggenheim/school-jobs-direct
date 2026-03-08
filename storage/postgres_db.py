@@ -3009,16 +3009,26 @@ class PostgresDB:
             hist = cur.rowcount
         return {"schedules": sched, "rules": rules, "history": hist}
 
-    def get_salary_history_snapshots(self, district_name: str) -> List[Dict[str, Any]]:
+    def get_salary_history_snapshots(self, district_name: str, school_year: Optional[str] = None) -> List[Dict[str, Any]]:
         """Return metadata for all history snapshots for a district (no schedule blob)."""
-        sql = """
-            SELECT id, district_name, school_year, imported_at, pdf_key
-            FROM salary_history
-            WHERE district_name = %s
-            ORDER BY imported_at DESC;
-        """
+        if school_year:
+            sql = """
+                SELECT id, district_name, school_year, imported_at, pdf_key
+                FROM salary_history
+                WHERE district_name = %s AND school_year = %s
+                ORDER BY imported_at DESC;
+            """
+            params = (district_name, school_year)
+        else:
+            sql = """
+                SELECT id, district_name, school_year, imported_at, pdf_key
+                FROM salary_history
+                WHERE district_name = %s
+                ORDER BY imported_at DESC;
+            """
+            params = (district_name,)
         with self._cursor() as cur:
-            cur.execute(sql, (district_name,))
+            cur.execute(sql, params)
             return [
                 {
                     "id": r[0],

@@ -1252,7 +1252,7 @@ async function openSalaryDetail(districtName, schoolYear = '', { pushState = tru
     const yearParam = schoolYear ? '?school_year=' + encodeURIComponent(schoolYear) : '';
     const [detailResp, histResp] = await Promise.all([
       fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(districtName)}${yearParam}`, { headers: hdrs }),
-      fetch(`/api/admin/salary-history/${encodeURIComponent(districtName)}`, { headers: hdrs }),
+      fetch(`/api/admin/salary-history/${encodeURIComponent(districtName)}${yearParam}`, { headers: hdrs }),
     ]);
 
     if (detailResp.status === 403 || histResp.status === 403) { showKeyForm('Session expired'); return; }
@@ -2684,7 +2684,8 @@ async function confirmBatchDeleteSnapshots() {
     await Promise.all(checked.map(id =>
       fetch(`/api/admin/salary-history/${id}`, { method: 'DELETE', headers: { 'X-Admin-Key': adminKey } })
     ));
-    const histResp = await fetch(`/api/admin/salary-history/${encodeURIComponent(_currentDistrict)}`, { headers: { 'X-Admin-Key': adminKey } });
+    const yearQ = _currentSchoolYear ? '?school_year=' + encodeURIComponent(_currentSchoolYear) : '';
+    const histResp = await fetch(`/api/admin/salary-history/${encodeURIComponent(_currentDistrict)}${yearQ}`, { headers: { 'X-Admin-Key': adminKey } });
     if (histResp.ok) { const hd = await histResp.json(); renderHistoryList(hd.snapshots || []); }
   } catch(e) {
     alert('Delete failed: ' + e.message);
@@ -2696,7 +2697,8 @@ async function confirmDeleteSnapshot(snapshotId) {
   try {
     const resp = await fetch(`/api/admin/salary-history/${snapshotId}`, { method: 'DELETE', headers: { 'X-Admin-Key': adminKey } });
     if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
-    const histResp = await fetch(`/api/admin/salary-history/${encodeURIComponent(_currentDistrict)}`, { headers: { 'X-Admin-Key': adminKey } });
+    const yearQ = _currentSchoolYear ? '?school_year=' + encodeURIComponent(_currentSchoolYear) : '';
+    const histResp = await fetch(`/api/admin/salary-history/${encodeURIComponent(_currentDistrict)}${yearQ}`, { headers: { 'X-Admin-Key': adminKey } });
     if (histResp.ok) { const hd = await histResp.json(); renderHistoryList(hd.snapshots || []); }
   } catch(e) {
     alert('Delete failed: ' + e.message);

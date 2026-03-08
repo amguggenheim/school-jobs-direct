@@ -535,11 +535,12 @@ async def salary_history_list(
     district_name: str,
     request: Request,
     _: None = Depends(require_admin),
+    school_year: Optional[str] = None,
 ):
-    """List all version snapshots for a district (metadata only, no schedule blob)."""
+    """List version snapshots for a district, optionally filtered by school_year."""
 
     try:
-        snapshots = await run_in_threadpool(_get_app().db.get_salary_history_snapshots, district_name)
+        snapshots = await run_in_threadpool(_get_app().db.get_salary_history_snapshots, district_name, school_year)
     except Exception as exc:
         logger.error("get_salary_history_snapshots failed for %s: %s", district_name, exc)
         raise HTTPException(status_code=500, detail=str(exc))
