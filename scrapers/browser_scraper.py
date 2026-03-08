@@ -68,61 +68,111 @@ class BrowserScraper(BaseScraper):
         context = self._new_context(browser)
         try:
             page = context.new_page()
-            page.set_default_navigation_timeout(45000)
-            page.set_default_timeout(35000)
+            page.set_default_navigation_timeout(60000)
+            page.set_default_timeout(45000)
             self._setup_page_routing(page)
 
-            logger.info(f"[{self.district_name}] Loading {jobs_url}")
-            page.goto(jobs_url, wait_until="networkidle", timeout=45000)
+            listings = self._attempt_peoplesoft_scrape(page, jobs_url)
+
+            # PeopleSoft is flaky — retry once if we got 0 jobs
+            if not listings:
+                logger.info("[%s] Got 0 jobs on first attempt, retrying", self.district_name)
+                page.wait_for_timeout(3000)
+                listings = self._attempt_peoplesoft_scrape(page, jobs_url)
+
+            return listings
+        finally:
+            context.close()
+
+    def _get_content_frame(self, page):
+        """Return the PeopleSoft content iframe, or the page itself as fallback.
+
+        PeopleSoft Fluid loads all content inside #ptifrmtgtframe. Buttons and
+        job data live in this iframe, not the main frame.
+        """
+        try:
+            iframe = page.frame_locator("#ptifrmtgtframe")
+            # Verify the iframe exists by checking for any content
+            iframe.locator("body").wait_for(timeout=10000)
+            return iframe
+        except Exception:
+            pass
+
+        # Some PeopleSoft versions use ptifrmtgt or a named frame
+        for selector in ["#ptifrmtgt", "iframe[name='TargetContent']"]:
+            try:
+                iframe = page.frame_locator(selector)
+                iframe.locator("body").wait_for(timeout=5000)
+                return iframe
+            except Exception:
+                continue
+
+        # No iframe found — content is in the main page
+        logger.debug("[%s] No PeopleSoft iframe found, using main page", self.district_name)
+        return page
+
+    def _attempt_peoplesoft_scrape(self, page, jobs_url: str) -> list[JobListing]:
+        """Single attempt at loading and parsing PeopleSoft jobs."""
+        logger.info(f"[{self.district_name}] Loading {jobs_url}")
+        page.goto(jobs_url, wait_until="networkidle", timeout=60000)
+        page.wait_for_timeout(5000)
+
+        # PeopleSoft sometimes shows "cookies required" on first visit
+        # or redirects to a ?cmd=login&errorPg=ckreq URL.
+        # In both cases: cookies are now set, so just reload the target URL.
+        body_text = page.inner_text("body")
+        current_url = page.url
+        on_login_page = (
+            "cookies enabled" in body_text.lower()
+            or "cmd=login" in current_url
+            or "errorpg=ckreq" in current_url.lower()
+            or "sign in" in body_text.lower()[:500]
+        )
+        if on_login_page:
+            logger.info(f"[{self.district_name}] Login/cookie gate detected at {current_url}, retrying target URL")
             page.wait_for_timeout(3000)
+            page.goto(jobs_url, wait_until="networkidle", timeout=60000)
+            page.wait_for_timeout(5000)
+            # If still on login page after retry, bail out
+            if "cmd=login" in page.url or "errorpg=ckreq" in page.url.lower():
+                logger.error(f"[{self.district_name}] Still on login page after retry — skipping scrape")
+                return []
 
-            # PeopleSoft sometimes shows "cookies required" on first visit
-            # or redirects to a ?cmd=login&errorPg=ckreq URL.
-            # In both cases: cookies are now set, so just reload the target URL.
-            body_text = page.inner_text("body")
-            current_url = page.url
-            on_login_page = (
-                "cookies enabled" in body_text.lower()
-                or "cmd=login" in current_url
-                or "errorpg=ckreq" in current_url.lower()
-                or "sign in" in body_text.lower()[:500]
-            )
-            if on_login_page:
-                logger.info(f"[{self.district_name}] Login/cookie gate detected at {current_url}, retrying target URL")
-                page.wait_for_timeout(2000)
-                page.goto(jobs_url, wait_until="networkidle", timeout=45000)
-                page.wait_for_timeout(4000)
-                # If still on login page after retry, bail out
-                if "cmd=login" in page.url or "errorpg=ckreq" in page.url.lower():
-                    logger.error(f"[{self.district_name}] Still on login page after retry — skipping scrape")
-                    return []
+        # Get the content frame (PeopleSoft loads content in an iframe)
+        frame = self._get_content_frame(page)
 
+        # Try to click search/view-all buttons inside the content frame
+        for btn_text in ["View All Jobs", "Search Jobs", "Search"]:
             try:
-                page.click("text=View All Jobs", timeout=10000)
-                page.wait_for_timeout(5000)
-            except Exception as exc:
-                # Button may not exist on all PeopleSoft versions — not an error
-                logger.debug("[%s] 'View All Jobs' button not found or click failed: %s", self.district_name, exc)
+                btn = frame.locator(f"text={btn_text}").first
+                btn.click(timeout=8000)
+                page.wait_for_timeout(6000)
+                logger.info("[%s] Clicked '%s'", self.district_name, btn_text)
+                break
+            except Exception:
+                continue
 
-            try:
-                page.click("text=Search Jobs", timeout=5000)
-                page.wait_for_timeout(5000)
-            except Exception as exc:
-                # Button may not exist on all PeopleSoft versions — not an error
-                logger.debug("[%s] 'Search Jobs' button not found or click failed: %s", self.district_name, exc)
+        # Wait for job results to appear — look for "Job Title" label or job ID pattern
+        try:
+            frame.locator("text=Job Title").first.wait_for(timeout=15000)
+        except Exception:
+            logger.debug("[%s] 'Job Title' label not found after button clicks", self.district_name)
 
-            all_listings: list[JobListing] = []
-            for page_num in range(1, _MAX_PAGES + 1):
-                page_text = self._get_full_text(page)
-                batch = self._parse_peoplesoft_jobs(page_text, page.url)
-                logger.info("[%s] Page %d: parsed %d jobs (%d chars of text)", self.district_name, page_num, len(batch), len(page_text))
-                all_listings.extend(batch)
+        all_listings: list[JobListing] = []
+        for page_num in range(1, _MAX_PAGES + 1):
+            page_text = self._get_full_text(page)
+            batch = self._parse_peoplesoft_jobs(page_text, page.url)
+            logger.info("[%s] Page %d: parsed %d jobs (%d chars of text)", self.district_name, page_num, len(batch), len(page_text))
+            all_listings.extend(batch)
 
-                if page_num >= _MAX_PAGES:
+            if page_num >= _MAX_PAGES:
+                break
+
+            # Try to click "Next" or ">" for the next page (in both frame and page)
+            next_clicked = False
+            for target in [frame, page]:
+                if next_clicked:
                     break
-
-                # Try to click "Next" or ">" for the next page
-                next_clicked = False
                 for selector in [
                     'a:has-text("Next")',
                     'a:has-text(">")',
@@ -130,29 +180,27 @@ class BrowserScraper(BaseScraper):
                     'button:has-text("Next")',
                 ]:
                     try:
-                        btn = page.locator(selector).first
+                        btn = target.locator(selector).first
                         if btn.is_visible(timeout=2000):
                             btn.click()
-                            page.wait_for_timeout(4000)
+                            page.wait_for_timeout(5000)
                             next_clicked = True
                             break
                     except Exception:
                         continue
 
-                if not next_clicked:
-                    break
+            if not next_clicked:
+                break
 
-            # Deduplicate by URL
-            seen: set[str] = set()
-            unique: list[JobListing] = []
-            for listing in all_listings:
-                if listing.url not in seen:
-                    seen.add(listing.url)
-                    unique.append(listing)
+        # Deduplicate by URL
+        seen: set[str] = set()
+        unique: list[JobListing] = []
+        for listing in all_listings:
+            if listing.url not in seen:
+                seen.add(listing.url)
+                unique.append(listing)
 
-            return unique
-        finally:
-            context.close()
+        return unique
 
     def _get_full_text(self, page) -> str:
         """Get full visible text including iframe content (PeopleSoft uses iframes heavily)."""

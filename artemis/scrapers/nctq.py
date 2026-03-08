@@ -41,6 +41,33 @@ logger = logging.getLogger("artemis")
 
 _BASE = "https://teacherquality.nctq.org"
 
+# NCTQ pages link to every document for a district — evaluation training decks,
+# health insurance rate sheets, HR newsletters, etc.  Pre-filter by title/URL
+# to avoid wasting download budget on irrelevant documents.
+_NCTQ_JUNK_PATTERNS = re.compile(
+    r"(?i)(?:"
+    r"evaluation.{0,20}training|"
+    r"evaluation.{0,10}at.{0,5}glance|"
+    r"training.{0,10}deck|"
+    r"training.{0,10}for.{0,10}educator|"
+    r"health.{0,10}(?:insurance|premium|rate)|"
+    r"rubric.{0,5}calculator|"
+    r"induction|"
+    r"HR.{0,5}News|"
+    r"newsletter|"
+    r"SMES|"  # State Model Evaluation System
+    r"systems?\s*change\s*overview|"
+    r"users?.{0,5}guide"
+    r")"
+)
+
+_NCTQ_KEEP_PATTERNS = re.compile(
+    r"(?i)(?:"
+    r"salary|schedule|agreement|contract|bargaining|CBA|"
+    r"compensation|pay|wage|stipend|master|negotiated|rate"
+    r")"
+)
+
 _HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -147,6 +174,11 @@ def discover(
     for doc in doc_links:
         url = doc["url"]
         title = doc["title"]
+        combined = f"{title} {url}"
+        # Pre-filter: skip NCTQ documents that are clearly not salary/CBA
+        if _NCTQ_JUNK_PATTERNS.search(combined) and not _NCTQ_KEEP_PATTERNS.search(combined):
+            logger.debug("[%s] NCTQ pre-filter: skipping %s", district, (title or url)[:60])
+            continue
         # Extract year from URL or title
         year_m = re.search(r"\b(20(?:1[5-9]|2[0-9]))\b", url + " " + title)
         year_str = year_m.group(1) if year_m else ""

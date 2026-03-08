@@ -35,6 +35,7 @@ from artemis.config import (
     MAX_SESSION_MB, REQ_TIMEOUT,
 )
 from artemis.utils.manifest import Manifest
+from artemis.utils.blacklist import Blacklist
 
 logger = logging.getLogger("artemis")
 
@@ -44,6 +45,15 @@ logger = logging.getLogger("artemis")
 
 _session_lock = threading.Lock()
 _session_bytes = 0
+
+# Module-level blacklist — initialized lazily by set_blacklist()
+_blacklist: Optional[Blacklist] = None
+
+
+def set_blacklist(bl: Blacklist) -> None:
+    """Set the module-level blacklist instance (called once at startup)."""
+    global _blacklist
+    _blacklist = bl
 
 
 class SessionBudgetExceeded(Exception):
@@ -191,6 +201,11 @@ def download_pdf(
         fixed_path = parsed.path.replace("+", "%20")
         url = urllib.parse.urlunparse(parsed._replace(path=fixed_path))
 
+    # Blacklist check — skip URLs that have permanently failed (404/403) on previous runs
+    if _blacklist and _blacklist.is_blacklisted(url):
+        logger.debug("[%s] Skipping blacklisted URL: %s", district, url[:80])
+        return False
+
     # URL-first dedup
     if manifest.already_have_url(url):
         logger.debug("[%s] Skipping already-recorded URL: %s", district, url[:80])
@@ -237,6 +252,9 @@ def download_pdf(
             else:
                 logger.warning("[%s] Download failed (attempt %d): %s — %s",
                                district, attempt, url[:80], exc)
+                # Blacklist permanent failures so we don't retry on next run
+                if status in (403, 404) and _blacklist:
+                    _blacklist.add(url)
                 return False
         except requests.exceptions.SSLError as exc:
             if attempt < max_attempts:

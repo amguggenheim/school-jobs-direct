@@ -332,21 +332,23 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
     logger.info("[%s] Scout complete: %d total candidates", name, len(all_candidates))
 
     # ─────────────────────────────────────────────────────────────────────────
-    # Phase 2 + 3: Score → Download — every lead passes through the scorer
-    # Precision gate: MIN_DOWNLOAD_SCORE=%d  Instant-win: INSTANT_WIN_SCORE=%d
+    # Phase 2: Score — every lead passes through the scorer
+    # Phase 3: Download — sorted by score descending so highest-value PDFs
+    #          download first before the session budget is consumed
     # ─────────────────────────────────────────────────────────────────────────
     counts: dict[str, dict] = {}
     seen_urls: set[str] = set()
     best_overall = 0
 
+    # Score all candidates first, then sort by score descending
+    scored: list[tuple[int, dict]] = []
     for cand in all_candidates:
-        url    = cand.get("url", "")
-        source = cand.get("source", "unknown")
-
+        url = cand.get("url", "")
         if not url or url in seen_urls:
             continue
         seen_urls.add(url)
 
+        source = cand.get("source", "unknown")
         if source not in counts:
             counts[source] = {"downloaded": 0, "errors": 0, "best_score": 0}
 
@@ -363,6 +365,16 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
             logger.info("[%s] [DISCARDED_NOISE] %s score=%d: %s",
                         name, source.upper(), s, (cand.get("title") or url)[:80])
             continue
+
+        scored.append((s, cand))
+
+    # Sort by score descending — highest-value PDFs download first
+    scored.sort(key=lambda x: x[0], reverse=True)
+    logger.info("[%s] %d candidates passed scoring (sorted by priority)", name, len(scored))
+
+    for s, cand in scored:
+        url    = cand.get("url", "")
+        source = cand.get("source", "unknown")
 
         best_overall = max(best_overall, s)
         counts[source]["best_score"] = max(counts[source]["best_score"], s)
@@ -603,6 +615,14 @@ def main(argv=None):
     cfg.VAULT_ROOT.mkdir(parents=True, exist_ok=True)
     log = setup_logger(cfg.ERROR_LOG_PATH)
     manifest = Manifest(cfg.MANIFEST_PATH)
+
+    # Initialize persistent URL blacklist — skips URLs that have permanently
+    # failed (404/403) on previous runs instead of retrying them every time
+    from artemis.utils.blacklist import Blacklist
+    from artemis.utils.downloader import set_blacklist
+    blacklist = Blacklist(cfg.VAULT_ROOT)
+    set_blacklist(blacklist)
+    log.info("Blacklist: %d permanently failed URLs", len(blacklist))
 
     log.info("=" * 60)
     log.info("Artemis — OneBoard K12 Bulk PDF Acquisition")

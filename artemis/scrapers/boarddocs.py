@@ -94,6 +94,59 @@ def _is_cba_related(text: str) -> bool:
     return any(kw in t for kw in AGENDA_KEYWORDS)
 
 
+# BoardDocs serves every attachment from matching agenda items — invoices,
+# personnel reports, policy docs, bond contracts, etc.  Pre-filter by
+# filename to avoid blowing the session budget on irrelevant PDFs before
+# high-value salary/CBA documents get a chance to download.
+_BOARDDOCS_JUNK_FILENAME_PATTERNS = re.compile(
+    r"(?i)(?:"
+    r"employment.{0,5}resignation|"
+    r"personnel\s*report|"
+    r"invoice|"
+    r"purchase\s*order|"
+    r"sales\s*order|"
+    r"bond\s*contract|"
+    r"SRO|"
+    r"IGA\b|"
+    r"intergovernmental|"
+    r"dress\s*code|"
+    r"crisis\s*management|"
+    r"first\s*aid|"
+    r"violent|aggress|"
+    r"admission|"
+    r"equal\s*(?:educational|employment)|"
+    r"criminal\s*history|"
+    r"monitoring\s*report|"
+    r"external\s*monitoring|"
+    r"non.?renewal|"
+    r"new\s*member\s*resolution|"
+    r"RMP\s*Presentation|"
+    r"custodial\s*agreement|"
+    r"paying\s*agent|"
+    r"registrar\s*and\s*paying|"
+    r"kagan|frontline|apple|"
+    r"superintendent\s*search"
+    r")"
+)
+
+# Filenames that SHOULD be kept even if they superficially match junk patterns
+_BOARDDOCS_KEEP_FILENAME_PATTERNS = re.compile(
+    r"(?i)(?:"
+    r"salary|CBA\b|negotiated|bargaining|compensation|"
+    r"certified.{0,15}staff|licensed.{0,15}staff|"
+    r"master\s*agreement|"
+    r"stipend|pay\s*schedule|wage|step.{0,5}lane"
+    r")"
+)
+
+
+def _boarddocs_filename_is_junk(filename: str) -> bool:
+    """Return True if a BoardDocs attachment filename is clearly not salary/CBA."""
+    if _BOARDDOCS_KEEP_FILENAME_PATTERNS.search(filename):
+        return False
+    return bool(_BOARDDOCS_JUNK_FILENAME_PATTERNS.search(filename))
+
+
 # ---------------------------------------------------------------------------
 # Year parsing
 # ---------------------------------------------------------------------------
@@ -343,6 +396,10 @@ def discover(
             files = _get_item_files(base, item["unique"], session)
             time.sleep(BOARDDOCS_DELAY_S)
             for f in files:
+                if _boarddocs_filename_is_junk(f["filename"]):
+                    logger.debug("[%s] BoardDocs pre-filter: skipping junk file %s",
+                                 district, f["filename"][:60])
+                    continue
                 candidates.append({
                     "url":      f["url"],
                     "filename": f["filename"],
@@ -522,6 +579,10 @@ def mine_district(
             time.sleep(BOARDDOCS_DELAY_S)
 
             for f in files:
+                if _boarddocs_filename_is_junk(f["filename"]):
+                    logger.debug("[%s] BoardDocs pre-filter: skipping junk file %s",
+                                 district, f["filename"][:60])
+                    continue
                 unid = f["unid"] or item["unique"]
                 if unid in existing_unids:
                     logger.debug("[%s] Already have unid %s — skipping", district, unid)
