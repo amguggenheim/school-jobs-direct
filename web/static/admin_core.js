@@ -1059,7 +1059,9 @@ async function reEnableDistrict(districtName) {
 function buildDistrictRow(d) {
   // Status badge
   let badge;
-  if (d.error) {
+  if (d.skipped) {
+    badge = '<span class="badge badge-orange" title="Circuit breaker active — district was skipped this run">⏸ Skipped</span>';
+  } else if (d.error) {
     badge = `<span class="badge badge-red badge-clickable" onclick="showErrorModal('${esc(d.name).replace(/'/g,"\\'")}', this.closest('tr').dataset.error)" title="Click to view error">Error</span>`;
   } else if (d.disabled) {
     badge = '<span class="badge badge-red">Disabled</span>';
@@ -1086,6 +1088,10 @@ function buildDistrictRow(d) {
   const uptime = d.uptime_days != null ? (d.uptime_days + 'd') : '–';
   const uptimeCls = d.uptime_days == null ? '' : d.uptime_days >= 30 ? 'change-positive' : d.uptime_days >= 7 ? '' : 'change-negative';
 
+  const clearRepairBtn = d.skipped
+    ? ` <button onclick="clearRepair('${safeName.replace(/'/g,"\\'")}')" style="margin-left:4px;padding:2px 8px;font-size:11px;background:#fff;border:1px solid #c05621;color:#c05621;border-radius:4px;cursor:pointer;" title="Clear circuit breaker and allow scraping again">Clear</button>`
+    : '';
+
   return `<tr data-district="${safeName}" data-error="${esc(d.error || '')}">
     <td>${safeName}</td>
     <td>${d.jobs}</td>
@@ -1094,10 +1100,30 @@ function buildDistrictRow(d) {
     <td class="${uptimeCls}">${uptime}</td>
     <td><span class="badge badge-gray">${esc(d.scraper || '–')}</span></td>
     <td>
-      ${badge}
+      ${badge}${clearRepairBtn}
       <button class="rescrape-btn" onclick="rescrapeDistrict('${safeName.replace(/'/g,"\\'")}')" title="Re-scrape this district">🔄</button>
     </td>
   </tr>`;
+}
+
+async function clearRepair(district) {
+  if (!confirm(`Clear circuit breaker for ${district}? It will be included in the next scrape.`)) return;
+  try {
+    const resp = await fetch('/api/admin/clear-repair', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify({ district })
+    });
+    const data = await resp.json();
+    if (resp.ok) {
+      alert(data.message || 'Circuit breaker cleared.');
+      loadScrapeAudit();
+    } else {
+      alert('Error: ' + (data.detail || resp.status));
+    }
+  } catch (err) {
+    alert('Request failed: ' + err);
+  }
 }
 
 function relativeDate(iso) {
