@@ -1664,7 +1664,7 @@ function startLaneRename(th, currentLane) {
       <button onclick="this.closest('.lane-rename-popup').remove()" style="background:#d6cbbf;color:#56493c;border:none;border-radius:4px;padding:4px 8px;font-size:12px;cursor:pointer;">✕</button>
     </div>
     <div style="margin-top:8px;border-top:1px solid #d6cbbf;padding-top:8px;display:flex;gap:6px;">
-      <button onclick="confirmLaneRename('${primJs}', (document.querySelector('[data-lrp-id=\\'${thId}\\']').dataset.lanes||'').split(',').filter(Boolean)[0]||'${primJs}')"
+      <button onclick="_saveRename('${thId}','${primJs}')"
         style="flex:1;background:#276749;color:#fff;border:none;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;font-weight:600;">Save Rename</button>
       <button onclick="deleteColumn('${primJs}');this.closest('.lane-rename-popup').remove();" style="background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;">🗑 Delete</button>
     </div>`;
@@ -1694,6 +1694,9 @@ function startLaneRename(th, currentLane) {
       if (e.key === 'Escape') popup.remove();
     };
   }
+
+  // Prevent clicks inside the popup from triggering the outside-click handler
+  popup.addEventListener('click', e => e.stopPropagation());
 
   // Close on outside click
   setTimeout(() => {
@@ -1801,6 +1804,14 @@ async function dismissStaleAlert(district, btn) {
   } catch (e) {
     alert('Dismiss failed: ' + e.message);
   }
+}
+
+function _saveRename(thId, originalLane) {
+  const th = document.querySelector('[data-lrp-id="' + thId + '"]');
+  if (!th) return;
+  const lanes = (th.dataset.lanes || '').split(',').filter(Boolean);
+  const newLane = lanes[0] || originalLane;
+  confirmLaneRename(originalLane, newLane);
 }
 
 async function confirmLaneRename(oldLane, newLane) {
