@@ -15,6 +15,8 @@ function submitKey() {
   adminKey = val;
   sessionStorage.setItem('adminKey', val);
   history.replaceState({}, '', window.location.pathname + window.location.hash);
+  // Clear tab-loaded flags so every tab reloads fresh data after login
+  Object.keys(tabLoaded).forEach(k => delete tabLoaded[k]);
   showDashboard();
 }
 

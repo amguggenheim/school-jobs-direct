@@ -1811,7 +1811,7 @@ function _saveRename(thId, originalLane) {
   const th = document.querySelector('[data-lrp-id="' + thId + '"]');
   if (!th) return;
   const lanes = (th.dataset.lanes || '').split(',').filter(Boolean);
-  const newLane = lanes[0] || originalLane;
+  const newLane = lanes.find(l => l !== originalLane) || lanes[0] || originalLane;
   confirmLaneRename(originalLane, newLane);
 }
 
