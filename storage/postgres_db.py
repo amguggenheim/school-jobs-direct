@@ -472,6 +472,10 @@ class PostgresDB:
                 ALTER TABLE salary_rules
                 ADD COLUMN IF NOT EXISTS cba_pdf_key TEXT DEFAULT '';
             """)
+            cur.execute("""
+                ALTER TABLE salary_rules
+                ADD COLUMN IF NOT EXISTS hidden_from_calc BOOLEAN NOT NULL DEFAULT FALSE;
+            """)
 
             # Partial indexes on scrape_runs — accelerate the intelligence CTE,
             # rolling average, and consecutive-zero queries that all filter on
@@ -2530,6 +2534,14 @@ class PostgresDB:
                 effective_date or "",
             ))
 
+    def set_hidden_from_calc(self, district_name: str, hidden: bool) -> None:
+        """Show or hide a district from the public salary calculator (all years)."""
+        with self._cursor() as cur:
+            cur.execute(
+                "UPDATE salary_rules SET hidden_from_calc = %s, updated_at = NOW() WHERE district_name = %s",
+                (hidden, district_name),
+            )
+
     def update_source_url(self, district_name: str, school_year: str, source_url: str) -> None:
         """Set only the source_url for a district+year, creating a rules row if none exists."""
         sql = """
@@ -2835,7 +2847,8 @@ class PostgresDB:
             sql_rules = """
                 SELECT school_year, max_entry_experience, notes, stipends,
                        lane_definitions, audit_overrides, source_file, extraction_flags,
-                       extra_rules, force_import_note, effective_date, pay_model, source_url
+                       extra_rules, force_import_note, effective_date, pay_model, source_url,
+                       hidden_from_calc
                 FROM salary_rules
                 WHERE district_name = %s AND school_year = %s
                 ORDER BY school_year DESC;
@@ -2855,7 +2868,8 @@ class PostgresDB:
             sql_rules = """
                 SELECT school_year, max_entry_experience, notes, stipends,
                        lane_definitions, audit_overrides, source_file, extraction_flags,
-                       extra_rules, force_import_note, effective_date, pay_model, source_url
+                       extra_rules, force_import_note, effective_date, pay_model, source_url,
+                       hidden_from_calc
                 FROM salary_rules
                 WHERE district_name = %s
                 ORDER BY school_year DESC;
@@ -2903,6 +2917,7 @@ class PostgresDB:
                 "hard_to_fill_max_experience": extra.get("hard_to_fill_max_experience"),
                 "further_incentives_notes": extra.get("further_incentives_notes") or "",
                 "experience_to_step": extra.get("experience_to_step") or [],
+                "hidden_from_calc": bool(rules_row[13]) if len(rules_row) > 13 else False,
             }
 
         _empty_rules: Dict[str, Any] = {
@@ -2915,7 +2930,7 @@ class PostgresDB:
             "compensation_addons": {}, "source_url": "",
             "cba_pdf_key": "", "rule_citations": {},
             "hard_to_fill_max_experience": None, "further_incentives_notes": "",
-            "experience_to_step": [],
+            "experience_to_step": [], "hidden_from_calc": False,
         }
 
         # Build per-year rules map and keep latest as the default "rules" key

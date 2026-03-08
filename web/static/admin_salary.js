@@ -1248,6 +1248,7 @@ async function openSalaryDetail(districtName, schoolYear = '', { pushState = tru
     _currentRules = detail.rules || {};
     document.getElementById('detail-school-year').textContent = _currentSchoolYear ? '(' + _currentSchoolYear + ')' : '';
     _updateClearAuditBtn(!!(detail.audit_cleared_at));
+    _updateCalcToggleBtn(!!(detail.rules && detail.rules.hidden_from_calc));
 
     renderAuditSummary(detail.audit_summary);
     renderPivotTable(detail);
@@ -1704,6 +1705,45 @@ function startLaneRename(th, currentLane) {
 }
 
 let _auditCleared = false;
+
+let _hiddenFromCalc = false;
+
+function _updateCalcToggleBtn(hidden) {
+  _hiddenFromCalc = hidden;
+  const btn = document.getElementById('detail-calc-toggle-btn');
+  if (!btn) return;
+  if (hidden) {
+    btn.textContent = '\u23F8 Hidden from Calc';
+    btn.style.background = '#fff5f5';
+    btn.style.color = '#c53030';
+    btn.style.borderColor = '#feb2b2';
+  } else {
+    btn.textContent = '\u2705 Live on Calc';
+    btn.style.background = '#f0fff4';
+    btn.style.color = '#276749';
+    btn.style.borderColor = '#9ae6b4';
+  }
+}
+
+async function toggleCalcVisibility() {
+  if (!_currentDistrict) return;
+  const newHidden = !_hiddenFromCalc;
+  const btn = document.getElementById('detail-calc-toggle-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '…'; }
+  try {
+    const resp = await fetch(
+      `/api/admin/salary-districts/${encodeURIComponent(_currentDistrict)}/toggle-calc`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+        body: JSON.stringify({ hidden: newHidden }) }
+    );
+    if (!resp.ok) throw new Error((await resp.json()).detail || resp.status);
+    _updateCalcToggleBtn(newHidden);
+  } catch(e) {
+    alert('Failed to update: ' + e.message);
+    if (btn) btn.disabled = false;
+    _updateCalcToggleBtn(_hiddenFromCalc);
+  }
+}
 
 function _updateClearAuditBtn(cleared) {
   _auditCleared = cleared;

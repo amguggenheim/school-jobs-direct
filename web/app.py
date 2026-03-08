@@ -954,10 +954,12 @@ async def get_salary_districts():
     try:
         with db._cursor() as cur:
             cur.execute("""
-                SELECT DISTINCT ss.district_name, d.region
+                SELECT DISTINCT ON (ss.district_name) ss.district_name, d.region
                 FROM salary_schedules ss
                 LEFT JOIN districts d ON d.name = ss.district_name
-                ORDER BY d.region NULLS LAST, ss.district_name
+                LEFT JOIN salary_rules sr ON sr.district_name = ss.district_name
+                WHERE COALESCE(sr.hidden_from_calc, FALSE) = FALSE
+                ORDER BY ss.district_name, d.region NULLS LAST
             """)
             rows = cur.fetchall()
 
@@ -972,13 +974,9 @@ async def get_salary_districts():
         logger.error("Failed to fetch salary districts: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve salary districts.")
 
-    _SALARY_CALC_HIDDEN: set = set()  # add district names here to hide from public calc
-
     by_region: dict = {}
     all_names: set = set()
     for name, region in rows:
-        if name in _SALARY_CALC_HIDDEN:
-            continue
         r = region or "Other"
         by_region.setdefault(r, [])
         if name not in by_region[r]:
@@ -992,6 +990,24 @@ async def get_salary_districts():
     }
     _cache_set("salary_districts", result)
     return JSONResponse(content=result)
+
+
+@app.post("/api/admin/salary-districts/{district_name}/toggle-calc")
+async def toggle_salary_calc_visibility(district_name: str, request: Request):
+    """Toggle whether a district appears in the public salary calculator."""
+    api_key = request.headers.get("X-Admin-Key", "")
+    if api_key != os.environ.get("ADMIN_API_KEY", ""):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    body = await request.json()
+    hidden = bool(body.get("hidden", False))
+    try:
+        await run_in_threadpool(db.set_hidden_from_calc, district_name, hidden)
+    except Exception as exc:
+        logger.error("toggle_salary_calc_visibility failed for %s: %s", district_name, exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+    _response_cache.pop("salary_districts", None)
+    logger.info("Salary calc visibility toggled: %s hidden=%s", district_name, hidden)
+    return JSONResponse({"ok": True, "district_name": district_name, "hidden": hidden})
 
 
 @app.get("/api/positions")
