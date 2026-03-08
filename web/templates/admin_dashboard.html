@@ -507,9 +507,14 @@
                 <div id="extraction-flags" style="margin-top:10px;"></div>
               </div>
 
-              <div id="extraction-loading" style="display:none;" class="loading">
-                <div>Extracting salary data…</div>
-                <div id="extraction-progress" style="font-size:12px;color:#6b5c4d;margin-top:6px;min-height:18px;"></div>
+              <div id="extraction-loading" style="display:none;margin-top:8px;">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                  <span id="extraction-status-text" style="font-size:12px;color:#6b5c4d;">Uploading PDF…</span>
+                  <span id="extraction-pct-text" style="font-size:12px;font-weight:600;color:#276749;">0%</span>
+                </div>
+                <div style="height:6px;background:#c6f6d5;border-radius:3px;overflow:hidden;width:100%;">
+                  <div id="extraction-progress-bar" style="height:100%;width:0%;background:#276749;border-radius:3px;transition:width 0.4s ease;"></div>
+                </div>
               </div>
               <div id="extraction-error" class="error-box" style="display:none;margin-top:12px;"></div>
 
@@ -523,7 +528,10 @@
               <div id="cba-extraction-result" style="display:none;margin-top:20px;border:1px solid #d6bcfa;border-radius:8px;overflow:hidden;">
                 <div style="background:#f3e8ff;border-bottom:1px solid #d6bcfa;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;">
                   <span style="font-size:13px;font-weight:700;color:#553c9a;">📋 CBA Extraction Result</span>
-                  <span id="cba-result-district" style="font-size:12px;color:#6b21a8;"></span>
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    <span id="cba-result-district" style="font-size:12px;color:#6b21a8;"></span>
+                    <button onclick="document.getElementById('cba-extraction-result').style.display='none';document.getElementById('cba-upload').value='';document.getElementById('cba-filename').textContent='Choose PDF…';" style="background:none;border:1px solid #d6bcfa;border-radius:4px;padding:3px 10px;font-size:12px;color:#553c9a;cursor:pointer;" title="Clear result">✕ Clear</button>
+                  </div>
                 </div>
                 <div style="padding:14px;">
                   <!-- Extracted values with citations -->

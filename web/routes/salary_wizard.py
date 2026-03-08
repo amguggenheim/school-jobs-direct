@@ -311,6 +311,7 @@ async def salary_wizard_import(
     return JSONResponse({
         "imported": sched_count,
         "district_name": district_name,
+        "school_year": school_year,
         "audit_issues": live_issues,
     })
 
@@ -348,6 +349,7 @@ async def salary_wizard_get_district(
     return JSONResponse({
         "district_name": district_name,
         "school_year": school_year,
+        "max_school_year": data.get("max_school_year", school_year),
         "schedule": annotated,
         "lanes": lanes,
         "experiences": experiences,

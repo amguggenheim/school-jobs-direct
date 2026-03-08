@@ -535,7 +535,26 @@ async function extractSalaryPDF() {
   document.getElementById('batch-results').style.display = 'none';
   _lastExtractionResult = null;
 
-  const _progressEl = document.getElementById('extraction-progress');
+  const statusEl = document.getElementById('extraction-status-text');
+  const pctEl    = document.getElementById('extraction-pct-text');
+  const barEl    = document.getElementById('extraction-progress-bar');
+  const setProgress = (pct, label) => {
+    if (barEl)    barEl.style.width = pct + '%';
+    if (pctEl)    pctEl.textContent  = pct + '%';
+    if (statusEl) statusEl.textContent = label;
+  };
+
+  setProgress(5, 'Uploading PDF to Gemini…');
+  let _simPct = 5;
+  const _sim = setInterval(() => {
+    if (_simPct < 85) {
+      _simPct += _simPct < 30 ? 5 : _simPct < 60 ? 3 : 1;
+      const label = _simPct < 20 ? 'Uploading PDF to Gemini…'
+                  : _simPct < 50 ? 'PDF uploaded — Gemini processing…'
+                  : 'Gemini extracting salary grid…';
+      setProgress(_simPct, label);
+    }
+  }, 800);
 
   try {
     // Submit job — returns immediately with a job_id
@@ -554,7 +573,6 @@ async function extractSalaryPDF() {
     const { job_id } = await submitResp.json();
 
     // Poll until done
-    _progressEl.textContent = '📤 Uploaded — Gemini is working…';
     const data = await new Promise((resolve, reject) => {
       const interval = setInterval(async () => {
         try {
@@ -563,19 +581,18 @@ async function extractSalaryPDF() {
           });
           if (!r.ok) return;
           const job = await r.json();
-          if (job.progress) _progressEl.textContent = job.progress;
           if (job.status === 'done') { clearInterval(interval); resolve(job.result); }
           else if (job.status === 'error') { clearInterval(interval); reject(new Error(job.error || 'Extraction failed')); }
         } catch (_) { /* keep polling */ }
       }, 2500);
     });
 
+    clearInterval(_sim);
+    setProgress(100, 'Done!');
     _lastExtractionResult = data;
-    _progressEl.textContent = '';
-    loading.style.display = 'none';
-    renderExtractionResult(data);
+    setTimeout(() => { loading.style.display = 'none'; renderExtractionResult(data); }, 300);
   } catch (e) {
-    _progressEl.textContent = '';
+    clearInterval(_sim);
     loading.style.display = 'none';
     errBox.style.display = 'block';
     errBox.textContent = e.message;
@@ -1027,7 +1044,7 @@ async function importSalaryData() {
     tabLoaded.salary = false;
     loadSalary(true);
     const importedDistrict = data.district_name || payload.district_name_override || payload.district_name || '';
-    const importedYear = payload.school_year || '';
+    const importedYear = data.school_year || payload.school_year || '';
     if (importedDistrict) {
       switchTab('salary');
       setTimeout(() => openSalaryDetail(importedDistrict, importedYear), 400);
@@ -1246,9 +1263,10 @@ async function openSalaryDetail(districtName, schoolYear = '', { pushState = tru
 
     _currentSchoolYear = detail.school_year || '';
     _currentRules = detail.rules || {};
+    const isLatestYear = !detail.max_school_year || _currentSchoolYear === detail.max_school_year;
     document.getElementById('detail-school-year').textContent = _currentSchoolYear ? '(' + _currentSchoolYear + ')' : '';
     _updateClearAuditBtn(!!(detail.audit_cleared_at));
-    _updateCalcToggleBtn(!!(detail.rules && detail.rules.hidden_from_calc));
+    _updateCalcToggleBtn(!!(detail.rules && detail.rules.hidden_from_calc), isLatestYear);
 
     renderAuditSummary(detail.audit_summary);
     renderPivotTable(detail);
@@ -1714,20 +1732,31 @@ let _auditCleared = false;
 
 let _hiddenFromCalc = false;
 
-function _updateCalcToggleBtn(hidden) {
+function _updateCalcToggleBtn(hidden, isLatestYear = true) {
   _hiddenFromCalc = hidden;
   const btn = document.getElementById('detail-calc-toggle-btn');
   if (!btn) return;
-  if (hidden) {
-    btn.textContent = '\u23F8 Hidden from Calc';
-    btn.style.background = '#fff5f5';
-    btn.style.color = '#c53030';
-    btn.style.borderColor = '#feb2b2';
+  if (!isLatestYear) {
+    btn.textContent = '📁 Archive Year';
+    btn.style.background = '#f5f5f5';
+    btn.style.color = '#888';
+    btn.style.borderColor = '#d6cbbf';
+    btn.disabled = true;
+    btn.title = 'Older years are not shown in the calculator — only the most recent year is used.';
   } else {
-    btn.textContent = '\u2705 Live on Calc';
-    btn.style.background = '#f0fff4';
-    btn.style.color = '#276749';
-    btn.style.borderColor = '#9ae6b4';
+    btn.disabled = false;
+    btn.title = '';
+    if (hidden) {
+      btn.textContent = '\u23F8 Hidden from Calc';
+      btn.style.background = '#fff5f5';
+      btn.style.color = '#c53030';
+      btn.style.borderColor = '#feb2b2';
+    } else {
+      btn.textContent = '\u2705 Live on Calc';
+      btn.style.background = '#f0fff4';
+      btn.style.color = '#276749';
+      btn.style.borderColor = '#9ae6b4';
+    }
   }
 }
 
@@ -1914,7 +1943,7 @@ async function handleCellVerify(btn, districtName, lane, step, currentStatus) {
       const url = `/api/admin/salary-wizard/verify-override?district_name=${encodeURIComponent(districtName)}&lane=${encodeURIComponent(lane)}&step=${step}`;
       const resp = await fetch(url, { method: 'DELETE', headers: { 'X-Admin-Key': adminKey } });
       if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
-      openSalaryDetail(districtName);
+      openSalaryDetail(districtName, _currentSchoolYear);
     } catch(e) {
       btn.disabled = false;
       alert('Error: ' + e.message);
@@ -1932,10 +1961,9 @@ async function handleCellVerify(btn, districtName, lane, step, currentStatus) {
         body: JSON.stringify({ district_name: districtName, lane, step, note }),
       });
       if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
-      openSalaryDetail(districtName);
+      openSalaryDetail(districtName, _currentSchoolYear);
     } catch(e) {
       btn.disabled = false;
-      btn.textContent = '✓';
       alert('Error: ' + e.message);
     }
   }
@@ -2027,7 +2055,7 @@ async function saveDistrictEdits() {
       btn.disabled = false;
       btn.textContent = 'Save Changes';
       btn.style.background = '';
-      openSalaryDetail(_currentDistrict);
+      openSalaryDetail(_currentDistrict, _currentSchoolYear);
       tabLoaded.salary = false;
     }, 1200);
   } catch(e) {

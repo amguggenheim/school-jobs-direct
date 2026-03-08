@@ -2952,11 +2952,20 @@ class PostgresDB:
         if rules is _empty_rules and rules_rows:
             rules = _parse_rules_row(rules_rows[0])
 
+        with self._cursor() as cur:
+            cur.execute(
+                "SELECT MAX(school_year) FROM salary_schedules WHERE district_name = %s",
+                (district_name,),
+            )
+            row = cur.fetchone()
+            max_school_year = row[0] if row and row[0] else (sched_years[0] if sched_years else "")
+
         return {
             "schedule": schedule,
             "rules": rules,
             "rules_by_year": rules_by_year,
             "overrides": overrides,
+            "max_school_year": max_school_year,
         }
 
     def rename_salary_lane(self, district_name: str, school_year: str,
