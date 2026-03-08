@@ -122,8 +122,13 @@ async def admin_scrape_audit(
         last_new_job = intel.get("last_new_job_found")
         last_error_at = intel.get("last_error_at")
         first_run_at = intel.get("first_run_at")
-        # Uptime = days since last error (or since first run if never errored)
-        if last_error_at:
+        # Uptime = days since last error. If currently erroring/skipped, show 0.
+        # Don't use historical "days since last error" when the district is currently broken.
+        current_error = district_errors.get(name, "")
+        current_skipped = name in skipped
+        if current_error or current_skipped:
+            uptime_days = 0
+        elif last_error_at:
             uptime_days = (datetime.now(timezone.utc) - last_error_at.replace(tzinfo=timezone.utc if last_error_at.tzinfo is None else last_error_at.tzinfo)).days
         elif first_run_at:
             uptime_days = (datetime.now(timezone.utc) - first_run_at.replace(tzinfo=timezone.utc if first_run_at.tzinfo is None else first_run_at.tzinfo)).days

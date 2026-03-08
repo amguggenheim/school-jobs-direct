@@ -897,7 +897,7 @@ function renderScrape(data) {
   const health = data.district_health || [];
   const scraperMap = {};
   health.forEach(d => {
-    const s = d.scraper || 'unknown';
+    const s = _scraperLabels[d.scraper] || d.scraper || 'unknown';
     if (!scraperMap[s]) scraperMap[s] = { districts: 0, healthy: 0, errors: 0, totalUptime: 0, uptimeCount: 0, totalJobs: 0, districtList: [] };
     const m = scraperMap[s];
     m.districts++;
@@ -1056,6 +1056,7 @@ async function reEnableDistrict(districtName) {
 }
 
 // ── District row helpers ──────────────────────────────────────────────────
+const _scraperLabels = { 'browser': 'peoplesoft' };
 function buildDistrictRow(d) {
   // Status badge
   let badge;
@@ -1098,7 +1099,7 @@ function buildDistrictRow(d) {
     <td class="${lastNewCls}">${lastNew}</td>
     <td>${delta}</td>
     <td class="${uptimeCls}">${uptime}</td>
-    <td><span class="badge badge-gray">${esc(d.scraper || '–')}</span></td>
+    <td><span class="badge badge-gray">${esc((_scraperLabels && _scraperLabels[d.scraper]) || d.scraper || '–')}</span></td>
     <td>
       ${badge}${clearRepairBtn}
       <button class="rescrape-btn" onclick="rescrapeDistrict('${safeName.replace(/'/g,"\\'")}')" title="Re-scrape this district">🔄</button>
