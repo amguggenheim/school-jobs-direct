@@ -50,6 +50,7 @@ class ScrapeResult:
         self.url_updated_districts: List[Tuple[str, str, str]] = []  # (name, old, new)
         self.prev_counts: Dict[str, int] = {}
         self.district_errors: Dict[str, str] = {}  # name -> error message
+        self.skipped_districts: List[str] = []  # circuit-breaker skipped districts
 
 
 class PlaywrightContext:
@@ -255,6 +256,7 @@ class ScrapeOrchestrator:
                 if repair_set:
                     logger.info("Circuit breaker: skipping %d districts needing repair: %s",
                                 len(repair_set), ", ".join(sorted(repair_set)))
+                    result.skipped_districts = sorted(repair_set)
                     districts = [d for d in districts if d["name"] not in repair_set]
             except Exception as exc:
                 logger.warning("Circuit breaker check failed (proceeding with all): %s", exc)
