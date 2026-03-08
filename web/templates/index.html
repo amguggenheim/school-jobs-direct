@@ -108,7 +108,7 @@
         "name": "Which Colorado district pays teachers the most?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "It depends on experience and lane. Cherry Creek and Douglas County are strong for experienced teachers; Boulder Valley and Jeffco for mid-career. Denver is competitive at entry. Use the salary calculator to see the full ranking for your situation."
+          "text": "It depends entirely on your experience and education level — there is no single answer. A district that ranks highly at 0 years may rank mid-pack at 15. Use Compare All Districts to see a ranked view for your specific situation."
         }
       },
       {
@@ -389,7 +389,7 @@
       <details class="faq-item">
         <summary>Which Colorado district pays teachers the most?</summary>
         <div class="faq-item-body"><div>
-        <p>It depends on experience and lane. Cherry Creek and Douglas County are strong for experienced teachers; Boulder Valley and Jeffco for mid-career. Denver is competitive at entry. Use Compare All Districts to see the full ranking for your situation.</p>
+        <p>It depends entirely on your experience and education level — there is no single answer. A district that ranks highly at 0 years may rank mid-pack at 15. Use Compare All Districts to see a ranked view for your specific situation.</p>
         </div></div>
       </details>
 
@@ -412,21 +412,21 @@
       <details class="faq-item">
         <summary>What is Artemis?</summary>
         <div class="faq-item-body"><div>
-        <p>Artemis is the engine I built to handle data discovery and extraction. It is a human-triggered search tool, meaning I manually initiate a search when I know a district has updated its records. This ensures I am personally overseeing the data lifecycle from the moment it is found.</p>
+        <p>Artemis is the data discovery and extraction engine OneBoard uses to find and process salary documents. It is human-triggered, meaning a search is manually initiated when a district is known to have updated its records. Every step of the data lifecycle — from discovery to publication — is personally overseen before anything goes live.</p>
         </div></div>
       </details>
 
       <details class="faq-item">
         <summary>How is salary data extracted?</summary>
         <div class="faq-item-body"><div>
-        <p>I use Artemis to identify and map "Steps and Lanes" from unstructured PDFs into a standardized digital grid. This allows for apples-to-apples comparisons between districts that use different formatting or terminology.</p>
+        <p>Artemis maps "Steps and Lanes" from unstructured PDFs into a standardized digital grid, enabling apples-to-apples comparisons between districts that use different formatting or terminology. All source documents are publicly available — anyone can independently verify the data against the original PDF.</p>
         </div></div>
       </details>
 
       <details class="faq-item">
         <summary>How are district "Rules" identified?</summary>
         <div class="faq-item-body"><div>
-        <p>I use Artemis to extract specific rules that directly impact salary logic. This includes policies on how years of service are calculated, how credits are applied for advanced degrees, and any specific requirements for moving across salary lanes. Every rule is linked to a specific reference (Article and Page Number) in the original document.</p>
+        <p>Artemis extracts the specific rules that directly impact salary logic — how years of service are calculated, how graduate credits are applied, and requirements for moving across lanes. Every rule is linked to a specific reference (Article and Page Number) in the original source document so it can be independently verified.</p>
         </div></div>
       </details>
 
@@ -437,9 +437,16 @@
         <ul style="margin-top:8px; padding-left:20px;">
           <li><strong>Logic Audit:</strong> An automated script checks for statistical outliers or "row-shifting" errors in the extracted tables.</li>
           <li><strong>Side-by-Side PDF Review:</strong> Every data point is cross-referenced against the original source document, which is stored alongside the extracted data for transparent auditing.</li>
-          <li><strong>Human Sign-Off:</strong> I personally verify any flagged data before it goes live — no unreviewed extraction reaches the calculator.</li>
-          <li><strong>Lane Normalization:</strong> A custom backend UI standardizes lane labels so an "MA+30" in one district is directly comparable to an "MA+30" in another.</li>
+          <li><strong>Human Sign-Off:</strong> All flagged data is verified against the source before going live — no unreviewed extraction reaches the calculator.</li>
+          <li><strong>Lane Normalization:</strong> Lane labels are standardized so an "MA+30" in one district is directly comparable to an "MA+30" in another.</li>
         </ul>
+        </div></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>What if the data for my district is wrong?</summary>
+        <div class="faq-item-body"><div>
+        <p>Use the contact form below to flag it. Include the district name, the specific data point, and a link to the correct source document if available. Every correction is reviewed against the original PDF before any change is made — corrections from districts and educators are treated the same way.</p>
         </div></div>
       </details>
 
