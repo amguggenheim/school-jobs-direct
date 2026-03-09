@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Card Color Scheme Alternatives — OneBoard</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Newsreader:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, Arial, sans-serif;
+    background: #f0ece6;
+    color: #241f1c;
+    padding: 32px 24px;
+  }
+  .page-label {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.5rem;
+    font-weight: 700;
+    text-align: center;
+    margin-bottom: 8px;
+    color: #241f1c;
+  }
+  .page-sub {
+    text-align: center;
+    font-size: 0.9rem;
+    color: #6b5c4d;
+    margin-bottom: 40px;
+  }
+  .scheme-section {
+    max-width: 900px;
+    margin: 0 auto 56px;
+  }
+  .scheme-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: #8c7a64;
+    margin-bottom: 16px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid #d6cbbf;
+  }
+  .cards-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+  .card-caption {
+    font-size: 0.78rem;
+    text-align: center;
+    color: #8c7a64;
+    margin-top: 10px;
+    font-style: italic;
+  }
+
+  /* ── SHARED card structure ── */
+  .result-card {
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid;
+  }
+  .card-header {
+    padding: 20px 24px;
+    text-align: center;
+    border-bottom: 1px solid;
+  }
+  .oneboard-logo {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.3rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .card-title {
+    font-size: 1.15rem;
+    font-weight: 700;
+    margin-bottom: 3px;
+  }
+  .card-sub {
+    font-size: 0.8rem;
+  }
+  .mini-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .mini-stat {
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid;
+    text-align: center;
+  }
+  .mini-stat-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px; }
+  .mini-stat-val { font-size: 1.15rem; font-weight: 700; }
+  .mini-stat-name { font-size: 11px; margin-top: 2px; }
+
+  .stat-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    padding: 16px;
+  }
+  .stat-box {
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid;
+    text-align: center;
+  }
+  .stat-label { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+  .stat-val { font-size: 1.25rem; font-weight: 700; }
+  .stat-detail { font-size: 11px; margin-top: 2px; }
+
+  .verdict-bar {
+    margin: 0 16px 16px;
+    padding: 14px 16px;
+    border-radius: 8px;
+    border: 1px solid;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.88rem;
+    font-weight: 600;
+  }
+  .verdict-icon { width: 20px; height: 20px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+
+  .table-section { padding: 0 16px 16px; }
+  .mini-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .mini-table thead tr { }
+  .mini-table th { padding: 8px 10px; text-align: left; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .mini-table th:last-child { text-align: right; }
+  .mini-table td { padding: 9px 10px; border-top: 1px solid; }
+  .mini-table td:last-child { text-align: right; font-weight: 700; font-size: 14px; }
+  .mini-table .best-row { }
+  .card-footer { padding: 10px; text-align: center; font-size: 11px; font-weight: 600; border-top: 1px solid; }
+
+  @media (max-width: 640px) {
+    .cards-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="page-label">One<span style="color:#3a5a78;">Board</span> — End Card Color Alternatives</div>
+<div class="page-sub">Pick a scheme. Left = Salary Comparison card &nbsp;·&nbsp; Right = Degree ROI card</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- OPTION A: Warm Ink — dark header, clean warm body      -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="scheme-section">
+  <div class="scheme-label">Option A — Warm Ink (dark branded header, clean warm body)</div>
+  <div class="cards-row">
+
+    <!-- A: Salary Comparison -->
+    <div>
+      <div class="result-card" style="border-color: #c4b8a8; background: white;">
+        <div class="card-header" style="background: #241f1c; border-color: #3a3028;">
+          <div class="oneboard-logo" style="color: white;">One<span style="color: #c9a96e;">Board</span></div>
+          <div class="card-title" style="color: white;">Salary Comparison</div>
+          <div class="card-sub" style="color: #a39585;">10 yrs experience &nbsp;·&nbsp; Master's (MA)</div>
+          <div class="mini-stats">
+            <div class="mini-stat" style="background: rgba(255,255,255,0.07); border-color: rgba(255,255,255,0.12);">
+              <div class="mini-stat-label" style="color: #c9a96e;">Highest</div>
+              <div class="mini-stat-val" style="color: white;">$91,204</div>
+              <div class="mini-stat-name" style="color: #a39585;">Cherry Creek</div>
+            </div>
+            <div class="mini-stat" style="background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.08);">
+              <div class="mini-stat-label" style="color: #8c7a64;">Lowest</div>
+              <div class="mini-stat-val" style="color: #c9b8a4;">$74,318</div>
+              <div class="mini-stat-name" style="color: #8c7a64;">Englewood</div>
+            </div>
+          </div>
+        </div>
+        <div class="table-section" style="padding-top: 14px;">
+          <table class="mini-table">
+            <thead style="background: #f5f0eb;">
+              <tr>
+                <th style="color: #56493c;">#</th>
+                <th style="color: #56493c;">District</th>
+                <th style="color: #56493c; text-align: right;">Total Salary</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="background: #fef9ef; border-left: 3px solid #c9a96e;">
+                <td style="border-color: #e8dfd4; font-weight: 700; color: #c9a96e;">1</td>
+                <td style="border-color: #e8dfd4; font-weight: 600; color: #241f1c;">Cherry Creek <span style="font-size:10px; color:#c9a96e; margin-left:4px;">●</span></td>
+                <td style="border-color: #e8dfd4; color: #241f1c;">$91,204</td>
+              </tr>
+              <tr>
+                <td style="border-color: #e8dfd4; font-weight: 600; color: #6b5c4d;">2</td>
+                <td style="border-color: #e8dfd4; color: #44403c;">Douglas County</td>
+                <td style="border-color: #e8dfd4; color: #241f1c;">$88,532</td>
+              </tr>
+              <tr style="background: #faf8f5;">
+                <td style="border-color: #e8dfd4; font-weight: 600; color: #6b5c4d;">3</td>
+                <td style="border-color: #e8dfd4; color: #44403c;">Jefferson County</td>
+                <td style="border-color: #e8dfd4; color: #241f1c;">$85,910</td>
+              </tr>
+              <tr>
+                <td style="border-color: #e8dfd4; font-weight: 600; color: #8c7a64;">4</td>
+                <td style="border-color: #e8dfd4; color: #44403c;">Englewood</td>
+                <td style="border-color: #e8dfd4; color: #241f1c;">$74,318</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card-footer" style="border-color: #e8dfd4; color: #8c7a64; background: #faf8f5;">oneboardk12.com</div>
+      </div>
+      <div class="card-caption">Dark branded header · gold accent for #1 · warm-striped table</div>
+    </div>
+
+    <!-- A: ROI Card -->
+    <div>
+      <div class="result-card" style="border-color: #c4b8a8; background: white;">
+        <div class="card-header" style="background: #241f1c; border-color: #3a3028;">
+          <div class="oneboard-logo" style="color: white;">One<span style="color: #c9a96e;">Board</span></div>
+          <div class="card-title" style="color: white;">Degree ROI — Cherry Creek</div>
+          <div class="card-sub" style="color: #a39585;">MA → MA+30 &nbsp;·&nbsp; $35,000 cost &nbsp;·&nbsp; 20 yrs remaining</div>
+        </div>
+        <div class="stat-row">
+          <div class="stat-box" style="background: #faf8f5; border-color: #e0d8ce;">
+            <div class="stat-label" style="color: #8c7a64;">Annual +</div>
+            <div class="stat-val" style="color: #241f1c;">+$6,200</div>
+            <div class="stat-detail" style="color: #6b5c4d;">+8.2% per year</div>
+          </div>
+          <div class="stat-box" style="background: #faf8f5; border-color: #e0d8ce;">
+            <div class="stat-label" style="color: #8c7a64;">Break-Even</div>
+            <div class="stat-val" style="color: #241f1c;">68 mo</div>
+            <div class="stat-detail" style="color: #6b5c4d;">to recoup cost</div>
+          </div>
+          <div class="stat-box" style="background: #faf8f5; border-color: #e0d8ce;">
+            <div class="stat-label" style="color: #8c7a64;">Lifetime +</div>
+            <div class="stat-val" style="color: #241f1c;">+$89k</div>
+            <div class="stat-detail" style="color: #6b5c4d;">over 20 years</div>
+          </div>
+        </div>
+        <div class="verdict-bar" style="background: #fef9ef; border-color: #c9a96e; color: #6b4400;">
+          <div class="verdict-icon" style="background: #c9a96e;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+          Worth It — Pays for itself in 68 months, nets +$89k
+        </div>
+        <div class="card-footer" style="border-color: #e8dfd4; color: #8c7a64; background: #faf8f5;">oneboardk12.com</div>
+      </div>
+      <div class="card-caption">Same dark header · uniform warm stat boxes · gold verdict</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- OPTION B: Parchment — all cream, ink borders           -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="scheme-section">
+  <div class="scheme-label">Option B — Parchment (all cream, ink borders, no colored boxes)</div>
+  <div class="cards-row">
+
+    <!-- B: Salary -->
+    <div>
+      <div class="result-card" style="border-color: #c4b8a8; background: #faf8f5;">
+        <div class="card-header" style="background: #faf8f5; border-color: #d6cbbf;">
+          <div class="oneboard-logo" style="color: #241f1c;">One<span style="color: #3a5a78;">Board</span></div>
+          <div class="card-title" style="color: #241f1c;">Salary Comparison</div>
+          <div class="card-sub" style="color: #8c7a64;">10 yrs experience &nbsp;·&nbsp; Master's (MA)</div>
+          <div class="mini-stats">
+            <div class="mini-stat" style="background: white; border-color: #c4b8a8;">
+              <div class="mini-stat-label" style="color: #8c7a64;">Highest</div>
+              <div class="mini-stat-val" style="color: #241f1c;">$91,204</div>
+              <div class="mini-stat-name" style="color: #56493c;">Cherry Creek</div>
+            </div>
+            <div class="mini-stat" style="background: white; border-color: #c4b8a8;">
+              <div class="mini-stat-label" style="color: #8c7a64;">Lowest</div>
+              <div class="mini-stat-val" style="color: #241f1c;">$74,318</div>
+              <div class="mini-stat-name" style="color: #56493c;">Englewood</div>
+            </div>
+          </div>
+        </div>
+        <div class="table-section" style="padding: 14px 16px 12px; background: white;">
+          <table class="mini-table">
+            <thead>
+              <tr style="border-bottom: 2px solid #d6cbbf;">
+                <th style="color: #8c7a64; background: white;">#</th>
+                <th style="color: #8c7a64; background: white;">District</th>
+                <th style="color: #8c7a64; background: white; text-align:right;">Total Salary</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="border-color: #ede5db; font-weight: 700; color: #241f1c;">1</td>
+                <td style="border-color: #ede5db; font-weight: 600; color: #241f1c;">Cherry Creek</td>
+                <td style="border-color: #ede5db; color: #241f1c;">$91,204</td>
+              </tr>
+              <tr>
+                <td style="border-color: #ede5db; color: #56493c;">2</td>
+                <td style="border-color: #ede5db; color: #56493c;">Douglas County</td>
+                <td style="border-color: #ede5db; color: #241f1c;">$88,532</td>
+              </tr>
+              <tr>
+                <td style="border-color: #ede5db; color: #56493c;">3</td>
+                <td style="border-color: #ede5db; color: #56493c;">Jefferson County</td>
+                <td style="border-color: #ede5db; color: #241f1c;">$85,910</td>
+              </tr>
+              <tr>
+                <td style="border-color: #ede5db; color: #8c7a64;">4</td>
+                <td style="border-color: #ede5db; color: #6b5c4d;">Englewood</td>
+                <td style="border-color: #ede5db; color: #6b5c4d;">$74,318</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card-footer" style="border-color: #d6cbbf; color: #8c7a64; background: #faf8f5;">oneboardk12.com</div>
+      </div>
+      <div class="card-caption">All cream · clean ink borders · no colored stat boxes · minimal</div>
+    </div>
+
+    <!-- B: ROI -->
+    <div>
+      <div class="result-card" style="border-color: #c4b8a8; background: #faf8f5;">
+        <div class="card-header" style="background: #faf8f5; border-color: #d6cbbf;">
+          <div class="oneboard-logo" style="color: #241f1c;">One<span style="color: #3a5a78;">Board</span></div>
+          <div class="card-title" style="color: #241f1c;">Degree ROI — Cherry Creek</div>
+          <div class="card-sub" style="color: #8c7a64;">MA → MA+30 &nbsp;·&nbsp; $35,000 &nbsp;·&nbsp; 20 yrs remaining</div>
+        </div>
+        <div class="stat-row" style="background: white; gap: 0; padding: 0; border-top: none;">
+          <div style="padding: 16px; text-align: center; border-right: 1px solid #ede5db; border-bottom: 1px solid #ede5db;">
+            <div class="stat-label" style="color: #8c7a64;">Annual +</div>
+            <div class="stat-val" style="color: #241f1c;">+$6,200</div>
+            <div class="stat-detail" style="color: #6b5c4d;">+8.2%/yr</div>
+          </div>
+          <div style="padding: 16px; text-align: center; border-right: 1px solid #ede5db; border-bottom: 1px solid #ede5db;">
+            <div class="stat-label" style="color: #8c7a64;">Break-Even</div>
+            <div class="stat-val" style="color: #241f1c;">68 mo</div>
+            <div class="stat-detail" style="color: #6b5c4d;">to recoup</div>
+          </div>
+          <div style="padding: 16px; text-align: center; border-bottom: 1px solid #ede5db;">
+            <div class="stat-label" style="color: #8c7a64;">Lifetime +</div>
+            <div class="stat-val" style="color: #241f1c;">+$89k</div>
+            <div class="stat-detail" style="color: #6b5c4d;">20 years</div>
+          </div>
+        </div>
+        <div style="padding: 14px 16px 16px; background: white;">
+          <div class="verdict-bar" style="background: #faf8f5; border-color: #c4b8a8; color: #44403c; margin: 0;">
+            <div class="verdict-icon" style="background: #44403c;">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            </div>
+            Worth It — Pays for itself in 68 months, nets +$89k
+          </div>
+        </div>
+        <div class="card-footer" style="border-color: #d6cbbf; color: #8c7a64; background: #faf8f5;">oneboardk12.com</div>
+      </div>
+      <div class="card-caption">Rule-divided stats (no boxes) · warm-ink verdict · pure editorial</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<!-- OPTION C: Slate + Cream — cool-dark header, warm body  -->
+<!-- ═══════════════════════════════════════════════════════ -->
+<div class="scheme-section">
+  <div class="scheme-label">Option C — Slate + Cream (slate-blue header, warm cream body, tinted best row)</div>
+  <div class="cards-row">
+
+    <!-- C: Salary -->
+    <div>
+      <div class="result-card" style="border-color: #8aaac8; background: white;">
+        <div class="card-header" style="background: #2c3e50; border-color: #3a5068;">
+          <div class="oneboard-logo" style="color: white;">One<span style="color: #8ab4d4;">Board</span></div>
+          <div class="card-title" style="color: white;">Salary Comparison</div>
+          <div class="card-sub" style="color: #8ab4d4;">10 yrs experience &nbsp;·&nbsp; Master's (MA)</div>
+          <div class="mini-stats">
+            <div class="mini-stat" style="background: rgba(138,180,212,0.15); border-color: rgba(138,180,212,0.25);">
+              <div class="mini-stat-label" style="color: #8ab4d4;">Highest</div>
+              <div class="mini-stat-val" style="color: white;">$91,204</div>
+              <div class="mini-stat-name" style="color: #8ab4d4;">Cherry Creek</div>
+            </div>
+            <div class="mini-stat" style="background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.1);">
+              <div class="mini-stat-label" style="color: #6a8a9a;">Lowest</div>
+              <div class="mini-stat-val" style="color: #c4d4e0;">$74,318</div>
+              <div class="mini-stat-name" style="color: #6a8a9a;">Englewood</div>
+            </div>
+          </div>
+        </div>
+        <div class="table-section" style="padding: 14px 16px 12px;">
+          <table class="mini-table">
+            <thead style="background: #f0f4f8;">
+              <tr>
+                <th style="color: #3a5068;">#</th>
+                <th style="color: #3a5068;">District</th>
+                <th style="color: #3a5068; text-align:right;">Total Salary</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="background: #eef4f8;">
+                <td style="border-color: #d0dce8; font-weight: 700; color: #2c3e50;">1</td>
+                <td style="border-color: #d0dce8; font-weight: 600; color: #241f1c;">Cherry Creek</td>
+                <td style="border-color: #d0dce8; color: #241f1c;">$91,204</td>
+              </tr>
+              <tr>
+                <td style="border-color: #e0eaf0; color: #44403c;">2</td>
+                <td style="border-color: #e0eaf0; color: #44403c;">Douglas County</td>
+                <td style="border-color: #e0eaf0; color: #241f1c;">$88,532</td>
+              </tr>
+              <tr style="background: #faf8f5;">
+                <td style="border-color: #e0eaf0; color: #56493c;">3</td>
+                <td style="border-color: #e0eaf0; color: #56493c;">Jefferson County</td>
+                <td style="border-color: #e0eaf0; color: #241f1c;">$85,910</td>
+              </tr>
+              <tr>
+                <td style="border-color: #e0eaf0; color: #8c7a64;">4</td>
+                <td style="border-color: #e0eaf0; color: #6b5c4d;">Englewood</td>
+                <td style="border-color: #e0eaf0; color: #6b5c4d;">$74,318</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card-footer" style="border-color: #d0dce8; color: #6a8a9a; background: #f0f4f8;">oneboardk12.com</div>
+      </div>
+      <div class="card-caption">Slate-blue header · cool tinted best row · warm body · matches blue brand</div>
+    </div>
+
+    <!-- C: ROI -->
+    <div>
+      <div class="result-card" style="border-color: #8aaac8; background: white;">
+        <div class="card-header" style="background: #2c3e50; border-color: #3a5068;">
+          <div class="oneboard-logo" style="color: white;">One<span style="color: #8ab4d4;">Board</span></div>
+          <div class="card-title" style="color: white;">Degree ROI — Cherry Creek</div>
+          <div class="card-sub" style="color: #8ab4d4;">MA → MA+30 &nbsp;·&nbsp; $35,000 &nbsp;·&nbsp; 20 yrs remaining</div>
+        </div>
+        <div class="stat-row">
+          <div class="stat-box" style="background: #f0f4f8; border-color: #c4d4e4;">
+            <div class="stat-label" style="color: #5a7a96;">Annual +</div>
+            <div class="stat-val" style="color: #241f1c;">+$6,200</div>
+            <div class="stat-detail" style="color: #56493c;">+8.2%/yr</div>
+          </div>
+          <div class="stat-box" style="background: #f5f0eb; border-color: #d6cbbf;">
+            <div class="stat-label" style="color: #8c7a64;">Break-Even</div>
+            <div class="stat-val" style="color: #241f1c;">68 mo</div>
+            <div class="stat-detail" style="color: #56493c;">to recoup</div>
+          </div>
+          <div class="stat-box" style="background: #f0f4f8; border-color: #c4d4e4;">
+            <div class="stat-label" style="color: #5a7a96;">Lifetime +</div>
+            <div class="stat-val" style="color: #241f1c;">+$89k</div>
+            <div class="stat-detail" style="color: #56493c;">20 years</div>
+          </div>
+        </div>
+        <div class="verdict-bar" style="background: #eef4f8; border-color: #8aaac8; color: #2c3e50; margin: 0 16px 16px;">
+          <div class="verdict-icon" style="background: #3a5a78;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+          Worth It — Pays for itself in 68 months, nets +$89k
+        </div>
+        <div class="card-footer" style="border-color: #d0dce8; color: #6a8a9a; background: #f0f4f8;">oneboardk12.com</div>
+      </div>
+      <div class="card-caption">Slate header · blue/cream alternating stats · blue verdict · unified look</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

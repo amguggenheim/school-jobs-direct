@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>All 4 Screens — OneBoard End Cards</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Newsreader:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: system-ui, -apple-system, Arial, sans-serif;
+    background: #e5dfd7;
+    color: #241f1c;
+    padding: 48px 24px 64px;
+  }
+
+  /* ── Page chrome ── */
+  .page-label {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.6rem;
+    font-weight: 700;
+    text-align: center;
+    margin-bottom: 6px;
+    color: #241f1c;
+  }
+  .page-sub {
+    text-align: center;
+    font-size: 0.85rem;
+    color: #6b5c4d;
+    margin-bottom: 56px;
+    letter-spacing: 0.02em;
+  }
+  .section-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 2.5px;
+    color: #9c8870;
+    margin-bottom: 20px;
+    text-align: center;
+  }
+
+  /* ── 2-column grid ── */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 32px;
+    max-width: 920px;
+    margin: 0 auto 64px;
+  }
+  .card-caption {
+    font-size: 0.73rem;
+    text-align: center;
+    color: #9c8870;
+    margin-top: 10px;
+    font-style: italic;
+  }
+
+  /* ═════════════════════════════
+     CARD SHELL
+  ═════════════════════════════ */
+  .rc {
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid #c4b8a8;
+    background: #faf8f5;
+    box-shadow: 0 4px 20px rgba(36,31,28,0.10);
+  }
+
+  /* ── Header ── */
+  .rc-head {
+    padding: 22px 24px 20px;
+    text-align: center;
+    border-bottom: 1px solid #ddd5c8;
+    background: #faf8f5;
+  }
+  .ob-logo {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: #241f1c;
+    margin-bottom: 6px;
+    letter-spacing: -0.01em;
+  }
+  .ob-logo span { color: #3a5a78; }
+  .rc-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: #241f1c;
+    margin-bottom: 3px;
+  }
+  .rc-sub {
+    font-size: 0.78rem;
+    color: #8c7a64;
+    line-height: 1.4;
+  }
+
+  /* ── Highest / Lowest mini-stat pair ── */
+  .mini-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .ms { padding: 10px 12px; border-radius: 8px; border: 1px solid; text-align: center; }
+  .ms-lbl  { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.7px; margin-bottom: 3px; }
+  .ms-val  { font-size: 1.18rem; font-weight: 700; line-height: 1.2; }
+  .ms-name { font-size: 10.5px; margin-top: 3px; }
+
+  /* Best — sage green tint */
+  .ms-best { background: #e8f2ec; border-color: #7daa8e; }
+  .ms-best .ms-lbl  { color: #3a6b4e; }
+  .ms-best .ms-val  { color: #1e4232; }
+  .ms-best .ms-name { color: #5a8c6a; }
+
+  /* Lowest — muted cream, barely there */
+  .ms-low { background: #f5f0eb; border-color: #ddd5c8; }
+  .ms-low .ms-lbl  { color: #b0a492; }
+  .ms-low .ms-val  { color: #8c7a64; }
+  .ms-low .ms-name { color: #a89880; }
+
+  /* ── Single district total block ── */
+  .total-block {
+    padding: 20px 24px 16px;
+    text-align: center;
+    background: #f5f0eb;
+    border-bottom: 1px solid #ddd5c8;
+  }
+  .total-lbl { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #8c7a64; margin-bottom: 6px; }
+  .total-val { font-size: 2.4rem; font-weight: 700; color: #241f1c; line-height: 1; margin-bottom: 4px; }
+  .total-sub { font-size: 0.78rem; color: #8c7a64; }
+
+  /* ── Breakdown rows ── */
+  .breakdown { background: #faf8f5; padding: 0 20px 16px; }
+  .brow {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 9px 0;
+    border-bottom: 1px solid #ede5db;
+    font-size: 0.85rem;
+  }
+  .brow:last-child { border-bottom: none; }
+  .brow-lbl { color: #56493c; }
+  .brow-val { font-weight: 700; color: #241f1c; }
+  .brow-val.accent { color: #3a6b4e; }
+  .brow.total-row .brow-lbl { font-weight: 700; color: #241f1c; }
+  .brow.total-row .brow-val { font-size: 1.08rem; color: #1e4232; }
+
+  /* ── Note strip ── */
+  .note-strip {
+    background: #f0ebe2;
+    border-top: 1px solid #ddd5c8;
+    padding: 10px 20px;
+    font-size: 0.74rem;
+    color: #7a6858;
+    line-height: 1.45;
+  }
+
+  /* ── ROI 3-stat row ── */
+  .stat-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    padding: 16px;
+    background: #f5f0eb;
+    border-bottom: 1px solid #ddd5c8;
+  }
+  .sb { padding: 12px 8px; border-radius: 8px; border: 1px solid; text-align: center; }
+  .sb-green { background: #e8f2ec; border-color: #7daa8e; }
+  .sb-green .sb-lbl { color: #3a6b4e; }
+  .sb-green .sb-val { color: #1e4232; }
+  .sb-green .sb-det { color: #5a8c6a; }
+  .sb-sand  { background: #ede5d8; border-color: #c8b898; }
+  .sb-sand  .sb-lbl { color: #7a6040; }
+  .sb-sand  .sb-val { color: #44340c; }
+  .sb-sand  .sb-det { color: #8c7040; }
+  .sb-lbl { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+  .sb-val { font-size: 1.2rem; font-weight: 700; }
+  .sb-det { font-size: 10.5px; margin-top: 2px; }
+
+  /* ── Verdict bar ── */
+  .verdict {
+    margin: 12px 16px 12px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1px solid #7daa8e;
+    background: #e8f2ec;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #1e4232;
+  }
+  .verdict-icon {
+    width: 20px; height: 20px; border-radius: 50%;
+    background: #4a8c63; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .verdict.warn { border-color: #c8a060; background: #fdf0e0; color: #7a4a10; }
+  .verdict.warn .verdict-icon { background: #c8a060; }
+
+  /* ── Table ── */
+  .tbl-wrap { padding: 0 16px; background: #faf8f5; }
+  .tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .tbl thead tr { border-bottom: 1.5px solid #ddd5c8; }
+  .tbl th {
+    padding: 10px 8px 8px; text-align: left;
+    font-weight: 700; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.7px;
+    color: #9c8870; background: #faf8f5;
+  }
+  .tbl th:last-child { text-align: right; }
+  .tbl td { padding: 9px 8px; border-top: 1px solid #ede5db; }
+  .tbl td:last-child { text-align: right; font-weight: 700; font-size: 13.5px; }
+  .tbl .alt { background: #f5f0eb; }
+  .tbl .br { background: #eef6f1; }
+  .tbl .br td:first-child { border-left: 3px solid #5a9a72; padding-left: 5px; }
+
+  /* ── Footer ── */
+  .rc-foot {
+    padding: 9px; text-align: center;
+    font-size: 10.5px; font-weight: 600;
+    border-top: 1px solid #ddd5c8;
+    color: #9c8870; background: #f5f0eb;
+  }
+
+  /* Spacer within card to maintain bg */
+  .pad-cream { height: 12px; background: #faf8f5; }
+  .pad-sand  { height: 12px; background: #f5f0eb; }
+
+  @media (max-width: 700px) {
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="page-label">One<span style="color:#3a5a78;">Board</span> — End Card System</div>
+<div class="page-sub">All 4 screens · parchment throughout · sage green accent · blue brand</div>
+
+<!-- ═══════════════════════════════════════════ -->
+<!--  Salary screens                             -->
+<!-- ═══════════════════════════════════════════ -->
+<div class="section-label">Salary Calculator</div>
+<div class="grid-2">
+
+  <!-- 1. Salary — Single District -->
+  <div>
+    <div class="rc">
+      <div class="rc-head">
+        <div class="ob-logo">One<span>Board</span></div>
+        <div class="rc-title">Cherry Creek SD</div>
+        <div class="rc-sub">10 years experience &nbsp;·&nbsp; Master's Degree (MA)</div>
+      </div>
+
+      <div class="total-block">
+        <div class="total-lbl">Estimated Total Compensation</div>
+        <div class="total-val">$91,204</div>
+        <div class="total-sub">2024–25 school year</div>
+      </div>
+
+      <div class="breakdown">
+        <div class="brow">
+          <span class="brow-lbl">Base Salary (MA, Step 10)</span>
+          <span class="brow-val">$82,404</span>
+        </div>
+        <div class="brow">
+          <span class="brow-lbl">NBCT Stipend</span>
+          <span class="brow-val accent">+$5,000</span>
+        </div>
+        <div class="brow">
+          <span class="brow-lbl">Bilingual Stipend</span>
+          <span class="brow-val accent">+$3,800</span>
+        </div>
+        <div class="brow total-row">
+          <span class="brow-lbl">Total with Stipends</span>
+          <span class="brow-val">$91,204</span>
+        </div>
+      </div>
+
+      <div class="note-strip">Experience capped at 10 years per district policy. Stipends vary by eligibility.</div>
+      <div class="rc-foot">oneboardk12.com</div>
+    </div>
+    <div class="card-caption">Single district · total headline · stipend line items · cream throughout</div>
+  </div>
+
+  <!-- 2. Salary — Compare Districts -->
+  <div>
+    <div class="rc">
+      <div class="rc-head">
+        <div class="ob-logo">One<span>Board</span></div>
+        <div class="rc-title">Salary Comparison</div>
+        <div class="rc-sub">10 yrs experience &nbsp;·&nbsp; Master's (MA)</div>
+        <div class="mini-stats">
+          <div class="ms ms-best">
+            <div class="ms-lbl">Highest</div>
+            <div class="ms-val">$91,204</div>
+            <div class="ms-name">Cherry Creek</div>
+          </div>
+          <div class="ms ms-low">
+            <div class="ms-lbl">Lowest</div>
+            <div class="ms-val">$74,318</div>
+            <div class="ms-name">Englewood</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tbl-wrap" style="padding-top: 2px;">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>District</th>
+              <th>Base</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="br">
+              <td style="font-weight:700; color:#3a6b4e;">1</td>
+              <td style="font-weight:600; color:#241f1c;">Cherry Creek <span style="color:#4a8c63; font-size:9px;">▲</span></td>
+              <td style="color:#56493c;">$82,404</td>
+              <td style="color:#1e4232;">$91,204</td>
+            </tr>
+            <tr class="alt">
+              <td style="color:#6b5c4d;">2</td>
+              <td style="color:#44403c;">Jefferson County</td>
+              <td style="color:#56493c;">$79,810</td>
+              <td style="color:#241f1c;">$88,532</td>
+            </tr>
+            <tr>
+              <td style="color:#6b5c4d;">3</td>
+              <td style="color:#44403c;">Douglas County</td>
+              <td style="color:#56493c;">$77,200</td>
+              <td style="color:#241f1c;">$85,910</td>
+            </tr>
+            <tr class="alt">
+              <td style="color:#a09080;">4</td>
+              <td style="color:#a09080;">Englewood</td>
+              <td style="color:#b0a090;">$74,318</td>
+              <td style="color:#a09080;">$74,318</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pad-cream"></div>
+      <div class="rc-foot">oneboardk12.com</div>
+    </div>
+    <div class="card-caption">Multi-district · ranked table · green #1 tint · muted lowest · sand alternates</div>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════ -->
+<!--  Degree ROI screens                         -->
+<!-- ═══════════════════════════════════════════ -->
+<div class="section-label">Degree ROI Calculator</div>
+<div class="grid-2">
+
+  <!-- 3. ROI — Single District -->
+  <div>
+    <div class="rc">
+      <div class="rc-head">
+        <div class="ob-logo">One<span>Board</span></div>
+        <div class="rc-title">Degree ROI — Cherry Creek</div>
+        <div class="rc-sub">MA → MA+30 &nbsp;·&nbsp; $35,000 cost &nbsp;·&nbsp; 20 yrs remaining</div>
+      </div>
+
+      <div class="stat-row">
+        <div class="sb sb-green">
+          <div class="sb-lbl">Annual +</div>
+          <div class="sb-val">+$6,200</div>
+          <div class="sb-det">+8.2% per yr</div>
+        </div>
+        <div class="sb sb-sand">
+          <div class="sb-lbl">Break-Even</div>
+          <div class="sb-val">68 mo</div>
+          <div class="sb-det">to recoup cost</div>
+        </div>
+        <div class="sb sb-green">
+          <div class="sb-lbl">Lifetime +</div>
+          <div class="sb-val">+$89k</div>
+          <div class="sb-det">over 20 years</div>
+        </div>
+      </div>
+
+      <div class="verdict">
+        <div class="verdict-icon">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        Worth It — Pays for itself in 68 months, nets +$89k
+      </div>
+
+      <div class="tbl-wrap" style="padding-bottom:2px;">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>Year</th>
+              <th>Current (MA)</th>
+              <th>With Degree</th>
+              <th>Annual Gain</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="color:#6b5c4d;">Yr 1</td>
+              <td style="color:#56493c;">$75,000</td>
+              <td style="color:#56493c;">$81,200</td>
+              <td style="color:#3a6b4e; font-weight:700;">+$6,200</td>
+            </tr>
+            <tr class="alt">
+              <td style="color:#6b5c4d;">Yr 5</td>
+              <td style="color:#56493c;">$79,400</td>
+              <td style="color:#56493c;">$85,800</td>
+              <td style="color:#3a6b4e; font-weight:700;">+$6,400</td>
+            </tr>
+            <tr>
+              <td style="color:#6b5c4d;">Yr 10</td>
+              <td style="color:#56493c;">$82,404</td>
+              <td style="color:#56493c;">$89,100</td>
+              <td style="color:#3a6b4e; font-weight:700;">+$6,696</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pad-cream"></div>
+      <div class="note-strip">Net gain after recouping $35,000 degree cost over 20-year projection.</div>
+      <div class="rc-foot">oneboardk12.com</div>
+    </div>
+    <div class="card-caption">Single ROI · stat boxes (green + sand) · green verdict · year table</div>
+  </div>
+
+  <!-- 4. ROI — Compare Districts -->
+  <div>
+    <div class="rc">
+      <div class="rc-head">
+        <div class="ob-logo">One<span>Board</span></div>
+        <div class="rc-title">ROI Comparison</div>
+        <div class="rc-sub">MA → MA+30 &nbsp;·&nbsp; $35,000 cost &nbsp;·&nbsp; 10 yrs exp &nbsp;·&nbsp; 20 yr horizon</div>
+        <div class="mini-stats">
+          <div class="ms ms-best">
+            <div class="ms-lbl">Best ROI</div>
+            <div class="ms-val">68 mo</div>
+            <div class="ms-name">Cherry Creek</div>
+          </div>
+          <div class="ms ms-low">
+            <div class="ms-lbl">Slowest</div>
+            <div class="ms-val">112 mo</div>
+            <div class="ms-name">Englewood</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tbl-wrap" style="padding-top:2px;">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>District</th>
+              <th>Annual +</th>
+              <th>Break-Even</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="br">
+              <td style="font-weight:700; color:#3a6b4e;">1</td>
+              <td style="font-weight:600; color:#241f1c;">Cherry Creek <span style="color:#4a8c63; font-size:9px;">▲</span></td>
+              <td style="color:#3a6b4e; font-weight:700;">+$6,200</td>
+              <td style="color:#1e4232; font-weight:700;">68 mo</td>
+            </tr>
+            <tr class="alt">
+              <td style="color:#6b5c4d;">2</td>
+              <td style="color:#44403c;">Jefferson County</td>
+              <td style="color:#44403c;">+$5,700</td>
+              <td style="color:#241f1c;">74 mo</td>
+            </tr>
+            <tr>
+              <td style="color:#6b5c4d;">3</td>
+              <td style="color:#44403c;">Douglas County</td>
+              <td style="color:#44403c;">+$5,100</td>
+              <td style="color:#241f1c;">83 mo</td>
+            </tr>
+            <tr class="alt">
+              <td style="color:#a09080;">4</td>
+              <td style="color:#a09080;">Englewood</td>
+              <td style="color:#b0a090;">+$3,800</td>
+              <td style="color:#a09080;">112 mo</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="verdict warn">
+        <div class="verdict-icon">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="12"/><circle cx="12" cy="16" r="1.5" fill="white"/></svg>
+        </div>
+        All districts are worth it — Cherry Creek pays off 44 months sooner
+      </div>
+
+      <div class="pad-cream"></div>
+      <div class="rc-foot">oneboardk12.com</div>
+    </div>
+    <div class="card-caption">Multi-district ROI · ranked by break-even · amber note verdict · muted last</div>
+  </div>
+
+</div>
+</body>
+</html>

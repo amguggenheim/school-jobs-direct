@@ -1206,21 +1206,25 @@ class PostgresDB:
                 SELECT district, MIN(run_time) AS first_run_at
                 FROM scrape_runs
                 GROUP BY district
+            ),
+            all_districts AS (
+                SELECT DISTINCT district FROM scrape_runs
             )
-            SELECT sf.district,
-                   sf.silent_failure,
+            SELECT ad.district,
+                   COALESCE(sf.silent_failure, FALSE) AS silent_failure,
                    COALESCE(jd.new_24h, 0)      AS new_24h,
                    COALESCE(jd.new_prev_24h, 0) AS new_prev_24h,
                    lj.last_new_job_found,
                    le.last_error_at,
                    lcr.last_clean_at,
                    fr.first_run_at
-            FROM silent_failures sf
-            LEFT JOIN job_deltas    jd  ON jd.district  = sf.district
-            LEFT JOIN last_job      lj  ON lj.district  = sf.district
-            LEFT JOIN last_error    le  ON le.district  = sf.district
-            LEFT JOIN last_clean_run lcr ON lcr.district = sf.district
-            LEFT JOIN first_run     fr  ON fr.district  = sf.district;
+            FROM all_districts ad
+            LEFT JOIN silent_failures  sf  ON sf.district  = ad.district
+            LEFT JOIN job_deltas       jd  ON jd.district  = ad.district
+            LEFT JOIN last_job         lj  ON lj.district  = ad.district
+            LEFT JOIN last_error       le  ON le.district  = ad.district
+            LEFT JOIN last_clean_run   lcr ON lcr.district = ad.district
+            LEFT JOIN first_run        fr  ON fr.district  = ad.district;
         """
         with self._cursor() as cur:
             cur.execute(sql)

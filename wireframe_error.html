@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Input Error Wireframe</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :root {
+    --font-display: 'Playfair Display', Georgia, serif;
+    --font-body: 'Newsreader', Georgia, serif;
+    --cream: #faf8f5;
+    --sand-50: #f5f0eb;
+    --sand-100: #ede5db;
+    --warm-700: #44403c;
+    --warm-800: #332e2a;
+    --accent: #3a5a78;
+  }
+  body {
+    font-family: var(--font-body);
+    background: var(--cream);
+    color: var(--warm-800);
+    margin: 0;
+    padding: 24px;
+    display: flex;
+    justify-content: center;
+  }
+  .demo {
+    max-width: 420px;
+    width: 100%;
+  }
+  h2 {
+    font-family: var(--font-display);
+    font-size: 22px;
+    margin-bottom: 24px;
+    color: var(--warm-700);
+  }
+  .card {
+    background: #fff;
+    border-radius: 12px;
+    padding: 24px;
+    margin-bottom: 24px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+  }
+  .card-title {
+    font-family: var(--font-display);
+    font-size: 16px;
+    margin: 0 0 16px;
+    color: var(--warm-700);
+  }
+  label {
+    display: block;
+    font-size: 14px;
+    margin-bottom: 6px;
+    color: var(--warm-700);
+  }
+  .form-control {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1.5px solid var(--sand-100);
+    border-radius: 8px;
+    font-size: 16px;
+    font-family: var(--font-body);
+    background: #fff;
+    color: var(--warm-800);
+    transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+  }
+  .form-control:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px rgba(58,90,120,0.1);
+  }
+
+  /* Error state */
+  .input-error {
+    border: 2px solid #c0826c !important;
+    box-shadow: 0 0 0 3px rgba(192,130,108,0.15) !important;
+    background-color: #fef5f3 !important;
+  }
+  .input-error:focus {
+    border-color: #c0826c !important;
+    box-shadow: 0 0 0 3px rgba(192,130,108,0.25) !important;
+  }
+
+  .btn {
+    display: inline-block;
+    padding: 10px 24px;
+    border: none;
+    border-radius: 8px;
+    font-size: 15px;
+    font-family: var(--font-body);
+    cursor: pointer;
+    margin-top: 16px;
+    transition: opacity 0.2s;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .hint {
+    font-size: 12px;
+    color: #999;
+    margin-top: 4px;
+  }
+  .toggle-row {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .toggle-btn {
+    padding: 8px 16px;
+    border: 1.5px solid var(--sand-100);
+    border-radius: 8px;
+    background: #fff;
+    cursor: pointer;
+    font-family: var(--font-body);
+    font-size: 13px;
+    color: var(--warm-700);
+  }
+  .toggle-btn.active {
+    border-color: var(--accent);
+    background: rgba(58,90,120,0.06);
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+<div class="demo">
+  <h2>Error Highlight Wireframe</h2>
+
+  <div class="toggle-row">
+    <button class="toggle-btn active" onclick="showState('error')">Error State</button>
+    <button class="toggle-btn" onclick="showState('normal')">Normal State</button>
+  </div>
+
+  <!-- Salary Calculator -->
+  <div class="card">
+    <p class="card-title">Salary Calculator</p>
+    <label for="salary-exp">Years of teaching experience</label>
+    <input type="number" id="salary-exp" class="form-control input-error" placeholder="e.g. 6" min="0" max="40">
+    <p class="hint">Required to continue</p>
+    <button class="btn btn-primary" disabled>Next</button>
+  </div>
+
+  <!-- ROI Calculator -->
+  <div class="card">
+    <p class="card-title">ROI Calculator</p>
+    <label for="roi-exp">Years of teaching experience</label>
+    <input type="number" id="roi-exp" class="form-control input-error" placeholder="e.g. 10" min="0" max="40">
+    <label for="roi-cost" style="margin-top:12px">Degree program cost ($)</label>
+    <input type="number" id="roi-cost" class="form-control" placeholder="e.g. 15000" min="0">
+    <button class="btn btn-primary" disabled>Next</button>
+  </div>
+
+  <!-- NBCT Calculator -->
+  <div class="card">
+    <p class="card-title">NBCT Calculator</p>
+    <label for="nbct-exp">Years of teaching experience</label>
+    <input type="number" id="nbct-exp" class="form-control input-error" placeholder="e.g. 8" min="0" max="40">
+    <button class="btn btn-primary" disabled>Calculate NBCT Value</button>
+  </div>
+</div>
+
+<script>
+  function showState(state) {
+    document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
+    event.target.classList.add('active');
+    const inputs = document.querySelectorAll('#salary-exp, #roi-exp, #nbct-exp');
+    inputs.forEach(el => {
+      if (state === 'error') {
+        el.classList.add('input-error');
+        el.value = '';
+      } else {
+        el.classList.remove('input-error');
+        el.value = '6';
+      }
+    });
+  }
+
+  // Clear error on typing (mirrors real behavior)
+  document.querySelectorAll('.form-control').forEach(el => {
+    el.addEventListener('input', () => el.classList.remove('input-error'));
+  });
+</script>
+</body>
+</html>
