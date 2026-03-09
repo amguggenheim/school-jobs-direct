@@ -1089,8 +1089,8 @@ function buildDistrictRow(d) {
   const uptime = d.uptime_days != null ? (d.uptime_days + 'd') : '–';
   const uptimeCls = d.uptime_days == null ? '' : d.uptime_days >= 30 ? 'change-positive' : d.uptime_days >= 7 ? '' : 'change-negative';
 
-  const clearRepairBtn = d.skipped
-    ? ` <button onclick="clearRepair('${safeName.replace(/'/g,"\\'")}')" style="margin-left:4px;padding:2px 8px;font-size:11px;background:#fff;border:1px solid #c05621;color:#c05621;border-radius:4px;cursor:pointer;" title="Clear circuit breaker and allow scraping again">Clear</button>`
+  const clearRepairBtn = (d.skipped || d.error)
+    ? ` <button onclick="clearRepair('${safeName.replace(/'/g,"\\'")}')" style="margin-left:4px;padding:2px 8px;font-size:11px;background:#fff;border:1px solid #c05621;color:#c05621;border-radius:4px;cursor:pointer;" title="Clear error and reset uptime">Clear</button>`
     : '';
 
   return `<tr data-district="${safeName}" data-error="${esc(d.error || '')}">
