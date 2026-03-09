@@ -1116,7 +1116,7 @@ async function clearRepair(district) {
     const data = await resp.json();
     if (resp.ok) {
       alert(data.message || 'Circuit breaker cleared.');
-      loadScrapeAudit();
+      loadScrape(true);
     } else {
       alert('Error: ' + (data.detail || resp.status));
     }
