@@ -134,12 +134,11 @@ async def admin_scrape_audit(
 
         if current_error or current_skipped:
             uptime_days = 0
-        elif last_clean_at and (last_error_at is None or last_clean_at >= last_error_at):
-            # Last run was clean — uptime = days since that clean run (resets near 0 after a fresh scrape)
-            uptime_days = _days_since(last_clean_at)
         elif last_error_at:
+            # Time since last error (how long it's been stable)
             uptime_days = _days_since(last_error_at)
         else:
+            # Never had an error — uptime = days since first run
             uptime_days = _days_since(first_run_at)
         district_health.append({
             "name": name,
