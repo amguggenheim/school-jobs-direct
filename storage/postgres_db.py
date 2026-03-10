@@ -1490,6 +1490,27 @@ class PostgresDB:
             cur.execute(sql)
             return [r[0] for r in cur.fetchall()]
 
+    def get_repair_districts_eligible_for_retry(self, cooldown_hours: int = 24) -> List[str]:
+        """Return circuit-broken districts whose last scrape attempt was
+        more than *cooldown_hours* ago (eligible for auto-retry).
+        """
+        sql = r"""
+            SELECT d.name
+            FROM districts d
+            LEFT JOIN LATERAL (
+                SELECT MAX(run_time) AS last_attempt
+                FROM scrape_runs sr
+                WHERE sr.district = d.name
+            ) lr ON TRUE
+            WHERE d.needs_repair = TRUE
+              AND (lr.last_attempt IS NULL
+                   OR lr.last_attempt < NOW() - make_interval(hours => %s))
+            ORDER BY lr.last_attempt ASC NULLS FIRST;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (cooldown_hours,))
+            return [r[0] for r in cur.fetchall()]
+
     # ------------------------------------------------------------------
     # Subscribers
     # ------------------------------------------------------------------

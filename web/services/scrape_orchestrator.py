@@ -250,16 +250,34 @@ class ScrapeOrchestrator:
 
             districts = self.db.get_districts(active_only=True)
 
-            # Circuit breaker: skip districts marked as needing repair
+            # Circuit breaker: skip districts marked as needing repair,
+            # but auto-retry up to 2 per cycle if cooldown (24h) has elapsed.
             try:
                 repair_set = set(self.db.get_districts_needing_repair())
+                retry_set: set[str] = set()
                 if repair_set:
-                    logger.info("Circuit breaker: skipping %d districts needing repair: %s",
-                                len(repair_set), ", ".join(sorted(repair_set)))
-                    result.skipped_districts = sorted(repair_set)
-                    districts = [d for d in districts if d["name"] not in repair_set]
+                    try:
+                        eligible = self.db.get_repair_districts_eligible_for_retry(cooldown_hours=24)
+                        retry_set = set(eligible[:2])  # max 2 retries per cycle
+                        if retry_set:
+                            logger.info(
+                                "Self-heal: auto-retrying %d circuit-broken district(s): %s",
+                                len(retry_set), ", ".join(sorted(retry_set)),
+                            )
+                    except Exception as exc:
+                        logger.warning("Self-heal retry check failed: %s", exc)
+
+                    still_skipped = repair_set - retry_set
+                    if still_skipped:
+                        logger.info("Circuit breaker: skipping %d districts needing repair: %s",
+                                    len(still_skipped), ", ".join(sorted(still_skipped)))
+                    result.skipped_districts = sorted(still_skipped)
+                    districts = [d for d in districts if d["name"] not in still_skipped]
             except Exception as exc:
                 logger.warning("Circuit breaker check failed (proceeding with all): %s", exc)
+                retry_set = set()
+
+            self._retry_set = retry_set  # stash for auto-heal in _scrape_district
 
             # Split into lightweight (API) and heavyweight (browser) groups
             lightweight = []
@@ -432,6 +450,18 @@ class ScrapeOrchestrator:
                 )
             with result._lock:
                 result.total_new_jobs += new_this_district
+
+            # Self-heal: if this was a circuit-broken district that found
+            # jobs on retry, auto-clear the repair flag.
+            if raw_listings and name in getattr(self, "_retry_set", set()):
+                try:
+                    self.db.set_district_needs_repair(name, False)
+                    logger.info(
+                        "Self-heal: %s recovered (%d jobs) — circuit breaker auto-cleared",
+                        name, len(raw_listings),
+                    )
+                except Exception as exc:
+                    logger.warning("Self-heal: failed to clear repair for %s: %s", name, exc)
 
             # Deactivate jobs that weren't seen in this run.
             # Only runs after a successful scrape — if we error out we don't
