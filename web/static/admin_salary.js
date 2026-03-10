@@ -1256,7 +1256,14 @@ async function openSalaryDetail(districtName, schoolYear = '', { pushState = tru
     ]);
 
     if (detailResp.status === 403 || histResp.status === 403) { showKeyForm('Session expired'); return; }
-    if (!detailResp.ok) { const d = await detailResp.json(); throw new Error(d.detail || 'HTTP ' + detailResp.status); }
+    if (!detailResp.ok) {
+      const ct = detailResp.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const d = await detailResp.json();
+        throw new Error(d.detail || 'HTTP ' + detailResp.status);
+      }
+      throw new Error('HTTP ' + detailResp.status);
+    }
 
     const detail = await detailResp.json();
     const histData = histResp.ok ? await histResp.json() : { snapshots: [] };
