@@ -17,6 +17,19 @@ _URL_OVERRIDES = {
     "Maine Township HSD 207": "https://www.generalasp.com/D207/onlineapp/",
 }
 
+# Pre-compiled patterns
+_APPLY_PATTERN = re.compile(r"applyFor\('(\d+)','([^']*?)','([^']*?)'\)")
+_TITLE_PATTERN = re.compile(
+    r"<td[^>]*id='wrapword'[^>]*>(.*?)</td>.*?JobID:\s*(\d+)",
+    re.DOTALL,
+)
+_HTML_TAG = re.compile(r"<[^>]+>")
+_LOC_LABEL = re.compile(r"Location\s*:?", re.IGNORECASE)
+_DATE_LABEL = re.compile(
+    r"(?:Date\s*Posted|Posted\s*Date|Posting\s*Date)\s*:?", re.IGNORECASE,
+)
+_SECTION_ID = re.compile(r"^p(\d+)[_\-]?$", re.IGNORECASE)
+
 
 class AppliTrackScraper(BaseScraper):
     """Scraper for Frontline/AppliTrack job listing pages.
@@ -56,8 +69,6 @@ class AppliTrackScraper(BaseScraper):
             # through default.aspx which corrupts the Output.asp URL path.
             resp = self._get(output_url, allow_redirects=False)
             if resp.status_code in (301, 302, 303, 307, 308):
-                # Follow redirect manually only if the target still points
-                # to Output.asp (not default.aspx or some other page).
                 redirect_url = resp.headers.get("Location", "")
                 if "Output.asp" in redirect_url or "output.asp" in redirect_url.lower():
                     resp = self._get(redirect_url)
@@ -67,18 +78,14 @@ class AppliTrackScraper(BaseScraper):
                         self.district_name, redirect_url,
                     )
                     resp = self._get(output_url)
-            # Handle non-UTF-8 encoding (AppliTrack uses Latin-1)
             resp.encoding = "latin-1"
-            # Output.asp wraps HTML in JS with escaped quotes - unescape them
             html = resp.text.replace("\\'", "'").replace('\\"', '"')
         except ScraperBlocked:
-            raise  # Let 403/429 propagate as errors, not silent 0-job returns
+            raise
         except Exception as e:
             logger.error(f"[{self.district_name}] Failed to load Output.asp: {e}")
             return []
 
-        # Sanity check: if we got a response but it looks empty or like an
-        # error page, log it clearly instead of silently returning 0.
         if "VacanciesAreOnThisPage" not in html and "applyFor" not in html:
             logger.error(
                 "[%s] Output.asp response missing expected markers (%d bytes) — "
@@ -89,7 +96,6 @@ class AppliTrackScraper(BaseScraper):
 
         listings = self._parse_output_page(html, base)
 
-        # Warn if page had content but parsing found nothing
         if not listings and ("applyFor" in html or "wrapword" in html):
             logger.warning(
                 "[%s] Output.asp has job markers but parser returned 0 listings "
@@ -101,37 +107,16 @@ class AppliTrackScraper(BaseScraper):
         return listings
 
     def _parse_output_page(self, html: str, base_url: str) -> list[JobListing]:
-        """Parse the Output.asp HTML to extract job listings.
-
-        Each job has a table row like:
-        <table class='title'>
-          <tr>
-            <td>Job Title Here</td>
-            <td>JobID: 12345 <input onclick="applyFor('12345','Category','Title')"/></td>
-          </tr>
-        </table>
-
-        Followed by detail divs with location, dates, etc.
-        """
+        """Parse the Output.asp HTML to extract job listings."""
         listings = []
         seen_ids = set()
 
-        # Extract jobs using the applyFor pattern
-        # applyFor('jobcode', 'category', 'specialty')
-        apply_pattern = re.compile(
-            r"applyFor\('(\d+)','([^']*?)','([^']*?)'\)"
-        )
-
-        # Also extract job titles from the table cells before the JobID
-        # Pattern: <td ...>Job Title</td><td ...>JobID: 12345
-        title_pattern = re.compile(
-            r"<td[^>]*id='wrapword'[^>]*>(.*?)</td>.*?"
-            r"JobID:\s*(\d+)",
-            re.DOTALL,
-        )
+        # Batch-extract locations and dates in a single pass instead of
+        # per-job DOM traversals (which caused timeouts on 170+ job pages).
+        locations, dates = self._batch_extract_details(html)
 
         # Try the title pattern first (more reliable for job titles)
-        for match in title_pattern.finditer(html):
+        for match in _TITLE_PATTERN.finditer(html):
             raw_title = match.group(1)
             job_id = match.group(2)
 
@@ -139,28 +124,21 @@ class AppliTrackScraper(BaseScraper):
                 continue
             seen_ids.add(job_id)
 
-            # Clean HTML tags from title
-            title = re.sub(r"<[^>]+>", "", raw_title).strip()
+            title = _HTML_TAG.sub("", raw_title).strip()
             if not title:
                 continue
-
-            job_url = f"{base_url}default.aspx?AppliTrackJobId={job_id}"
-
-            # Try to extract location and date from the detail section
-            location = self._extract_location(html, job_id)
-            posted_date = self._extract_date(html, job_id)
 
             listings.append(JobListing(
                 district=self.district_name,
                 title=title,
-                url=job_url,
-                location=location,
-                posted_date=posted_date,
+                url=f"{base_url}default.aspx?AppliTrackJobId={job_id}",
+                location=locations.get(job_id, ""),
+                posted_date=dates.get(job_id, ""),
             ))
 
         # If title pattern didn't find anything, fall back to applyFor
         if not listings:
-            for match in apply_pattern.finditer(html):
+            for match in _APPLY_PATTERN.finditer(html):
                 job_code = match.group(1)
                 title = match.group(3)
 
@@ -171,188 +149,127 @@ class AppliTrackScraper(BaseScraper):
                 if not title:
                     continue
 
-                job_url = f"{base_url}default.aspx?AppliTrackJobId={job_code}"
-                location = self._extract_location(html, job_code)
-                posted_date = self._extract_date(html, job_code)
-
                 listings.append(JobListing(
                     district=self.district_name,
                     title=title,
-                    url=job_url,
-                    location=location,
-                    posted_date=posted_date,
+                    url=f"{base_url}default.aspx?AppliTrackJobId={job_code}",
+                    location=locations.get(job_code, ""),
+                    posted_date=dates.get(job_code, ""),
                 ))
 
         return listings
 
-    def _extract_location(self, html: str, job_id: str) -> str:
-        """Extract location info for a specific job using BeautifulSoup.
+    def _batch_extract_details(self, html: str) -> tuple[dict[str, str], dict[str, str]]:
+        """Extract all locations and dates in a single DOM pass.
 
-        Tries multiple strategies in order:
-        1. Structured: find detail section by ID, then Location label
-        2. Broader: search any element near the job for Location text
-        3. Regex fallback: scan raw HTML around the job ID for location patterns
+        Returns (locations_dict, dates_dict) keyed by job ID string.
         """
-        # Lazily parse the HTML once and cache on the instance
-        if not hasattr(self, "_soup"):
-            self._soup = BeautifulSoup(html, "lxml")
+        locations: dict[str, str] = {}
+        dates: dict[str, str] = {}
 
-        soup = self._soup
+        soup = BeautifulSoup(html, "lxml")
 
-        # Strategy 1: Find the detail section for this job — try multiple ID patterns
-        section = (
-            soup.find(id=f"p{job_id}_")
-            or soup.find(id=f"p{job_id}")
-            or soup.find(id=re.compile(rf"^p{job_id}[_\-]", re.IGNORECASE))
-        )
+        # Build job_id → section lookup in one pass by finding all detail
+        # sections whose ID matches p{digits}_ or p{digits}
+        sections: dict[str, object] = {}
+        for el in soup.find_all(id=_SECTION_ID):
+            match = _SECTION_ID.match(el.get("id", ""))
+            if match:
+                sections[match.group(1)] = el
 
-        if section:
-            loc = self._extract_location_from_section(section, job_id)
+        # Extract location and date from each section
+        for job_id, section in sections.items():
+            loc = self._extract_field_from_section(section, _LOC_LABEL)
             if loc:
-                return loc
+                locations[job_id] = loc
 
-        # Strategy 2: Search all postingsList/detail sections for one containing this job ID
-        for candidate in soup.find_all(class_=re.compile(r"postingsList|postingDetail|posting", re.IGNORECASE)):
-            text = candidate.get_text()
-            if job_id in text:
-                loc = self._extract_location_from_section(candidate, job_id)
-                if loc:
-                    return loc
-
-        # Strategy 3: Regex fallback — scan raw HTML near the job ID
-        loc = self._extract_location_regex(html, job_id)
-        if loc:
-            return loc
-
-        logger.warning("[%s] No location found for job %s", self.district_name, job_id)
-        return ""
-
-    def _extract_location_from_section(self, section, job_id: str) -> str:
-        """Try to extract location from a BeautifulSoup section element."""
-        # Find element containing "Location" text (span.label, b, td, etc.)
-        loc_label = section.find(
-            string=re.compile(r"Location\s*:?", re.IGNORECASE)
-        )
-        if not loc_label:
-            return ""
-
-        parent = loc_label.parent
-
-        # Try 1: sibling <span class="normal"> holds the value
-        normal_span = parent.find_next("span", class_="normal")
-        if normal_span and normal_span.get_text(strip=True):
-            return self._clean_location(normal_span.get_text(strip=True))
-
-        # Try 2: next sibling text or element after the label's parent
-        for sibling in parent.next_siblings:
-            text = sibling.get_text(strip=True) if hasattr(sibling, "get_text") else str(sibling).strip()
-            text = text.replace("\xa0", " ").strip()
-            if text and text.lower() not in ("", ":", "location", "location:"):
-                return self._clean_location(text)
-
-        # Try 3: the parent element's full text minus the label
-        full_text = parent.get_text(separator=" ", strip=True)
-        cleaned = re.sub(r"Location\s*:?\s*", "", full_text, flags=re.IGNORECASE).strip()
-        if cleaned:
-            return self._clean_location(cleaned)
-
-        return ""
-
-    def _extract_location_regex(self, html: str, job_id: str) -> str:
-        """Last-resort regex scan of raw HTML near a job ID for location text."""
-        # Find the chunk of HTML around this job's detail section
-        pattern = re.compile(
-            rf"(?:p{job_id}|JobID[:\s]*{job_id})"
-            r".*?Location\s*:?\s*</?\w[^>]*>\s*(?:&nbsp;)?\s*"
-            r"([^<]+)",
-            re.IGNORECASE | re.DOTALL,
-        )
-        match = pattern.search(html)
-        if match:
-            candidate = match.group(1).strip()
-            candidate = candidate.replace("&amp;", "&").replace("&nbsp;", " ").strip()
-            if candidate and len(candidate) > 2 and candidate.lower() not in ("location", "location:"):
-                return self._clean_location(candidate)
-        return ""
-
-    def _extract_date(self, html: str, job_id: str) -> str:
-        """Extract posted date for a specific job from the detail section.
-
-        Looks for labels like 'Date Posted', 'Posted Date', 'Date' near the job.
-        """
-        if not hasattr(self, "_soup"):
-            self._soup = BeautifulSoup(html, "lxml")
-
-        soup = self._soup
-
-        # Find the detail section for this job
-        section = (
-            soup.find(id=f"p{job_id}_")
-            or soup.find(id=f"p{job_id}")
-            or soup.find(id=re.compile(rf"^p{job_id}[_\-]", re.IGNORECASE))
-        )
-
-        if section:
-            date = self._extract_date_from_section(section)
+            date = self._extract_field_from_section(section, _DATE_LABEL)
             if date:
-                return date
+                dates[job_id] = date
 
-        # Search posting sections containing this job ID
-        for candidate in soup.find_all(class_=re.compile(r"postingsList|postingDetail|posting", re.IGNORECASE)):
-            text = candidate.get_text()
-            if job_id in text:
-                date = self._extract_date_from_section(candidate)
-                if date:
-                    return date
+        # Regex fallback for jobs not found via DOM — single pass each
+        all_job_ids = set(m.group(2) for m in _TITLE_PATTERN.finditer(html))
+        if not all_job_ids:
+            all_job_ids = set(m.group(1) for m in _APPLY_PATTERN.finditer(html))
 
-        # Regex fallback
-        pattern = re.compile(
-            rf"(?:p{job_id}|JobID[:\s]*{job_id})"
-            r".*?(?:Date\s*Posted|Posted\s*Date|Posting\s*Date)\s*:?\s*</?\w[^>]*>\s*(?:&nbsp;)?\s*"
-            r"([^<]+)",
-            re.IGNORECASE | re.DOTALL,
-        )
-        match = pattern.search(html)
-        if match:
-            candidate = match.group(1).strip().replace("&nbsp;", " ").strip()
-            if candidate and len(candidate) >= 6:
-                return candidate
+        missing_loc = all_job_ids - set(locations)
+        missing_date = all_job_ids - set(dates)
 
-        return ""
+        if missing_loc or missing_date:
+            self._regex_fallback_batch(html, missing_loc, missing_date, locations, dates)
 
-    def _extract_date_from_section(self, section) -> str:
-        """Try to extract a date from a BeautifulSoup section element."""
-        date_label = section.find(
-            string=re.compile(r"(?:Date\s*Posted|Posted\s*Date|Posting\s*Date)\s*:?", re.IGNORECASE)
-        )
-        if not date_label:
+        return locations, dates
+
+    def _extract_field_from_section(self, section, label_pattern: re.Pattern) -> str:
+        """Extract a labeled field (Location or Date) from a section element."""
+        label = section.find(string=label_pattern)
+        if not label:
             return ""
 
-        parent = date_label.parent
+        parent = label.parent
 
-        # Try sibling <span class="normal">
+        # Try 1: sibling <span class="normal">
         normal_span = parent.find_next("span", class_="normal")
         if normal_span and normal_span.get_text(strip=True):
-            return normal_span.get_text(strip=True)
+            return self._clean_text(normal_span.get_text(strip=True))
 
-        # Try next sibling text
+        # Try 2: next sibling text
         for sibling in parent.next_siblings:
             text = sibling.get_text(strip=True) if hasattr(sibling, "get_text") else str(sibling).strip()
             text = text.replace("\xa0", " ").strip()
-            if text and len(text) >= 6 and text.lower() not in ("", ":", "date posted", "date posted:"):
-                return text
+            if text and text.lower() not in ("", ":", "location", "location:",
+                                              "date posted", "date posted:"):
+                return self._clean_text(text)
 
-        # Parent text minus label
+        # Try 3: parent text minus label
         full_text = parent.get_text(separator=" ", strip=True)
-        cleaned = re.sub(r"(?:Date\s*Posted|Posted\s*Date|Posting\s*Date)\s*:?\s*", "", full_text, flags=re.IGNORECASE).strip()
-        if cleaned and len(cleaned) >= 6:
-            return cleaned
+        cleaned = label_pattern.sub("", full_text).strip()
+        if cleaned:
+            return self._clean_text(cleaned)
 
         return ""
+
+    def _regex_fallback_batch(
+        self, html: str,
+        missing_loc: set[str], missing_date: set[str],
+        locations: dict[str, str], dates: dict[str, str],
+    ) -> None:
+        """Batch regex fallback for jobs whose sections weren't found by ID."""
+        if missing_loc:
+            loc_pattern = re.compile(
+                r"(?:p(\d+)|JobID[:\s]*(\d+))"
+                r".*?Location\s*:?\s*</?\w[^>]*>\s*(?:&nbsp;)?\s*"
+                r"([^<]+)",
+                re.IGNORECASE | re.DOTALL,
+            )
+            for m in loc_pattern.finditer(html):
+                job_id = m.group(1) or m.group(2)
+                if job_id not in missing_loc:
+                    continue
+                candidate = m.group(3).strip().replace("&amp;", "&").replace("&nbsp;", " ").strip()
+                if candidate and len(candidate) > 2 and candidate.lower() not in ("location", "location:"):
+                    locations[job_id] = self._clean_text(candidate)
+                    missing_loc.discard(job_id)
+
+        if missing_date:
+            date_pattern = re.compile(
+                r"(?:p(\d+)|JobID[:\s]*(\d+))"
+                r".*?(?:Date\s*Posted|Posted\s*Date|Posting\s*Date)\s*:?\s*</?\w[^>]*>\s*(?:&nbsp;)?\s*"
+                r"([^<]+)",
+                re.IGNORECASE | re.DOTALL,
+            )
+            for m in date_pattern.finditer(html):
+                job_id = m.group(1) or m.group(2)
+                if job_id not in missing_date:
+                    continue
+                candidate = m.group(3).strip().replace("&nbsp;", " ").strip()
+                if candidate and len(candidate) >= 6:
+                    dates[job_id] = candidate
+                    missing_date.discard(job_id)
 
     @staticmethod
-    def _clean_location(raw: str) -> str:
-        """Normalize a raw location string extracted from HTML."""
-        loc = raw.strip()
-        loc = loc.replace("&amp;", "&").replace("&nbsp;", " ").strip()
-        return loc
+    def _clean_text(raw: str) -> str:
+        """Normalize text extracted from HTML."""
+        return raw.strip().replace("&amp;", "&").replace("&nbsp;", " ").strip()
+
+    _clean_location = _clean_text
