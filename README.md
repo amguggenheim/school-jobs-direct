@@ -13,7 +13,7 @@ These names are used throughout the codebase and in Claude conversations. When r
 | Codename | What It Is | Key Files |
 |----------|-----------|-----------|
 | **Artemis** | Salary/CBA document hunter — 7 scrapers (BoardDocs, Diligent, BoardBook, Wayback, DDG, direct crawl, NCTQ) and the admin dashboard hunt tool. Covers 2019–2026. | `artemis/` (bulk offline scraper) · `web/services/cba_hunt.py` (real-time hunt) |
-| **Hermes** | AI document processor — sends PDFs to Gemini, extracts structured salary schedule data and CBA metadata | `web/app.py` ~line 3430 (salary extraction endpoint) · `scripts/scraper_brain.py` (pre/post download LLM filter) |
+| **Hermes** | AI document processor — sends PDFs to Gemini, extracts structured salary schedule data and CBA metadata | `web/routes/gemini.py` · `web/services/gemini_extraction.py` |
 | **Athena** | Salary calculator UI — multi-step wizard, district comparison, ROI calculator | `web/static/salary_calculator.js` · `web/templates/salary_calculator.html` · `web/app.py` `/api/calculate-salary` |
 
 ### Artemis — Bulk PDF Vault Structure
@@ -169,11 +169,16 @@ school-jobs-direct/
 │   │   ├── gemini_extraction.py     # PDF → salary grid via Gemini
 │   │   ├── job_tracker.py           # Hybrid in-memory + Postgres job tracker
 │   │   ├── salary_validator.py      # Salary sanity checks
-│   │   └── scrape_orchestrator.py   # Fan-out scrape + upsert
+│   │   ├── scrape_anomaly.py        # Anomaly detection + circuit breaker
+│   │   ├── scraper_diagnostics.py   # AI diagnosis for broken scrapers (Gemini)
+│   │   ├── task_resumption.py       # Bulk dig resume across redeploys
+│   │   └── scrape_orchestrator.py   # Fan-out scrape + upsert + self-healing
 │   ├── static/
 │   │   ├── app.js                   # Job board frontend
 │   │   ├── style.css                # Global styles
 │   │   ├── salary_calculator.js     # Salary wizard UI
+│   │   ├── admin_core.js            # Scrape health dashboard
+│   │   ├── admin_salary.js          # Salary wizard admin
 │   │   └── admin_artemis.js         # Artemis admin panel JS
 │   └── templates/
 │       ├── index.html               # Main job board
@@ -243,11 +248,36 @@ Subscriber Query (active subscribers only)
     ↓
 Job-to-Subscriber Matching (positions, districts, categories)
     ↓
-HTML Email Generation (email_builder.py)
+HTML Email Generation (email_report_builder.py)
     ↓
-Gmail SMTP Send
+Brevo Transactional API Send (utils/sender.py)
     ↓
 Mark Jobs as Notified (notified = true)
+```
+
+### 4. Scraper Resilience Pipeline
+
+```
+Scrape Completes
+    ↓
+Anomaly Detection (scrape_anomaly.py)
+    ├── 3 consecutive zeros → Circuit breaker trips
+    │       ↓
+    │   AI Diagnosis (scraper_diagnostics.py)
+    │       ├── Fetch district URL (capture HTML)
+    │       ├── Send HTML + errors to Gemini
+    │       ├── Store diagnosis in districts table
+    │       └── Email admin with diagnosis
+    │
+    ├── >50% drop from 7-day avg → Webhook alert
+    └── >20% malformed → Degraded status
+
+Next Scrape Cycle
+    ↓
+Self-Healing Check (scrape_orchestrator.py)
+    ├── Up to 2 circuit-broken districts retried (24h cooldown)
+    ├── If jobs found → auto-clear circuit breaker
+    └── If still broken → wait another 24h
 ```
 
 ---
@@ -295,6 +325,16 @@ Required variables:
 - `DATABASE_URL` - PostgreSQL connection string
 - `BREVO_API_KEY` - Brevo API key for transactional email
 - `ADMIN_API_KEY` - Secure random key for admin endpoints
+- `GOOGLE_API_KEY` - Gemini API key (salary extraction + scraper diagnostics)
+- `ADMIN_EMAIL` - Receives daily stats + diagnostic alerts
+- `BASE_URL` - `https://oneboardk12.com` in prod, `http://localhost:8000` locally
+
+Optional variables:
+- `RUN_SCRAPER` - Set `true` to enable APScheduler scrape cron
+- `SCRAPE_TIMES` - Comma-separated 24h times, e.g. `04:00,20:00`
+- `DISCORD_WEBHOOK_URL` - Anomaly alerts to Discord
+- `SLACK_WEBHOOK_URL` - Anomaly alerts to Slack
+- `STAGING` - Set `true` to suppress outbound emails
 
 ### 4. Import Salary Data
 
@@ -373,14 +413,30 @@ CREATE TABLE pageviews (
     visited_at TIMESTAMP DEFAULT NOW()
 );
 
--- Districts (configuration)
+-- Districts (configuration + health)
 CREATE TABLE districts (
     name TEXT PRIMARY KEY,
     url TEXT NOT NULL,
     scraper TEXT NOT NULL,
     region TEXT,
     city_state TEXT,
-    is_active BOOLEAN DEFAULT TRUE
+    is_active BOOLEAN DEFAULT TRUE,
+    needs_repair BOOLEAN DEFAULT FALSE,   -- circuit breaker flag
+    diagnosis TEXT DEFAULT '',             -- AI diagnosis from Gemini
+    diagnosed_at TIMESTAMP                -- when diagnosis was generated
+);
+
+-- Scrape run history (anomaly detection + uptime tracking)
+CREATE TABLE scrape_runs (
+    id SERIAL PRIMARY KEY,
+    district TEXT NOT NULL,
+    jobs_found INTEGER DEFAULT 0,
+    new_jobs INTEGER DEFAULT 0,
+    removed_jobs INTEGER DEFAULT 0,
+    errors TEXT DEFAULT '',
+    duration_seconds FLOAT DEFAULT 0,
+    status TEXT DEFAULT 'success',         -- success, anomaly, degraded
+    run_time TIMESTAMP DEFAULT NOW()
 );
 ```
 
@@ -405,20 +461,33 @@ curl -X POST http://localhost:8000/api/calculate-salary \
 
 ## 🔐 Security
 
-- **API Keys**: Admin endpoints require `ADMIN_API_KEY`
-- **Rate Limiting**: 10 requests/minute on public APIs
+- **API Keys**: Admin endpoints require `ADMIN_API_KEY` (header `X-Admin-Key` or `?key=` query param)
+- **Rate Limiting**: 4-tier in-memory token bucket — `read` 60/min, `calc` 30/min, `write` 15/min, `sensitive` 5/min
 - **HTTPS Enforced**: Automatic redirect in production
 - **SQL Injection**: All queries use parameterized statements
 - **Email Validation**: RFC 5322 compliant validation
-- **Input Sanitization**: All user inputs sanitized before processing
+- **Input Sanitization**: All user inputs sanitized before processing; contact form escaped with `html.escape()`
+- **Real IP**: Uses `X-Forwarded-For` header behind Render proxy
 
 ---
 
 ## 📈 Monitoring
 
 ### Admin Dashboard
-- **URL**: `/admin/analytics?key=YOUR_KEY`
-- **Metrics**: Page views, unique visitors, subscribers, active jobs
+- **Scrape Health**: `/admin/scrape?key=YOUR_KEY` — per-district health table with job counts, uptime, error/diagnosis modals, reset/rescrape buttons
+- **Analytics**: `/admin/analytics?key=YOUR_KEY` — page views, unique visitors, subscribers, active jobs
+- **Salary Wizard**: `/admin/salary?key=YOUR_KEY` — PDF upload, Gemini extraction review, salary schedule import
+
+### Scrape Health Badges
+| Badge | Meaning |
+|-------|---------|
+| **OK** (green) | Scraper ran successfully |
+| **Error** (red) | Scraper threw an exception (click for details) |
+| **Skipped** (orange) | Circuit breaker active — district skipped |
+| **Stale** (orange) | >50% drop from previous run |
+| **Zero** (red) | Returned 0 jobs |
+| **Silent** (orange) | 3 consecutive successful runs with 0 jobs |
+| **Dx** (blue) | AI diagnosis available (click to read) |
 
 ### Daily Audit Emails
 Sent to `ADMIN_EMAIL` daily with:
@@ -427,6 +496,12 @@ Sent to `ADMIN_EMAIL` daily with:
 - Excluded jobs report
 - Staleness alerts (>50% job drop)
 - Auto-disabled districts
+
+### AI Diagnostic Alerts
+Sent to `ADMIN_EMAIL` when a circuit breaker trips:
+- District name, URL, scraper type
+- Gemini-generated diagnosis (2-3 sentences)
+- Explains likely cause: site changes, bot detection, URL redirects, platform migration
 
 ---
 
@@ -499,6 +574,11 @@ Proprietary - All Rights Reserved
 
 ## 🔄 Recent Updates
 
+- **Mar 2026**: AI diagnostic bot — Gemini diagnoses circuit-broken scrapers and emails admin with plain-English analysis
+- **Mar 2026**: Self-healing scrapers — circuit-broken districts auto-retry every 24h, auto-clear on recovery
+- **Mar 2026**: AppliTrack hardening — browser-like headers, redirect protection, batch DOM extraction, pre-compiled regex
+- **Mar 2026**: Streaming PDF responses — prevents 502 timeouts on large CBA/salary PDFs
+- **Mar 2026**: Scrape health dashboard — uptime tracking, reset button, error/diagnosis modals, re-scrape triggers
 - **Mar 2026**: Artemis bulk dig resume — interrupted digs survive Render redeploys and can be resumed from admin panel
 - **Mar 2026**: Mobile responsive fixes — salary comparison cards, job category pills, 900px breakpoint
 - **Mar 2026**: NCTQ scraper added to Artemis (5 Colorado districts)
@@ -511,4 +591,4 @@ Proprietary - All Rights Reserved
 ---
 
 **Last Updated**: March 2026
-**Version**: 1.5.0
+**Version**: 1.6.0

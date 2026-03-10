@@ -30,7 +30,9 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 
 ### Key services (all in-process)
 - **APScheduler**: runs scrapes at configured times (`SCRAPE_TIMES` env var, default 04:00 + 20:00) and daily email jobs (07:00 stats, 08:30 subscriber alerts)
-- **ScrapeOrchestrator** (`web/services/scrape_orchestrator.py`): fan-out scraper, dedup, upsert
+- **ScrapeOrchestrator** (`web/services/scrape_orchestrator.py`): fan-out scraper, dedup, upsert, self-healing retry
+- **ScrapeAnomaly** (`web/services/scrape_anomaly.py`): anomaly detection — consecutive zeros, rolling avg drops, malformed results; fires webhook alerts + triggers AI diagnostics
+- **ScraperDiagnostics** (`web/services/scraper_diagnostics.py`): AI-powered diagnosis of broken scrapers via Gemini + admin email alerts
 - **EmailService** (`web/services/email_service.py`): daily digest + subscriber alerts via Brevo
 - **CBA hunter** (`web/services/cba_hunt.py`): multi-source PDF search (Bing + DDG + BoardDocs)
 - **Gemini salary extraction** (`web/services/gemini_extraction.py` + `web/routes/gemini.py`): PDF → structured salary grid via `gemini-2.5-flash`
@@ -55,7 +57,9 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `web/services/cba_hunt.py` | CBA PDF search (Bing + DDG + BoardDocs) |
 | `web/services/email_report_builder.py` | HTML for daily stats email |
 | `web/services/scraper_diagnostics.py` | AI diagnosis for circuit-broken scrapers (Gemini + email alert) |
-| `web/services/scrape_orchestrator.py` | Fan-out scrape + upsert logic |
+| `web/services/scrape_anomaly.py` | Anomaly detection: consecutive zeros, rolling avg drops, malformed results |
+| `web/services/scrape_orchestrator.py` | Fan-out scrape + upsert logic + self-healing retry |
+| `web/services/task_resumption.py` | Bulk dig resume across Render redeploys |
 | `web/services/job_tracker.py` | Hybrid in-memory + Postgres job tracker (survives redeploys) |
 | `web/static/salary_calculator.js` | Salary wizard frontend — multi-step, comparison, ROI |
 | `web/static/app.js` | Job board frontend |
@@ -84,7 +88,7 @@ All queries use parameterized statements. Tables are created/migrated on startup
 | `jobs` | Scraped job listings; `is_active` flag; `job_id` = SHA-256 of district+title+location (URL intentionally excluded) |
 | `salary_schedules` | Step-and-lane salary grids; unique on (district, school_year, experience_years, lane) |
 | `salary_rules` | Per-district rules: `max_entry_experience`, `stipends` JSONB, `extra_rules` JSONB |
-| `districts` | District registry: name, URL, scraper type, `is_active` |
+| `districts` | District registry: name, URL, scraper type, `is_active`, `needs_repair`, `diagnosis`, `diagnosed_at` |
 | `subscribers` | Email subscribers: positions/districts/categories JSONB prefs |
 | `scrape_runs` | Per-run history; `scraper_failures` for structured error tracking |
 | `pageviews` | IP-hashed visits for analytics |
@@ -184,6 +188,25 @@ All scrapers extend `BaseScraper` (`scrapers/base.py`) and implement `fetch_list
 | Generic HTML | `generic_html.py` | BeautifulSoup |
 
 Playwright scrapers share a single browser instance managed by `BaseScraper._get_browser()` / `_new_context()`.
+
+### AppliTrack hardening
+
+AppliTrack is the most common scraper (~70% of districts). Key defenses:
+- **Browser-like headers**: `Accept`, `Accept-Language`, `Sec-Fetch-*` headers to avoid bot detection.
+- **Redirect protection**: `allow_redirects=False` — AppliTrack base pages redirect through `default.aspx` which corrupts the `Output.asp` URL path. Manual redirect handling only follows redirects to other `Output.asp` URLs.
+- **Response validation**: Checks for `VacanciesAreOnThisPage` or `applyFor` markers before parsing. Logs a warning if markers exist but parser returns 0 listings.
+- **Batch DOM extraction**: Single-pass `_batch_extract_details()` builds a job_id→section lookup and extracts all locations/dates in one loop. Replaced per-job DOM traversal that caused timeouts on 170+ job pages (Suburban Cook County).
+- **Pre-compiled regex**: All patterns compiled at module level (`_APPLY_PATTERN`, `_TITLE_PATTERN`, `_HTML_TAG`, `_LOC_LABEL`, `_DATE_LABEL`, `_SECTION_ID`).
+- **`ScraperBlocked` re-raise**: Ensures 403/429 errors propagate instead of being caught by the generic `except Exception`.
+
+### Anomaly detection (`scrape_anomaly.py`)
+
+After each district scrape, `check_anomalies()` runs three checks:
+1. **Consecutive zeros**: 3+ successful runs with 0 jobs → circuit breaker trips (`needs_repair=True`)
+2. **Rolling avg drop**: >50% drop from 7-day average → anomaly alert
+3. **Malformed results**: >20% missing title/URL → degraded status
+
+Alerts fire to Discord/Slack webhooks (if configured) and are always logged.
 
 Scraper failures are logged to `scraper_failures` table and surfaced in the admin scrape dashboard with error badges. Silent failures (3 consecutive zero-job runs) get an orange badge.
 
@@ -304,3 +327,24 @@ python3 -m pytest tests/test_scrapers.py -v   # specific file
 - **`years_credited` must be snapshotted BEFORE `_apply_experience_to_step()`** — the function returns a step number, not years. The note string must use the pre-conversion value.
 - **PostgreSQL regex in SQL** — use raw strings (`r"""`) for any SQL containing `\d`, `\+`, etc. to avoid deprecation warnings.
 - **Staging environment** — `staging` branch deploys to `school-jobs-staging.onrender.com`. Push to staging first, verify, then merge to main. Staging has `STAGING=true` (emails suppressed) and `RUN_SCRAPER=false` (no cron scrapes). To populate staging DB with test data, trigger a manual scrape from the admin panel.
+- **PDF serving** — Both salary wizard and CBA PDF endpoints use `StreamingResponse` (not `FileResponse`) to avoid Render gateway 502 timeouts on large files. PDFs are cached to disk after first DB fetch.
+
+---
+
+## Admin Dashboard — Scrape Health
+
+The scrape health tab (`/admin/scrape?key=...`) shows per-district health with:
+- **Job count** + change vs previous run
+- **24h delta** (new jobs found vs prior 24h window)
+- **Uptime** — days since last error. Resets to 0 on error/skip. Districts with no errors show days since first run.
+- **Status badges**: OK (green), Error (red, clickable for details), Skipped (orange, circuit breaker), Stale (orange, >50% drop), Zero (red), Silent (orange, 3 consecutive zeros), Dx (blue, AI diagnosis available)
+- **Reset button** — clears circuit breaker + uptime counter, logs a synthetic scrape run
+- **Re-scrape button** — triggers immediate scrape for a single district
+
+### Admin static files
+
+| File | Purpose |
+|------|---------|
+| `web/static/admin_core.js` | Scrape health dashboard: district table, error/diagnosis modals, rescrape triggers |
+| `web/static/admin_salary.js` | Salary wizard admin: district list, PDF upload, extraction review |
+| `web/static/admin_artemis.js` | Artemis admin: CBA hunt, bulk dig, resume interrupted digs |
