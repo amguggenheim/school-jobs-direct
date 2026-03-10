@@ -48,12 +48,26 @@ class AppliTrackScraper(BaseScraper):
         self.applitrack_url = APPLITRACK_URLS.get(
             self.district_name, self.base_url
         )
+        # AppliTrack bot detection requires browser-like headers
+        self.session.headers.update({
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Accept-Encoding": "gzip, deflate, br",
+            "Cache-Control": "no-cache",
+            "Pragma": "no-cache",
+            "Sec-Fetch-Dest": "iframe",
+            "Sec-Fetch-Mode": "navigate",
+            "Sec-Fetch-Site": "same-origin",
+            "Upgrade-Insecure-Requests": "1",
+        })
 
     def fetch_listings(self) -> list[JobListing]:
         base = self.applitrack_url.rstrip("/") + "/"
         output_url = base + "jobpostings/Output.asp?all=1"
 
         try:
+            # Hit the main page first to establish a session/cookies
+            self._get(base)
             resp = self._get(output_url)
             # Handle non-UTF-8 encoding (AppliTrack uses Latin-1)
             resp.encoding = "latin-1"
