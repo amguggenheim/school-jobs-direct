@@ -1076,6 +1076,9 @@ function buildDistrictRow(d) {
   if (d.silent_failure) {
     badge += ' <span class="badge badge-orange" title="Returned 0 jobs on last 3 consecutive successful runs — selector may be broken">⚠ Silent</span>';
   }
+  if (d.diagnosis) {
+    badge += ` <span class="badge badge-blue badge-clickable" onclick="showDiagnosisModal('${esc(d.name).replace(/'/g,"\\'")}', '${esc(d.diagnosis).replace(/'/g,"\\'").replace(/\n/g,'\\n')}', '${d.diagnosed_at || ''}')" title="AI diagnosis available">🔍 Dx</span>`;
+  }
 
   // Last new job (relative time)
   const lastNew = d.last_new_job ? relativeDate(d.last_new_job) : '–';
@@ -1220,6 +1223,13 @@ async function rescrapeDistrict(name) {
     alert('Rescrape failed for ' + name + ': ' + e.message);
     if (btn) { btn.disabled = false; btn.classList.remove('spinning'); }
   }
+}
+
+function showDiagnosisModal(district, diagnosis, diagnosedAt) {
+  const when = diagnosedAt ? ' (as of ' + new Date(diagnosedAt).toLocaleDateString() + ')' : '';
+  document.getElementById('error-modal-title').textContent = district + ' — AI Diagnosis' + when;
+  document.getElementById('error-modal-body').textContent = diagnosis || '(no diagnosis available)';
+  document.getElementById('error-modal').classList.add('open');
 }
 
 function showErrorModal(district, errorMsg) {

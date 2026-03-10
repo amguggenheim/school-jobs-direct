@@ -52,6 +52,8 @@ def check_anomalies(
             try:
                 db.set_district_needs_repair(district, True)
                 alerts.append(f"**{district}**: marked NEEDS_REPAIR (circuit breaker)")
+                # Launch AI diagnosis in background thread
+                _launch_diagnosis(db, district)
             except Exception as exc2:
                 logger.warning("Failed to set needs_repair for %s: %s", district, exc2)
     except Exception as exc:
@@ -149,3 +151,23 @@ def _send_slack(message: str) -> None:
             logger.warning("Slack webhook returned %d", resp.status_code)
     except Exception as exc:
         logger.warning("Slack webhook failed: %s", exc)
+
+
+def _launch_diagnosis(db: Any, district: str) -> None:
+    """Launch AI diagnosis for a circuit-broken district in a background thread."""
+    import threading
+
+    def _run():
+        try:
+            # Look up district URL and scraper type
+            districts = db.get_districts(active_only=False)
+            info = next((d for d in districts if d["name"] == district), None)
+            if not info:
+                logger.warning("Diagnosis skipped — district %s not found", district)
+                return
+            from web.services.scraper_diagnostics import diagnose_district
+            diagnose_district(db, district, info["url"], info["scraper"])
+        except Exception as exc:
+            logger.warning("Diagnosis failed for %s: %s", district, exc)
+
+    threading.Thread(target=_run, daemon=True).start()

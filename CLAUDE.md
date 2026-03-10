@@ -54,6 +54,7 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `web/services/salary_validator.py` | Sanity bounds for salary amounts/experience |
 | `web/services/cba_hunt.py` | CBA PDF search (Bing + DDG + BoardDocs) |
 | `web/services/email_report_builder.py` | HTML for daily stats email |
+| `web/services/scraper_diagnostics.py` | AI diagnosis for circuit-broken scrapers (Gemini + email alert) |
 | `web/services/scrape_orchestrator.py` | Fan-out scrape + upsert logic |
 | `web/services/job_tracker.py` | Hybrid in-memory + Postgres job tracker (survives redeploys) |
 | `web/static/salary_calculator.js` | Salary wizard frontend — multi-step, comparison, ROI |
@@ -185,6 +186,12 @@ All scrapers extend `BaseScraper` (`scrapers/base.py`) and implement `fetch_list
 Playwright scrapers share a single browser instance managed by `BaseScraper._get_browser()` / `_new_context()`.
 
 Scraper failures are logged to `scraper_failures` table and surfaced in the admin scrape dashboard with error badges. Silent failures (3 consecutive zero-job runs) get an orange badge.
+
+### Self-healing & Diagnostics
+
+- **Circuit breaker**: After 3 consecutive zero-job runs, a district is marked `needs_repair` and skipped by the orchestrator.
+- **Self-healing**: Every scrape cycle, up to 2 circuit-broken districts are auto-retried (24h cooldown). If jobs are found, the circuit breaker auto-clears.
+- **AI diagnostics** (`web/services/scraper_diagnostics.py`): When the circuit breaker trips, a background thread fetches the district URL, sends the HTML + recent errors to `gemini-2.5-flash`, and stores a plain-English diagnosis in `districts.diagnosis`. An email alert is sent to `ADMIN_EMAIL`. The diagnosis is shown in the admin dashboard as a blue "Dx" badge. Clearing the circuit breaker also clears the diagnosis.
 
 ---
 

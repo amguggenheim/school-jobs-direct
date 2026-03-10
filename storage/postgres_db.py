@@ -426,6 +426,15 @@ class PostgresDB:
                 ALTER TABLE districts
                 ADD COLUMN IF NOT EXISTS needs_repair BOOLEAN DEFAULT FALSE;
             """)
+            # AI diagnosis for circuit-broken scrapers
+            cur.execute("""
+                ALTER TABLE districts
+                ADD COLUMN IF NOT EXISTS diagnosis TEXT DEFAULT '';
+            """)
+            cur.execute("""
+                ALTER TABLE districts
+                ADD COLUMN IF NOT EXISTS diagnosed_at TIMESTAMP;
+            """)
 
             # Salary rules: audit override storage
             cur.execute("""
@@ -1229,7 +1238,22 @@ class PostgresDB:
         with self._cursor() as cur:
             cur.execute(sql)
             rows = self._fetchall_dicts(cur)
-        return {r["district"]: r for r in rows}
+        result = {r["district"]: r for r in rows}
+
+        # Merge diagnosis data from districts table
+        diag_sql = """
+            SELECT name, diagnosis, diagnosed_at FROM districts
+            WHERE diagnosis IS NOT NULL AND diagnosis != '';
+        """
+        with self._cursor() as cur:
+            cur.execute(diag_sql)
+            for row in cur.fetchall():
+                name = row[0]
+                if name in result:
+                    result[name]["diagnosis"] = row[1]
+                    result[name]["diagnosed_at"] = row[2]
+
+        return result
 
     def get_last_scrape_time(self) -> Optional[datetime]:
         """Return the most recent successful scrape run_time, or None."""
@@ -1478,10 +1502,24 @@ class PostgresDB:
             cur.execute(sql, (active, name))
 
     def set_district_needs_repair(self, name: str, needs_repair: bool) -> None:
-        """Mark a district as needing repair (circuit breaker)."""
-        sql = "UPDATE districts SET needs_repair = %s WHERE name = %s;"
+        """Mark a district as needing repair (circuit breaker).
+
+        Clearing the flag also clears any stored diagnosis.
+        """
+        if needs_repair:
+            sql = "UPDATE districts SET needs_repair = %s WHERE name = %s;"
+            params = (needs_repair, name)
+        else:
+            sql = "UPDATE districts SET needs_repair = %s, diagnosis = '', diagnosed_at = NULL WHERE name = %s;"
+            params = (needs_repair, name)
         with self._cursor() as cur:
-            cur.execute(sql, (needs_repair, name))
+            cur.execute(sql, params)
+
+    def set_district_diagnosis(self, name: str, diagnosis: str) -> None:
+        """Store an AI diagnosis for a circuit-broken district."""
+        sql = "UPDATE districts SET diagnosis = %s, diagnosed_at = NOW() WHERE name = %s;"
+        with self._cursor() as cur:
+            cur.execute(sql, (diagnosis, name))
 
     def get_districts_needing_repair(self) -> List[str]:
         """Return names of districts marked as needing repair."""

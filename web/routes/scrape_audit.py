@@ -157,6 +157,8 @@ async def admin_scrape_audit(
             "new_24h": int(intel.get("new_24h", 0)),
             "new_prev_24h": int(intel.get("new_prev_24h", 0)),
             "uptime_days": uptime_days,
+            "diagnosis": intel.get("diagnosis", ""),
+            "diagnosed_at": intel.get("diagnosed_at").isoformat() if intel.get("diagnosed_at") else None,
         })
 
     district_health.sort(key=_severity)
