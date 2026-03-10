@@ -19,8 +19,10 @@ import logging
 import os
 import uuid as _uuid
 
+from pathlib import Path
+
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from utils.salary_utils import parse_filename_hint as _parse_filename_hint
@@ -247,10 +249,15 @@ async def salary_wizard_serve_pdf(
         pdf_bytes, _fn = row
         pdf_path.write_bytes(pdf_bytes)
 
-    return FileResponse(
-        str(pdf_path),
+    import io
+    pdf_bytes = pdf_path.read_bytes()
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
         media_type="application/pdf",
-        headers={"Content-Disposition": f"inline; filename={pdf_key}.pdf"},
+        headers={
+            "Content-Disposition": f"inline; filename={pdf_key}.pdf",
+            "Content-Length": str(len(pdf_bytes)),
+        },
     )
 
 
@@ -279,10 +286,16 @@ async def cba_serve_pdf(
             raise HTTPException(status_code=404, detail="CBA PDF not found. Re-upload the file.")
         pdf_bytes, filename = row
         pdf_path.write_bytes(pdf_bytes)
-    return FileResponse(
-        str(pdf_path),
+
+    import io
+    pdf_bytes = pdf_path.read_bytes()
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
         media_type="application/pdf",
-        headers={"Content-Disposition": f"inline; filename=cba_{cba_pdf_key}.pdf"},
+        headers={
+            "Content-Disposition": f"inline; filename=cba_{cba_pdf_key}.pdf",
+            "Content-Length": str(len(pdf_bytes)),
+        },
     )
 
 
