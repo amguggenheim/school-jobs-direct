@@ -12,22 +12,8 @@ from .base import BaseScraper, ScraperBlocked
 
 logger = logging.getLogger(__name__)
 
-# Known AppliTrack base URLs for districts.
-# AppliTrack URLs follow the pattern: https://www.applitrack.com/{org}/onlineapp/
-APPLITRACK_URLS = {
-    "Adams 12 Five Star Schools": "https://www.applitrack.com/adams12/onlineapp/",
-    "St Vrain Valley Schools": "https://www.applitrack.com/stvrain/onlineapp/",
-    "Brighton 27J School District": "https://www.applitrack.com/brighton/onlineapp/",
-    "Englewood Schools": "https://www.applitrack.com/englewoodk12/onlineapp/",
-    "Mapleton Public Schools": "https://www.applitrack.com/mapleton/onlineapp/",
-    "Westminster Public Schools": "https://www.applitrack.com/adams50/onlineapp/",
-    "Littleton Public Schools": "https://www.applitrack.com/littleton/onlineapp/",
-    "Sheridan School District": "https://www.applitrack.com/sheridan/onlineapp/",
-    "Suburban Cook County": "https://phl.applitrack.com/scook/onlineapp/",
-    "Township HSD 214": "https://www.applitrack.com/d214/onlineapp/",
-    "Glenbrook HSD 225": "https://www.applitrack.com/d225/onlineapp/",
-    "Evanston Township HSD 202": "https://www.applitrack.com/d202/onlineapp/",
-    "Niles Township HSD 219": "https://www.applitrack.com/d219/onlineapp/",
+# Only districts whose AppliTrack URL differs from district_registry.yaml.
+_URL_OVERRIDES = {
     "Maine Township HSD 207": "https://www.generalasp.com/D207/onlineapp/",
 }
 
@@ -45,7 +31,7 @@ class AppliTrackScraper(BaseScraper):
 
     def __init__(self, district_config: dict, scraping_settings: dict):
         super().__init__(district_config, scraping_settings)
-        self.applitrack_url = APPLITRACK_URLS.get(
+        self.applitrack_url = _URL_OVERRIDES.get(
             self.district_name, self.base_url
         )
         # AppliTrack bot detection requires browser-like headers
@@ -66,7 +52,21 @@ class AppliTrackScraper(BaseScraper):
         output_url = base + "jobpostings/Output.asp?all=1"
 
         try:
-            resp = self._get(output_url)
+            # Disable redirect following — AppliTrack base pages redirect
+            # through default.aspx which corrupts the Output.asp URL path.
+            resp = self._get(output_url, allow_redirects=False)
+            if resp.status_code in (301, 302, 303, 307, 308):
+                # Follow redirect manually only if the target still points
+                # to Output.asp (not default.aspx or some other page).
+                redirect_url = resp.headers.get("Location", "")
+                if "Output.asp" in redirect_url or "output.asp" in redirect_url.lower():
+                    resp = self._get(redirect_url)
+                else:
+                    logger.warning(
+                        "[%s] Output.asp redirected to %s — fetching original URL with redirects",
+                        self.district_name, redirect_url,
+                    )
+                    resp = self._get(output_url)
             # Handle non-UTF-8 encoding (AppliTrack uses Latin-1)
             resp.encoding = "latin-1"
             # Output.asp wraps HTML in JS with escaped quotes - unescape them
@@ -77,7 +77,26 @@ class AppliTrackScraper(BaseScraper):
             logger.error(f"[{self.district_name}] Failed to load Output.asp: {e}")
             return []
 
+        # Sanity check: if we got a response but it looks empty or like an
+        # error page, log it clearly instead of silently returning 0.
+        if "VacanciesAreOnThisPage" not in html and "applyFor" not in html:
+            logger.error(
+                "[%s] Output.asp response missing expected markers (%d bytes) — "
+                "page may have changed format or returned an error",
+                self.district_name, len(html),
+            )
+            return []
+
         listings = self._parse_output_page(html, base)
+
+        # Warn if page had content but parsing found nothing
+        if not listings and ("applyFor" in html or "wrapword" in html):
+            logger.warning(
+                "[%s] Output.asp has job markers but parser returned 0 listings "
+                "(%d bytes) — HTML format may have changed",
+                self.district_name, len(html),
+            )
+
         logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
         return listings
 
