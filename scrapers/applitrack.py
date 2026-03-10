@@ -66,8 +66,6 @@ class AppliTrackScraper(BaseScraper):
         output_url = base + "jobpostings/Output.asp?all=1"
 
         try:
-            # Hit the main page first to establish a session/cookies
-            self._get(base)
             resp = self._get(output_url)
             # Handle non-UTF-8 encoding (AppliTrack uses Latin-1)
             resp.encoding = "latin-1"
