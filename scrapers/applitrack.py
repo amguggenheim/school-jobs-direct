@@ -8,7 +8,7 @@ import re
 from bs4 import BeautifulSoup
 
 from storage.models import JobListing
-from .base import BaseScraper
+from .base import BaseScraper, ScraperBlocked
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +59,8 @@ class AppliTrackScraper(BaseScraper):
             resp.encoding = "latin-1"
             # Output.asp wraps HTML in JS with escaped quotes - unescape them
             html = resp.text.replace("\\'", "'").replace('\\"', '"')
+        except ScraperBlocked:
+            raise  # Let 403/429 propagate as errors, not silent 0-job returns
         except Exception as e:
             logger.error(f"[{self.district_name}] Failed to load Output.asp: {e}")
             return []
