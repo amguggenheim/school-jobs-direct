@@ -99,6 +99,7 @@ class RedRoverScraper(BaseScraper):
 
             # Resolve location: inline object, $ref, or null
             location = ""
+            posted_date = ""
             rest = m.group(3)
             loc_match = re.search(
                 r'\\\"location\\\":(.*?)(?:,\\\"active)', rest
@@ -112,6 +113,13 @@ class RedRoverScraper(BaseScraper):
                 elif loc_raw.startswith('\\"$'):
                     ref = loc_raw.strip('\\"')
                     location = loc_refs.get(ref, "")
+
+            # Extract posted date (ISO format or YYYY-MM-DD)
+            date_match = re.search(
+                r'\\\"(?:postedDate|createdAt|publishedAt)\\\":\\\"([\d\-T:.Z]+?)\\\"', rest
+            )
+            if date_match:
+                posted_date = date_match.group(1)[:10]  # truncate to YYYY-MM-DD
 
             # Decode unicode escapes (e.g. \u0026 -> &)
             if "\\u" in title:
@@ -129,7 +137,7 @@ class RedRoverScraper(BaseScraper):
                 title=title,
                 url=job_url,
                 location=location,
-                posted_date="",
+                posted_date=posted_date,
             ))
 
         logger.info(

@@ -43,6 +43,7 @@ class SchoolSpringScraper(BaseScraper):
         seen_ids: set[str] = set()
         page_num = 1
         page_size = 100  # request a large page to minimize round-trips
+        total_records = None
 
         while page_num <= _MAX_PAGES:
             params = {
@@ -99,12 +100,18 @@ class SchoolSpringScraper(BaseScraper):
                 # Combine employer and location for richer context
                 loc_str = f"{employer} - {location}" if employer else location
 
+                # Build snippet from description and/or job type
+                desc = (job.get("description") or "").strip()
+                job_type = (job.get("jobType") or job.get("category") or "").strip()
+                snippet = f"{job_type}: {desc[:150]}" if job_type and desc else desc[:150] or job_type
+
                 listings.append(JobListing(
                     district=self.district_name,
                     title=title,
                     url=JOB_URL_TEMPLATE.format(job_id=job_id),
                     location=loc_str,
                     posted_date=job.get("displayDate", ""),
+                    description_snippet=snippet,
                 ))
 
             # Check if there are more pages
@@ -116,6 +123,11 @@ class SchoolSpringScraper(BaseScraper):
                 break
             page_num += 1
 
+        if total_records is not None and len(listings) < total_records * 0.8:
+            logger.warning(
+                "[%s] SchoolSpring pagination incomplete: got %d of %d reported jobs",
+                self.district_name, len(listings), total_records,
+            )
         logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
         return listings
 

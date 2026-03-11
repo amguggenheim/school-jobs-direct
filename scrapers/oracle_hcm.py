@@ -127,6 +127,7 @@ class OracleHCMScraper(BaseScraper):
         limit = 25
         seen_ids: set[str] = set()
         pages_fetched = 0
+        total = 0
 
         while pages_fetched < _MAX_PAGES:
             params = {
@@ -183,6 +184,7 @@ class OracleHCMScraper(BaseScraper):
                         self.district_name, title, list(req.keys()),
                     )
                 posted_date = req.get("PostedDate", "")
+                closing_date = req.get("ClosingDate", "") or req.get("ExternalClosingDate", "") or ""
                 description = req.get("ShortDescriptionStr", "") or ""
 
                 listings.append(JobListing(
@@ -191,6 +193,7 @@ class OracleHCMScraper(BaseScraper):
                     url=job_url,
                     location=location,
                     posted_date=posted_date,
+                    closing_date=closing_date,
                     description_snippet=description[:200],
                 ))
 
@@ -199,6 +202,11 @@ class OracleHCMScraper(BaseScraper):
             if offset >= total:
                 break
 
+        if total and len(listings) < total * 0.8:
+            logger.warning(
+                "[%s] Oracle pagination incomplete: got %d of %d reported jobs",
+                self.district_name, len(listings), total,
+            )
         return listings
 
     @staticmethod

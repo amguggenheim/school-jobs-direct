@@ -71,6 +71,7 @@ class WorkdayScraper(BaseScraper):
         offset = 0
         limit = 20
         pages_fetched = 0
+        total = 0
 
         while pages_fetched < _MAX_PAGES:
             try:
@@ -116,6 +117,13 @@ class WorkdayScraper(BaseScraper):
                                 posted_on = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
                                 break
 
+                    # Build description snippet from bulletFields (non-date fields)
+                    snippet_parts = [
+                        f for f in posting.get("bulletFields", [])
+                        if not re.match(r"[Pp]osted\s+", f)
+                    ]
+                    description_snippet = " · ".join(snippet_parts[:3])
+
                     if external_path:
                         job_url = f"https://{host}/en-US/{site}{external_path}"
                     else:
@@ -127,6 +135,7 @@ class WorkdayScraper(BaseScraper):
                         url=job_url,
                         location=location,
                         posted_date=posted_on,
+                        description_snippet=description_snippet,
                     ))
 
                 total = data.get("total", 0) if isinstance(data, dict) else 0
@@ -141,4 +150,9 @@ class WorkdayScraper(BaseScraper):
                 logger.error(f"[{self.district_name}] Workday API error at offset {offset}: {e}")
                 break
 
+        if total and len(listings) < total * 0.8:
+            logger.warning(
+                "[%s] Workday pagination incomplete: got %d of %d reported jobs",
+                self.district_name, len(listings), total,
+            )
         return listings

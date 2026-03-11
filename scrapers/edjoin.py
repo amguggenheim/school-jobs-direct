@@ -56,6 +56,7 @@ class EdJoinScraper(BaseScraper):
         seen_ids: set[str] = set()
         page = 1
         rows_per_page = 50
+        total_records = 0
 
         while page <= _MAX_PAGES:
             try:
@@ -110,6 +111,17 @@ class EdJoinScraper(BaseScraper):
                 if not title or not posting_id:
                     continue
 
+                # Build snippet from category + salary range if available
+                salary_min = job.get("salaryMin")
+                salary_max = job.get("salaryMax")
+                snippet_parts = []
+                if category:
+                    snippet_parts.append(category)
+                if salary_min and salary_max:
+                    snippet_parts.append(f"${salary_min:,.0f}-${salary_max:,.0f}")
+                elif salary_min:
+                    snippet_parts.append(f"From ${salary_min:,.0f}")
+
                 listings.append(JobListing(
                     district=district,
                     title=title,
@@ -117,14 +129,20 @@ class EdJoinScraper(BaseScraper):
                     location=location,
                     posted_date=posted_date,
                     closing_date=closing_date,
-                    description_snippet=category,
+                    description_snippet=" · ".join(snippet_parts),
                 ))
 
             total_pages = data.get("totalPages", 1)
+            total_records = data.get("total", 0) or data.get("totalRecords", 0)
             if page >= total_pages:
                 break
             page += 1
 
+        if total_records and len(listings) < total_records * 0.8:
+            logger.warning(
+                "[%s] EdJoin pagination incomplete: got %d of %d reported jobs",
+                self.district_name, len(listings), total_records,
+            )
         logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
         return listings
 
