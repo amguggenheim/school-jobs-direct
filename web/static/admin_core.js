@@ -1134,7 +1134,7 @@ async function toggleDistrict(district, isCurrentlyOffline) {
         headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
         body: JSON.stringify({ district })
       });
-      if (!resp.ok) { const d = await resp.json(); alert('Error: ' + (d.detail || resp.status)); return; }
+      if (!resp.ok) { const d = await resp.json(); showErrorModal(district, d.detail || 'HTTP ' + resp.status); return; }
 
       // Update button in-place
       _updateToggleBtn(district, false);
@@ -1142,7 +1142,7 @@ async function toggleDistrict(district, isCurrentlyOffline) {
       // Auto-trigger re-scrape
       rescrapeDistrict(district);
     } catch (err) {
-      alert('Request failed: ' + err);
+      showErrorModal(district, 'Request failed: ' + err);
     }
   } else {
     // Take offline: set circuit breaker
@@ -1153,10 +1153,10 @@ async function toggleDistrict(district, isCurrentlyOffline) {
         headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
         body: JSON.stringify({ district, set_repair: true })
       });
-      if (!resp.ok) { const d = await resp.json(); alert('Error: ' + (d.detail || resp.status)); return; }
+      if (!resp.ok) { const d = await resp.json(); showErrorModal(district, d.detail || 'HTTP ' + resp.status); return; }
       _updateToggleBtn(district, true);
     } catch (err) {
-      alert('Request failed: ' + err);
+      showErrorModal(district, 'Request failed: ' + err);
     }
   }
 }
@@ -1254,19 +1254,19 @@ async function rescrapeDistrict(name) {
         } else if (job.status === 'error') {
           clearInterval(poll);
           if (progressSpan) progressSpan.remove();
-          alert('Rescrape failed for ' + name + ': ' + (job.error || 'Unknown error'));
+          showErrorModal(name, 'Rescrape failed: ' + (job.error || 'Unknown error'));
           if (btn) { btn.disabled = false; btn.classList.remove('spinning'); }
         }
       } catch (pollErr) {
         clearInterval(poll);
         if (progressSpan) progressSpan.remove();
-        alert('Rescrape polling failed: ' + pollErr.message);
+        showErrorModal(name, 'Rescrape polling failed: ' + pollErr.message);
         if (btn) { btn.disabled = false; btn.classList.remove('spinning'); }
       }
     }, 800);
   } catch (e) {
     if (progressSpan) progressSpan.remove();
-    alert('Rescrape failed for ' + name + ': ' + e.message);
+    showErrorModal(name, 'Rescrape failed: ' + e.message);
     if (btn) { btn.disabled = false; btn.classList.remove('spinning'); }
   }
 }
