@@ -1149,13 +1149,17 @@ async function toggleDistrict(district, isCurrentlyOffline) {
 function _updateToggleBtn(district, offline) {
   const row = document.querySelector(`tr[data-district="${district}"]`);
   if (!row) return;
-  const btn = row.querySelector('button[id^="toggle-"]');
-  if (!btn) return;
-  btn.textContent = offline ? 'Offline' : 'Online';
-  btn.style.border = '1px solid ' + (offline ? '#c53030' : '#2f855a');
-  btn.style.background = offline ? '#fed7d7' : '#c6f6d5';
-  btn.style.color = offline ? '#c53030' : '#2f855a';
-  btn.setAttribute('onclick', `toggleDistrict('${district.replace(/'/g,"\\'")}', ${offline})`);
+  const actionCell = row.querySelector('td:last-child');
+  if (!actionCell) return;
+
+  // Rebuild the entire action cell to update badges + toggle + rescrape
+  const safeName = district.replace(/'/g, "\\'");
+  const badge = offline
+    ? '<span class="badge badge-orange" title="Circuit breaker active">⏸ Skipped</span>'
+    : '<span class="badge badge-green">OK</span>';
+  const toggleBtn = `<button id="toggle-${district.replace(/[^a-zA-Z0-9]/g, '_')}" onclick="toggleDistrict('${safeName}', ${offline})" style="padding:2px 10px;font-size:11px;border-radius:4px;cursor:pointer;border:1px solid ${offline ? '#c53030' : '#2f855a'};background:${offline ? '#fed7d7' : '#c6f6d5'};color:${offline ? '#c53030' : '#2f855a'};font-weight:600;" title="${offline ? 'Clear circuit breaker and re-scrape' : 'Take offline (circuit breaker)'}">${offline ? 'Offline' : 'Online'}</button>`;
+
+  actionCell.innerHTML = `${badge} ${toggleBtn} <button class="rescrape-btn" onclick="rescrapeDistrict('${safeName}')" title="Re-scrape this district">🔄</button>`;
 }
 
 function relativeDate(iso) {
