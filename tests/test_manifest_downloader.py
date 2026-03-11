@@ -60,6 +60,25 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _mock_response(data: bytes, url: str = "http://ex.com/salary.pdf"):
+    """Build a MagicMock that behaves like a streaming requests.Response."""
+    resp = MagicMock()
+    resp.content = data
+    resp.raise_for_status = MagicMock()
+    resp.url = url
+    resp.headers = {
+        "Content-Type": "application/pdf",
+    }
+    resp.close = MagicMock()
+
+    def _iter_content(chunk_size=8192):
+        for i in range(0, len(data), chunk_size):
+            yield data[i:i + chunk_size]
+
+    resp.iter_content = _iter_content
+    return resp
+
+
 # ===========================================================================
 # Manifest
 # ===========================================================================
@@ -376,9 +395,7 @@ class TestDownloadPdfDedup:
         pdf_data = _make_pdf()
         manifest = _mock_manifest(has_url=False, has_hash=True)
 
-        mock_resp = MagicMock()
-        mock_resp.content = pdf_data
-        mock_resp.raise_for_status = MagicMock()
+        mock_resp = _mock_response(pdf_data)
 
         with patch("artemis.utils.downloader.time.sleep"), \
              patch("artemis.utils.downloader.requests.Session") as mock_sess_cls:
@@ -401,9 +418,7 @@ class TestDownloadPdfSuccess:
         pdf_data = _make_pdf()
         manifest = _mock_manifest()
 
-        mock_resp = MagicMock()
-        mock_resp.content = pdf_data
-        mock_resp.raise_for_status = MagicMock()
+        mock_resp = _mock_response(pdf_data)
 
         with patch("artemis.utils.downloader.requests.Session") as mock_sess_cls:
             mock_sess = MagicMock()
@@ -423,9 +438,7 @@ class TestDownloadPdfSuccess:
         pdf_data = _make_pdf()
         manifest = _mock_manifest()
 
-        mock_resp = MagicMock()
-        mock_resp.content = pdf_data
-        mock_resp.raise_for_status = MagicMock()
+        mock_resp = _mock_response(pdf_data)
 
         with patch("artemis.utils.downloader.requests.Session") as mock_sess_cls:
             mock_sess = MagicMock()
@@ -448,9 +461,7 @@ class TestDownloadPdfSuccess:
         pdf_data = _make_pdf()
         manifest = _mock_manifest()
 
-        mock_resp = MagicMock()
-        mock_resp.content = pdf_data
-        mock_resp.raise_for_status = MagicMock()
+        mock_resp = _mock_response(pdf_data)
 
         caller_session = MagicMock()
         caller_session.get.return_value = mock_resp
@@ -471,9 +482,7 @@ class TestDownloadPdfSuccess:
         pdf_data = _make_pdf()
         manifest = _mock_manifest()
 
-        mock_resp = MagicMock()
-        mock_resp.content = pdf_data
-        mock_resp.raise_for_status = MagicMock()
+        mock_resp = _mock_response(pdf_data)
 
         sess = MagicMock()
         sess.get.return_value = mock_resp
@@ -491,9 +500,7 @@ class TestDownloadPdfValidation:
         manifest = _mock_manifest()
         small_data = b"%PDF" + b"x" * 10  # valid magic, too small
 
-        mock_resp = MagicMock()
-        mock_resp.content = small_data
-        mock_resp.raise_for_status = MagicMock()
+        mock_resp = _mock_response(small_data)
 
         with patch("artemis.utils.downloader.requests.Session") as mock_sess_cls:
             mock_sess = MagicMock()
@@ -510,11 +517,9 @@ class TestDownloadPdfValidation:
     def test_bad_magic_bytes_returns_false(self, tmp_path):
         """Response not starting with %PDF is rejected."""
         manifest = _mock_manifest()
-        bad_data = b"<!DOCTYPE html>" + b"x" * MIN_PDF_BYTES
+        bad_data = b"PK" + b"x" * MIN_PDF_BYTES  # ZIP magic, not HTML (HTML caught by preflight)
 
-        mock_resp = MagicMock()
-        mock_resp.content = bad_data
-        mock_resp.raise_for_status = MagicMock()
+        mock_resp = _mock_response(bad_data)
 
         with patch("artemis.utils.downloader.requests.Session") as mock_sess_cls:
             mock_sess = MagicMock()
@@ -588,9 +593,7 @@ class TestSessionBudget:
         pdf_data = _make_pdf()
         manifest = _mock_manifest()
 
-        mock_resp = MagicMock()
-        mock_resp.content = pdf_data
-        mock_resp.raise_for_status = MagicMock()
+        mock_resp = _mock_response(pdf_data)
 
         sess = MagicMock()
         sess.get.return_value = mock_resp
@@ -611,9 +614,7 @@ class TestSessionBudget:
         pdf_data = _make_pdf()
         manifest = _mock_manifest()
 
-        mock_resp = MagicMock()
-        mock_resp.content = pdf_data
-        mock_resp.raise_for_status = MagicMock()
+        mock_resp = _mock_response(pdf_data)
 
         sess = MagicMock()
         sess.get.return_value = mock_resp

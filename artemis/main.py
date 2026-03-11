@@ -659,7 +659,11 @@ def main(argv=None):
         for fut in as_completed(futures):
             d = futures[fut]
             try:
-                result = fut.result()
+                result = fut.result(timeout=cfg.DISTRICT_TIMEOUT_S)
+            except TimeoutError:
+                log.warning("[DISTRICT_TIMEOUT] %s exceeded %ds — moving on",
+                            d["name"], cfg.DISTRICT_TIMEOUT_S)
+                result = {}
             except Exception as exc:
                 log.error("[%s] Unhandled error: %s", d["name"], exc)
                 result = {}

@@ -109,7 +109,10 @@ def _ddg_search(domain: str, term: str, max_results: int = 10) -> list[dict]:
             break  # success
         except Exception as exc:
             exc_str = str(exc).lower()
-            is_rate_limit = any(k in exc_str for k in ("ratelimit", "403", "429", "too many"))
+            is_rate_limit = any(k in exc_str for k in (
+                "ratelimit", "403", "429", "too many",
+                "blocked", "captcha", "unusual traffic",
+            ))
             if is_rate_limit and attempt < _max_retries:
                 wait = (2 ** attempt) * 10  # 10s, 20s
                 logger.info("DDG rate-limited on attempt %d/%d, backing off %.0fs: %s",
@@ -136,10 +139,22 @@ def discover(district: str, domain: str) -> list[dict]:
 
     seen_urls: set[str] = set()
     candidates: list[dict] = []
+    consecutive_blocks = 0
 
     for term in GOOGLE_SEARCH_TERMS:
+        if consecutive_blocks >= 3:
+            logger.warning("[%s] DDG circuit breaker: %d consecutive blocks, aborting remaining terms",
+                           district, consecutive_blocks)
+            break
+
         time.sleep(random.uniform(_DDG_DELAY_MIN, _DDG_DELAY_MAX))
         results = _ddg_search(domain, term, max_results=GOOGLE_MAX_RESULTS)
+
+        if not results:
+            consecutive_blocks += 1
+        else:
+            consecutive_blocks = 0
+
         for r in results:
             url = r["url"]
             if not url:
@@ -180,10 +195,21 @@ def run(district: str, domain: str, manifest: Manifest) -> dict:
     time.sleep(jitter)
 
     seen_urls: set[str] = set()
+    consecutive_blocks = 0
 
     for term in GOOGLE_SEARCH_TERMS:
+        if consecutive_blocks >= 3:
+            logger.warning("[%s] DDG circuit breaker: %d consecutive blocks, aborting remaining terms",
+                           district, consecutive_blocks)
+            break
+
         time.sleep(random.uniform(_DDG_DELAY_MIN, _DDG_DELAY_MAX))
         results = _ddg_search(domain, term, max_results=GOOGLE_MAX_RESULTS)
+
+        if not results:
+            consecutive_blocks += 1
+        else:
+            consecutive_blocks = 0
 
         for r in results:
             url = r["url"]

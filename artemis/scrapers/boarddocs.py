@@ -250,8 +250,16 @@ def _get_meetings(base: str, committee_id: str,
         r.raise_for_status()
         if not r.content.strip():
             return []
+        # Guard: if server returned HTML instead of JSON, bail out
+        if r.text.lstrip().startswith("<"):
+            logger.debug("BoardDocs BD-GetMeetingsList returned HTML for %s (cid=%s)",
+                         base, committee_id)
+            return []
         data = r.json()
-        return data if isinstance(data, list) else []
+        if not isinstance(data, list):
+            return []
+        # Filter to valid meeting dicts only
+        return [m for m in data if isinstance(m, dict) and (m.get("unique") or m.get("unid"))]
     except Exception as exc:
         logger.debug("BoardDocs BD-GetMeetingsList failed for %s (cid=%s): %s",
                      base, committee_id, exc)

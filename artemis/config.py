@@ -202,6 +202,15 @@ WAYBACK_CDX_LIMIT   = 500   # initial CDX request limit; paginate if more
 
 MIN_PDF_BYTES = 10_000
 
+# Per-file size cap (MB) — salary docs are 50KB–5MB; 50MB+ is never a salary doc
+MAX_FILE_MB = 50
+
+# Blacklist entry TTL — entries older than this are retried (lazy expiry)
+BLACKLIST_TTL_DAYS = 90
+
+# Per-district timeout (seconds) — prevents a single district from blocking the pool
+DISTRICT_TIMEOUT_S = 600
+
 # ---------------------------------------------------------------------------
 # Playwright browser args
 # ---------------------------------------------------------------------------

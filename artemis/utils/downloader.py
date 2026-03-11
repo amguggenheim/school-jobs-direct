@@ -23,6 +23,7 @@ import hashlib
 import logging
 import threading
 import time
+import unicodedata
 import urllib.parse
 import re
 from pathlib import Path
@@ -32,7 +33,7 @@ import requests
 
 from artemis.config import (
     DOWNLOAD_TIMEOUT_S, DOWNLOAD_RETRIES, MIN_PDF_BYTES, MAX_FILENAME_LENGTH,
-    MAX_SESSION_MB, REQ_TIMEOUT,
+    MAX_SESSION_MB, REQ_TIMEOUT, MAX_FILE_MB,
 )
 from artemis.utils.manifest import Manifest
 from artemis.utils.blacklist import Blacklist
@@ -142,12 +143,15 @@ def _extract_school_year(date_str: str, url: str, title: str) -> str:
 
 
 def sanitize_filename(raw: str) -> str:
-    """Decode percent-encoding, replace spaces with underscores, strip junk.
+    """Decode percent-encoding, normalize unicode, replace spaces with underscores, strip junk.
 
     >>> sanitize_filename("Certified%20Salary%20Schedule%202023-24%20(final).pdf")
     'Certified_Salary_Schedule_2023-24_final_'
     """
     decoded = urllib.parse.unquote(raw)
+    # Normalize unicode and strip non-ASCII
+    decoded = unicodedata.normalize("NFKD", decoded)
+    decoded = decoded.encode("ascii", "ignore").decode("ascii")
     # Strip extension — we'll add .pdf back
     stem = decoded
     for ext in (".pdf", ".PDF"):
@@ -183,6 +187,117 @@ def build_filename(source: str, date_str: str, url: str,
     safe_name = sanitize_filename(raw_name)
     safe_date = re.sub(r"[^\d\-]", "", date_str)[:10] or "unknown"
     return f"{source}_{safe_date}_{safe_name}.pdf"
+
+
+# ---------------------------------------------------------------------------
+# Pre-flight checks — run BEFORE reading the response body
+# ---------------------------------------------------------------------------
+
+_AUTH_WALL_PATHS = ("/login", "/sso", "/saml", "/auth", "/signin")
+_AUTH_WALL_DOMAINS = ("accounts.google.com",)
+
+_ALLOWED_CONTENT_TYPES = (
+    "application/pdf",
+    "application/octet-stream",
+    "application/x-pdf",
+    "",  # missing Content-Type is OK
+)
+
+_MAX_FILE_BYTES = MAX_FILE_MB * 1_000_000
+_STREAM_CHUNK = 8192  # 8 KB chunks
+
+
+def _preflight_content_type(resp: requests.Response, district: str, url: str) -> bool:
+    """Return False if Content-Type indicates this is not a PDF."""
+    ct = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+    if ct == "text/html":
+        logger.debug("[%s] Skipping text/html Content-Type: %s", district, url[:80])
+        return False
+    return True
+
+
+def _preflight_auth_wall(resp: requests.Response, original_url: str,
+                         district: str) -> bool:
+    """Return False if the response was redirected to an auth/login page."""
+    final_url = str(resp.url).lower()
+    # Check path fragments
+    if any(p in final_url for p in _AUTH_WALL_PATHS):
+        logger.debug("[%s] Auth wall detected (path): %s", district, resp.url)
+        return False
+    # Check known auth domains
+    if any(d in final_url for d in _AUTH_WALL_DOMAINS):
+        logger.debug("[%s] Auth wall detected (domain): %s", district, resp.url)
+        return False
+    # Domain mismatch + no "pdf" in final URL → likely redirected to auth
+    orig_domain = urllib.parse.urlparse(original_url).netloc.lower()
+    final_domain = urllib.parse.urlparse(str(resp.url)).netloc.lower()
+    if orig_domain and final_domain and orig_domain != final_domain:
+        if "pdf" not in final_url:
+            logger.debug("[%s] Auth wall detected (domain mismatch %s → %s): %s",
+                         district, orig_domain, final_domain, resp.url)
+            return False
+    return True
+
+
+def _preflight_content_length(resp: requests.Response, district: str,
+                              url: str) -> bool:
+    """Return False if Content-Length exceeds the per-file cap."""
+    cl = resp.headers.get("Content-Length")
+    if cl:
+        try:
+            if int(cl) > _MAX_FILE_BYTES:
+                logger.debug("[%s] Skipping oversized file (%s bytes): %s",
+                             district, cl, url[:80])
+                return False
+        except ValueError:
+            pass
+    return True
+
+
+def _stream_body(resp: requests.Response, district: str, url: str) -> Optional[bytes]:
+    """Stream the response body in chunks, enforcing size cap and magic-byte check.
+
+    Returns the complete bytes, or None if the response should be skipped.
+    """
+    buf = bytearray()
+    first_chunk = True
+    for chunk in resp.iter_content(chunk_size=_STREAM_CHUNK):
+        if not chunk:
+            continue
+        buf.extend(chunk)
+
+        # Fail fast on first chunk — check for HTML masquerading as octet-stream
+        if first_chunk:
+            first_chunk = False
+            header = bytes(buf[:200]).lower()
+            if b"<!doctype" in header or b"<html" in header:
+                logger.debug("[%s] HTML body in first chunk, skipping: %s",
+                             district, url[:80])
+                resp.close()
+                return None
+
+        # Size cap
+        if len(buf) > _MAX_FILE_BYTES:
+            logger.debug("[%s] File exceeded %d MB cap, aborting: %s",
+                         district, MAX_FILE_MB, url[:80])
+            resp.close()
+            return None
+
+    return bytes(buf)
+
+
+def _is_wayback_not_available(data: bytes, url: str) -> bool:
+    """Check if a Wayback response is a 200-status 'not available' page."""
+    if "web.archive.org" not in url:
+        return False
+    header = data[:2048].lower()
+    if b"wayback machine" in header and (
+        b"not available" in header
+        or b"this url has been excluded" in header
+        or b"hrefs/resolve-resolve" in header
+    ):
+        return True
+    return False
 
 
 def download_pdf(
@@ -243,7 +358,20 @@ def download_pdf(
                 verify=verify,
             )
             resp.raise_for_status()
-            data = resp.content
+
+            # --- Pre-flight checks (before reading body) ---
+            if not _preflight_content_type(resp, district, url):
+                resp.close()
+                return False
+            if not _preflight_auth_wall(resp, url, district):
+                resp.close()
+                return False
+            if not _preflight_content_length(resp, district, url):
+                resp.close()
+                return False
+
+            # --- Streaming download with size cap + early HTML detection ---
+            data = _stream_body(resp, district, url)
             break
         except requests.exceptions.HTTPError as exc:
             status = getattr(exc.response, "status_code", 0)
@@ -260,7 +388,7 @@ def download_pdf(
                                district, attempt, url[:80], exc)
                 # Blacklist permanent failures so we don't retry on next run
                 if status in (403, 404) and _blacklist:
-                    _blacklist.add(url)
+                    _blacklist.add(url, status_code=status)
                 return False
         except requests.exceptions.SSLError as exc:
             if attempt < max_attempts:
@@ -285,7 +413,18 @@ def download_pdf(
         logger.debug("[%s] Too small (%d bytes), skipping: %s", district, len(data), url[:80])
         return False
     if not data[:4] == b"%PDF":
-        logger.debug("[%s] Not a PDF (bad magic), skipping: %s", district, url[:80])
+        # Additional HTML body check (catches octet-stream responses that are HTML)
+        header_lower = data[:200].lower()
+        if b"<!doctype" in header_lower or b"<html" in header_lower:
+            logger.debug("[%s] HTML body detected (post-download), skipping: %s",
+                         district, url[:80])
+        else:
+            logger.debug("[%s] Not a PDF (bad magic), skipping: %s", district, url[:80])
+        return False
+
+    # Wayback "not available" page (returns 200 with HTML)
+    if _is_wayback_not_available(data, url):
+        logger.debug("[%s] Wayback 'not available' page, skipping: %s", district, url[:80])
         return False
 
     # Hash-based dedup
