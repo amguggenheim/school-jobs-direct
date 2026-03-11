@@ -151,6 +151,10 @@ class JobTracker:
             expired = []
             for jid, meta in list(self._meta.items()):
                 created = meta.get("created_at")
+                if created:
+                    # Ensure timezone-aware for comparison
+                    if created.tzinfo is None:
+                        created = created.replace(tzinfo=timezone.utc)
                 if created and (now - created).total_seconds() > max_age_hours * 3600:
                     expired.append(jid)
             for jid in expired:
