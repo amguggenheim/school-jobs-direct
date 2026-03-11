@@ -9,7 +9,7 @@ services:
   - type: web
     name: school-jobs-direct
     runtime: docker
-    plan: starter
+    plan: professional
     healthCheckPath: /health
     minInstances: 1
     numInstances: 1

@@ -142,6 +142,8 @@ def _enrich_with_pdf_text(candidates: list[tuple[int, dict]]) -> None:
     import io
     import requests as _req
 
+    from pypdf import PdfReader
+
     for _, cand in candidates:
         url = cand.get("url", "")
         if not url.lower().rstrip("/").endswith(".pdf"):
@@ -151,17 +153,20 @@ def _enrich_with_pdf_text(candidates: list[tuple[int, dict]]) -> None:
                            headers={"Range": "bytes=0-51200",
                                     "User-Agent": "Mozilla/5.0"})
             if resp.status_code not in (200, 206):
+                resp.close()
                 continue
             data = resp.content
             resp.close()
             if not data[:4] == b"%PDF":
+                del data
                 continue
-            from pypdf import PdfReader
             reader = PdfReader(io.BytesIO(data))
+            del data  # free the buffer immediately
             if reader.pages:
                 text = (reader.pages[0].extract_text() or "").strip()
                 if len(text) > 20:
                     cand["_first_page_text"] = text[:500]
+            del reader
         except Exception:
             pass  # non-fatal — LLM still has URL/title/snippet
 
