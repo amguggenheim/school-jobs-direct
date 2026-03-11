@@ -20,9 +20,9 @@ districts:
   Adams 12 Five Star Schools:
     region: Denver Metro
     city_state: Thornton, CO
-    url: https://www.adams12.org/our-district/careers
+    url: https://www.applitrack.com/adams12/onlineapp/
     scraper: applitrack
-    notes: Frontline/AppliTrack
+    notes: Frontline/AppliTrack (slug adams12)
   Aurora Public Schools:
     region: Denver Metro
     city_state: Aurora, CO
@@ -38,9 +38,9 @@ districts:
   Brighton 27J School District:
     region: Denver Metro
     city_state: Brighton, CO
-    url: https://work.sd27j.org
+    url: https://www.applitrack.com/brighton/onlineapp/
     scraper: applitrack
-    notes: Frontline/AppliTrack
+    notes: Frontline/AppliTrack (slug brighton)
   Boulder Valley School District:
     region: Denver Metro
     city_state: Boulder, CO
