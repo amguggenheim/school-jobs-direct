@@ -1118,8 +1118,16 @@ async function clearRepair(district) {
     });
     const data = await resp.json();
     if (resp.ok) {
-      alert(data.message || 'Circuit breaker cleared.');
-      loadScrape(true);
+      // Update the row in-place instead of full reload
+      const row = document.querySelector(`tr[data-district="${district}"]`);
+      if (row) {
+        const badge = row.querySelector('td:last-child');
+        if (badge) {
+          badge.innerHTML = '<span class="badge badge-green">OK</span>' +
+            ` <button onclick="clearRepair('${district.replace(/'/g,"\\'")}')" style="margin-left:4px;padding:2px 8px;font-size:11px;background:#fff;border:1px solid #c05621;color:#c05621;border-radius:4px;cursor:pointer;" title="Reset uptime counter">Reset</button>` +
+            ` <button class="rescrape-btn" onclick="rescrapeDistrict('${district.replace(/'/g,"\\'")}')" title="Re-scrape this district">🔄</button>`;
+        }
+      }
     } else {
       alert('Error: ' + (data.detail || resp.status));
     }
