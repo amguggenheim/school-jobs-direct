@@ -242,7 +242,7 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
     """
     import requests as _req
     from artemis.utils import scorer, safe_slug
-    from artemis.utils.downloader import download_pdf
+    from artemis.utils.downloader import download_pdf, SessionBudgetExceeded, is_budget_exceeded
     from artemis.utils.logger import log_error as _log_error
 
     name = d["name"]
@@ -373,6 +373,10 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
     logger.info("[%s] %d candidates passed scoring (sorted by priority)", name, len(scored))
 
     for s, cand in scored:
+        if is_budget_exceeded():
+            logger.warning("[%s] Session budget exceeded — skipping remaining candidates", name)
+            break
+
         url    = cand.get("url", "")
         source = cand.get("source", "unknown")
 
@@ -404,6 +408,9 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
             )
             if ok:
                 counts[source]["downloaded"] += 1
+        except SessionBudgetExceeded:
+            logger.warning("[%s] Session budget exceeded — stopping downloads for this district", name)
+            break
         except Exception as exc:
             _log_error(logger, name, source, url, str(exc))
             counts[source]["errors"] += 1

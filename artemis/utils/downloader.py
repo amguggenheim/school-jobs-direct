@@ -60,6 +60,12 @@ class SessionBudgetExceeded(Exception):
     pass
 
 
+def is_budget_exceeded() -> bool:
+    """Return True if the session download budget has been exceeded."""
+    with _session_lock:
+        return _session_bytes > MAX_SESSION_MB * 1_000_000
+
+
 def _check_budget(n: int) -> None:
     """Add n bytes to the session counter and raise if the budget is exceeded."""
     global _session_bytes
