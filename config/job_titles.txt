@@ -160,8 +160,11 @@ teacher, family and consumer
 teacher, computer science
 teacher, physical welfare
 teacher, business
+business education teacher
+business education
 teacher, career and technical
 teacher - career and technical
+vocational teacher
 teacher, art
 teacher - art
 teacher, music
@@ -584,7 +587,6 @@ english language learning
 !chaperone
 !fellowship
 !actt program
-!part-time
 !recruitment event
 !bus attendant
 !health services
@@ -712,7 +714,6 @@ english language learning
 !district contractors
 !stone canyon
 !program aide
-!anticipated
 !health liaison
 !health assistant
 !before/after sch
