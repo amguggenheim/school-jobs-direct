@@ -9,6 +9,13 @@ if (adminKey) {
   showDashboard();
 }
 
+/** Safe JSON parse — returns {ok, data, error} instead of throwing on HTML error pages. */
+async function safeJson(resp) {
+  const text = await resp.text();
+  try { return { ok: true, data: JSON.parse(text) }; }
+  catch { return { ok: false, data: null, error: `HTTP ${resp.status} — server returned non-JSON (${text.slice(0, 80)})` }; }
+}
+
 function submitKey() {
   const val = document.getElementById('key-input').value.trim();
   if (!val) return;
@@ -1134,7 +1141,7 @@ async function toggleDistrict(district, isCurrentlyOffline) {
         headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
         body: JSON.stringify({ district })
       });
-      if (!resp.ok) { const d = await resp.json(); showErrorModal(district, d.detail || 'HTTP ' + resp.status); return; }
+      if (!resp.ok) { const { data } = await safeJson(resp); showErrorModal(district, data?.detail || 'HTTP ' + resp.status); return; }
 
       // Update toggle + clear badges (Dx, Skipped) since repair was cleared
       _updateToggleBtn(district, false);
@@ -1154,7 +1161,7 @@ async function toggleDistrict(district, isCurrentlyOffline) {
         headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
         body: JSON.stringify({ district, set_repair: true })
       });
-      if (!resp.ok) { const d = await resp.json(); showErrorModal(district, d.detail || 'HTTP ' + resp.status); return; }
+      if (!resp.ok) { const { data } = await safeJson(resp); showErrorModal(district, data?.detail || 'HTTP ' + resp.status); return; }
       _updateToggleBtn(district, true);
     } catch (err) {
       showErrorModal(district, 'Request failed: ' + err);
@@ -1361,7 +1368,7 @@ async function verifyOverride(districtName, lane, step, btnIdx) {
       headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
       body: JSON.stringify({ district_name: districtName, lane, step, note }),
     });
-    if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail || resp.statusText); }
+    if (!resp.ok) { const { data } = await safeJson(resp); throw new Error(data?.detail || resp.statusText); }
     btn.textContent = '✓ Verified';
     btn.style.background = '#888';
     // Refresh salary coverage so the issue disappears
@@ -1513,7 +1520,7 @@ async function runCalibration() {
       method: 'POST',
       headers: { 'X-Admin-Key': adminKey },
     });
-    if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail || resp.statusText); }
+    if (!resp.ok) { const { data } = await safeJson(resp); throw new Error(data?.detail || resp.statusText); }
     const r = await resp.json();
     body.innerHTML = _renderCalibReport(r);
   } catch (err) {
