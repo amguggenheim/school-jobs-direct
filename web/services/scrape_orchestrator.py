@@ -700,7 +700,10 @@ class ScrapeOrchestrator:
         scraper_instance = DistrictScraper(
             district_config, scraping_settings, self.db, title_patterns
         )
-        with PlaywrightContext():
+        if _scraper_requires_browser(district_config["scraper"]):
+            with PlaywrightContext():
+                self._scrape_district(scraper_instance, result)
+        else:
             self._scrape_district(scraper_instance, result)
 
         if progress_cb:
