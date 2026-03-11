@@ -971,7 +971,7 @@ function renderScrape(data) {
     document.getElementById('district-health-body').innerHTML = `
       <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
       <table style="min-width:520px;">
-        <thead><tr><th>District</th><th>Jobs</th><th>Last New Job</th><th>24h Δ</th><th>Uptime</th><th>Status</th><th>Actions</th></tr></thead>
+        <thead><tr><th>District</th><th>Jobs</th><th title="When a never-before-seen listing was last found. Districts post in cycles — 10-30d gaps are normal.">Last New Job</th><th>24h Δ</th><th>Uptime</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       </div>`;
@@ -1077,8 +1077,14 @@ function buildDistrictRow(d) {
   }
 
   // Last new job (relative time)
+  const lastNewDays = d.last_new_job ? Math.floor((Date.now() - new Date(d.last_new_job)) / 86400000) : null;
   const lastNew = d.last_new_job ? relativeDate(d.last_new_job) : '–';
   const lastNewCls = lastNewAge(d.last_new_job);
+  const lastNewTip = lastNewDays == null ? 'No new listings recorded yet'
+    : lastNewDays <= 3 ? 'New listing posted recently'
+    : lastNewDays <= 14 ? 'Normal — districts post in cycles'
+    : lastNewDays <= 30 ? 'No new postings in ' + lastNewDays + 'd — may be between hiring cycles'
+    : 'No new postings in ' + lastNewDays + 'd — district may not be actively hiring';
 
   // 24h delta
   const delta = delta24h(d.new_24h, d.new_prev_24h);
@@ -1096,7 +1102,7 @@ function buildDistrictRow(d) {
   return `<tr data-district="${safeName}" data-error="${esc(d.error || '')}">
     <td>${safeName}</td>
     <td>${d.jobs}</td>
-    <td class="${lastNewCls}">${lastNew}</td>
+    <td class="${lastNewCls}" title="${lastNewTip}">${lastNew}</td>
     <td>${delta}</td>
     <td class="${uptimeCls}">${uptime}</td>
     <td>${toggleBtn}</td>
@@ -1179,7 +1185,7 @@ function lastNewAge(iso) {
   if (!iso) return 'change-zero';
   const days = Math.floor((Date.now() - new Date(iso)) / 86400000);
   if (days <= 3) return 'change-positive';
-  if (days <= 14) return '';
+  if (days <= 30) return '';
   return 'change-negative';
 }
 
