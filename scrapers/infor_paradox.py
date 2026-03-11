@@ -91,7 +91,7 @@ class InforParadoxScraper(BaseScraper):
             api_url = f"{base_api_url}?page_number={page}"
             try:
                 resp = self._post(api_url, json=post_body, headers=extra_headers)
-                data = resp.json()
+                data = self._safe_json(resp)
             except Exception as e:
                 # If the first request fails, the session cookie may be stale.
                 # Re-GET the main page for a fresh cookie and retry once.
@@ -102,7 +102,7 @@ class InforParadoxScraper(BaseScraper):
                     )
                     self._get(self.base_url)
                     resp = self._post(api_url, json=post_body, headers=extra_headers)
-                    data = resp.json()
+                    data = self._safe_json(resp)
                 else:
                     raise
 
@@ -161,21 +161,27 @@ class InforParadoxScraper(BaseScraper):
 
         return []
 
-    def _find_total_jobs(self, data: dict | list) -> int | None:
+    _MAX_RECURSE_DEPTH = 10  # prevent stack overflow on adversarial JSON
+
+    def _find_total_jobs(self, data: dict | list, _depth: int = 0) -> int | None:
         """Walk a preload state dict looking for a totalJob/total count."""
+        if _depth > self._MAX_RECURSE_DEPTH:
+            return None
         if isinstance(data, dict):
             for key in ("totalJob", "total", "totalJobs", "totalCount"):
                 if key in data and isinstance(data[key], int):
                     return data[key]
             for value in data.values():
                 if isinstance(value, dict):
-                    result = self._find_total_jobs(value)
+                    result = self._find_total_jobs(value, _depth + 1)
                     if result:
                         return result
         return None
 
-    def _parse_json_state(self, data: dict | list) -> list[JobListing]:
+    def _parse_json_state(self, data: dict | list, _depth: int = 0) -> list[JobListing]:
         """Parse a preload state object to extract job listings."""
+        if _depth > self._MAX_RECURSE_DEPTH:
+            return []
         listings = []
 
         if isinstance(data, list):
@@ -193,7 +199,7 @@ class InforParadoxScraper(BaseScraper):
                             if listing:
                                 listings.append(listing)
                 elif isinstance(value, dict):
-                    listings.extend(self._parse_json_state(value))
+                    listings.extend(self._parse_json_state(value, _depth + 1))
 
         return listings
 
@@ -263,7 +269,7 @@ class InforParadoxScraper(BaseScraper):
             for url in matches:
                 try:
                     resp = self._get(url)
-                    data = resp.json()
+                    data = self._safe_json(resp)
                     listings = self._parse_json_state(data)
                     if listings:
                         logger.info(
@@ -328,6 +334,11 @@ class InforParadoxScraper(BaseScraper):
                     }
                 """)
 
+                if not isinstance(links, list):
+                    logger.warning("[%s] page.evaluate() returned %s instead of list",
+                                   self.district_name, type(links).__name__)
+                    break
+
                 for link in links:
                     if link["url"] not in seen:
                         seen.add(link["url"])
@@ -360,4 +371,4 @@ class InforParadoxScraper(BaseScraper):
             )
             return listings
         finally:
-            context.close()
+            self._safe_close_context(context)

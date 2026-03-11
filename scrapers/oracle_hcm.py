@@ -90,7 +90,7 @@ class OracleHCMScraper(BaseScraper):
                         "finder": f"findReqs;siteNumber={alt_site},limit=1,offset=0,sortBy=POSTING_DATES_DESC",
                     }
                     probe_resp = self._get(api_base, params=probe_params)
-                    probe_data = probe_resp.json()
+                    probe_data = self._safe_json(probe_resp)
                     items = probe_data.get("items", [])
                     if items and items[0].get("requisitionList"):
                         logger.info(
@@ -137,12 +137,12 @@ class OracleHCMScraper(BaseScraper):
 
             try:
                 resp = self._get(api_base, params=params)
-                data = resp.json()
+                data = self._safe_json(resp)
             except Exception as exc:
                 logger.error(f"[{self.district_name}] API request failed at offset {offset}: {exc}")
                 break
 
-            items = data.get("items", [])
+            items = data.get("items", []) if isinstance(data, dict) else []
             if not items:
                 break
 

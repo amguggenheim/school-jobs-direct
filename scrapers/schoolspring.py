@@ -40,6 +40,7 @@ class SchoolSpringScraper(BaseScraper):
         })
 
         listings = []
+        seen_ids: set[str] = set()
         page_num = 1
         page_size = 100  # request a large page to minimize round-trips
 
@@ -62,31 +63,36 @@ class SchoolSpringScraper(BaseScraper):
 
             try:
                 resp = self._get(JOBS_API, params=params)
-                data = resp.json()
+                data = self._safe_json(resp)
             except Exception as e:
                 logger.error(
                     f"[{self.district_name}] SchoolSpring API request failed: {e}"
                 )
                 break
 
-            if not data.get("success"):
+            if not isinstance(data, dict) or not data.get("success"):
                 logger.error(
                     f"[{self.district_name}] SchoolSpring API error: "
-                    f"{data.get('message', 'unknown')}"
+                    f"{data.get('message', 'unknown') if isinstance(data, dict) else 'unexpected response type'}"
                 )
                 break
 
-            value = data.get("value", {})
+            value = data.get("value", {}) or {}
+            if not isinstance(value, dict):
+                break
             jobs_list = value.get("jobsList", [])
 
             if not jobs_list:
                 break
 
             for job in jobs_list:
-                job_id = job.get("jobId")
+                job_id = str(job.get("jobId", ""))
                 title = job.get("title", "").strip()
                 if not title or not job_id:
                     continue
+                if job_id in seen_ids:
+                    continue
+                seen_ids.add(job_id)
 
                 employer = job.get("employer", "")
                 location = job.get("location", "")

@@ -218,6 +218,11 @@ class RedRoverScraper(BaseScraper):
                 return results;
             }""")
 
+            if not isinstance(raw_jobs, list):
+                logger.warning("[%s] page.evaluate() returned %s instead of list",
+                               self.district_name, type(raw_jobs).__name__)
+                return []
+
             seen = set()
             listings = []
             for job in raw_jobs:
@@ -242,4 +247,4 @@ class RedRoverScraper(BaseScraper):
                 ))
             return listings
         finally:
-            context.close()
+            self._safe_close_context(context)

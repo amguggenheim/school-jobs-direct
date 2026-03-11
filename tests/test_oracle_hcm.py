@@ -30,10 +30,14 @@ def _cfg(name: str, url: str) -> dict:
 
 
 def _mock_resp(json_data: dict, status_code: int = 200) -> MagicMock:
+    import json as _json
     m = MagicMock()
     m.status_code = status_code
     m.json.return_value = json_data
     m.raise_for_status = MagicMock()
+    m.headers = {"Content-Type": "application/json"}
+    m.text = _json.dumps(json_data)
+    m.content = m.text.encode()
     return m
 
 

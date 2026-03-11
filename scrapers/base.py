@@ -52,6 +52,12 @@ class ScraperBlocked(Exception):
         self.permanent = status_code == 403
 
 
+# Maximum response body size (bytes) — prevents memory exhaustion from
+# oversized responses.  HTML pages are typically <2 MB; API JSON <1 MB.
+# AppliTrack Output.asp can reach ~1.5 MB for very large districts.
+_MAX_RESPONSE_BYTES = 10 * 1024 * 1024  # 10 MB
+
+
 def _random_ua() -> str:
     """Return a random modern browser User-Agent string."""
     if _ua_provider:
@@ -206,6 +212,28 @@ class BaseScraper(ABC):
         from bs4 import BeautifulSoup
         return BeautifulSoup(html, "lxml")
 
+    @staticmethod
+    def _safe_close_context(context) -> None:
+        """Close a Playwright browser context with a timeout guard.
+
+        If the browser has crashed or become unresponsive, context.close()
+        can hang indefinitely.  This runs the close in a daemon thread
+        with a 10-second deadline and abandons it if it doesn't finish.
+        """
+        import threading
+
+        def _close():
+            try:
+                context.close()
+            except Exception:
+                pass
+
+        t = threading.Thread(target=_close, daemon=True)
+        t.start()
+        t.join(timeout=10)
+        if t.is_alive():
+            logger.warning("context.close() timed out after 10s — abandoned")
+
     @abstractmethod
     def fetch_listings(self) -> list[JobListing]:
         """Fetch all job listings from this district's career page.
@@ -214,6 +242,40 @@ class BaseScraper(ABC):
         district, title, and url populated.
         """
         ...
+
+    @staticmethod
+    def _check_response_size(resp: requests.Response) -> None:
+        """Raise ValueError if the response body exceeds the size cap."""
+        cl = resp.headers.get("Content-Length")
+        if cl:
+            try:
+                if int(cl) > _MAX_RESPONSE_BYTES:
+                    raise ValueError(
+                        f"Response too large ({int(cl)} bytes, max {_MAX_RESPONSE_BYTES})"
+                    )
+            except (ValueError, TypeError):
+                pass
+        # Also check actual body length (Content-Length may be absent/wrong)
+        try:
+            body_len = len(resp.content)
+            if body_len > _MAX_RESPONSE_BYTES:
+                raise ValueError(
+                    f"Response body too large ({body_len} bytes, max {_MAX_RESPONSE_BYTES})"
+                )
+        except TypeError:
+            pass  # resp.content may not be real bytes in test mocks
+
+    def _safe_json(self, resp: requests.Response) -> dict | list:
+        """Parse JSON from a response with Content-Type validation.
+
+        Raises ValueError if the response is HTML instead of JSON.
+        """
+        ct = (resp.headers.get("Content-Type") or "").lower()
+        if "text/html" in ct:
+            raise ValueError(
+                f"Expected JSON but got text/html from {resp.url}"
+            )
+        return resp.json()
 
     def _get(self, url: str, **kwargs) -> requests.Response:
         """Make a GET request with retry logic and politeness delay."""
@@ -233,6 +295,7 @@ class BaseScraper(ABC):
                         f"403 from {self.district_name}", status_code=403
                     )
                 resp.raise_for_status()
+                self._check_response_size(resp)
                 self._check_redirect(url, str(resp.url))
                 return resp
             except ScraperBlocked:
@@ -276,6 +339,7 @@ class BaseScraper(ABC):
                         f"403 from {self.district_name}", status_code=403
                     )
                 resp.raise_for_status()
+                self._check_response_size(resp)
                 return resp
             except ScraperBlocked:
                 raise

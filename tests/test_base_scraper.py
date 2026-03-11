@@ -47,6 +47,8 @@ def _mock_response(status_code: int = 200, url: str = "https://example.com/jobs"
     resp.status_code = status_code
     resp.url = url
     resp.text = text
+    resp.content = text.encode() if isinstance(text, str) else b""
+    resp.headers = {"Content-Type": "text/html"}
     resp.raise_for_status = MagicMock()
     if status_code >= 400:
         resp.raise_for_status.side_effect = requests.HTTPError(response=resp)

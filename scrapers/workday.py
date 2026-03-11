@@ -45,7 +45,7 @@ class WorkdayScraper(BaseScraper):
                     probe = self._post(alt_api, json={
                         "appliedFacets": {}, "limit": 1, "offset": 0, "searchText": "",
                     })
-                    probe_data = probe.json()
+                    probe_data = self._safe_json(probe)
                     if probe_data.get("jobPostings"):
                         logger.info(
                             "[%s] Fallback site '%s' has jobs — using it",
@@ -67,6 +67,7 @@ class WorkdayScraper(BaseScraper):
     ) -> list[JobListing]:
         """Fetch all pages from a Workday jobs API endpoint."""
         listings = []
+        seen_ids: set[str] = set()
         offset = 0
         limit = 20
         pages_fetched = 0
@@ -80,15 +81,22 @@ class WorkdayScraper(BaseScraper):
                     "searchText": "",
                 }
                 resp = self._post(api_url, json=payload)
-                data = resp.json()
+                data = self._safe_json(resp)
 
-                job_postings = data.get("jobPostings", [])
+                job_postings = data.get("jobPostings", []) if isinstance(data, dict) else []
                 if not job_postings:
                     break
 
                 for posting in job_postings:
+                    # Dedup by externalPath (unique per posting)
+                    ext_path = posting.get("externalPath", "")
+                    if ext_path and ext_path in seen_ids:
+                        continue
+                    if ext_path:
+                        seen_ids.add(ext_path)
+
                     title = posting.get("title", "")
-                    external_path = posting.get("externalPath", "")
+                    external_path = ext_path
                     posted_on = posting.get("postedOn", "")
                     location = posting.get("locationsText", "")
 
@@ -121,7 +129,9 @@ class WorkdayScraper(BaseScraper):
                         posted_date=posted_on,
                     ))
 
-                total = data.get("total", 0)
+                total = data.get("total", 0) if isinstance(data, dict) else 0
+                if not isinstance(total, int):
+                    total = 0
                 offset += limit
                 pages_fetched += 1
                 if offset >= total:

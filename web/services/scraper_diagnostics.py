@@ -125,6 +125,7 @@ say so — the issue may be in the scraper's parsing logic rather than the site.
         resp = client.models.generate_content(
             model="gemini-2.5-flash",
             contents=prompt,
+            config={"http_options": {"timeout": 30_000}},  # 30s timeout
         )
         return resp.text.strip() if resp.text else ""
     except Exception as exc:

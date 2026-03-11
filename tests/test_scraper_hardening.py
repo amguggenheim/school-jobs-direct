@@ -305,6 +305,12 @@ class TestValidateListings:
 class TestFireWebhook:
     """_fire_webhook() calls Discord and Slack when env vars are set."""
 
+    def setup_method(self):
+        """Reset webhook rate limiter before each test."""
+        import web.services.scrape_anomaly as _mod
+        _mod._last_webhook_time = 0.0
+        _mod._suppressed_count = 0
+
     @patch("web.services.scrape_anomaly.SLACK_WEBHOOK_URL", "https://hooks.slack.com/webhook")
     @patch("web.services.scrape_anomaly.DISCORD_WEBHOOK_URL", "https://discord.com/webhook")
     @patch("web.services.scrape_anomaly._send_slack")

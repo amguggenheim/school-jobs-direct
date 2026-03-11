@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("school_jobs_direct")
@@ -106,21 +107,43 @@ def validate_listings(listings: list) -> int:
     return malformed
 
 
+_WEBHOOK_COOLDOWN_S = 300  # 5 min between webhook batches
+_last_webhook_time = 0.0
+_suppressed_count = 0
+
+
 def _fire_webhook(alerts: List[str]) -> None:
-    """Send anomaly alerts to Discord and/or Slack webhooks."""
+    """Send anomaly alerts to Discord and/or Slack webhooks.
+
+    Rate-limited: at most one webhook batch per 5 minutes.
+    Suppressed alerts are still logged.
+    """
+    global _last_webhook_time, _suppressed_count
     if not alerts:
         return
 
-    message = "**Scraper Anomaly Alert**\n" + "\n".join(f"- {a}" for a in alerts)
+    # Always log regardless of rate limiting
+    for alert in alerts:
+        logger.warning("ANOMALY: %s", alert)
+
+    now = time.time()
+    if now - _last_webhook_time < _WEBHOOK_COOLDOWN_S:
+        _suppressed_count += len(alerts)
+        logger.debug("Webhook rate-limited: %d alerts suppressed this cycle", _suppressed_count)
+        return
+
+    _last_webhook_time = now
+    suffix = ""
+    if _suppressed_count:
+        suffix = f"\n_(+{_suppressed_count} alerts suppressed since last batch)_"
+        _suppressed_count = 0
+
+    message = "**Scraper Anomaly Alert**\n" + "\n".join(f"- {a}" for a in alerts) + suffix
 
     if DISCORD_WEBHOOK_URL:
         _send_discord(message)
     if SLACK_WEBHOOK_URL:
         _send_slack(message)
-
-    # Always log regardless of webhook config
-    for alert in alerts:
-        logger.warning("ANOMALY: %s", alert)
 
 
 def _send_discord(message: str) -> None:

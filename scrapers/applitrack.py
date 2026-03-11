@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 import re
 
+from urllib.parse import urlparse
+
 from bs4 import BeautifulSoup
 
 from storage.models import JobListing
@@ -115,7 +117,24 @@ class AppliTrackScraper(BaseScraper):
 
         if resp.status_code in (301, 302, 303, 307, 308):
             redirect_url = resp.headers.get("Location", "")
-            if "Output.asp" in redirect_url or "output.asp" in redirect_url.lower():
+            # Validate redirect stays on same host (SSRF prevention)
+            orig_host = urlparse(output_url).hostname or ""
+            redir_host = urlparse(redirect_url).hostname or ""
+            same_host = (
+                not redir_host  # relative URL
+                or redir_host == orig_host
+                or redir_host.endswith("." + orig_host)
+                or orig_host.endswith("." + redir_host)
+                or "applitrack" in redir_host
+                or "generalasp" in redir_host
+            )
+            if not same_host:
+                logger.warning(
+                    "[%s] Output.asp redirected to foreign host %s — ignoring redirect",
+                    self.district_name, redir_host,
+                )
+                resp = self._get(output_url)
+            elif "Output.asp" in redirect_url or "output.asp" in redirect_url.lower():
                 resp = self._get(redirect_url)
             else:
                 logger.warning(

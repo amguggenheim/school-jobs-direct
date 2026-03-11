@@ -82,7 +82,7 @@ class BrowserScraper(BaseScraper):
 
             return listings
         finally:
-            context.close()
+            self._safe_close_context(context)
 
     def _get_content_frame(self, page):
         """Return the PeopleSoft content iframe, or the page itself as fallback.

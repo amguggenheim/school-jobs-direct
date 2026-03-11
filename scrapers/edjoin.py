@@ -47,18 +47,24 @@ class EdJoinScraper(BaseScraper):
 
         # Visit the page first to establish session cookies
         try:
-            self.session.get(self.base_url, timeout=self.timeout)
+            self._get(self.base_url)
         except Exception as exc:
             logger.error(f"[{self.district_name}] Failed to establish session: {exc}")
             return []
 
         listings = []
+        seen_ids: set[str] = set()
         page = 1
         rows_per_page = 50
 
         while page <= _MAX_PAGES:
             try:
-                resp = self.session.get(
+                # Temporarily add XHR headers for this API call
+                self.session.headers.update({
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Accept": "application/json",
+                })
+                resp = self._get(
                     "https://www.edjoin.org/Home/LoadJobs",
                     params={
                         "rows": rows_per_page,
@@ -75,15 +81,8 @@ class EdJoinScraper(BaseScraper):
                         "regionID": 0,
                         "searchID": 0,
                     },
-                    headers={
-                        "X-Requested-With": "XMLHttpRequest",
-                        "Accept": "application/json",
-                        "Referer": self.base_url,
-                    },
-                    timeout=self.timeout,
                 )
-                resp.raise_for_status()
-                data = resp.json()
+                data = self._safe_json(resp)
             except Exception as exc:
                 logger.error(f"[{self.district_name}] API request failed (page {page}): {exc}")
                 break
@@ -93,7 +92,11 @@ class EdJoinScraper(BaseScraper):
                 break
 
             for job in jobs:
-                posting_id = job.get("postingID", "")
+                posting_id = str(job.get("postingID", ""))
+                if posting_id and posting_id in seen_ids:
+                    continue
+                if posting_id:
+                    seen_ids.add(posting_id)
                 title = job.get("positionTitle", "").strip()
                 district = job.get("districtName", self.district_name).strip()
                 city = job.get("city", "")
