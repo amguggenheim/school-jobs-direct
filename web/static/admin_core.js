@@ -1195,6 +1195,8 @@ function updateDistrictRow(name, data) {
   const rows = document.querySelectorAll('#district-health-body tbody tr');
   const row = [...rows].find(r => r.getAttribute('data-district') === name);
   if (!row) return;
+  // Ensure name is set (rescrape result uses "district" not "name")
+  if (!data.name) data.name = data.district || name;
   const newHtml = buildDistrictRow(data);
   const tmp = document.createElement('tbody');
   tmp.innerHTML = newHtml;
