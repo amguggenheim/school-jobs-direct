@@ -467,26 +467,34 @@ async def admin_toggle_district(
 
 @router.post("/api/admin/clear-repair")
 async def admin_clear_repair(request: Request, _: None = Depends(require_admin)):
-    """Clear the needs_repair flag for a district (circuit breaker reset)."""
+    """Toggle the needs_repair flag for a district (circuit breaker on/off)."""
     app = _get_app()
     body = await request.json()
     district = str(body.get("district", "")).strip()
     if not district:
         raise HTTPException(status_code=422, detail="district is required")
+    set_repair = body.get("set_repair", False)
     try:
-        await run_in_threadpool(app.db.set_district_needs_repair, district, False)
-        # Log a clean scrape run to reset uptime counter
-        await run_in_threadpool(
-            app.db.log_scrape_run, district, 0, 0, 0,
-            "", 0.0, "reset",
-        )
-        # Update cached scrape result so dashboard reflects the change immediately
+        await run_in_threadpool(app.db.set_district_needs_repair, district, set_repair)
         result = getattr(app, "_last_scrape_result", None)
-        if result is not None:
-            skipped = getattr(result, "skipped_districts", [])
-            if district in skipped:
-                skipped.remove(district)
-        return JSONResponse({"success": True, "message": f"{district} cleared for scraping."})
+        if set_repair:
+            # Taking offline — add to skipped set
+            if result is not None:
+                skipped = getattr(result, "skipped_districts", [])
+                if district not in skipped:
+                    skipped.append(district)
+            return JSONResponse({"success": True, "message": f"{district} taken offline."})
+        else:
+            # Bringing online — log clean run + remove from skipped
+            await run_in_threadpool(
+                app.db.log_scrape_run, district, 0, 0, 0,
+                "", 0.0, "reset",
+            )
+            if result is not None:
+                skipped = getattr(result, "skipped_districts", [])
+                if district in skipped:
+                    skipped.remove(district)
+            return JSONResponse({"success": True, "message": f"{district} cleared for scraping."})
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 

@@ -1092,7 +1092,9 @@ function buildDistrictRow(d) {
   const uptime = d.uptime_days != null ? (d.uptime_days + 'd') : '–';
   const uptimeCls = d.uptime_days == null ? '' : d.uptime_days >= 30 ? 'change-positive' : d.uptime_days >= 7 ? '' : 'change-negative';
 
-  const clearRepairBtn = ` <button onclick="clearRepair('${safeName.replace(/'/g,"\\'")}')" style="margin-left:4px;padding:2px 8px;font-size:11px;background:#fff;border:1px solid #c05621;color:#c05621;border-radius:4px;cursor:pointer;" title="Reset uptime counter">Reset</button>`;
+  const isOffline = d.skipped || d.disabled;
+  const toggleId = `toggle-${safeName.replace(/[^a-zA-Z0-9]/g, '_')}`;
+  const toggleBtn = `<button id="${toggleId}" onclick="toggleDistrict('${safeName.replace(/'/g,"\\'")}', ${isOffline})" style="padding:2px 10px;font-size:11px;border-radius:4px;cursor:pointer;border:1px solid ${isOffline ? '#c53030' : '#2f855a'};background:${isOffline ? '#fed7d7' : '#c6f6d5'};color:${isOffline ? '#c53030' : '#2f855a'};font-weight:600;" title="${isOffline ? 'Clear circuit breaker and re-scrape' : 'Take offline (circuit breaker)'}">${isOffline ? 'Offline' : 'Online'}</button>`;
 
   return `<tr data-district="${safeName}" data-error="${esc(d.error || '')}">
     <td>${safeName}</td>
@@ -1102,38 +1104,58 @@ function buildDistrictRow(d) {
     <td class="${uptimeCls}">${uptime}</td>
     <td><span class="badge badge-gray">${esc((_scraperLabels && _scraperLabels[d.scraper]) || d.scraper || '–')}</span></td>
     <td>
-      ${badge}${clearRepairBtn}
+      ${badge} ${toggleBtn}
       <button class="rescrape-btn" onclick="rescrapeDistrict('${safeName.replace(/'/g,"\\'")}')" title="Re-scrape this district">🔄</button>
     </td>
   </tr>`;
 }
 
-async function clearRepair(district) {
-  if (!confirm(`Clear circuit breaker for ${district}? It will be included in the next scrape.`)) return;
-  try {
-    const resp = await fetch('/api/admin/clear-repair', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
-      body: JSON.stringify({ district })
-    });
-    const data = await resp.json();
-    if (resp.ok) {
-      // Update the row in-place instead of full reload
-      const row = document.querySelector(`tr[data-district="${district}"]`);
-      if (row) {
-        const badge = row.querySelector('td:last-child');
-        if (badge) {
-          badge.innerHTML = '<span class="badge badge-green">OK</span>' +
-            ` <button onclick="clearRepair('${district.replace(/'/g,"\\'")}')" style="margin-left:4px;padding:2px 8px;font-size:11px;background:#fff;border:1px solid #c05621;color:#c05621;border-radius:4px;cursor:pointer;" title="Reset uptime counter">Reset</button>` +
-            ` <button class="rescrape-btn" onclick="rescrapeDistrict('${district.replace(/'/g,"\\'")}')" title="Re-scrape this district">🔄</button>`;
-        }
-      }
-    } else {
-      alert('Error: ' + (data.detail || resp.status));
+async function toggleDistrict(district, isCurrentlyOffline) {
+  if (isCurrentlyOffline) {
+    // Bring online: clear circuit breaker + re-scrape
+    try {
+      const resp = await fetch('/api/admin/clear-repair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+        body: JSON.stringify({ district })
+      });
+      if (!resp.ok) { const d = await resp.json(); alert('Error: ' + (d.detail || resp.status)); return; }
+
+      // Update button in-place
+      _updateToggleBtn(district, false);
+
+      // Auto-trigger re-scrape
+      rescrapeDistrict(district);
+    } catch (err) {
+      alert('Request failed: ' + err);
     }
-  } catch (err) {
-    alert('Request failed: ' + err);
+  } else {
+    // Take offline: set circuit breaker
+    if (!confirm(`Take ${district} offline? It will be skipped until brought back online.`)) return;
+    try {
+      const resp = await fetch('/api/admin/clear-repair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+        body: JSON.stringify({ district, set_repair: true })
+      });
+      if (!resp.ok) { const d = await resp.json(); alert('Error: ' + (d.detail || resp.status)); return; }
+      _updateToggleBtn(district, true);
+    } catch (err) {
+      alert('Request failed: ' + err);
+    }
   }
+}
+
+function _updateToggleBtn(district, offline) {
+  const row = document.querySelector(`tr[data-district="${district}"]`);
+  if (!row) return;
+  const btn = row.querySelector('button[id^="toggle-"]');
+  if (!btn) return;
+  btn.textContent = offline ? 'Offline' : 'Online';
+  btn.style.border = '1px solid ' + (offline ? '#c53030' : '#2f855a');
+  btn.style.background = offline ? '#fed7d7' : '#c6f6d5';
+  btn.style.color = offline ? '#c53030' : '#2f855a';
+  btn.setAttribute('onclick', `toggleDistrict('${district.replace(/'/g,"\\'")}', ${offline})`);
 }
 
 function relativeDate(iso) {
