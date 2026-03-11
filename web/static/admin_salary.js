@@ -2185,24 +2185,35 @@ function renderDetailRules(rules) {
   const notesVal = rules.notes || '';
   const stipendEntries = Object.entries(stipends).filter(([,v]) => v);
 
-  // ── Experience-to-step band indicator ─────────────────────────────
-  const stepBands = rules.experience_to_step;
-  const stepBandHtml = stepBands && stepBands.length ? (() => {
-    const rows = stepBands.map(b => {
-      const range = b.max >= 999 ? `${b.min}+ yrs` : b.min === b.max ? `${b.min} yrs` : `${b.min}–${b.max} yrs`;
-      return `<span style="display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid #d6cbbf;border-radius:6px;padding:2px 8px;font-size:12px;color:#56493c;">
-        <span style="color:#888;">${range}</span>
-        <span style="color:#bbb;">→</span>
-        <span style="font-weight:600;">row&nbsp;${esc(String(b.step))}</span>
-      </span>`;
-    }).join('');
-    return `<div style="margin-bottom:18px;padding:11px 14px;background:#eef4fb;border:1px solid #bee3f8;border-radius:8px;">
-      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#2b6cb0;margin-bottom:8px;">
-        ⚙ Step-Band Conversion Active <span style="font-weight:400;font-size:10px;color:#4a90d9;">(set on backend — replaces max entry cap)</span>
-      </div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;">${rows}</div>
-    </div>`;
-  })() : '';
+  // ── Experience-to-step band editor ───────────────────────────────
+  const stepBands = rules.experience_to_step || [];
+  const stepBandRows = stepBands.map((b, i) => `<div class="step-band-row" data-idx="${i}" style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+    <input type="number" class="step-band-min" min="0" max="99" value="${b.min}" placeholder="min"
+      style="width:52px;padding:4px 6px;border:1px solid #d6cbbf;border-radius:5px;font-size:13px;text-align:center;"
+      oninput="_updateStepBands()">
+    <span style="color:#999;font-size:12px;">–</span>
+    <input type="number" class="step-band-max" min="0" max="999" value="${b.max}" placeholder="max"
+      style="width:52px;padding:4px 6px;border:1px solid #d6cbbf;border-radius:5px;font-size:13px;text-align:center;"
+      oninput="_updateStepBands()">
+    <span style="color:#999;font-size:12px;">yrs →</span>
+    <span style="font-size:12px;color:#555;">row</span>
+    <input type="number" class="step-band-step" min="0" max="99" value="${b.step}" placeholder="step"
+      style="width:52px;padding:4px 6px;border:1px solid #d6cbbf;border-radius:5px;font-size:13px;text-align:center;font-weight:600;"
+      oninput="_updateStepBands()">
+    <button type="button" onclick="this.closest('.step-band-row').remove();_updateStepBands()"
+      style="padding:2px 8px;font-size:12px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">✕</button>
+  </div>`).join('');
+  const stepBandHtml = `<div style="margin-bottom:18px;padding:11px 14px;background:#eef4fb;border:1px solid #bee3f8;border-radius:8px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#2b6cb0;">
+        Step-Band Conversion <span style="font-weight:400;font-size:10px;color:#4a90d9;">(maps experience ranges to salary table rows)</span>
+      </span>
+      <button type="button" id="step-band-add-btn" onclick="_addStepBandRow()"
+        style="padding:3px 10px;font-size:11px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;color:#0369a1;font-weight:600;cursor:pointer;">+ Add Band</button>
+    </div>
+    <div id="step-band-list">${stepBandRows}</div>
+    ${!stepBands.length ? '<div style="font-size:12px;color:#999;font-style:italic;">No step bands — standard year-based lookup active</div>' : ''}
+  </div>`;
 
   document.getElementById('detail-rules').innerHTML = `
     ${forceNoteHtml}
@@ -2214,7 +2225,7 @@ function renderDetailRules(rules) {
         <input id="detail-rules-max-entry" type="number" min="0" max="30"
           value="${esc(String(maxEntryVal))}" placeholder="—"
           style="width:80px;padding:5px 8px;border:1px solid #d6cbbf;border-radius:5px;font-size:14px;font-weight:600;color:#332e2a;margin-top:4px;"
-          oninput="_currentRules.max_entry_experience = this.value !== '' ? parseInt(this.value,10) : null">
+          oninput="_currentRules.max_entry_experience = this.value !== '' ? parseInt(this.value,10) : null; _syncExpCapMode()">
       </div>
       <div class="rule-item">
         <label>Hard-to-Fill Max Entry (yrs) <span style="font-weight:400;color:#999;font-size:10px;">SpEd/shortage roles</span></label>
@@ -2267,6 +2278,9 @@ function renderDetailRules(rules) {
         style="width:100%;padding:5px 8px;border:1px solid #d6cbbf;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
         oninput="_currentRules.further_incentives_notes = this.value">${esc(rules.further_incentives_notes || '')}</textarea>
     </div>`;
+
+  // Apply mutual exclusivity after DOM is populated
+  _syncExpCapMode();
 }
 
 function _longevityBonusesToText(bonuses) {
@@ -2277,6 +2291,131 @@ function _longevityBonusesToText(bonuses) {
     const recur = b.recurring === false ? 'one-time' : '/yr';
     return `After ${yrs} yrs: +${typ}${recur}`;
   }).join('; ');
+}
+
+// ── Detail view: step-band / max-entry mutual exclusivity ─────────────────
+
+function _syncExpCapMode() {
+  const maxEl = document.getElementById('detail-rules-max-entry');
+  const htfEl = document.getElementById('detail-rules-htf-max-entry');
+  const bandList = document.getElementById('step-band-list');
+  const addBtn = document.getElementById('step-band-add-btn');
+  if (!maxEl || !bandList) return;
+
+  const hasBands = bandList.querySelectorAll('.step-band-row').length > 0;
+  const hasMax = maxEl.value !== '' && maxEl.value != null;
+
+  // Step bands active → grey out max entry
+  if (hasBands) {
+    maxEl.disabled = true;
+    maxEl.value = '';
+    maxEl.style.opacity = '0.4';
+    maxEl.title = 'Disabled — step-band conversion is active';
+    _currentRules.max_entry_experience = null;
+    if (maxEl.closest('.rule-item')) {
+      let hint = maxEl.closest('.rule-item').querySelector('.exp-cap-hint');
+      if (!hint) {
+        hint = document.createElement('div');
+        hint.className = 'exp-cap-hint';
+        hint.style.cssText = 'font-size:10px;color:#4a90d9;margin-top:2px;';
+        maxEl.closest('.rule-item').appendChild(hint);
+      }
+      hint.textContent = 'Disabled — using step bands above';
+    }
+  } else {
+    maxEl.disabled = false;
+    maxEl.style.opacity = '1';
+    maxEl.title = '';
+    const hint = maxEl.closest('.rule-item')?.querySelector('.exp-cap-hint');
+    if (hint) hint.remove();
+  }
+
+  // Max entry has a value → disable step band inputs + add button
+  if (hasMax && !hasBands) {
+    bandList.querySelectorAll('input').forEach(inp => { inp.disabled = true; inp.style.opacity = '0.4'; });
+    if (addBtn) { addBtn.disabled = true; addBtn.style.opacity = '0.4'; addBtn.title = 'Clear max entry credit first'; }
+    // Show hint in step-band box
+    let bandHint = bandList.parentElement.querySelector('.band-cap-hint');
+    if (!bandHint) {
+      bandHint = document.createElement('div');
+      bandHint.className = 'band-cap-hint';
+      bandHint.style.cssText = 'font-size:10px;color:#4a90d9;margin-top:4px;';
+      bandList.parentElement.appendChild(bandHint);
+    }
+    bandHint.textContent = 'Disabled — max entry credit is set above';
+  } else {
+    bandList.querySelectorAll('input').forEach(inp => { inp.disabled = false; inp.style.opacity = '1'; });
+    if (addBtn) { addBtn.disabled = false; addBtn.style.opacity = '1'; addBtn.title = ''; }
+    const bandHint = bandList.parentElement?.querySelector('.band-cap-hint');
+    if (bandHint) bandHint.remove();
+  }
+}
+
+// ── Detail view: step-band helpers ────────────────────────────────────────
+
+function _addStepBandRow() {
+  const list = document.getElementById('step-band-list');
+  if (!list) return;
+  // Remove "no bands" placeholder if present
+  const placeholder = list.parentElement.querySelector('div[style*="font-style:italic"]');
+  if (placeholder) placeholder.remove();
+  // Compute sensible defaults: start after last band's max
+  const existing = list.querySelectorAll('.step-band-row');
+  let nextMin = 0, nextStep = 0;
+  if (existing.length) {
+    const lastMax = parseInt(existing[existing.length - 1].querySelector('.step-band-max').value) || 0;
+    nextMin = lastMax >= 999 ? lastMax : lastMax + 1;
+    nextStep = (parseInt(existing[existing.length - 1].querySelector('.step-band-step').value) || 0) + 1;
+  }
+  const div = document.createElement('div');
+  div.className = 'step-band-row';
+  div.style.cssText = 'display:flex;align-items:center;gap:6px;margin-bottom:4px;';
+  div.innerHTML = `
+    <input type="number" class="step-band-min" min="0" max="99" value="${nextMin}" placeholder="min"
+      style="width:52px;padding:4px 6px;border:1px solid #d6cbbf;border-radius:5px;font-size:13px;text-align:center;"
+      oninput="_updateStepBands()">
+    <span style="color:#999;font-size:12px;">–</span>
+    <input type="number" class="step-band-max" min="0" max="999" value="" placeholder="max"
+      style="width:52px;padding:4px 6px;border:1px solid #d6cbbf;border-radius:5px;font-size:13px;text-align:center;"
+      oninput="_updateStepBands()">
+    <span style="color:#999;font-size:12px;">yrs →</span>
+    <span style="font-size:12px;color:#555;">row</span>
+    <input type="number" class="step-band-step" min="0" max="99" value="${nextStep}" placeholder="step"
+      style="width:52px;padding:4px 6px;border:1px solid #d6cbbf;border-radius:5px;font-size:13px;text-align:center;font-weight:600;"
+      oninput="_updateStepBands()">
+    <button type="button" onclick="this.closest('.step-band-row').remove();_updateStepBands()"
+      style="padding:2px 8px;font-size:12px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">✕</button>`;
+  list.appendChild(div);
+  div.querySelector('.step-band-max').focus();
+}
+
+function _updateStepBands() {
+  const rows = document.querySelectorAll('#step-band-list .step-band-row');
+  const bands = [];
+  rows.forEach(row => {
+    const min = parseInt(row.querySelector('.step-band-min').value);
+    const max = parseInt(row.querySelector('.step-band-max').value);
+    const step = parseInt(row.querySelector('.step-band-step').value);
+    if (!isNaN(min) && !isNaN(max) && !isNaN(step)) {
+      bands.push({ min, max, step });
+    }
+  });
+  _currentRules.experience_to_step = bands;
+  _syncExpCapMode();
+}
+
+function _readStepBandsFromDOM() {
+  const rows = document.querySelectorAll('#step-band-list .step-band-row');
+  const bands = [];
+  rows.forEach(row => {
+    const min = parseInt(row.querySelector('.step-band-min')?.value);
+    const max = parseInt(row.querySelector('.step-band-max')?.value);
+    const step = parseInt(row.querySelector('.step-band-step')?.value);
+    if (!isNaN(min) && !isNaN(max) && !isNaN(step)) {
+      bands.push({ min, max, step });
+    }
+  });
+  return bands;
 }
 
 // ── Detail view: editable stipend helpers ─────────────────────────────────
@@ -2368,6 +2507,7 @@ function _readDetailRulesFromDOM() {
     stipends,
     longevity_notes: longevityEl?.value.trim() || '',
     further_incentives_notes: furtherEl?.value.trim() || '',
+    experience_to_step: _readStepBandsFromDOM(),
   };
 }
 

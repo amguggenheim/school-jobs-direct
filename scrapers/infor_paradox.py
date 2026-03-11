@@ -340,12 +340,14 @@ class InforParadoxScraper(BaseScraper):
                     break
 
                 for link in links:
+                    if not isinstance(link, dict) or "url" not in link or "title" not in link:
+                        continue
                     if link["url"] not in seen:
                         seen.add(link["url"])
                         listings.append(JobListing(
                             district=self.district_name,
-                            title=link["title"],
-                            url=link["url"],
+                            title=str(link["title"]),
+                            url=str(link["url"]),
                         ))
 
                 pages_scraped += 1

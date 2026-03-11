@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
@@ -61,6 +61,10 @@ class GenericHTMLScraper(BaseScraper):
                 continue
 
             full_url = urljoin(page_url, href)
+
+            # Skip non-http schemes (javascript:, data:, mailto:, etc.)
+            if urlparse(full_url).scheme not in ("http", "https"):
+                continue
 
             # Skip links back to the same page or anchors
             if full_url == page_url or href.startswith("#"):

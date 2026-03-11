@@ -121,11 +121,12 @@ class RedRoverScraper(BaseScraper):
             if date_match:
                 posted_date = date_match.group(1)[:10]  # truncate to YYYY-MM-DD
 
-            # Decode unicode escapes (e.g. \u0026 -> &)
+            # Decode unicode escapes safely (e.g. \u0026 -> &)
             if "\\u" in title:
+                import json as _json
                 try:
-                    title = title.encode().decode("unicode_escape")
-                except Exception:
+                    title = _json.loads(f'"{title}"')
+                except (ValueError, _json.JSONDecodeError):
                     pass
 
             # Fallback to district city if no location found
@@ -234,7 +235,9 @@ class RedRoverScraper(BaseScraper):
             seen = set()
             listings = []
             for job in raw_jobs:
-                title = job.get("title", "").strip()
+                if not isinstance(job, dict):
+                    continue
+                title = str(job.get("title", "") or "").strip()
                 url = job.get("url", "") or self.base_url
                 key = url if url != self.base_url else title
                 if not title or key in seen:

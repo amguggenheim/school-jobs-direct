@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from storage.models import JobListing
 from .base import BaseScraper
@@ -10,6 +11,9 @@ from .base import BaseScraper
 logger = logging.getLogger(__name__)
 
 _MAX_PAGES = 100  # Safety cap to prevent runaway pagination
+_MAX_FRAMES = 5   # Cap iframe iteration to prevent resource exhaustion
+_NAV_TIMEOUT = 60000
+_IDLE_WAIT_MS = 4000  # replaced several hardcoded 5000/6000 waits
 
 # PeopleSoft career site URLs
 PEOPLESOFT_CONFIGS = {
@@ -17,6 +21,16 @@ PEOPLESOFT_CONFIGS = {
         "jobs_url": "https://careers.jeffco.k12.co.us/psc/careers/EMPLOYEE/APPLICANT/c/HRS_HRAM_FL.HRS_CG_SEARCH_FL.GBL?FOCUS=Applicant&SiteId=3",
     },
 }
+
+# Known PeopleSoft maintenance / error page markers (lowercase)
+_ERROR_MARKERS = frozenset({
+    "system is currently unavailable",
+    "scheduled maintenance",
+    "service unavailable",
+    "the page cannot be displayed",
+    "internal server error",
+    "this site can",  # "this site can't be reached"
+})
 
 
 class BrowserScraper(BaseScraper):
@@ -68,7 +82,7 @@ class BrowserScraper(BaseScraper):
         context = self._new_context(browser)
         try:
             page = context.new_page()
-            page.set_default_navigation_timeout(60000)
+            page.set_default_navigation_timeout(_NAV_TIMEOUT)
             page.set_default_timeout(45000)
             self._setup_page_routing(page)
 
@@ -111,16 +125,46 @@ class BrowserScraper(BaseScraper):
         logger.debug("[%s] No PeopleSoft iframe found, using main page", self.district_name)
         return page
 
+    def _safe_goto(self, page, url: str) -> bool:
+        """Navigate with one retry on failure. Returns True on success."""
+        for attempt in range(2):
+            try:
+                page.goto(url, wait_until="networkidle", timeout=_NAV_TIMEOUT)
+                return True
+            except Exception as exc:
+                if attempt == 0:
+                    logger.warning("[%s] Navigation failed (attempt 1), retrying: %s", self.district_name, exc)
+                    page.wait_for_timeout(2000)
+                else:
+                    logger.error("[%s] Navigation failed after retry: %s", self.district_name, exc)
+        return False
+
+    def _check_error_page(self, body_text: str) -> bool:
+        """Return True if the page is a PeopleSoft error/maintenance page."""
+        lower = body_text.lower()[:2000]
+        for marker in _ERROR_MARKERS:
+            if marker in lower:
+                logger.error("[%s] PeopleSoft error page detected: '%s'", self.district_name, marker)
+                return True
+        return False
+
     def _attempt_peoplesoft_scrape(self, page, jobs_url: str) -> list[JobListing]:
         """Single attempt at loading and parsing PeopleSoft jobs."""
         logger.info(f"[{self.district_name}] Loading {jobs_url}")
-        page.goto(jobs_url, wait_until="networkidle", timeout=60000)
-        page.wait_for_timeout(5000)
+
+        if not self._safe_goto(page, jobs_url):
+            return []
+        page.wait_for_timeout(_IDLE_WAIT_MS)
+
+        body_text = page.inner_text("body")
+
+        # Detect error/maintenance pages before proceeding
+        if self._check_error_page(body_text):
+            return []
 
         # PeopleSoft sometimes shows "cookies required" on first visit
         # or redirects to a ?cmd=login&errorPg=ckreq URL.
         # In both cases: cookies are now set, so just reload the target URL.
-        body_text = page.inner_text("body")
         current_url = page.url
         on_login_page = (
             "cookies enabled" in body_text.lower()
@@ -139,8 +183,9 @@ class BrowserScraper(BaseScraper):
             except Exception:
                 pass
             page.wait_for_timeout(3000)
-            page.goto(jobs_url, wait_until="networkidle", timeout=60000)
-            page.wait_for_timeout(5000)
+            if not self._safe_goto(page, jobs_url):
+                return []
+            page.wait_for_timeout(_IDLE_WAIT_MS)
             # Bail out if still gated — check both URL and body text
             retry_body = page.inner_text("body")
             still_gated = (
@@ -161,7 +206,7 @@ class BrowserScraper(BaseScraper):
             try:
                 btn = frame.locator(f"text={btn_text}").first
                 btn.click(timeout=8000)
-                page.wait_for_timeout(6000)
+                page.wait_for_timeout(_IDLE_WAIT_MS)
                 logger.info("[%s] Clicked '%s'", self.district_name, btn_text)
                 break
             except Exception:
@@ -176,6 +221,12 @@ class BrowserScraper(BaseScraper):
         all_listings: list[JobListing] = []
         for page_num in range(1, _MAX_PAGES + 1):
             page_text = self._get_full_text(page)
+
+            # Validate we actually have job content, not an empty/error page
+            if page_num == 1 and not self._text_has_job_data(page_text):
+                logger.warning("[%s] Page text has no job data markers (%d chars)", self.district_name, len(page_text))
+                return []
+
             batch = self._parse_peoplesoft_jobs(page_text, page.url)
             logger.info("[%s] Page %d: parsed %d jobs (%d chars of text)", self.district_name, page_num, len(batch), len(page_text))
             all_listings.extend(batch)
@@ -198,7 +249,7 @@ class BrowserScraper(BaseScraper):
                         btn = target.locator(selector).first
                         if btn.is_visible(timeout=2000):
                             btn.click()
-                            page.wait_for_timeout(5000)
+                            page.wait_for_timeout(_IDLE_WAIT_MS)
                             next_clicked = True
                             break
                     except Exception:
@@ -217,6 +268,13 @@ class BrowserScraper(BaseScraper):
 
         return unique
 
+    @staticmethod
+    def _text_has_job_data(text: str) -> bool:
+        """Quick check that page text contains PeopleSoft job markers."""
+        lower = text.lower()
+        # Must have at least "job title" label and a numeric job ID
+        return "job title" in lower and bool(re.search(r"\b\d{4,6}\b", text))
+
     def _get_full_text(self, page) -> str:
         """Get full visible text including iframe content (PeopleSoft uses iframes heavily)."""
         parts = []
@@ -227,9 +285,9 @@ class BrowserScraper(BaseScraper):
         except Exception:
             pass
 
-        # Also collect text from all same-origin iframes
+        # Also collect text from same-origin iframes (capped to prevent resource exhaustion)
         try:
-            for frame in page.frames[1:]:  # skip main frame
+            for frame in page.frames[1:_MAX_FRAMES + 1]:
                 try:
                     parts.append(frame.inner_text("body"))
                 except Exception as exc:
@@ -267,10 +325,19 @@ class BrowserScraper(BaseScraper):
             Close Date
             Open Until Filled
         """
-        # Known label lines (lowercase for comparison)
+        # Known label lines (lowercase for comparison) — case-insensitive
         LABELS = {
             "job title", "job id", "location", "department",
             "job family", "job function", "posted date", "close date",
+            # Common PeopleSoft variations
+            "posting title", "position title", "req id", "requisition id",
+        }
+        # Map variant labels to canonical names
+        LABEL_ALIASES = {
+            "posting title": "job title",
+            "position title": "job title",
+            "req id": "job id",
+            "requisition id": "job id",
         }
 
         lines = [l.strip() for l in text.split("\n") if l.strip()]
@@ -282,6 +349,7 @@ class BrowserScraper(BaseScraper):
         while i < len(lines):
             if lines[i].lower() in LABELS:
                 label = lines[i].lower()
+                label = LABEL_ALIASES.get(label, label)
                 # Next line is the value if it's not itself a label
                 if i + 1 < len(lines) and lines[i + 1].lower() not in LABELS:
                     label_values.append((label, lines[i + 1]))
@@ -315,6 +383,11 @@ class BrowserScraper(BaseScraper):
             job_id = job.get("job id", "").strip()
 
             if not title or not job_id or len(title) < 5:
+                continue
+
+            # Validate job_id looks numeric (PeopleSoft uses 4-6 digit IDs)
+            if not re.match(r"^\d{3,7}$", job_id):
+                logger.debug("[%s] Skipping non-numeric job ID: %s", self.district_name, job_id[:20])
                 continue
 
             # Skip nav/header artefacts

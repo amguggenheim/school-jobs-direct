@@ -57,6 +57,12 @@ class ScraperBlocked(Exception):
 # AppliTrack Output.asp can reach ~1.5 MB for very large districts.
 _MAX_RESPONSE_BYTES = 10 * 1024 * 1024  # 10 MB
 
+# Maximum number of redirects to follow before declaring a cycle
+_MAX_REDIRECT_HOPS = 8
+
+# HTTP status codes that trigger backoff retry (same as 429)
+_BACKOFF_STATUS_CODES = frozenset({429, 503, 502, 504})
+
 
 def _random_ua() -> str:
     """Return a random modern browser User-Agent string."""
@@ -96,6 +102,7 @@ class BaseScraper(ABC):
             "Accept-Language": "en-US,en;q=0.9",
         })
         self._redirected_url: str | None = None
+        self._redirect_chain: set[str] = set()
 
     def _jitter_delay(self) -> None:
         """Sleep for base_delay ± jitter. Backs off automatically on 429."""
@@ -104,7 +111,7 @@ class BaseScraper(ABC):
         time.sleep(random.uniform(lo, hi))
 
     def _backoff(self) -> None:
-        """Double the base delay (capped at 30s) after a 429."""
+        """Double the base delay (capped at 30s) after a 429/5xx."""
         self._base_delay = min(self._base_delay * 2, 30.0)
         logger.info(
             "[%s] Backing off — base delay now %.1fs",
@@ -277,6 +284,12 @@ class BaseScraper(ABC):
             )
         return resp.json()
 
+    @staticmethod
+    def _validate_url_scheme(url: str) -> bool:
+        """Return True if URL has a safe scheme (http/https)."""
+        parsed = urlparse(url)
+        return parsed.scheme in ("http", "https")
+
     def _get(self, url: str, **kwargs) -> requests.Response:
         """Make a GET request with retry logic and politeness delay."""
         kwargs.setdefault("timeout", self.timeout)
@@ -285,10 +298,15 @@ class BaseScraper(ABC):
             try:
                 self._jitter_delay()
                 resp = self.session.get(url, **kwargs)
-                if resp.status_code == 429:
+                if resp.status_code in _BACKOFF_STATUS_CODES:
                     self._backoff()
-                    raise ScraperBlocked(
-                        f"429 from {self.district_name}", status_code=429
+                    if resp.status_code == 429:
+                        raise ScraperBlocked(
+                            f"429 from {self.district_name}", status_code=429
+                        )
+                    # 502/503/504 — retry with backoff instead of immediate fail
+                    raise requests.RequestException(
+                        f"{resp.status_code} server error from {self.district_name}"
                     )
                 if resp.status_code == 403:
                     raise ScraperBlocked(
@@ -308,12 +326,29 @@ class BaseScraper(ABC):
         raise last_error
 
     def _check_redirect(self, original_url: str, final_url: str) -> None:
-        """Detect meaningful redirects (not just http→https)."""
+        """Detect meaningful redirects and redirect cycles."""
         orig = urlparse(original_url)
         final = urlparse(final_url)
         # Ignore scheme-only changes (http→https)
         if orig._replace(scheme=final.scheme) == final:
             return
+
+        # Cycle detection: if we've seen this final URL before, flag it
+        if final_url in self._redirect_chain:
+            logger.warning(
+                "[%s] Redirect cycle detected: %s (seen %d hops)",
+                self.district_name, final_url, len(self._redirect_chain),
+            )
+            self._redirect_chain.clear()
+            return
+        self._redirect_chain.add(final_url)
+        if len(self._redirect_chain) > _MAX_REDIRECT_HOPS:
+            logger.warning(
+                "[%s] Too many redirect hops (%d), clearing chain",
+                self.district_name, len(self._redirect_chain),
+            )
+            self._redirect_chain.clear()
+
         if orig.netloc != final.netloc or orig.path.rstrip("/") != final.path.rstrip("/"):
             self._redirected_url = final_url
             logger.info(
@@ -329,10 +364,15 @@ class BaseScraper(ABC):
             try:
                 self._jitter_delay()
                 resp = self.session.post(url, **kwargs)
-                if resp.status_code == 429:
+                if resp.status_code in _BACKOFF_STATUS_CODES:
                     self._backoff()
-                    raise ScraperBlocked(
-                        f"429 from {self.district_name}", status_code=429
+                    if resp.status_code == 429:
+                        raise ScraperBlocked(
+                            f"429 from {self.district_name}", status_code=429
+                        )
+                    # 502/503/504 — retry with backoff instead of immediate fail
+                    raise requests.RequestException(
+                        f"{resp.status_code} server error from {self.district_name}"
                     )
                 if resp.status_code == 403:
                     raise ScraperBlocked(

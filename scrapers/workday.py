@@ -89,12 +89,13 @@ class WorkdayScraper(BaseScraper):
                     break
 
                 for posting in job_postings:
-                    # Dedup by externalPath (unique per posting)
+                    # Dedup by externalPath, falling back to bulletinId/id
                     ext_path = posting.get("externalPath", "")
-                    if ext_path and ext_path in seen_ids:
+                    dedup_key = ext_path or posting.get("bulletinId", "") or posting.get("id", "")
+                    if dedup_key and dedup_key in seen_ids:
                         continue
-                    if ext_path:
-                        seen_ids.add(ext_path)
+                    if dedup_key:
+                        seen_ids.add(dedup_key)
 
                     title = posting.get("title", "")
                     external_path = ext_path
