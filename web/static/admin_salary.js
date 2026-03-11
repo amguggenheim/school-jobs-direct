@@ -1778,7 +1778,7 @@ async function toggleCalcVisibility() {
       { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
         body: JSON.stringify({ hidden: newHidden }) }
     );
-    if (!resp.ok) throw new Error((await resp.json()).detail || resp.status);
+    if (!resp.ok) { let detail; try { detail = (await resp.json()).detail; } catch {} throw new Error(detail || resp.status); }
     _updateCalcToggleBtn(newHidden);
   } catch(e) {
     alert('Failed to update: ' + e.message);
@@ -1815,7 +1815,7 @@ async function toggleClearAudit() {
       `/api/admin/salary-wizard/district/${encodeURIComponent(district)}/clear-audit?school_year=${encodeURIComponent(year)}`,
       { method, headers: { 'X-Admin-Key': adminKey } }
     );
-    if (!resp.ok) throw new Error((await resp.json()).detail || resp.status);
+    if (!resp.ok) { let detail; try { detail = (await resp.json()).detail; } catch {} throw new Error(detail || resp.status); }
     // Reload the detail view so cells and audit summary bar reflect the new state
     await openSalaryDetail(district, year, { pushState: false });
     // Also reload the coverage list in the background so the badge is fresh when user goes back
@@ -1832,7 +1832,7 @@ async function dismissStaleAlert(district, btn) {
       headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({ district }),
     });
-    if (!resp.ok) throw new Error((await resp.json()).detail || resp.status);
+    if (!resp.ok) { let detail; try { detail = (await resp.json()).detail; } catch {} throw new Error(detail || resp.status); }
     // Remove just this district's entry from the alert box
     btn.closest('span').remove();
     // If the alert box is now empty (no more district entries), remove it too
@@ -1870,7 +1870,7 @@ async function confirmLaneRename(oldLane, newLane) {
         body: JSON.stringify({ school_year: year, old_lane: oldLane, new_lane: newLane }),
       }
     );
-    if (!resp.ok) throw new Error((await resp.json()).detail || resp.status);
+    if (!resp.ok) { let detail; try { detail = (await resp.json()).detail; } catch {} throw new Error(detail || resp.status); }
     document.querySelector('.lane-rename-popup')?.remove();
     // Refresh the detail view
     openSalaryDetail(district, year);

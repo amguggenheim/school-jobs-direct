@@ -1255,14 +1255,14 @@ async function rescrapeDistrict(name) {
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const { job_id } = await resp.json();
 
-    // Poll for progress (silently retry up to 5 transient 502s from deploys)
+    // Poll for progress (silently retry up to 20 transient 502s from deploys — covers ~30s restart)
     let _502retries = 0;
     const poll = setInterval(async () => {
       try {
         const pr = await fetch(`/api/admin/rescrape/${job_id}?key=${encodeURIComponent(adminKey)}`);
         if (pr.status === 502 || pr.status === 503) {
           _502retries++;
-          if (_502retries <= 5) {
+          if (_502retries <= 20) {
             if (progressSpan) progressSpan.textContent = 'Server restarting\u2026';
             return; // silently retry next interval
           }
@@ -1287,7 +1287,7 @@ async function rescrapeDistrict(name) {
       } catch (pollErr) {
         if (pollErr.message && pollErr.message.includes('Failed to fetch')) {
           _502retries++;
-          if (_502retries <= 5) {
+          if (_502retries <= 20) {
             if (progressSpan) progressSpan.textContent = 'Reconnecting\u2026';
             return;
           }
