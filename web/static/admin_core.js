@@ -1105,11 +1105,18 @@ function buildDistrictRow(d) {
 }
 
 function _buildToggleHtml(safeName, offline, toggleId) {
-  const clr = offline ? '#c53030' : '#2f855a';
-  const bg = offline ? '#fed7d7' : '#c6f6d5';
-  const label = offline ? 'Offline' : 'Online';
-  const tip = offline ? 'Click to bring online + re-scrape' : 'Click to take offline';
-  return `<button id="${toggleId}" onclick="toggleDistrict('${safeName.replace(/'/g,"\\'")}', ${offline})" style="padding:3px 12px;font-size:11px;border-radius:12px;cursor:pointer;border:1px solid ${clr};background:${bg};color:${clr};font-weight:600;min-width:60px;" title="${tip}">${label}</button>`;
+  const tip = offline ? 'Slide to bring online + re-scrape' : 'Slide to take offline';
+  const trackBg = offline ? '#cbd5e0' : '#48bb78';
+  const knobLeft = offline ? '2px' : '22px';
+  const label = offline ? 'OFF' : 'ON';
+  const labelClr = offline ? '#a0aec0' : '#2f855a';
+  const escapedName = safeName.replace(/'/g,"\\'");
+  return `<div id="${toggleId}" title="${tip}" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;user-select:none;" onclick="toggleDistrict('${escapedName}', ${offline})">
+    <div style="position:relative;width:44px;height:24px;border-radius:12px;background:${trackBg};transition:background .25s;box-shadow:inset 0 1px 3px rgba(0,0,0,.15);">
+      <div style="position:absolute;top:2px;left:${knobLeft};width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .25s;"></div>
+    </div>
+    <span style="font-size:11px;font-weight:700;color:${labelClr};min-width:24px;">${label}</span>
+  </div>`;
 }
 
 async function toggleDistrict(district, isCurrentlyOffline) {
