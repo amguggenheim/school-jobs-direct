@@ -358,6 +358,10 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
 
     # Score all candidates first, then sort by score descending
     scored: list[tuple[int, dict]] = []
+    borderline: list[tuple[int, dict]] = []  # gray zone for LLM review
+
+    from artemis.utils.llm_scorer import LLM_FLOOR
+
     for cand in all_candidates:
         url = cand.get("url", "")
         if not url or url in seen_urls:
@@ -377,12 +381,30 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
             year=cand.get("year", ""),
         )
 
-        if s < cfg.MIN_DOWNLOAD_SCORE:
+        if s >= cfg.MIN_DOWNLOAD_SCORE:
+            scored.append((s, cand))
+        elif s >= LLM_FLOOR:
+            borderline.append((s, cand))
+        else:
             logger.info("[%s] [DISCARDED_NOISE] %s score=%d: %s",
                         name, source.upper(), s, (cand.get("title") or url)[:80])
-            continue
 
-        scored.append((s, cand))
+    # ── Phase 2.5: LLM Sidecar — review borderline candidates ────────────
+    # Candidates scoring in [LLM_FLOOR, MIN_DOWNLOAD_SCORE) get a Gemini Flash
+    # review. Promoted candidates are added to the scored list.
+    if borderline:
+        logger.info("[%s] %d borderline candidates (score %d-%d) → LLM review",
+                    name, len(borderline), LLM_FLOOR, cfg.MIN_DOWNLOAD_SCORE - 1)
+        try:
+            from artemis.utils.llm_scorer import review_borderline
+            promoted = review_borderline(borderline, name, cfg.MIN_DOWNLOAD_SCORE)
+            scored.extend(promoted)
+            counts.setdefault("llm_sidecar", {
+                "reviewed": len(borderline),
+                "promoted": len(promoted),
+            })
+        except Exception as exc:
+            logger.warning("[%s] LLM sidecar error (non-fatal): %s", name, exc)
 
     # Sort by score descending — highest-value PDFs download first
     scored.sort(key=lambda x: x[0], reverse=True)
@@ -574,6 +596,10 @@ def run_district_for_web(
     best_overall = 0
     scored_count = 0
 
+    from artemis.utils.llm_scorer import LLM_FLOOR
+    scored_list: list[tuple[int, dict]] = []
+    borderline: list[tuple[int, dict]] = []
+
     for cand in all_candidates:
         url = cand.get("url", "")
         source = cand.get("source", "unknown")
@@ -592,12 +618,27 @@ def run_district_for_web(
         )
 
         # NCTQ is a curated salary/CBA-only database — never discard it.
-        # For all other sources use the web minimum score gate.
-        if source != "nctq" and s < _WEB_MIN_SCORE:
+        if source == "nctq" or s >= _WEB_MIN_SCORE:
+            scored_list.append((s, cand))
+        elif s >= LLM_FLOOR:
+            borderline.append((s, cand))
+        else:
             logger.info("[%s] [DISCARDED_NOISE] %s score=%d: %s",
                         name, source.upper(), s, (cand.get("title") or url)[:80])
-            continue
 
+    # ── Phase 2.5: LLM Sidecar for web UI ────────────────────────────────
+    if borderline:
+        _progress(f"[{name}] LLM reviewing {len(borderline)} borderline candidates...")
+        try:
+            from artemis.utils.llm_scorer import review_borderline
+            promoted = review_borderline(borderline, name, _WEB_MIN_SCORE)
+            scored_list.extend(promoted)
+        except Exception as exc:
+            logger.warning("[%s] LLM sidecar error (non-fatal): %s", name, exc)
+
+    for s, cand in scored_list:
+        url = cand.get("url", "")
+        source = cand.get("source", "unknown")
         best_overall = max(best_overall, s)
         scored_count += 1
         logger.info("[%s] [%s_FOUND] score=%d  %s",
