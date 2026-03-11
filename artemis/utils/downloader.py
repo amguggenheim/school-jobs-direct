@@ -304,6 +304,43 @@ def _is_wayback_not_available(data: bytes, url: str) -> bool:
     return False
 
 
+_PDF_RELEVANCE_KEYWORDS = frozenset({
+    "salary", "compensation", "pay", "wage", "stipend", "schedule",
+    "bargaining", "negotiated", "agreement", "contract", "cba",
+    "certified", "licensed", "teacher", "step", "lane", "placement",
+})
+
+
+def _pdf_content_looks_relevant(data: bytes, district: str, url: str) -> bool:
+    """Quick check: extract first-page text and verify salary/CBA keywords.
+
+    Returns True if verification passes OR if text extraction fails (benefit of
+    the doubt — some PDFs are scanned images with no extractable text).
+    """
+    try:
+        import io
+        from pypdf import PdfReader
+        reader = PdfReader(io.BytesIO(data))
+        if not reader.pages:
+            return True  # empty PDF — let it through, scorer already approved it
+        text = (reader.pages[0].extract_text() or "").lower()
+        if len(text) < 20:
+            return True  # scanned/image PDF — can't verify, let it through
+        # Check if ANY relevance keyword appears in first page
+        if any(kw in text for kw in _PDF_RELEVANCE_KEYWORDS):
+            return True
+        # Also check second page if available (some CBAs have cover pages)
+        if len(reader.pages) > 1:
+            text2 = (reader.pages[1].extract_text() or "").lower()
+            if any(kw in text2 for kw in _PDF_RELEVANCE_KEYWORDS):
+                return True
+        logger.info("[%s] [PDF_CONTENT_REJECT] No salary keywords in first 2 pages: %s",
+                    district, url[:80])
+        return False
+    except Exception:
+        return True  # extraction failed — benefit of the doubt
+
+
 def download_pdf(
     url: str,
     district: str,
@@ -441,6 +478,12 @@ def download_pdf(
     # Wayback "not available" page (returns 200 with HTML)
     if _is_wayback_not_available(data, url):
         logger.debug("[%s] Wayback 'not available' page, skipping: %s", district, url[:80])
+        return False
+
+    # PDF content verification — extract first page text and check for
+    # salary/CBA keywords.  Catches false positives that passed URL scoring
+    # but are actually bell schedules, handbooks, etc.
+    if not _pdf_content_looks_relevant(data, district, url):
         return False
 
     # Hash-based dedup

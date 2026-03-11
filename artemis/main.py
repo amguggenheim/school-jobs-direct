@@ -313,6 +313,22 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
         except Exception as exc:
             logger.error("[%s] DDG scout error: %s", name, exc)
 
+    if "bing" in scrapers and d.get("domain"):
+        logger.info("[%s] ── Scout: Bing ──────────────────────────", name)
+        try:
+            from artemis.scrapers.bing_search import discover as _disc
+            all_candidates.extend(_disc(name, d["domain"]))
+        except Exception as exc:
+            logger.error("[%s] Bing scout error: %s", name, exc)
+
+    if "google" in scrapers and d.get("domain"):
+        logger.info("[%s] ── Scout: Google ────────────────────────", name)
+        try:
+            from artemis.scrapers.google_search import discover as _disc
+            all_candidates.extend(_disc(name, d["domain"], session))
+        except Exception as exc:
+            logger.error("[%s] Google scout error: %s", name, exc)
+
     if "direct" in scrapers and d.get("website_url"):
         logger.info("[%s] ── Scout: Direct ───────────────────────", name)
         try:
@@ -523,6 +539,24 @@ def run_district_for_web(
         except Exception as exc:
             logger.error("[%s] DDG scout error: %s", name, exc)
 
+    if "bing" in scrapers and d.get("domain"):
+        _progress(f"[{name}] Scout: Bing")
+        logger.info("[%s] ── Scout: Bing ───────────────────────────", name)
+        try:
+            from artemis.scrapers.bing_search import discover as _disc
+            all_candidates.extend(_disc(name, d["domain"]))
+        except Exception as exc:
+            logger.error("[%s] Bing scout error: %s", name, exc)
+
+    if "google" in scrapers and d.get("domain"):
+        _progress(f"[{name}] Scout: Google")
+        logger.info("[%s] ── Scout: Google ─────────────────────────", name)
+        try:
+            from artemis.scrapers.google_search import discover as _disc
+            all_candidates.extend(_disc(name, d["domain"], session))
+        except Exception as exc:
+            logger.error("[%s] Google scout error: %s", name, exc)
+
     if "direct" in scrapers and d.get("website_url"):
         _progress(f"[{name}] Scout: Direct Crawl")
         logger.info("[%s] ── Scout: Direct ────────────────────────", name)
@@ -608,9 +642,9 @@ def main(argv=None):
     )
     parser.add_argument(
         "--scrapers", nargs="+",
-        choices=["boarddocs", "diligent", "boardbook", "wayback", "google", "ddg", "direct", "nctq"],
-        default=["boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct", "nctq"],
-        help="Which scrapers to run (default: all except google which needs API key)",
+        choices=["boarddocs", "diligent", "boardbook", "wayback", "google", "ddg", "bing", "direct", "nctq"],
+        default=["boarddocs", "diligent", "boardbook", "wayback", "ddg", "bing", "google", "direct", "nctq"],
+        help="Which scrapers to run (default: all; google/bing gracefully skip if no API key)",
     )
     parser.add_argument(
         "--dry-run", action="store_true",

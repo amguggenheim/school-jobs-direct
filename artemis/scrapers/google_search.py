@@ -93,6 +93,52 @@ def _search(query: str, api_key: str, cse_id: str,
     return urls[:GOOGLE_MAX_RESULTS]
 
 
+def discover(district: str, domain: str,
+             session: Optional[requests.Session] = None) -> list[dict]:
+    """Run Google CSE site-specific searches; return candidates without downloading.
+
+    Returns [{url, title, snippet, source, year, filename}].
+    Requires GOOGLE_API_KEY + GOOGLE_CSE_ID env vars; returns [] if not set.
+    """
+    api_key = os.environ.get("GOOGLE_API_KEY", "")
+    cse_id = os.environ.get("GOOGLE_CSE_ID", "")
+    if not api_key or not cse_id or not domain:
+        return []
+
+    sess = session or requests.Session()
+    seen_urls: set[str] = set()
+    candidates: list[dict] = []
+
+    for term in GOOGLE_SEARCH_TERMS:
+        query = f'site:{domain} filetype:pdf "{term}"'
+        time.sleep(GOOGLE_DELAY_S)
+        try:
+            results = _search(query, api_key, cse_id, sess)
+        except Exception as exc:
+            logger.debug("[%s] Google discover error for %r: %s", district, term, exc)
+            continue
+
+        for r in results:
+            url = r["url"]
+            if not url or url in seen_urls:
+                continue
+            seen_urls.add(url)
+            year_m = re.search(r"\b(20(?:1[5-9]|2[0-9]))\b", url)
+            year_str = year_m.group(1) if year_m else ""
+            filename = url.rsplit("/", 1)[-1] if "/" in url else ""
+            candidates.append({
+                "url": url,
+                "title": r.get("title", ""),
+                "snippet": r.get("snippet", ""),
+                "source": "google",
+                "year": year_str,
+                "filename": filename,
+            })
+
+    logger.info("[%s] Google discover: %d candidates", district, len(candidates))
+    return candidates
+
+
 def run(district: str, domain: str, manifest: Manifest) -> dict:
     """Run Google scraper for one district. Returns {downloaded, errors, best_score}."""
     api_key = os.environ.get("GOOGLE_API_KEY", "")

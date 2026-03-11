@@ -76,12 +76,21 @@ _EDLIO_SALARY_DIRS = [
     "File/staff/",
     "File/employees/",
     "File/compensation/",
+    "File/contracts/",
+    "File/agreements/",
+    "File/negotiations/",
+    "File/cba/",
+    "File/teacher-resources/",
+    "File/departments/hr/",
 ]
 
 # Link text / href patterns that indicate HR pages
 _HR_PATTERNS = [
     "human resources", "hr", "employment", "careers",
     "jobs", "staff", "salary", "compensation", "benefits",
+    "departments", "our team", "work for us", "join our team",
+    "certified staff", "licensed staff", "teacher resources",
+    "negotiated", "agreements", "contracts", "labor relations",
 ]
 
 # Keywords that suggest a sub-page is worth crawling for salary/CBA PDFs.
@@ -90,6 +99,8 @@ _CONTENT_KEYWORDS = [
     "salary", "compensation", "benefits", "cba", "agreement",
     "negotiated", "collective", "certified", "licensed",
     "pay", "staff", "personnel", "schedule",
+    "contract", "bargaining", "master agreement", "stipend",
+    "wage", "teacher pay", "placement", "lane",
 ]
 
 

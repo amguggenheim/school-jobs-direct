@@ -152,6 +152,20 @@ _DOC_TYPE_PHRASES = (
     "wage scale",
     "step and lane",
     "pay grade",
+    # Additional phrases found in Colorado CBAs
+    "salary placement",
+    "lane change",
+    "lane differential",
+    "salary advancement",
+    "teacher compensation",
+    "professional agreement",
+    "professional negotiation",
+    "classified salary",
+    "exempt salary",
+    "compensation plan",
+    "pay plan",
+    "salary range",
+    "compensation package",
 )
 
 # Rich-tier kill words — document types that are NEVER salary schedules.
@@ -325,6 +339,18 @@ def score(
         if phrase in all_text:
             total += 300
             break
+
+    # Recency bonus — newer school years are more valuable.
+    # 2024+ = +100, 2022-2023 = +50, older = +0.
+    if year:
+        try:
+            yr_int = int(str(year)[:4])
+            if yr_int >= 2024:
+                total += 100
+            elif yr_int >= 2022:
+                total += 50
+        except ValueError:
+            pass
 
     # Rich-tier kill — catches "Teacher Calendar", "Employee Workdays" etc.
     # that pass the relevance gate via "teacher"/"licensed" but aren't salary docs.
