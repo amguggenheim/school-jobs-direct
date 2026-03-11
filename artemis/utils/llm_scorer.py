@@ -66,11 +66,14 @@ def _build_prompt(candidates: list[dict], district: str) -> str:
         url = c.get("url", "")
         title = c.get("title", "")
         snippet = c.get("snippet", "")
+        pdf_text = c.get("_first_page_text", "")
         lines.append(f"[{i}] URL: {url[:120]}")
         if title:
             lines.append(f"    Title: {title[:100]}")
         if snippet:
             lines.append(f"    Snippet: {snippet[:150]}")
+        if pdf_text:
+            lines.append(f"    PDF First Page: {pdf_text[:300]}")
         lines.append("")
     return "\n".join(lines)
 
@@ -129,6 +132,40 @@ def _parse_response(text: str, batch_size: int) -> dict[int, tuple[bool, str]]:
     return results
 
 
+def _enrich_with_pdf_text(candidates: list[tuple[int, dict]]) -> None:
+    """For PDF candidates, fetch first page text and attach as _first_page_text.
+
+    This gives the LLM actual document content to evaluate, not just URL/title.
+    Quick HEAD + partial GET — downloads only first ~50KB to extract page 1.
+    Modifies candidates in place.
+    """
+    import io
+    import requests as _req
+
+    for _, cand in candidates:
+        url = cand.get("url", "")
+        if not url.lower().rstrip("/").endswith(".pdf"):
+            continue
+        try:
+            resp = _req.get(url, timeout=(5, 10), stream=True,
+                           headers={"Range": "bytes=0-51200",
+                                    "User-Agent": "Mozilla/5.0"})
+            if resp.status_code not in (200, 206):
+                continue
+            data = resp.content
+            resp.close()
+            if not data[:4] == b"%PDF":
+                continue
+            from pypdf import PdfReader
+            reader = PdfReader(io.BytesIO(data))
+            if reader.pages:
+                text = (reader.pages[0].extract_text() or "").strip()
+                if len(text) > 20:
+                    cand["_first_page_text"] = text[:500]
+        except Exception:
+            pass  # non-fatal — LLM still has URL/title/snippet
+
+
 def review_borderline(
     candidates: list[tuple[int, dict]],
     district: str,
@@ -152,6 +189,14 @@ def review_borderline(
     if not api_key:
         logger.debug("[%s] LLM scorer: no GOOGLE_API_KEY — skipping", district)
         return []
+
+    # Enrich PDF candidates with first-page text (partial download, ~50KB each)
+    pdf_candidates = [(s, c) for s, c in candidates if c.get("url", "").lower().rstrip("/").endswith(".pdf")]
+    if pdf_candidates:
+        logger.info("[%s] LLM scorer: fetching first-page text for %d PDF candidates", district, len(pdf_candidates))
+        _enrich_with_pdf_text(pdf_candidates)
+        enriched = sum(1 for _, c in pdf_candidates if c.get("_first_page_text"))
+        logger.info("[%s] LLM scorer: enriched %d/%d with PDF text", district, enriched, len(pdf_candidates))
 
     promoted: list[tuple[int, dict]] = []
     total_reviewed = 0

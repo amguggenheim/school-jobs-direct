@@ -172,6 +172,83 @@ def _fetch_html(url: str, session: requests.Session, retries: int = 2) -> Option
     return None
 
 
+_SITEMAP_SALARY_KEYWORDS = frozenset({
+    "salary", "compensation", "cba", "negotiated", "agreement", "bargaining",
+    "certified", "licensed", "teacher", "pay", "wage", "stipend", "contract",
+    "master-agreement", "step-and-lane", "pay-scale",
+})
+
+
+def _parse_sitemap(website_url: str, session: requests.Session,
+                   district: str) -> list[dict]:
+    """Fetch sitemap.xml and extract PDF URLs containing salary keywords.
+
+    Many district sites have a sitemap.xml that lists every page and PDF,
+    often 4-5 levels deep — deeper than our crawl reaches. This is free,
+    fast, and finds buried docs.
+
+    Returns list of {url, title} dicts.
+    """
+    parsed = urllib.parse.urlparse(website_url)
+    sitemap_urls = [
+        f"{parsed.scheme}://{parsed.netloc}/sitemap.xml",
+        f"{parsed.scheme}://{parsed.netloc}/sitemap_index.xml",
+    ]
+
+    found: list[dict] = []
+    seen: set[str] = set()
+
+    for sitemap_url in sitemap_urls:
+        xml = _fetch_html(sitemap_url, session, retries=1)
+        if not xml:
+            continue
+
+        # Extract <loc> URLs — works for both sitemap index and regular sitemaps
+        loc_urls = re.findall(r"<loc>\s*(.*?)\s*</loc>", xml, re.IGNORECASE)
+
+        # If this is a sitemap index, fetch child sitemaps that look HR-related
+        child_sitemaps = [u for u in loc_urls if u.endswith(".xml")]
+        regular_urls = [u for u in loc_urls if not u.endswith(".xml")]
+
+        # Check child sitemaps for HR-related ones
+        for child_url in child_sitemaps:
+            child_lower = child_url.lower()
+            if any(kw in child_lower for kw in ("hr", "human", "salary", "staff",
+                                                  "employ", "department", "page",
+                                                  "post", "document", "file")):
+                child_xml = _fetch_html(child_url, session, retries=1)
+                if child_xml:
+                    regular_urls.extend(
+                        re.findall(r"<loc>\s*(.*?)\s*</loc>", child_xml, re.IGNORECASE)
+                    )
+                time.sleep(DIRECT_DELAY_S)
+
+        # Filter for PDF URLs with salary keywords
+        for url in regular_urls:
+            url = url.strip()
+            if url in seen:
+                continue
+            seen.add(url)
+            url_lower = url.lower()
+
+            # Direct PDF links with salary keywords
+            if _is_pdf_link(url):
+                if any(kw in url_lower for kw in _SITEMAP_SALARY_KEYWORDS):
+                    filename = url.rsplit("/", 1)[-1] if "/" in url else ""
+                    found.append({"url": url, "title": urllib.parse.unquote(filename)})
+
+            # HTML pages with salary keywords (will be crawled for PDFs)
+            elif any(kw in url_lower for kw in _SITEMAP_SALARY_KEYWORDS):
+                found.append({"url": url, "title": ""})
+
+        if found:
+            break  # got results from first sitemap, don't try alternatives
+
+    if found:
+        logger.info("[%s] Sitemap: found %d salary-related URLs", district, len(found))
+    return found
+
+
 def _edlio_pdf_links(page_html: str, session: requests.Session) -> list[dict]:
     """Detect Edlio/SharpSchool CMS and crawl CDN UserFiles paths directly.
 
@@ -344,6 +421,21 @@ def discover(
     edlio_links = _edlio_pdf_links(html, session)
     for item in edlio_links:
         pdf_links.setdefault(item["url"], item.get("title", ""))
+
+    # Sitemap.xml — finds PDFs buried 4-5 levels deep that the crawl misses
+    sitemap_links = _parse_sitemap(website_url, session, district)
+    for item in sitemap_links:
+        url = item["url"]
+        if _is_pdf_link(url):
+            pdf_links.setdefault(url, item.get("title", ""))
+        elif url not in seen_html_urls:
+            # HTML salary page from sitemap — crawl it for PDFs
+            time.sleep(DIRECT_DELAY_S)
+            page_html = _fetch_html(url, session)
+            if page_html:
+                for pitem in _collect_pdf_links(page_html, url):
+                    pdf_links.setdefault(pitem["url"], pitem["title"])
+            seen_html_urls.add(url)
 
     logger.info("[%s] Direct discover: %d PDF links + %d HTML pages found",
                 district, len(pdf_links), len(html_candidates))
