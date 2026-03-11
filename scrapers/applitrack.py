@@ -74,14 +74,32 @@ class AppliTrackScraper(BaseScraper):
             raise
         except Exception as e:
             logger.error(f"[{self.district_name}] Failed to load Output.asp: {e}")
-            return []
+            html = ""
 
-        if "VacanciesAreOnThisPage" not in html and "applyFor" not in html:
-            logger.error(
-                "[%s] Output.asp response missing expected markers (%d bytes) — "
-                "page may have changed format or returned an error",
-                self.district_name, len(html),
-            )
+        has_markers = "VacanciesAreOnThisPage" in html or "applyFor" in html
+
+        # ── Fallback chain for newer AppliTrack variants ──────────────
+        # Some districts migrated to a landing page (categories only) or
+        # an SPA shell (<div id="root"></div>). Try alternate URLs.
+        if not has_markers:
+            listings = self._try_default_aspx_fallback(base)
+            if listings:
+                logger.info("[%s] Found %d listings via default.aspx fallback",
+                            self.district_name, len(listings))
+                return listings
+
+            listings = self._try_spa_api_fallback(base)
+            if listings:
+                logger.info("[%s] Found %d listings via SPA API fallback",
+                            self.district_name, len(listings))
+                return listings
+
+            if html:
+                logger.error(
+                    "[%s] Output.asp response missing expected markers (%d bytes) "
+                    "and all fallbacks failed — page may have changed format",
+                    self.district_name, len(html),
+                )
             return []
 
         listings = self._parse_output_page(html, base)
@@ -95,6 +113,96 @@ class AppliTrackScraper(BaseScraper):
 
         logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
         return listings
+
+    def _try_default_aspx_fallback(self, base: str) -> list[JobListing]:
+        """Try the default.aspx?all=all URL used by newer AppliTrack landing pages.
+
+        Some AppliTrack sites show a category/location landing page at onlineapp/
+        and require navigating to default.aspx?all=all to get the actual Output.asp
+        content rendered.
+        """
+        fallback_url = base + "default.aspx?all=all"
+        try:
+            resp = self._get(fallback_url, timeout=self.timeout)
+            resp.encoding = "latin-1"
+            html = resp.text.replace("\\'", "'").replace('\\"', '"')
+        except Exception as exc:
+            logger.debug("[%s] default.aspx fallback failed: %s", self.district_name, exc)
+            return []
+
+        # Check if this page has the Output.asp content embedded or linked
+        if "VacanciesAreOnThisPage" in html or "applyFor" in html:
+            return self._parse_output_page(html, base)
+
+        # Some versions embed an iframe to Output.asp — extract the iframe src
+        iframe_match = re.search(
+            r'<iframe[^>]+src=["\']([^"\']*Output\.asp[^"\']*)["\']',
+            html, re.IGNORECASE,
+        )
+        if iframe_match:
+            iframe_url = iframe_match.group(1)
+            if not iframe_url.startswith("http"):
+                iframe_url = base + iframe_url.lstrip("/")
+            try:
+                resp2 = self._get(iframe_url, timeout=self.timeout)
+                resp2.encoding = "latin-1"
+                html2 = resp2.text.replace("\\'", "'").replace('\\"', '"')
+                if "VacanciesAreOnThisPage" in html2 or "applyFor" in html2:
+                    return self._parse_output_page(html2, base)
+            except Exception as exc:
+                logger.debug("[%s] iframe Output.asp fallback failed: %s",
+                             self.district_name, exc)
+
+        return []
+
+    def _try_spa_api_fallback(self, base: str) -> list[JobListing]:
+        """Try the JSON API used by AppliTrack SPA versions.
+
+        Newer AppliTrack sites return <div id="root"></div> and load jobs via
+        a REST API. Common endpoint patterns:
+          /api/jobs  or  /onlineapp/api/jobs
+        """
+        # Try known API endpoint patterns
+        api_paths = [
+            base + "api/jobs",
+            base.rstrip("/").rsplit("/onlineapp", 1)[0] + "/api/jobs",
+        ]
+        for api_url in api_paths:
+            try:
+                resp = self._get(api_url, timeout=self.timeout)
+                data = self._safe_json(resp)
+            except Exception:
+                continue
+
+            # Parse JSON job list — AppliTrack SPA returns array of job objects
+            jobs = data if isinstance(data, list) else data.get("jobs", data.get("data", []))
+            if not isinstance(jobs, list) or not jobs:
+                continue
+
+            listings = []
+            seen_ids: set[str] = set()
+            for job in jobs:
+                if not isinstance(job, dict):
+                    continue
+                job_id = str(job.get("jobId", job.get("id", job.get("JobID", ""))))
+                title = str(job.get("title", job.get("Title", job.get("jobTitle", ""))))
+                if not title or not job_id or job_id in seen_ids:
+                    continue
+                seen_ids.add(job_id)
+                location = str(job.get("location", job.get("Location", "")))
+                posted = str(job.get("postedDate", job.get("datePosted", "")))
+                listings.append(JobListing(
+                    district=self.district_name,
+                    title=title,
+                    url=f"{base}default.aspx?AppliTrackJobId={job_id}",
+                    location=location,
+                    posted_date=posted,
+                ))
+
+            if listings:
+                return listings
+
+        return []
 
     def _fetch_output_page(self, output_url: str):
         """Fetch Output.asp with redirect protection and extended-timeout retry."""
