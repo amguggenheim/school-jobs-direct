@@ -45,6 +45,15 @@ from artemis.utils.logger import log_error
 
 logger = logging.getLogger("artemis")
 
+
+def _safe_json(resp: requests.Response) -> list | dict:
+    """Parse JSON with Content-Type validation."""
+    ct = (resp.headers.get("Content-Type") or "").lower()
+    if "text/html" in ct:
+        raise ValueError(f"Expected JSON but got text/html from {resp.url}")
+    return resp.json()
+
+
 # Effective CDX page size — capped to 100 for Wayback rate-limit politeness.
 # Used both in _cdx_fetch() and in the pagination break conditions.
 _CDX_PAGE_SIZE = min(WAYBACK_CDX_LIMIT, 100)
@@ -212,7 +221,7 @@ def _cdx_fetch(
                 return []
 
             resp.raise_for_status()
-            rows = resp.json()
+            rows = _safe_json(resp)
             return rows
 
         except Exception as exc:

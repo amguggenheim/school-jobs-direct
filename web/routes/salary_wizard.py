@@ -70,9 +70,23 @@ async def proxy_pdf(url: str, request: Request, _: None = Depends(require_admin)
     """
 
     import urllib.parse as _urlparse
+    import socket
+    from ipaddress import ip_address
+
     parsed = _urlparse.urlparse(url)
     if parsed.scheme not in ("http", "https"):
         raise HTTPException(status_code=400, detail="Only http/https URLs are supported")
+
+    # Block SSRF to private/internal networks
+    hostname = parsed.hostname or ""
+    try:
+        resolved = socket.getaddrinfo(hostname, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
+        for _, _, _, _, addr in resolved:
+            ip = ip_address(addr[0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast:
+                raise HTTPException(status_code=403, detail="Private/internal addresses are not allowed")
+    except socket.gaierror:
+        raise HTTPException(status_code=400, detail="Could not resolve hostname")
 
     import requests as _req
     try:

@@ -30,6 +30,14 @@ logger = logging.getLogger("artemis")
 _SEARCH_URL = "https://www.googleapis.com/customsearch/v1"
 
 
+def _safe_json(resp: requests.Response) -> dict:
+    """Parse JSON with Content-Type validation."""
+    ct = (resp.headers.get("Content-Type") or "").lower()
+    if "text/html" in ct:
+        raise ValueError(f"Expected JSON but got text/html from {resp.url}")
+    return resp.json()
+
+
 def _search(query: str, api_key: str, cse_id: str,
             session: requests.Session) -> list[dict]:
     """Return list of PDF result dicts from one Google CSE query (up to GOOGLE_MAX_RESULTS).
@@ -62,7 +70,7 @@ def _search(query: str, api_key: str, cse_id: str,
                 time.sleep(60)
                 continue
             resp.raise_for_status()
-            data = resp.json()
+            data = _safe_json(resp)
         except Exception as exc:
             logger.warning("Google CSE error for %r: %s", query[:60], exc)
             break
@@ -209,7 +217,7 @@ def dork_district(
                 logger.debug("Dorker CSE %s for %s: %s",
                              resp.status_code, domain, resp.text[:80])
                 continue
-            for item in (resp.json().get("items") or []):
+            for item in (_safe_json(resp).get("items") or []):
                 url = item.get("link", "").strip()
                 if url and url not in seen:
                     seen.add(url)

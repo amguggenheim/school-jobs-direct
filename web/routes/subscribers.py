@@ -13,6 +13,8 @@ Endpoints:
 """
 from __future__ import annotations
 
+import html as _html
+
 import logging
 import os
 from urllib.parse import quote
@@ -171,18 +173,24 @@ def _send_district_request_email(name: str, url: str, region: str, platform: str
         logger.warning("ADMIN_EMAIL not configured; cannot send district request email.")
         return
 
+    # Escape user-supplied values to prevent HTML injection in admin emails
+    s_name = _html.escape(name)
+    s_url = _html.escape(url)
+    s_region = _html.escape(region)
+    s_platform = _html.escape(platform)
+
     html_body = (
         f"<html><body>"
         f"<h2>New District Request</h2>"
         f"<table style='border-collapse:collapse;'>"
         f"<tr><td style='padding:8px;font-weight:bold;'>District Name:</td>"
-        f"<td style='padding:8px;'>{name}</td></tr>"
+        f"<td style='padding:8px;'>{s_name}</td></tr>"
         f"<tr><td style='padding:8px;font-weight:bold;'>URL:</td>"
-        f"<td style='padding:8px;'><a href='{url}'>{url}</a></td></tr>"
+        f"<td style='padding:8px;'><a href='{s_url}'>{s_url}</a></td></tr>"
         f"<tr><td style='padding:8px;font-weight:bold;'>Region:</td>"
-        f"<td style='padding:8px;'>{region}</td></tr>"
+        f"<td style='padding:8px;'>{s_region}</td></tr>"
         f"<tr><td style='padding:8px;font-weight:bold;'>Detected Platform:</td>"
-        f"<td style='padding:8px;'>{platform}</td></tr>"
+        f"<td style='padding:8px;'>{s_platform}</td></tr>"
         f"</table>"
         f"</body></html>"
     )

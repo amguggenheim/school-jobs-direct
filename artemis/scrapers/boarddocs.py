@@ -255,6 +255,10 @@ def _get_meetings(base: str, committee_id: str,
             logger.debug("BoardDocs BD-GetMeetingsList returned HTML for %s (cid=%s)",
                          base, committee_id)
             return []
+        ct = (r.headers.get("Content-Type") or "").lower()
+        if "text/html" in ct:
+            logger.debug("BoardDocs BD-GetMeetingsList Content-Type is HTML for %s", base)
+            return []
         data = r.json()
         if not isinstance(data, list):
             return []
