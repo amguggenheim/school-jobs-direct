@@ -30,7 +30,7 @@ _LOC_LABEL = re.compile(r"Location\s*:?", re.IGNORECASE)
 _DATE_LABEL = re.compile(
     r"(?:Date\s*Posted|Posted\s*Date|Posting\s*Date)\s*:?", re.IGNORECASE,
 )
-_SECTION_ID = re.compile(r"^p(\d+)[_\-]?$", re.IGNORECASE)
+_SECTION_ID = re.compile(r"^p(\d+)(?:[_\-]\d*)?$", re.IGNORECASE)
 
 
 class AppliTrackScraper(BaseScraper):
