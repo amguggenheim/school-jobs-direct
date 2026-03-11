@@ -1364,6 +1364,27 @@ def seed_districts_from_yaml() -> None:
     if count:
         logger.info("Seeded %d new districts from YAML.", count)
 
+    # Validate AppliTrack URLs — catch misconfigured districts early
+    _validate_applitrack_urls(all_districts)
+
+
+def _validate_applitrack_urls(all_districts: dict) -> None:
+    """Warn on AppliTrack districts whose URL doesn't look like an AppliTrack endpoint."""
+    _VALID_DOMAINS = {"applitrack.com", "generalasp.com", "phl.applitrack.com"}
+    for name, info in all_districts.items():
+        if info.get("scraper") != "applitrack":
+            continue
+        url = info.get("url", "")
+        from urllib.parse import urlparse
+        parsed = urlparse(url)
+        domain = parsed.netloc.lower()
+        if not any(domain == d or domain.endswith("." + d) for d in _VALID_DOMAINS):
+            logger.warning(
+                "MISCONFIGURED: %s has scraper=applitrack but URL '%s' "
+                "doesn't point to an AppliTrack domain. Jobs will likely fail.",
+                name, url,
+            )
+
 
 # ---------------------------------------------------------------------------
 # Background scraper

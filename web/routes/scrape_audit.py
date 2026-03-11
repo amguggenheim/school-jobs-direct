@@ -475,11 +475,17 @@ async def admin_clear_repair(request: Request, _: None = Depends(require_admin))
         raise HTTPException(status_code=422, detail="district is required")
     try:
         await run_in_threadpool(app.db.set_district_needs_repair, district, False)
-        # Log a scrape run so last_error_at resets and uptime starts from 0
+        # Log a clean scrape run to reset uptime counter
         await run_in_threadpool(
             app.db.log_scrape_run, district, 0, 0, 0,
-            "Circuit breaker cleared", 0.0,
+            "", 0.0, "reset",
         )
+        # Update cached scrape result so dashboard reflects the change immediately
+        result = getattr(app, "_last_scrape_result", None)
+        if result is not None:
+            skipped = getattr(result, "skipped_districts", [])
+            if district in skipped:
+                skipped.remove(district)
         return JSONResponse({"success": True, "message": f"{district} cleared for scraping."})
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))

@@ -258,7 +258,7 @@ class ScrapeOrchestrator:
                 if repair_set:
                     try:
                         eligible = self.db.get_repair_districts_eligible_for_retry(cooldown_hours=24)
-                        retry_set = set(eligible[:2])  # max 2 retries per cycle
+                        retry_set = set(eligible[:5])  # max 5 retries per cycle
                         if retry_set:
                             logger.info(
                                 "Self-heal: auto-retrying %d circuit-broken district(s): %s",

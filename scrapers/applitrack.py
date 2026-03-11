@@ -65,19 +65,7 @@ class AppliTrackScraper(BaseScraper):
         output_url = base + "jobpostings/Output.asp?all=1"
 
         try:
-            # Disable redirect following — AppliTrack base pages redirect
-            # through default.aspx which corrupts the Output.asp URL path.
-            resp = self._get(output_url, allow_redirects=False)
-            if resp.status_code in (301, 302, 303, 307, 308):
-                redirect_url = resp.headers.get("Location", "")
-                if "Output.asp" in redirect_url or "output.asp" in redirect_url.lower():
-                    resp = self._get(redirect_url)
-                else:
-                    logger.warning(
-                        "[%s] Output.asp redirected to %s — fetching original URL with redirects",
-                        self.district_name, redirect_url,
-                    )
-                    resp = self._get(output_url)
+            resp = self._fetch_output_page(output_url)
             resp.encoding = "latin-1"
             html = resp.text.replace("\\'", "'").replace('\\"', '"')
         except ScraperBlocked:
@@ -105,6 +93,37 @@ class AppliTrackScraper(BaseScraper):
 
         logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
         return listings
+
+    def _fetch_output_page(self, output_url: str):
+        """Fetch Output.asp with redirect protection and extended-timeout retry."""
+        import requests as _requests
+
+        # Disable redirect following — AppliTrack base pages redirect
+        # through default.aspx which corrupts the Output.asp URL path.
+        try:
+            resp = self._get(output_url, allow_redirects=False, timeout=30)
+        except Exception as first_err:
+            # Retry with extended timeout for large pages (e.g. Suburban Cook 1.5MB)
+            logger.warning(
+                "[%s] First fetch failed (%s) — retrying with 60s timeout",
+                self.district_name, first_err,
+            )
+            try:
+                resp = self._get(output_url, allow_redirects=False, timeout=60)
+            except Exception:
+                raise first_err
+
+        if resp.status_code in (301, 302, 303, 307, 308):
+            redirect_url = resp.headers.get("Location", "")
+            if "Output.asp" in redirect_url or "output.asp" in redirect_url.lower():
+                resp = self._get(redirect_url)
+            else:
+                logger.warning(
+                    "[%s] Output.asp redirected to %s — fetching original URL with redirects",
+                    self.district_name, redirect_url,
+                )
+                resp = self._get(output_url)
+        return resp
 
     def _parse_output_page(self, html: str, base_url: str) -> list[JobListing]:
         """Parse the Output.asp HTML to extract job listings."""
