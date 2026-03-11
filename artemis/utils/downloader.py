@@ -196,6 +196,10 @@ def build_filename(source: str, date_str: str, url: str,
 _AUTH_WALL_PATHS = ("/login", "/sso", "/saml", "/auth", "/signin")
 _AUTH_WALL_DOMAINS = ("accounts.google.com",)
 
+# SchoolWires/Centricity file handler — almost always returns 403 for
+# programmatic access. Skip before even attempting the download.
+_SCHOOLWIRES_SKIP_PATTERN = "/site/handlers/filedownload.ashx"
+
 _ALLOWED_CONTENT_TYPES = (
     "application/pdf",
     "application/octet-stream",
@@ -322,6 +326,12 @@ def download_pdf(
         fixed_path = parsed.path.replace("+", "%20")
         url = urllib.parse.urlunparse(parsed._replace(path=fixed_path))
 
+    # SchoolWires filedownload.ashx — almost always 403 for programmatic access.
+    # Skip before wasting a request + 4 retries (~20s per URL).
+    if _SCHOOLWIRES_SKIP_PATTERN in parsed.path.lower():
+        logger.debug("[%s] [SKIPPED_SCHOOLWIRES] filedownload.ashx URL: %s", district, url[:80])
+        return False
+
     # Blacklist check — skip URLs that have permanently failed (404/403) on previous runs
     if _blacklist and _blacklist.is_blacklisted(url):
         logger.debug("[%s] Skipping blacklisted URL: %s", district, url[:80])
@@ -351,9 +361,15 @@ def download_pdf(
             # Final attempt: disable SSL verification for legacy TLS configs
             # (some district subdomains return TLSV1_ALERT_INTERNAL_ERROR)
             verify = attempt < max_attempts
+            # Adaptive read timeout: Wayback and large PDFs need more time.
+            # Base: 30s. Wayback: 45s. Retries: +15s each attempt.
+            read_timeout = DOWNLOAD_TIMEOUT_S
+            if "web.archive.org" in url:
+                read_timeout = max(read_timeout, 45)
+            read_timeout += (attempt - 1) * 15  # escalate on retries
             resp = sess.get(
                 url, headers=req_headers,
-                timeout=(REQ_TIMEOUT, DOWNLOAD_TIMEOUT_S),
+                timeout=(REQ_TIMEOUT, read_timeout),
                 stream=True,
                 verify=verify,
             )

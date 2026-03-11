@@ -140,11 +140,17 @@ def discover(district: str, domain: str) -> list[dict]:
     seen_urls: set[str] = set()
     candidates: list[dict] = []
     consecutive_blocks = 0
+    total_successes = 0
 
     for term in GOOGLE_SEARCH_TERMS:
-        if consecutive_blocks >= 3:
-            logger.warning("[%s] DDG circuit breaker: %d consecutive blocks, aborting remaining terms",
-                           district, consecutive_blocks)
+        # Circuit breaker: 3 consecutive empty results, but only if we've
+        # never had a success (total block). If we've had at least one success,
+        # allow up to 5 consecutive blocks before giving up (DDG may just not
+        # have results for niche terms like "step and lane").
+        cb_threshold = 3 if total_successes == 0 else 5
+        if consecutive_blocks >= cb_threshold:
+            logger.warning("[%s] DDG circuit breaker: %d consecutive blocks (threshold=%d), aborting remaining terms",
+                           district, consecutive_blocks, cb_threshold)
             break
 
         time.sleep(random.uniform(_DDG_DELAY_MIN, _DDG_DELAY_MAX))
@@ -154,6 +160,7 @@ def discover(district: str, domain: str) -> list[dict]:
             consecutive_blocks += 1
         else:
             consecutive_blocks = 0
+            total_successes += 1
 
         for r in results:
             url = r["url"]
@@ -196,11 +203,13 @@ def run(district: str, domain: str, manifest: Manifest) -> dict:
 
     seen_urls: set[str] = set()
     consecutive_blocks = 0
+    total_successes = 0
 
     for term in GOOGLE_SEARCH_TERMS:
-        if consecutive_blocks >= 3:
-            logger.warning("[%s] DDG circuit breaker: %d consecutive blocks, aborting remaining terms",
-                           district, consecutive_blocks)
+        cb_threshold = 3 if total_successes == 0 else 5
+        if consecutive_blocks >= cb_threshold:
+            logger.warning("[%s] DDG circuit breaker: %d consecutive blocks (threshold=%d), aborting remaining terms",
+                           district, consecutive_blocks, cb_threshold)
             break
 
         time.sleep(random.uniform(_DDG_DELAY_MIN, _DDG_DELAY_MAX))
@@ -210,6 +219,7 @@ def run(district: str, domain: str, manifest: Manifest) -> dict:
             consecutive_blocks += 1
         else:
             consecutive_blocks = 0
+            total_successes += 1
 
         for r in results:
             url = r["url"]

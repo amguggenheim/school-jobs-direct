@@ -184,7 +184,7 @@ REQ_TIMEOUT         = 15
 
 BOARDDOCS_DELAY_S   = 2.0   # between meeting page loads
 WAYBACK_DELAY_S     = 1.0   # between CDX API requests
-WAYBACK_BACKOFF_S   = 60.0  # sleep on 429
+WAYBACK_BACKOFF_S   = 30.0  # sleep on 429 (base for exponential; was 60)
 GOOGLE_DELAY_S      = 2.0   # between search API calls
 DIRECT_DELAY_S      = 1.0   # between page fetches
 

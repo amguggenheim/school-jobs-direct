@@ -167,7 +167,7 @@ def _cdx_fetch(
     params = {
         "url": f"{domain}/*",
         "output": "json",
-        "filter": "mimetype:application/pdf",
+        "filter": ["mimetype:application/pdf", "statuscode:200"],
         "collapse": "digest",
         "from": date_from,
         "to": date_to,
@@ -178,7 +178,8 @@ def _cdx_fetch(
     if resume_key:
         params["resumeKey"] = resume_key
 
-    for attempt in range(4):
+    _MAX_CDX_ATTEMPTS = 5
+    for attempt in range(_MAX_CDX_ATTEMPTS):
         try:
             with _CDX_SEMAPHORE:
                 resp = requests.get(CDX_API, params=params, headers=CDX_HEADERS, timeout=30)
@@ -191,32 +192,35 @@ def _cdx_fetch(
                 return []
 
             if resp.status_code == 429:
-                # Honour Retry-After if present; otherwise use WAYBACK_BACKOFF_S as base
+                # Honour Retry-After if present; otherwise exponential backoff
+                # Base 30s: 30, 60, 120, 240 (capped at 240s)
                 retry_after = resp.headers.get("Retry-After")
                 if retry_after:
                     try:
                         wait = float(retry_after)
                     except ValueError:
-                        wait = WAYBACK_BACKOFF_S * (2 ** attempt)
+                        wait = min(WAYBACK_BACKOFF_S * (2 ** attempt), 240)
                 else:
-                    wait = WAYBACK_BACKOFF_S * (2 ** attempt)
+                    wait = min(WAYBACK_BACKOFF_S * (2 ** attempt), 240)
                 logger.warning(
-                    "Wayback CDX 429 — backing off %.0fs (attempt %d)", wait, attempt + 1
+                    "Wayback CDX 429 — backing off %.0fs (attempt %d/%d)",
+                    wait, attempt + 1, _MAX_CDX_ATTEMPTS,
                 )
                 time.sleep(wait)
                 continue
 
             if resp.status_code == 503:
-                if attempt < 3:
-                    wait = WAYBACK_BACKOFF_S * (attempt + 1)  # 60s, 120s, 180s
+                if attempt < _MAX_CDX_ATTEMPTS - 1:
+                    wait = min(WAYBACK_BACKOFF_S * (attempt + 1), 120)
                     logger.warning(
-                        "Wayback CDX 503 — backing off %.0fs before retry (attempt %d/4)",
-                        wait, attempt + 1,
+                        "Wayback CDX 503 — backing off %.0fs before retry (attempt %d/%d)",
+                        wait, attempt + 1, _MAX_CDX_ATTEMPTS,
                     )
                     time.sleep(wait)
                     continue
                 logger.warning(
-                    "Wayback CDX 503 — server still overloaded after retries, skipping district"
+                    "Wayback CDX 503 — server still overloaded after %d retries, skipping district",
+                    _MAX_CDX_ATTEMPTS,
                 )
                 return []
 
@@ -225,7 +229,7 @@ def _cdx_fetch(
             return rows
 
         except Exception as exc:
-            if attempt < 3:
+            if attempt < _MAX_CDX_ATTEMPTS - 1:
                 time.sleep(2 ** attempt * 5)
             else:
                 raise exc
