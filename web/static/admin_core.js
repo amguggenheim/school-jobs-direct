@@ -971,7 +971,7 @@ function renderScrape(data) {
     document.getElementById('district-health-body').innerHTML = `
       <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
       <table style="min-width:520px;">
-        <thead><tr><th>District</th><th>Jobs</th><th>Last New Job</th><th>24h Δ</th><th>Uptime</th><th>Scraper</th><th>Status</th></tr></thead>
+        <thead><tr><th>District</th><th>Jobs</th><th>Last New Job</th><th>24h Δ</th><th>Uptime</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       </div>`;
@@ -1058,26 +1058,22 @@ async function reEnableDistrict(districtName) {
 // ── District row helpers ──────────────────────────────────────────────────
 const _scraperLabels = { 'browser': 'peoplesoft' };
 function buildDistrictRow(d) {
-  // Status badge
-  let badge;
-  if (d.skipped) {
-    badge = '<span class="badge badge-orange" title="Circuit breaker active — district was skipped this run">⏸ Skipped</span>';
-  } else if (d.error) {
-    badge = `<span class="badge badge-red badge-clickable" onclick="showErrorModal('${esc(d.name).replace(/'/g,"\\'")}', this.closest('tr').dataset.error)" title="Click to view error">Error</span>`;
-  } else if (d.disabled) {
-    badge = '<span class="badge badge-red">Disabled</span>';
-  } else if (d.stale) {
-    badge = '<span class="badge badge-orange">Stale</span>';
-  } else if (d.zero) {
-    badge = '<span class="badge badge-red">Zero</span>';
-  } else {
-    badge = '<span class="badge badge-green">OK</span>';
+  // Alert badges (only show problems — errors, silent failures, diagnosis)
+  let alerts = '';
+  if (d.error) {
+    alerts += `<span class="badge badge-red badge-clickable" onclick="showErrorModal('${esc(d.name).replace(/'/g,"\\'")}', this.closest('tr').dataset.error)" title="Click to view error">Error</span> `;
+  }
+  if (d.stale) {
+    alerts += '<span class="badge badge-orange">Stale</span> ';
+  }
+  if (d.zero && !d.skipped) {
+    alerts += '<span class="badge badge-red">Zero</span> ';
   }
   if (d.silent_failure) {
-    badge += ' <span class="badge badge-orange" title="Returned 0 jobs on last 3 consecutive successful runs — selector may be broken">⚠ Silent</span>';
+    alerts += '<span class="badge badge-orange" title="Returned 0 jobs on last 3 consecutive successful runs">⚠ Silent</span> ';
   }
   if (d.diagnosis) {
-    badge += ` <span class="badge badge-blue badge-clickable" onclick="showDiagnosisModal('${esc(d.name).replace(/'/g,"\\'")}', '${esc(d.diagnosis).replace(/'/g,"\\'").replace(/\n/g,'\\n')}', '${d.diagnosed_at || ''}')" title="AI diagnosis available">🔍 Dx</span>`;
+    alerts += `<span class="badge badge-blue badge-clickable" onclick="showDiagnosisModal('${esc(d.name).replace(/'/g,"\\'")}', '${esc(d.diagnosis).replace(/'/g,"\\'").replace(/\n/g,'\\n')}', '${d.diagnosed_at || ''}')" title="AI diagnosis available">🔍 Dx</span> `;
   }
 
   // Last new job (relative time)
@@ -1092,9 +1088,10 @@ function buildDistrictRow(d) {
   const uptime = d.uptime_days != null ? (d.uptime_days + 'd') : '–';
   const uptimeCls = d.uptime_days == null ? '' : d.uptime_days >= 30 ? 'change-positive' : d.uptime_days >= 7 ? '' : 'change-negative';
 
+  // Toggle switch: Offline ↔ Online
   const isOffline = d.skipped || d.disabled;
   const toggleId = `toggle-${safeName.replace(/[^a-zA-Z0-9]/g, '_')}`;
-  const toggleBtn = `<button id="${toggleId}" onclick="toggleDistrict('${safeName.replace(/'/g,"\\'")}', ${isOffline})" style="padding:2px 10px;font-size:11px;border-radius:4px;cursor:pointer;border:1px solid ${isOffline ? '#c53030' : '#2f855a'};background:${isOffline ? '#fed7d7' : '#c6f6d5'};color:${isOffline ? '#c53030' : '#2f855a'};font-weight:600;" title="${isOffline ? 'Clear circuit breaker and re-scrape' : 'Take offline (circuit breaker)'}">${isOffline ? 'Offline' : 'Online'}</button>`;
+  const toggleBtn = _buildToggleHtml(safeName, isOffline, toggleId);
 
   return `<tr data-district="${safeName}" data-error="${esc(d.error || '')}">
     <td>${safeName}</td>
@@ -1102,12 +1099,17 @@ function buildDistrictRow(d) {
     <td class="${lastNewCls}">${lastNew}</td>
     <td>${delta}</td>
     <td class="${uptimeCls}">${uptime}</td>
-    <td><span class="badge badge-gray">${esc((_scraperLabels && _scraperLabels[d.scraper]) || d.scraper || '–')}</span></td>
-    <td>
-      ${badge} ${toggleBtn}
-      <button class="rescrape-btn" onclick="rescrapeDistrict('${safeName.replace(/'/g,"\\'")}')" title="Re-scrape this district">🔄</button>
-    </td>
+    <td>${toggleBtn}</td>
+    <td>${alerts}<button class="rescrape-btn" onclick="rescrapeDistrict('${safeName.replace(/'/g,"\\'")}')" title="Re-scrape this district">🔄</button></td>
   </tr>`;
+}
+
+function _buildToggleHtml(safeName, offline, toggleId) {
+  const clr = offline ? '#c53030' : '#2f855a';
+  const bg = offline ? '#fed7d7' : '#c6f6d5';
+  const label = offline ? 'Offline' : 'Online';
+  const tip = offline ? 'Click to bring online + re-scrape' : 'Click to take offline';
+  return `<button id="${toggleId}" onclick="toggleDistrict('${safeName.replace(/'/g,"\\'")}', ${offline})" style="padding:3px 12px;font-size:11px;border-radius:12px;cursor:pointer;border:1px solid ${clr};background:${bg};color:${clr};font-weight:600;min-width:60px;" title="${tip}">${label}</button>`;
 }
 
 async function toggleDistrict(district, isCurrentlyOffline) {
@@ -1149,17 +1151,12 @@ async function toggleDistrict(district, isCurrentlyOffline) {
 function _updateToggleBtn(district, offline) {
   const row = document.querySelector(`tr[data-district="${district}"]`);
   if (!row) return;
-  const actionCell = row.querySelector('td:last-child');
-  if (!actionCell) return;
-
-  // Rebuild the entire action cell to update badges + toggle + rescrape
-  const safeName = district.replace(/'/g, "\\'");
-  const badge = offline
-    ? '<span class="badge badge-orange" title="Circuit breaker active">⏸ Skipped</span>'
-    : '<span class="badge badge-green">OK</span>';
-  const toggleBtn = `<button id="toggle-${district.replace(/[^a-zA-Z0-9]/g, '_')}" onclick="toggleDistrict('${safeName}', ${offline})" style="padding:2px 10px;font-size:11px;border-radius:4px;cursor:pointer;border:1px solid ${offline ? '#c53030' : '#2f855a'};background:${offline ? '#fed7d7' : '#c6f6d5'};color:${offline ? '#c53030' : '#2f855a'};font-weight:600;" title="${offline ? 'Clear circuit breaker and re-scrape' : 'Take offline (circuit breaker)'}">${offline ? 'Offline' : 'Online'}</button>`;
-
-  actionCell.innerHTML = `${badge} ${toggleBtn} <button class="rescrape-btn" onclick="rescrapeDistrict('${safeName}')" title="Re-scrape this district">🔄</button>`;
+  const safeName = district;
+  const toggleId = `toggle-${safeName.replace(/[^a-zA-Z0-9]/g, '_')}`;
+  const btn = row.querySelector(`#${CSS.escape(toggleId)}`);
+  if (!btn) return;
+  // Swap the button in-place
+  btn.outerHTML = _buildToggleHtml(safeName, offline, toggleId);
 }
 
 function relativeDate(iso) {
