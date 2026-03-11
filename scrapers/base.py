@@ -359,6 +359,19 @@ class BaseScraper(ABC):
     def _post(self, url: str, **kwargs) -> requests.Response:
         """Make a POST request with retry logic and politeness delay."""
         kwargs.setdefault("timeout", self.timeout)
+        # Cap outgoing request body to prevent sending oversized payloads
+        import json as _json
+        for key in ("data", "json"):
+            body = kwargs.get(key)
+            if body is not None:
+                try:
+                    body_len = len(body if isinstance(body, (str, bytes)) else _json.dumps(body))
+                    if body_len > _MAX_RESPONSE_BYTES:
+                        raise ValueError(
+                            f"POST body too large ({body_len} bytes, max {_MAX_RESPONSE_BYTES})"
+                        )
+                except TypeError:
+                    pass
         last_error = None
         for attempt in range(1, self.max_retries + 1):
             try:

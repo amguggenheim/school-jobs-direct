@@ -100,18 +100,22 @@ class AppliTrackScraper(BaseScraper):
         """Fetch Output.asp with redirect protection and extended-timeout retry."""
         import requests as _requests
 
+        # Adaptive retry timeout: 2x the configured timeout (capped at 90s).
+        # Large districts (170+ jobs, ~1.5 MB) need more than the default 30s.
+        retry_timeout = min(self.timeout * 2, 90)
+
         # Disable redirect following — AppliTrack base pages redirect
         # through default.aspx which corrupts the Output.asp URL path.
         try:
-            resp = self._get(output_url, allow_redirects=False, timeout=30)
+            resp = self._get(output_url, allow_redirects=False, timeout=self.timeout)
         except Exception as first_err:
             # Retry with extended timeout for large pages (e.g. Suburban Cook 1.5MB)
             logger.warning(
-                "[%s] First fetch failed (%s) — retrying with 60s timeout",
-                self.district_name, first_err,
+                "[%s] First fetch failed (%s) — retrying with %ds timeout",
+                self.district_name, first_err, retry_timeout,
             )
             try:
-                resp = self._get(output_url, allow_redirects=False, timeout=60)
+                resp = self._get(output_url, allow_redirects=False, timeout=retry_timeout)
             except Exception:
                 raise first_err
 
