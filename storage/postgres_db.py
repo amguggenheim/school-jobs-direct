@@ -421,6 +421,11 @@ class PostgresDB:
                 ALTER TABLE scrape_runs
                 ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'success';
             """)
+            # Content hash for stale HTML detection
+            cur.execute("""
+                ALTER TABLE scrape_runs
+                ADD COLUMN IF NOT EXISTS content_hash TEXT DEFAULT '';
+            """)
             # Circuit breaker: districts needing repair are skipped by orchestrator
             cur.execute("""
                 ALTER TABLE districts
@@ -1107,19 +1112,20 @@ class PostgresDB:
 
     _LOG_SCRAPE_RUN_SQL = """
         INSERT INTO scrape_runs
-            (run_time, district, jobs_found, jobs_matched, new_jobs, errors, duration_seconds, status)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
+            (run_time, district, jobs_found, jobs_matched, new_jobs, errors, duration_seconds, status, content_hash)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s);
     """
 
     def _log_scrape_run_exec(
         self, cur, district: str, jobs_found: int, jobs_matched: int,
         new_jobs: int, errors: str, duration_seconds: float, status: str,
+        content_hash: str = "",
     ) -> None:
         if not status:
             status = "fail" if errors else "success"
         cur.execute(self._LOG_SCRAPE_RUN_SQL, (
             _now(), district, jobs_found, jobs_matched,
-            new_jobs, errors, duration_seconds, status,
+            new_jobs, errors, duration_seconds, status, content_hash,
         ))
 
     def log_scrape_run(
@@ -1131,12 +1137,13 @@ class PostgresDB:
         errors: str = "",
         duration_seconds: float = 0.0,
         status: str = "",
+        content_hash: str = "",
     ) -> None:
         """Record a single scrape run."""
         with self._cursor() as cur:
             self._log_scrape_run_exec(
                 cur, district, jobs_found, jobs_matched,
-                new_jobs, errors, duration_seconds, status,
+                new_jobs, errors, duration_seconds, status, content_hash,
             )
 
     def log_scrape_run_cur(
@@ -1149,12 +1156,37 @@ class PostgresDB:
         errors: str = "",
         duration_seconds: float = 0.0,
         status: str = "",
+        content_hash: str = "",
     ) -> None:
         """Log a scrape run using an externally provided cursor (for transactions)."""
         self._log_scrape_run_exec(
             cur, district, jobs_found, jobs_matched,
-            new_jobs, errors, duration_seconds, status,
+            new_jobs, errors, duration_seconds, status, content_hash,
         )
+
+    def get_content_hash_age(self, district: str) -> Optional[int]:
+        """Return days since content hash last changed, or None if no history."""
+        sql = """
+            SELECT content_hash, run_time FROM scrape_runs
+            WHERE district = %s AND content_hash != '' AND status = 'success'
+            ORDER BY run_time DESC LIMIT 30;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district,))
+            rows = cur.fetchall()
+        if not rows:
+            return None
+        current_hash = rows[0][0]
+        last_changed = rows[0][1]
+        for h, t in rows[1:]:
+            if h != current_hash:
+                break
+            last_changed = t
+        now = _now()
+        if last_changed.tzinfo is None:
+            from datetime import timezone
+            last_changed = last_changed.replace(tzinfo=timezone.utc)
+        return (now - last_changed).days
 
     def get_district_intelligence(self) -> Dict[str, Dict[str, Any]]:
         """Return per-district maintenance intelligence in a single query.
@@ -1345,6 +1377,24 @@ class PostgresDB:
             cur.execute(sql)
             rows = self._fetchall_dicts(cur)
         return {r["district"]: r["jobs_found"] for r in rows}
+
+    def get_avg_scrape_durations(self) -> Dict[str, float]:
+        """Return average scrape duration per district from last 10 successful runs."""
+        sql = """
+            SELECT district, AVG(duration_seconds) as avg_dur
+            FROM (
+                SELECT district, duration_seconds,
+                       ROW_NUMBER() OVER (PARTITION BY district ORDER BY run_time DESC) rn
+                FROM scrape_runs
+                WHERE (errors = '' OR errors IS NULL) AND duration_seconds > 0
+            ) sub
+            WHERE rn <= 10
+            GROUP BY district;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql)
+            rows = self._fetchall_dicts(cur)
+        return {r["district"]: float(r["avg_dur"]) for r in rows}
 
     def get_7day_rolling_avg(self, district: str) -> Optional[float]:
         """Return the 7-day rolling average of jobs_found for a district.

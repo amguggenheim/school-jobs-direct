@@ -4,6 +4,7 @@ Scrape orchestration service - manages the full scrape lifecycle.
 Refactored from the 286-line run_scrape() God function into a
 clean, testable, service-oriented architecture.
 """
+import hashlib
 import logging
 import random
 import threading
@@ -162,10 +163,15 @@ class DistrictScraper:
                     scraper, raw_listings = self._scrape_district()
                 else:
                     # Non-browser scrapers use ThreadPoolExecutor for timeout safety
+                    # Adaptive timeout: 3x historical avg or default, whichever is larger
+                    timeout = DISTRICT_TIMEOUT()
+                    avg = getattr(self, '_avg_duration', None)
+                    if avg and avg > 10:
+                        timeout = max(timeout, int(avg * 3))
                     try:
                         with ThreadPoolExecutor(max_workers=1) as executor:
                             future = executor.submit(self._scrape_district)
-                            scraper, raw_listings = future.result(timeout=DISTRICT_TIMEOUT())
+                            scraper, raw_listings = future.result(timeout=timeout)
                     except RuntimeError as e:
                         if "cannot schedule new futures after" in str(e):
                             # Graceful shutdown - interpreter is closing
@@ -250,6 +256,12 @@ class ScrapeOrchestrator:
 
             districts = self.db.get_districts(active_only=True)
 
+            # Load historical response times for adaptive timeout
+            try:
+                self._avg_durations = self.db.get_avg_scrape_durations()
+            except Exception:
+                self._avg_durations = {}
+
             # Circuit breaker: skip districts marked as needing repair,
             # but auto-retry up to 2 per cycle if cooldown (24h) has elapsed.
             try:
@@ -289,6 +301,7 @@ class ScrapeOrchestrator:
                     "scraper": dist["scraper"],
                 }
                 ds = DistrictScraper(district_config, scraping_settings, self.db, title_patterns)
+                ds._avg_duration = self._avg_durations.get(dist["name"])
                 if ds.is_heavyweight:
                     heavyweight.append(ds)
                 else:
@@ -431,6 +444,12 @@ class ScrapeOrchestrator:
                 raw_listings=raw_listings,
             )
 
+            # Compute content hash for stale HTML detection
+            content_hash = ""
+            if raw_listings:
+                sig = "|".join(sorted(f"{l.title}:{l.location}" for l in raw_listings))
+                content_hash = hashlib.md5(sig.encode()).hexdigest()[:12]
+
             # Atomically commit all jobs + scrape log for this district.
             # If any DB write fails the whole district is rolled back — no
             # half-committed district data.
@@ -447,7 +466,21 @@ class ScrapeOrchestrator:
                     new_jobs=new_this_district,
                     duration_seconds=duration,
                     status=run_status,
+                    content_hash=content_hash,
                 )
+
+            # Stale content detection: warn if page content unchanged for 30+ days
+            if content_hash:
+                try:
+                    hash_age = self.db.get_content_hash_age(name)
+                    if hash_age is not None and hash_age >= 30:
+                        logger.warning(
+                            "[%s] STALE CONTENT: page unchanged for %d days — "
+                            "district may have stopped updating their ATS",
+                            name, hash_age,
+                        )
+                except Exception as exc:
+                    logger.debug("Content hash age check failed for %s: %s", name, exc)
             with result._lock:
                 result.total_new_jobs += new_this_district
 
@@ -484,6 +517,8 @@ class ScrapeOrchestrator:
                 errors=error_msg,
                 duration_seconds=duration,
             )
+            # Keep existing jobs active — don't wipe on transient failure
+            self._preserve_jobs_on_failure(name)
 
         except ScraperBlocked as exc:
             duration = (_now() - district_start_time).total_seconds()
@@ -496,6 +531,7 @@ class ScrapeOrchestrator:
                 errors=error_msg,
                 duration_seconds=duration,
             )
+            self._preserve_jobs_on_failure(name)
 
         except Exception as exc:
             duration = (_now() - district_start_time).total_seconds()
@@ -508,6 +544,20 @@ class ScrapeOrchestrator:
                 errors=error_msg,
                 duration_seconds=duration,
             )
+            self._preserve_jobs_on_failure(name)
+
+    def _preserve_jobs_on_failure(self, district_name: str) -> None:
+        """Touch last_seen on active jobs so they don't get deactivated after a failed scrape."""
+        try:
+            with self.db._cursor() as cur:
+                cur.execute(
+                    "UPDATE jobs SET last_seen = %s WHERE district = %s AND is_active = TRUE",
+                    (_now(), district_name),
+                )
+                if cur.rowcount:
+                    logger.info("[%s] Preserved %d active jobs after scrape failure", district_name, cur.rowcount)
+        except Exception as exc:
+            logger.warning("[%s] Failed to preserve jobs: %s", district_name, exc)
 
     def _check_auto_disable(self, district_name: str, result: ScrapeResult) -> None:
         """Auto-disable district after consecutive zero-job runs."""

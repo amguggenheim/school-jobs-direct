@@ -11,6 +11,8 @@ services:
     runtime: docker
     plan: starter
     healthCheckPath: /health
+    minInstances: 1
+    numInstances: 1
     customDomains:
       - oneboardk12.com
       - www.oneboardk12.com

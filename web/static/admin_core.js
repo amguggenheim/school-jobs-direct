@@ -1136,8 +1136,9 @@ async function toggleDistrict(district, isCurrentlyOffline) {
       });
       if (!resp.ok) { const d = await resp.json(); showErrorModal(district, d.detail || 'HTTP ' + resp.status); return; }
 
-      // Update button in-place
+      // Update toggle + clear badges (Dx, Skipped) since repair was cleared
       _updateToggleBtn(district, false);
+      _clearBadges(district);
 
       // Auto-trigger re-scrape
       rescrapeDistrict(district);
@@ -1158,6 +1159,16 @@ async function toggleDistrict(district, isCurrentlyOffline) {
     } catch (err) {
       showErrorModal(district, 'Request failed: ' + err);
     }
+  }
+}
+
+function _clearBadges(district) {
+  const row = document.querySelector(`tr[data-district="${district}"]`);
+  if (!row) return;
+  // Remove Dx, Skipped, Silent, Error badges — keep rescrape button
+  const actionCell = row.querySelector('td:last-child');
+  if (actionCell) {
+    actionCell.querySelectorAll('.badge').forEach(b => b.remove());
   }
 }
 
@@ -1237,11 +1248,20 @@ async function rescrapeDistrict(name) {
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const { job_id } = await resp.json();
 
-    // Poll for progress
+    // Poll for progress (silently retry up to 5 transient 502s from deploys)
+    let _502retries = 0;
     const poll = setInterval(async () => {
       try {
         const pr = await fetch(`/api/admin/rescrape/${job_id}?key=${encodeURIComponent(adminKey)}`);
+        if (pr.status === 502 || pr.status === 503) {
+          _502retries++;
+          if (_502retries <= 5) {
+            if (progressSpan) progressSpan.textContent = 'Server restarting\u2026';
+            return; // silently retry next interval
+          }
+        }
         if (!pr.ok) { clearInterval(poll); throw new Error('HTTP ' + pr.status); }
+        _502retries = 0;
         const job = await pr.json();
 
         if (progressSpan) progressSpan.textContent = job.progress || '';
@@ -1258,12 +1278,19 @@ async function rescrapeDistrict(name) {
           if (btn) { btn.disabled = false; btn.classList.remove('spinning'); }
         }
       } catch (pollErr) {
+        if (pollErr.message && pollErr.message.includes('Failed to fetch')) {
+          _502retries++;
+          if (_502retries <= 5) {
+            if (progressSpan) progressSpan.textContent = 'Reconnecting\u2026';
+            return;
+          }
+        }
         clearInterval(poll);
         if (progressSpan) progressSpan.remove();
         showErrorModal(name, 'Rescrape polling failed: ' + pollErr.message);
         if (btn) { btn.disabled = false; btn.classList.remove('spinning'); }
       }
-    }, 800);
+    }, 1500);
   } catch (e) {
     if (progressSpan) progressSpan.remove();
     showErrorModal(name, 'Rescrape failed: ' + e.message);
