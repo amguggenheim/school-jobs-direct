@@ -686,6 +686,11 @@ class PostgresDB:
             if cur.rowcount:
                 logger.info("Deactivated %d charter school job(s).", cur.rowcount)
 
+            # Deactivate internal-only postings.
+            cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE '%internal posting only%'")
+            if cur.rowcount:
+                logger.info("Deactivated %d internal-only job(s).", cur.rowcount)
+
             # Fix PeopleSoft deep links (Jeffco) — replace broken job-specific
             # URLs with the main search page URL.
             cur.execute(r"""
