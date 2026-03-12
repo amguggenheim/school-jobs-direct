@@ -684,7 +684,7 @@ def main(argv=None):
     parser.add_argument(
         "--scrapers", nargs="+",
         choices=["boarddocs", "diligent", "boardbook", "wayback", "google", "ddg", "bing", "direct", "nctq"],
-        default=["boarddocs", "diligent", "boardbook", "wayback", "ddg", "bing", "google", "direct", "nctq"],
+        default=["boarddocs", "diligent", "boardbook", "wayback", "ddg", "bing", "direct", "nctq"],
         help="Which scrapers to run (default: all; google/bing gracefully skip if no API key)",
     )
     parser.add_argument(
