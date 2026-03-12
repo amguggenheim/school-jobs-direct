@@ -168,6 +168,21 @@
       font-weight: 600;
     }
     .key-form button:hover { background: #44403c; }
+    @media (max-width: 768px) {
+      body { padding: 12px; }
+      .stats-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+      .stat-value { font-size: 1.4rem; }
+      .section { padding: 16px 14px; }
+      .header-row { flex-direction: column; align-items: stretch; gap: 8px; }
+      table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; font-size: 12px; }
+      th, td { padding: 8px 6px; }
+      .alert-box { word-break: break-word; font-size: 12px; }
+      .key-form { max-width: calc(100vw - 32px); }
+    }
+    @media (max-width: 400px) {
+      .stats-grid { grid-template-columns: 1fr 1fr; }
+      .stat-value { font-size: 1.2rem; }
+    }
   </style>
 </head>
 <body>

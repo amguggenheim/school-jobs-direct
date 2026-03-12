@@ -918,12 +918,55 @@ td[data-tip]:hover::after {
   #content { padding: 16px 14px; overflow-x: hidden; }
   #topbar { padding: 0 14px; }
   .stats-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+  .stat-value { font-size: 1.4rem; }
   .section { padding: 16px 14px; }
   table { font-size: 12px; }
-  th, td { padding: 8px 10px; }
+  th, td { padding: 8px 6px; }
   .key-form { padding: 32px 24px; }
-  /* All bare tables get a scroll wrapper via JS; this catches any stragglers */
+
+  /* Horizontal scroll for all tables in sections */
   .section table, .section > table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+  /* Header row: stack vertically on mobile */
+  .header-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  .header-row > div:last-child { display: flex; gap: 8px; }
+
+  /* Topbar: prevent overflow */
+  #topbar { height: auto; min-height: 48px; flex-wrap: wrap; gap: 6px; padding-top: 8px; padding-bottom: 8px; }
+  .topbar-right { gap: 6px; flex-wrap: wrap; }
+  #health-badge { font-size: 11px; padding: 4px 10px; }
+  .scrape-running-indicator { font-size: 11px; padding: 4px 8px; }
+
+  /* Alert boxes: word wrap */
+  .alert-box { word-break: break-word; font-size: 12px; padding: 10px 12px; }
+
+  /* Badges wrap in district rows */
+  .badge { font-size: 10px; padding: 2px 6px; margin-bottom: 2px; }
+  .rescrape-btn { font-size: 13px; margin-left: 2px; }
+
+  /* Error modal: full-width on mobile */
+  .error-modal-box { padding: 20px; width: 95%; max-width: none; }
+  .error-modal-body { font-size: 12px; max-height: 50vh; }
+
+  /* Analytics query panel */
+  .query-input-row { flex-direction: column; }
+  .query-input-row button { width: 100%; }
+  .starter-chips { gap: 6px; }
+  .starter-chip { font-size: 11px; padding: 4px 10px; }
+
+  /* Buttons: full-width on very small screens */
+  .btn { font-size: 13px; padding: 8px 14px; }
+}
+
+/* Very small screens (phones in portrait) */
+@media (max-width: 400px) {
+  .stats-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat-card { padding: 14px 16px; }
+  .stat-value { font-size: 1.2rem; }
+  .stat-label { font-size: 10px; }
+  .section h2 { font-size: 14px; }
+  th, td { padding: 6px 4px; font-size: 11px; }
+  .badge { font-size: 9px; }
 }
 
 /* PDF drop-zone hover (moved from inline) */

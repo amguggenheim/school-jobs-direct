@@ -995,10 +995,11 @@ function renderScrape(data) {
       <td><span class="badge badge-orange">${esc(j.reason)}</span></td>
     </tr>`).join('');
     document.getElementById('excluded-jobs-body').innerHTML = `
-      <table>
+      <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
+      <table style="min-width:420px;">
         <thead><tr><th>Title</th><th>District</th><th>Exclusion Reason</th></tr></thead>
         <tbody>${rows}</tbody>
-      </table>`;
+      </table></div>`;
   }
 
   // Missing locations
@@ -1011,10 +1012,11 @@ function renderScrape(data) {
       <td>${esc(j.district)}</td>
     </tr>`).join('');
     document.getElementById('missing-locations-body').innerHTML = `
-      <table>
+      <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
+      <table style="min-width:320px;">
         <thead><tr><th>Title</th><th>District</th></tr></thead>
         <tbody>${rows}</tbody>
-      </table>`;
+      </table></div>`;
   }
 
   // Footer

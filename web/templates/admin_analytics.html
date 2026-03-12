@@ -73,6 +73,18 @@
       padding: 40px;
       color: #666;
     }
+    @media (max-width: 768px) {
+      body { padding: 12px; }
+      .stats-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+      .stat-value { font-size: 1.4rem; }
+      .chart { padding: 16px; }
+      table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      th, td { padding: 8px 6px; font-size: 13px; }
+    }
+    @media (max-width: 400px) {
+      .stats-grid { grid-template-columns: 1fr 1fr; }
+      .stat-value { font-size: 1.2rem; }
+    }
   </style>
 </head>
 <body>
