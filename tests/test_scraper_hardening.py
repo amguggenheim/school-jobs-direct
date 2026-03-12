@@ -41,6 +41,7 @@ def _make_db():
     db.set_district_needs_repair.return_value = None
     db.get_interrupted_jobs.return_value = []
     db.get_districts_needing_repair.return_value = []
+    db.get_all_district_base_delays.return_value = {}
     # transaction() context manager
     ctx = MagicMock()
     ctx.__enter__ = MagicMock(return_value=MagicMock())
@@ -55,10 +56,17 @@ def _make_orch(db=None):
     return ScrapeOrchestrator(db, Path("/fake/project"))
 
 
-def _make_listing(title="Math Teacher", url="https://example.com/job/1", location="Denver"):
+_LISTING_COUNTER = 0
+
+def _make_listing(title=None, url="https://example.com/job/1", location="Denver"):
     """Build a mock listing with title, url, location attributes."""
+    global _LISTING_COUNTER
     lst = MagicMock()
-    lst.title = title
+    if title is None:
+        _LISTING_COUNTER += 1
+        lst.title = f"Job Title {_LISTING_COUNTER}"
+    else:
+        lst.title = title
     lst.url = url
     lst.location = location
     return lst

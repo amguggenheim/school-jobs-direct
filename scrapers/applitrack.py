@@ -64,6 +64,20 @@ class AppliTrackScraper(BaseScraper):
 
     def fetch_listings(self) -> list[JobListing]:
         base = self.applitrack_url.rstrip("/") + "/"
+
+        # ── Probe 1: Try SPA JSON API first (fast, clean data) ────────
+        # Newer AppliTrack sites serve a React SPA backed by a REST API.
+        # Checking this first avoids heavy HTML parsing when available.
+        try:
+            listings = self._try_spa_api_fallback(base)
+            if listings:
+                logger.info("[%s] Found %d listings via SPA API",
+                            self.district_name, len(listings))
+                return listings
+        except Exception as exc:
+            logger.debug("[%s] SPA API probe failed: %s", self.district_name, exc)
+
+        # ── Probe 2: Classic Output.asp HTML ──────────────────────────
         output_url = base + "jobpostings/Output.asp?all=1"
 
         try:
@@ -78,19 +92,11 @@ class AppliTrackScraper(BaseScraper):
 
         has_markers = "VacanciesAreOnThisPage" in html or "applyFor" in html
 
-        # ── Fallback chain for newer AppliTrack variants ──────────────
-        # Some districts migrated to a landing page (categories only) or
-        # an SPA shell (<div id="root"></div>). Try alternate URLs.
+        # ── Probe 3: default.aspx fallback ────────────────────────────
         if not has_markers:
             listings = self._try_default_aspx_fallback(base)
             if listings:
                 logger.info("[%s] Found %d listings via default.aspx fallback",
-                            self.district_name, len(listings))
-                return listings
-
-            listings = self._try_spa_api_fallback(base)
-            if listings:
-                logger.info("[%s] Found %d listings via SPA API fallback",
                             self.district_name, len(listings))
                 return listings
 

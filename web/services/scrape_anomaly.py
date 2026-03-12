@@ -86,6 +86,21 @@ def check_anomalies(
             _fire_webhook(alerts)
             return "degraded"
 
+    # Check 4: Title diversity (catches "Loading..." or template injection)
+    if raw_listings and len(raw_listings) >= 5:
+        titles = [getattr(l, "title", "") for l in raw_listings]
+        unique_count = len(set(titles))
+        unique_ratio = unique_count / len(titles)
+        if unique_ratio < 0.3:
+            most_common = max(set(titles), key=titles.count)
+            alerts.append(
+                f"**{district}**: {len(raw_listings)} listings but only "
+                f"{unique_count} unique titles ({unique_ratio:.0%}) — "
+                f"most common: '{most_common[:50]}'"
+            )
+            _fire_webhook(alerts)
+            return "degraded"
+
     if alerts:
         _fire_webhook(alerts)
         return "anomaly"

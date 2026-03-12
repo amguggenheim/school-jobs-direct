@@ -93,7 +93,7 @@ class BaseScraper(ABC):
         self.timeout = scraping_settings.get("request_timeout_seconds", 30)
         self.user_agent = scraping_settings.get("user_agent", _random_ua())
         self.max_retries = scraping_settings.get("max_retries", 2)
-        self._base_delay = 1.0  # seconds — increases on 429
+        self._base_delay = scraping_settings.get("initial_base_delay", 1.0)
         self.session = requests.Session()
         self.session.headers.update({
             "User-Agent": self.user_agent,

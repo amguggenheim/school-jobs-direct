@@ -55,6 +55,8 @@ def _make_db():
     db.upsert_job_cur.return_value = False  # default: no new jobs
     db.deactivate_missing_jobs.return_value = None
     db.update_district_url.return_value = None
+    db.get_all_district_base_delays.return_value = {}
+    db.get_districts_needing_repair.return_value = []
     # transaction() context manager
     ctx = MagicMock()
     ctx.__enter__ = MagicMock(return_value=MagicMock())

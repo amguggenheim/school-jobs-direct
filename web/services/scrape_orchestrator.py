@@ -115,6 +115,38 @@ def _scraper_requires_browser(scraper_type: str) -> bool:
     except (ImportError, AttributeError):
         return False
 
+def _check_fingerprint_regression(
+    district: str, prev: dict, current: dict,
+) -> None:
+    """Log warnings if structural fingerprint regressed significantly."""
+    # Location coverage dropped >30%
+    prev_loc = prev.get("location_coverage_pct", 1.0)
+    curr_loc = current.get("location_coverage_pct", 1.0)
+    if prev_loc > 0.5 and curr_loc < prev_loc * 0.7:
+        logger.warning(
+            "[%s] FINGERPRINT: location coverage dropped %.0f%% → %.0f%%",
+            district, prev_loc * 100, curr_loc * 100,
+        )
+
+    # Title diversity dropped >30%
+    prev_div = prev.get("title_diversity_ratio", 1.0)
+    curr_div = current.get("title_diversity_ratio", 1.0)
+    if prev_div > 0.5 and curr_div < prev_div * 0.7:
+        logger.warning(
+            "[%s] FINGERPRINT: title diversity dropped %.0f%% → %.0f%%",
+            district, prev_div * 100, curr_div * 100,
+        )
+
+    # Avg title length changed dramatically (>50%)
+    prev_len = prev.get("avg_title_len", 0)
+    curr_len = current.get("avg_title_len", 0)
+    if prev_len > 10 and abs(curr_len - prev_len) / prev_len > 0.5:
+        logger.warning(
+            "[%s] FINGERPRINT: avg title length changed %.1f → %.1f",
+            district, prev_len, curr_len,
+        )
+
+
 # Max parallel lightweight scrapers
 LIGHTWEIGHT_MAX_WORKERS = 5
 
@@ -262,6 +294,12 @@ class ScrapeOrchestrator:
             except Exception:
                 self._avg_durations = {}
 
+            # Load persistent rate-limit delays
+            try:
+                self._district_delays = self.db.get_all_district_base_delays()
+            except Exception:
+                self._district_delays = {}
+
             # Circuit breaker: skip districts marked as needing repair,
             # but auto-retry up to 2 per cycle if cooldown (24h) has elapsed.
             try:
@@ -300,7 +338,13 @@ class ScrapeOrchestrator:
                     "url": dist["url"],
                     "scraper": dist["scraper"],
                 }
-                ds = DistrictScraper(district_config, scraping_settings, self.db, title_patterns)
+                # Per-district rate-limit delay from previous cycle
+                dist_settings = dict(scraping_settings)
+                saved_delay = self._district_delays.get(dist["name"])
+                if saved_delay and saved_delay > 1.0:
+                    dist_settings["initial_base_delay"] = saved_delay
+                    logger.debug("[%s] Starting with saved base_delay=%.1f", dist["name"], saved_delay)
+                ds = DistrictScraper(district_config, dist_settings, self.db, title_patterns)
                 ds._avg_duration = self._avg_durations.get(dist["name"])
                 if ds.is_heavyweight:
                     heavyweight.append(ds)
@@ -450,6 +494,19 @@ class ScrapeOrchestrator:
                 sig = "|".join(sorted(f"{l.title}:{l.location}" for l in raw_listings))
                 content_hash = hashlib.md5(sig.encode()).hexdigest()[:12]
 
+            # Compute structural fingerprint for format-change detection
+            fingerprint = {}
+            if raw_listings:
+                titles = [l.title for l in raw_listings]
+                locs_filled = sum(1 for l in raw_listings if l.location and l.location.strip())
+                fingerprint = {
+                    "unique_titles": len(set(titles)),
+                    "total_listings": len(raw_listings),
+                    "avg_title_len": round(sum(len(t) for t in titles) / len(titles), 1),
+                    "location_coverage_pct": round(locs_filled / len(raw_listings), 2),
+                    "title_diversity_ratio": round(len(set(titles)) / len(titles), 2),
+                }
+
             # Atomically commit all jobs + scrape log for this district.
             # If any DB write fails the whole district is rolled back — no
             # half-committed district data.
@@ -467,6 +524,8 @@ class ScrapeOrchestrator:
                     duration_seconds=duration,
                     status=run_status,
                     content_hash=content_hash,
+                    scraper_type=scraper.scraper_type,
+                    fingerprint=fingerprint,
                 )
 
             # Stale content detection: warn if page content unchanged for 30+ days
@@ -481,8 +540,29 @@ class ScrapeOrchestrator:
                         )
                 except Exception as exc:
                     logger.debug("Content hash age check failed for %s: %s", name, exc)
+
+            # Fingerprint regression: warn if structural properties changed significantly
+            if fingerprint:
+                try:
+                    prev_fp = self.db.get_previous_fingerprint(name)
+                    if prev_fp:
+                        _check_fingerprint_regression(name, prev_fp, fingerprint)
+                except Exception as exc:
+                    logger.debug("Fingerprint regression check failed for %s: %s", name, exc)
+
             with result._lock:
                 result.total_new_jobs += new_this_district
+
+            # Persist rate-limit delay for next cycle
+            try:
+                final_delay = getattr(scraper_obj, "_base_delay", 1.0)
+                if final_delay > 1.0:
+                    self.db.set_district_base_delay(name, final_delay)
+                elif name in getattr(self, "_district_delays", {}):
+                    # Was elevated, now recovered — reset
+                    self.db.set_district_base_delay(name, 1.0)
+            except Exception as exc:
+                logger.debug("Failed to persist base_delay for %s: %s", name, exc)
 
             # Self-heal: if this was a circuit-broken district that found
             # jobs on retry, auto-clear the repair flag.
@@ -516,6 +596,7 @@ class ScrapeOrchestrator:
                 district=name,
                 errors=error_msg,
                 duration_seconds=duration,
+                scraper_type=scraper.scraper_type,
             )
             # Keep existing jobs active — don't wipe on transient failure
             self._preserve_jobs_on_failure(name)
@@ -530,6 +611,7 @@ class ScrapeOrchestrator:
                 district=name,
                 errors=error_msg,
                 duration_seconds=duration,
+                scraper_type=scraper.scraper_type,
             )
             self._preserve_jobs_on_failure(name)
 
@@ -543,6 +625,7 @@ class ScrapeOrchestrator:
                 district=name,
                 errors=error_msg,
                 duration_seconds=duration,
+                scraper_type=scraper.scraper_type,
             )
             self._preserve_jobs_on_failure(name)
 

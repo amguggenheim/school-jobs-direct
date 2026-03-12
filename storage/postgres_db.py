@@ -441,6 +441,22 @@ class PostgresDB:
                 ADD COLUMN IF NOT EXISTS diagnosed_at TIMESTAMP;
             """)
 
+            # Scrape runs: scraper type for vendor-wide failure tracking
+            cur.execute("""
+                ALTER TABLE scrape_runs
+                ADD COLUMN IF NOT EXISTS scraper_type TEXT DEFAULT '';
+            """)
+            # Scrape runs: structural fingerprint for format-change detection
+            cur.execute("""
+                ALTER TABLE scrape_runs
+                ADD COLUMN IF NOT EXISTS fingerprint JSONB DEFAULT '{}';
+            """)
+            # Districts: persistent rate-limit memory
+            cur.execute("""
+                ALTER TABLE districts
+                ADD COLUMN IF NOT EXISTS last_base_delay REAL DEFAULT 1.0;
+            """)
+
             # Salary rules: audit override storage
             cur.execute("""
                 ALTER TABLE salary_rules
@@ -1117,20 +1133,24 @@ class PostgresDB:
 
     _LOG_SCRAPE_RUN_SQL = """
         INSERT INTO scrape_runs
-            (run_time, district, jobs_found, jobs_matched, new_jobs, errors, duration_seconds, status, content_hash)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s);
+            (run_time, district, jobs_found, jobs_matched, new_jobs, errors,
+             duration_seconds, status, content_hash, scraper_type, fingerprint)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
     """
 
     def _log_scrape_run_exec(
         self, cur, district: str, jobs_found: int, jobs_matched: int,
         new_jobs: int, errors: str, duration_seconds: float, status: str,
-        content_hash: str = "",
+        content_hash: str = "", scraper_type: str = "",
+        fingerprint: dict | None = None,
     ) -> None:
+        import json as _json
         if not status:
             status = "fail" if errors else "success"
         cur.execute(self._LOG_SCRAPE_RUN_SQL, (
             _now(), district, jobs_found, jobs_matched,
             new_jobs, errors, duration_seconds, status, content_hash,
+            scraper_type, _json.dumps(fingerprint or {}),
         ))
 
     def log_scrape_run(
@@ -1143,12 +1163,15 @@ class PostgresDB:
         duration_seconds: float = 0.0,
         status: str = "",
         content_hash: str = "",
+        scraper_type: str = "",
+        fingerprint: dict | None = None,
     ) -> None:
         """Record a single scrape run."""
         with self._cursor() as cur:
             self._log_scrape_run_exec(
                 cur, district, jobs_found, jobs_matched,
                 new_jobs, errors, duration_seconds, status, content_hash,
+                scraper_type, fingerprint,
             )
 
     def log_scrape_run_cur(
@@ -1162,11 +1185,14 @@ class PostgresDB:
         duration_seconds: float = 0.0,
         status: str = "",
         content_hash: str = "",
+        scraper_type: str = "",
+        fingerprint: dict | None = None,
     ) -> None:
         """Log a scrape run using an externally provided cursor (for transactions)."""
         self._log_scrape_run_exec(
             cur, district, jobs_found, jobs_matched,
             new_jobs, errors, duration_seconds, status, content_hash,
+            scraper_type, fingerprint,
         )
 
     def get_content_hash_age(self, district: str) -> Optional[int]:
@@ -1192,6 +1218,44 @@ class PostgresDB:
             from datetime import timezone
             last_changed = last_changed.replace(tzinfo=timezone.utc)
         return (now - last_changed).days
+
+    # ------------------------------------------------------------------
+    # Rate-limit memory
+    # ------------------------------------------------------------------
+
+    def get_all_district_base_delays(self) -> Dict[str, float]:
+        """Return per-district base_delay for all districts with elevated delays."""
+        sql = "SELECT name, last_base_delay FROM districts WHERE last_base_delay > 1.0"
+        with self._cursor() as cur:
+            cur.execute(sql)
+            return {row[0]: row[1] for row in cur.fetchall()}
+
+    def set_district_base_delay(self, district: str, delay: float) -> None:
+        """Persist the rate-limit base_delay for a district."""
+        sql = "UPDATE districts SET last_base_delay = %s WHERE name = %s"
+        with self._cursor() as cur:
+            cur.execute(sql, (delay, district))
+
+    # ------------------------------------------------------------------
+    # Fingerprint regression
+    # ------------------------------------------------------------------
+
+    def get_previous_fingerprint(self, district: str) -> Optional[dict]:
+        """Return the fingerprint from the most recent successful scrape run."""
+        import json as _json
+        sql = r"""
+            SELECT fingerprint FROM scrape_runs
+            WHERE district = %s AND status = 'success'
+              AND fingerprint IS NOT NULL AND fingerprint::text != '{}'
+            ORDER BY run_time DESC LIMIT 1 OFFSET 1
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district,))
+            row = cur.fetchone()
+        if not row or not row[0]:
+            return None
+        fp = row[0]
+        return fp if isinstance(fp, dict) else _json.loads(fp)
 
     def get_district_intelligence(self) -> Dict[str, Dict[str, Any]]:
         """Return per-district maintenance intelligence in a single query.
