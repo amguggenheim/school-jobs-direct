@@ -1297,6 +1297,8 @@ function switchSalarySubtab(name) {
 }
 
 // ── Drag-and-drop ─────────────────────────────────────────────────────────
+let _dragScrollInterval = null;
+
 function _onRowDragStart(e, row) {
   row.classList.add('dragging');
   e.dataTransfer.effectAllowed = 'move';
@@ -1304,14 +1306,41 @@ function _onRowDragStart(e, row) {
 }
 function _onRowDragEnd(e, row) {
   row.classList.remove('dragging');
+  if (_dragScrollInterval) clearInterval(_dragScrollInterval);
+  _dragScrollInterval = null;
 }
 function _onSubtabDragOver(e) {
   e.preventDefault();
   e.dataTransfer.dropEffect = 'move';
   e.currentTarget.classList.add('drag-over');
+
+  // Auto-scroll container if drag is near top/bottom
+  const container = e.currentTarget;
+  const rect = container.getBoundingClientRect();
+  const scrollThreshold = 40;
+  const scrollSpeed = 8;
+
+  if (e.clientY - rect.top < scrollThreshold && container.scrollTop > 0) {
+    if (!_dragScrollInterval) {
+      _dragScrollInterval = setInterval(() => {
+        container.scrollTop = Math.max(0, container.scrollTop - scrollSpeed);
+      }, 16);
+    }
+  } else if (rect.bottom - e.clientY < scrollThreshold && container.scrollTop < container.scrollHeight - container.clientHeight) {
+    if (!_dragScrollInterval) {
+      _dragScrollInterval = setInterval(() => {
+        container.scrollTop = Math.min(container.scrollHeight - container.clientHeight, container.scrollTop + scrollSpeed);
+      }, 16);
+    }
+  } else if (_dragScrollInterval) {
+    clearInterval(_dragScrollInterval);
+    _dragScrollInterval = null;
+  }
 }
 function _onSubtabDragLeave(e) {
   e.currentTarget.classList.remove('drag-over');
+  if (_dragScrollInterval) clearInterval(_dragScrollInterval);
+  _dragScrollInterval = null;
 }
 async function _onSubtabDrop(e) {
   e.preventDefault();
