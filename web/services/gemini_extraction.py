@@ -274,7 +274,24 @@ def _sanitize_gemini_response(raw: dict) -> dict:
     cleaned = {k: v for k, v in raw.items() if k in _GEMINI_TOP_KEYS}
 
     if "years" in cleaned and isinstance(cleaned["years"], list):
-        cleaned["years"] = [_sanitize_year_entry(e) for e in cleaned["years"] if isinstance(e, dict)]
+        years_list = [_sanitize_year_entry(e) for e in cleaned["years"] if isinstance(e, dict)]
+        # Dedup by school_year: if duplicates, merge schedules and keep first entry's metadata
+        seen: dict[str, dict] = {}
+        for year_entry in years_list:
+            sy = year_entry.get("school_year", "")
+            if sy in seen:
+                # Merge schedules if both exist
+                if "schedule" in year_entry and "schedule" in seen[sy]:
+                    # Concat and deduplicate schedule rows (by [exp, lane])
+                    existing_rows = seen[sy]["schedule"]
+                    new_rows = year_entry["schedule"]
+                    row_keys = {(r[0], r[1]): r for r in existing_rows}
+                    for row in new_rows:
+                        if (row[0], row[1]) not in row_keys:
+                            existing_rows.append(row)
+            else:
+                seen[sy] = year_entry
+        cleaned["years"] = list(seen.values())
 
     extra = set(raw.keys()) - _GEMINI_TOP_KEYS
     if extra:
@@ -425,10 +442,15 @@ def _parse_gemini_json(text: str, sidecar_path: "Path | None" = None,
         for i in range(lo, hi):
             marker = ">>>" if i == exc.lineno - 1 else "   "
             ctx.append(f"  {marker} {i + 1}: {lines[i]}")
+    # ── Provide helpful error message ──
+    hint = ""
+    if "Expecting ',' delimiter" in str(exc.msg):
+        hint = "\n\nNote: This error often occurs if the PDF has duplicate school years or malformed salary data. Try re-uploading the PDF."
     raise ValueError(
         f"Gemini JSON parse error at line {exc.lineno}, col {exc.colno}: {exc.msg}\n"
         + ("\n".join(ctx) + "\n" if ctx else "")
         + f"--- raw (first 400 chars) ---\n{original[:400]}"
+        + hint
     ) from exc
 
 
