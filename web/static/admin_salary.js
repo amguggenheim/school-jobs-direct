@@ -2343,15 +2343,17 @@ async function saveDistrictEdits() {
 }
 
 async function confirmDeleteDistrict() {
-  const first = confirm(`Delete ALL salary data for "${_currentDistrict}"?\n\nThis removes:\n  • All salary schedule rows\n  • Rules & stipends\n  • Version history\n\nClick OK to proceed to final confirmation.`);
+  const first = confirm(`Delete ${_currentSchoolYear} data for "${_currentDistrict}"?\n\nThis removes:\n  • Salary schedule rows for ${_currentSchoolYear}\n  • Rules & stipends for this year\n\nOther years' data is preserved.\n\nClick OK to proceed to final confirmation.`);
   if (!first) return;
-  const confirm2 = window.confirm(`FINAL CONFIRMATION\n\nType-check: you are about to permanently delete all salary data for:\n\n"${_currentDistrict}"\n\nClick OK to delete.`);
+  const confirm2 = window.confirm(`FINAL CONFIRMATION\n\nYou are about to permanently delete all ${_currentSchoolYear} salary data for:\n\n"${_currentDistrict}"\n\nClick OK to delete.`);
   if (!confirm2) return;
 
   const errEl = document.getElementById('detail-error');
   errEl.style.display = 'none';
   try {
-    const resp = await fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(_currentDistrict)}`, {
+    const url = new URL(`/api/admin/salary-wizard/district/${encodeURIComponent(_currentDistrict)}`, window.location.origin);
+    url.searchParams.set('school_year', _currentSchoolYear);
+    const resp = await fetch(url, {
       method: 'DELETE',
       headers: { 'X-Admin-Key': adminKey },
     });
