@@ -1254,7 +1254,10 @@ function _renderArchiveTree(archived) {
           <span class="folder-icon">▾</span>
           <span style="font-weight:600;font-size:13px;">${esc(folder)}</span>
           <span style="font-size:11px;color:#888;margin-left:4px;">(${folderItems.length})</span>
-          <button onclick="event.stopPropagation();_deleteArchiveFolder('${esc(folder)}')" style="margin-left:auto;background:none;border:none;font-size:11px;color:#c53030;cursor:pointer;padding:2px 6px;" title="Delete folder">✕</button>
+          <div style="margin-left:auto;display:flex;gap:4px;">
+            <button onclick="event.stopPropagation();_renameArchiveFolder('${esc(folder)}')" style="background:none;border:none;font-size:11px;color:#3a5a78;cursor:pointer;padding:2px 6px;" title="Rename folder">✏️</button>
+            <button onclick="event.stopPropagation();_deleteArchiveFolder('${esc(folder)}')" style="background:none;border:none;font-size:11px;color:#c53030;cursor:pointer;padding:2px 6px;" title="Delete folder">✕</button>
+          </div>
         </div>
         <div id="${folderId}" class="archive-folder-body salary-subtab-drop ${collapsed}" data-status="archived" data-folder="${esc(folder)}"
           ondragover="_onSubtabDragOver(event)" ondragleave="_onSubtabDragLeave(event)" ondrop="_onSubtabDrop(event)">
@@ -1406,6 +1409,44 @@ function _createArchiveFolder() {
     renderSalary(_lastSalaryData);
   }
   switchSalarySubtab('archived');
+}
+
+function _renameArchiveFolder(oldName) {
+  const newName = prompt(`Rename folder "${oldName}" to:`, oldName);
+  if (!newName || !newName.trim() || newName.trim() === oldName) return;
+  const cleanNewName = newName.trim();
+
+  if (_lastSalaryData) {
+    // Update all items with old folder name to new folder name
+    const itemsToUpdate = _lastSalaryData.districts.filter(d => d.status === 'archived' && d.archive_folder === oldName);
+    itemsToUpdate.forEach(d => { d.archive_folder = cleanNewName; });
+
+    // Update folder list
+    const idx = _archiveFolders.indexOf(oldName);
+    if (idx >= 0) _archiveFolders[idx] = cleanNewName;
+    _archiveFolders.sort();
+    if (_lastSalaryData.archive_folders) {
+      const idx2 = _lastSalaryData.archive_folders.indexOf(oldName);
+      if (idx2 >= 0) _lastSalaryData.archive_folders[idx2] = cleanNewName;
+    }
+
+    // Persist all changes
+    itemsToUpdate.forEach(d => {
+      fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(d.district_name)}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+        body: JSON.stringify({ status: 'archived', school_year: d.school_year, archive_folder: cleanNewName })
+      }).catch(() => {});
+    });
+
+    // Also update collapsed state
+    if (_collapsedFolders[oldName] !== undefined) {
+      _collapsedFolders[cleanNewName] = _collapsedFolders[oldName];
+      delete _collapsedFolders[oldName];
+    }
+
+    renderSalary(_lastSalaryData);
+  }
 }
 
 function _deleteArchiveFolder(folder) {

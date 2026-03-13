@@ -1039,5 +1039,11 @@ td[data-tip]:hover::after {
   border-top: none;
   border-radius: 0 0 6px 6px;
   padding: 8px;
+  background: #fafbfc;
+  transition: background .15s;
 }
 .archive-folder-body.collapsed { display: none; }
+.archive-folder-body.drag-over {
+  background: #f0f9ff;
+  border-color: #90cdf4;
+}
