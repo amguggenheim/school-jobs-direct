@@ -551,14 +551,14 @@
 
             </div>
 
-            <!-- ── Sub-tabs: Staged / Salary Calc / Archive ── -->
+            <!-- ── Sub-tabs: Staged / Salary/ROI Calculators / Archive ── -->
             <div class="section" style="margin-top:12px;">
               <div id="salary-subtabs" style="display:flex;gap:0;border-bottom:2px solid #d6cbbf;margin-bottom:16px;">
                 <button class="salary-subtab active" data-subtab="staged" onclick="switchSalarySubtab('staged')">
                   Staged <span id="subtab-count-staged" style="font-size:11px;font-weight:400;color:#888;margin-left:4px;"></span>
                 </button>
                 <button class="salary-subtab" data-subtab="active" onclick="switchSalarySubtab('active')">
-                  Salary Calc <span id="subtab-count-active" style="font-size:11px;font-weight:400;color:#888;margin-left:4px;"></span>
+                  Salary/ROI Calculators <span id="subtab-count-active" style="font-size:11px;font-weight:400;color:#888;margin-left:4px;"></span>
                 </button>
                 <button class="salary-subtab" data-subtab="archived" onclick="switchSalarySubtab('archived')">
                   Archive <span id="subtab-count-archived" style="font-size:11px;font-weight:400;color:#888;margin-left:4px;"></span>
@@ -568,7 +568,7 @@
               <!-- Staged panel -->
               <div id="salary-subpanel-staged" class="salary-subpanel">
                 <div style="font-size:13px;color:#6b5c4d;margin-bottom:12px;">
-                  Newly extracted data lands here. Drag items to <strong>Salary Calc</strong> or <strong>Archive</strong> when ready.
+                  Newly extracted data lands here. Drag items to <strong>Salary/ROI Calculators</strong> or <strong>Archive</strong> when ready.
                 </div>
                 <div id="salary-staged-body" class="salary-subtab-drop"
                   data-status="staged"
@@ -578,7 +578,7 @@
                 </div>
               </div>
 
-              <!-- Salary Calc panel -->
+              <!-- Salary/ROI Calculators panel -->
               <div id="salary-subpanel-active" class="salary-subpanel" style="display:none;">
                 <div style="font-size:13px;color:#6b5c4d;margin-bottom:12px;">
                   Production data — feeds the public salary calculator.
