@@ -1088,12 +1088,20 @@ async function loadSalary(force) {
   }
 }
 
+// ── Salary table sort state ───────────────────────────────────────────────
+let _lastSalaryData = null;
+let _salarySortCol = 'updated_at';
+let _salarySortDir = 'desc';
+let _activeSalarySubtab = 'staged';
+let _archiveFolders = [];       // known folder names
+let _collapsedFolders = {};     // folder name → true/false
+
 function renderSalary(data) {
   _lastSalaryData = data;
-  // Sort districts
-  const districts = [...(data.districts || [])].sort((a, b) => {
+  _archiveFolders = data.archive_folders || [];
+
+  const allDistricts = [...(data.districts || [])].sort((a, b) => {
     let av = a[_salarySortCol], bv = b[_salarySortCol];
-    // Parse date strings for updated_at
     if (_salarySortCol === 'updated_at') {
       av = av ? new Date(av.replace(' MT', '')) : new Date(0);
       bv = bv ? new Date(bv.replace(' MT', '')) : new Date(0);
@@ -1104,98 +1112,70 @@ function renderSalary(data) {
     if (av > bv) return _salarySortDir === 'asc' ? 1 : -1;
     return 0;
   });
-  const districtCount = data.district_count || 0;
-  const totalRows = districts.reduce((s, d) => s + (d.row_count || 0), 0);
-  const issueCount = districts.filter(d => d.audit_status !== 'OK').length;
 
+  const staged   = allDistricts.filter(d => d.status === 'staged');
+  const active   = allDistricts.filter(d => d.status === 'active' || !d.status);
+  const archived = allDistricts.filter(d => d.status === 'archived');
+
+  // Stats
+  const totalRows = allDistricts.reduce((s, d) => s + (d.row_count || 0), 0);
+  const issueCount = allDistricts.filter(d => d.audit_status !== 'OK').length;
   document.getElementById('salary-stats-grid').innerHTML = `
     <div class="stat-card">
       <div class="stat-label">Districts with Data</div>
-      <div class="stat-value">${districtCount}</div>
+      <div class="stat-value">${data.district_count || 0}</div>
+    </div>
+    <div class="stat-card" style="${staged.length ? 'border-color:#fbbf24;' : ''}">
+      <div class="stat-label">Staged</div>
+      <div class="stat-value">${staged.length}</div>
     </div>
     <div class="stat-card">
-      <div class="stat-label">Total Salary Rows</div>
-      <div class="stat-value">${totalRows.toLocaleString()}</div>
-    </div>
-    <div class="stat-card ${issueCount > 0 ? 'warn' : ''}">
-      <div class="stat-label">Flagged Districts</div>
-      <div class="stat-value">${issueCount}</div>
+      <div class="stat-label">Production</div>
+      <div class="stat-value">${active.length}</div>
     </div>
     <div class="stat-card">
-      <div class="stat-label">Districts with Rules</div>
-      <div class="stat-value">${districts.filter(d => d.has_rules).length}</div>
+      <div class="stat-label">Archived</div>
+      <div class="stat-value">${archived.length}</div>
     </div>`;
 
+  // Update sub-tab counts
+  const cs = document.getElementById('subtab-count-staged');
+  const ca = document.getElementById('subtab-count-active');
+  const cr = document.getElementById('subtab-count-archived');
+  if (cs) cs.textContent = staged.length ? `(${staged.length})` : '';
+  if (ca) ca.textContent = active.length ? `(${active.length})` : '';
+  if (cr) cr.textContent = archived.length ? `(${archived.length})` : '';
+
+  // Render each sub-panel
+  _renderSalaryTable('salary-staged-body', staged, 'staged');
+  _renderSalaryTable('salary-active-body', active, 'active');
+  _renderArchiveTree(archived);
+}
+
+function _renderSalaryTable(containerId, districts, status) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+
   if (!districts.length) {
-    document.getElementById('salary-district-body').innerHTML =
-      '<p class="section-empty">No salary data in database yet. Use the Salary Wizard to import data.</p>';
+    el.innerHTML = `<p style="color:#888;font-size:13px;padding:12px;">No ${status === 'staged' ? 'staged' : status === 'active' ? 'production' : 'archived'} data.</p>`;
     return;
   }
 
-  const rows = districts.map(d => {
-    const salRange = d.min_salary && d.max_salary
-      ? `$${Math.round(d.min_salary / 1000)}k – $${Math.round(d.max_salary / 1000)}k`
-      : '–';
-    const maxExp = d.max_experience != null ? d.max_experience + ' yrs' : '–';
-    const maxEntry = d.max_entry_experience != null ? d.max_entry_experience : '–';
-    const rulesBadge = d.has_rules
-      ? '<span class="badge badge-green">✓</span>'
-      : '<span class="badge badge-gray">–</span>';
-
-    let auditBadge;
-    if (d.audit_cleared_at) {
-      auditBadge = '<span class="badge badge-green" title="Manually cleared">✓ Cleared</span>';
-    } else if (d.audit_status === 'OK') {
-      auditBadge = '<span class="badge badge-green">OK</span>';
-    } else {
-      const n = (d.audit_issues || []).length;
-      auditBadge = `<span class="badge badge-orange">⚠ ${n} Issue${n !== 1 ? 's' : ''}</span>`;
-    }
-
-    const distNameJs = esc(d.district_name).replace(/'/g, "\\'");
-    const yearJs = esc(d.school_year || '').replace(/'/g, "\\'");
-    const isClean = d.audit_status === 'OK' || !!d.audit_cleared_at;
-    const rowStyle = isClean
-      ? 'cursor:pointer;border-left:3px solid #48bb78;background:#f0fdf4;'
-      : 'cursor:pointer;';
-    return `<tr style="${rowStyle}" onclick="openSalaryDetail('${distNameJs}', '${yearJs}')" title="Click to open visual auditor">
-      <td><strong>${esc(d.district_name)}</strong></td>
-      <td>${esc(d.school_year)}</td>
-      <td>${d.row_count}</td>
-      <td>${d.lane_count}</td>
-      <td>${maxExp}</td>
-      <td>${maxEntry}</td>
-      <td>${salRange}</td>
-      <td>${rulesBadge}</td>
-      <td>${auditBadge}</td>
-      <td style="font-size:11px;color:#6b5c4d;white-space:nowrap;">${esc(d.updated_at || '—')}</td>
-      <td><span style="color:#3a5a78;font-size:12px;white-space:nowrap;">View →</span></td>
-    </tr>`;
-  }).join('');
-
-  const _si = (col) => {
-    if (_salarySortCol !== col) return '<span style="color:#cbd5e0;margin-left:3px;">⇅</span>';
-    return _salarySortDir === 'asc'
-      ? '<span style="color:#4299e1;margin-left:3px;">▲</span>'
-      : '<span style="color:#4299e1;margin-left:3px;">▼</span>';
-  };
-  const _th = (col, label) =>
-    `<th style="cursor:pointer;user-select:none;white-space:nowrap;" onclick="sortSalaryTable('${col}')">${label}${_si(col)}</th>`;
-
-  document.getElementById('salary-district-body').innerHTML = `
+  const rows = districts.map(d => _buildDraggableRow(d)).join('');
+  el.innerHTML = `
     <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
     <table style="min-width:640px;">
       <thead><tr>
-        ${_th('district_name','District')}
-        ${_th('school_year','Year')}
-        ${_th('row_count','Rows')}
-        ${_th('lane_count','Lanes')}
-        ${_th('max_experience','Max Exp')}
-        ${_th('max_entry_experience','Max Entry')}
-        ${_th('min_salary','Salary Range')}
-        ${_th('has_rules','Rules')}
-        ${_th('audit_status','Audit')}
-        ${_th('updated_at','Updated')}
+        ${_salaryTh('district_name','District')}
+        ${_salaryTh('school_year','Year')}
+        ${_salaryTh('row_count','Rows')}
+        ${_salaryTh('lane_count','Lanes')}
+        ${_salaryTh('max_experience','Max Exp')}
+        ${_salaryTh('max_entry_experience','Max Entry')}
+        ${_salaryTh('min_salary','Salary Range')}
+        ${_salaryTh('has_rules','Rules')}
+        ${_salaryTh('audit_status','Audit')}
+        ${_salaryTh('updated_at','Updated')}
         <th></th>
       </tr></thead>
       <tbody>${rows}</tbody>
@@ -1203,10 +1183,96 @@ function renderSalary(data) {
     </div>`;
 }
 
-// ── Salary table sort state ───────────────────────────────────────────────
-let _lastSalaryData = null;
-let _salarySortCol = 'updated_at';
-let _salarySortDir = 'desc';
+function _buildDraggableRow(d) {
+  const salRange = d.min_salary && d.max_salary
+    ? `$${Math.round(d.min_salary / 1000)}k – $${Math.round(d.max_salary / 1000)}k`
+    : '–';
+  const maxExp = d.max_experience != null ? d.max_experience + ' yrs' : '–';
+  const maxEntry = d.max_entry_experience != null ? d.max_entry_experience : '–';
+  const rulesBadge = d.has_rules
+    ? '<span class="badge badge-green">✓</span>'
+    : '<span class="badge badge-gray">–</span>';
+
+  let auditBadge;
+  if (d.audit_cleared_at) {
+    auditBadge = '<span class="badge badge-green" title="Manually cleared">✓ Cleared</span>';
+  } else if (d.audit_status === 'OK') {
+    auditBadge = '<span class="badge badge-green">OK</span>';
+  } else {
+    const n = (d.audit_issues || []).length;
+    auditBadge = `<span class="badge badge-orange">⚠ ${n} Issue${n !== 1 ? 's' : ''}</span>`;
+  }
+
+  const distNameJs = esc(d.district_name).replace(/'/g, "\\'");
+  const yearJs = esc(d.school_year || '').replace(/'/g, "\\'");
+  const isClean = d.audit_status === 'OK' || !!d.audit_cleared_at;
+  const rowStyle = isClean
+    ? 'border-left:3px solid #48bb78;background:#f0fdf4;'
+    : '';
+
+  const dragData = JSON.stringify({district_name: d.district_name, school_year: d.school_year, status: d.status || 'active'});
+  return `<tr class="salary-drag-row" style="${rowStyle}"
+    draggable="true"
+    ondragstart="_onRowDragStart(event, this)"
+    ondragend="_onRowDragEnd(event, this)"
+    data-drag='${esc(dragData)}'
+    onclick="openSalaryDetail('${distNameJs}', '${yearJs}')" title="Drag to move · Click to open">
+    <td><strong>${esc(d.district_name)}</strong></td>
+    <td>${esc(d.school_year)}</td>
+    <td>${d.row_count}</td>
+    <td>${d.lane_count}</td>
+    <td>${maxExp}</td>
+    <td>${maxEntry}</td>
+    <td>${salRange}</td>
+    <td>${rulesBadge}</td>
+    <td>${auditBadge}</td>
+    <td style="font-size:11px;color:#6b5c4d;white-space:nowrap;">${esc(d.updated_at || '—')}</td>
+    <td><span style="color:#3a5a78;font-size:12px;white-space:nowrap;">View →</span></td>
+  </tr>`;
+}
+
+function _renderArchiveTree(archived) {
+  // Unfiled items (no archive_folder)
+  const unfiled = archived.filter(d => !d.archive_folder);
+  _renderSalaryTable('salary-archived-unfiled-body', unfiled, 'archived');
+
+  // Folder sections
+  const container = document.getElementById('archive-folders-container');
+  if (!container) return;
+
+  // Collect all known folders (from data + user-created)
+  const dataFolders = [...new Set(archived.filter(d => d.archive_folder).map(d => d.archive_folder))];
+  const allFolders = [...new Set([..._archiveFolders, ...dataFolders])].sort();
+
+  container.innerHTML = allFolders.map(folder => {
+    const folderItems = archived.filter(d => d.archive_folder === folder);
+    const collapsed = _collapsedFolders[folder] ? 'collapsed' : '';
+    const folderId = 'archive-folder-' + folder.replace(/[^a-zA-Z0-9]/g, '_');
+    return `
+      <div class="archive-folder-section">
+        <div class="archive-folder-header ${collapsed}" onclick="_toggleArchiveFolder('${esc(folder)}', this)">
+          <span class="folder-icon">▾</span>
+          <span style="font-weight:600;font-size:13px;">${esc(folder)}</span>
+          <span style="font-size:11px;color:#888;margin-left:4px;">(${folderItems.length})</span>
+          <button onclick="event.stopPropagation();_deleteArchiveFolder('${esc(folder)}')" style="margin-left:auto;background:none;border:none;font-size:11px;color:#c53030;cursor:pointer;padding:2px 6px;" title="Delete folder">✕</button>
+        </div>
+        <div id="${folderId}" class="archive-folder-body salary-subtab-drop ${collapsed}" data-status="archived" data-folder="${esc(folder)}"
+          ondragover="_onSubtabDragOver(event)" ondragleave="_onSubtabDragLeave(event)" ondrop="_onSubtabDrop(event)">
+          ${folderItems.length ? '' : '<p style="color:#888;font-size:12px;padding:8px;">Empty — drag items here</p>'}
+          ${folderItems.map(d => `<div style="overflow-x:auto;"><table style="min-width:640px;margin:0;"><tbody>${_buildDraggableRow(d)}</tbody></table></div>`).join('')}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function _salaryTh(col, label) {
+  const _si = (_salarySortCol !== col)
+    ? '<span style="color:#cbd5e0;margin-left:3px;">⇅</span>'
+    : (_salarySortDir === 'asc'
+      ? '<span style="color:#4299e1;margin-left:3px;">▲</span>'
+      : '<span style="color:#4299e1;margin-left:3px;">▼</span>');
+  return `<th style="cursor:pointer;user-select:none;white-space:nowrap;" onclick="sortSalaryTable('${col}')">${label}${_si}</th>`;
+}
 
 function sortSalaryTable(col) {
   if (_salarySortCol === col) {
@@ -1216,6 +1282,190 @@ function sortSalaryTable(col) {
     _salarySortDir = col === 'updated_at' ? 'desc' : 'asc';
   }
   if (_lastSalaryData) renderSalary(_lastSalaryData);
+}
+
+// ── Sub-tab switching ─────────────────────────────────────────────────────
+function switchSalarySubtab(name) {
+  _activeSalarySubtab = name;
+  document.querySelectorAll('.salary-subtab').forEach(b => b.classList.toggle('active', b.dataset.subtab === name));
+  document.querySelectorAll('.salary-subpanel').forEach(p => p.style.display = 'none');
+  const panel = document.getElementById('salary-subpanel-' + name);
+  if (panel) panel.style.display = '';
+}
+
+// ── Drag-and-drop ─────────────────────────────────────────────────────────
+function _onRowDragStart(e, row) {
+  row.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', row.dataset.drag);
+}
+function _onRowDragEnd(e, row) {
+  row.classList.remove('dragging');
+}
+function _onSubtabDragOver(e) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  e.currentTarget.classList.add('drag-over');
+}
+function _onSubtabDragLeave(e) {
+  e.currentTarget.classList.remove('drag-over');
+}
+async function _onSubtabDrop(e) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('drag-over');
+  let payload;
+  try { payload = JSON.parse(e.dataTransfer.getData('text/plain')); } catch { return; }
+
+  const targetStatus = e.currentTarget.dataset.status;
+  const targetFolder = e.currentTarget.dataset.folder || '';
+
+  if (!targetStatus) return;
+  // No-op if same status and same folder
+  if (payload.status === targetStatus && (targetStatus !== 'archived' || targetFolder === '')) return;
+
+  try {
+    const resp = await fetch(
+      `/api/admin/salary-wizard/district/${encodeURIComponent(payload.district_name)}/status`,
+      { method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+        body: JSON.stringify({ status: targetStatus, school_year: payload.school_year, archive_folder: targetFolder }) }
+    );
+    if (!resp.ok) { const d = await resp.json().catch(() => ({})); throw new Error(d.detail || resp.status); }
+
+    // Update local data and re-render
+    if (_lastSalaryData) {
+      const dist = _lastSalaryData.districts.find(
+        d => d.district_name === payload.district_name && d.school_year === payload.school_year
+      );
+      if (dist) {
+        dist.status = targetStatus;
+        dist.archive_folder = targetFolder;
+      }
+      renderSalary(_lastSalaryData);
+    }
+    // Switch to target subtab so user sees the result
+    switchSalarySubtab(targetStatus);
+  } catch(err) {
+    alert('Failed to move: ' + err.message);
+  }
+}
+
+// Also allow dropping on the sub-tab buttons themselves
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.salary-subtab').forEach(btn => {
+    btn.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; btn.classList.add('active'); });
+    btn.addEventListener('dragleave', () => { btn.classList.toggle('active', btn.dataset.subtab === _activeSalarySubtab); });
+    btn.addEventListener('drop', async e => {
+      e.preventDefault();
+      btn.classList.toggle('active', btn.dataset.subtab === _activeSalarySubtab);
+      let payload;
+      try { payload = JSON.parse(e.dataTransfer.getData('text/plain')); } catch { return; }
+      const targetStatus = btn.dataset.subtab;
+      if (!targetStatus || payload.status === targetStatus) return;
+
+      // For archive, prompt for folder
+      let folder = '';
+      if (targetStatus === 'archived') {
+        folder = await _pickArchiveFolder();
+        if (folder === null) return; // cancelled
+      }
+
+      try {
+        const resp = await fetch(
+          `/api/admin/salary-wizard/district/${encodeURIComponent(payload.district_name)}/status`,
+          { method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+            body: JSON.stringify({ status: targetStatus, school_year: payload.school_year, archive_folder: folder }) }
+        );
+        if (!resp.ok) { const d = await resp.json().catch(() => ({})); throw new Error(d.detail || resp.status); }
+        if (_lastSalaryData) {
+          const dist = _lastSalaryData.districts.find(
+            d => d.district_name === payload.district_name && d.school_year === payload.school_year
+          );
+          if (dist) { dist.status = targetStatus; dist.archive_folder = folder; }
+          renderSalary(_lastSalaryData);
+        }
+        switchSalarySubtab(targetStatus);
+      } catch(err) { alert('Failed to move: ' + err.message); }
+    });
+  });
+});
+
+// ── Archive folder management ─────────────────────────────────────────────
+function _createArchiveFolder() {
+  const name = prompt('Folder name (e.g., "CCSD", "DPS"):');
+  if (!name || !name.trim()) return;
+  const folderName = name.trim();
+  if (!_archiveFolders.includes(folderName)) {
+    _archiveFolders.push(folderName);
+    _archiveFolders.sort();
+  }
+  if (_lastSalaryData) {
+    if (!_lastSalaryData.archive_folders) _lastSalaryData.archive_folders = [];
+    if (!_lastSalaryData.archive_folders.includes(folderName)) _lastSalaryData.archive_folders.push(folderName);
+    renderSalary(_lastSalaryData);
+  }
+  switchSalarySubtab('archived');
+}
+
+function _deleteArchiveFolder(folder) {
+  if (!confirm(`Delete folder "${folder}"? Items inside will become unfiled.`)) return;
+  // Move all items in this folder to unfiled
+  if (_lastSalaryData) {
+    _lastSalaryData.districts.forEach(d => {
+      if (d.archive_folder === folder) d.archive_folder = '';
+    });
+    _archiveFolders = _archiveFolders.filter(f => f !== folder);
+    _lastSalaryData.archive_folders = _archiveFolders;
+    // Persist unfiling for each item
+    const toUnfile = (_lastSalaryData.districts || []).filter(d => d.status === 'archived' && d.archive_folder === '');
+    // Fire-and-forget status updates to remove folder assignment
+    toUnfile.forEach(d => {
+      fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(d.district_name)}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+        body: JSON.stringify({ status: 'archived', school_year: d.school_year, archive_folder: '' })
+      }).catch(() => {});
+    });
+    renderSalary(_lastSalaryData);
+  }
+}
+
+function _toggleArchiveFolder(folder, headerEl) {
+  _collapsedFolders[folder] = !_collapsedFolders[folder];
+  headerEl.classList.toggle('collapsed');
+  const bodyId = 'archive-folder-' + folder.replace(/[^a-zA-Z0-9]/g, '_');
+  const body = document.getElementById(bodyId);
+  if (body) body.classList.toggle('collapsed');
+}
+
+async function _pickArchiveFolder() {
+  // If there are existing folders, show a prompt with choices
+  if (_archiveFolders.length) {
+    const choices = _archiveFolders.map((f, i) => `${i + 1}. ${f}`).join('\n');
+    const input = prompt(`Pick a folder (enter number) or type a new name:\n${choices}\n\nOr leave empty for Unfiled:`);
+    if (input === null) return null; // cancelled
+    if (input.trim() === '') return '';
+    const idx = parseInt(input.trim(), 10);
+    if (!isNaN(idx) && idx >= 1 && idx <= _archiveFolders.length) return _archiveFolders[idx - 1];
+    // New folder name
+    const newName = input.trim();
+    if (!_archiveFolders.includes(newName)) {
+      _archiveFolders.push(newName);
+      _archiveFolders.sort();
+    }
+    return newName;
+  }
+  // No folders yet
+  const input = prompt('Archive folder name (e.g., "CCSD") or leave empty for Unfiled:');
+  if (input === null) return null;
+  if (input.trim() === '') return '';
+  const newName = input.trim();
+  if (!_archiveFolders.includes(newName)) {
+    _archiveFolders.push(newName);
+    _archiveFolders.sort();
+  }
+  return newName;
 }
 
 // ── Visual Salary Auditor ─────────────────────────────────────────────────
@@ -1273,7 +1523,6 @@ async function openSalaryDetail(districtName, schoolYear = '', { pushState = tru
     const isLatestYear = !detail.max_school_year || _currentSchoolYear === detail.max_school_year;
     document.getElementById('detail-school-year').textContent = _currentSchoolYear ? '(' + _currentSchoolYear + ')' : '';
     _updateClearAuditBtn(!!(detail.audit_cleared_at));
-    _updateCalcToggleBtn(!!(detail.rules && detail.rules.hidden_from_calc), isLatestYear);
 
     renderAuditSummary(detail.audit_summary);
     renderPivotTable(detail);
@@ -1736,56 +1985,6 @@ function startLaneRename(th, currentLane) {
 }
 
 let _auditCleared = false;
-
-let _hiddenFromCalc = false;
-
-function _updateCalcToggleBtn(hidden, isLatestYear = true) {
-  _hiddenFromCalc = hidden;
-  const btn = document.getElementById('detail-calc-toggle-btn');
-  if (!btn) return;
-  if (!isLatestYear) {
-    btn.textContent = '📁 Archive Year';
-    btn.style.background = '#f5f5f5';
-    btn.style.color = '#888';
-    btn.style.borderColor = '#d6cbbf';
-    btn.disabled = true;
-    btn.title = 'Older years are not shown in the calculator — only the most recent year is used.';
-  } else {
-    btn.disabled = false;
-    btn.title = '';
-    if (hidden) {
-      btn.textContent = '\u23F8 Hidden from Calc';
-      btn.style.background = '#fff5f5';
-      btn.style.color = '#c53030';
-      btn.style.borderColor = '#feb2b2';
-    } else {
-      btn.textContent = '\u2705 Live on Calc';
-      btn.style.background = '#f0fff4';
-      btn.style.color = '#276749';
-      btn.style.borderColor = '#9ae6b4';
-    }
-  }
-}
-
-async function toggleCalcVisibility() {
-  if (!_currentDistrict) return;
-  const newHidden = !_hiddenFromCalc;
-  const btn = document.getElementById('detail-calc-toggle-btn');
-  if (btn) { btn.disabled = true; btn.textContent = '…'; }
-  try {
-    const resp = await fetch(
-      `/api/admin/salary-districts/${encodeURIComponent(_currentDistrict)}/toggle-calc`,
-      { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
-        body: JSON.stringify({ hidden: newHidden }) }
-    );
-    if (!resp.ok) { let detail; try { detail = (await resp.json()).detail; } catch {} throw new Error(detail || resp.status); }
-    _updateCalcToggleBtn(newHidden);
-  } catch(e) {
-    alert('Failed to update: ' + e.message);
-    if (btn) btn.disabled = false;
-    _updateCalcToggleBtn(_hiddenFromCalc);
-  }
-}
 
 function _updateClearAuditBtn(cleared) {
   _auditCleared = cleared;

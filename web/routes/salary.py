@@ -323,7 +323,7 @@ async def calculate_salary(body: dict):
             # Fetch rules for current school year
             cur.execute(
                 "SELECT max_entry_experience, stipends, school_year, extra_rules FROM salary_rules "
-                "WHERE district_name = %s AND school_year = %s",
+                "WHERE district_name = %s AND school_year = %s AND COALESCE(status, 'active') = 'active'",
                 (district, CURRENT_SCHOOL_YEAR)
             )
             rules = cur.fetchone()

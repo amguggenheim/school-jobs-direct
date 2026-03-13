@@ -971,3 +971,73 @@ td[data-tip]:hover::after {
 
 /* PDF drop-zone hover (moved from inline) */
 #pdf-drop-zone.dz-over { border-color:#3a5a78; background:#f4f6ee; color:#3a5a78; }
+
+/* ── Salary sub-tabs (Staged / Salary Calc / Archive) ── */
+.salary-subtab {
+  padding: 8px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #6b5c4d;
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+  transition: color .15s, border-color .15s;
+  margin-bottom: -2px;
+}
+.salary-subtab:hover { color: #332e2a; }
+.salary-subtab.active {
+  color: #3a5a78;
+  border-bottom-color: #3a5a78;
+}
+
+/* Drag-and-drop styling */
+.salary-drag-row {
+  cursor: grab;
+  transition: box-shadow .15s, transform .15s;
+  user-select: none;
+}
+.salary-drag-row:active { cursor: grabbing; }
+.salary-drag-row.dragging {
+  opacity: 0.5;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+  transform: scale(0.98);
+}
+.salary-subtab-drop.drag-over {
+  background: #f0f9ff;
+  border: 2px dashed #90cdf4;
+  border-radius: 8px;
+  min-height: 60px;
+}
+.salary-subtab-drop {
+  min-height: 40px;
+  border: 2px dashed transparent;
+  border-radius: 8px;
+  transition: background .15s, border-color .15s;
+}
+
+/* Archive folder tree */
+.archive-folder-section {
+  margin-bottom: 16px;
+}
+.archive-folder-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #f5f0eb;
+  border: 1px solid #d6cbbf;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+  user-select: none;
+}
+.archive-folder-header:hover { background: #ede5da; }
+.archive-folder-header .folder-icon { transition: transform .15s; }
+.archive-folder-header.collapsed .folder-icon { transform: rotate(-90deg); }
+.archive-folder-body {
+  border: 1px solid #d6cbbf;
+  border-top: none;
+  border-radius: 0 0 6px 6px;
+  padding: 8px;
+}
+.archive-folder-body.collapsed { display: none; }

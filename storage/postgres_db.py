@@ -506,6 +506,14 @@ class PostgresDB:
                 ALTER TABLE salary_rules
                 ADD COLUMN IF NOT EXISTS hidden_from_calc BOOLEAN NOT NULL DEFAULT FALSE;
             """)
+            cur.execute("""
+                ALTER TABLE salary_rules
+                ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
+            """)
+            cur.execute("""
+                ALTER TABLE salary_rules
+                ADD COLUMN IF NOT EXISTS archive_folder TEXT DEFAULT '';
+            """)
 
             # Partial indexes on scrape_runs — accelerate the intelligence CTE,
             # rolling average, and consecutive-zero queries that all filter on
@@ -2732,6 +2740,28 @@ class PostgresDB:
                 (hidden, district_name),
             )
 
+    def set_salary_status(
+        self, district_name: str, school_year: str, status: str, archive_folder: str = ""
+    ) -> None:
+        """Move a district+year between staged/active/archived."""
+        if status not in ("staged", "active", "archived"):
+            raise ValueError(f"Invalid status: {status}")
+        with self._cursor() as cur:
+            cur.execute(
+                """UPDATE salary_rules
+                   SET status = %s, archive_folder = %s, updated_at = NOW()
+                   WHERE district_name = %s AND school_year = %s""",
+                (status, archive_folder if status == "archived" else "", district_name, school_year),
+            )
+
+    def get_archive_folders(self) -> List[str]:
+        """Return distinct archive folder names."""
+        with self._cursor() as cur:
+            cur.execute(
+                "SELECT DISTINCT archive_folder FROM salary_rules WHERE status = 'archived' AND archive_folder != '' ORDER BY archive_folder"
+            )
+            return [row[0] for row in cur.fetchall()]
+
     def update_source_url(self, district_name: str, school_year: str, source_url: str) -> None:
         """Set only the source_url for a district+year, creating a rules row if none exists."""
         sql = """
@@ -2797,13 +2827,16 @@ class PostgresDB:
                 sr.max_entry_experience,
                 sr.notes,
                 sr.updated_at,
-                sr.audit_overrides
+                sr.audit_overrides,
+                COALESCE(sr.status, 'active') AS status,
+                COALESCE(sr.archive_folder, '') AS archive_folder
             FROM salary_schedules ss
             LEFT JOIN salary_rules sr
                 ON sr.district_name = ss.district_name
                AND sr.school_year   = ss.school_year
             GROUP BY ss.district_name, ss.school_year, sr.district_name,
-                     sr.max_entry_experience, sr.notes, sr.updated_at, sr.audit_overrides
+                     sr.max_entry_experience, sr.notes, sr.updated_at, sr.audit_overrides,
+                     sr.status, sr.archive_folder
             ORDER BY ss.district_name;
         """
         with self._cursor() as cur:

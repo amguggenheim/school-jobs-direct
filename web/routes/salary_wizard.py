@@ -322,12 +322,19 @@ async def salary_wizard_import(
     except Exception as exc:
         logger.warning("Could not prune audit overrides for %s: %s", district_name, exc)
 
-    logger.info("Salary Wizard: imported %d rows for %s (%s)", sched_count, district_name, school_year)
+    # New imports land in "staged" so admin can review before promoting to production.
+    try:
+        await run_in_threadpool(db.set_salary_status, district_name, school_year, "staged")
+    except Exception as exc:
+        logger.warning("Could not set staged status for %s: %s", district_name, exc)
+
+    logger.info("Salary Wizard: imported %d rows for %s (%s) → staged", sched_count, district_name, school_year)
     return JSONResponse({
         "imported": sched_count,
         "district_name": district_name,
         "school_year": school_year,
         "audit_issues": live_issues,
+        "status": "staged",
     })
 
 
@@ -635,6 +642,34 @@ async def salary_wizard_delete_override(
     return JSONResponse({"ok": True, "key": f"{lane}_{step}"})
 
 
+@router.patch("/api/admin/salary-wizard/district/{district_name}/status")
+async def salary_set_status(
+    district_name: str,
+    request: Request,
+    _: None = Depends(require_admin),
+):
+    """Move a district+year between staged / active / archived."""
+    db = _get_app().db
+    body = await request.json()
+    status = body.get("status", "").strip()
+    school_year = body.get("school_year", "").strip()
+    archive_folder = body.get("archive_folder", "").strip()
+
+    if status not in ("staged", "active", "archived"):
+        raise HTTPException(status_code=400, detail="status must be staged, active, or archived")
+    if not school_year:
+        raise HTTPException(status_code=400, detail="school_year is required")
+
+    try:
+        await run_in_threadpool(db.set_salary_status, district_name, school_year, status, archive_folder)
+    except Exception as exc:
+        logger.error("set_salary_status failed for %s/%s: %s", district_name, school_year, exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    logger.info("Salary status changed: %s/%s → %s (folder=%s)", district_name, school_year, status, archive_folder)
+    return JSONResponse({"ok": True, "district_name": district_name, "status": status})
+
+
 @router.get("/api/admin/salary-coverage")
 async def admin_salary_coverage(request: Request, _: None = Depends(require_admin)):
     """Return salary schedule coverage + per-district audit status from the DB."""
@@ -710,6 +745,12 @@ async def admin_salary_coverage(request: Request, _: None = Depends(require_admi
             "audit_issue_objects": audit.get("issue_objects", []),
             "audit_warnings": audit.get("warnings", []),
             "audit_cleared_at": (r.get("audit_overrides") or {}).get("audit_cleared_at"),
+            "status": r.get("status") or "active",
+            "archive_folder": r.get("archive_folder") or "",
         })
 
-    return JSONResponse({"district_count": district_count, "districts": result})
+    try:
+        archive_folders = await run_in_threadpool(db.get_archive_folders)
+    except Exception:
+        archive_folders = []
+    return JSONResponse({"district_count": district_count, "districts": result, "archive_folders": archive_folders})

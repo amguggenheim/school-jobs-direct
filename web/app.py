@@ -961,6 +961,7 @@ async def get_salary_districts():
                 LEFT JOIN districts d ON d.name = ss.district_name
                 LEFT JOIN salary_rules sr ON sr.district_name = ss.district_name
                 WHERE COALESCE(sr.hidden_from_calc, FALSE) = FALSE
+                  AND COALESCE(sr.status, 'active') = 'active'
                 ORDER BY ss.district_name, d.region NULLS LAST
             """)
             rows = cur.fetchall()
