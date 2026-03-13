@@ -442,10 +442,34 @@ def _parse_gemini_json(text: str, sidecar_path: "Path | None" = None,
         for i in range(lo, hi):
             marker = ">>>" if i == exc.lineno - 1 else "   "
             ctx.append(f"  {marker} {i + 1}: {lines[i]}")
+    # ── Last ditch: try to extract first year from malformed years array ─
+    if '"years"' in attempt or "'years'" in attempt:
+        try:
+            # Find the first complete year object by looking for first { and matching }
+            years_match = _re.search(r'"years"\s*:\s*\[', attempt, flags=_re.IGNORECASE)
+            if years_match:
+                start = years_match.end()
+                depth = 0
+                for i in range(start, len(attempt)):
+                    if attempt[i] == '{':
+                        depth += 1
+                    elif attempt[i] == '}':
+                        depth -= 1
+                        if depth == 0:
+                            # Found end of first year object, try to parse just that
+                            first_year = attempt[start:i+1]
+                            parsed_year = json.loads(first_year)
+                            logger.warning("[Gemini] Extracted first valid year object from malformed response")
+                            if _truncated_out is not None:
+                                _truncated_out.append(True)
+                            return {"years": [parsed_year]}
+        except Exception:
+            pass
+
     # ── Provide helpful error message ──
     hint = ""
     if "Expecting ',' delimiter" in str(exc.msg):
-        hint = "\n\nNote: This error often occurs if the PDF has duplicate school years or malformed salary data. Try re-uploading the PDF."
+        hint = "\n\nNote: This error often occurs if the PDF has duplicate school years or malformed salary data. Try re-uploading the PDF or check that the PDF isn't corrupted."
     raise ValueError(
         f"Gemini JSON parse error at line {exc.lineno}, col {exc.colno}: {exc.msg}\n"
         + ("\n".join(ctx) + "\n" if ctx else "")
