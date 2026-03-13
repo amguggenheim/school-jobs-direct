@@ -2584,18 +2584,21 @@ function _syncExpCapMode() {
       el.value = '';
       el.style.opacity = '0.4';
       el.title = 'Disabled — step-band conversion is active';
+      // Add hint to both fields
+      const parent = el.closest('.rule-item');
+      if (parent) {
+        let hint = parent.querySelector('.exp-cap-hint');
+        if (!hint) {
+          hint = document.createElement('div');
+          hint.className = 'exp-cap-hint';
+          hint.style.cssText = 'font-size:10px;color:#4a90d9;margin-top:2px;';
+          parent.appendChild(hint);
+        }
+        hint.textContent = 'Disabled — using step bands above';
+      }
     });
     _currentRules.max_entry_experience = null;
     _currentRules.hard_to_fill_max_experience = null;
-    if (maxEl.closest('.rule-item')) {
-      let hint = maxEl.closest('.rule-item').querySelector('.exp-cap-hint');
-      if (!hint) {
-        hint = document.createElement('div');
-        hint.className = 'exp-cap-hint';
-        hint.style.cssText = 'font-size:10px;color:#4a90d9;margin-top:2px;';
-        maxEl.closest('.rule-item').appendChild(hint);
-      }
-      hint.textContent = 'Disabled — using step bands above';
     }
   } else {
     [maxEl, htfEl].forEach(el => {
@@ -2603,9 +2606,10 @@ function _syncExpCapMode() {
       el.disabled = false;
       el.style.opacity = '1';
       el.title = '';
+      // Remove hint from this field
+      const hint = el.closest('.rule-item')?.querySelector('.exp-cap-hint');
+      if (hint) hint.remove();
     });
-    const hint = maxEl.closest('.rule-item')?.querySelector('.exp-cap-hint');
-    if (hint) hint.remove();
   }
 
   // Max entry has a value → disable step band inputs + add button
