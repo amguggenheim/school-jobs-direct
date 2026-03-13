@@ -2596,7 +2596,6 @@ function _syncExpCapMode() {
     });
     _currentRules.max_entry_experience = null;
     _currentRules.hard_to_fill_max_experience = null;
-    }
   } else {
     [maxEl, htfEl].forEach(el => {
       if (!el) return;
