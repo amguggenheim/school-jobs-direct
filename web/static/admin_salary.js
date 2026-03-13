@@ -1557,9 +1557,6 @@ async function openSalaryDetail(districtName, schoolYear = '', { pushState = tru
     const hash = '#d=' + encodeURIComponent(districtName) + (schoolYear ? '&y=' + encodeURIComponent(schoolYear) : '');
     window.history.pushState({ district: districtName, schoolYear }, '', hash);
   }
-  // Public salary-calculator link for this district
-  const pubLink = document.getElementById('detail-public-link');
-  if (pubLink) pubLink.href = '/salary-calculator?district=' + encodeURIComponent(districtName);
   document.getElementById('detail-school-year').textContent = '';
   document.getElementById('detail-audit-summary').innerHTML = '';
   document.getElementById('detail-error').style.display = 'none';
@@ -2343,9 +2340,9 @@ async function saveDistrictEdits() {
 }
 
 async function confirmDeleteDistrict() {
-  const first = confirm(`Delete ${_currentSchoolYear} data for "${_currentDistrict}"?\n\nThis removes:\n  • Salary schedule rows for ${_currentSchoolYear}\n  • Rules & stipends for this year\n\nOther years' data is preserved.\n\nClick OK to proceed to final confirmation.`);
+  const first = confirm(`Delete ${_currentSchoolYear} schedule for "${_currentDistrict}"?\n\nThis removes:\n  • Salary schedule rows for ${_currentSchoolYear}\n  • Rules & stipends for this year\n\nOther years' data is preserved.\n\nClick OK to proceed to final confirmation.`);
   if (!first) return;
-  const confirm2 = window.confirm(`FINAL CONFIRMATION\n\nYou are about to permanently delete all ${_currentSchoolYear} salary data for:\n\n"${_currentDistrict}"\n\nClick OK to delete.`);
+  const confirm2 = window.confirm(`FINAL CONFIRMATION\n\nYou are about to permanently delete the ${_currentSchoolYear} schedule for:\n\n"${_currentDistrict}"\n\nClick OK to delete.`);
   if (!confirm2) return;
 
   const errEl = document.getElementById('detail-error');
