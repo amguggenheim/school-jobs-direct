@@ -102,6 +102,50 @@ function showNotesTooltip(event, html) {
 }
 // ────────────────────────────────────────────────────────────────────────────
 
+// ── COLI tooltip ──────────────────────────────────────────────────────────
+const _COLI_TOOLTIP_TEXT = '<strong>Cost of Living (COL)</strong><br><br>'
+  + 'Shows what your salary is actually worth after accounting for local living costs.<br><br>'
+  + 'A lower COL means your money goes further — housing, groceries, and everyday expenses cost less. '
+  + 'A higher COL means the same salary buys less.<br><br>'
+  + '<strong>Denver Equivalent</strong> converts every district\'s salary into what you\'d need to earn '
+  + 'in Denver to have the same lifestyle. This makes it easy to compare districts on equal footing.<br><br>'
+  + '<strong>Example:</strong> A teacher earning $55,000 in Pueblo has more purchasing power than a teacher '
+  + 'earning $62,000 in Douglas County — because everyday costs in Pueblo are 21% lower than Denver.<br><br>'
+  + '<em>Source: MIT Living Wage Calculator by county.</em>';
+
+function showColiTooltip(event) {
+  event.stopPropagation();
+  let popup = document.getElementById('_coli-popup');
+  if (!popup) {
+    popup = document.createElement('div');
+    popup.id = '_coli-popup';
+    popup.style.cssText = [
+      'position:fixed',
+      'z-index:9999',
+      'background:#332e2a',
+      'color:#fff',
+      'padding:16px 18px',
+      'border-radius:10px',
+      'font-size:13px',
+      'line-height:1.6',
+      'max-width:310px',
+      'box-shadow:0 6px 24px rgba(36,31,28,0.35)',
+      'display:none',
+    ].join(';');
+    document.body.appendChild(popup);
+    document.addEventListener('click', () => { popup.style.display = 'none'; });
+  }
+  popup.innerHTML = _COLI_TOOLTIP_TEXT;
+  popup.style.display = 'block';
+  const r = event.target.getBoundingClientRect();
+  let left = Math.max(8, Math.min(r.left, window.innerWidth - 326));
+  let top = r.bottom + 8;
+  if (top + 200 > window.innerHeight) top = r.top - 208;
+  popup.style.left = left + 'px';
+  popup.style.top = top + 'px';
+}
+// ────────────────────────────────────────────────────────────────────────────
+
 let calculatorMode = 'single'; // 'single' or 'compare'
 let wizardData = {
   district: '',
@@ -494,6 +538,36 @@ function displayResults(result) {
     `;
   }
 
+  // Cost of living adjustment toggle
+  if (result.coli_index && result.coli_index !== 100) {
+    const adj = result.adjusted_salary.toLocaleString();
+    const salary = result.total_salary.toLocaleString();
+    const county = result.coli_county || result.district;
+    const isExpensive = result.coli_index > 100;
+    html += `
+      <details style="background:#f5f0eb;border:1px solid #d6cbbf;border-radius:8px;margin-bottom:16px;">
+        <summary style="padding:10px 14px;font-size:13px;font-weight:600;color:#56493c;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+          Cost of Living Adjustment
+          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#8c7a64;">Denver = baseline</span>
+        </summary>
+        <div style="padding:0 14px 12px;">
+          <div style="font-size:14px;color:#332e2a;font-weight:600;margin-top:8px;margin-bottom:6px;">
+            $${salary} (${county} County) = $${adj} in Denver purchasing power
+          </div>
+          <div style="font-size:12px;color:#6b5c4d;line-height:1.6;">
+            ${isExpensive
+              ? `Your $${salary} goes less far in ${county} County because housing, food, and other costs are higher. If you moved to Denver, you'd need $${adj} to afford the same lifestyle.`
+              : `Your $${salary} goes further in ${county} County because living costs are lower. In Denver, you'd need $${adj} to match this purchasing power.`
+            }
+          </div>
+          <div style="font-size:11px;color:#8c7a64;margin-top:8px;font-style:italic;">
+            Based on MIT Living Wage Calculator by county. Denver County = 100 baseline.
+          </div>
+        </div>
+      </details>
+    `;
+  }
+
   html += `
     <div style="font-size: 13px; color: #6b5c4d; font-style: italic;">
       Based on the ${result.school_year} salary schedule. Always verify with the district's HR department.
@@ -502,6 +576,51 @@ function displayResults(result) {
 
   resultsDiv.innerHTML = html;
   nextStep('results');
+}
+
+function _buildColiComparisonSection(results) {
+  const withColi = results.filter(r => r.coli_index && r.coli_index !== 100);
+  if (withColi.length === 0) return '';
+
+  // Sort by adjusted salary descending to show best purchasing power first
+  const sorted = [...results].filter(r => r.adjusted_salary).sort((a, b) => b.adjusted_salary - a.adjusted_salary);
+  if (sorted.length === 0) return '';
+
+  const rows = sorted.map(r => {
+    const diff = r.coli_index > 100 ? 'more expensive' : r.coli_index < 100 ? 'less expensive' : 'same as';
+    const pct = Math.abs(r.coli_index - 100);
+    const tag = pct === 0 ? 'baseline' : `${pct}% ${diff} than Denver`;
+    return `<tr style="border-bottom:1px solid #d6cbbf;">
+      <td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;">${r.district}</td>
+      <td style="padding:8px 12px;font-size:13px;color:#332e2a;text-align:right;font-weight:600;">$${r.total_salary.toLocaleString()}</td>
+      <td style="padding:8px 12px;font-size:13px;color:#332e2a;text-align:right;font-weight:600;">$${r.adjusted_salary.toLocaleString()}</td>
+      <td style="padding:8px 12px;font-size:11px;color:#8c7a64;">${tag}</td>
+    </tr>`;
+  }).join('');
+
+  return `
+    <div style="background:#f9f9f8;border:2px solid #c4b8a8;border-radius:10px;overflow:hidden;box-shadow:0 4px 16px rgba(36,31,28,0.10);box-sizing:border-box;max-width:100%;">
+      <details>
+        <summary style="padding:12px 16px;font-size:13px;font-weight:600;color:#56493c;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
+          Cost of Living Adjustment
+          <span style="margin-left:auto;font-size:11px;font-weight:400;color:#8c7a64;">Denver = baseline</span>
+        </summary>
+        <div style="padding:0 16px 14px;border-top:1px solid #d6cbbf;">
+          <div style="font-size:11px;color:#6b5c4d;margin:10px 0;">Your salary adjusted for how expensive it is to live in each area. Based on MIT Living Wage Calculator by county.</div>
+          <div style="overflow-x:auto;">
+          <table style="width:100%;border-collapse:collapse;">
+            <thead><tr style="background:#f5f0eb;">
+              <th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">District</th>
+              <th style="padding:6px 12px;text-align:right;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">Salary</th>
+              <th style="padding:6px 12px;text-align:right;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">Denver Equivalent</th>
+              <th style="padding:6px 12px;text-align:left;font-size:11px;font-weight:700;color:#56493c;text-transform:uppercase;letter-spacing:.4px;">COL <span onclick="showColiTooltip(event)" style="cursor:pointer;opacity:0.75;font-size:13px;user-select:none;">&#8505;</span></th>
+            </tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+          </div>
+        </div>
+      </details>
+    </div>`;
 }
 
 // Store comparison results globally for recalculation
@@ -694,6 +813,7 @@ async function displayComparisonResults(results) {
 
     ${longevitySection}
     ${furtherIncentivesSection}
+    ${_buildColiComparisonSection(results)}
 
     <!-- Lifetime earnings difference (separate box) -->
     <div style="background: #f9f9f8; border: 2px solid #c4b8a8; border-radius: 10px; padding: 24px; text-align: center; box-shadow: 0 4px 16px rgba(36,31,28,0.10); box-sizing: border-box; max-width: 100%;">

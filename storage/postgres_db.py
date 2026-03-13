@@ -457,6 +457,15 @@ class PostgresDB:
                 ALTER TABLE districts
                 ADD COLUMN IF NOT EXISTS last_base_delay REAL DEFAULT 1.0;
             """)
+            # Districts: county + cost-of-living index (MIT Living Wage, Denver=100)
+            cur.execute("""
+                ALTER TABLE districts
+                ADD COLUMN IF NOT EXISTS county TEXT DEFAULT '';
+            """)
+            cur.execute("""
+                ALTER TABLE districts
+                ADD COLUMN IF NOT EXISTS coli_index INTEGER DEFAULT 100;
+            """)
 
             # Salary rules: audit override storage
             cur.execute("""

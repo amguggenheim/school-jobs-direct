@@ -926,6 +926,117 @@ class TestCalculateSalary:
             })
         assert r.status_code == 404
 
+    def test_coli_fields_included_in_response(self, client):
+        """COLI fields (coli_index, coli_county, adjusted_salary) are always present."""
+        import web.app as app_mod
+        mock_cur = _make_cursor([
+            (10, {}, "2025-2026", {}),
+            (55000,),
+            ("Denver", 100),  # COLI query result
+        ])
+        with patch.object(app_mod.db, "_cursor", return_value=mock_cur):
+            r = client.post("/api/calculate-salary", json={
+                "district": "Denver Public Schools", "experience": 5, "lane": "BA",
+            })
+        assert r.status_code == 200
+        data = r.json()
+        assert "coli_index" in data
+        assert "coli_county" in data
+        assert "adjusted_salary" in data
+
+    def test_coli_denver_baseline_no_adjustment(self, client):
+        """Denver (COLI 100) should have adjusted_salary == total_salary."""
+        import web.app as app_mod
+        mock_cur = _make_cursor([
+            (10, {}, "2025-2026", {}),
+            (60000,),
+            ("Denver", 100),
+        ])
+        with patch.object(app_mod.db, "_cursor", return_value=mock_cur):
+            r = client.post("/api/calculate-salary", json={
+                "district": "Denver Public Schools", "experience": 5, "lane": "BA",
+            })
+        assert r.status_code == 200
+        data = r.json()
+        assert data["coli_index"] == 100
+        assert data["adjusted_salary"] == 60000
+
+    def test_coli_expensive_area_adjusts_down(self, client):
+        """Douglas County (COLI 114) should adjust salary DOWN.
+        $62,000 * (100/114) = $54,386 (rounded)."""
+        import web.app as app_mod
+        mock_cur = _make_cursor([
+            (10, {}, "2025-2026", {}),
+            (62000,),
+            ("Douglas", 114),
+        ])
+        with patch.object(app_mod.db, "_cursor", return_value=mock_cur):
+            r = client.post("/api/calculate-salary", json={
+                "district": "Douglas County SD", "experience": 5, "lane": "BA",
+            })
+        assert r.status_code == 200
+        data = r.json()
+        assert data["coli_index"] == 114
+        assert data["coli_county"] == "Douglas"
+        assert data["adjusted_salary"] == round(62000 * (100 / 114))
+        assert data["adjusted_salary"] == 54386
+
+    def test_coli_cheap_area_adjusts_up(self, client):
+        """Pueblo (COLI 79) should adjust salary UP.
+        $55,000 * (100/79) = $69,620 (rounded)."""
+        import web.app as app_mod
+        mock_cur = _make_cursor([
+            (10, {}, "2025-2026", {}),
+            (55000,),
+            ("Pueblo", 79),
+        ])
+        with patch.object(app_mod.db, "_cursor", return_value=mock_cur):
+            r = client.post("/api/calculate-salary", json={
+                "district": "Pueblo City Schools D60", "experience": 5, "lane": "BA",
+            })
+        assert r.status_code == 200
+        data = r.json()
+        assert data["coli_index"] == 79
+        assert data["coli_county"] == "Pueblo"
+        assert data["adjusted_salary"] == round(55000 * (100 / 79))
+        assert data["adjusted_salary"] == 69620
+
+    def test_coli_with_stipends_adjusts_total(self, client):
+        """COLI should adjust total_salary (including stipends), not just base."""
+        import web.app as app_mod
+        mock_cur = _make_cursor([
+            (None, {"nbct": 3000}, "2025-2026", {}),
+            (50000,),
+            ("El Paso", 91),
+        ])
+        with patch.object(app_mod.db, "_cursor", return_value=mock_cur):
+            r = client.post("/api/calculate-salary", json={
+                "district": "Colorado Springs SD 11", "experience": 5, "lane": "BA", "nbct": True,
+            })
+        assert r.status_code == 200
+        data = r.json()
+        assert data["total_salary"] == 53000
+        # adjusted_salary = 53000 * (100/91) = 58242 (rounded)
+        assert data["adjusted_salary"] == round(53000 * (100 / 91))
+        assert data["adjusted_salary"] == 58242
+
+    def test_coli_missing_district_defaults_to_100(self, client):
+        """If district not in districts table, default COLI to 100 (no adjustment)."""
+        import web.app as app_mod
+        mock_cur = _make_cursor([
+            (10, {}, "2025-2026", {}),
+            (50000,),
+            None,  # district not found in districts table
+        ])
+        with patch.object(app_mod.db, "_cursor", return_value=mock_cur):
+            r = client.post("/api/calculate-salary", json={
+                "district": "Unknown District", "experience": 5, "lane": "BA",
+            })
+        assert r.status_code == 200
+        data = r.json()
+        assert data["coli_index"] == 100
+        assert data["adjusted_salary"] == 50000
+
     def test_salary_not_found_returns_404(self, client):
         import web.app as app_mod
         mock_cur = _make_cursor([

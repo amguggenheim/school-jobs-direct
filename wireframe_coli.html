@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>COLI Wireframe — OneBoard K12</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #eae4dc; padding: 24px; }
+  .container { max-width: 480px; margin: 0 auto; }
+  h2 { font-size: 16px; color: #8c7a64; margin: 32px 0 12px; text-transform: uppercase; letter-spacing: 1px; }
+
+  /* ── Single result card ── */
+  .result-card {
+    background: #f9f9f8; border: 2px solid #c4b8a8;
+    box-shadow: 0 4px 16px rgba(36,31,28,0.10);
+    padding: 28px; border-radius: 10px; text-align: center; margin-bottom: 16px;
+  }
+  .brand { font-family: 'Playfair Display', Georgia, serif; font-size: 1.35rem; font-weight: 700; color: #332e2a; margin-bottom: 10px; }
+  .brand span { color: #3a5a78; }
+  .district-name { font-size: 14px; color: #8c7a64; margin-bottom: 6px; }
+  .big-salary { font-size: 44px; font-weight: 700; color: #332e2a; line-height: 1.1; }
+
+  /* ── Breakdown table ── */
+  .breakdown {
+    background: #f5f0eb; padding: 20px; border-radius: 8px; margin-bottom: 16px;
+  }
+  .breakdown h4 { margin: 0 0 16px; color: #44403c; }
+  .breakdown table { width: 100%; border-collapse: collapse; }
+  .breakdown td { padding: 12px 0; border-bottom: 1px solid #d6cbbf; }
+  .breakdown td:first-child { color: #56493c; }
+  .breakdown td:last-child { text-align: right; font-weight: 600; }
+
+  /* ── COLI toggle (single) ── */
+  .coli-toggle {
+    background: #f5f0eb; border: 1px solid #d6cbbf; border-radius: 8px; margin-bottom: 16px;
+  }
+  .coli-toggle summary {
+    padding: 10px 14px; font-size: 13px; font-weight: 600; color: #56493c;
+    cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px;
+  }
+  .coli-toggle summary .hint { margin-left: auto; font-size: 11px; font-weight: 400; color: #8c7a64; }
+  .coli-toggle .body { padding: 0 14px 12px; }
+  .coli-headline { font-size: 14px; color: #332e2a; font-weight: 600; margin-top: 8px; margin-bottom: 6px; }
+  .coli-explanation { font-size: 12px; color: #6b5c4d; line-height: 1.6; }
+  .coli-source { font-size: 11px; color: #8c7a64; margin-top: 8px; font-style: italic; }
+
+  /* ── Comparison card ── */
+  .compare-card {
+    background: #f9f9f8; border: 2px solid #c4b8a8; border-radius: 12px;
+    overflow: hidden; box-shadow: 0 4px 16px rgba(36,31,28,0.10); margin-bottom: 16px;
+  }
+  .compare-header {
+    padding: 18px; text-align: center; border-bottom: 1px solid #ddd5c8;
+  }
+  .compare-header .title { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; color: #241f1c; margin-bottom: 3px; }
+  .compare-header .subtitle { font-size: 13px; font-weight: 500; color: #8c7a64; }
+  .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+  .summary-box { padding: 12px; border-radius: 8px; }
+  .summary-box.high { background: #e8f2ec; border: 1px solid #7daa8e; }
+  .summary-box.low { background: #f5f0eb; border: 1px solid #ddd5c8; }
+  .summary-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; margin-bottom: 3px; }
+  .summary-box.high .summary-label { color: #3a6b4e; }
+  .summary-box.low .summary-label { color: #b0a492; }
+  .summary-amount { font-size: 20px; font-weight: 700; color: #241f1c; margin-bottom: 2px; }
+  .summary-box.low .summary-amount { color: #8c7a64; }
+  .summary-district { font-size: 12px; }
+  .summary-box.high .summary-district { color: #5a8c6a; }
+  .summary-box.low .summary-district { color: #a89880; }
+
+  /* ── COLI comparison table ── */
+  .coli-compare {
+    background: #f9f9f8; border: 2px solid #c4b8a8; border-radius: 10px;
+    overflow: hidden; box-shadow: 0 4px 16px rgba(36,31,28,0.10); margin-bottom: 16px;
+  }
+  .coli-compare summary {
+    padding: 12px 16px; font-size: 13px; font-weight: 600; color: #56493c;
+    cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px;
+  }
+  .coli-compare summary .hint { margin-left: auto; font-size: 11px; font-weight: 400; color: #8c7a64; }
+  .coli-compare .body { padding: 0 16px 14px; border-top: 1px solid #d6cbbf; }
+  .coli-compare .note { font-size: 11px; color: #6b5c4d; margin: 10px 0; }
+  .coli-compare table { width: 100%; border-collapse: collapse; }
+  .coli-compare thead tr { background: #f5f0eb; }
+  .coli-compare th {
+    padding: 6px 12px; text-align: left; font-size: 11px; font-weight: 700;
+    color: #56493c; text-transform: uppercase; letter-spacing: .4px;
+  }
+  .coli-compare th.right { text-align: right; }
+  .coli-compare td { padding: 8px 12px; font-size: 13px; border-bottom: 1px solid #d6cbbf; }
+  .coli-compare td.district { font-weight: 600; color: #56493c; }
+  .coli-compare td.amount { text-align: right; font-weight: 600; color: #332e2a; }
+  .coli-compare td.tag { font-size: 11px; color: #8c7a64; }
+  .coli-compare tr.best td.amount { color: #3a6b4e; }
+
+  .footer { font-size: 13px; color: #6b5c4d; font-style: italic; margin-bottom: 16px; }
+  .divider { border: none; border-top: 2px dashed #d6cbbf; margin: 48px 0; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- ═══════════════════════════════════════════════════ -->
+  <h2>Single District Result</h2>
+  <!-- ═══════════════════════════════════════════════════ -->
+
+  <div class="result-card">
+    <div class="brand">One<span>Board</span></div>
+    <div class="district-name">Douglas County SD</div>
+    <div class="big-salary">$62,000</div>
+  </div>
+
+  <div class="breakdown">
+    <h4>Breakdown</h4>
+    <table>
+      <tr><td>Base Salary</td><td>$62,000</td></tr>
+      <tr><td>Experience Step</td><td>8 years</td></tr>
+      <tr><td>Education Lane</td><td>MA+30</td></tr>
+    </table>
+  </div>
+
+  <!-- COLI toggle — expensive area -->
+  <details class="coli-toggle" open>
+    <summary>
+      Cost of Living Adjustment
+      <span class="hint">Denver = baseline</span>
+    </summary>
+    <div class="body">
+      <div class="coli-headline">
+        $62,000 (Douglas County) = $54,386 in Denver purchasing power
+      </div>
+      <div class="coli-explanation">
+        Your $62,000 goes less far in Douglas County because housing, food, and other costs are higher. If you moved to Denver, you'd need $54,386 to afford the same lifestyle.
+      </div>
+      <div class="coli-source">Based on MIT Living Wage Calculator by county. Denver County = 100 baseline.</div>
+    </div>
+  </details>
+
+  <div class="footer">Based on the 2025-2026 salary schedule. Always verify with the district's HR department.</div>
+
+  <hr class="divider">
+
+  <!-- ═══════════════════════════════════════════════════ -->
+  <h2>Single District — Cheap Area</h2>
+  <!-- ═══════════════════════════════════════════════════ -->
+
+  <div class="result-card">
+    <div class="brand">One<span>Board</span></div>
+    <div class="district-name">Pueblo City Schools D60</div>
+    <div class="big-salary">$55,000</div>
+  </div>
+
+  <div class="breakdown">
+    <h4>Breakdown</h4>
+    <table>
+      <tr><td>Base Salary</td><td>$55,000</td></tr>
+      <tr><td>Experience Step</td><td>8 years</td></tr>
+      <tr><td>Education Lane</td><td>MA+30</td></tr>
+    </table>
+  </div>
+
+  <!-- COLI toggle — cheap area -->
+  <details class="coli-toggle" open>
+    <summary>
+      Cost of Living Adjustment
+      <span class="hint">Denver = baseline</span>
+    </summary>
+    <div class="body">
+      <div class="coli-headline">
+        $55,000 (Pueblo County) = $69,620 in Denver purchasing power
+      </div>
+      <div class="coli-explanation">
+        Your $55,000 goes further in Pueblo County because living costs are lower. In Denver, you'd need $69,620 to match this purchasing power.
+      </div>
+      <div class="coli-source">Based on MIT Living Wage Calculator by county. Denver County = 100 baseline.</div>
+    </div>
+  </details>
+
+  <div class="footer">Based on the 2025-2026 salary schedule. Always verify with the district's HR department.</div>
+
+  <hr class="divider">
+
+  <!-- ═══════════════════════════════════════════════════ -->
+  <h2>Comparison View — COLI Toggle</h2>
+  <!-- ═══════════════════════════════════════════════════ -->
+
+  <div class="compare-card">
+    <div class="compare-header">
+      <div class="brand" style="font-size:1.1rem;margin-bottom:4px;">One<span>Board</span></div>
+      <div class="title">Salary Comparison</div>
+      <div class="subtitle">8 yrs experience &nbsp;&bull;&nbsp; Master's + 30 credits</div>
+      <div class="summary-grid">
+        <div class="summary-box high">
+          <div class="summary-label">Highest</div>
+          <div class="summary-amount">$62,000</div>
+          <div class="summary-district">Douglas County SD</div>
+        </div>
+        <div class="summary-box low">
+          <div class="summary-label">Lowest</div>
+          <div class="summary-amount">$55,000</div>
+          <div class="summary-district">Pueblo City Schools</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- COLI comparison table -->
+  <details class="coli-compare" open>
+    <summary>
+      Cost of Living Adjustment
+      <span class="hint">Denver = baseline</span>
+    </summary>
+    <div class="body">
+      <div class="note">Your salary adjusted for how expensive it is to live in each area. Based on MIT Living Wage Calculator by county.</div>
+      <table>
+        <thead>
+          <tr>
+            <th>District</th>
+            <th class="right">Salary</th>
+            <th class="right">Denver Equiv.</th>
+            <th>COL</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="best">
+            <td class="district">Pueblo City Schools</td>
+            <td class="amount">$55,000</td>
+            <td class="amount">$69,620</td>
+            <td class="tag">21% less expensive</td>
+          </tr>
+          <tr>
+            <td class="district">Denver Public Schools</td>
+            <td class="amount">$60,000</td>
+            <td class="amount">$60,000</td>
+            <td class="tag">baseline</td>
+          </tr>
+          <tr>
+            <td class="district">Colorado Springs SD 11</td>
+            <td class="amount">$58,000</td>
+            <td class="amount">$63,736</td>
+            <td class="tag">9% less expensive</td>
+          </tr>
+          <tr>
+            <td class="district">Douglas County SD</td>
+            <td class="amount">$62,000</td>
+            <td class="amount">$54,386</td>
+            <td class="tag">14% more expensive</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+
+  <div class="footer">Based on 2025-2026 salary schedules. Verify with district HR.</div>
+
+</div>
+</body>
+</html>

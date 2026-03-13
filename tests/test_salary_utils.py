@@ -264,7 +264,7 @@ _CATEGORIES = {
     "early_childhood": ["early childhood", "preschool teacher", "pre-k teacher"],
     "sped/interventionist": ["special education", "intervention", "learning specialist"],
     "student_support": ["counselor", "social worker", "psychologist"],
-    "_exclusions": ["coach", "substitute", "paraeducator", "custodian", "maintenance"],
+    "_exclusions": ["coach", "substitute", "paraeducator", "custodian", "maintenance", "campus supervisor"],
 }
 
 
@@ -353,3 +353,97 @@ class TestExclusionAllowlist:
 
     def test_instructional_coaching_not_excluded(self):
         assert is_excluded("Instructional Coaching Specialist", _CATEGORIES) is False
+
+    def test_campus_supervisor_excluded(self):
+        assert is_excluded("Campus Supervisor NEW", _CATEGORIES) is True
+
+    def test_campus_supervisor_case_insensitive(self):
+        assert is_excluded("campus supervisor", _CATEGORIES) is True
+
+
+# ---------------------------------------------------------------------------
+# COLI Index Math Verification
+# ---------------------------------------------------------------------------
+
+class TestColiMath:
+    """Verify COLI indices and adjustment formula are mathematically correct."""
+
+    # MIT Living Wage (1 Adult, 0 Children) — fetched 2026-03-13
+    MIT_WAGES = {
+        "Denver": 26.63, "Jefferson": 27.34, "Arapahoe": 27.09, "Douglas": 30.40,
+        "Adams": 26.52, "Boulder": 27.09, "Larimer": 26.76, "Weld": 24.60,
+        "El Paso": 24.15, "Mesa": 21.63, "Pueblo": 21.05, "Montrose": 22.34,
+        "Delta": 22.07, "Eagle": 29.41, "Summit": 29.73, "Pitkin": 28.21,
+        "Garfield": 25.73, "Routt": 29.95, "La Plata": 25.46, "Gunnison": 23.28,
+        "Teller": 23.49, "Elbert": 26.39, "San Miguel": 25.37,
+    }
+
+    EXPECTED_INDICES = {
+        "Denver": 100, "Jefferson": 103, "Arapahoe": 102, "Douglas": 114,
+        "Adams": 100, "Boulder": 102, "Larimer": 100, "Weld": 92,
+        "El Paso": 91, "Mesa": 81, "Pueblo": 79, "Montrose": 84,
+        "Delta": 83, "Eagle": 110, "Summit": 112, "Pitkin": 106,
+        "Garfield": 97, "Routt": 112, "La Plata": 96, "Gunnison": 87,
+        "Teller": 88, "Elbert": 99, "San Miguel": 95,
+    }
+
+    DENVER_WAGE = 26.63
+
+    def test_all_indices_match_mit_data(self):
+        """Every COLI index should equal round(county_wage / denver_wage * 100)."""
+        for county, wage in self.MIT_WAGES.items():
+            calculated = round((wage / self.DENVER_WAGE) * 100)
+            expected = self.EXPECTED_INDICES[county]
+            assert calculated == expected, (
+                f"{county}: MIT wage {wage} -> index {calculated}, expected {expected}"
+            )
+
+    def test_denver_is_baseline_100(self):
+        assert self.EXPECTED_INDICES["Denver"] == 100
+
+    def test_adjustment_formula_expensive_area(self):
+        """Douglas (114): $62,000 * (100/114) = $54,386."""
+        salary = 62000
+        coli = 114
+        adjusted = round(salary * (100 / coli))
+        assert adjusted == 54386
+
+    def test_adjustment_formula_cheap_area(self):
+        """Pueblo (79): $55,000 * (100/79) = $69,620."""
+        salary = 55000
+        coli = 79
+        adjusted = round(salary * (100 / coli))
+        assert adjusted == 69620
+
+    def test_adjustment_formula_baseline(self):
+        """Denver (100): no adjustment."""
+        salary = 60000
+        coli = 100
+        adjusted = round(salary * (100 / coli))
+        assert adjusted == 60000
+
+    def test_adjustment_with_stipends(self):
+        """El Paso (91): $53,000 * (100/91) = $58,242."""
+        salary = 53000
+        coli = 91
+        adjusted = round(salary * (100 / coli))
+        assert adjusted == 58242
+
+    def test_tooltip_claim_pueblo_21_percent_cheaper(self):
+        """Tooltip says Pueblo is 21% less expensive than Denver."""
+        assert 100 - self.EXPECTED_INDICES["Pueblo"] == 21
+
+    def test_tooltip_claim_douglas_14_percent_more_expensive(self):
+        """Tooltip says Douglas is 14% more expensive than Denver."""
+        assert self.EXPECTED_INDICES["Douglas"] - 100 == 14
+
+    def test_cheap_area_has_higher_purchasing_power(self):
+        """A lower salary in a cheap area can beat a higher salary in an expensive area."""
+        pueblo_salary = 55000
+        douglas_salary = 62000
+        pueblo_adj = round(pueblo_salary * (100 / 79))
+        douglas_adj = round(douglas_salary * (100 / 114))
+        assert pueblo_adj > douglas_adj, (
+            f"Pueblo ${pueblo_salary} (adj ${pueblo_adj}) should beat "
+            f"Douglas ${douglas_salary} (adj ${douglas_adj})"
+        )

@@ -1,0 +1,24 @@
+county,fips,living_wage_hourly,coli_index
+Denver,08031,26.63,100
+Jefferson,08059,27.34,103
+Arapahoe,08005,27.09,102
+Douglas,08035,30.40,114
+Adams,08001,26.52,100
+Boulder,08013,27.09,102
+Larimer,08069,26.76,100
+Weld,08123,24.60,92
+El Paso,08041,24.15,91
+Mesa,08077,21.63,81
+Pueblo,08101,21.05,79
+Montrose,08085,22.34,84
+Delta,08029,22.07,83
+Eagle,08037,29.41,110
+Summit,08117,29.73,112
+Pitkin,08097,28.21,106
+Garfield,08045,25.73,97
+Routt,08107,29.95,112
+La Plata,08067,25.46,96
+Gunnison,08051,23.28,87
+Teller,08119,23.49,88
+Elbert,08039,26.39,99
+San Miguel,08113,25.37,95

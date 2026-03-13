@@ -378,6 +378,22 @@ async def calculate_salary(body: dict):
                 district, lane, attempted_lane, experience, years_credited, max_exp
             )
 
+            # Fetch cost-of-living index for this district
+            coli_county = ""
+            coli_index = 100
+            try:
+                cur.execute(
+                    "SELECT county, coli_index FROM districts WHERE name = %s",
+                    (district,),
+                )
+                coli_row = cur.fetchone()
+                if coli_row:
+                    coli_county = coli_row[0] or ""
+                    coli_index = coli_row[1] or 100
+            except Exception:
+                pass  # column may not exist yet
+            adjusted_salary = round(total_salary * (100 / coli_index)) if coli_index else total_salary
+
             result = {
                 "district": district,
                 "school_year": school_year,
@@ -390,7 +406,10 @@ async def calculate_salary(body: dict):
                 "longevity_notes": extra_rules.get("longevity_notes") or "",
                 "longevity_bonuses": extra_rules.get("longevity_bonuses") or [],
                 "further_incentives_notes": extra_rules.get("further_incentives_notes") or "",
-                "notes": notes
+                "notes": notes,
+                "coli_index": coli_index,
+                "coli_county": coli_county,
+                "adjusted_salary": adjusted_salary,
             }
 
             try:
