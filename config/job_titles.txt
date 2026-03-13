@@ -449,6 +449,7 @@ english language learning
 !para professional
 !intramural
 !campus security
+!campus supervisor
 !wildkit academy
 !preschool intensive
 !base special needs

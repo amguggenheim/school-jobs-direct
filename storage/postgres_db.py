@@ -711,6 +711,11 @@ class PostgresDB:
             if cur.rowcount:
                 logger.info("Deactivated %d charter school job(s).", cur.rowcount)
 
+            # Deactivate campus supervisor (security guard) positions.
+            cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE '%campus supervisor%'")
+            if cur.rowcount:
+                logger.info("Deactivated %d campus supervisor job(s).", cur.rowcount)
+
             # Deactivate internal-only postings.
             cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE '%internal posting only%'")
             if cur.rowcount:
