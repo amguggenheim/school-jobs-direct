@@ -210,6 +210,7 @@ CREATE INDEX IF NOT EXISTS idx_scrape_runs_district_time ON scrape_runs (distric
 CREATE INDEX IF NOT EXISTS idx_pageviews_date ON pageviews(visited_at);
 CREATE INDEX IF NOT EXISTS idx_pageviews_ip ON pageviews(ip_hash);
 CREATE INDEX IF NOT EXISTS idx_salary_schedules_district ON salary_schedules(district_name, school_year);
+CREATE INDEX IF NOT EXISTS idx_salary_schedules_sort ON salary_schedules(district_name, education_lane, experience_years);
 CREATE INDEX IF NOT EXISTS idx_salary_history_district ON salary_history (district_name, imported_at DESC);
 
 CREATE TABLE IF NOT EXISTS job_tracking (
