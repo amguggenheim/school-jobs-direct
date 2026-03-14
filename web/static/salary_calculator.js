@@ -327,7 +327,7 @@ function resetCalculator() {
   if (htfEl) htfEl.checked = false;
   document.querySelectorAll('.chip-option').forEach(chip => chip.classList.remove('chip-selected'));
   document.getElementById('step1-next').disabled = true;
-  document.getElementById('step2-next').disabled = true;
+  document.getElementById('step2-next').disabled = false;
   document.getElementById('step3-next').disabled = true;
 
   nextStep(1);
