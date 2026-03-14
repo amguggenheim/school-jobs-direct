@@ -9,8 +9,9 @@ zone"), the LLM gets a shot at promoting it. This catches:
 Cost: ~$0.001 per candidate (Gemini 2.5 Flash), 5-30 borderline candidates
 per district = $0.005-$0.03 per district run.
 
-The sidecar is OPTIONAL — requires GOOGLE_API_KEY. If unavailable or if the
-LLM call fails, candidates stay rejected. No false promotions on failure.
+The sidecar is OPTIONAL — requires GEMINI_API_KEY (or GOOGLE_API_KEY as fallback).
+If unavailable or if the LLM call fails, candidates stay rejected. No false
+promotions on failure.
 """
 from __future__ import annotations
 
@@ -86,7 +87,7 @@ def _call_gemini(prompt: str) -> Optional[str]:
         logger.debug("google-genai not installed — LLM scorer disabled")
         return None
 
-    api_key = os.environ.get("GOOGLE_API_KEY", "")
+    api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY", "")
     if not api_key:
         return None
 
@@ -190,9 +191,9 @@ def review_borderline(
     if not candidates:
         return []
 
-    api_key = os.environ.get("GOOGLE_API_KEY", "")
+    api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY", "")
     if not api_key:
-        logger.debug("[%s] LLM scorer: no GOOGLE_API_KEY — skipping", district)
+        logger.debug("[%s] LLM scorer: no GOOGLE_API_KEY/GEMINI_API_KEY — skipping", district)
         return []
 
     # Enrich PDF candidates with first-page text (partial download, ~50KB each)

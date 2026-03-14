@@ -48,7 +48,6 @@ _URL_STRONG_MATCH = ("salary",)  # "schedule" removed — too broad alone
 
 # Kill-switches — word-boundary regex, URL tier only.
 _URL_KILL_WORDS = (
-    "classified",
     "mental",
     "bus",
     "substitute",
@@ -103,6 +102,9 @@ _URL_KILL_PHRASES = (
     "referral_form", "referral-form", "referral form",
     "workers_compensation", "workers-compensation", "workers compensation",
     "workers_comp", "workers-comp", "workers comp",
+    # Job descriptions — not salary schedules
+    "job description", "job-description",
+    "position description", "position-description",
     # Vendor / finance noise
     "purchase order", "sales order", "award letter",
     "superintendent search", "training contract", "pd contract",
@@ -179,6 +181,7 @@ _RICH_KILL_WORDS = (
     "workers compensation", "workers comp",
     "invoice", "purchase order", "sales order",
     "superintendent search", "award letter",
+    "job description", "position description",
 )
 
 _RICH_KILL_PATTERN = re.compile(
@@ -233,6 +236,7 @@ def _is_opaque_url(url: str) -> bool:
         "displayfile", "getfile", "download.aspx", "downloadfile",
         "filedownload", "viewfile", "openfile", "docviewer",
         "file.ashx", "blob",
+        "resource-manager/view",  # Finalsite /fs/resource-manager/view/{uuid}
     )
     return any(p in path for p in opaque_patterns)
 

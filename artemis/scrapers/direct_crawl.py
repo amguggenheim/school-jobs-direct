@@ -129,6 +129,9 @@ def _is_pdf_link(href: str) -> bool:
     # Streaming PDF endpoints (Mesa County SD51 and similar CMS portals)
     if re.search(r"displayfile\.aspx", lower):
         return True
+    # Finalsite resource-manager — serves PDFs at /fs/resource-manager/view/{uuid}
+    if "/fs/resource-manager/view/" in lower:
+        return True
     return False
 
 

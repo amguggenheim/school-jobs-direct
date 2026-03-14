@@ -586,7 +586,8 @@ def run_district_for_web(
         logger.info("[%s] ── Scout: Direct ────────────────────────", name)
         try:
             from artemis.scrapers.direct_crawl import discover as _disc
-            all_candidates.extend(_disc(name, d["website_url"], session))
+            hr_url = d.get("hr_salary_url") or d["website_url"]
+            all_candidates.extend(_disc(name, d["website_url"], session, hr_url))
         except Exception as exc:
             logger.error("[%s] Direct scout error: %s", name, exc)
 
