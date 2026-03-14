@@ -31,7 +31,13 @@ from typing import Optional
 import requests
 from bs4 import BeautifulSoup
 
-from artemis.config import DIRECT_DELAY_S, VAULT_ROOT, MIN_DOWNLOAD_SCORE
+try:
+    from playwright.sync_api import sync_playwright
+    PLAYWRIGHT_AVAILABLE = True
+except ImportError:
+    PLAYWRIGHT_AVAILABLE = False
+
+from artemis.config import DIRECT_DELAY_S, VAULT_ROOT, MIN_DOWNLOAD_SCORE, PLAYWRIGHT_ARGS, USER_AGENTS
 from artemis.utils import safe_slug, scorer
 from artemis.utils.downloader import download_pdf
 from artemis.utils.manifest import Manifest
@@ -172,6 +178,31 @@ def _fetch_html(url: str, session: requests.Session, retries: int = 2) -> Option
     return None
 
 
+def _render_with_playwright(url: str, timeout_ms: int = 15000) -> Optional[str]:
+    """Render a page with Playwright to execute JavaScript.
+
+    Used for sites like Finalsite where PDFs are dynamically loaded.
+    Returns rendered HTML or None on failure.
+    """
+    if not PLAYWRIGHT_AVAILABLE:
+        logger.debug("Playwright not available, skipping JS render for %s", url[:80])
+        return None
+
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(args=PLAYWRIGHT_ARGS)
+            page = browser.new_page(user_agent=random.choice(USER_AGENTS))
+            page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+            time.sleep(1)  # Let JS load PDFs
+            html = page.content()
+            browser.close()
+            logger.debug("Playwright rendered: %s", url[:80])
+            return html
+    except Exception as exc:
+        logger.debug("Playwright render failed for %s: %s", url[:80], exc)
+        return None
+
+
 _SITEMAP_SALARY_KEYWORDS = frozenset({
     "salary", "compensation", "cba", "negotiated", "agreement", "bargaining",
     "certified", "licensed", "teacher", "pay", "wage", "stipend", "contract",
@@ -306,26 +337,72 @@ def discover(
     district: str,
     website_url: str,
     session: Optional[requests.Session] = None,
+    hr_salary_url: Optional[str] = None,
 ) -> list[dict]:
     """Crawl district website for PDF and HTML salary page links without scoring or downloading.
 
     Returns [{url, title, source}] candidates. Used by
     main.py's unified download pipeline. Includes HTML salary/HR
     hub pages as candidates alongside PDF links.
+
+    If hr_salary_url is provided, crawl directly from that HR/salary page
+    instead of discovering from the main website.
     """
+    logger.info("[%s] >>> DISCOVER START: %s", district, website_url[:80])
     if not website_url:
         return []
 
     if session is None:
         session = requests.Session()
 
-    html = _fetch_html(website_url, session)
+    # If hr_salary_url is provided, start directly from there for faster discovery
+    if hr_salary_url and hr_salary_url != website_url:
+        logger.info("[%s] Direct discover: starting from HR/salary URL: %s",
+                   district, hr_salary_url[:80])
+        candidates = []
+        hr_html = _fetch_html(hr_salary_url, session)
+        if hr_html:
+            # Collect PDFs from salary page
+            for item in _collect_pdf_links(hr_html, hr_salary_url):
+                candidates.append({
+                    "url": item["url"],
+                    "title": item["title"],
+                    "snippet": "",
+                    "source": "direct",
+                    "year": _extract_year(item["url"]),
+                    "filename": item["title"],
+                })
+            # Try Playwright if page is JS-heavy
+            if not candidates and "finalsite" in hr_html.lower():
+                logger.info("[%s] HR/salary page is Finalsite, rendering with Playwright", district)
+                rendered = _render_with_playwright(hr_salary_url)
+                if rendered:
+                    for item in _collect_pdf_links(rendered, hr_salary_url):
+                        candidates.append({
+                            "url": item["url"],
+                            "title": item["title"],
+                            "snippet": "",
+                            "source": "direct",
+                            "year": _extract_year(item["url"]),
+                            "filename": item["title"],
+                        })
+            if candidates:
+                logger.info("[%s] Direct discover from HR URL: %d PDFs found",
+                           district, len(candidates))
+                return candidates
+            # Fall back to standard discovery if HR URL yielded nothing
+            logger.info("[%s] No PDFs from HR URL, falling back to standard discovery", district)
+        website_url_to_crawl = website_url
+    else:
+        website_url_to_crawl = website_url
+
+    html = _fetch_html(website_url_to_crawl, session)
     if not html:
         logger.debug("[%s] Direct discover: could not fetch home page", district)
         return []
 
     soup = BeautifulSoup(html, "html.parser")
-    parsed_base = urllib.parse.urlparse(website_url)
+    parsed_base = urllib.parse.urlparse(website_url_to_crawl)
 
     hr_links: list[str] = []
     for tag in soup.find_all("a", href=True):
@@ -357,10 +434,21 @@ def discover(
         time.sleep(DIRECT_DELAY_S)
         hr_html = _fetch_html(hr_url, session)
         if not hr_html:
+            logger.info("[%s] >>> HR page fetch failed: %s", district, hr_url[:80])
             continue
         visited.add(hr_url)
+        logger.info("[%s] >>> Crawling HR page: %s", district, hr_url[:80])
         for item in _collect_pdf_links(hr_html, hr_url):
             pdf_links.setdefault(item["url"], item["title"])
+
+        # If no PDFs found and page appears JS-heavy (Finalsite indicator), try Playwright
+        if not pdf_links and ("finalsite" in hr_html.lower() or "resources.finalsite.net" in hr_html.lower()):
+            logger.info("[%s] Finalsite CMS detected in HR page, rendering with Playwright: %s",
+                        district, hr_url[:80])
+            rendered = _render_with_playwright(hr_url)
+            if rendered:
+                for item in _collect_pdf_links(rendered, hr_url):
+                    pdf_links.setdefault(item["url"], item["title"])
 
         hr_soup = BeautifulSoup(hr_html, "html.parser")
         for tag in hr_soup.find_all("a", href=True):
@@ -372,6 +460,7 @@ def discover(
                 and _is_salary_link(sub_href, sub_text)
                 and not _is_pdf_link(sub_href)
             ):
+                logger.info("[%s] >>> Salary sub-page detected: %s", district, sub_href[:80])
                 # Capture the salary/HR sub-page itself as an HTML candidate
                 if sub_href not in seen_html_urls:
                     html_candidates.append({
@@ -385,9 +474,17 @@ def discover(
 
                 time.sleep(DIRECT_DELAY_S)
                 sub_html = _fetch_html(sub_href, session)
-                if sub_html:
-                    for item in _collect_pdf_links(sub_html, sub_href):
-                        pdf_links.setdefault(item["url"], item["title"])
+                collected = _collect_pdf_links(sub_html, sub_href) if sub_html else []
+                if not collected:
+                    # Try Playwright if standard fetch yields no PDFs
+                    logger.debug("[%s] No PDFs on %s, trying Playwright...", district, sub_href[:80])
+                    rendered = _render_with_playwright(sub_href)
+                    if rendered:
+                        sub_html = rendered
+                        collected = _collect_pdf_links(sub_html, sub_href)
+                        logger.info("[%s] Playwright found %d PDFs on: %s", district, len(collected), sub_href[:80])
+                for item in collected:
+                    pdf_links.setdefault(item["url"], item["title"])
                     # Level 3: follow salary links one level deeper
                     sub_soup = BeautifulSoup(sub_html, "html.parser")
                     for deep_tag in sub_soup.find_all("a", href=True):

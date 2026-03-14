@@ -206,6 +206,7 @@ def _load_districts_from_csv(only: str | None = None) -> list[dict]:
             "diligent_url": row.get("diligent_url", "").strip(),
             "boardbook_url": row.get("boardbook_url", "").strip(),
             "website_url": row.get("website_url", "").strip(),
+            "hr_salary_url": row.get("hr_salary_url", "").strip(),
         }
         districts.append(_dna_check(d))
     return districts
@@ -333,7 +334,8 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
         logger.info("[%s] ── Scout: Direct ───────────────────────", name)
         try:
             from artemis.scrapers.direct_crawl import discover as _disc
-            all_candidates.extend(_disc(name, d["website_url"], session))
+            hr_url = d.get("hr_salary_url") or d["website_url"]
+            all_candidates.extend(_disc(name, d["website_url"], session, hr_url))
         except Exception as exc:
             logger.error("[%s] Direct scout error: %s", name, exc)
 
