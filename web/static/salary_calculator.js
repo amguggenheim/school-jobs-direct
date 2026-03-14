@@ -1,5 +1,13 @@
 // Salary Calculator Wizard Logic
 
+function _tooltipWithClose(html, popupId) {
+  return '<div style="display:flex;justify-content:space-between;align-items:start;gap:8px;">'
+    + '<div>' + html + '</div>'
+    + '<span onclick="document.getElementById(\'' + popupId + '\').style.display=\'none\'" '
+    + 'style="cursor:pointer;font-size:18px;line-height:1;color:#8c7a64;flex-shrink:0;padding:0 2px;">&times;</span>'
+    + '</div>';
+}
+
 // ── Salary info tooltip (ℹ button) ──────────────────────────────────────────
 const _SALARY_TOOLTIP_TEXT = '<strong>Total Salary vs. Base Salary</strong><br><br>'
   + 'Base Salary is what the district\'s schedule pays for your experience step and education lane.<br><br>'
@@ -15,24 +23,24 @@ function showSalaryInfoTooltip(event) {
     popup.style.cssText = [
       'position:fixed',
       'z-index:9999',
-      'background:#332e2a',
-      'color:#fff',
-      'padding:16px 18px',
+      'background:#f5f0eb',
+      'color:#332e2a',
+      'border:1px solid #d6cbbf',
+      'padding:12px 14px',
       'border-radius:10px',
-      'font-size:13px',
-      'line-height:1.6',
-      'max-width:310px',
-      'box-shadow:0 6px 24px rgba(36,31,28,0.35)',
+      'font-size:12px',
+      'line-height:1.5',
+      'max-width:min(280px, calc(100vw - 32px))',
+      'box-shadow:0 4px 16px rgba(36,31,28,0.15)',
       'display:none',
     ].join(';');
     document.body.appendChild(popup);
     document.addEventListener('click', () => { popup.style.display = 'none'; });
   }
-  popup.innerHTML = _SALARY_TOOLTIP_TEXT;
+  popup.innerHTML = _tooltipWithClose(_SALARY_TOOLTIP_TEXT, '_salary-info-popup');
   popup.style.display = 'block';
-  // Position below (or above) the ℹ icon
   const r = event.target.getBoundingClientRect();
-  let left = Math.max(8, Math.min(r.left, window.innerWidth - 326));
+  let left = Math.max(8, Math.min(r.left, window.innerWidth - 296));
   let top = r.bottom + 8;
   if (top + 180 > window.innerHeight) top = r.top - 188;
   popup.style.left = left + 'px';
@@ -78,23 +86,24 @@ function showNotesTooltip(event, html) {
     popup.style.cssText = [
       'position:fixed',
       'z-index:9999',
-      'background:#332e2a',
-      'color:#fff',
-      'padding:14px 16px',
+      'background:#f5f0eb',
+      'color:#332e2a',
+      'border:1px solid #d6cbbf',
+      'padding:12px 14px',
       'border-radius:10px',
-      'font-size:13px',
-      'line-height:1.6',
-      'max-width:320px',
-      'box-shadow:0 6px 24px rgba(36,31,28,0.35)',
+      'font-size:12px',
+      'line-height:1.5',
+      'max-width:min(280px, calc(100vw - 32px))',
+      'box-shadow:0 4px 16px rgba(36,31,28,0.15)',
       'display:none',
     ].join(';');
     document.body.appendChild(popup);
     document.addEventListener('click', () => { popup.style.display = 'none'; });
   }
-  popup.innerHTML = html;
+  popup.innerHTML = _tooltipWithClose(html, '_notes-popup');
   popup.style.display = 'block';
   const r = event.target.getBoundingClientRect();
-  let left = Math.max(8, Math.min(r.left, window.innerWidth - 336));
+  let left = Math.max(8, Math.min(r.left, window.innerWidth - 296));
   let top = r.bottom + 8;
   if (top + 220 > window.innerHeight) top = r.top - 228;
   popup.style.left = left + 'px';
@@ -103,15 +112,10 @@ function showNotesTooltip(event, html) {
 // ────────────────────────────────────────────────────────────────────────────
 
 // ── COLI tooltip ──────────────────────────────────────────────────────────
-const _COLI_TOOLTIP_TEXT = '<strong>Cost of Living (COL)</strong><br><br>'
-  + 'Shows what your salary is actually worth after accounting for local living costs.<br><br>'
-  + 'A lower COL means your money goes further — housing, groceries, and everyday expenses cost less. '
-  + 'A higher COL means the same salary buys less.<br><br>'
-  + '<strong>Denver Equivalent</strong> converts every district\'s salary into what you\'d need to earn '
-  + 'in Denver to have the same lifestyle. This makes it easy to compare districts on equal footing.<br><br>'
-  + '<strong>Example:</strong> A teacher earning $55,000 in Pueblo has more purchasing power than a teacher '
-  + 'earning $62,000 in Douglas County — because everyday costs in Pueblo are 21% lower than Denver.<br><br>'
-  + '<em>Source: MIT Living Wage Calculator by county.</em>';
+const _COLI_TOOLTIP_TEXT = '<strong>Cost of Living</strong><br><br>'
+  + 'What your salary is worth after local living costs.<br><br>'
+  + 'A teacher earning $55k in Pueblo has more purchasing power than one earning $62k in Douglas County.<br><br>'
+  + '<em>Source: MIT Living Wage Calculator</em>';
 
 function showColiTooltip(event) {
   event.stopPropagation();
@@ -122,23 +126,24 @@ function showColiTooltip(event) {
     popup.style.cssText = [
       'position:fixed',
       'z-index:9999',
-      'background:#332e2a',
-      'color:#fff',
-      'padding:16px 18px',
+      'background:#f5f0eb',
+      'color:#332e2a',
+      'border:1px solid #d6cbbf',
+      'padding:12px 14px',
       'border-radius:10px',
-      'font-size:13px',
-      'line-height:1.6',
-      'max-width:310px',
-      'box-shadow:0 6px 24px rgba(36,31,28,0.35)',
+      'font-size:12px',
+      'line-height:1.5',
+      'max-width:min(260px, calc(100vw - 32px))',
+      'box-shadow:0 4px 16px rgba(36,31,28,0.15)',
       'display:none',
     ].join(';');
     document.body.appendChild(popup);
     document.addEventListener('click', () => { popup.style.display = 'none'; });
   }
-  popup.innerHTML = _COLI_TOOLTIP_TEXT;
+  popup.innerHTML = _tooltipWithClose(_COLI_TOOLTIP_TEXT, '_coli-popup');
   popup.style.display = 'block';
   const r = event.target.getBoundingClientRect();
-  let left = Math.max(8, Math.min(r.left, window.innerWidth - 326));
+  let left = Math.max(8, Math.min(r.left, window.innerWidth - 276));
   let top = r.bottom + 8;
   if (top + 200 > window.innerHeight) top = r.top - 208;
   popup.style.left = left + 'px';
