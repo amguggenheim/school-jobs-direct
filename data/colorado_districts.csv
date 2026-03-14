@@ -1,12 +1,12 @@
 district,domain,boarddocs_url,diligent_url,boardbook_url,website_url,portal_type,county,coli_index,hr_salary_url
-Denver Public Schools,dpsk12.org,,https://dpsk12.community.highbond.com,,https://www.dpsk12.org,diligent,Denver,100,https://www.dpsk12.org/departments/human-resources/compensation-and-benefits/salary-schedules
+Denver Public Schools,dpsk12.org,,https://dpsk12.community.highbond.com,,https://www.dpsk12.org,diligent,Denver,100,
 Jeffco Public Schools,jeffcopublicschools.org,,https://jeffcopublicschools.community.diligentoneplatform.com,,https://www.jeffcopublicschools.org,diligent,Jefferson,103,https://www.jeffcopublicschools.org/careers/employee-compensation
 Cherry Creek Schools,cherrycreekschools.org,,https://cherrycreek.community.highbond.com,,https://www.cherrycreekschools.org,diligent,Arapahoe,102,
 Douglas County SD,dcsdk12.org,,,https://meetings.boardbook.org/Public/Organization/1502,https://www.dcsdk12.org,boardbook,Douglas,114,
 Aurora Public Schools,aurorak12.org,https://go.boarddocs.com/co/aurora/Board.nsf/Public,,,https://www.aurorak12.org,boarddocs,Adams,100,
-Adams 12 Five Star,adams12.org,https://go.boarddocs.com/co/adams12/Board.nsf/Public,,,https://www.adams12.org,boarddocs,Adams,100,https://www.adams12.org/our-district/human-resources
+Adams 12 Five Star,adams12.org,https://go.boarddocs.com/co/adams12/Board.nsf/Public,,,https://www.adams12.org,boarddocs,Adams,100,
 Boulder Valley SD,bvsd.org,,https://bvsd.community.highbond.com,,https://www.bvsd.org,diligent,Boulder,102,https://www.bvsd.org/departments/human-resources/negotiated-agreements-salary-schedules
-Poudre School District,psdschools.org,,,,https://www.psdschools.org,unknown,Larimer,100,https://www.psdschools.org/your-district/intergovernmental-agreements
+Poudre School District,psdschools.org,,,,https://www.psdschools.org,unknown,Larimer,100,
 St. Vrain Valley SD,svvsd.org,,,,https://www.svvsd.org,unknown,Boulder,102,https://www.svvsd.org/departments/human-resources/
 Thompson School District,tsd.org,https://go.boarddocs.com/co/thompson/Board.nsf/Public,,,https://www.tsd.org,boarddocs,Larimer,100,https://www.tsd.org/about/financial-transparency/salary-schedules
 Academy SD 20,asd20.org,https://go.boarddocs.com/co/asd20/Board.nsf/Public,,,https://www.asd20.org,boarddocs,El Paso,91,https://www.asd20.org/careers/salary-calculator/
