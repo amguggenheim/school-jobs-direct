@@ -12,7 +12,7 @@ These names are used throughout the codebase and in Claude conversations. When r
 
 | Codename | What It Is | Key Files |
 |----------|-----------|-----------|
-| **Artemis** | Salary/CBA document hunter — 7 scrapers (BoardDocs, Diligent, BoardBook, Wayback, DDG, direct crawl, NCTQ) and the admin dashboard hunt tool. Covers 2019–2026. | `artemis/` (bulk offline scraper) · `web/services/cba_hunt.py` (real-time hunt) |
+| **Artemis** | Salary/CBA document hunter — 6 scrapers (BoardDocs, Diligent, BoardBook, Wayback, DDG, direct crawl, NCTQ) with Finalsite/Edlio CMS support, LLM-assisted scoring, and Playwright rendering. Covers 2019–2026. 410+ PDFs across 41 Colorado districts. | `artemis/` (bulk offline scraper) · `web/services/cba_hunt.py` (real-time hunt) |
 | **Hermes** | AI document processor — sends PDFs to Gemini, extracts structured salary schedule data and CBA metadata | `web/routes/gemini.py` · `web/services/gemini_extraction.py` |
 | **Athena** | Salary calculator UI — multi-step wizard, district comparison, ROI calculator | `web/static/salary_calculator.js` · `web/templates/salary_calculator.html` · `web/app.py` `/api/calculate-salary` |
 
@@ -24,21 +24,23 @@ When Artemis runs offline (the `artemis/` package), it writes to:
 ~/Desktop/OneBoard_Vault/
 ├── manifest.csv                          ← every downloaded file + SHA-256 hash
 ├── error.log                             ← every failure with timestamp
+├── reorg.py                              ← organizes PDFs into year folders
 │
-├── Denver_Public_Schools/
-│   ├── boarddocs/
-│   │   ├── boarddocs_2024-05-15_Licensed_Personnel_Ratification.pdf
-│   │   └── boarddocs_2023-11-14_Certified_Salary_Schedule_2023_2024.pdf
-│   ├── wayback/
-│   │   └── wayback_2022-09-01_DPS_Teacher_CBA_2022_2023.pdf
-│   ├── google/
-│   │   └── google_unknown_Salary_Schedule_2024.pdf
-│   └── direct/
-│       └── direct_unknown_HR_Salary_Guide.pdf
+├── Cherry_Creek_Schools/
+│   ├── direct/                           ← raw downloads from direct_crawl.py
+│   │   ├── direct_unknown_{uuid}.pdf     ← Finalsite resource-manager PDFs
+│   │   └── ...
+│   ├── boarddocs/                        ← from boarddocs.py
+│   ├── nctq/                             ← from nctq.py
+│   ├── 2024-2025/                        ← organized by reorg.py
+│   │   ├── salary__Certified_Salary_Schedule.pdf
+│   │   └── cba__Negotiated_Agreement.pdf
+│   └── 2025-2026/
+│       └── salary__Certified_Salary_Schedule.pdf
 │
 ├── Jeffco_Public_Schools/
 │   └── ...
-└── Cherry_Creek_Schools/
+└── Douglas_County_SD/
     └── ...
 ```
 
@@ -46,12 +48,15 @@ When Artemis runs offline (the `artemis/` package), it writes to:
 - `source` → `boarddocs` | `diligent` | `boardbook` | `wayback` | `ddg` | `direct` | `nctq` | `google`
 - `date` → ISO date if known from meeting date or Wayback timestamp; `unknown` otherwise
 - `sanitized_name` → URL-decoded (`%20` → `_`), special chars stripped, truncated to 80 chars
+- Finalsite PDFs use UUID filenames (`direct_unknown_{uuid}.pdf`) — `reorg.py` reads PDF content to classify and organize them
+
+**Vault organization:** Run `python3 reorg.py --dry-run` to preview, `python3 reorg.py` to copy PDFs into `{district}/{year}/` folders with `salary__` or `cba__` prefixes.
 
 ### Running Artemis
 
 ```bash
-# Full run — all 40 districts, 7 scrapers (30–60 min)
-python3 -m artemis.main
+# Full run — all 41 districts, 8 scrapers (30–60 min)
+python3 scripts/tag_districts.py && python3 -m artemis.main
 
 # Single district — fuzzy matching (no exact names needed)
 python3 -m artemis.main --district "Denver"
@@ -70,7 +75,32 @@ python3 -m artemis.main --dry-run
 
 **Coverage:** School years 2019-20 through 2025-26 (7 years). Set by `TARGET_YEARS` in `artemis/config.py`.
 
-**Scrapers:** boarddocs, diligent, boardbook, wayback, ddg, direct, nctq (Google excluded from defaults — needs API key).
+**Scrapers:** boarddocs, diligent, boardbook, wayback, ddg, direct, nctq.
+
+### Artemis — Scoring & CMS Intelligence
+
+The unified scorer (`artemis/utils/scorer.py`) uses a three-tier system to separate salary/CBA documents from noise:
+
+| Tier | Signal | Example |
+|------|--------|---------|
+| **Relevance gate** | Must contain salary/CBA keyword | "salary", "negotiated", "teacher", "cba" |
+| **URL tier** | Path keywords + year match | `/salary-schedules/2025-26-Licensed.pdf` → +600 |
+| **Rich tier** | Link text, title, snippet | "2025-2026 Certified Salary Schedule" → +715 |
+
+**Kill switches** prevent false positives: bell schedules, job descriptions, yearbooks, handbooks, etc.
+
+**LLM scorer** (`artemis/utils/llm_scorer.py`): Optional Gemini sidecar reviews borderline candidates (score 150-249). Costs ~$0.01/district. Correctly rejects "Salary Calculator" links and "Climate Survey" PDFs while promoting "Initial Teacher Placement Schedule."
+
+**CMS detection** in the direct scraper:
+
+| CMS | Detection | How PDFs are found |
+|-----|-----------|-------------------|
+| **Finalsite** | `/fs/resource-manager/view/{uuid}` in href | UUID links detected as PDFs, scored by link text (opaque URL) |
+| **Edlio/SharpSchool** | CDN hostname in page HTML | Probes 19 known salary subdirectories on CDN directly |
+| **BoardDocs** | `go.boarddocs.com` URL in CSV | Dedicated scraper fetches meeting attachments |
+| **Schoolblocks** | Standard HTML | 3-tier crawl finds links normally |
+
+**District HR URLs** (`hr_salary_url` column in CSV): When set, the direct scraper starts from the HR/salary page instead of the homepage — faster and more precise. 25+ of 41 districts have verified HR URLs.
 
 ---
 
@@ -111,11 +141,21 @@ python3 -m artemis.main --dry-run
 ```
 school-jobs-direct/
 ├── artemis/                         # Bulk PDF harvester (Artemis)
-│   ├── main.py                      # CLI entry point
+│   ├── main.py                      # CLI entry point + orchestrator
 │   ├── config.py                    # Scoring thresholds, target years
-│   ├── orchestrator.py              # Per-district scrape coordinator
-│   ├── utils/scorer.py              # Unified PDF relevance scorer
-│   └── scrapers/                    # 7 source scrapers (boarddocs, wayback, etc.)
+│   ├── utils/
+│   │   ├── scorer.py                # Unified PDF relevance scorer (3-tier + kill switches)
+│   │   ├── llm_scorer.py            # Gemini LLM sidecar for borderline candidates
+│   │   ├── downloader.py            # PDF download + retry + SSL fallback
+│   │   └── manifest.py              # Vault manifest CSV management
+│   └── scrapers/                    # 7 source scrapers
+│       ├── direct_crawl.py          # District website crawler (Finalsite, Edlio, Playwright)
+│       ├── boarddocs.py             # BoardDocs meeting attachments
+│       ├── boardbook.py             # BoardBook portal scraper
+│       ├── nctq.py                  # NCTQ Teacher Contract Database
+│       ├── ddg_search.py            # DuckDuckGo search
+│       ├── diligent.py              # Diligent board portal scraper
+│       └── wayback.py               # Wayback Machine historical PDFs
 │
 ├── config/
 │   ├── district_registry.yaml       # District definitions
@@ -574,21 +614,22 @@ Proprietary - All Rights Reserved
 
 ## 🔄 Recent Updates
 
-- **Mar 2026**: AI diagnostic bot — Gemini diagnoses circuit-broken scrapers and emails admin with plain-English analysis
+- **Mar 13 2026**: Finalsite resource-manager PDF detection — unlocked Cherry Creek (28 PDFs), Jeffco, Greeley, Harrison, Mapleton, Englewood, Eagle County, Summit. 142 new PDFs in one run.
+- **Mar 13 2026**: Scorer fixes — removed "classified" URL kill word (was nuking Classified Salary Schedules), added "job description" kill. Academy SD 20 Classified went from score 95 → 1095.
+- **Mar 13 2026**: LLM scorer (Gemini) for borderline candidates — correctly rejects Climate Surveys, Salary Calculators, Payroll Dates while promoting Teacher Placement Schedules.
+- **Mar 13 2026**: Fixed 12 bad HR URLs — Steamboat Springs was crawling city website, Greeley had raw file URL, D11 had stale path, etc.
+- **Mar 13 2026**: Vault reorg script — reads PDF content to classify opaque UUID filenames into salary/cba year folders.
+- **Mar 2026**: HR/salary URL discovery — `hr_salary_url` column lets direct scraper skip homepage and start from verified salary page.
+- **Mar 2026**: Playwright rendering — fallback for Finalsite JS-heavy pages.
+- **Mar 2026**: AI diagnostic bot — Gemini diagnoses circuit-broken scrapers and emails admin
 - **Mar 2026**: Self-healing scrapers — circuit-broken districts auto-retry every 24h, auto-clear on recovery
-- **Mar 2026**: AppliTrack hardening — browser-like headers, redirect protection, batch DOM extraction, pre-compiled regex
-- **Mar 2026**: Streaming PDF responses — prevents 502 timeouts on large CBA/salary PDFs
-- **Mar 2026**: Scrape health dashboard — uptime tracking, reset button, error/diagnosis modals, re-scrape triggers
-- **Mar 2026**: Artemis bulk dig resume — interrupted digs survive Render redeploys and can be resumed from admin panel
-- **Mar 2026**: Mobile responsive fixes — salary comparison cards, job category pills, 900px breakpoint
+- **Mar 2026**: AppliTrack hardening — browser-like headers, redirect protection, batch DOM extraction
+- **Mar 2026**: Artemis bulk dig resume — interrupted digs survive Render redeploys
 - **Mar 2026**: NCTQ scraper added to Artemis (5 Colorado districts)
-- **Feb 2026**: Added salary validation layer
-- **Feb 2026**: Geographic diversity in job prioritization
-- **Feb 2026**: Admin analytics dashboard
-- **Feb 2026**: Multi-district salary comparison
-- **Feb 2026**: Aurora Public Schools added
+- **Feb 2026**: Salary validation layer, multi-district comparison, analytics dashboard
 
 ---
 
-**Last Updated**: March 2026
-**Version**: 1.6.0
+**Last Updated**: March 13, 2026
+**Version**: 1.7.0
+**Vault**: 410+ PDFs across 41 Colorado districts

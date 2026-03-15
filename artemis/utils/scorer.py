@@ -206,6 +206,19 @@ _DISTRICT_STOPWORDS = frozenset({
 })
 
 
+def _has_kill_phrase(text: str) -> bool:
+    """Check if text contains an explicit kill phrase (unambiguous non-salary doc type).
+
+    Kill phrases are multi-word constructs like "bell schedule", "job description"
+    that are NEVER salary documents. Kill words alone (e.g., "newsletter") can appear
+    in salary-adjacent contexts and should only block via relevance gate, not kill gate.
+    """
+    for phrase in _URL_KILL_PHRASES:
+        if phrase in text:
+            return True
+    return False
+
+
 def _count_kill_words(text: str) -> int:
     """Count kill-switch matches using word-boundary matching."""
     count = len(_KILL_PATTERN.findall(text))
@@ -267,6 +280,12 @@ def score(
     rich_text = " ".join(filter(None, [filename, title, snippet])).lower()
     all_text = (u + " " + rich_text).strip()
 
+    # ---- KILL GATE: explicit kill phrases kill BEFORE relevance gate ----
+    # "bell_schedule", "job_description" etc. are unambiguously NOT salary docs.
+    # Kill them immediately, even without salary keywords.
+    if _has_kill_phrase(u):
+        return -1000
+
     # ---- GATE: relevance check across ALL fields ----
     # Without at least one salary/CBA keyword, score is 0.
     # This prevents year-only matches from downloading bell schedules,
@@ -302,6 +321,7 @@ def score(
                     total += 300
 
         # Kill-switches — word-boundary, URL tier only
+        # These can override a positive score (e.g., "mental" in "mental_health_salary")
         total -= _count_kill_words(u) * 1000
 
     # ------------------------------------------------------------------

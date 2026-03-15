@@ -550,3 +550,180 @@ class TestMainEntryPoint:
         ):
             with pytest.raises(SystemExit):
                 main_mod.main(["--district", "Nonexistent District"])
+
+
+# =============================================================================
+# run_district_for_web: hr_salary_url passthrough
+# =============================================================================
+
+class TestWebRunnerHrUrl:
+    """Tests for the hr_salary_url parameter being passed to direct discover."""
+
+    def _make_district(self, hr_url=""):
+        return {
+            "name": "Test SD",
+            "domain": "test.org",
+            "website_url": "https://www.test.org",
+            "boarddocs_url": "",
+            "diligent_url": "",
+            "boardbook_url": "",
+            "portal_type": "unknown",
+            "hr_salary_url": hr_url,
+        }
+
+    def test_hr_salary_url_passed_to_direct_discover(self):
+        d = self._make_district(hr_url="https://www.test.org/hr/salary")
+        with (
+            patch("artemis.scrapers.direct_crawl.discover", return_value=[]) as mock_disc,
+            patch("time.sleep"),
+        ):
+            run_district_for_web(d, scrapers=["direct"])
+        mock_disc.assert_called_once()
+        args = mock_disc.call_args
+        # 4th positional arg should be the hr_salary_url
+        assert args[0][3] == "https://www.test.org/hr/salary"
+
+    def test_hr_salary_url_falls_back_to_website_url(self):
+        d = self._make_district(hr_url="")
+        with (
+            patch("artemis.scrapers.direct_crawl.discover", return_value=[]) as mock_disc,
+            patch("time.sleep"),
+        ):
+            run_district_for_web(d, scrapers=["direct"])
+        mock_disc.assert_called_once()
+        args = mock_disc.call_args
+        assert args[0][3] == "https://www.test.org"
+
+    def test_web_runner_returns_dict(self):
+        d = self._make_district()
+        result = run_district_for_web(d, scrapers=[])
+        assert isinstance(result, dict)
+        assert "total_candidates" in result
+
+    def test_web_runner_scores_candidates(self):
+        d = self._make_district()
+        cand = {
+            "url": "https://test.org/salary_schedule_2025.pdf",
+            "title": "Teacher Salary Schedule 2025",
+            "snippet": "",
+            "source": "direct",
+            "year": "2025",
+            "filename": "salary_schedule_2025.pdf",
+        }
+        with (
+            patch("artemis.scrapers.direct_crawl.discover", return_value=[cand]),
+            patch("time.sleep"),
+        ):
+            result = run_district_for_web(d, scrapers=["direct"])
+        assert result["total_candidates"] >= 1
+
+    def test_web_runner_deduplicates_urls(self):
+        d = self._make_district()
+        cand = {
+            "url": "https://test.org/salary.pdf",
+            "title": "Salary",
+            "snippet": "", "source": "direct",
+            "year": "2025", "filename": "salary.pdf",
+        }
+        with (
+            patch("artemis.scrapers.direct_crawl.discover", return_value=[cand, cand]),
+            patch("time.sleep"),
+        ):
+            result = run_district_for_web(d, scrapers=["direct"])
+        scored = [r for r in result.get("results", []) if r.get("score", 0) > 0]
+        urls = [r["url"] for r in scored]
+        assert len(urls) == len(set(urls))
+
+    def test_scraper_error_does_not_crash(self):
+        d = self._make_district()
+        with (
+            patch("artemis.scrapers.direct_crawl.discover", side_effect=Exception("boom")),
+            patch("time.sleep"),
+        ):
+            result = run_district_for_web(d, scrapers=["direct"])
+        assert isinstance(result, dict)
+
+
+# =============================================================================
+# run_district: scraper filtering + error handling
+# =============================================================================
+
+class TestRunDistrictExtended:
+
+    def _make_district(self):
+        return {
+            "name": "Test SD",
+            "domain": "test.org",
+            "website_url": "https://www.test.org",
+            "boarddocs_url": "",
+            "diligent_url": "",
+            "boardbook_url": "",
+            "portal_type": "unknown",
+            "hr_salary_url": "",
+        }
+
+    def test_run_district_direct_error_nonfatal(self, tmp_path):
+        d = self._make_district()
+        manifest = MagicMock()
+        manifest.already_downloaded.return_value = False
+        with (
+            patch("artemis.scrapers.direct_crawl.discover", side_effect=Exception("boom")),
+            patch("artemis.utils.downloader.download_pdf", return_value=True),
+            patch.object(main_mod.cfg, "VAULT_ROOT", tmp_path),
+            patch("time.sleep"),
+        ):
+            result = run_district(d, manifest, scrapers=["direct"],
+                                  dry_run=False, vault_root=tmp_path)
+        assert isinstance(result, dict)
+
+    def test_run_district_nctq_error_nonfatal(self, tmp_path):
+        d = self._make_district()
+        manifest = MagicMock()
+        with (
+            patch("artemis.scrapers.nctq.discover", side_effect=Exception("nctq error")),
+            patch.object(main_mod.cfg, "VAULT_ROOT", tmp_path),
+            patch("time.sleep"),
+        ):
+            result = run_district(d, manifest, scrapers=["nctq"],
+                                  dry_run=False, vault_root=tmp_path)
+        assert isinstance(result, dict)
+
+    def test_run_district_downloads_high_score(self, tmp_path):
+        d = self._make_district()
+        cand = {
+            "url": "https://test.org/teacher_salary_schedule_2025.pdf",
+            "title": "Teacher Salary Schedule 2025",
+            "snippet": "", "source": "direct",
+            "year": "2025", "filename": "teacher_salary_schedule_2025.pdf",
+        }
+        manifest = MagicMock()
+        manifest.already_downloaded.return_value = False
+        with (
+            patch("artemis.scrapers.direct_crawl.discover", return_value=[cand]),
+            patch("artemis.utils.downloader.download_pdf", return_value=True) as mock_dl,
+            patch.object(main_mod.cfg, "VAULT_ROOT", tmp_path),
+            patch("time.sleep"),
+        ):
+            result = run_district(d, manifest, scrapers=["direct"],
+                                  dry_run=False, vault_root=tmp_path)
+        assert mock_dl.called
+        assert result["direct"]["downloaded"] >= 1
+
+    def test_run_district_skips_low_score(self, tmp_path):
+        d = self._make_district()
+        cand = {
+            "url": "https://test.org/newsletter.pdf",
+            "title": "Newsletter",
+            "snippet": "", "source": "direct",
+            "year": "", "filename": "newsletter.pdf",
+        }
+        manifest = MagicMock()
+        with (
+            patch("artemis.scrapers.direct_crawl.discover", return_value=[cand]),
+            patch("artemis.utils.downloader.download_pdf") as mock_dl,
+            patch.object(main_mod.cfg, "VAULT_ROOT", tmp_path),
+            patch("time.sleep"),
+        ):
+            result = run_district(d, manifest, scrapers=["direct"],
+                                  dry_run=False, vault_root=tmp_path)
+        assert not mock_dl.called

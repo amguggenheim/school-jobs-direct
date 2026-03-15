@@ -388,6 +388,22 @@ def _parse_gemini_json(text: str, sidecar_path: "Path | None" = None,
                 else:
                     break  # no fixable quote found; stop retrying
 
+    # ── Fix bracket mismatches (Gemini sometimes closes arrays with } instead of ]) ─
+    # Handles: [1, "BA", 59000}, [2, ...] → [1, "BA", 59000], [2, ...]
+    # Two cases: (a) } followed by , or [ (inside array); (b) }] (Gemini ended early)
+    if "}" in attempt:
+        import re as _regex
+        fixed = attempt
+        # Case (a): } followed by , or [ (mistaken brace in array context)
+        fixed = _regex.sub(r"}\s*([,\[])", r"]\1", fixed)
+        # Case (b): Remove trailing } before ] (}])
+        fixed = _regex.sub(r"}\s*(\])", r"\1", fixed)
+        if fixed != attempt:
+            try:
+                return json.loads(fixed)
+            except json.JSONDecodeError:
+                attempt = fixed  # keep the attempt even if it doesn't parse yet
+
     # ── Extra data / stray brackets after valid JSON (Gemini appended text) ─
     # raw_decode stops at the first complete JSON value and ignores trailing
     # garbage — handles both "extra data" and "Expecting ',' delimiter" when

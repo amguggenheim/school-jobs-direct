@@ -92,11 +92,11 @@ class TestKillSwitchUrlOnly:
     Kill-switch tokens only mean something when they appear in the URL itself.
     """
 
-    def test_classified_in_url_kills(self):
-        """'classified' as a word-boundary token in the URL kills the document."""
+    def test_classified_in_url_scores_positive(self):
+        """'classified' is NOT a kill word — 'Classified Salary Schedule' is valid."""
         url = "http://district.edu/classified_salary_schedule_2022.pdf"
         s = score(url=url)
-        assert s < 0, f"classified in URL must kill score, got {s}"
+        assert s > 0, f"classified salary schedule should score positive, got {s}"
 
     def test_classified_in_title_does_not_kill(self):
         """'classified' in title alone (clean salary URL) must NOT kill the document.

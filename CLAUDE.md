@@ -348,3 +348,96 @@ The scrape health tab (`/admin/scrape?key=...`) shows per-district health with:
 | `web/static/admin_core.js` | Scrape health dashboard: district table, error/diagnosis modals, rescrape triggers |
 | `web/static/admin_salary.js` | Salary wizard admin: district list, PDF upload, extraction review |
 | `web/static/admin_artemis.js` | Artemis admin: CBA hunt, bulk dig, resume interrupted digs |
+
+---
+
+## Artemis — Bulk PDF Acquisition Pipeline
+
+Artemis is the standalone salary/CBA PDF harvester. It discovers, scores, and downloads salary schedules and collective bargaining agreements from district websites.
+
+### Running Artemis
+
+```bash
+cd /path/to/project
+python3 scripts/tag_districts.py && python3 -m artemis.main
+# Direct scraper only:
+python3 -m artemis.main --scrapers direct
+# Single district:
+python3 -m artemis.main --district "Douglas County SD"
+# Dry run:
+python3 -m artemis.main --dry-run
+```
+
+### Architecture
+
+```
+artemis/main.py (orchestrator)
+  → Phase 1: Scout — each scraper discovers candidates
+  → Phase 2: Score — unified scorer ranks all candidates
+  → Phase 3: Download — sorted by score, highest first
+```
+
+### Scrapers (`artemis/scrapers/`)
+
+| Scraper | Source | Notes |
+|---------|--------|-------|
+| `direct_crawl.py` | District websites | 3-tier crawl + Playwright + sitemap.xml + Edlio CDN shortcut |
+| `boarddocs.py` | BoardDocs portals | 12 districts |
+| `boardbook.py` | BoardBook portals | 3 districts |
+| `ddg_search.py` | DuckDuckGo | No API key needed |
+| `bing_search.py` | Bing Search | Requires API key |
+| `google_search.py` | Google Custom Search | Requires GOOGLE_API_KEY + GOOGLE_CSE_ID |
+| `wayback.py` | Wayback Machine | Historical PDFs |
+| `nctq.py` | NCTQ Teacher Contract DB | 5 Colorado districts mapped |
+
+### Direct Crawl — CMS Support
+
+The direct scraper handles multiple CMS platforms:
+
+- **Finalsite** — PDFs served at `/fs/resource-manager/view/{uuid}` (no `.pdf` extension). Detected by `_is_pdf_link()`. Playwright rendering fallback for JS-heavy pages.
+- **Edlio/SharpSchool** — CDN at `cdnsm5-ss*.sharpschool.com`. Probes 19 known salary subdirectories directly, bypassing JS.
+- **Schoolblocks** — Standard HTML crawl works.
+- **Custom sites** — 3-tier depth crawl: homepage → HR pages → salary sub-pages → deep links.
+
+### Scorer (`artemis/utils/scorer.py`)
+
+Three-tier scoring with relevance gate:
+
+1. **Relevance gate** — must contain at least one salary/CBA keyword anywhere (URL, filename, title, snippet) to score > 0
+2. **URL tier** — holy grail keywords (+200), strong match (+100), year bonus (+300), kill words (-1000)
+3. **Rich tier** — title/snippet keywords (+150/+75), doc-type phrases (+300), year (+200), recency bonus (+100)
+
+Key scoring decisions:
+- "classified" is **NOT** a URL kill word — "Classified Salary Schedule" is a valid document type
+- "job description" **IS** a kill word — prevents downloading JDs that contain "teacher"
+- Opaque URLs (`resource-manager/view/{uuid}`, `DisplayFile.aspx`) get zero URL-tier score — rich tier must carry them
+- `MIN_DOWNLOAD_SCORE = 250` — gate for downloading
+
+### LLM Scorer (`artemis/utils/llm_scorer.py`)
+
+Optional Gemini-powered sidecar for borderline candidates (score 150-249). Reviews link text + PDF first-page text to promote or reject. Requires `GOOGLE_API_KEY` (preferred) or `GEMINI_API_KEY`.
+
+### District Registry
+
+`data/colorado_districts.csv` — columns: district, domain, boarddocs_url, diligent_url, boardbook_url, website_url, portal_type, county, coli_index, hr_salary_url
+
+The `hr_salary_url` column lets the direct scraper skip homepage discovery and start directly from the HR/salary page. Only set for districts where the correct page is known and verified.
+
+### Vault
+
+PDFs download to `OneBoard_Vault/` (configurable via `ARTEMIS_VAULT_PATH` env var):
+
+```
+OneBoard_Vault/
+  manifest.csv                      ← all downloaded PDFs logged here
+  reorg.py                          ← organizes PDFs into year folders
+  {safe_slug(district)}/
+    direct/     ← from direct_crawl.py
+    boarddocs/  ← from boarddocs.py
+    boardbook/  ← from boardbook.py
+    nctq/       ← from nctq.py
+    2024-2025/  ← organized by reorg.py
+    2025-2026/
+```
+
+Run `python3 reorg.py --dry-run` to preview, `python3 reorg.py` to organize into year folders. Handles opaque UUID filenames by reading PDF content for classification.

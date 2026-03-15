@@ -13,5 +13,8 @@ omit =
     # Logging setup only (no logic)
     utils/logging_setup.py
     artemis/utils/logger.py
+    # Not used in Artemis default scrapers (requires paid API keys)
+    artemis/scrapers/google_search.py
+    artemis/scrapers/bing_search.py
     # Test files themselves
     tests/*

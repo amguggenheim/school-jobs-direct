@@ -101,10 +101,10 @@ class TestScoreUrl:
         s = score_url("http://school.edu/board_policy.pdf", "")
         assert s == 0, f"expected 0 for no-keyword URL, got {s}"
 
-    def test_classified_is_kill_switch(self):
-        """'classified' in the URL path kills the document regardless of other signals."""
+    def test_classified_is_not_kill_switch(self):
+        """'classified' is NOT a kill word — Classified Salary Schedules are valid docs."""
         s = score_url("http://school.edu/classified_salary_2019.pdf", "2019")
-        assert s < 0, f"classified salary must be killed, got {s}"
+        assert s > 0, f"classified salary should score positive, got {s}"
 
     def test_minutes_no_longer_kill_switch(self):
         """'minutes' is no longer a kill-switch.
