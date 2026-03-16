@@ -1218,7 +1218,7 @@ function _buildDraggableRow(d) {
     data-drag='${esc(dragData)}'
     onclick="openSalaryDetail('${distNameJs}', '${yearJs}')" title="Drag to move · Click to open">
     <td><strong>${esc(d.district_name)}</strong></td>
-    <td>${esc(d.school_year)}</td>
+    <td><span>${esc(d.school_year)}</span> <button style="font-size:11px;padding:2px 6px;cursor:pointer;" onclick="event.stopPropagation(); _openChangeYearModal('${distNameJs}', '${yearJs}')">✎</button></td>
     <td>${d.row_count}</td>
     <td>${d.lane_count}</td>
     <td>${maxExp}</td>
@@ -3127,6 +3127,36 @@ async function confirmDeleteSnapshot(snapshotId) {
     if (histResp.ok) { const hd = await histResp.json(); renderHistoryList(hd.snapshots || []); }
   } catch(e) {
     alert('Delete failed: ' + e.message);
+  }
+}
+
+function _openChangeYearModal(districtName, oldYear) {
+  const newYear = prompt(`Change school year for ${districtName}:\n\nCurrent: ${oldYear}\n\nEnter new school year (e.g., 2025-2026):`, oldYear);
+  if (!newYear || newYear === oldYear) return;
+  _doChangeYear(districtName, oldYear, newYear.trim());
+}
+
+async function _doChangeYear(districtName, oldYear, newYear) {
+  const btn = event?.target;
+  if (btn) btn.disabled = true;
+  try {
+    const resp = await fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(districtName)}/change-year`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify({ old_school_year: oldYear, new_school_year: newYear }),
+    });
+    if (!resp.ok) {
+      const d = await resp.json();
+      throw new Error(d.detail || 'HTTP ' + resp.status);
+    }
+    const result = await resp.json();
+    alert(`✓ Copied ${result.rows_copied} rows from ${oldYear} → ${newYear}`);
+    // Reload salary table
+    if (salaryTabData) _renderSalaryTable('salary-active-body', salaryTabData.active || [], 'active');
+  } catch(e) {
+    alert('❌ Failed to change year: ' + e.message);
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 

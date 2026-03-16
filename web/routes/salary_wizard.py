@@ -552,6 +552,31 @@ async def salary_wizard_rename_lane(district_name: str, request: Request, _: Non
     return JSONResponse({"ok": True, "rows_updated": rows, "old_lane": old_lane, "new_lane": new_lane})
 
 
+@router.patch("/api/admin/salary-wizard/district/{district_name}/change-year")
+async def salary_wizard_change_year(district_name: str, request: Request, _: None = Depends(require_admin)):
+    """Change the school year of a salary schedule (copy to new year, keep old)."""
+    body = await request.json()
+    old_school_year = (body.get("old_school_year") or "").strip()
+    new_school_year = (body.get("new_school_year") or "").strip()
+
+    if not old_school_year or not new_school_year:
+        raise HTTPException(status_code=400, detail="old_school_year and new_school_year are required.")
+    if old_school_year == new_school_year:
+        raise HTTPException(status_code=400, detail="Years are the same.")
+
+    try:
+        # Copy schedule to new year (same rows, different school_year)
+        rows = await run_in_threadpool(
+            _get_app().db.copy_salary_schedule, district_name, old_school_year, new_school_year
+        )
+    except Exception as exc:
+        logger.error("change_year failed %s: %s → %s: %s", district_name, old_school_year, new_school_year, exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    logger.info("Year changed: %s  %r → %r  (%d rows copied)", district_name, old_school_year, new_school_year, rows)
+    return JSONResponse({"ok": True, "rows_copied": rows, "old_school_year": old_school_year, "new_school_year": new_school_year})
+
+
 @router.get("/api/admin/salary-history/{district_name}")
 async def salary_history_list(
     district_name: str,
