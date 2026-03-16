@@ -847,7 +847,7 @@ async def admin_salary_debug(search: str, request: Request):
 
 
 @router.post("/api/admin/salary-debug/merge")
-async def admin_salary_merge(request: Request, _: None = Depends(require_admin)):
+async def admin_salary_merge(request: Request):
     """Merge salary data from variant district names into the canonical name."""
     db = _get_app().db
     body = await request.json()
