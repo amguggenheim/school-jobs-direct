@@ -43,13 +43,13 @@ class ScraperBlocked(Exception):
 
     Attributes:
         status_code: The HTTP status code that triggered the block.
-        permanent: True for 403 (likely IP ban), False for 429 (throttle).
+        permanent: True for 401/403 (auth/ban), False for 429 (throttle).
     """
 
     def __init__(self, message: str, status_code: int = 403):
         super().__init__(message)
         self.status_code = status_code
-        self.permanent = status_code == 403
+        self.permanent = status_code in (401, 403)
 
 
 # Maximum response body size (bytes) — prevents memory exhaustion from
@@ -308,9 +308,10 @@ class BaseScraper(ABC):
                     raise requests.RequestException(
                         f"{resp.status_code} server error from {self.district_name}"
                     )
-                if resp.status_code == 403:
+                if resp.status_code in (401, 403):
                     raise ScraperBlocked(
-                        f"403 from {self.district_name}", status_code=403
+                        f"{resp.status_code} from {self.district_name}",
+                        status_code=resp.status_code,
                     )
                 resp.raise_for_status()
                 self._check_response_size(resp)
@@ -387,9 +388,10 @@ class BaseScraper(ABC):
                     raise requests.RequestException(
                         f"{resp.status_code} server error from {self.district_name}"
                     )
-                if resp.status_code == 403:
+                if resp.status_code in (401, 403):
                     raise ScraperBlocked(
-                        f"403 from {self.district_name}", status_code=403
+                        f"{resp.status_code} from {self.district_name}",
+                        status_code=resp.status_code,
                     )
                 resp.raise_for_status()
                 self._check_response_size(resp)
