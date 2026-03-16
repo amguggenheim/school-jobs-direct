@@ -122,7 +122,8 @@ class TestRenameLane:
 class TestPatchRules:
     def test_valid_patch_returns_200(self, client):
         import web.app as app_mod
-        with patch.object(app_mod.db, "upsert_salary_rules"):
+        with patch.object(app_mod.db, "upsert_salary_rules"), \
+             patch.object(app_mod.db, "get_salary_rules", return_value=None):
             r = client.patch(
                 "/api/admin/salary-wizard/district/Test%20SD/rules",
                 json={"school_year": "2025-2026", "rules": {"max_entry_experience": 10}},
@@ -747,7 +748,8 @@ class TestPatchRulesEdgeCases:
     def test_invalid_stipend_value_ignored(self, client):
         """Line 430-431: _pi returns None for non-numeric."""
         import web.app as app_mod
-        with patch.object(app_mod.db, "upsert_salary_rules") as mock_upsert:
+        with patch.object(app_mod.db, "upsert_salary_rules") as mock_upsert, \
+             patch.object(app_mod.db, "get_salary_rules", return_value=None):
             r = client.patch(
                 "/api/admin/salary-wizard/district/Test%20SD/rules",
                 json={

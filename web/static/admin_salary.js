@@ -2119,7 +2119,7 @@ async function saveDistrictEdits() {
     // Reload to get fresh validation
     setTimeout(() => {
       btn.disabled = false;
-      btn.textContent = 'Save Changes';
+      btn.textContent = 'Save';
       btn.style.background = '';
       // Force fresh data load by clearing cache then reloading
       tabLoaded.salary = false;
@@ -2127,7 +2127,7 @@ async function saveDistrictEdits() {
     }, 1200);
   } catch(e) {
     btn.disabled = false;
-    btn.textContent = 'Save Changes';
+    btn.textContent = 'Save';
     errEl.textContent = 'Save failed: ' + e.message;
     errEl.style.display = 'block';
   }
@@ -2347,12 +2347,7 @@ function renderDetailRules(rules) {
         style="width:100%;padding:5px 8px;border:1px solid #d6cbbf;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
         oninput="_currentRules.further_incentives_notes = this.value">${esc(rules.further_incentives_notes || '')}</textarea>
     </div>
-    <div style="margin-top:20px;display:flex;gap:8px;justify-content:flex-end;">
-      <button type="button" id="detail-save-rules-btn" onclick="_saveDetailRules()"
-        style="padding:8px 16px;font-size:13px;font-weight:600;background:#276749;color:#fff;border:none;border-radius:5px;cursor:pointer;">
-        Save Rules
-      </button>
-    </div>`;
+    `;
 
   // Apply mutual exclusivity after DOM is populated
   _syncExpCapMode();

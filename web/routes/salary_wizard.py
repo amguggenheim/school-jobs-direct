@@ -466,13 +466,22 @@ async def salary_wizard_delete_district(
 @router.patch("/api/admin/salary-wizard/district/{district_name}/rules")
 async def salary_wizard_patch_rules(district_name: str, request: Request, _: None = Depends(require_admin)):
     """Update salary rules for a district without touching the schedule rows."""
+    app = _get_app()
+    db = app.db
     body = await request.json()
+    school_year = body.get("school_year", "").strip()
 
     def _pi(v):
         try:
             return int(str(v).strip().replace(",", "")) if v else None
         except (ValueError, TypeError):
             return None
+
+    # Normalize district name
+    district_name = app._normalize_district_name(district_name) or district_name
+
+    # Load existing rules so we only overwrite fields the UI actually manages
+    existing = await run_in_threadpool(db.get_salary_rules, district_name, school_year) or {}
 
     rules = body.get("rules") or {}
     stipends = {k: _pi(v) for k, v in (rules.get("stipends") or {}).items() if _pi(v) is not None}
@@ -492,19 +501,19 @@ async def salary_wizard_patch_rules(district_name: str, request: Request, _: Non
     source_url = (rules.get("source_url") or "").strip()
     try:
         await run_in_threadpool(
-            _get_app().db.upsert_salary_rules,
+            db.upsert_salary_rules,
             district_name,
-            body.get("school_year", ""),
+            school_year,
             _pi(rules.get("max_entry_experience")),
             rules.get("notes") or "",
             stipends,
-            None,
-            "",
-            {},
+            existing.get("lane_definitions"),
+            existing.get("source_file", ""),
+            existing.get("extraction_flags", {}),
             extra_rules,
-            "",
-            "",
-            "standard",
+            existing.get("force_import_note", ""),
+            existing.get("effective_date", ""),
+            existing.get("pay_model", "standard"),
             source_url,
             bool(rules.get("is_non_union", False)),
         )

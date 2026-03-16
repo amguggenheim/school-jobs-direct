@@ -2944,7 +2944,9 @@ class PostgresDB:
         if school_year:
             sql = """
                 SELECT district_name, school_year, max_entry_experience,
-                       lane_definitions, stipends, notes, status
+                       lane_definitions, stipends, notes, status,
+                       source_file, extraction_flags, force_import_note,
+                       effective_date, pay_model
                 FROM salary_rules
                 WHERE district_name = %s AND school_year = %s;
             """
@@ -2952,7 +2954,9 @@ class PostgresDB:
         else:
             sql = """
                 SELECT district_name, school_year, max_entry_experience,
-                       lane_definitions, stipends, notes, status
+                       lane_definitions, stipends, notes, status,
+                       source_file, extraction_flags, force_import_note,
+                       effective_date, pay_model
                 FROM salary_rules
                 WHERE district_name = %s
                 ORDER BY school_year DESC
@@ -2971,7 +2975,12 @@ class PostgresDB:
                 "lane_definitions": row[3] or {},
                 "stipends": row[4] or {},
                 "notes": row[5] or "",
-                "status": row[6] if len(row) > 6 else "active",
+                "status": row[6] or "active",
+                "source_file": row[7] or "",
+                "extraction_flags": row[8] or {},
+                "force_import_note": row[9] or "",
+                "effective_date": row[10] or "",
+                "pay_model": row[11] or "standard",
             }
 
     def get_all_salary_rules(self, district_name: str) -> List[Dict[str, Any]]:
