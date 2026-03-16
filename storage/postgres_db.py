@@ -3235,13 +3235,22 @@ class PostgresDB:
         Returns number of schedule rows moved.
         """
         with self.transaction() as cur:
+            # 0. Delete any existing data in new year (in case of retry/conflict)
+            cur.execute(
+                "DELETE FROM salary_schedules WHERE district_name = %s AND school_year = %s",
+                (district_name, new_school_year),
+            )
+            cur.execute(
+                "DELETE FROM salary_rules WHERE district_name = %s AND school_year = %s",
+                (district_name, new_school_year),
+            )
+
             # 1. Copy schedule rows
             cur.execute(
                 """INSERT INTO salary_schedules (district_name, school_year, experience_years, education_lane, salary_amount)
                    SELECT %s, %s, experience_years, education_lane, salary_amount
                    FROM salary_schedules
-                   WHERE district_name = %s AND school_year = %s
-                   ON CONFLICT (district_name, school_year, experience_years, education_lane) DO NOTHING""",
+                   WHERE district_name = %s AND school_year = %s""",
                 (district_name, new_school_year, district_name, old_school_year),
             )
             rows_copied = cur.rowcount
@@ -3251,14 +3260,13 @@ class PostgresDB:
                 """INSERT INTO salary_rules (district_name, school_year, max_entry_experience, notes,
                        stipends, lane_definitions, source_file, extraction_flags, extra_rules,
                        force_import_note, effective_date, pay_model, source_url, updated_at,
-                       status, archive_folder)
+                       status, archive_folder, is_non_union)
                    SELECT district_name, %s, max_entry_experience, notes,
                        stipends, lane_definitions, source_file, extraction_flags, extra_rules,
                        force_import_note, effective_date, pay_model, source_url, NOW(),
-                       status, archive_folder
+                       status, archive_folder, is_non_union
                    FROM salary_rules
-                   WHERE district_name = %s AND school_year = %s
-                   ON CONFLICT (district_name, school_year) DO NOTHING""",
+                   WHERE district_name = %s AND school_year = %s""",
                 (new_school_year, district_name, old_school_year),
             )
 
