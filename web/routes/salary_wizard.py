@@ -833,6 +833,70 @@ async def admin_salary_debug(search: str, request: Request):
     return JSONResponse(results)
 
 
+@router.post("/api/admin/salary-debug/merge")
+async def admin_salary_merge(request: Request, _: None = Depends(require_admin)):
+    """Merge salary data from variant district names into the canonical name."""
+    db = _get_app().db
+    body = await request.json()
+    canonical = body.get("canonical", "").strip()
+    variants = body.get("variants", [])
+    status = body.get("status", "archived")
+
+    if not canonical or not variants:
+        raise HTTPException(status_code=400, detail="canonical and variants are required")
+
+    results = {}
+    def _merge():
+        with db.transaction() as cur:
+            for variant in variants:
+                if variant == canonical:
+                    continue
+                # Move schedules
+                cur.execute(
+                    """UPDATE salary_schedules SET district_name = %s
+                       WHERE district_name = %s
+                       AND (experience_years, education_lane, school_year) NOT IN (
+                           SELECT experience_years, education_lane, school_year
+                           FROM salary_schedules WHERE district_name = %s
+                       )""",
+                    (canonical, variant, canonical),
+                )
+                results[f"schedules_moved_{variant}"] = cur.rowcount
+                cur.execute("DELETE FROM salary_schedules WHERE district_name = %s", (variant,))
+                results[f"schedules_deduped_{variant}"] = cur.rowcount
+
+                # Move rules
+                cur.execute(
+                    """UPDATE salary_rules SET district_name = %s
+                       WHERE district_name = %s
+                       AND school_year NOT IN (
+                           SELECT school_year FROM salary_rules WHERE district_name = %s
+                       )""",
+                    (canonical, variant, canonical),
+                )
+                results[f"rules_moved_{variant}"] = cur.rowcount
+                cur.execute("DELETE FROM salary_rules WHERE district_name = %s", (variant,))
+                results[f"rules_deduped_{variant}"] = cur.rowcount
+
+                # Move history
+                cur.execute(
+                    "UPDATE salary_history SET district_name = %s WHERE district_name = %s",
+                    (canonical, variant),
+                )
+                results[f"history_moved_{variant}"] = cur.rowcount
+
+            # Set final status
+            cur.execute(
+                "UPDATE salary_rules SET status = %s WHERE district_name = %s",
+                (status, canonical),
+            )
+            results["final_status"] = status
+
+    await run_in_threadpool(_merge)
+    results["canonical"] = canonical
+    return JSONResponse(results)
+
+
 @router.get("/api/admin/salary-coverage")
 async def admin_salary_coverage(request: Request, _: None = Depends(require_admin)):
     """Return salary schedule coverage + per-district audit status from the DB."""

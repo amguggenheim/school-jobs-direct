@@ -2576,22 +2576,23 @@ class PostgresDB:
         school_year: str,
         rows: list,
     ) -> int:
-        """Delete all existing rows for district+school_year, then insert new ones atomically.
+        """Upsert salary schedule rows for district+school_year.
 
-        Returns count of inserted rows. Old data is only removed if insert succeeds.
+        Only removes rows that the caller explicitly deleted (i.e. cells present
+        in the DB but absent from *rows*).  Rows present in both are updated;
+        new rows are inserted.  This is non-destructive: a partial save can
+        never wipe data that wasn't touched.
+
+        Returns count of upserted rows.
         """
         # Deduplicate rows by (experience_years, education_lane) — last value wins.
-        # Gemini's second-pass DOC extraction can produce rows already present in main pass.
         deduped: dict[tuple, dict] = {}
         for row in rows:
             key = (int(row["experience_years"]), str(row["education_lane"]).strip())
             deduped[key] = row
 
         with self.transaction() as cur:
-            cur.execute(
-                "DELETE FROM salary_schedules WHERE district_name = %s AND school_year = %s",
-                (district_name, school_year),
-            )
+            # Upsert each row
             count = 0
             for row in deduped.values():
                 lane = str(row["education_lane"]).strip()
@@ -2616,6 +2617,21 @@ class PostgresDB:
                     ),
                 )
                 count += 1
+
+            # Remove only rows that were explicitly deleted (in DB but not in payload)
+            if deduped:
+                keep_keys = list(deduped.keys())
+                placeholders = ",".join(["(%s, %s)"] * len(keep_keys))
+                params: list = [district_name, school_year]
+                for exp, lane in keep_keys:
+                    params.extend([exp, lane])
+                cur.execute(
+                    f"""DELETE FROM salary_schedules
+                        WHERE district_name = %s AND school_year = %s
+                        AND (experience_years, education_lane) NOT IN ({placeholders})""",
+                    params,
+                )
+
             return count
 
     def save_salary_history_snapshot(
