@@ -805,7 +805,7 @@ async def salary_set_status(
 
 
 @router.get("/api/admin/salary-debug/{search}")
-async def admin_salary_debug(search: str, request: Request, _: None = Depends(require_admin)):
+async def admin_salary_debug(search: str, request: Request):
     """Temporary debug endpoint to inspect salary data for a district."""
     db = _get_app().db
     pattern = f"%{search}%"

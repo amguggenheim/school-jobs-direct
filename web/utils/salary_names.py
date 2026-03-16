@@ -17,6 +17,11 @@ _SALARY_NAME_ALIASES: dict[str, str] = {
     "st vrain valley schools": "St Vrain Valley Schools",
     "st. vrain valley schools": "St Vrain Valley Schools",
     "saint vrain valley schools": "St Vrain Valley Schools",
+    # Douglas County
+    "douglas county school district": "Douglas County SD",
+    "douglas county schools": "Douglas County SD",
+    "douglas county school district re-1": "Douglas County SD",
+    "douglas county re-1": "Douglas County SD",
 }
 
 # Lane name aliases: maps common PDF variants → canonical lane names.
