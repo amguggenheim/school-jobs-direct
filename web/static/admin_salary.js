@@ -2114,6 +2114,11 @@ async function saveDistrictEdits() {
     if (resp.status === 403) { showKeyForm('Session expired'); return; }
     if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail || 'HTTP ' + resp.status); }
 
+    const result = await resp.json();
+    // Update current district/year in case the server normalized the name
+    if (result.district_name) _currentDistrict = result.district_name;
+    if (result.school_year) _currentSchoolYear = result.school_year;
+
     btn.textContent = '✓ Saved';
     btn.style.background = '#276749';
     // Reload to get fresh validation

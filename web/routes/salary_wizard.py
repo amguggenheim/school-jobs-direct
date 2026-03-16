@@ -255,6 +255,15 @@ async def salary_wizard_import(
     except Exception as exc:
         logger.warning("Could not save salary history snapshot for %s: %s", district_name, exc)
 
+    # Read existing status BEFORE any writes so we can preserve it
+    pre_existing_status = None
+    try:
+        pre_existing = await run_in_threadpool(db.get_salary_rules, district_name, school_year)
+        if pre_existing:
+            pre_existing_status = pre_existing.get("status")
+    except Exception:
+        pass
+
     try:
         sched_count = await run_in_threadpool(
             db.replace_salary_schedule, district_name, school_year, schedule
@@ -305,6 +314,7 @@ async def salary_wizard_import(
                     effective_date,
                     pay_model,
                     source_url,
+                    bool(rules.get("is_non_union", False)),
                 )
         except Exception as exc:
             logger.error("Failed to upsert salary rules for %s: %s", district_name, exc)
@@ -322,16 +332,8 @@ async def salary_wizard_import(
     except Exception as exc:
         logger.warning("Could not prune audit overrides for %s: %s", district_name, exc)
 
-    # Preserve existing status if the district already has one; only brand-new imports land in "staged".
-    existing_status = None
-    try:
-        existing_rules = await run_in_threadpool(db.get_salary_rules, district_name, school_year)
-        if existing_rules:
-            existing_status = existing_rules.get("status")
-    except Exception:
-        pass
-
-    final_status = existing_status if existing_status and existing_status != "trashed" else "staged"
+    # Preserve existing status (read BEFORE writes above); only brand-new imports land in "staged".
+    final_status = pre_existing_status if pre_existing_status and pre_existing_status != "trashed" else "staged"
     try:
         await run_in_threadpool(db.set_salary_status, district_name, school_year, final_status)
     except Exception as exc:
@@ -355,7 +357,9 @@ async def salary_wizard_get_district(
     _: None = Depends(require_admin),
 ):
     """Return the full annotated salary grid for one district (for the visual auditor)."""
-    db = _get_app().db
+    app = _get_app()
+    db = app.db
+    district_name = app._normalize_district_name(district_name) or district_name
 
     try:
         data = await run_in_threadpool(db.get_district_salary_full, district_name, school_year)
@@ -841,7 +845,7 @@ async def salary_set_status(
 
 
 @router.get("/api/admin/salary-debug/{search}")
-async def admin_salary_debug(search: str, request: Request):
+async def admin_salary_debug(search: str, request: Request, _: None = Depends(require_admin)):
     """Temporary debug endpoint to inspect salary data for a district."""
     db = _get_app().db
     pattern = f"%{search}%"
@@ -870,7 +874,7 @@ async def admin_salary_debug(search: str, request: Request):
 
 
 @router.post("/api/admin/salary-debug/merge")
-async def admin_salary_merge(request: Request):
+async def admin_salary_merge(request: Request, _: None = Depends(require_admin)):
     """Merge salary data from variant district names into the canonical name."""
     db = _get_app().db
     body = await request.json()
