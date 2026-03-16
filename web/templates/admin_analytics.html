@@ -85,16 +85,96 @@
       .stats-grid { grid-template-columns: 1fr 1fr; }
       .stat-value { font-size: 1.2rem; }
     }
+    .tabs {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 32px;
+      border-bottom: 2px solid #d6cbbf;
+    }
+    .tab-button {
+      padding: 12px 20px;
+      background: none;
+      border: none;
+      border-bottom: 3px solid transparent;
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 16px;
+      color: #666;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      margin-bottom: -2px;
+    }
+    .tab-button.active {
+      color: #3a5a78;
+      border-bottom-color: #3a5a78;
+    }
+    .tab-button:hover {
+      color: #3a5a78;
+    }
+    .tab-content {
+      display: none;
+    }
+    .tab-content.active {
+      display: block;
+    }
+    .report-section {
+      background: white;
+      padding: 24px;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .report-section h2 {
+      color: #44403c;
+      margin-bottom: 16px;
+    }
+    .report-section p {
+      color: #666;
+      line-height: 1.6;
+      margin-bottom: 16px;
+    }
+    .report-button {
+      background: #3a5a78;
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 6px;
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 16px;
+      cursor: pointer;
+      transition: background 0.2s ease;
+      margin-top: 16px;
+    }
+    .report-button:hover {
+      background: #2d4760;
+    }
+    .report-button:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+    .success {
+      background: #f0fdf4;
+      border: 1px solid #86efac;
+      color: #166534;
+      padding: 16px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <h1>📊 OneBoard Analytics</h1>
 
-    <div id="error" class="error" style="display: none;"></div>
-    <div id="loading" class="loading">Loading analytics...</div>
+    <div class="tabs">
+      <button class="tab-button active" onclick="switchTab('analytics')">Trends</button>
+      <button class="tab-button" onclick="switchTab('reports')">Reports</button>
+    </div>
 
-    <div id="content" style="display: none;">
+    <!-- ANALYTICS TAB -->
+    <div id="analytics" class="tab-content active">
+      <div id="error" class="error" style="display: none;"></div>
+      <div id="loading" class="loading">Loading analytics...</div>
+
+      <div id="content" style="display: none;">
       <div class="stats-grid">
         <div class="stat-card">
           <div class="stat-label">Total Page Views</div>
@@ -126,6 +206,30 @@
           </thead>
           <tbody id="daily-stats"></tbody>
         </table>
+      </div>
+    </div>
+    </div>
+
+    <!-- REPORTS TAB -->
+    <div id="reports" class="tab-content">
+      <div id="report-success" class="success" style="display: none;"></div>
+      <div id="report-error" class="error" style="display: none;"></div>
+
+      <div class="report-section">
+        <h2>State of the Metro 2025-2026</h2>
+        <p>Generate a comprehensive PDF report analyzing the Colorado Front Range K-12 teacher job market, including:</p>
+        <ul style="margin-left: 20px; color: #666; margin-bottom: 16px;">
+          <li>Total active job listings and districts tracked</li>
+          <li>Jobs by category breakdown</li>
+          <li>Top hiring districts</li>
+          <li>Salary analysis by education lane</li>
+          <li>Union vs non-union compensation comparison</li>
+          <li>Top paying districts</li>
+          <li>Market insights and recommendations</li>
+        </ul>
+        <button class="report-button" id="generate-report-btn" onclick="generateStateOfMetroReport()">
+          Generate & Download PDF
+        </button>
       </div>
     </div>
   </div>
@@ -178,6 +282,70 @@
         document.getElementById('loading').style.display = 'none';
         document.getElementById('error').style.display = 'block';
         document.getElementById('error').textContent = err.message;
+      }
+    }
+
+    function switchTab(tabName) {
+      // Hide all tabs
+      document.querySelectorAll('.tab-content').forEach(tab => {
+        tab.classList.remove('active');
+      });
+
+      // Deactivate all buttons
+      document.querySelectorAll('.tab-button').forEach(btn => {
+        btn.classList.remove('active');
+      });
+
+      // Show selected tab
+      document.getElementById(tabName).classList.add('active');
+
+      // Activate clicked button
+      event.target.classList.add('active');
+    }
+
+    async function generateStateOfMetroReport() {
+      const btn = document.getElementById('generate-report-btn');
+      const errorDiv = document.getElementById('report-error');
+      const successDiv = document.getElementById('report-success');
+
+      errorDiv.style.display = 'none';
+      successDiv.style.display = 'none';
+
+      btn.disabled = true;
+      btn.textContent = 'Generating PDF...';
+
+      try {
+        const response = await fetch('/api/admin/reports/state-of-metro', {
+          headers: { 'X-Admin-Key': adminKey }
+        });
+
+        if (!response.ok) {
+          throw new Error(response.status === 403 ? 'Invalid admin key' : 'Failed to generate report');
+        }
+
+        // Get the PDF blob
+        const blob = await response.blob();
+
+        // Create a download link
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'state-of-metro-2025-2026.pdf';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
+
+        // Show success message
+        successDiv.textContent = '✓ Report generated and downloaded successfully';
+        successDiv.style.display = 'block';
+
+      } catch (err) {
+        errorDiv.textContent = '✗ ' + err.message;
+        errorDiv.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Generate & Download PDF';
       }
     }
   </script>
