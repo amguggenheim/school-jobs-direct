@@ -322,19 +322,28 @@ async def salary_wizard_import(
     except Exception as exc:
         logger.warning("Could not prune audit overrides for %s: %s", district_name, exc)
 
-    # New imports land in "staged" so admin can review before promoting to production.
+    # Preserve existing status if the district already has one; only brand-new imports land in "staged".
+    existing_status = None
     try:
-        await run_in_threadpool(db.set_salary_status, district_name, school_year, "staged")
-    except Exception as exc:
-        logger.warning("Could not set staged status for %s: %s", district_name, exc)
+        existing_rules = await run_in_threadpool(db.get_salary_rules, district_name, school_year)
+        if existing_rules:
+            existing_status = existing_rules.get("status")
+    except Exception:
+        pass
 
-    logger.info("Salary Wizard: imported %d rows for %s (%s) → staged", sched_count, district_name, school_year)
+    final_status = existing_status if existing_status and existing_status != "trashed" else "staged"
+    try:
+        await run_in_threadpool(db.set_salary_status, district_name, school_year, final_status)
+    except Exception as exc:
+        logger.warning("Could not set %s status for %s: %s", final_status, district_name, exc)
+
+    logger.info("Salary Wizard: imported %d rows for %s (%s) → %s", sched_count, district_name, school_year, final_status)
     return JSONResponse({
         "imported": sched_count,
         "district_name": district_name,
         "school_year": school_year,
         "audit_issues": live_issues,
-        "status": "staged",
+        "status": final_status,
     })
 
 
