@@ -75,62 +75,8 @@ from web.routes.salary import (
 _salary_init_db(db)  # inject db into salary router (avoids circular imports)
 
 
-# Known alternate/legal names that Gemini may extract → canonical district names.
-# Add entries here whenever a PDF uses a name that doesn't substring-match the DB name.
-_SALARY_NAME_ALIASES: dict[str, str] = {
-    # DPS official legal name on CBAs
-    "school district no. 1 in the city and county of denver, state of colorado": "Denver Public Schools",
-    "school district no. 1, city and county of denver": "Denver Public Schools",
-    "denver public schools district no. 1": "Denver Public Schools",
-    # St Vrain — Gemini returns all-caps; filename sometimes missing dash separator
-    "st vrain valley schools": "St Vrain Valley Schools",
-    "st. vrain valley schools": "St Vrain Valley Schools",
-    "saint vrain valley schools": "St Vrain Valley Schools",
-}
-
-# Lane name aliases: maps common PDF variants → canonical lane names.
-# Keys are lowercase/stripped. Spacing/no-plus variants (e.g. "ba30", "ba + 30")
-# are normalised to their canonical form (e.g. "BA+30"). Truly unrecognised
-# strings pass through unchanged so the human cleaner can decide.
-_LANE_ALIASES: dict[str, str] = {
-    # BA variants
-    "b": "BA", "ba/bs": "BA", "bs": "BA", "bach": "BA",
-    "bachelor": "BA", "bachelors": "BA", "bachelor's": "BA",
-    "bachelor of arts": "BA", "bachelor of science": "BA",
-    "ba+0": "BA", "bs+0": "BA",
-    # BA+N variants (spacing / no-plus forms)
-    "ba12": "BA+12", "bs+12": "BA+12", "ba + 12": "BA+12",
-    "ba15": "BA+15", "bs+15": "BA+15", "ba + 15": "BA+15",
-    "ba18": "BA+18", "bs+18": "BA+18", "ba + 18": "BA+18",
-    "ba24": "BA+24", "bs+24": "BA+24", "ba + 24": "BA+24",
-    "ba27": "BA+27", "bs+27": "BA+27", "ba + 27": "BA+27",
-    "ba30": "BA+30", "bs+30": "BA+30", "ba + 30": "BA+30",
-    "ba36": "BA+36", "bs+36": "BA+36", "ba + 36": "BA+36",
-    "ba45": "BA+45", "bs+45": "BA+45", "ba + 45": "BA+45",
-    "ba60": "BA+60", "bs+60": "BA+60", "ba + 60": "BA+60",
-    "ba90": "BA+90", "bs+90": "BA+90", "ba + 90": "BA+90",
-    # MA variants
-    "m": "MA", "ma/ms": "MA", "ms": "MA",
-    "med": "MA", "m.ed": "MA", "m.ed.": "MA",
-    "mast": "MA", "masters": "MA", "master's": "MA",
-    "master of arts": "MA", "master of science": "MA",
-    "master of education": "MA",
-    "ma+0": "MA", "ms+0": "MA",
-    # MA+N variants (spacing / no-plus forms)
-    "ma15": "MA+15", "ms+15": "MA+15", "ma + 15": "MA+15",
-    "ma18": "MA+18", "ms+18": "MA+18", "ma + 18": "MA+18",
-    "ma24": "MA+24", "ms+24": "MA+24", "ma + 24": "MA+24",
-    "ma30": "MA+30", "ms+30": "MA+30", "ma + 30": "MA+30",
-    "ma45": "MA+45", "ms+45": "MA+45", "ma + 45": "MA+45",
-    "ma60": "MA+60", "ms+60": "MA+60", "ma + 60": "MA+60",
-    "ma90": "MA+90", "ms+90": "MA+90", "ma + 90": "MA+90",
-    # Doctoral variants
-    "doc": "DOC", "doctorate": "DOC", "doctor": "DOC", "doctoral": "DOC",
-    "ph.d.": "PhD", "ph.d": "PhD",
-    "ed.d.": "EdD", "ed.d": "EdD",
-    "ed.s.": "EdS", "ed.s": "EdS", "eds": "EdS",
-    "specialist": "EdS", "education specialist": "EdS",
-}
+# Salary name/lane aliases and lane normalization — extracted to web/utils/salary_names.py
+from web.utils.salary_names import _SALARY_NAME_ALIASES, _LANE_ALIASES, _normalize_lane_name  # noqa: E402
 
 
 # =============================================================================
@@ -138,23 +84,6 @@ _LANE_ALIASES: dict[str, str] = {
 # Lane normalization, district name matching, slug helpers, email builder,
 # Pydantic request models, rate-limit helpers, misc pure functions.
 # =============================================================================
-
-def _normalize_lane_name(lane: str) -> str:
-    """Map a raw PDF lane name to the closest canonical calculator lane.
-
-    Handles text aliases ('Bachelors' → 'BA'), spacing variants ('BA + 30' →
-    'BA+30'), and no-plus compact forms ('BA140' → 'BA+140', 'MA80' → 'MA+80').
-    """
-    key = lane.strip().lower()
-    if key in _LANE_ALIASES:
-        return _LANE_ALIASES[key]
-    # Compact no-plus form: "BA140", "MA80", etc. → "BA+140", "MA+80"
-    m = re.match(r'^(BA|BS|MA|MS|PhD|EdD|EdS|DOC)(\d+)$', lane.strip(), re.IGNORECASE)
-    if m:
-        base = m.group(1).upper()
-        base = {"BS": "BA", "MS": "MA"}.get(base, base)
-        return f"{base}+{m.group(2)}"
-    return lane.strip()
 
 
 def _normalize_district_name(district_name: str) -> str:
@@ -502,29 +431,9 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 
 # ---------------------------------------------------------------------------
-# In-memory response cache (invalidated after each scrape)
+# In-memory response cache — extracted to web/cache.py
 # ---------------------------------------------------------------------------
-_response_cache: dict[str, tuple[float, Any]] = {}
-_CACHE_TTL = 300  # 5 minutes
-
-def _cache_get(key: str):
-    """Return cached value if still valid, else None."""
-    entry = _response_cache.get(key)
-    if entry and (_time.monotonic() - entry[0]) < _CACHE_TTL:
-        return entry[1]
-    return None
-
-def _cache_set(key: str, value: Any) -> None:
-    # Evict expired entries to prevent unbounded memory growth
-    now = _time.monotonic()
-    if len(_response_cache) > 50:
-        expired = [k for k, (ts, _) in _response_cache.items() if now - ts > _CACHE_TTL]
-        for k in expired:
-            del _response_cache[k]
-    _response_cache[key] = (now, value)
-
-def _cache_clear() -> None:
-    _response_cache.clear()
+from web.cache import _response_cache, _CACHE_TTL, _cache_get, _cache_set, _cache_clear  # noqa: E402
 
 
 # Static files & templates
@@ -537,153 +446,31 @@ templates.env.filters["salary"] = lambda v: f"${int(v):,}" if v else "—"
 templates.env.globals["sv"] = str(int(_time.time()))
 
 # ---------------------------------------------------------------------------
-# JSON serialization helper
+# Text processing & serialization — extracted to web/utils/text.py
 # ---------------------------------------------------------------------------
-
 import re
 
-_JS_JUNK_RE = re.compile(r"'\);\s*document\.write\('", re.IGNORECASE)
+from web.utils.text import (  # noqa: E402
+    _JS_JUNK_RE, _TITLE_SMALL_WORDS, _TITLE_NOT_ACRONYMS,
+    _title_case, _normalize_location, _clean_title,
+    _DATE_FORMATS, _validate_date,
+    _serialize_row, _serialize_rows,
+)
 
-# Small words that stay lowercase in title case (unless first/last word)
-_TITLE_SMALL_WORDS = {
-    "a", "an", "the", "and", "but", "or", "nor", "for", "in", "on",
-    "at", "to", "of", "by", "as", "is", "if", "vs",
-}
+# ---------------------------------------------------------------------------
+# Pydantic request/response models
+# ---------------------------------------------------------------------------
 
-# Common short words that happen to be all-caps in ALL CAPS text but aren't acronyms
-_TITLE_NOT_ACRONYMS = {
-    "math", "east", "west", "north", "south", "park", "high", "arts",
-    "city", "hill", "lake", "view", "peak", "mesa", "fork", "rock",
-    "tree", "pine", "oak", "elk", "bear", "deer", "fox", "hawk",
-    "new", "old", "red", "blue", "gold", "camp", "fort", "bay",
-    "day", "year", "fall", "rise", "star", "sun", "moon", "wind",
-    "gate", "dale", "vale", "glen", "wood", "land", "sand", "creek",
-    "best", "head", "lead", "main", "full", "part", "long", "free",
-    "dual", "aide", "dean", "tech", "test", "core", "base", "fine",
-    "open", "late", "life", "home", "work", "team", "data", "next",
-}
+# Pydantic models re-exported from web.routes.subscribers (see include_router above).
 
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
 
-def _title_case(text: str) -> str:
-    """Convert text to proper title case, keeping small words lowercase.
-
-    Handles parenthetical text like ``(K-5)`` by preserving uppercase after
-    an opening parenthesis, and strips the leading ``(`` when checking the
-    small-words set so ``(the`` is still lowercased.
-    """
-    words = text.split()
-    result = []
-    for i, word in enumerate(words):
-        # For small-word check, strip a leading paren
-        check = word.lstrip("(").lower()
-        if i == 0 or i == len(words) - 1 or check not in _TITLE_SMALL_WORDS:
-            # If word starts with '(' keep the paren and capitalize the rest
-            if word.startswith("("):
-                inner = word[1:]
-                # Keep fully-uppercase parenthetical tokens like K-5, II, etc.
-                if inner.isupper() or re.match(r'^[A-Z0-9][-A-Z0-9]*\)?$', inner):
-                    result.append(word.upper())
-                else:
-                    result.append("(" + inner.capitalize())
-            else:
-                # Preserve short all-caps words that look like acronyms (ECC, STEM, IB, PK)
-                # but not common English words (MATH, EAST, PARK, HIGH, etc.)
-                if (word.isupper() and 2 <= len(word) <= 4 and word.isalpha()
-                        and word.lower() not in _TITLE_NOT_ACRONYMS
-                        and word.lower() not in _TITLE_SMALL_WORDS):
-                    result.append(word)
-                else:
-                    result.append(word.capitalize())
-        else:
-            if word.startswith("("):
-                result.append("(" + check)
-            else:
-                result.append(check)
-    return " ".join(result)
-
-
-def _normalize_location(loc: str) -> str:
-    """Normalize location casing per segment (split on ' - ' or ', ').
-
-    Handles mixed strings like 'MICHAEL E. CAPUANO ECC - Somerville, Massachusetts'
-    by title-casing only the segments that are mostly uppercase.
-    """
-    if not loc or len(loc) <= 2:
-        return loc
-    # Split on ' - ' first (school - city pattern), then normalize each part
-    parts = loc.split(" - ")
-    normalized = []
-    for part in parts:
-        part = part.strip()
-        alpha = [c for c in part if c.isalpha()]
-        if alpha and sum(1 for c in alpha if c.isupper()) / len(alpha) > 0.5:
-            normalized.append(_title_case(part))
-        else:
-            normalized.append(part)
-    return " - ".join(normalized)
-
-
-def _clean_title(title: str) -> str:
-    """Strip JavaScript document.write() artifacts and normalize casing."""
-    if not title:
-        return title
-    cleaned = _JS_JUNK_RE.sub(" ", title)
-    # Also strip HTML entity leftovers and control chars
-    cleaned = cleaned.replace("\r", "").replace("\n", " ")
-    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
-    # Normalize ALL CAPS titles to title case
-    if cleaned.isupper():
-        cleaned = _title_case(cleaned)
-    return cleaned
-
-_DATE_FORMATS = [
-    "%Y-%m-%d",             # 2026-01-15
-    "%Y-%m-%dT%H:%M:%S",   # 2026-01-15T08:00:00
-    "%m/%d/%Y",             # 01/15/2026
-    "%m/%d/%y",             # 01/15/26
-    "%B %d, %Y",            # January 15, 2026
-    "%b %d, %Y",            # Jan 15, 2026
-    "%B %d %Y",             # January 15 2026
-    "%b %d %Y",             # Jan 15 2026
-    "%d-%b-%Y",             # 15-Jan-2026
-]
-
-
-def _validate_date(date_str: str | None) -> str | None:
-    """Return date_str if it's a plausible job posting date, else None.
-
-    Rejects dates older than 1 year or in the future (> 7 days).
-    """
-    if not date_str:
-        return None
-    # Strip timezone suffixes, milliseconds, and extra whitespace
-    cleaned = date_str.strip().split("+")[0].split("Z")[0].strip()
-    cleaned = re.sub(r'\.\d+$', '', cleaned)
-    dt = None
-    # Try ISO format first
-    try:
-        dt = datetime.fromisoformat(cleaned)
-    except (ValueError, TypeError):
-        pass
-    if dt is None:
-        for fmt in _DATE_FORMATS:
-            try:
-                dt = datetime.strptime(cleaned, fmt)
-                break
-            except ValueError:
-                continue
-    if dt is None:
-        return None
-    now = datetime.now(timezone.utc)
-    dt_aware = dt.replace(tzinfo=timezone.utc)
-    # Reject dates older than 1 year
-    if dt_aware < now - timedelta(days=365):
-        return None
-    # Reject dates more than 7 days in the future
-    if dt_aware > now + timedelta(days=7):
-        return None
-    return date_str
-
+BASE_URL = os.environ.get("BASE_URL", "https://oneboardk12.com")
+# Physical mailing address shown in email footers (CAN-SPAM requirement).
+# Set EMAIL_PHYSICAL_ADDRESS in your environment to override.
+_EMAIL_PHYSICAL_ADDRESS = os.environ.get("EMAIL_PHYSICAL_ADDRESS", "OneBoard, Denver, CO")
 
 
 def _build_email_html(
@@ -772,41 +559,6 @@ def _build_email_html(
         f"</td></tr>"
         "</table></td></tr></table></body></html>"
     )
-
-
-def _serialize_row(row: dict) -> dict:
-    """Convert datetime objects to ISO strings for JSON serialization."""
-    out = {}
-    for k, v in row.items():
-        if isinstance(v, datetime):
-            out[k] = v.isoformat()
-        elif k == "title" and isinstance(v, str):
-            out[k] = _clean_title(v)
-        elif k == "location" and isinstance(v, str) and len(v) > 2:
-            out[k] = _normalize_location(v)
-        elif k == "posted_date":
-            out[k] = _validate_date(v) if isinstance(v, str) else v
-        else:
-            out[k] = v
-    return out
-
-def _serialize_rows(rows: list[dict]) -> list[dict]:
-    return [_serialize_row(r) for r in rows]
-
-# ---------------------------------------------------------------------------
-# Pydantic request/response models
-# ---------------------------------------------------------------------------
-
-# Pydantic models re-exported from web.routes.subscribers (see include_router above).
-
-# ---------------------------------------------------------------------------
-# Routes
-# ---------------------------------------------------------------------------
-
-BASE_URL = os.environ.get("BASE_URL", "https://oneboardk12.com")
-# Physical mailing address shown in email footers (CAN-SPAM requirement).
-# Set EMAIL_PHYSICAL_ADDRESS in your environment to override.
-_EMAIL_PHYSICAL_ADDRESS = os.environ.get("EMAIL_PHYSICAL_ADDRESS", "OneBoard, Denver, CO")
 
 
 # =============================================================================

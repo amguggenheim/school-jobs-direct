@@ -727,7 +727,7 @@ class TestGetJobs:
 
     def test_returns_200_with_jobs(self, client):
         with patch("web.app.db", self._mock_db_jobs()), \
-             patch("web.app._response_cache", {}):
+             patch("web.cache._response_cache", {}):
             resp = client.get("/api/jobs")
         assert resp.status_code == 200
         assert isinstance(resp.json(), list)
@@ -736,7 +736,7 @@ class TestGetJobs:
         """Endpoint returns 200 regardless of job count; response is a list."""
         mock_db = self._mock_db_jobs(jobs=[])
         with patch("web.app.db", mock_db), \
-             patch("web.app._response_cache", {}):
+             patch("web.cache._response_cache", {}):
             resp = client.get("/api/jobs?q=__empty_cache_bust__")
         assert resp.status_code == 200
         assert isinstance(resp.json(), list)
@@ -744,7 +744,7 @@ class TestGetJobs:
     def test_district_filter_passed_to_db(self, client):
         mock_db = self._mock_db_jobs()
         with patch("web.app.db", mock_db), \
-             patch("web.app._response_cache", {}):
+             patch("web.cache._response_cache", {}):
             client.get("/api/jobs?district=Denver+Public+Schools")
         mock_db.get_all_jobs.assert_called_once()
         call_kwargs = mock_db.get_all_jobs.call_args
@@ -754,7 +754,7 @@ class TestGetJobs:
     def test_search_query_passed_to_db(self, client):
         mock_db = self._mock_db_jobs()
         with patch("web.app.db", mock_db), \
-             patch("web.app._response_cache", {}):
+             patch("web.cache._response_cache", {}):
             client.get("/api/jobs?q=math")
         mock_db.get_all_jobs.assert_called_once()
 
@@ -765,7 +765,7 @@ class TestGetJobs:
         ]
         mock_db = self._mock_db_jobs(districts=districts)
         with patch("web.app.db", mock_db), \
-             patch("web.app._response_cache", {}):
+             patch("web.cache._response_cache", {}):
             client.get("/api/jobs?region=metro")
         call_kwargs = mock_db.get_all_jobs.call_args
         region_districts = call_kwargs.kwargs.get("region_districts") or (
@@ -780,7 +780,7 @@ class TestGetJobs:
         mock_db = self._mock_db_jobs()
         cache_key = "jobs:"
         with patch("web.app.db", mock_db), \
-             patch("web.app._response_cache", {cache_key: (_time_now(), cached_data)}):
+             patch("web.cache._response_cache", {cache_key: (_time_now(), cached_data)}):
             resp = client.get("/api/jobs")
         # DB should NOT have been called — cache was hit
         mock_db.get_all_jobs.assert_not_called()
@@ -790,14 +790,14 @@ class TestGetJobs:
         mock_db = MagicMock()
         mock_db.get_districts.side_effect = Exception("DB down")
         with patch("web.app.db", mock_db), \
-             patch("web.app._response_cache", {}):
+             patch("web.cache._response_cache", {}):
             resp = client.get("/api/jobs")
         assert resp.status_code == 500
 
     def test_comma_separated_categories(self, client):
         mock_db = self._mock_db_jobs()
         with patch("web.app.db", mock_db), \
-             patch("web.app._response_cache", {}):
+             patch("web.cache._response_cache", {}):
             client.get("/api/jobs?category=elementary,secondary")
         call_kwargs = mock_db.get_all_jobs.call_args
         cats = call_kwargs.kwargs.get("categories") or (

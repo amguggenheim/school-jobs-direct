@@ -283,7 +283,7 @@ class TestClearAudit:
         import web.app as app_mod
         with (
             patch.object(app_mod.db, "set_audit_cleared"),
-            patch.object(app_mod, "_response_cache", {}),
+            patch("web.cache._response_cache", {}),
         ):
             r = client.post(
                 "/api/admin/salary-wizard/district/Test%20SD/clear-audit?school_year=2025-2026",
@@ -296,7 +296,7 @@ class TestClearAudit:
         import web.app as app_mod
         with (
             patch.object(app_mod.db, "set_audit_cleared"),
-            patch.object(app_mod, "_response_cache", {}),
+            patch("web.cache._response_cache", {}),
         ):
             r = client.delete(
                 "/api/admin/salary-wizard/district/Test%20SD/clear-audit?school_year=2025-2026",

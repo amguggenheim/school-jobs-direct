@@ -2934,7 +2934,7 @@ async function _doChangeYear(districtName, oldYear, newYear) {
     const result = await resp.json();
     alert(`✓ Copied ${result.rows_copied} rows from ${oldYear} → ${newYear}`);
     // Reload salary table
-    if (salaryTabData) _renderSalaryTable('salary-active-body', salaryTabData.active || [], 'active');
+    loadSalary(true);
   } catch(e) {
     alert('❌ Failed to change year: ' + e.message);
   } finally {
