@@ -1187,44 +1187,95 @@ function switchSalarySubtab(name) {
 
 // ── Drag-and-drop ─────────────────────────────────────────────────────────
 let _dragScrollInterval = null;
+let _isDraggingRow = false;
 
 function _onRowDragStart(e, row) {
+  _isDraggingRow = true;
   row.classList.add('dragging');
   e.dataTransfer.effectAllowed = 'move';
   e.dataTransfer.setData('text/plain', row.dataset.drag);
+
+  // Page-level auto-scroll while dragging
+  _dragScrollInterval = setInterval(() => {
+    if (!_isDraggingRow) return;
+    const y = _lastDragY;
+    const edge = 60;
+    const speed = 12;
+    if (y < edge) {
+      window.scrollBy(0, -speed);
+    } else if (y > window.innerHeight - edge) {
+      window.scrollBy(0, speed);
+    }
+  }, 16);
+
+  // Enable tab switching on hover during drag
+  document.querySelectorAll('.salary-subtab').forEach(tab => {
+    tab.addEventListener('dragover', _onTabDragOver);
+    tab.addEventListener('dragleave', _onTabDragLeave);
+    tab.addEventListener('drop', _onTabDrop);
+  });
 }
+
+let _lastDragY = 0;
+document.addEventListener('dragover', e => { _lastDragY = e.clientY; });
+
 function _onRowDragEnd(e, row) {
+  _isDraggingRow = false;
   row.classList.remove('dragging');
-  if (_dragScrollInterval) clearInterval(_dragScrollInterval);
-  _dragScrollInterval = null;
+  if (_dragScrollInterval) { clearInterval(_dragScrollInterval); _dragScrollInterval = null; }
+  document.querySelectorAll('.salary-subtab').forEach(tab => {
+    tab.removeEventListener('dragover', _onTabDragOver);
+    tab.removeEventListener('dragleave', _onTabDragLeave);
+    tab.removeEventListener('drop', _onTabDrop);
+    tab.style.outline = '';
+    tab.style.background = '';
+  });
 }
+
+// Tab header becomes a drop target — switch tab on hover, drop changes status
+function _onTabDragOver(e) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  e.currentTarget.style.outline = '2px dashed #90cdf4';
+  e.currentTarget.style.background = '#ebf8ff';
+  // Auto-switch to this tab after a brief hover
+  const tabName = e.currentTarget.dataset.subtab;
+  if (tabName && _activeSalarySubtab !== tabName) {
+    if (!e.currentTarget._switchTimer) {
+      e.currentTarget._switchTimer = setTimeout(() => { switchSalarySubtab(tabName); }, 400);
+    }
+  }
+}
+function _onTabDragLeave(e) {
+  e.currentTarget.style.outline = '';
+  e.currentTarget.style.background = '';
+  if (e.currentTarget._switchTimer) { clearTimeout(e.currentTarget._switchTimer); e.currentTarget._switchTimer = null; }
+}
+function _onTabDrop(e) {
+  e.preventDefault();
+  e.currentTarget.style.outline = '';
+  e.currentTarget.style.background = '';
+  if (e.currentTarget._switchTimer) { clearTimeout(e.currentTarget._switchTimer); e.currentTarget._switchTimer = null; }
+  const tabName = e.currentTarget.dataset.subtab;
+  if (!tabName) return;
+  // Map tab name to status
+  const statusMap = { staged: 'staged', active: 'active', archived: 'archived', trashed: 'trashed' };
+  const targetStatus = statusMap[tabName];
+  if (!targetStatus) return;
+  let payload;
+  try { payload = JSON.parse(e.dataTransfer.getData('text/plain')); } catch { return; }
+  if (payload.status === targetStatus) return;
+  fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(payload.district_name)}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+    body: JSON.stringify({ status: targetStatus, school_year: payload.school_year, archive_folder: '' }),
+  }).then(r => { if (r.ok) { tabLoaded.salary = false; loadSalary(true); } });
+}
+
 function _onSubtabDragOver(e) {
   e.preventDefault();
   e.dataTransfer.dropEffect = 'move';
   e.currentTarget.classList.add('drag-over');
-
-  // Auto-scroll container if drag is near top/bottom
-  const container = e.currentTarget;
-  const rect = container.getBoundingClientRect();
-  const scrollThreshold = 40;
-  const scrollSpeed = 8;
-
-  if (e.clientY - rect.top < scrollThreshold && container.scrollTop > 0) {
-    if (!_dragScrollInterval) {
-      _dragScrollInterval = setInterval(() => {
-        container.scrollTop = Math.max(0, container.scrollTop - scrollSpeed);
-      }, 16);
-    }
-  } else if (rect.bottom - e.clientY < scrollThreshold && container.scrollTop < container.scrollHeight - container.clientHeight) {
-    if (!_dragScrollInterval) {
-      _dragScrollInterval = setInterval(() => {
-        container.scrollTop = Math.min(container.scrollHeight - container.clientHeight, container.scrollTop + scrollSpeed);
-      }, 16);
-    }
-  } else if (_dragScrollInterval) {
-    clearInterval(_dragScrollInterval);
-    _dragScrollInterval = null;
-  }
 }
 function _onSubtabDragLeave(e) {
   e.currentTarget.classList.remove('drag-over');
