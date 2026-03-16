@@ -544,24 +544,47 @@ async def salary_wizard_rename_district(request: Request, _: None = Depends(requ
 
     def _do_rename():
         with db.transaction() as cur:
-            # If new_name already exists, delete it first to avoid conflicts
-            cur.execute("DELETE FROM salary_schedules WHERE district_name = %s", (new_name,))
-            cur.execute("DELETE FROM salary_rules WHERE district_name = %s", (new_name,))
-            cur.execute("DELETE FROM salary_history WHERE district_name = %s", (new_name,))
-            cur.execute("DELETE FROM districts WHERE name = %s", (new_name,))
-
-            # Now rename (move) the old district to the new name
-            cur.execute("UPDATE salary_schedules SET district_name = %s WHERE district_name = %s", (new_name, old_name))
+            # Merge schedules: move rows that don't conflict, drop duplicates
+            cur.execute(
+                """UPDATE salary_schedules SET district_name = %s
+                   WHERE district_name = %s
+                   AND (experience_years, education_lane, school_year) NOT IN (
+                       SELECT experience_years, education_lane, school_year
+                       FROM salary_schedules WHERE district_name = %s
+                   )""",
+                (new_name, old_name, new_name),
+            )
             sched = cur.rowcount
-            cur.execute("UPDATE salary_rules SET district_name = %s WHERE district_name = %s", (new_name, old_name))
+            cur.execute("DELETE FROM salary_schedules WHERE district_name = %s", (old_name,))
+
+            # Merge rules: move years that don't conflict, drop duplicates
+            cur.execute(
+                """UPDATE salary_rules SET district_name = %s
+                   WHERE district_name = %s
+                   AND school_year NOT IN (
+                       SELECT school_year FROM salary_rules WHERE district_name = %s
+                   )""",
+                (new_name, old_name, new_name),
+            )
             rules = cur.rowcount
+            cur.execute("DELETE FROM salary_rules WHERE district_name = %s", (old_name,))
+
+            # Move all history (no conflicts possible)
             cur.execute("UPDATE salary_history SET district_name = %s WHERE district_name = %s", (new_name, old_name))
             hist = cur.rowcount
-            cur.execute("UPDATE districts SET name = %s WHERE name = %s", (new_name, old_name))
+
+            # Merge districts table
+            cur.execute(
+                "UPDATE districts SET name = %s WHERE name = %s AND name NOT IN (SELECT name FROM districts WHERE name = %s)",
+                (new_name, old_name, new_name),
+            )
             dists = cur.rowcount
+            cur.execute("DELETE FROM districts WHERE name = %s", (old_name,))
+
+            # Merge jobs
             cur.execute("UPDATE jobs SET district = %s WHERE district = %s", (new_name, old_name))
             jobs = cur.rowcount
-        return {"schedules": sched, "rules": rules, "history": hist, "districts": dists, "jobs": jobs}
+        return {"schedules_merged": sched, "rules_merged": rules, "history_moved": hist, "districts": dists, "jobs": jobs}
 
     try:
         counts = await run_in_threadpool(_do_rename)
