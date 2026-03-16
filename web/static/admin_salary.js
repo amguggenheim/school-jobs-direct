@@ -1,5 +1,29 @@
 // ── admin_salary.js ── CBA hunt, salary extraction, grid editing, detail view, lanes, rules, history
 
+// ── Extraction cancel state ───────────────────────────────────────────────
+let _salaryExtractSim = null;    // simulated progress interval
+let _salaryExtractPoll = null;   // polling interval
+let _cbaExtractAbort = null;     // AbortController for CBA fetch
+let _cbaExtractSim = null;       // simulated progress interval
+
+function cancelSalaryExtract() {
+  if (_salaryExtractSim) { clearInterval(_salaryExtractSim); _salaryExtractSim = null; }
+  if (_salaryExtractPoll) { clearInterval(_salaryExtractPoll); _salaryExtractPoll = null; }
+  document.getElementById('extraction-loading').style.display = 'none';
+  const btn = document.getElementById('extract-btn');
+  if (btn) { btn.disabled = false; btn.textContent = 'Extract with Gemini'; }
+  showToast('Extraction cancelled', 'info');
+}
+
+function cancelCBAExtract() {
+  if (_cbaExtractAbort) { _cbaExtractAbort.abort(); _cbaExtractAbort = null; }
+  if (_cbaExtractSim) { clearInterval(_cbaExtractSim); _cbaExtractSim = null; }
+  document.getElementById('cba-extract-loading').style.display = 'none';
+  const btn = document.getElementById('cba-extract-btn');
+  if (btn) { btn.disabled = false; btn.textContent = 'Extract Rules'; }
+  showToast('CBA extraction cancelled', 'info');
+}
+
 // Toast fallback for admin context (app.js not loaded)
 if (typeof showToast === 'undefined') {
   window.showToast = (message, type = 'info') => {
@@ -226,7 +250,7 @@ async function extractCBARules() {
 
   // Simulate progress during Gemini processing (crawls to 85% then waits)
   let _simPct = 5;
-  const _sim = setInterval(() => {
+  _cbaExtractSim = setInterval(() => {
     if (_simPct < 85) {
       _simPct += _simPct < 30 ? 5 : _simPct < 60 ? 3 : 1;
       const label = _simPct < 20 ? 'Uploading PDF to Gemini…'
@@ -237,14 +261,16 @@ async function extractCBARules() {
   }, 800);
 
   try {
+    _cbaExtractAbort = new AbortController();
     const fd = new FormData();
     fd.append('file', fileInput.files[0]);
     const resp = await fetch('/api/admin/cba-rules-extract', {
       method: 'POST',
       headers: { 'X-Admin-Key': adminKey },
       body: fd,
+      signal: _cbaExtractAbort.signal,
     });
-    clearInterval(_sim);
+    clearInterval(_cbaExtractSim); _cbaExtractSim = null; _cbaExtractAbort = null;
     setProgress(95, 'Parsing results…');
     if (!resp.ok) {
       const msg = await resp.text();
@@ -254,7 +280,9 @@ async function extractCBARules() {
     setProgress(100, 'Done');
     _renderCBAResult(data);
   } catch (err) {
-    clearInterval(_sim);
+    if (_cbaExtractSim) { clearInterval(_cbaExtractSim); _cbaExtractSim = null; }
+    _cbaExtractAbort = null;
+    if (err.name === 'AbortError') return; // cancelled by user
     setProgress(0, '');
     errEl.textContent = 'CBA extraction failed: ' + err.message;
     errEl.style.display = 'block';
@@ -503,7 +531,7 @@ async function extractSalaryPDF() {
 
   setProgress(5, 'Uploading PDF to Gemini…');
   let _simPct = 5;
-  const _sim = setInterval(() => {
+  _salaryExtractSim = setInterval(() => {
     if (_simPct < 85) {
       _simPct += _simPct < 30 ? 5 : _simPct < 60 ? 3 : 1;
       const label = _simPct < 20 ? 'Uploading PDF to Gemini…'
@@ -531,26 +559,26 @@ async function extractSalaryPDF() {
 
     // Poll until done
     const data = await new Promise((resolve, reject) => {
-      const interval = setInterval(async () => {
+      _salaryExtractPoll = setInterval(async () => {
         try {
           const r = await fetch(`/api/admin/salary-wizard/job/${job_id}`, {
             headers: { 'X-Admin-Key': adminKey },
           });
           if (!r.ok) return;
           const job = await r.json();
-          if (job.status === 'done') { clearInterval(interval); resolve(job.result); }
-          else if (job.status === 'error') { clearInterval(interval); reject(new Error(job.error || 'Extraction failed')); }
-          else if (job.status === 'interrupted') { clearInterval(interval); reject(new Error('Extraction interrupted by server restart. Please re-upload the PDF.')); }
+          if (job.status === 'done') { clearInterval(_salaryExtractPoll); _salaryExtractPoll = null; resolve(job.result); }
+          else if (job.status === 'error') { clearInterval(_salaryExtractPoll); _salaryExtractPoll = null; reject(new Error(job.error || 'Extraction failed')); }
+          else if (job.status === 'interrupted') { clearInterval(_salaryExtractPoll); _salaryExtractPoll = null; reject(new Error('Extraction interrupted by server restart. Please re-upload the PDF.')); }
         } catch (_) { /* keep polling */ }
       }, 2500);
     });
 
-    clearInterval(_sim);
+    clearInterval(_salaryExtractSim); _salaryExtractSim = null;
     setProgress(100, 'Done!');
     _lastExtractionResult = data;
     setTimeout(() => { loading.style.display = 'none'; renderExtractionResult(data); }, 300);
   } catch (e) {
-    clearInterval(_sim);
+    if (_salaryExtractSim) { clearInterval(_salaryExtractSim); _salaryExtractSim = null; }
     loading.style.display = 'none';
     errBox.style.display = 'block';
     errBox.textContent = e.message;
