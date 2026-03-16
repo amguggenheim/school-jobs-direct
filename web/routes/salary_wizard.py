@@ -140,10 +140,10 @@ async def salary_wizard_import(
     # district_name_override is set by the editable name field in the admin UI;
     # fall back to the Gemini-extracted name, then normalize both against districts table.
     raw_name = (body.get("district_name_override") or body.get("district_name") or "").strip()
-    logger.warning("IMPORT DEBUG: raw_name=%r, override=%r, body_name=%r",
-                    raw_name, body.get("district_name_override"), body.get("district_name"))
+    # Reject placeholder names that aren't real districts
+    if not raw_name or raw_name.upper() in ("N/A", "NA", "UNKNOWN", "TBD"):
+        raise HTTPException(status_code=400, detail=f"Invalid district name: '{raw_name}'. Please set the district name before importing.")
     district_name = app._normalize_district_name(raw_name) or raw_name
-    logger.warning("IMPORT DEBUG: normalized=%r (changed=%s)", district_name, district_name != raw_name)
     if district_name != raw_name:
         logger.info("District name normalized: %r → %r", raw_name, district_name)
     school_year = body.get("school_year", "").strip()
