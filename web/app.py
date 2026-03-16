@@ -238,6 +238,9 @@ from web.routes.subscribers import (  # noqa: E402 — re-export for test backwa
     SubscriberCreate, ContactMessage, DistrictDetectRequest, DistrictRequestBody,
 )
 app.include_router(_subscribers_router)
+# Reports routes — extracted to web/routes/reports.py
+from web.routes.reports import router as _reports_router  # noqa: E402
+app.include_router(_reports_router)
 # Re-export extraction functions used by remaining app.py routes (lines ~4299, ~4621)
 # and by artemis.py auto-submit (_get_app()._run_salary_gemini)
 from web.services.gemini_extraction import _annotate_salary_rows, _audit_salary_rows, _run_salary_gemini  # noqa: E402
