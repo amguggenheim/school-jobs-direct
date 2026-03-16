@@ -31,6 +31,7 @@ from starlette.concurrency import run_in_threadpool
 from utils.salary_utils import lane_sort_key as _lane_sort_key
 from web.auth import require_admin
 from web.services.gemini_extraction import _annotate_salary_rows, _audit_salary_rows
+from web.utils.salary_names import _SALARY_NAME_ALIASES
 
 logger = logging.getLogger("school_jobs_direct")
 
@@ -41,6 +42,101 @@ def _get_app():
     """Late import to avoid circular dependency. Returns web.app module."""
     import web.app as _app
     return _app
+
+
+# ── Alias CRUD endpoints ──────────────────────────────────────────────────
+
+
+@router.get("/api/admin/salary-aliases")
+async def get_salary_aliases(request: Request, _: None = Depends(require_admin)):
+    """Return the current district name alias dict."""
+    return JSONResponse({"aliases": dict(_SALARY_NAME_ALIASES)})
+
+
+@router.post("/api/admin/salary-aliases")
+async def add_salary_alias(request: Request, _: None = Depends(require_admin)):
+    """Add a district name alias. Persists to salary_names.py on disk."""
+    body = await request.json()
+    alias = (body.get("alias") or "").strip().lower()
+    canonical = (body.get("canonical") or "").strip()
+    if not alias or not canonical:
+        raise HTTPException(status_code=400, detail="Both alias and canonical are required.")
+    _SALARY_NAME_ALIASES[alias] = canonical
+    _persist_alias_to_file(alias, canonical)
+    logger.info("Alias added: %r → %r", alias, canonical)
+    return JSONResponse({"ok": True})
+
+
+@router.delete("/api/admin/salary-aliases")
+async def delete_salary_alias(request: Request, _: None = Depends(require_admin)):
+    """Remove a district name alias. Removes from salary_names.py on disk."""
+    body = await request.json()
+    alias = (body.get("alias") or "").strip().lower()
+    if not alias:
+        raise HTTPException(status_code=400, detail="alias is required.")
+    if alias not in _SALARY_NAME_ALIASES:
+        raise HTTPException(status_code=404, detail=f"Alias '{alias}' not found.")
+    del _SALARY_NAME_ALIASES[alias]
+    _remove_alias_from_file(alias)
+    logger.info("Alias removed: %r", alias)
+    return JSONResponse({"ok": True})
+
+
+def _persist_alias_to_file(alias: str, canonical: str):
+    """Append a new alias entry to web/utils/salary_names.py so it survives deploys."""
+    import re as _re
+    from pathlib import Path as _Path
+    fpath = _Path(__file__).parent.parent / "utils" / "salary_names.py"
+    try:
+        content = fpath.read_text()
+        # Find the closing brace of _SALARY_NAME_ALIASES dict
+        # Insert before the closing }
+        marker = "_SALARY_NAME_ALIASES: dict[str, str] = {"
+        if marker not in content:
+            logger.warning("Could not find alias dict marker in salary_names.py")
+            return
+        # Find the matching closing brace
+        start = content.index(marker)
+        # Find the } that closes the dict — walk from the opening {
+        brace_pos = content.index("{", start)
+        depth = 1
+        pos = brace_pos + 1
+        while depth > 0 and pos < len(content):
+            if content[pos] == "{":
+                depth += 1
+            elif content[pos] == "}":
+                depth -= 1
+            pos += 1
+        close_pos = pos - 1  # position of the closing }
+        # Build new entry
+        escaped_alias = alias.replace('"', '\\"')
+        escaped_canonical = canonical.replace('"', '\\"')
+        new_entry = f'    "{escaped_alias}": "{escaped_canonical}",\n'
+        # Insert before the closing }
+        new_content = content[:close_pos] + new_entry + content[close_pos:]
+        fpath.write_text(new_content)
+    except Exception as exc:
+        logger.error("Failed to persist alias to file: %s", exc)
+
+
+def _remove_alias_from_file(alias: str):
+    """Remove an alias entry from web/utils/salary_names.py."""
+    import re as _re
+    from pathlib import Path as _Path
+    fpath = _Path(__file__).parent.parent / "utils" / "salary_names.py"
+    try:
+        content = fpath.read_text()
+        escaped_alias = alias.replace('"', '\\"')
+        # Remove line matching this alias key
+        pattern = _re.compile(
+            r'^\s*"' + _re.escape(escaped_alias) + r'":\s*"[^"]*",?\s*\n',
+            _re.MULTILINE,
+        )
+        new_content = pattern.sub("", content, count=1)
+        if new_content != content:
+            fpath.write_text(new_content)
+    except Exception as exc:
+        logger.error("Failed to remove alias from file: %s", exc)
 
 
 @router.get("/api/admin/salary-source-urls")

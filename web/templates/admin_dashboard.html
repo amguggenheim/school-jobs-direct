@@ -618,6 +618,30 @@
             </div>
 
           </div>
+
+          <!-- District Aliases -->
+          <div style="margin-top:24px;padding:16px;background:#f5f0eb;border:1px solid #d6cbbf;border-radius:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <span style="font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#56493c;">District Name Aliases</span>
+              <button class="btn" onclick="_loadAliases()" style="font-size:11px;padding:3px 10px;">Refresh</button>
+            </div>
+            <table id="alias-table" style="width:100%;font-size:13px;border-collapse:collapse;">
+              <thead><tr>
+                <th style="text-align:left;padding:4px 8px;border-bottom:1px solid #d6cbbf;">Alias (PDF name)</th>
+                <th style="text-align:left;padding:4px 8px;border-bottom:1px solid #d6cbbf;">Canonical Name</th>
+                <th style="width:60px;padding:4px 8px;border-bottom:1px solid #d6cbbf;"></th>
+              </tr></thead>
+              <tbody id="alias-table-body">
+                <tr><td colspan="3" style="color:#888;padding:6px 8px;">Loading...</td></tr>
+              </tbody>
+            </table>
+            <div style="margin-top:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <input id="alias-input" type="text" placeholder="Alias (e.g. Denver SD No. 1)" style="flex:1;min-width:180px;padding:5px 8px;border:1px solid #d6cbbf;border-radius:5px;font-size:12px;">
+              <input id="alias-canonical-input" type="text" placeholder="Canonical (e.g. Denver Public Schools)" style="flex:1;min-width:180px;padding:5px 8px;border:1px solid #d6cbbf;border-radius:5px;font-size:12px;">
+              <button class="btn" onclick="_addAlias()" style="font-size:12px;padding:5px 14px;background:#276749;color:#fff;">Add</button>
+            </div>
+          </div>
+
         </div><!-- /#salary-coverage-view -->
 
         <!-- ── Drill-down view ── -->
@@ -645,6 +669,7 @@
             </div>
             <div class="detail-actions">
               <button class="btn btn-success" id="detail-save-btn" onclick="saveDistrictEdits()">Save</button>
+              <button class="btn" id="undo-btn" onclick="_performUndo()" disabled style="background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;">Undo</button>
               <button class="btn" id="detail-clear-audit-btn" onclick="toggleClearAudit()" style="background:#f0fff4;color:#276749;border:1px solid #9ae6b4;">Clear Audit</button>
               <button class="btn btn-danger" onclick="confirmDeleteDistrict()">Delete Schedule</button>
             </div>
