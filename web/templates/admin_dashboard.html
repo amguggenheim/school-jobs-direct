@@ -407,13 +407,6 @@
                     </button>
                   </div>
                   <!-- Folder drop zone -->
-                  <div id="pdf-drop-zone"
-                    ondragover="event.preventDefault();this.classList.add('dz-over')"
-                    ondragleave="this.classList.remove('dz-over')"
-                    ondrop="_onFolderDrop(event)"
-                    style="margin-top:10px;padding:10px 14px;border:2px dashed #cbd5e0;border-radius:8px;font-size:12px;color:#6b5c4d;cursor:default;text-align:center;transition:border-color .15s,background .15s;">
-                    📁 Drop a folder to batch extract
-                  </div>
                 </div>
 
                 <!-- Right: CBA / Rules -->
@@ -518,11 +511,6 @@
               </div>
               <div id="extraction-error" class="error-box" style="display:none;margin-top:12px;"></div>
 
-              <!-- Batch results (shown when multiple PDFs are uploaded) -->
-              <div id="batch-results" style="display:none;margin-top:20px;">
-                <div style="font-weight:600;font-size:13px;color:#2d3748;margin-bottom:8px;">Batch Results</div>
-                <div id="batch-results-list"></div>
-              </div>
 
               <!-- CBA extraction result -->
               <div id="cba-extraction-result" style="display:none;margin-top:20px;border:1px solid #d6bcfa;border-radius:8px;overflow:hidden;">

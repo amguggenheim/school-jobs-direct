@@ -189,7 +189,6 @@ async function huntSave(url, district, year, btn) {
 
 // ── Salary Wizard — PDF extraction ───────────────────────────────────────
 let _lastExtractionResult = null;
-const _batchResultsMap = new Map();
 
 function onPdfFilesChosen(input) {
   const n = input.files.length;
@@ -478,59 +477,10 @@ async function _attachCbaPdf(input) {
 
 // ── end manual PDF attach ──────────────────────────────────────────────
 
-// Recursively collect all File objects under a FileSystemEntry
-async function _collectPdfs(entry) {
-  if (entry.isFile) {
-    return new Promise((resolve, reject) => entry.file(
-      f => resolve(f.name.toLowerCase().endsWith('.pdf') ? [f] : []),
-      reject,
-    ));
-  }
-  if (entry.isDirectory) {
-    const reader = entry.createReader();
-    const allEntries = [];
-    // readEntries() returns at most 100 at a time — loop until exhausted
-    await new Promise((resolve, reject) => {
-      const readBatch = () => reader.readEntries(batch => {
-        if (!batch.length) { resolve(); return; }
-        allEntries.push(...batch);
-        readBatch();
-      }, reject);
-      readBatch();
-    });
-    const nested = await Promise.all(allEntries.map(_collectPdfs));
-    return nested.flat();
-  }
-  return [];
-}
-
-async function _onFolderDrop(event) {
-  event.preventDefault();
-  document.getElementById('pdf-drop-zone').classList.remove('dz-over');
-  const items = [...(event.dataTransfer?.items || [])];
-  const entries = items.map(i => i.webkitGetAsEntry?.()).filter(Boolean);
-  if (!entries.length) return;
-
-  const pdfs = (await Promise.all(entries.map(_collectPdfs))).flat();
-  if (!pdfs.length) {
-    alert('No PDF files found in the dropped folder.');
-    return;
-  }
-  // Update label to reflect count
-  document.getElementById('pdf-filename').textContent = `${pdfs.length} PDFs (folder drop)`;
-  document.getElementById('extract-btn').textContent = `Extract ${pdfs.length} PDFs`;
-  await _extractBatch(pdfs);
-}
-
 async function extractSalaryPDF() {
   const fileInput = document.getElementById('pdf-upload');
   if (!fileInput.files.length) {
     alert('Choose a PDF file first.');
-    return;
-  }
-
-  if (fileInput.files.length > 1) {
-    await _extractBatch([...fileInput.files]);
     return;
   }
 
@@ -544,7 +494,6 @@ async function extractSalaryPDF() {
   loading.style.display = 'block';
   result.style.display = 'none';
   errBox.style.display = 'none';
-  document.getElementById('batch-results').style.display = 'none';
   _lastExtractionResult = null;
 
   const statusEl = document.getElementById('extraction-status-text');
@@ -610,213 +559,6 @@ async function extractSalaryPDF() {
     errBox.textContent = e.message;
   } finally {
     extractBtn.disabled = false;
-  }
-}
-
-async function _extractBatch(files) {
-  const extractBtn = document.getElementById('extract-btn');
-  const batchSection = document.getElementById('batch-results');
-  const batchList = document.getElementById('batch-results-list');
-
-  document.getElementById('extraction-result').style.display = 'none';
-  document.getElementById('extraction-error').style.display = 'none';
-  document.getElementById('extraction-loading').style.display = 'none';
-  batchSection.style.display = 'block';
-  batchList.innerHTML = '';
-  extractBtn.disabled = true;
-  _batchResultsMap.clear();
-
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i];
-    const rowId = `brow-${i}`;
-    batchList.insertAdjacentHTML('beforeend', `
-      <div id="${rowId}" style="display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid #d6cbbf;border-radius:6px;margin-bottom:6px;background:#f5f0eb;font-size:13px;">
-        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#56493c;" title="${esc(file.name)}">${esc(file.name)}</span>
-        <span class="brow-status" style="color:#6b5c4d;white-space:nowrap;">Processing… (${i+1}/${files.length})</span>
-      </div>
-    `);
-    document.getElementById(rowId).scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const resp = await fetch('/api/admin/salary-wizard', {
-        method: 'POST',
-        headers: { 'X-Admin-Key': adminKey },
-        body: formData,
-      });
-      if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
-      if (!resp.ok) {
-        const err = await resp.json().catch(() => ({ detail: 'HTTP ' + resp.status }));
-        throw new Error(err.detail || 'HTTP ' + resp.status);
-      }
-      const data = await resp.json();
-      _batchResultsMap.set(rowId, data);
-      _renderBatchRow(rowId, data);
-    } catch (e) {
-      const row = document.getElementById(rowId);
-      row.querySelector('.brow-status').innerHTML = `<span style="color:#c53030;">❌ ${esc(e.message)}</span>`;
-    }
-  }
-
-  extractBtn.disabled = false;
-  extractBtn.textContent = 'Extract with Gemini';
-}
-
-function _renderBatchRow(rowId, data) {
-  const row = document.getElementById(rowId);
-  if (!row) return;
-  const nameId = `brow-name-${rowId}`;
-  const yearSchedules = data.year_schedules || [];
-
-  if (yearSchedules.length > 1) {
-    // Multi-year CBA: district name header + one import sub-row per year
-    row.style.cssText = 'display:block;padding:8px 12px;border:1px solid #d6cbbf;border-radius:6px;margin-bottom:6px;background:#f5f0eb;font-size:13px;';
-
-    const subRowsHtml = yearSchedules.map((ys, idx) => {
-      const subRowId = `${rowId}-y${idx}`;
-      const subBtnId = `brow-btn-${subRowId}`;
-      const audit = ys.audit || {};
-      const isOK = audit.status === 'OK';
-      const hasData = ys.schedule && ys.schedule.length > 0;
-
-      // Store per-year data keyed by sub-row ID
-      const yearData = {
-        ...data,
-        school_year: ys.school_year,
-        schedule: ys.schedule,
-        rules: ys.rules,
-        audit: ys.audit,
-        extraction_flags: ys.extraction_flags || data.extraction_flags,
-      };
-      _batchResultsMap.set(subRowId, yearData);
-
-      let statusHtml;
-      if (!hasData) {
-        statusHtml = `<span style="color:#6b5c4d;">— no data</span>`;
-      } else if (isOK) {
-        statusHtml = `<span style="color:#276749;font-weight:600;">✓ OK</span>`;
-      } else {
-        statusHtml = `<span style="color:#b45309;font-weight:600;">⚠ Review</span>`;
-      }
-      const btnBg = isOK ? '#276749' : '#b45309';
-      const btnLabel = isOK ? 'Import' : 'Force Import';
-      const btnHtml = hasData
-        ? `<button id="${subBtnId}" onclick="_importBatchItem('${subRowId}','${subBtnId}','${nameId}')"
-            style="padding:3px 10px;font-size:11px;background:${btnBg};color:#fff;border:none;border-radius:4px;cursor:pointer;white-space:nowrap;"
-            >${btnLabel}</button>`
-        : '';
-
-      return `<div id="${subRowId}" style="display:flex;align-items:center;gap:8px;padding:4px 0 4px 8px;border-top:1px solid #edf2f7;font-size:12px;">
-        <span style="color:#6b5c4d;min-width:90px;">${esc(ys.school_year)}</span>
-        <span style="flex:1;">${statusHtml}</span>
-        ${btnHtml}
-      </div>`;
-    }).join('');
-
-    row.innerHTML = `
-      <div style="display:flex;align-items:center;gap:8px;padding-bottom:6px;">
-        <input id="${nameId}" type="text" value="${esc(data.district_name || '')}"
-          style="font-weight:600;font-size:12.5px;border:1px solid #cbd5e0;border-radius:4px;padding:2px 6px;width:220px;"
-          title="Edit district name if Gemini got it wrong">
-        <span style="color:#6b5c4d;font-size:11px;">📅 ${yearSchedules.length}-year CBA</span>
-      </div>
-      ${subRowsHtml}
-    `;
-  } else {
-    // Single-year: existing layout
-    const audit = data.audit || {};
-    const isOK = audit.status === 'OK';
-    const hasData = data.schedule && data.schedule.length > 0;
-    const isError = !data.district_name || audit.status === 'ERROR' || !hasData;
-
-    let statusHtml;
-    if (isError) {
-      statusHtml = `<span style="color:#c53030;">❌ ${!hasData && data.district_name ? 'No schedule data' : 'Error'}</span>`;
-    } else if (isOK) {
-      statusHtml = `<span style="color:#276749;font-weight:600;">✓ OK</span>`;
-    } else {
-      statusHtml = `<span style="color:#b45309;font-weight:600;">⚠ Review</span>`;
-    }
-
-    const btnId = `brow-btn-${rowId}`;
-    const btnBg = isOK ? '#276749' : '#b45309';
-    const btnLabel = isOK ? 'Import' : 'Force Import';
-    const yearSpan = data.school_year ? `<span style="color:#6b5c4d;font-size:11.5px;margin-left:4px;">${esc(data.school_year)}</span>` : '';
-
-    row.innerHTML = `
-      <span style="flex:1;min-width:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-        <input id="${nameId}" type="text" value="${esc(data.district_name || '')}"
-          style="font-weight:600;font-size:12.5px;border:1px solid #cbd5e0;border-radius:4px;padding:2px 6px;width:220px;"
-          title="Edit district name if Gemini got it wrong">
-        ${yearSpan}
-      </span>
-      ${statusHtml}
-      ${!isError ? `<button id="${btnId}" onclick="_importBatchItem('${rowId}','${btnId}','${nameId}')"
-        style="padding:4px 12px;font-size:12px;background:${btnBg};color:#fff;border:none;border-radius:4px;cursor:pointer;white-space:nowrap;"
-        >${btnLabel}</button>` : ''}
-    `;
-  }
-}
-
-async function _importBatchItem(rowId, btnId, nameId) {
-  const data = _batchResultsMap.get(rowId);
-  if (!data) return;
-  const btn = document.getElementById(btnId);
-  btn.disabled = true;
-  btn.textContent = 'Importing…';
-
-  const payload = { ...data };
-  const nameOverride = nameId ? (document.getElementById(nameId)?.value || '').trim() : '';
-  if (nameOverride && nameOverride !== data.district_name) {
-    payload.district_name_override = nameOverride;
-  }
-
-  try {
-    const resp = await fetch('/api/admin/salary-wizard/import', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
-      body: JSON.stringify(payload),
-    });
-    if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({ detail: 'HTTP ' + resp.status }));
-      const msg = err.detail || ('HTTP ' + resp.status);
-      btn.textContent = '❌ ' + msg.slice(0, 60);
-      btn.title = msg;
-      btn.style.background = '#c53030';
-      btn.disabled = false;
-      return;
-    }
-    const result = await resp.json();
-    const issues = result.audit_issues || [];
-    const success = !issues.length;
-    btn.textContent = `✓ ${result.imported} rows`;
-    btn.style.background = success ? '#276749' : '#b45309';
-    if (issues.length) {
-      btn.textContent += ` (${issues.length} warning${issues.length > 1 ? 's' : ''})`;
-      btn.title = issues.join('\n');
-    }
-    btn.disabled = true;
-    // Highlight the whole row green (or amber for warnings)
-    const rowEl = document.getElementById(rowId);
-    if (rowEl) {
-      rowEl.style.background = success ? '#f0fff4' : '#fffbeb';
-      rowEl.style.borderColor = success ? '#9ae6b4' : '#f6ad55';
-      rowEl.style.borderStyle = 'solid';
-      rowEl.style.borderWidth = '1px';
-      rowEl.style.borderRadius = '6px';
-    }
-    // Open salary detail view so user can verify the import
-    const importedDistrict = result.district_name || data.district_name || '';
-    const importedYear = data.school_year || '';
-    if (importedDistrict) {
-      switchTab('salary');
-      setTimeout(() => openSalaryDetail(importedDistrict, importedYear), 400);
-    }
-  } catch (e) {
-    btn.textContent = '❌ ' + e.message;
-    btn.disabled = false;
   }
 }
 
