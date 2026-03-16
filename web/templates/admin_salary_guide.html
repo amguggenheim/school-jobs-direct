@@ -283,13 +283,28 @@
       <div class="step">
         <div class="step-num">2</div>
         <div class="step-body">
+          <strong>Name the PDF before uploading</strong>
+          <p>Rename the file to match the pattern: <code>District Name - School Year.pdf</code></p>
+          <p>Examples:</p>
+          <ul>
+            <li><code>Douglas County SD - 2025-2026.pdf</code></li>
+            <li><code>Denver Public Schools - 2024-2025.pdf</code></li>
+            <li><code>Cherry Creek 5 - 2025-2026.pdf</code></li>
+          </ul>
+          <p>The system parses the district name and school year from the filename. Using a consistent name prevents duplicate entries caused by Gemini extracting different name variants from different PDFs (e.g., "Douglas County Schools" vs "Douglas County School District").</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-body">
           <strong>Upload the salary schedule PDF</strong>
           <p>Drag and drop the PDF (or click to browse) into the salary schedule upload box. The AI model reads the table and populates the editor with raw data. The source PDF is automatically stored and linked — you'll see a <strong>📄 Source Schedule</strong> button appear in the topbar once uploaded.</p>
         </div>
       </div>
 
       <div class="step">
-        <div class="step-num">3</div>
+        <div class="step-num">4</div>
         <div class="step-body">
           <strong>Review the extracted table</strong>
           <p>Check the editor for anything that needs attention:</p>
@@ -303,7 +318,7 @@
       </div>
 
       <div class="step">
-        <div class="step-num">4</div>
+        <div class="step-num">5</div>
         <div class="step-body">
           <strong>Rename lane columns if needed</strong>
           <p>Double-click any column header to rename it. Most lane names (including non-standard ones like <code>BA+20</code>) work as-is. Only rename if the extracted name is garbled or clearly wrong.</p>
@@ -311,7 +326,7 @@
       </div>
 
       <div class="step">
-        <div class="step-num">5</div>
+        <div class="step-num">6</div>
         <div class="step-body">
           <strong>Fix any cell values as needed</strong>
           <p>Click any salary cell to edit it inline. Press <kbd>Tab</kbd> to move right, <kbd>Enter</kbd> to move down, <kbd>Escape</kbd> to cancel. Use <strong>+ Add Row</strong> or the row-number context menu to add, paste, or delete rows.</p>
@@ -319,7 +334,7 @@
       </div>
 
       <div class="step">
-        <div class="step-num">6</div>
+        <div class="step-num">7</div>
         <div class="step-body">
           <strong>Import to Database</strong>
           <p>Click <strong>Import to Database</strong>. The admin switches to the detail view for that district so you can immediately verify the imported data. A version history snapshot is automatically saved — you can roll back if needed.</p>
