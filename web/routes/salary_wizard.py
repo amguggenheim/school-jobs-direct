@@ -522,6 +522,13 @@ async def salary_wizard_rename_district(request: Request, _: None = Depends(requ
 
     def _do_rename():
         with db.transaction() as cur:
+            # If new_name already exists, delete it first to avoid conflicts
+            cur.execute("DELETE FROM salary_schedules WHERE district_name = %s", (new_name,))
+            cur.execute("DELETE FROM salary_rules WHERE district_name = %s", (new_name,))
+            cur.execute("DELETE FROM salary_history WHERE district_name = %s", (new_name,))
+            cur.execute("DELETE FROM districts WHERE name = %s", (new_name,))
+
+            # Now rename (move) the old district to the new name
             cur.execute("UPDATE salary_schedules SET district_name = %s WHERE district_name = %s", (new_name, old_name))
             sched = cur.rowcount
             cur.execute("UPDATE salary_rules SET district_name = %s WHERE district_name = %s", (new_name, old_name))
