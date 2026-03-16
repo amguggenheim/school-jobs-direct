@@ -471,9 +471,13 @@ async def salary_wizard_patch_rules(district_name: str, request: Request, _: Non
     body = await request.json()
     school_year = body.get("school_year", "").strip()
 
-    def _pi(v):
+    def _pv(k, v):
+        """Parse stipend value: float for _pct keys, int for flat amounts."""
         try:
-            return int(str(v).strip().replace(",", "")) if v else None
+            s = str(v).strip().replace(",", "")
+            if not s:
+                return None
+            return float(s) if k.endswith("_pct") else int(s)
         except (ValueError, TypeError):
             return None
 
@@ -484,7 +488,7 @@ async def salary_wizard_patch_rules(district_name: str, request: Request, _: Non
     existing = await run_in_threadpool(db.get_salary_rules, district_name, school_year) or {}
 
     rules = body.get("rules") or {}
-    stipends = {k: _pi(v) for k, v in (rules.get("stipends") or {}).items() if _pi(v) is not None}
+    stipends = {k: _pv(k, v) for k, v in (rules.get("stipends") or {}).items() if _pv(k, v) is not None}
     extra_rules = {
         "longevity_notes": rules.get("longevity_notes") or "",
         "longevity_bonuses": rules.get("longevity_bonuses") or [],
@@ -504,7 +508,7 @@ async def salary_wizard_patch_rules(district_name: str, request: Request, _: Non
             db.upsert_salary_rules,
             district_name,
             school_year,
-            _pi(rules.get("max_entry_experience")),
+            _pv("max_entry_experience", rules.get("max_entry_experience")),
             rules.get("notes") or "",
             stipends,
             existing.get("lane_definitions"),
