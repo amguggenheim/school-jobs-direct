@@ -2388,10 +2388,11 @@ async function _saveDetailRules() {
     btn.textContent = '✓ Saved';
     btn.style.background = '#276749';
     showToast('✓ Rules saved', 'success');
+
+    // Reload the district detail view to reflect changes
     setTimeout(() => {
-      btn.disabled = false;
-      btn.textContent = originalText;
-    }, 2000);
+      openSalaryDetail(_currentDistrict, _currentSchoolYear);
+    }, 800);
   } catch(e) {
     showToast('Save failed: ' + e.message, 'error');
     btn.disabled = false;
