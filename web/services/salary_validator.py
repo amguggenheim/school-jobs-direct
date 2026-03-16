@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 SALARY_MIN = 30_000  # Floor: Entry-level teachers
 SALARY_MAX = 250_000  # Ceiling: Superintendent-level
 EXPERIENCE_MAX = 50  # Maximum years of experience credit
-STIPEND_MAX = 10_000  # Maximum single stipend amount
+STIPEND_MAX = 25_000  # Maximum single stipend amount (raised for percentage stipends on high salaries)
 
 
 class SalaryValidationError(Exception):

@@ -588,7 +588,7 @@ class TestLifetimeEarningsContract:
         import web.app as app_mod
         schedule = _schedule(50000, 1000, 30)
         cur = MagicMock()
-        cur.fetchone.return_value = (30, {}, "2025-2026")  # rules
+        cur.fetchone.return_value = (30, {}, "2025-2026", {})  # rules
         cur.fetchall.return_value = list(schedule.items())
 
         with patch.object(app_mod.db, "_cursor", return_value=_cursor_ctx(cur)):
@@ -611,7 +611,7 @@ class TestLifetimeEarningsContract:
         import web.app as app_mod
         schedule = {i: 50000 for i in range(31)}  # flat salary
         cur = MagicMock()
-        cur.fetchone.return_value = (None, {}, "2025-2026")
+        cur.fetchone.return_value = (None, {}, "2025-2026", {})
         cur.fetchall.return_value = list(schedule.items())
 
         with patch.object(app_mod.db, "_cursor", return_value=_cursor_ctx(cur)):
@@ -627,7 +627,7 @@ class TestLifetimeEarningsContract:
         import web.app as app_mod
         schedule = _schedule(50000, 1000, 30)
         cur = MagicMock()
-        cur.fetchone.return_value = (None, {}, "2025-2026")
+        cur.fetchone.return_value = (None, {}, "2025-2026", {})
         cur.fetchall.return_value = list(schedule.items())
 
         with patch.object(app_mod.db, "_cursor", return_value=_cursor_ctx(cur)):
@@ -643,7 +643,7 @@ class TestLifetimeEarningsContract:
         import web.app as app_mod
         schedule = {i: 50000 for i in range(31)}
         cur = MagicMock()
-        cur.fetchone.return_value = (None, {"nbct": 3000}, "2025-2026")
+        cur.fetchone.return_value = (None, {"nbct": 3000}, "2025-2026", {})
         cur.fetchall.return_value = list(schedule.items())
 
         with patch.object(app_mod.db, "_cursor", return_value=_cursor_ctx(cur)):
@@ -660,7 +660,7 @@ class TestLifetimeEarningsContract:
         # schedule: 0=50000, 1=51000, ..., 5=55000
         schedule = _schedule(50000, 1000, 5)
         cur = MagicMock()
-        cur.fetchone.return_value = (None, {}, "2025-2026")
+        cur.fetchone.return_value = (None, {}, "2025-2026", {})
         cur.fetchall.return_value = list(schedule.items())
 
         with patch.object(app_mod.db, "_cursor", return_value=_cursor_ctx(cur)):

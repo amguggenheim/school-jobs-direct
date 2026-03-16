@@ -2869,14 +2869,15 @@ class PostgresDB:
                 sr.updated_at,
                 sr.audit_overrides,
                 COALESCE(sr.status, 'active') AS status,
-                COALESCE(sr.archive_folder, '') AS archive_folder
+                COALESCE(sr.archive_folder, '') AS archive_folder,
+                COALESCE(sr.is_non_union, FALSE) AS is_non_union
             FROM salary_schedules ss
             LEFT JOIN salary_rules sr
                 ON sr.district_name = ss.district_name
                AND sr.school_year   = ss.school_year
             GROUP BY ss.district_name, ss.school_year, sr.district_name,
                      sr.max_entry_experience, sr.notes, sr.updated_at, sr.audit_overrides,
-                     sr.status, sr.archive_folder
+                     sr.status, sr.archive_folder, sr.is_non_union
             ORDER BY ss.district_name;
         """
         with self._cursor() as cur:

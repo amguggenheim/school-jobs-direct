@@ -51,6 +51,9 @@ def current_school_year() -> str:
     return f"{start_year}-{start_year + 1}"
 
 
+
+# Kept as module-level export for backward compat — but callers should
+# prefer current_school_year() for long-running processes.
 CURRENT_SCHOOL_YEAR = current_school_year()
 
 # Performance-based districts (e.g. Falcon D49) use non-standard education lane names.
@@ -334,7 +337,7 @@ async def calculate_salary(body: dict):
             cur.execute(
                 "SELECT max_entry_experience, stipends, school_year, extra_rules FROM salary_rules "
                 "WHERE district_name = %s AND school_year = %s AND COALESCE(status, 'active') = 'active'",
-                (district, CURRENT_SCHOOL_YEAR)
+                (district, current_school_year())
             )
             rules = cur.fetchone()
             if rules:
@@ -345,7 +348,7 @@ async def calculate_salary(body: dict):
                 cur.execute(
                     "SELECT school_year FROM salary_schedules WHERE district_name = %s "
                     "ORDER BY (school_year = %s) DESC, school_year DESC LIMIT 1",
-                    (district, CURRENT_SCHOOL_YEAR),
+                    (district, current_school_year()),
                 )
                 sched_row = cur.fetchone()
                 if not sched_row:
@@ -383,9 +386,9 @@ async def calculate_salary(body: dict):
                 nbct=nbct, bilingual=bilingual, sped=sped, hard_to_fill=hard_to_fill,
             )
 
-            # Build notes
+            # Build notes — use effective_max (which includes HTF override) not max_exp
             notes = _build_salary_notes(
-                district, lane, attempted_lane, experience, years_credited, max_exp
+                district, lane, attempted_lane, experience, years_credited, effective_max
             )
 
             # Fetch cost-of-living index for this district
@@ -565,7 +568,7 @@ async def salary_roi(body: dict):
             cur.execute(
                 "SELECT school_year FROM salary_schedules WHERE district_name = %s "
                 "ORDER BY (school_year = %s) DESC, school_year DESC LIMIT 1",
-                (district, CURRENT_SCHOOL_YEAR),
+                (district, current_school_year()),
             )
             row = cur.fetchone()
             if not row:
@@ -685,17 +688,26 @@ async def calculate_lifetime_earnings(body: dict):
             # Prefer the current school year; fall back to the most recent available.
             # Prevents 404 for districts whose salary_rules only have older years loaded.
             cur.execute(
-                "SELECT max_entry_experience, stipends, school_year FROM salary_rules "
+                "SELECT max_entry_experience, stipends, school_year, extra_rules FROM salary_rules "
                 "WHERE district_name = %s "
                 "ORDER BY (school_year = %s) DESC, school_year DESC LIMIT 1",
-                (district, CURRENT_SCHOOL_YEAR)
+                (district, current_school_year())
             )
             rules = cur.fetchone()
             if not rules:
                 raise HTTPException(status_code=404, detail="District salary data not found")
 
-            max_exp, stipends_json, school_year = rules
+            max_exp, stipends_json, school_year, extra_rules_json = rules
             stipends = stipends_json or {}
+            extra_rules = extra_rules_json or {}
+
+            # Apply experience cap (same logic as calculate_salary)
+            htf_max = extra_rules.get("hard_to_fill_max_experience") if hard_to_fill else None
+            if isinstance(htf_max, dict):
+                htf_max = htf_max.get("v")
+            effective_max = htf_max if (htf_max is not None and isinstance(htf_max, (int, float))) else max_exp
+            if effective_max:
+                current_experience = min(current_experience, int(effective_max))
 
             # Floor-match lane resolution (same logic as calculate_salary)
             if credits is not None:
@@ -719,8 +731,11 @@ async def calculate_lifetime_earnings(body: dict):
             max_schedule_exp = max(salary_schedule.keys())
 
             for year in range(years_remaining):
-                # Experience for this year
+                # Experience for this year (capped, then converted to step if needed)
                 exp_this_year = current_experience + year
+                if effective_max:
+                    exp_this_year = min(exp_this_year, int(effective_max))
+                exp_this_year = _apply_experience_to_step(exp_this_year, extra_rules)
 
                 # Use salary for this experience level, or max if beyond schedule
                 if exp_this_year in salary_schedule:
@@ -749,6 +764,8 @@ async def calculate_lifetime_earnings(body: dict):
                             break
                 if bilingual and "bilingual" in stipends:
                     annual_salary += int(stipends["bilingual"])
+                if bilingual and "bilingual_pct" in stipends:
+                    annual_salary += int(base_this_year * float(stipends["bilingual_pct"]) / 100)
                 if sped:
                     for sped_key in ("sped", "special_ed", "special_education"):
                         if sped_key in stipends:
@@ -761,6 +778,8 @@ async def calculate_lifetime_earnings(body: dict):
                             break
                 if hard_to_fill and "hard_to_fill" in stipends:
                     annual_salary += int(stipends["hard_to_fill"])
+                if hard_to_fill and "hard_to_fill_pct" in stipends:
+                    annual_salary += int(base_this_year * float(stipends["hard_to_fill_pct"]) / 100)
                 # _signon keys are one-time bonuses — intentionally excluded from lifetime projections
 
                 total_lifetime += annual_salary
@@ -822,7 +841,7 @@ async def salary_compare_all(
                 "district_name, max_entry_experience, stipends, school_year, extra_rules "
                 "FROM salary_rules "
                 "ORDER BY district_name, (school_year = %s) DESC, school_year DESC",
-                (CURRENT_SCHOOL_YEAR,)
+                (current_school_year(),)
             )
             districts = cur.fetchall()
 
@@ -931,6 +950,11 @@ async def salary_compare_all(
                     amt = int(stipends["bilingual"])
                     total += amt
                     applied_stipends.append({"key": "bilingual", "name": "Bilingual", "amount": amt})
+                if bilingual and "bilingual_pct" in stipends:
+                    pct = float(stipends["bilingual_pct"])
+                    amt = int(int(salary_amount) * pct / 100)
+                    total += amt
+                    applied_stipends.append({"key": "bilingual_pct", "name": f"Bilingual ({pct:.0f}%)", "amount": amt})
 
                 if sped:
                     for k in ("sped", "special_ed", "special_education"):
@@ -951,6 +975,11 @@ async def salary_compare_all(
                     amt = int(stipends["hard_to_fill"])
                     total += amt
                     applied_stipends.append({"key": "hard_to_fill", "name": "Hard-to-Fill", "amount": amt})
+                if hard_to_fill and "hard_to_fill_pct" in stipends:
+                    pct = float(stipends["hard_to_fill_pct"])
+                    amt = int(int(salary_amount) * pct / 100)
+                    total += amt
+                    applied_stipends.append({"key": "hard_to_fill_pct", "name": f"Hard-to-Fill ({pct:.0f}%)", "amount": amt})
 
                 # Collect sign-on bonuses — shown in results but not counted in salary
                 signon_bonuses = []

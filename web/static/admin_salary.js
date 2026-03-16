@@ -1062,7 +1062,7 @@ function _renderSalaryTable(containerId, districts, status) {
         ${_salaryTh('max_experience','Max Exp')}
         ${_salaryTh('max_entry_experience','Max Entry')}
         ${_salaryTh('min_salary','Salary Range')}
-        ${_salaryTh('has_rules','Rules')}
+        ${_salaryTh('is_non_union','Type')}
         ${_salaryTh('audit_status','Audit')}
         ${_salaryTh('updated_at','Updated')}
         <th></th>
@@ -1079,7 +1079,9 @@ function _buildDraggableRow(d) {
   const maxExp = d.max_experience != null ? d.max_experience + ' yrs' : '–';
   const maxEntry = d.max_entry_experience != null ? d.max_entry_experience : '–';
   const rulesBadge = d.has_rules
-    ? '<span class="badge badge-green">✓</span>'
+    ? (d.is_non_union
+      ? '<span class="badge" style="background:#f0fff4;color:#276749;border:1px solid #9ae6b4;">Non-Union</span>'
+      : '<span class="badge" style="background:#ebf8ff;color:#2b6cb0;border:1px solid #90cdf4;">Union</span>')
     : '<span class="badge badge-gray">–</span>';
 
   let auditBadge;
