@@ -422,6 +422,7 @@ async def cba_rules_extract(
 @router.patch("/api/admin/salary-wizard/district/{district_name}/source-url")
 async def salary_wizard_patch_source_url(district_name: str, request: Request, _: None = Depends(require_admin)):
     """Update only the source_url for a district+year without touching other rules fields."""
+    district_name = _get_app()._normalize_district_name(district_name) or district_name
     body = await request.json()
     school_year = (body.get("school_year") or "").strip()
     source_url = (body.get("source_url") or "").strip()

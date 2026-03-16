@@ -421,9 +421,11 @@ async def salary_wizard_clear_audit(
     _: None = Depends(require_admin),
 ):
     """Mark the audit as manually cleared for this district+year."""
+    app = _get_app()
+    district_name = app._normalize_district_name(district_name) or district_name
     try:
-        await run_in_threadpool(_get_app().db.set_audit_cleared, district_name, school_year, True)
-        _get_app()._response_cache.pop("salary_districts", None)
+        await run_in_threadpool(app.db.set_audit_cleared, district_name, school_year, True)
+        app._response_cache.pop("salary_districts", None)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
     return JSONResponse({"ok": True})
@@ -437,9 +439,11 @@ async def salary_wizard_unset_audit_cleared(
     _: None = Depends(require_admin),
 ):
     """Remove the manual audit-cleared flag for this district+year."""
+    app = _get_app()
+    district_name = app._normalize_district_name(district_name) or district_name
     try:
-        await run_in_threadpool(_get_app().db.set_audit_cleared, district_name, school_year, False)
-        _get_app()._response_cache.pop("salary_districts", None)
+        await run_in_threadpool(app.db.set_audit_cleared, district_name, school_year, False)
+        app._response_cache.pop("salary_districts", None)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
     return JSONResponse({"ok": True})
@@ -454,7 +458,9 @@ async def salary_wizard_delete_district(
     _: None = Depends(require_admin),
 ):
     """Soft-delete (trash) salary data for a district, or permanently delete if permanent=true."""
-    db = _get_app().db
+    app = _get_app()
+    db = app.db
+    district_name = app._normalize_district_name(district_name) or district_name
 
     if permanent:
         try:
@@ -624,6 +630,7 @@ async def salary_wizard_rename_district(request: Request, _: None = Depends(requ
 @router.patch("/api/admin/salary-wizard/district/{district_name}/rename-lane")
 async def salary_wizard_rename_lane(district_name: str, request: Request, _: None = Depends(require_admin)):
     """Rename an education lane for a specific district+year."""
+    district_name = _get_app()._normalize_district_name(district_name) or district_name
     body = await request.json()
     school_year = (body.get("school_year") or "").strip()
     old_lane = (body.get("old_lane") or "").strip()
@@ -649,6 +656,7 @@ async def salary_wizard_rename_lane(district_name: str, request: Request, _: Non
 @router.patch("/api/admin/salary-wizard/district/{district_name}/change-year")
 async def salary_wizard_change_year(district_name: str, request: Request, _: None = Depends(require_admin)):
     """Rename the school year of a salary schedule (move to new year, delete old)."""
+    district_name = _get_app()._normalize_district_name(district_name) or district_name
     body = await request.json()
     old_school_year = (body.get("old_school_year") or "").strip()
     new_school_year = (body.get("new_school_year") or "").strip()
@@ -792,9 +800,10 @@ async def salary_wizard_set_override(
     _: None = Depends(require_admin),
 ):
     """Mark a specific lane+step cell as manually verified, silencing audit flags for it."""
-
+    app = _get_app()
     body = await request.json()
-    district_name = body.get("district_name", "").strip()
+    district_name = (body.get("district_name", "").strip())
+    district_name = app._normalize_district_name(district_name) or district_name
     lane = body.get("lane", "").strip()
     step = body.get("step")
     note = body.get("note", "").strip()
@@ -808,7 +817,7 @@ async def salary_wizard_set_override(
         raise HTTPException(status_code=400, detail="step must be an integer.")
 
     try:
-        await run_in_threadpool(_get_app().db.set_audit_override, district_name, lane, step_int, note)
+        await run_in_threadpool(app.db.set_audit_override, district_name, lane, step_int, note)
     except Exception as exc:
         logger.error("Failed to set audit override for %s %s_%s: %s", district_name, lane, step_int, exc)
         raise HTTPException(status_code=500, detail=f"Failed to set override: {exc}")
@@ -826,7 +835,7 @@ async def salary_wizard_delete_override(
     _: None = Depends(require_admin),
 ):
     """Remove a manually verified override, re-enabling audit checks for that cell."""
-
+    district_name = _get_app()._normalize_district_name(district_name) or district_name
     try:
         await run_in_threadpool(_get_app().db.delete_audit_override, district_name, lane, step)
     except Exception as exc:
@@ -844,7 +853,9 @@ async def salary_set_status(
     _: None = Depends(require_admin),
 ):
     """Move a district+year between staged / active / archived."""
-    db = _get_app().db
+    app = _get_app()
+    db = app.db
+    district_name = app._normalize_district_name(district_name) or district_name
     body = await request.json()
     status = body.get("status", "").strip()
     school_year = body.get("school_year", "").strip()
