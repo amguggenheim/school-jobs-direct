@@ -551,6 +551,9 @@
                 <button class="salary-subtab" data-subtab="archived" onclick="switchSalarySubtab('archived')">
                   Archive <span id="subtab-count-archived" style="font-size:11px;font-weight:400;color:#888;margin-left:4px;"></span>
                 </button>
+                <button class="salary-subtab" data-subtab="trashed" onclick="switchSalarySubtab('trashed')">
+                  Trash <span id="subtab-count-trashed" style="font-size:11px;font-weight:400;color:#888;margin-left:4px;"></span>
+                </button>
               </div>
 
               <!-- Staged panel -->
@@ -600,6 +603,15 @@
                   <!-- Dynamic folder sections inserted here by JS -->
                   <div id="archive-folders-container"></div>
                 </div>
+              </div>
+
+              <!-- Trash panel -->
+              <div id="salary-subpanel-trashed" class="salary-subpanel" style="display:none;">
+                <div style="font-size:13px;color:#6b5c4d;margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <span>Deleted items — restore or permanently remove.</span>
+                  <button class="btn" onclick="_emptyTrash()" style="font-size:12px;padding:4px 12px;background:#c53030;color:#fff;">Empty Trash</button>
+                </div>
+                <div id="salary-trashed-body"></div>
               </div>
             </div>
 

@@ -2760,7 +2760,7 @@ class PostgresDB:
         self, district_name: str, school_year: str, status: str, archive_folder: str = ""
     ) -> None:
         """Move a district+year between staged/active/archived."""
-        if status not in ("staged", "active", "archived"):
+        if status not in ("staged", "active", "archived", "trashed"):
             raise ValueError(f"Invalid status: {status}")
         with self._cursor() as cur:
             cur.execute(

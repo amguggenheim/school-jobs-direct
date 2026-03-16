@@ -892,6 +892,7 @@ function renderSalary(data) {
   const staged   = allDistricts.filter(d => d.status === 'staged');
   const active   = allDistricts.filter(d => d.status === 'active' || !d.status);
   const archived = allDistricts.filter(d => d.status === 'archived');
+  const trashed  = allDistricts.filter(d => d.status === 'trashed');
 
   // Stats
   const totalRows = allDistricts.reduce((s, d) => s + (d.row_count || 0), 0);
@@ -912,7 +913,11 @@ function renderSalary(data) {
     <div class="stat-card">
       <div class="stat-label">Archived</div>
       <div class="stat-value">${archived.length}</div>
-    </div>`;
+    </div>
+    ${trashed.length ? `<div class="stat-card" style="border-color:#c53030;">
+      <div class="stat-label">Trash</div>
+      <div class="stat-value">${trashed.length}</div>
+    </div>` : ''}`;
 
   // Update sub-tab counts
   const cs = document.getElementById('subtab-count-staged');
@@ -921,11 +926,14 @@ function renderSalary(data) {
   if (cs) cs.textContent = staged.length ? `(${staged.length})` : '';
   if (ca) ca.textContent = active.length ? `(${active.length})` : '';
   if (cr) cr.textContent = archived.length ? `(${archived.length})` : '';
+  const ct = document.getElementById('subtab-count-trashed');
+  if (ct) ct.textContent = trashed.length ? `(${trashed.length})` : '';
 
   // Render each sub-panel
   _renderSalaryTable('salary-staged-body', staged, 'staged');
   _renderSalaryTable('salary-active-body', active, 'active');
   _renderArchiveTree(archived);
+  _renderTrash(trashed);
 }
 
 function _renderSalaryTable(containerId, districts, status) {
@@ -2117,10 +2125,7 @@ async function saveDistrictEdits() {
 }
 
 async function confirmDeleteDistrict() {
-  const first = confirm(`Delete ${_currentSchoolYear} schedule for "${_currentDistrict}"?\n\nThis removes:\n  • Salary schedule rows for ${_currentSchoolYear}\n  • Rules & stipends for this year\n\nOther years' data is preserved.\n\nClick OK to proceed to final confirmation.`);
-  if (!first) return;
-  const confirm2 = window.confirm(`FINAL CONFIRMATION\n\nYou are about to permanently delete the ${_currentSchoolYear} schedule for:\n\n"${_currentDistrict}"\n\nClick OK to delete.`);
-  if (!confirm2) return;
+  if (!confirm(`Move ${_currentSchoolYear} schedule for "${_currentDistrict}" to Trash?\n\nYou can restore it later from the Trash tab.`)) return;
 
   const errEl = document.getElementById('detail-error');
   errEl.style.display = 'none';
@@ -2939,6 +2944,94 @@ async function _doChangeYear(districtName, oldYear, newYear) {
     alert('❌ Failed to change year: ' + e.message);
   } finally {
     if (btn) btn.disabled = false;
+  }
+}
+
+// ── Trash ─────────────────────────────────────────────────────────────────
+
+function _renderTrash(trashed) {
+  const el = document.getElementById('salary-trashed-body');
+  if (!el) return;
+  if (!trashed.length) {
+    el.innerHTML = '<p style="color:#888;font-size:13px;padding:12px;">Trash is empty.</p>';
+    return;
+  }
+  const rows = trashed.map(d => {
+    const distJs = esc(d.district_name).replace(/'/g, "\\'");
+    const yearJs = esc(d.school_year || '').replace(/'/g, "\\'");
+    const salRange = d.min_salary && d.max_salary
+      ? `$${Math.round(d.min_salary / 1000)}k – $${Math.round(d.max_salary / 1000)}k`
+      : '–';
+    return `<tr>
+      <td><strong>${esc(d.district_name)}</strong></td>
+      <td>${esc(d.school_year)}</td>
+      <td>${d.row_count} rows · ${d.lane_count} lanes</td>
+      <td>${salRange}</td>
+      <td style="font-size:11px;color:#6b5c4d;white-space:nowrap;">${esc(d.updated_at || '—')}</td>
+      <td style="white-space:nowrap;">
+        <button onclick="event.stopPropagation();_restoreFromTrash('${distJs}','${yearJs}')"
+          style="background:#276749;color:#fff;border:none;border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer;margin-right:4px;">Restore</button>
+        <button onclick="event.stopPropagation();_permanentlyDelete('${distJs}','${yearJs}')"
+          style="background:#c53030;color:#fff;border:none;border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer;">Delete</button>
+      </td>
+    </tr>`;
+  }).join('');
+  el.innerHTML = `
+    <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
+    <table style="min-width:640px;">
+      <thead><tr>
+        <th>District</th><th>Year</th><th>Size</th><th>Salary Range</th><th>Deleted</th><th></th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    </div>`;
+}
+
+async function _restoreFromTrash(district, year) {
+  try {
+    const resp = await fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(district)}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify({ status: 'staged', school_year: year }),
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    loadSalary(true);
+  } catch(e) {
+    alert('Restore failed: ' + e.message);
+  }
+}
+
+async function _permanentlyDelete(district, year) {
+  if (!confirm(`Permanently delete ${district} (${year})? This cannot be undone.`)) return;
+  try {
+    const resp = await fetch(
+      `/api/admin/salary-wizard/district/${encodeURIComponent(district)}?school_year=${encodeURIComponent(year)}&permanent=true`,
+      { method: 'DELETE', headers: { 'X-Admin-Key': adminKey } }
+    );
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    loadSalary(true);
+  } catch(e) {
+    alert('Delete failed: ' + e.message);
+  }
+}
+
+async function _emptyTrash() {
+  if (!_lastSalaryData) return;
+  const trashed = _lastSalaryData.districts.filter(d => d.status === 'trashed');
+  if (!trashed.length) { alert('Trash is already empty.'); return; }
+  if (!confirm(`Permanently delete ${trashed.length} item${trashed.length > 1 ? 's' : ''} from trash? This cannot be undone.`)) return;
+  try {
+    for (const d of trashed) {
+      const resp = await fetch(
+        `/api/admin/salary-wizard/district/${encodeURIComponent(d.district_name)}?school_year=${encodeURIComponent(d.school_year)}&permanent=true`,
+        { method: 'DELETE', headers: { 'X-Admin-Key': adminKey } }
+      );
+      if (!resp.ok) throw new Error(`Failed to delete ${d.district_name}: HTTP ${resp.status}`);
+    }
+    loadSalary(true);
+  } catch(e) {
+    alert('Empty trash failed: ' + e.message);
+    loadSalary(true);
   }
 }
 

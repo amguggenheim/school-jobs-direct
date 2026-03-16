@@ -180,10 +180,23 @@ class TestImport:
 
 class TestDeleteDistrict:
     def test_valid_delete_returns_200(self, client):
+        """Soft-delete (trash) with school_year."""
+        import web.app as app_mod
+        with patch.object(app_mod.db, "set_salary_status"):
+            r = client.delete(
+                "/api/admin/salary-wizard/district/Test%20SD?school_year=2025-2026",
+                headers=HEADERS,
+            )
+        assert r.status_code == 200
+        assert r.json()["ok"] is True
+        assert r.json()["trashed"] is True
+
+    def test_permanent_delete_returns_200(self, client):
+        """Permanent delete with permanent=true."""
         import web.app as app_mod
         with patch.object(app_mod.db, "wipe_district_salary_data", return_value={"schedules": 10, "rules": 1}):
             r = client.delete(
-                "/api/admin/salary-wizard/district/Test%20SD",
+                "/api/admin/salary-wizard/district/Test%20SD?permanent=true",
                 headers=HEADERS,
             )
         assert r.status_code == 200
@@ -700,20 +713,29 @@ class TestDeleteDistrictEdgeCases:
     """Cover lines 410, 413-415: delete with school_year, exception path."""
 
     def test_delete_with_school_year(self, client):
+        """Soft-delete with school_year moves to trash."""
         import web.app as app_mod
-        with patch.object(app_mod.db, "wipe_district_year_salary_data", return_value={"schedules": 5, "rules": 1}):
+        with patch.object(app_mod.db, "set_salary_status"):
             r = client.delete(
                 "/api/admin/salary-wizard/district/Test%20SD?school_year=2025-2026",
                 headers=HEADERS,
             )
         assert r.status_code == 200
-        assert r.json()["school_year"] == "2025-2026"
+        assert r.json()["trashed"] is True
+
+    def test_delete_without_school_year_returns_400(self, client):
+        """Soft-delete without school_year is rejected."""
+        r = client.delete(
+            "/api/admin/salary-wizard/district/Test%20SD",
+            headers=HEADERS,
+        )
+        assert r.status_code == 400
 
     def test_delete_db_error_returns_500(self, client):
         import web.app as app_mod
-        with patch.object(app_mod.db, "wipe_district_salary_data", side_effect=RuntimeError("fail")):
+        with patch.object(app_mod.db, "set_salary_status", side_effect=RuntimeError("fail")):
             r = client.delete(
-                "/api/admin/salary-wizard/district/Test%20SD",
+                "/api/admin/salary-wizard/district/Test%20SD?school_year=2025-2026",
                 headers=HEADERS,
             )
         assert r.status_code == 500

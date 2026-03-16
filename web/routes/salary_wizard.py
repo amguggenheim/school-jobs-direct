@@ -424,22 +424,34 @@ async def salary_wizard_delete_district(
     district_name: str,
     request: Request,
     school_year: Optional[str] = Query(None),
+    permanent: bool = Query(False),
     _: None = Depends(require_admin),
 ):
-    """Delete salary data for a district. If school_year is given, deletes only that year."""
+    """Soft-delete (trash) salary data for a district, or permanently delete if permanent=true."""
     db = _get_app().db
 
-    try:
-        if school_year:
-            counts = await run_in_threadpool(db.wipe_district_year_salary_data, district_name, school_year)
-        else:
-            counts = await run_in_threadpool(db.wipe_district_salary_data, district_name)
-    except Exception as exc:
-        logger.error("wipe salary data failed for %s: %s", district_name, exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+    if permanent:
+        try:
+            if school_year:
+                counts = await run_in_threadpool(db.wipe_district_year_salary_data, district_name, school_year)
+            else:
+                counts = await run_in_threadpool(db.wipe_district_salary_data, district_name)
+        except Exception as exc:
+            logger.error("wipe salary data failed for %s: %s", district_name, exc)
+            raise HTTPException(status_code=500, detail=str(exc))
+        logger.info("Permanently deleted salary data for %s %s: %s", district_name, school_year or "all years", counts)
+        return JSONResponse({"ok": True, "deleted": counts, "district_name": district_name, "school_year": school_year})
 
-    logger.info("Wiped salary data for %s %s: %s", district_name, school_year or "all years", counts)
-    return JSONResponse({"ok": True, "deleted": counts, "district_name": district_name, "school_year": school_year})
+    # Soft-delete: move to trash
+    if not school_year:
+        raise HTTPException(status_code=400, detail="school_year is required for soft-delete")
+    try:
+        await run_in_threadpool(db.set_salary_status, district_name, school_year, "trashed")
+    except Exception as exc:
+        logger.error("trash salary data failed for %s: %s", district_name, exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+    logger.info("Trashed salary data for %s %s", district_name, school_year)
+    return JSONResponse({"ok": True, "trashed": True, "district_name": district_name, "school_year": school_year})
 
 
 @router.patch("/api/admin/salary-wizard/district/{district_name}/rules")
@@ -680,8 +692,8 @@ async def salary_set_status(
     school_year = body.get("school_year", "").strip()
     archive_folder = body.get("archive_folder", "").strip()
 
-    if status not in ("staged", "active", "archived"):
-        raise HTTPException(status_code=400, detail="status must be staged, active, or archived")
+    if status not in ("staged", "active", "archived", "trashed"):
+        raise HTTPException(status_code=400, detail="status must be staged, active, archived, or trashed")
     if not school_year:
         raise HTTPException(status_code=400, detail="school_year is required")
 
