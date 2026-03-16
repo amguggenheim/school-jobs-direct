@@ -2932,7 +2932,7 @@ async function _doChangeYear(districtName, oldYear, newYear) {
       throw new Error(d.detail || 'HTTP ' + resp.status);
     }
     const result = await resp.json();
-    alert(`✓ Copied ${result.rows_copied} rows from ${oldYear} → ${newYear}`);
+    alert(`✓ Moved ${result.rows_copied} rows from ${oldYear} → ${newYear}`);
     // Reload salary table
     loadSalary(true);
   } catch(e) {

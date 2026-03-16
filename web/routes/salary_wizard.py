@@ -554,7 +554,7 @@ async def salary_wizard_rename_lane(district_name: str, request: Request, _: Non
 
 @router.patch("/api/admin/salary-wizard/district/{district_name}/change-year")
 async def salary_wizard_change_year(district_name: str, request: Request, _: None = Depends(require_admin)):
-    """Change the school year of a salary schedule (copy to new year, keep old)."""
+    """Rename the school year of a salary schedule (move to new year, delete old)."""
     body = await request.json()
     old_school_year = (body.get("old_school_year") or "").strip()
     new_school_year = (body.get("new_school_year") or "").strip()

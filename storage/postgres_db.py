@@ -3221,8 +3221,13 @@ class PostgresDB:
 
     def copy_salary_schedule(self, district_name: str, old_school_year: str,
                              new_school_year: str) -> int:
-        """Copy salary schedule from old year to new year. Returns number of rows copied."""
+        """Rename salary schedule year: copy schedules + rules to new year, delete old.
+
+        All steps run in one transaction so a failure leaves the old data intact.
+        Returns number of schedule rows moved.
+        """
         with self.transaction() as cur:
+            # 1. Copy schedule rows
             cur.execute(
                 """INSERT INTO salary_schedules (district_name, school_year, experience_years, education_lane, salary_amount)
                    SELECT %s, %s, experience_years, education_lane, salary_amount
@@ -3231,7 +3236,33 @@ class PostgresDB:
                    ON CONFLICT (district_name, school_year, experience_years, education_lane) DO NOTHING""",
                 (district_name, new_school_year, district_name, old_school_year),
             )
-            return cur.rowcount
+            rows_copied = cur.rowcount
+
+            # 2. Copy rules (if any)
+            cur.execute(
+                """INSERT INTO salary_rules (district_name, school_year, max_entry_experience, notes,
+                       stipends, lane_definitions, source_file, extraction_flags, extra_rules,
+                       force_import_note, effective_date, pay_model, source_url, updated_at)
+                   SELECT district_name, %s, max_entry_experience, notes,
+                       stipends, lane_definitions, source_file, extraction_flags, extra_rules,
+                       force_import_note, effective_date, pay_model, source_url, NOW()
+                   FROM salary_rules
+                   WHERE district_name = %s AND school_year = %s
+                   ON CONFLICT (district_name, school_year) DO NOTHING""",
+                (new_school_year, district_name, old_school_year),
+            )
+
+            # 3. Delete old year
+            cur.execute(
+                "DELETE FROM salary_schedules WHERE district_name = %s AND school_year = %s",
+                (district_name, old_school_year),
+            )
+            cur.execute(
+                "DELETE FROM salary_rules WHERE district_name = %s AND school_year = %s",
+                (district_name, old_school_year),
+            )
+
+            return rows_copied
 
     def wipe_district_year_salary_data(self, district_name: str, school_year: str) -> Dict[str, int]:
         """Delete salary data for a specific district + school_year only."""
