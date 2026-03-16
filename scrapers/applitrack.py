@@ -64,6 +64,7 @@ class AppliTrackScraper(BaseScraper):
 
     def fetch_listings(self) -> list[JobListing]:
         base = self.applitrack_url.rstrip("/") + "/"
+        blocked = False
 
         # ── Probe 1: Try SPA JSON API first (fast, clean data) ────────
         # Newer AppliTrack sites serve a React SPA backed by a REST API.
@@ -74,32 +75,48 @@ class AppliTrackScraper(BaseScraper):
                 logger.info("[%s] Found %d listings via SPA API",
                             self.district_name, len(listings))
                 return listings
+        except ScraperBlocked:
+            blocked = True
         except Exception as exc:
             logger.debug("[%s] SPA API probe failed: %s", self.district_name, exc)
 
         # ── Probe 2: Classic Output.asp HTML ──────────────────────────
         output_url = base + "jobpostings/Output.asp?all=1"
+        html = ""
 
-        try:
-            resp = self._fetch_output_page(output_url)
-            resp.encoding = "latin-1"
-            html = resp.text.replace("\\'", "'").replace('\\"', '"')
-        except ScraperBlocked:
-            raise
-        except Exception as e:
-            logger.error(f"[{self.district_name}] Failed to load Output.asp: {e}")
-            html = ""
+        if not blocked:
+            try:
+                resp = self._fetch_output_page(output_url)
+                resp.encoding = "latin-1"
+                html = resp.text.replace("\\'", "'").replace('\\"', '"')
+            except ScraperBlocked:
+                blocked = True
+            except Exception as e:
+                logger.error(f"[{self.district_name}] Failed to load Output.asp: {e}")
 
         has_markers = "VacanciesAreOnThisPage" in html or "applyFor" in html
 
         # ── Probe 3: default.aspx fallback ────────────────────────────
-        if not has_markers:
+        if not has_markers and not blocked:
             listings = self._try_default_aspx_fallback(base)
             if listings:
                 logger.info("[%s] Found %d listings via default.aspx fallback",
                             self.district_name, len(listings))
                 return listings
 
+        # ── Probe 4: Playwright fallback (bypasses bot detection) ─────
+        if blocked or not has_markers:
+            listings = self._try_playwright_fallback(base)
+            if listings:
+                logger.info("[%s] Found %d listings via Playwright fallback",
+                            self.district_name, len(listings))
+                return listings
+            # Playwright also failed — if we were blocked, re-raise
+            if blocked:
+                raise ScraperBlocked(
+                    f"All probes failed for {self.district_name} (blocked + Playwright failed)",
+                    status_code=401,
+                )
             if html:
                 logger.error(
                     "[%s] Output.asp response missing expected markers (%d bytes) "
@@ -429,3 +446,58 @@ class AppliTrackScraper(BaseScraper):
         return raw.strip().replace("&amp;", "&").replace("&nbsp;", " ").strip()
 
     _clean_location = _clean_text
+
+    def _try_playwright_fallback(self, base: str) -> list[JobListing]:
+        """Probe 4: Use Playwright to render Output.asp when HTTP probes are blocked.
+
+        Some AppliTrack sites (e.g. Brighton 27J) return 401 to plain HTTP
+        requests but serve content to a real browser.  This launches a headless
+        Chromium page, waits for the job listing markers, and feeds the
+        rendered HTML to the existing parser.
+        """
+        output_url = base + "jobpostings/Output.asp?all=1"
+        context = None
+        try:
+            context, page = self._get_new_page()
+            logger.info("[%s] Playwright fallback: navigating to %s",
+                        self.district_name, output_url)
+
+            page.goto(output_url, wait_until="domcontentloaded", timeout=45000)
+
+            # Wait for AppliTrack job markers to appear (up to 15s)
+            try:
+                page.wait_for_function(
+                    """() => {
+                        const html = document.body ? document.body.innerHTML : '';
+                        return html.includes('VacanciesAreOnThisPage')
+                            || html.includes('applyFor')
+                            || html.includes('wrapword');
+                    }""",
+                    timeout=15000,
+                )
+            except Exception:
+                # Markers didn't appear — page may still have useful content
+                logger.debug("[%s] Playwright: markers not found after 15s, "
+                             "proceeding with current content", self.district_name)
+
+            html = page.content()
+            # Normalize the same way as the HTTP path
+            html = html.replace("\\'", "'").replace('\\"', '"')
+
+            if "VacanciesAreOnThisPage" not in html and "applyFor" not in html:
+                logger.warning("[%s] Playwright fallback: no job markers in rendered page (%d bytes)",
+                               self.district_name, len(html))
+                return []
+
+            listings = self._parse_output_page(html, base)
+            logger.info("[%s] Playwright fallback parsed %d listings",
+                        self.district_name, len(listings))
+            return listings
+
+        except Exception as exc:
+            logger.warning("[%s] Playwright fallback failed: %s",
+                           self.district_name, exc)
+            return []
+        finally:
+            if context:
+                self._safe_close_context(context)
