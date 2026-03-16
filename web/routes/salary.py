@@ -228,6 +228,11 @@ def _apply_stipends(base_salary: int, stipends: dict, *,
         amt = int(stipends["bilingual"])
         total_salary += amt
         applied.append({"name": "Bilingual Stipend", "amount": amt})
+    if bilingual and "bilingual_pct" in stipends:
+        pct = float(stipends["bilingual_pct"])
+        amt = int(base_salary * pct / 100)
+        total_salary += amt
+        applied.append({"name": f"Bilingual Differential ({pct:.0f}% of base)", "amount": amt})
 
     if sped:
         for sped_key in ("sped", "special_ed", "special_education"):
@@ -250,6 +255,11 @@ def _apply_stipends(base_salary: int, stipends: dict, *,
         amt = int(stipends["hard_to_fill"])
         total_salary += amt
         applied.append({"name": "Hard-to-Fill Stipend", "amount": amt})
+    if hard_to_fill and "hard_to_fill_pct" in stipends:
+        pct = float(stipends["hard_to_fill_pct"])
+        amt = int(base_salary * pct / 100)
+        total_salary += amt
+        applied.append({"name": f"Hard-to-Fill Differential ({pct:.0f}% of base)", "amount": amt})
 
     signon = []
     if "hiring_bonus" in stipends and int(stipends.get("hiring_bonus") or 0) > 0:

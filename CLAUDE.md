@@ -12,7 +12,7 @@ Hosted on Render.com (Docker + PostgreSQL). Two environments: production (main b
 
 - **Do not refactor and add features at the same time.** Fix bugs in isolation. Add features in isolation.
 - **Run the test suite after every non-trivial change.** `cd /path/to/project && python -m pytest tests/ -q`
-- **1,872 tests, all must pass.** If a test breaks, fix it before shipping.
+- **1,894+ tests, all must pass.** If a test breaks, fix it before shipping.
 - **app.py is ~1,650 lines** after extracting routes, subscribers, and email cron into separate modules.
 - **No over-engineering.** Don't add abstractions for one-time use. Don't add error handling for scenarios that can't happen.
 
@@ -119,7 +119,7 @@ This column carries special district behavior that doesn't fit flat columns:
 5. **Lane fallback** — if requested lane not in DB, walk fallback chain: `PhD → MA+90 → MA+60 → MA+45 → MA+30 → MA`
 6. **Graduate credit floor match** — `db.resolve_floor_match_lane(district, year, base_deg, credits)` — picks the highest lane the user qualifies for given their credits
 7. **Salary lookup** — `salary_schedules` table
-8. **Add stipends** — NBCT, bilingual, etc. from `stipends` JSONB
+8. **Add stipends** — NBCT, bilingual, SpEd, hard-to-fill from `stipends` JSONB. Supports both flat amounts (`nbct: 5000`) and percentage-of-base (`sped_pct: 5.0`, `bilingual_pct: 3.5`, `hard_to_fill_pct: 8`, `nbct_pct: 10`)
 9. **Final validation** — sanity bounds again
 10. **Return** — base salary, total with stipends, lane used, note string (includes `years_credited` for experience cap note)
 
@@ -138,10 +138,20 @@ There is NO year cap (`max_entry_experience = NULL`). The step conversion IS the
 
 ### CBA extraction (Salary Wizard)
 
-Admin uploads a salary schedule PDF → stored in `data/wizard_pdfs/` → sent to `gemini-2.5-flash` with a structured prompt → JSON response parsed/validated → admin reviews/edits → `replace_salary_schedule()` writes to DB.
+Admin uploads a salary schedule PDF → stored in `data/wizard_pdfs/` → sent to `gemini-2.5-flash` with a structured prompt → JSON response parsed/validated → admin reviews/edits → `replace_salary_schedule()` writes to DB via non-destructive UPSERT.
+
+**Critical safety rules** (added 2026-03-16):
+- `replace_salary_schedule()` uses UPSERT, not DELETE+INSERT. Only rows explicitly removed by the user are deleted.
+- All write endpoints normalize district names via `_normalize_district_name()` to prevent data fragmentation.
+- Import preserves existing status (archived stays archived). Only brand-new imports land in "staged".
+- Rename merges into target — never deletes existing target data.
+- "N/A", "UNKNOWN", "TBD" are rejected as district names on import.
+- District name aliases in `web/utils/salary_names.py` map PDF-extracted variants to canonical names.
+- `is_non_union`, `hidden_from_calc`, `audit_overrides` are preserved across saves and year changes.
+- Percentage stipends (`_pct` suffix keys) are parsed as float, not silently dropped.
 
 Extraction jobs are tracked in `_extract_jobs: dict[str, dict]` (in-memory, lost on restart).
-CBA search jobs are tracked in `_hunt_jobs: dict[str, dict]` (also in-memory).
+CBA search jobs are tracked in `_hunt_jobs: dict[str, dict]` (also in-memory). Both extractors have Cancel buttons in the UI.
 
 ---
 
@@ -302,7 +312,7 @@ python3 -m pytest tests/test_scrapers.py -v   # specific file
 |-----------|--------|
 | `test_scrapers.py` | Scraper HTML parsing for each ATS platform |
 | `test_app_routes.py` | Public pages, admin key protection (33 routes), salary calc, ROI |
-| `test_salary_wizard.py` | Salary wizard CRUD: import, rename, audit, history, overrides |
+| `test_salary_wizard.py` | Salary wizard CRUD: import, rename, audit, history, overrides, status preservation, name normalization, percentage stipends, is_non_union round-trip |
 | `test_artemis_main.py` | Orchestrator: run_district, run_district_for_web, fuzzy match |
 | `test_artemis_scrapers.py` | Artemis scrapers: BoardBook, DDG, Diligent, Direct, Google, NCTQ |
 | `test_email_services.py` | Email generation, subscriber matching, digest formatting |

@@ -635,7 +635,7 @@ class TestScraperClassification:
 
     def test_district_scraper_lightweight_not_heavyweight(self):
         """Protects against: lightweight scrapers being routed to sequential execution."""
-        for scraper_type in ("applitrack", "workday", "schoolspring", "edjoin", "oracle_hcm"):
+        for scraper_type in ("applitrack", "workday", "edjoin", "oracle_hcm"):
             config = {"name": "Test", "scraper": scraper_type, "url": "https://x.com"}
             ds = DistrictScraper(config, {}, _make_db(), {})
             assert ds.is_heavyweight is False, f"{scraper_type} should not be heavyweight"

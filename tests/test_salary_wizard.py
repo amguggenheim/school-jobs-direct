@@ -1033,3 +1033,326 @@ class TestSalaryCoverageEdgeCases:
         ):
             r = client.get("/api/admin/salary-coverage", headers=HEADERS)
         assert r.status_code == 200
+
+
+# =============================================================================
+# NEW TESTS — Tighter coverage of recent salary_wizard.py features
+# =============================================================================
+
+_SCHEDULE = [
+    {"experience_years": 0, "education_lane": "BA", "salary_amount": 40000},
+    {"experience_years": 1, "education_lane": "BA", "salary_amount": 41000},
+]
+
+
+class TestImportPreservesStatus:
+    """Import preserves pre-existing status: archived stays archived, not reset to 'staged'."""
+
+    def test_archived_stays_archived_on_reimport(self, client):
+        import web.app as app_mod
+        # Simulate existing rules with status="archived"
+        existing_rules = {"school_year": "2025-2026", "status": "archived"}
+        with (
+            patch.object(app_mod.db, "replace_salary_schedule", return_value=2),
+            patch.object(app_mod.db, "upsert_salary_rules"),
+            patch.object(app_mod.db, "get_salary_schedule", return_value=[]),
+            patch.object(app_mod.db, "get_salary_rules", return_value=existing_rules),
+            patch.object(app_mod.db, "prune_audit_overrides", return_value=0),
+            patch.object(app_mod.db, "set_salary_status") as mock_status,
+            patch.object(app_mod, "_normalize_district_name", return_value="Test SD"),
+            patch.object(app_mod, "_normalize_lane_name", side_effect=lambda x: x),
+        ):
+            r = client.post(
+                "/api/admin/salary-wizard/import",
+                json={
+                    "district_name": "Test SD",
+                    "school_year": "2025-2026",
+                    "schedule": _SCHEDULE,
+                    "rules": {"max_entry_experience": 10},
+                },
+                headers=HEADERS,
+            )
+        assert r.status_code == 200
+        assert r.json()["status"] == "archived"
+        mock_status.assert_called_once_with("Test SD", "2025-2026", "archived")
+
+    def test_new_import_gets_staged(self, client):
+        """Brand-new district (no pre-existing rules) lands in 'staged'."""
+        import web.app as app_mod
+        with (
+            patch.object(app_mod.db, "replace_salary_schedule", return_value=2),
+            patch.object(app_mod.db, "upsert_salary_rules"),
+            patch.object(app_mod.db, "get_salary_schedule", return_value=[]),
+            patch.object(app_mod.db, "get_salary_rules", return_value=None),
+            patch.object(app_mod.db, "prune_audit_overrides", return_value=0),
+            patch.object(app_mod.db, "set_salary_status") as mock_status,
+            patch.object(app_mod, "_normalize_district_name", return_value="New SD"),
+            patch.object(app_mod, "_normalize_lane_name", side_effect=lambda x: x),
+        ):
+            r = client.post(
+                "/api/admin/salary-wizard/import",
+                json={
+                    "district_name": "New SD",
+                    "school_year": "2025-2026",
+                    "schedule": _SCHEDULE,
+                    "rules": {},
+                },
+                headers=HEADERS,
+            )
+        assert r.status_code == 200
+        assert r.json()["status"] == "staged"
+        mock_status.assert_called_once_with("New SD", "2025-2026", "staged")
+
+    def test_trashed_resets_to_staged(self, client):
+        """Previously trashed data resets to 'staged' on reimport."""
+        import web.app as app_mod
+        existing_rules = {"school_year": "2025-2026", "status": "trashed"}
+        with (
+            patch.object(app_mod.db, "replace_salary_schedule", return_value=2),
+            patch.object(app_mod.db, "upsert_salary_rules"),
+            patch.object(app_mod.db, "get_salary_schedule", return_value=[]),
+            patch.object(app_mod.db, "get_salary_rules", return_value=existing_rules),
+            patch.object(app_mod.db, "prune_audit_overrides", return_value=0),
+            patch.object(app_mod.db, "set_salary_status") as mock_status,
+            patch.object(app_mod, "_normalize_district_name", return_value="Test SD"),
+            patch.object(app_mod, "_normalize_lane_name", side_effect=lambda x: x),
+        ):
+            r = client.post(
+                "/api/admin/salary-wizard/import",
+                json={
+                    "district_name": "Test SD",
+                    "school_year": "2025-2026",
+                    "schedule": _SCHEDULE,
+                    "rules": {},
+                },
+                headers=HEADERS,
+            )
+        assert r.status_code == 200
+        assert r.json()["status"] == "staged"
+        mock_status.assert_called_once_with("Test SD", "2025-2026", "staged")
+
+
+class TestImportRejectsNANames:
+    """Import rejects N/A, NA, UNKNOWN, TBD as district names."""
+
+    @pytest.mark.parametrize("bad_name", ["N/A", "NA", "UNKNOWN", "TBD", "n/a", "tbd"])
+    def test_na_district_rejected(self, client, bad_name):
+        r = client.post(
+            "/api/admin/salary-wizard/import",
+            json={
+                "district_name": bad_name,
+                "school_year": "2025-2026",
+                "schedule": _SCHEDULE,
+            },
+            headers=HEADERS,
+        )
+        assert r.status_code == 400
+        assert "Invalid district name" in r.json()["detail"]
+
+    def test_empty_name_rejected(self, client):
+        r = client.post(
+            "/api/admin/salary-wizard/import",
+            json={
+                "district_name": "  ",
+                "school_year": "2025-2026",
+                "schedule": _SCHEDULE,
+            },
+            headers=HEADERS,
+        )
+        assert r.status_code == 400
+
+
+class TestPatchRulesNormalizesName:
+    """PATCH rules normalizes district name via _normalize_district_name."""
+
+    def test_name_is_normalized(self, client):
+        import web.app as app_mod
+        with (
+            patch.object(app_mod.db, "upsert_salary_rules") as mock_upsert,
+            patch.object(app_mod.db, "get_salary_rules", return_value=None),
+            patch.object(app_mod, "_normalize_district_name", return_value="Denver PS"),
+        ):
+            r = client.patch(
+                "/api/admin/salary-wizard/district/denver%20ps/rules",
+                json={"school_year": "2025-2026", "rules": {"max_entry_experience": 10}},
+                headers=HEADERS,
+            )
+        assert r.status_code == 200
+        assert r.json()["district_name"] == "Denver PS"
+        # The upsert should have been called with the normalized name
+        assert mock_upsert.call_args[0][0] == "Denver PS"
+
+
+class TestPatchRulesPercentStipends:
+    """PATCH rules preserves percentage stipends (keys ending in _pct parsed as float)."""
+
+    def test_pct_stipend_parsed_as_float(self, client):
+        import web.app as app_mod
+        with (
+            patch.object(app_mod.db, "upsert_salary_rules") as mock_upsert,
+            patch.object(app_mod.db, "get_salary_rules", return_value=None),
+        ):
+            r = client.patch(
+                "/api/admin/salary-wizard/district/Test%20SD/rules",
+                json={
+                    "school_year": "2025-2026",
+                    "rules": {
+                        "stipends": {
+                            "nbct": "5000",
+                            "bilingual_pct": "3.5",
+                        },
+                    },
+                },
+                headers=HEADERS,
+            )
+        assert r.status_code == 200
+        stipends_arg = mock_upsert.call_args[0][4]
+        assert stipends_arg["nbct"] == 5000  # int for flat amount
+        assert stipends_arg["bilingual_pct"] == 3.5  # float for pct key
+
+
+class TestRenameMergesBehavior:
+    """Rename merges instead of destructively deleting target data."""
+
+    def test_rename_uses_merge_sql(self, client):
+        """Verify the rename does a merge (UPDATE ... NOT IN) not a blind overwrite."""
+        import web.app as app_mod
+        mock_cur = MagicMock()
+        mock_cur.__enter__ = lambda s: mock_cur
+        mock_cur.__exit__ = MagicMock(return_value=False)
+        mock_cur.rowcount = 3
+        mock_cur.fetchone.return_value = ("active",)
+
+        with patch.object(app_mod.db, "transaction", return_value=mock_cur):
+            r = client.post(
+                "/api/admin/salary-wizard/rename-district",
+                json={"old_name": "Old SD", "new_name": "New SD"},
+                headers=HEADERS,
+            )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["ok"] is True
+        # Check that execute was called with merge-style SQL (NOT IN subquery)
+        sql_calls = [str(call) for call in mock_cur.execute.call_args_list]
+        merge_found = any("NOT IN" in s for s in sql_calls)
+        assert merge_found, "Rename should use merge-style SQL with NOT IN subquery"
+
+
+class TestChangeYearCopiesMetadata:
+    """Change-year copies hidden_from_calc and audit_overrides via copy_salary_schedule."""
+
+    def test_change_year_returns_200(self, client):
+        import web.app as app_mod
+        with patch.object(app_mod.db, "copy_salary_schedule", return_value=10) as mock_copy:
+            r = client.patch(
+                "/api/admin/salary-wizard/district/Test%20SD/change-year",
+                json={"old_school_year": "2024-2025", "new_school_year": "2025-2026"},
+                headers=HEADERS,
+            )
+        assert r.status_code == 200
+        body = r.json()
+        assert body["ok"] is True
+        assert body["rows_copied"] == 10
+        mock_copy.assert_called_once_with("Test SD", "2024-2025", "2025-2026")
+
+    def test_change_year_same_year_returns_400(self, client):
+        r = client.patch(
+            "/api/admin/salary-wizard/district/Test%20SD/change-year",
+            json={"old_school_year": "2025-2026", "new_school_year": "2025-2026"},
+            headers=HEADERS,
+        )
+        assert r.status_code == 400
+
+    def test_change_year_missing_fields_returns_400(self, client):
+        r = client.patch(
+            "/api/admin/salary-wizard/district/Test%20SD/change-year",
+            json={"old_school_year": "2025-2026"},
+            headers=HEADERS,
+        )
+        assert r.status_code == 400
+
+    def test_change_year_db_error_returns_500(self, client):
+        import web.app as app_mod
+        with patch.object(app_mod.db, "copy_salary_schedule", side_effect=RuntimeError("fail")):
+            r = client.patch(
+                "/api/admin/salary-wizard/district/Test%20SD/change-year",
+                json={"old_school_year": "2024-2025", "new_school_year": "2025-2026"},
+                headers=HEADERS,
+            )
+        assert r.status_code == 500
+
+
+class TestIsNonUnionRoundTrip:
+    """is_non_union persists through import and patch-rules."""
+
+    def test_import_passes_is_non_union(self, client):
+        import web.app as app_mod
+        with (
+            patch.object(app_mod.db, "replace_salary_schedule", return_value=2),
+            patch.object(app_mod.db, "upsert_salary_rules") as mock_upsert,
+            patch.object(app_mod.db, "get_salary_schedule", return_value=[]),
+            patch.object(app_mod.db, "get_salary_rules", return_value=None),
+            patch.object(app_mod.db, "prune_audit_overrides", return_value=0),
+            patch.object(app_mod.db, "set_salary_status"),
+            patch.object(app_mod, "_normalize_district_name", return_value="Test SD"),
+            patch.object(app_mod, "_normalize_lane_name", side_effect=lambda x: x),
+        ):
+            r = client.post(
+                "/api/admin/salary-wizard/import",
+                json={
+                    "district_name": "Test SD",
+                    "school_year": "2025-2026",
+                    "schedule": _SCHEDULE,
+                    "rules": {"is_non_union": True},
+                },
+                headers=HEADERS,
+            )
+        assert r.status_code == 200
+        # is_non_union is the last positional arg to upsert_salary_rules
+        call_args = mock_upsert.call_args
+        assert call_args[0][-1] is True  # is_non_union=True
+
+    def test_patch_rules_passes_is_non_union(self, client):
+        import web.app as app_mod
+        with (
+            patch.object(app_mod.db, "upsert_salary_rules") as mock_upsert,
+            patch.object(app_mod.db, "get_salary_rules", return_value=None),
+        ):
+            r = client.patch(
+                "/api/admin/salary-wizard/district/Test%20SD/rules",
+                json={
+                    "school_year": "2025-2026",
+                    "rules": {"is_non_union": True},
+                },
+                headers=HEADERS,
+            )
+        assert r.status_code == 200
+        call_args = mock_upsert.call_args
+        assert call_args[0][-1] is True  # is_non_union=True
+
+    def test_import_is_non_union_defaults_false(self, client):
+        """When is_non_union is not provided in rules, it defaults to False."""
+        import web.app as app_mod
+        with (
+            patch.object(app_mod.db, "replace_salary_schedule", return_value=2),
+            patch.object(app_mod.db, "upsert_salary_rules") as mock_upsert,
+            patch.object(app_mod.db, "get_salary_schedule", return_value=[]),
+            patch.object(app_mod.db, "get_salary_rules", return_value=None),
+            patch.object(app_mod.db, "prune_audit_overrides", return_value=0),
+            patch.object(app_mod.db, "set_salary_status"),
+            patch.object(app_mod, "_normalize_district_name", return_value="Test SD"),
+            patch.object(app_mod, "_normalize_lane_name", side_effect=lambda x: x),
+        ):
+            r = client.post(
+                "/api/admin/salary-wizard/import",
+                json={
+                    "district_name": "Test SD",
+                    "school_year": "2025-2026",
+                    "schedule": _SCHEDULE,
+                    "rules": {"notes": "some note"},  # truthy rules, no is_non_union
+                },
+                headers=HEADERS,
+            )
+        assert r.status_code == 200
+        call_args = mock_upsert.call_args
+        assert call_args[0][-1] is False  # is_non_union defaults to False
