@@ -359,6 +359,7 @@ async def salary_wizard_get_district(
     """Return the full annotated salary grid for one district (for the visual auditor)."""
     app = _get_app()
     db = app.db
+    original_name = district_name
     district_name = app._normalize_district_name(district_name) or district_name
 
     try:
@@ -366,6 +367,15 @@ async def salary_wizard_get_district(
     except Exception as exc:
         logger.error("get_district_salary_full failed for %s: %s", district_name, exc)
         raise HTTPException(status_code=500, detail=str(exc))
+
+    # If normalized name found nothing, try original name as fallback
+    if not data["schedule"] and district_name != original_name:
+        try:
+            data = await run_in_threadpool(db.get_district_salary_full, original_name, school_year)
+            if data["schedule"]:
+                district_name = original_name
+        except Exception:
+            pass
 
     if not data["schedule"]:
         raise HTTPException(status_code=404, detail=f"No salary data found for '{district_name}'.")
