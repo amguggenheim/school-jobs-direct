@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Wireframes - OneBoard Design</title>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Newsreader:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Newsreader', Georgia, serif;
+            background: #faf8f5;
+            padding: 40px 20px;
+            color: #44403c;
+        }
+
+        .wireframe-group {
+            margin-bottom: 60px;
+        }
+
+        .wireframe-title {
+            font-family: 'Playfair Display', Georgia, serif;
+            font-size: 28px;
+            color: #3a5a78;
+            margin-bottom: 20px;
+            font-weight: 600;
+        }
+
+        .email-preview {
+            max-width: 600px;
+            background: #ffffff;
+            border: 1px solid #ede5db;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(36, 31, 28, 0.07);
+            margin: 0 auto;
+        }
+
+        /* Email Header */
+        .email-header {
+            background: #ffffff;
+            padding: 20px 24px;
+            border-bottom: 1px solid #ede5db;
+            text-align: center;
+        }
+
+        .logo {
+            font-family: 'Playfair Display', Georgia, serif;
+            font-size: 28px;
+            font-weight: 700;
+            color: #44403c;
+            text-decoration: none;
+            letter-spacing: -1px;
+        }
+
+        .logo-accent {
+            color: #3a5a78;
+        }
+
+        /* Email body content */
+        .email-content {
+            background: #faf8f5;
+            padding: 28px 24px;
+        }
+
+        .greeting {
+            font-size: 15px;
+            line-height: 1.7;
+            color: #6b5c4d;
+            margin-bottom: 20px;
+        }
+
+        .section-title {
+            font-family: 'Playfair Display', Georgia, serif;
+            font-size: 18px;
+            color: #44403c;
+            margin-bottom: 16px;
+            font-weight: 600;
+        }
+
+        /* OneBoard Job Card - Exact website structure */
+        .job-card {
+            display: flex;
+            flex-direction: column;
+            padding: 16px 20px;
+            border: 1px solid #ede5db;
+            border-radius: 10px;
+            background: #fdfcfa;
+            margin-bottom: 10px;
+            gap: 8px;
+        }
+
+        .job-card-title {
+            font-family: 'Playfair Display', Georgia, serif;
+            font-size: 16px;
+            font-weight: 600;
+            color: #44403c;
+            line-height: 1.3;
+            margin: 0;
+        }
+
+        .tag {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 10px;
+            border-radius: 12px;
+            white-space: nowrap;
+            margin-left: 6px;
+            vertical-align: middle;
+            border: 1px solid transparent;
+        }
+
+        .tag-new {
+            background: #dcfce7;
+            color: #166534;
+            border-color: #bbf7d0;
+        }
+
+        /* Category tags - matching website colors */
+        .tag-student-support {
+            background: #e6e8f0;
+            color: #282e68;
+            border-color: #9098c8;
+        }
+
+        .tag-elementary {
+            background: #f5e8b8;
+            color: #6b4400;
+            border-color: #c49020;
+        }
+
+        .tag-secondary {
+            background: #e6ecf2;
+            color: #1e3e5e;
+            border-color: #8aaac8;
+        }
+
+        .tag-sped {
+            background: #f0e6eb;
+            color: #6a2e48;
+            border-color: #c498ac;
+        }
+
+        .tag-school-admin {
+            background: #eae6f0;
+            color: #3e2858;
+            border-color: #aa90c8;
+        }
+
+        .job-card-category {
+            margin: 2px 0;
+        }
+
+        .job-card-school {
+            font-size: 14px;
+            color: #6b5c4d;
+            margin: 0;
+        }
+
+        .job-card-location {
+            font-size: 13px;
+            color: #a8967e;
+            margin: 2px 0;
+        }
+
+        .job-card-meta {
+            font-size: 12px;
+            color: #a8967e;
+            margin: 0;
+        }
+
+        /* CTA Section */
+        .cta-section {
+            margin: 24px 0;
+            padding: 20px 24px;
+            background: #ffffff;
+            border: 1px solid #ede5db;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .cta-link {
+            color: #3a5a78;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .cta-link:hover {
+            text-decoration: underline;
+        }
+
+        /* Daily Digest - Stats Grid */
+        .stat-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .stat-box {
+            background: #ffffff;
+            border: 1px solid #ede5db;
+            border-radius: 10px;
+            padding: 16px;
+            text-align: center;
+        }
+
+        .stat-number {
+            font-family: 'Playfair Display', Georgia, serif;
+            font-size: 24px;
+            font-weight: 700;
+            color: #3a5a78;
+            margin-bottom: 4px;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #6b5c4d;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* Alert boxes */
+        .alert-item {
+            background: #ffffff;
+            border: 1px solid #ede5db;
+            border-left: 4px solid #d46020;
+            border-radius: 6px;
+            padding: 12px;
+            margin-bottom: 10px;
+            font-size: 13px;
+            line-height: 1.6;
+            color: #6b5c4d;
+        }
+
+        .alert-item strong {
+            color: #44403c;
+        }
+
+        /* Mini job list */
+        .mini-job {
+            background: #ffffff;
+            border: 1px solid #ede5db;
+            border-radius: 6px;
+            padding: 12px;
+            margin-bottom: 8px;
+        }
+
+        .mini-job-title {
+            font-family: 'Playfair Display', Georgia, serif;
+            font-size: 14px;
+            font-weight: 600;
+            color: #44403c;
+            margin-bottom: 4px;
+        }
+
+        .mini-job-meta {
+            font-size: 12px;
+            color: #a8967e;
+        }
+
+        /* Footer */
+        .email-footer {
+            background: #f5f0eb;
+            padding: 20px 24px;
+            border-top: 1px solid #ede5db;
+            text-align: center;
+            font-size: 12px;
+            color: #7d6b5a;
+        }
+
+        .footer-link {
+            color: #3a5a78;
+            text-decoration: none;
+        }
+
+        .footer-link:hover {
+            text-decoration: underline;
+        }
+
+        .divider {
+            height: 1px;
+            background: #ede5db;
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+
+<!-- EMAIL 1: SUBSCRIBER JOB ALERT -->
+<div class="wireframe-group">
+    <div class="wireframe-title">📧 Subscriber Job Alert Email</div>
+
+    <div class="email-preview">
+        <!-- Header inside container -->
+        <div class="email-header">
+            <div class="logo">One<span class="logo-accent">Board</span></div>
+        </div>
+
+        <!-- Content -->
+        <div class="email-content">
+            <div class="greeting">
+                Hi Sarah,<br><br>
+                We found <strong>3 new teaching positions</strong> that match your saved searches in Denver. Here's what's new today:
+            </div>
+
+            <!-- Job Cards - OneBoard style -->
+            <div class="job-card">
+                <div class="job-card-title">
+                    School Counselor
+                    <span class="tag tag-new">NEW</span>
+                </div>
+                <div class="job-card-category">
+                    <span class="tag tag-student-support">Student Support</span>
+                </div>
+                <div class="job-card-school">Chinook Trail Elementary School</div>
+                <div class="job-card-location">· Colorado Springs, CO</div>
+                <div class="job-card-meta">Academy District 20 • 3/16/26</div>
+            </div>
+
+            <div class="job-card">
+                <div class="job-card-title">
+                    Elementary Teacher
+                    <span class="tag tag-new">NEW</span>
+                </div>
+                <div class="job-card-category">
+                    <span class="tag tag-elementary">Elementary</span>
+                </div>
+                <div class="job-card-school">Bradley Elementary School</div>
+                <div class="job-card-location">· Denver, CO</div>
+                <div class="job-card-meta">Denver Public Schools • 3/15/26</div>
+            </div>
+
+            <div class="job-card">
+                <div class="job-card-title">
+                    High School Math Teacher
+                    <span class="tag tag-new">NEW</span>
+                </div>
+                <div class="job-card-category">
+                    <span class="tag tag-secondary">Secondary</span>
+                </div>
+                <div class="job-card-school">Heritage High School</div>
+                <div class="job-card-location">· Littleton, CO</div>
+                <div class="job-card-meta">Cherry Creek School District • 3/14/26</div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="cta-section">
+                <a href="#" class="cta-link">View all matching jobs →</a><br><br>
+                <span style="font-size: 12px; color: #6b5c4d;">
+                    Not finding what you want? <a href="#" class="cta-link">Update preferences</a>
+                </span>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="email-footer">
+            <strong>OneBoard</strong> — K-12 Teacher Job Board<br><br>
+            <a href="#" class="footer-link">Manage Email Preferences</a> •
+            <a href="#" class="footer-link">Unsubscribe</a><br><br>
+            <span style="color: #b8a898; font-size: 11px;">1000 Cherry St, Denver, CO 80220</span>
+        </div>
+    </div>
+</div>
+
+<!-- EMAIL 2: ADMIN DAILY DIGEST -->
+<div class="wireframe-group">
+    <div class="wireframe-title">📊 Admin Daily Digest Email</div>
+
+    <div class="email-preview">
+        <!-- Header inside container -->
+        <div class="email-header">
+            <div class="logo">One<span class="logo-accent">Board</span></div>
+        </div>
+
+        <!-- Content -->
+        <div class="email-content">
+            <div class="greeting">
+                Good morning. Here's your daily snapshot across all 98 tracked districts.
+            </div>
+
+            <!-- Stats Grid -->
+            <div class="stat-grid">
+                <div class="stat-box">
+                    <div class="stat-number">14</div>
+                    <div class="stat-label">New Posts</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-number">847</div>
+                    <div class="stat-label">Active Listings</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-number">98</div>
+                    <div class="stat-label">Districts</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-number">2</div>
+                    <div class="stat-label">⚠️ Alerts</div>
+                </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <!-- Alerts Section -->
+            <div class="section-title">Needs Attention</div>
+            <div class="alert-item">
+                <strong>Brighton 27J School District</strong><br>
+                3 consecutive zero scrapes — circuit breaker active. <a href="#" class="footer-link">Investigate →</a>
+            </div>
+            <div class="alert-item">
+                <strong>Winthrop Public Schools</strong><br>
+                401 Unauthorized errors. Playwright fallback deployed. <a href="#" class="footer-link">Monitor →</a>
+            </div>
+
+            <div class="divider"></div>
+
+            <!-- Top New Jobs -->
+            <div class="section-title">Top 3 New Jobs</div>
+            <div class="job-card">
+                <div class="job-card-title">
+                    Elementary Teacher
+                    <span class="tag tag-new">NEW</span>
+                </div>
+                <div class="job-card-category">
+                    <span class="tag tag-elementary">Elementary</span>
+                </div>
+                <div class="job-card-school">Bradley Elementary School</div>
+                <div class="job-card-location">· Denver, CO</div>
+                <div class="job-card-meta">Denver Public Schools • 2 hours ago</div>
+            </div>
+            <div class="job-card">
+                <div class="job-card-title">
+                    High School Math Teacher
+                    <span class="tag tag-new">NEW</span>
+                </div>
+                <div class="job-card-category">
+                    <span class="tag tag-secondary">Secondary</span>
+                </div>
+                <div class="job-card-school">Heritage High School</div>
+                <div class="job-card-location">· Littleton, CO</div>
+                <div class="job-card-meta">Cherry Creek SD • 6 hours ago</div>
+            </div>
+            <div class="job-card">
+                <div class="job-card-title">
+                    School Counselor
+                    <span class="tag tag-new">NEW</span>
+                </div>
+                <div class="job-card-category">
+                    <span class="tag tag-student-support">Student Support</span>
+                </div>
+                <div class="job-card-school">Chinook Trail Elementary School</div>
+                <div class="job-card-location">· Colorado Springs, CO</div>
+                <div class="job-card-meta">Boulder Valley SD • 8 hours ago</div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="cta-section">
+                <a href="#" class="cta-link">View Full Dashboard →</a>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="email-footer">
+            <strong>OneBoard</strong> — K-12 Teacher Job Board<br><br>
+            <a href="#" class="footer-link">Dashboard</a> •
+            <a href="#" class="footer-link">Scrape Health</a> •
+            <a href="#" class="footer-link">Settings</a><br><br>
+            <span style="color: #b8a898; font-size: 11px;">1000 Cherry St, Denver, CO 80220</span>
+        </div>
+    </div>
+</div>
+
+</body>
+</html>
