@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import sys
+import threading
 import time as _time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -514,7 +515,13 @@ def _cache_get(key: str):
     return None
 
 def _cache_set(key: str, value: Any) -> None:
-    _response_cache[key] = (_time.monotonic(), value)
+    # Evict expired entries to prevent unbounded memory growth
+    now = _time.monotonic()
+    if len(_response_cache) > 50:
+        expired = [k for k, (ts, _) in _response_cache.items() if now - ts > _CACHE_TTL]
+        for k in expired:
+            del _response_cache[k]
+    _response_cache[key] = (now, value)
 
 def _cache_clear() -> None:
     _response_cache.clear()
@@ -1436,6 +1443,7 @@ def purge_excluded_jobs() -> None:
         logger.info("Purged %d jobs matching exclusion terms.", deleted)
 
 
+_scrape_lock = threading.Lock()
 _scrape_running = False
 _scheduler = None
 
@@ -1452,17 +1460,19 @@ def run_scrape() -> None:
     - ScrapeResult: Encapsulates scrape metrics
     """
     global _scrape_running, _last_scrape_result, _last_scrape_timestamp
-    if _scrape_running:
-        logger.info("Scrape already in progress — skipping.")
-        return
-    _scrape_running = True
+    with _scrape_lock:
+        if _scrape_running:
+            logger.info("Scrape already in progress — skipping.")
+            return
+        _scrape_running = True
 
     result = None
     try:
         # Execute scraping via orchestrator
         result = _scrape_orchestrator.run_scrape()
     finally:
-        _scrape_running = False
+        with _scrape_lock:
+            _scrape_running = False
 
     # Store result for admin audit dashboard (in-memory + persisted to DB)
     if result is not None:

@@ -309,7 +309,8 @@ class PostgresDB:
                 return
             except psycopg2.OperationalError:
                 if attempt == self._CONNECT_RETRIES:
-                    raise
+                    # Re-raise without exposing DATABASE_URL in traceback
+                    raise ValueError("Database connection failed after all retries") from None
                 logger.warning(
                     "DB pool creation attempt %d/%d failed, retrying in %ds...",
                     attempt, self._CONNECT_RETRIES, self._CONNECT_BACKOFF,

@@ -261,34 +261,36 @@ async def admin_rescrape_district(
 
             job["progress"] = "Finishing up\u2026"
 
-            # Partially update the in-memory last scrape result
-            if app._last_scrape_result is not None:
-                app._last_scrape_result.district_job_counts[district] = result.district_job_counts.get(district, 0)
-                if district in result.district_scrapers:
-                    app._last_scrape_result.district_scrapers[district] = result.district_scrapers[district]
-                # Remove from skipped now that it scraped successfully
-                app._last_scrape_result.skipped_districts = [
-                    d for d in getattr(app._last_scrape_result, "skipped_districts", []) if d != district
-                ]
-                errors = getattr(app._last_scrape_result, "district_errors", {})
-                if district in result.district_errors:
-                    errors[district] = result.district_errors[district]
-                else:
-                    errors.pop(district, None)
-                app._last_scrape_result.district_errors = errors
-                if district in result.zero_job_districts:
-                    if district not in app._last_scrape_result.zero_job_districts:
-                        app._last_scrape_result.zero_job_districts.append(district)
-                else:
-                    app._last_scrape_result.zero_job_districts = [
-                        d for d in app._last_scrape_result.zero_job_districts if d != district
+            # Partially update the in-memory last scrape result (thread-safe)
+            sr = app._last_scrape_result
+            if sr is not None:
+                with sr._lock:
+                    sr.district_job_counts[district] = result.district_job_counts.get(district, 0)
+                    if district in result.district_scrapers:
+                        sr.district_scrapers[district] = result.district_scrapers[district]
+                    # Remove from skipped now that it scraped successfully
+                    sr.skipped_districts = [
+                        d for d in getattr(sr, "skipped_districts", []) if d != district
                     ]
-                app._last_scrape_result.stale_districts = [
-                    s for s in app._last_scrape_result.stale_districts if s[0] != district
-                ]
-                app._last_scrape_result.stale_districts.extend(
-                    s for s in result.stale_districts if s[0] == district
-                )
+                    errors = getattr(sr, "district_errors", {})
+                    if district in result.district_errors:
+                        errors[district] = result.district_errors[district]
+                    else:
+                        errors.pop(district, None)
+                    sr.district_errors = errors
+                    if district in result.zero_job_districts:
+                        if district not in sr.zero_job_districts:
+                            sr.zero_job_districts.append(district)
+                    else:
+                        sr.zero_job_districts = [
+                            d for d in sr.zero_job_districts if d != district
+                        ]
+                    sr.stale_districts = [
+                        s for s in sr.stale_districts if s[0] != district
+                    ]
+                    sr.stale_districts.extend(
+                        s for s in result.stale_districts if s[0] == district
+                    )
 
             # Persist the updated in-memory result so it survives the next restart
             if app._last_scrape_result is not None:

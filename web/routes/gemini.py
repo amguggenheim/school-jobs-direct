@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import shutil
 import uuid as _uuid
 
 from pathlib import Path
@@ -70,6 +71,9 @@ async def salary_wizard_extract(
     pdf_key = hashlib.md5(pdf_bytes).hexdigest()
     pdf_storage_path = _get_app()._WIZARD_PDF_DIR / f"{pdf_key}.pdf"
     if not pdf_storage_path.exists():
+        free = shutil.disk_usage(pdf_storage_path.parent).free
+        if free < len(pdf_bytes) + 200 * 1024 * 1024:  # keep 200MB buffer
+            raise HTTPException(status_code=507, detail="Server storage is nearly full.")
         pdf_storage_path.write_bytes(pdf_bytes)
     sidecar_path = _get_app()._WIZARD_PDF_DIR / f"{pdf_key}.raw.txt"
 
