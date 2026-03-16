@@ -2057,9 +2057,6 @@ async function saveDistrictEdits() {
   const domRules = _readDetailRulesFromDOM();
   const mergedRules = { ..._currentRules, ...domRules };
 
-  // Debug: log what we're sending (remove after testing)
-  console.log('[DEBUG] Saving rules:', JSON.stringify(mergedRules, null, 2));
-
   try {
     const resp = await fetch('/api/admin/salary-wizard/import', {
       method: 'POST',
