@@ -12,7 +12,7 @@ Hosted on Render.com (Docker + PostgreSQL). Two environments: production (main b
 
 - **Do not refactor and add features at the same time.** Fix bugs in isolation. Add features in isolation.
 - **Run the test suite after every non-trivial change.** `cd /path/to/project && python -m pytest tests/ -q`
-- **1,690 tests, all must pass.** If a test breaks, fix it before shipping.
+- **1,872 tests, all must pass.** If a test breaks, fix it before shipping.
 - **app.py is ~1,650 lines** after extracting routes, subscribers, and email cron into separate modules.
 - **No over-engineering.** Don't add abstractions for one-time use. Don't add error handling for scenarios that can't happen.
 
@@ -72,7 +72,7 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `config/job_titles.txt` | Category patterns + exclusions (lines starting with `!`) |
 | `config/district_registry.yaml` | All districts: name, URL, scraper type, region |
 | `data/*.csv` | Salary schedule CSVs (one per district) |
-| `tests/` | 1,690 pytest tests (69% coverage) |
+| `tests/` | 1,872 pytest tests (77% coverage) |
 
 ---
 
