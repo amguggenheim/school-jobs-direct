@@ -2327,6 +2327,12 @@ function renderDetailRules(rules) {
         placeholder="e.g. Title I school teachers receive +$2,500/yr additional stipend"
         style="width:100%;padding:5px 8px;border:1px solid #d6cbbf;border-radius:5px;font-size:13px;color:#333;margin-top:4px;box-sizing:border-box;resize:vertical;line-height:1.5;"
         oninput="_currentRules.further_incentives_notes = this.value">${esc(rules.further_incentives_notes || '')}</textarea>
+    </div>
+    <div style="margin-top:20px;display:flex;gap:8px;justify-content:flex-end;">
+      <button type="button" id="detail-save-rules-btn" onclick="_saveDetailRules()"
+        style="padding:8px 16px;font-size:13px;font-weight:600;background:#276749;color:#fff;border:none;border-radius:5px;cursor:pointer;">
+        Save Rules
+      </button>
     </div>`;
 
   // Apply mutual exclusivity after DOM is populated
@@ -2341,6 +2347,41 @@ function _longevityBonusesToText(bonuses) {
     const recur = b.recurring === false ? 'one-time' : '/yr';
     return `After ${yrs} yrs: +${typ}${recur}`;
   }).join('; ');
+}
+
+async function _saveDetailRules() {
+  if (!_currentDistrict || !_currentSchoolYear) {
+    showToast('Missing district or school year', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('detail-save-rules-btn');
+  const originalText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Saving…';
+
+  try {
+    const resp = await fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(_currentDistrict)}/rules`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify({ rules: _currentRules, school_year: _currentSchoolYear }),
+    });
+
+    if (resp.status === 403) { showKeyForm('Session expired'); return; }
+    if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail || 'HTTP ' + resp.status); }
+
+    btn.textContent = '✓ Saved';
+    btn.style.background = '#276749';
+    showToast('✓ Rules saved', 'success');
+    setTimeout(() => {
+      btn.disabled = false;
+      btn.textContent = originalText;
+    }, 2000);
+  } catch(e) {
+    showToast('Save failed: ' + e.message, 'error');
+    btn.disabled = false;
+    btn.textContent = originalText;
+  }
 }
 
 // ── Detail view: step-band / max-entry mutual exclusivity ─────────────────
