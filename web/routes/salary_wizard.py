@@ -528,7 +528,11 @@ async def salary_wizard_rename_district(request: Request, _: None = Depends(requ
             rules = cur.rowcount
             cur.execute("UPDATE salary_history SET district_name = %s WHERE district_name = %s", (new_name, old_name))
             hist = cur.rowcount
-        return {"schedules": sched, "rules": rules, "history": hist}
+            cur.execute("UPDATE districts SET name = %s WHERE name = %s", (new_name, old_name))
+            dists = cur.rowcount
+            cur.execute("UPDATE jobs SET district = %s WHERE district = %s", (new_name, old_name))
+            jobs = cur.rowcount
+        return {"schedules": sched, "rules": rules, "history": hist, "districts": dists, "jobs": jobs}
 
     try:
         counts = await run_in_threadpool(_do_rename)
