@@ -1480,7 +1480,7 @@ function closeSalaryDetail() {
 // Handle browser back/forward: if state has a district, reopen it
 window.addEventListener('popstate', (e) => {
   if (e.state && e.state.district) {
-    openSalaryDetail(e.state.district, { pushState: false });
+    openSalaryDetail(e.state.district, e.state.schoolYear || '', { pushState: false });
   } else {
     document.getElementById('salary-detail-view').style.display = 'none';
     document.getElementById('salary-coverage-view').style.display = 'block';
@@ -2660,10 +2660,8 @@ function _readDetailRulesFromDOM() {
     further_incentives_notes: furtherEl?.value.trim() || '',
     is_non_union: nonUnionEl?.checked || false,
   };
-  // Only include experience_to_step if there are actual step bands (don't overwrite with empty array)
-  if (stepBands.length > 0) {
-    result.experience_to_step = stepBands;
-  }
+  // Always include experience_to_step so clearing all bands actually persists
+  result.experience_to_step = stepBands;
   return result;
 }
 

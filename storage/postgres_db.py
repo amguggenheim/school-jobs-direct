@@ -3282,16 +3282,16 @@ class PostgresDB:
             )
             rows_copied = cur.rowcount
 
-            # 2. Copy rules (if any) — preserve status + archive_folder
+            # 2. Copy rules (if any) — preserve all fields including hidden_from_calc + audit_overrides
             cur.execute(
                 """INSERT INTO salary_rules (district_name, school_year, max_entry_experience, notes,
                        stipends, lane_definitions, source_file, extraction_flags, extra_rules,
                        force_import_note, effective_date, pay_model, source_url, updated_at,
-                       status, archive_folder, is_non_union)
+                       status, archive_folder, is_non_union, hidden_from_calc, audit_overrides)
                    SELECT district_name, %s, max_entry_experience, notes,
                        stipends, lane_definitions, source_file, extraction_flags, extra_rules,
                        force_import_note, effective_date, pay_model, source_url, NOW(),
-                       status, archive_folder, is_non_union
+                       status, archive_folder, is_non_union, hidden_from_calc, audit_overrides
                    FROM salary_rules
                    WHERE district_name = %s AND school_year = %s""",
                 (new_school_year, district_name, old_school_year),
