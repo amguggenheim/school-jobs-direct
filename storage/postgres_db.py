@@ -3238,14 +3238,16 @@ class PostgresDB:
             )
             rows_copied = cur.rowcount
 
-            # 2. Copy rules (if any)
+            # 2. Copy rules (if any) — preserve status + archive_folder
             cur.execute(
                 """INSERT INTO salary_rules (district_name, school_year, max_entry_experience, notes,
                        stipends, lane_definitions, source_file, extraction_flags, extra_rules,
-                       force_import_note, effective_date, pay_model, source_url, updated_at)
+                       force_import_note, effective_date, pay_model, source_url, updated_at,
+                       status, archive_folder)
                    SELECT district_name, %s, max_entry_experience, notes,
                        stipends, lane_definitions, source_file, extraction_flags, extra_rules,
-                       force_import_note, effective_date, pay_model, source_url, NOW()
+                       force_import_note, effective_date, pay_model, source_url, NOW(),
+                       status, archive_folder
                    FROM salary_rules
                    WHERE district_name = %s AND school_year = %s
                    ON CONFLICT (district_name, school_year) DO NOTHING""",
