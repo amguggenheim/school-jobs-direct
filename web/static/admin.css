@@ -735,6 +735,16 @@ td:hover .cell-verify-btn { display: inline-block; }
   font-size: 12px;
 }
 .history-delete-btn:hover { background: #fed7d7; }
+.history-restore-btn {
+  padding: 3px 8px;
+  background: #f0fff4;
+  color: #276749;
+  border: 1px solid #9ae6b4;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.history-restore-btn:hover { background: #c6f6d5; }
 
 /* Cell tooltip */
 td[data-tip] { position: relative; }

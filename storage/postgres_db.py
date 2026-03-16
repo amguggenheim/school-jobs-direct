@@ -3348,6 +3348,25 @@ class PostgresDB:
             cur.execute("DELETE FROM salary_history WHERE id = %s", (snapshot_id,))
             return cur.rowcount > 0
 
+    def get_salary_history_snapshot(self, snapshot_id: int) -> Optional[Dict[str, Any]]:
+        """Return a single history snapshot (including schedule + rules JSONB) by id."""
+        with self._cursor() as cur:
+            cur.execute(
+                "SELECT id, district_name, school_year, schedule, rules, imported_at FROM salary_history WHERE id = %s",
+                (snapshot_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            return {
+                "id": row[0],
+                "district_name": row[1],
+                "school_year": row[2],
+                "schedule": row[3] if isinstance(row[3], list) else [],
+                "rules": row[4] if isinstance(row[4], dict) else {},
+                "imported_at": row[5].isoformat() if row[5] else None,
+            }
+
     def get_entry_salary_distribution(self, lane_prefix: str = "ba") -> Dict[str, Any]:
         """Return entry salary statistics across all districts for outlier detection.
 

@@ -640,6 +640,82 @@ async def salary_history_delete(
     return JSONResponse({"ok": True, "snapshot_id": snapshot_id})
 
 
+@router.post("/api/admin/salary-history/{snapshot_id}/restore")
+async def salary_history_restore(
+    snapshot_id: int,
+    request: Request,
+    _: None = Depends(require_admin),
+):
+    """Restore a district's salary data from a history snapshot."""
+    db = _get_app().db
+
+    snapshot = await run_in_threadpool(db.get_salary_history_snapshot, snapshot_id)
+    if not snapshot:
+        raise HTTPException(status_code=404, detail=f"Snapshot {snapshot_id} not found.")
+
+    district_name = snapshot["district_name"]
+    school_year = snapshot["school_year"]
+    schedule = snapshot["schedule"]
+    rules = snapshot["rules"]
+
+    if not schedule:
+        raise HTTPException(status_code=400, detail="Snapshot contains no schedule data.")
+
+    # Save current data as a snapshot before overwriting (same as import does)
+    try:
+        existing_rows = await run_in_threadpool(db.get_salary_schedule, district_name)
+        if existing_rows:
+            existing_rules_row = await run_in_threadpool(db.get_salary_rules, district_name)
+            await run_in_threadpool(
+                db.save_salary_history_snapshot,
+                district_name,
+                school_year,
+                existing_rows,
+                existing_rules_row or {},
+                "",
+            )
+    except Exception as exc:
+        logger.warning("Could not save pre-restore snapshot for %s: %s", district_name, exc)
+
+    try:
+        sched_count = await run_in_threadpool(
+            db.replace_salary_schedule, district_name, school_year, schedule
+        )
+    except Exception as exc:
+        logger.error("Failed to restore salary schedule for %s from snapshot %s: %s", district_name, snapshot_id, exc)
+        raise HTTPException(status_code=500, detail=f"Failed to restore: {exc}")
+
+    # Restore rules if present
+    if rules:
+        try:
+            await run_in_threadpool(
+                db.upsert_salary_rules,
+                district_name,
+                school_year,
+                max_entry_experience=rules.get("max_entry_experience"),
+                notes=rules.get("notes", ""),
+                stipends=rules.get("stipends"),
+                lane_definitions=rules.get("lane_definitions"),
+                source_file=rules.get("source_file", ""),
+                extraction_flags=rules.get("extraction_flags"),
+                extra_rules={k: rules[k] for k in (
+                    "longevity_notes", "longevity_bonuses", "lane_advancement_note",
+                    "cola_applied", "placement_guarantee", "compensation_addons",
+                    "cba_pdf_key", "rule_citations", "hard_to_fill_max_experience",
+                    "further_incentives_notes", "experience_to_step",
+                ) if k in rules},
+                effective_date=rules.get("effective_date", ""),
+                pay_model=rules.get("pay_model", "standard"),
+                source_url=rules.get("source_url", ""),
+                is_non_union=rules.get("is_non_union", False),
+            )
+        except Exception as exc:
+            logger.warning("Could not restore rules for %s: %s", district_name, exc)
+
+    logger.info("Restored salary schedule for %s from snapshot %s (%d rows)", district_name, snapshot_id, sched_count)
+    return JSONResponse({"ok": True, "district_name": district_name, "school_year": school_year, "rows_restored": sched_count})
+
+
 @router.post("/api/admin/salary-wizard/verify-override")
 async def salary_wizard_set_override(
     request: Request,
@@ -717,6 +793,35 @@ async def salary_set_status(
 
     logger.info("Salary status changed: %s/%s → %s (folder=%s)", district_name, school_year, status, archive_folder)
     return JSONResponse({"ok": True, "district_name": district_name, "status": status})
+
+
+@router.get("/api/admin/salary-debug/{search}")
+async def admin_salary_debug(search: str, request: Request, _: None = Depends(require_admin)):
+    """Temporary debug endpoint to inspect salary data for a district."""
+    db = _get_app().db
+    pattern = f"%{search}%"
+    results = {}
+    def _query(sql, params):
+        with db._cursor() as cur:
+            cur.execute(sql, params)
+            cols = [d[0] for d in cur.description]
+            return [dict(zip(cols, row)) for row in cur.fetchall()]
+    try:
+        results["rules"] = await run_in_threadpool(
+            _query, "SELECT district_name, school_year, status, archive_folder FROM salary_rules WHERE district_name ILIKE %s", (pattern,))
+    except Exception as e:
+        results["rules_error"] = str(e)
+    try:
+        results["schedules"] = await run_in_threadpool(
+            _query, "SELECT district_name, school_year, count(*) as rows FROM salary_schedules WHERE district_name ILIKE %s GROUP BY 1,2", (pattern,))
+    except Exception as e:
+        results["schedules_error"] = str(e)
+    try:
+        results["history"] = await run_in_threadpool(
+            _query, "SELECT id, district_name, school_year, imported_at::text FROM salary_history WHERE district_name ILIKE %s ORDER BY imported_at DESC", (pattern,))
+    except Exception as e:
+        results["history_error"] = str(e)
+    return JSONResponse(results)
 
 
 @router.get("/api/admin/salary-coverage")

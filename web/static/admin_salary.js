@@ -1500,7 +1500,10 @@ function renderPivotTable(data) {
     html += `<tr><td class="step-label"><button class="row-del-btn" title="Delete row" onclick="this.closest('tr').remove()">✕</button>${exp}</td>`;
     for (const lane of lanes) {
       const row = grid[exp]?.[lane];
-      if (!row) { html += '<td class="cell-missing"><div class="cell-inner"><span class="cell-value">—</span></div></td>'; continue; }
+      if (!row) {
+        html += `<td class="cell-missing" data-exp="${exp}" data-lane="${esc(lane)}" data-amt="0" onclick="startCellEdit(this)"><div class="cell-inner"><span class="cell-value">—</span></div></td>`;
+        continue;
+      }
       const v = row.validation || { status: 'ok', type: null, msg: null };
       let cellClass = 'cell-ok';
       if (v.status === 'error') cellClass = 'cell-error';
@@ -1955,9 +1958,10 @@ function startCellEdit(td) {
 
   const input = document.createElement('input');
   input.type = 'number';
-  input.value = amt;
+  input.value = amt && amt > 0 ? amt : '';
   input.className = 'cell-edit-input';
-  input.style.width = Math.max(80, String(amt).length * 9 + 20) + 'px';
+  input.placeholder = '0';
+  input.style.width = Math.max(80, (input.value.length || 1) * 9 + 20) + 'px';
 
   input.onblur = () => finishCellEdit(td, input, amt);
   input.onkeydown = e => {
@@ -1988,7 +1992,7 @@ function finishCellEdit(td, input, originalAmt) {
     td.dataset.amt = newAmt;
     span.textContent = '$' + newAmt.toLocaleString();
     // Clear error/warning/empty, mark as locally modified
-    td.classList.remove('cell-error', 'cell-warning', 'cell-verified', 'cell-ok', 'cell-new-empty');
+    td.classList.remove('cell-error', 'cell-warning', 'cell-verified', 'cell-ok', 'cell-new-empty', 'cell-missing');
     td.classList.add('cell-modified');
     td.removeAttribute('data-tip');
     const verifyBtn = td.querySelector('.cell-verify-btn');
@@ -2912,7 +2916,7 @@ function renderHistoryList(snapshots) {
       <td>${s.id}</td>
       <td>${esc(s.school_year || '—')}</td>
       <td>${date}</td>
-      <td style="display:flex;gap:6px;align-items:center;">${pdfBtn}<button class="history-delete-btn" onclick="confirmDeleteSnapshot(${s.id})">Delete</button></td>
+      <td style="display:flex;gap:6px;align-items:center;">${pdfBtn}<button class="history-restore-btn" onclick="confirmRestoreSnapshot(${s.id},'${esc(s.school_year || '')}')">Restore</button><button class="history-delete-btn" onclick="confirmDeleteSnapshot(${s.id})">Delete</button></td>
     </tr>`;
   }).join('');
 
@@ -2973,6 +2977,19 @@ async function confirmDeleteSnapshot(snapshotId) {
     if (histResp.ok) { const hd = await histResp.json(); renderHistoryList(hd.snapshots || []); }
   } catch(e) {
     alert('Delete failed: ' + e.message);
+  }
+}
+
+async function confirmRestoreSnapshot(snapshotId, schoolYear) {
+  if (!confirm(`Restore from snapshot #${snapshotId}${schoolYear ? ' (' + schoolYear + ')' : ''}?\n\nThis will replace the current salary data with the snapshot version. A backup of the current data will be saved first.`)) return;
+  try {
+    const resp = await fetch(`/api/admin/salary-history/${snapshotId}/restore`, { method: 'POST', headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) { const d = await resp.json(); throw new Error(d.detail); }
+    const data = await resp.json();
+    alert(`Restored ${data.rows_restored} rows for ${data.district_name} (${data.school_year}).`);
+    openSalaryDetail(data.district_name, data.school_year, { pushState: false });
+  } catch(e) {
+    alert('Restore failed: ' + e.message);
   }
 }
 
