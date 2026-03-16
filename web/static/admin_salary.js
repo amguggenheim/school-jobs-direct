@@ -2604,6 +2604,7 @@ function _readDetailRulesFromDOM() {
   const maxEl = document.getElementById('detail-rules-max-entry');
   const htfMaxEl = document.getElementById('detail-rules-htf-max-entry');
   const notesEl = document.getElementById('detail-rules-notes');
+  const nonUnionEl = document.getElementById('detail-rules-is-non-union');
   const stipendRows = document.querySelectorAll('#detail-stipends-list > div');
   const stipends = {};
   stipendRows.forEach(row => {
@@ -2624,6 +2625,7 @@ function _readDetailRulesFromDOM() {
     stipends,
     longevity_notes: longevityEl?.value.trim() || '',
     further_incentives_notes: furtherEl?.value.trim() || '',
+    is_non_union: nonUnionEl?.checked || false,
   };
   // Only include experience_to_step if there are actual step bands (don't overwrite with empty array)
   if (stepBands.length > 0) {
