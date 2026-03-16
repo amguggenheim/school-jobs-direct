@@ -1,5 +1,17 @@
 // ── admin_salary.js ── CBA hunt, salary extraction, grid editing, detail view, lanes, rules, history
 
+// Simple toast fallback (showToast defined in app.js might not be loaded in admin context)
+function showToast(message, type = 'info') {
+  // Try to use the global showToast if available, otherwise use alert
+  if (typeof window.showToast === 'function') {
+    window.showToast(message, type);
+  } else {
+    // Fallback to alert for admin context
+    const prefix = type === 'error' ? '❌ ' : type === 'success' ? '✓ ' : 'ℹ ';
+    console.log(prefix + message);
+  }
+}
+
 // CBA & Schedules — loaded lazily when tab is first opened
 let _cbaDistricts = null;
 let _cbaSourceUrls = {};  // district_name → [{school_year, source_url}, ...]
@@ -2328,8 +2340,9 @@ async function saveDistrictEdits() {
       btn.disabled = false;
       btn.textContent = 'Save Changes';
       btn.style.background = '';
-      openSalaryDetail(_currentDistrict, _currentSchoolYear);
+      // Force fresh data load by clearing cache then reloading
       tabLoaded.salary = false;
+      openSalaryDetail(_currentDistrict, _currentSchoolYear, { pushState: false });
     }, 1200);
   } catch(e) {
     btn.disabled = false;
