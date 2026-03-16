@@ -1378,6 +1378,11 @@ async function openSalaryDetail(districtName, schoolYear = '', { pushState = tru
     renderAuditSummary(detail.audit_summary);
     renderPivotTable(detail);
     renderDetailRules(detail.rules);
+    // Set district name color based on non-union status
+    const districtNameEl = document.getElementById('detail-district-name');
+    if (districtNameEl && _currentRules.is_non_union) {
+      districtNameEl.style.color = '#49a365';
+    }
     renderSourceFiles(_currentRules);
     renderHistoryList(histData.snapshots || []);
     _renderCbaNotesLinks(_currentRules.cba_pdf_key, _currentRules.notes || '');
@@ -2296,6 +2301,16 @@ function renderDetailRules(rules) {
       ${sourceHtml}
       ${sourceUrlHtml}
     </div>
+    <div style="margin-top:16px;padding:12px 14px;background:#f0f9f4;border:1px solid #9ae6b4;border-radius:8px;">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:#276749;font-weight:600;">
+        <input id="detail-rules-is-non-union" type="checkbox" ${rules.is_non_union ? 'checked' : ''}
+          style="cursor:pointer;width:16px;height:16px;"
+          onchange="document.getElementById('detail-district-name').style.color = this.checked ? '#49a365' : '#44403c'; _currentRules.is_non_union = this.checked">
+        Non-Union District
+      </label>
+      <div style="font-size:11px;color:#49a365;margin-top:4px;">Changes district name color to indicate non-union status</div>
+    </div>
+
     <div style="margin-top:16px;">
       <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#888;display:block;margin-bottom:6px;">Credential Stipends</label>
       <div style="font-size:11px;color:#6b5c4d;margin-bottom:8px;padding:6px 10px;background:#fffbeb;border-radius:6px;border:1px solid #fde68a;">

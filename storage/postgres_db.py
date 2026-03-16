@@ -526,6 +526,11 @@ class PostgresDB:
                 ADD COLUMN IF NOT EXISTS archive_folder TEXT DEFAULT '';
             """)
 
+            cur.execute("""
+                ALTER TABLE salary_rules
+                ADD COLUMN IF NOT EXISTS is_non_union BOOLEAN DEFAULT FALSE;
+            """)
+
             # Partial indexes on scrape_runs — accelerate the intelligence CTE,
             # rolling average, and consecutive-zero queries that all filter on
             # successful runs (errors IS NULL OR errors = '').
@@ -2671,6 +2676,7 @@ class PostgresDB:
         effective_date: str = "",
         pay_model: str = "standard",
         source_url: str = "",
+        is_non_union: bool = False,
     ) -> None:
         """Insert or update salary rules for a district."""
         import psycopg2.extras as _extras
@@ -2678,8 +2684,8 @@ class PostgresDB:
             INSERT INTO salary_rules
                 (district_name, school_year, max_entry_experience, notes, stipends, lane_definitions,
                  source_file, extraction_flags, extra_rules, force_import_note, effective_date,
-                 pay_model, source_url, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                 pay_model, source_url, is_non_union, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
             ON CONFLICT (district_name, school_year) DO UPDATE SET
                 max_entry_experience  = EXCLUDED.max_entry_experience,
                 notes                 = EXCLUDED.notes,
@@ -2692,6 +2698,7 @@ class PostgresDB:
                 effective_date        = EXCLUDED.effective_date,
                 pay_model             = EXCLUDED.pay_model,
                 source_url            = EXCLUDED.source_url,
+                is_non_union          = EXCLUDED.is_non_union,
                 updated_at            = NOW();
         """
         with self._cursor() as cur:
@@ -2709,6 +2716,7 @@ class PostgresDB:
                 effective_date or "",
                 pay_model or "standard",
                 source_url or "",
+                is_non_union,
             ))
 
     def update_salary_rules_technical(

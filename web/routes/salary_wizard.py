@@ -497,6 +497,7 @@ async def salary_wizard_patch_rules(district_name: str, request: Request, _: Non
             "",
             "standard",
             source_url,
+            bool(rules.get("is_non_union", False)),
         )
     except Exception as exc:
         logger.error("patch_rules failed for %s: %s", district_name, exc)
