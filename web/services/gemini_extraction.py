@@ -549,12 +549,13 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
             progress_cb("📊 Extracting salary grid…")
 
         def _call_gemini(prompt: str, max_tokens: int = 32768) -> str:
-            """Call Gemini with retry on 429. Returns response text."""
+            """Call Gemini with retry on rate limits and transient errors. Returns response text."""
             last_exc = None
             for attempt_num in range(4):
                 if attempt_num > 0:
                     wait = 15 * (2 ** (attempt_num - 1))
-                    logger.warning("[Gemini] 429 — retrying in %ds (attempt %d/4)", wait, attempt_num + 1)
+                    err_type = "rate-limited" if "429" in str(last_exc) else "error"
+                    logger.warning("[Gemini] %s — retrying in %ds (attempt %d/4)", err_type, wait, attempt_num + 1)
                     time.sleep(wait)
                 try:
                     resp = client.models.generate_content(
@@ -571,10 +572,12 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
                     return resp.text
                 except Exception as exc:
                     last_exc = exc
-                    if "429" in str(exc) or "RESOURCE_EXHAUSTED" in str(exc):
+                    # Retry on rate limits, resource exhaustion, and transient server errors
+                    if any(s in str(exc) for s in ["429", "500", "RESOURCE_EXHAUSTED", "INTERNAL"]):
                         continue
                     raise
-            raise RuntimeError(f"Gemini still rate-limited after 4 attempts: {last_exc}")
+            err_msg = f"Gemini still rate-limited after 4 attempts: {last_exc}" if "429" in str(last_exc) else f"Gemini failed after 4 attempts: {last_exc}"
+            raise RuntimeError(err_msg)
 
         # Pre-extract table dimensions with pdfplumber to anchor the prompt
         table_hint = _pdf_table_hint(pdf_bytes)
@@ -1163,7 +1166,8 @@ def _run_cba_gemini(pdf_bytes: bytes, filename: str) -> dict:
                 return _normalize_cba_result(_parse_gemini_json(resp.text))
             except Exception as exc:
                 last_exc = exc
-                if "429" in str(exc) or "RESOURCE_EXHAUSTED" in str(exc):
+                # Retry on rate limits, resource exhaustion, and transient server errors
+                if any(s in str(exc) for s in ["429", "500", "RESOURCE_EXHAUSTED", "INTERNAL"]):
                     continue
                 raise
         raise RuntimeError(f"Gemini rate-limited after 4 attempts: {last_exc}")
