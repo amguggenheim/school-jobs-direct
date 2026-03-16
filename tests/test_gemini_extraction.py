@@ -723,9 +723,10 @@ class TestRunSalaryGemini:
 
     def test_missing_api_key_raises_503(self):
         with patch.dict("os.environ", {}, clear=False):
-            # Ensure GOOGLE_API_KEY is not set
+            # Ensure neither GOOGLE_API_KEY nor GEMINI_API_KEY is set
             import os
             old = os.environ.pop("GOOGLE_API_KEY", None)
+            old_gemini = os.environ.pop("GEMINI_API_KEY", None)
             try:
                 with pytest.raises(Exception) as exc_info:
                     _run_salary_gemini(b"%PDF-fake", "test.pdf")
@@ -733,6 +734,8 @@ class TestRunSalaryGemini:
             finally:
                 if old is not None:
                     os.environ["GOOGLE_API_KEY"] = old
+                if old_gemini is not None:
+                    os.environ["GEMINI_API_KEY"] = old_gemini
 
     @patch("pdfplumber.open", side_effect=Exception("no pdfplumber"))
     def test_file_processing_timeout(self, _mock_plumber):
@@ -910,6 +913,7 @@ class TestRunCbaGemini:
     def test_missing_api_key_raises_503(self):
         import os
         old = os.environ.pop("GOOGLE_API_KEY", None)
+        old_gemini = os.environ.pop("GEMINI_API_KEY", None)
         try:
             with pytest.raises(Exception) as exc_info:
                 _run_cba_gemini(b"%PDF-fake", "test.pdf")
@@ -917,6 +921,8 @@ class TestRunCbaGemini:
         finally:
             if old is not None:
                 os.environ["GOOGLE_API_KEY"] = old
+            if old_gemini is not None:
+                os.environ["GEMINI_API_KEY"] = old_gemini
 
     def test_429_retry_exhausted(self):
         mock_uploaded = MagicMock()

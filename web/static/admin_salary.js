@@ -540,6 +540,7 @@ async function extractSalaryPDF() {
           const job = await r.json();
           if (job.status === 'done') { clearInterval(interval); resolve(job.result); }
           else if (job.status === 'error') { clearInterval(interval); reject(new Error(job.error || 'Extraction failed')); }
+          else if (job.status === 'interrupted') { clearInterval(interval); reject(new Error('Extraction interrupted by server restart. Please re-upload the PDF.')); }
         } catch (_) { /* keep polling */ }
       }, 2500);
     });
@@ -740,11 +741,36 @@ function _readEditedRules() {
 async function importSalaryData() {
   if (!_lastExtractionResult) return;
   const importBtn = document.getElementById('import-btn');
-  importBtn.disabled = true;
-  importBtn.textContent = 'Importing…';
 
   const payload = { ..._lastExtractionResult };
   const nameOverride = (document.getElementById('extraction-district')?.value || '').trim();
+  const finalDistrict = nameOverride && nameOverride !== _lastExtractionResult.district_name
+    ? nameOverride
+    : _lastExtractionResult.district_name;
+  const finalYear = payload.school_year || '';
+
+  // Check if this district+year already exists before importing
+  if (finalDistrict && finalYear) {
+    try {
+      const checkResp = await fetch(
+        `/api/admin/salary-wizard/district/${encodeURIComponent(finalDistrict)}?school_year=${encodeURIComponent(finalYear)}`,
+        { headers: { 'X-Admin-Key': adminKey } },
+      );
+      if (checkResp.ok) {
+        const existing = await checkResp.json();
+        if (existing.schedule && existing.schedule.length > 0) {
+          if (!window.confirm(
+            `"${finalDistrict}" already has a ${finalYear} schedule (${existing.schedule.length} rows).\n\n` +
+            `Click OK to replace it, or Cancel to abort.`
+          )) return;
+        }
+      }
+    } catch (_) { /* network error — proceed anyway */ }
+  }
+
+  importBtn.disabled = true;
+  importBtn.textContent = 'Importing…';
+
   if (nameOverride && nameOverride !== _lastExtractionResult.district_name) {
     payload.district_name_override = nameOverride;
   }

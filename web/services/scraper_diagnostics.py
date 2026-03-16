@@ -86,7 +86,7 @@ def _call_gemini(
     recent_errors: str,
 ) -> str:
     """Send context to Gemini and get a diagnosis. Returns empty string on failure."""
-    api_key = os.environ.get("GOOGLE_API_KEY")
+    api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY", "")
     if not api_key:
         logger.warning("GOOGLE_API_KEY not set — skipping scraper diagnosis")
         return ""

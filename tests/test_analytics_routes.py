@@ -711,7 +711,7 @@ class TestRunQueryPicker:
         from fastapi import HTTPException as _H
         mock_genai = MagicMock()
         with (
-            patch.dict(os.environ, {"GOOGLE_API_KEY": ""}, clear=False),
+            patch.dict(os.environ, {"GOOGLE_API_KEY": "", "GEMINI_API_KEY": ""}, clear=False),
             patch.dict("sys.modules", {"google": MagicMock(), "google.genai": mock_genai}),
         ):
             with pytest.raises(_H) as exc_info:

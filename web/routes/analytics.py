@@ -463,7 +463,7 @@ def _run_query_picker(question: str) -> dict:
     except ImportError:
         raise HTTPException(status_code=503, detail="google-genai package not installed on server.")
 
-    api_key = os.environ.get("GOOGLE_API_KEY")
+    api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY", "")
     if not api_key:
         raise HTTPException(status_code=503, detail="GOOGLE_API_KEY not configured.")
 

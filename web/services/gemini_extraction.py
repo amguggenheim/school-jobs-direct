@@ -508,7 +508,7 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
     except ImportError:
         raise HTTPException(status_code=503, detail="google-genai package not installed on server.")
 
-    api_key = os.environ.get("GOOGLE_API_KEY")
+    api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY", "")
     if not api_key:
         raise HTTPException(status_code=503, detail="GOOGLE_API_KEY not configured.")
 
@@ -1118,7 +1118,7 @@ def _run_cba_gemini(pdf_bytes: bytes, filename: str) -> dict:
     except ImportError:
         raise HTTPException(status_code=503, detail="google-genai package not installed.")
 
-    api_key = os.environ.get("GOOGLE_API_KEY")
+    api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY", "")
     if not api_key:
         raise HTTPException(status_code=503, detail="GOOGLE_API_KEY not configured.")
 
