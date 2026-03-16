@@ -3121,7 +3121,7 @@ class PostgresDB:
                 SELECT school_year, max_entry_experience, notes, stipends,
                        lane_definitions, audit_overrides, source_file, extraction_flags,
                        extra_rules, force_import_note, effective_date, pay_model, source_url,
-                       hidden_from_calc
+                       hidden_from_calc, is_non_union
                 FROM salary_rules
                 WHERE district_name = %s AND school_year = %s
                 ORDER BY school_year DESC;
@@ -3142,7 +3142,7 @@ class PostgresDB:
                 SELECT school_year, max_entry_experience, notes, stipends,
                        lane_definitions, audit_overrides, source_file, extraction_flags,
                        extra_rules, force_import_note, effective_date, pay_model, source_url,
-                       hidden_from_calc
+                       hidden_from_calc, is_non_union
                 FROM salary_rules
                 WHERE district_name = %s
                 ORDER BY school_year DESC;
@@ -3191,6 +3191,7 @@ class PostgresDB:
                 "further_incentives_notes": extra.get("further_incentives_notes") or "",
                 "experience_to_step": extra.get("experience_to_step") or [],
                 "hidden_from_calc": bool(rules_row[13]) if len(rules_row) > 13 else False,
+                "is_non_union": bool(rules_row[14]) if len(rules_row) > 14 else False,
             }
 
         _empty_rules: Dict[str, Any] = {
