@@ -566,26 +566,41 @@ async def salary_wizard_rename_district(request: Request, _: None = Depends(requ
             source_row = cur.fetchone()
             source_status = source_row[0] if source_row else "staged"
 
-            # Delete any stale target data — the source is the authority
-            cur.execute("DELETE FROM salary_schedules WHERE district_name = %s", (new_name,))
-            cur.execute("DELETE FROM salary_rules WHERE district_name = %s", (new_name,))
-
-            # Move everything from old name to new name
-            cur.execute("UPDATE salary_schedules SET district_name = %s WHERE district_name = %s", (new_name, old_name))
+            # Merge schedules: move non-conflicting rows from source, keep target's existing data
+            cur.execute(
+                """UPDATE salary_schedules SET district_name = %s
+                   WHERE district_name = %s
+                   AND (experience_years, education_lane, school_year) NOT IN (
+                       SELECT experience_years, education_lane, school_year
+                       FROM salary_schedules WHERE district_name = %s
+                   )""",
+                (new_name, old_name, new_name),
+            )
             sched = cur.rowcount
-            cur.execute("UPDATE salary_rules SET district_name = %s WHERE district_name = %s", (new_name, old_name))
-            rules = cur.rowcount
+            cur.execute("DELETE FROM salary_schedules WHERE district_name = %s", (old_name,))
 
-            # Preserve the source's status
-            cur.execute("UPDATE salary_rules SET status = %s WHERE district_name = %s", (source_status, new_name))
+            # Merge rules: move non-conflicting years from source, keep target's existing rules
+            cur.execute(
+                """UPDATE salary_rules SET district_name = %s
+                   WHERE district_name = %s
+                   AND school_year NOT IN (
+                       SELECT school_year FROM salary_rules WHERE district_name = %s
+                   )""",
+                (new_name, old_name, new_name),
+            )
+            rules = cur.rowcount
+            cur.execute("DELETE FROM salary_rules WHERE district_name = %s", (old_name,))
+
+            # If source had a meaningful status, apply it
+            if source_status and source_status not in ("trashed",):
+                cur.execute("UPDATE salary_rules SET status = %s WHERE district_name = %s", (source_status, new_name))
 
             # Move all history
             cur.execute("UPDATE salary_history SET district_name = %s WHERE district_name = %s", (new_name, old_name))
             hist = cur.rowcount
 
-            # Districts table
-            cur.execute("DELETE FROM districts WHERE name = %s", (new_name,))
-            cur.execute("UPDATE districts SET name = %s WHERE name = %s", (new_name, old_name))
+            # Districts table — keep target if it exists
+            cur.execute("DELETE FROM districts WHERE name = %s", (old_name,))
             dists = cur.rowcount
 
             # Merge jobs
