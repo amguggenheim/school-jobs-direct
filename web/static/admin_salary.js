@@ -1,15 +1,11 @@
 // ── admin_salary.js ── CBA hunt, salary extraction, grid editing, detail view, lanes, rules, history
 
-// Simple toast fallback (showToast defined in app.js might not be loaded in admin context)
-function showToast(message, type = 'info') {
-  // Try to use the global showToast if available, otherwise use alert
-  if (typeof window.showToast === 'function') {
-    window.showToast(message, type);
-  } else {
-    // Fallback to alert for admin context
+// Toast fallback for admin context (app.js not loaded)
+if (typeof showToast === 'undefined') {
+  window.showToast = (message, type = 'info') => {
     const prefix = type === 'error' ? '❌ ' : type === 'success' ? '✓ ' : 'ℹ ';
     console.log(prefix + message);
-  }
+  };
 }
 
 // CBA & Schedules — loaded lazily when tab is first opened
@@ -2533,15 +2529,20 @@ function _readDetailRulesFromDOM() {
   });
   const longevityEl = document.getElementById('detail-longevity-notes');
   const furtherEl = document.getElementById('detail-further-incentives-notes');
-  return {
+  const stepBands = _readStepBandsFromDOM();
+  const result = {
     max_entry_experience: maxEl?.value !== '' && maxEl?.value != null ? parseInt(maxEl.value, 10) : null,
     hard_to_fill_max_experience: htfMaxEl?.value !== '' && htfMaxEl?.value != null ? parseInt(htfMaxEl.value, 10) : null,
     notes: notesEl?.value.trim() || '',
     stipends,
     longevity_notes: longevityEl?.value.trim() || '',
     further_incentives_notes: furtherEl?.value.trim() || '',
-    experience_to_step: _readStepBandsFromDOM(),
   };
+  // Only include experience_to_step if there are actual step bands (don't overwrite with empty array)
+  if (stepBands.length > 0) {
+    result.experience_to_step = stepBands;
+  }
+  return result;
 }
 
 function renderSourceFiles(rules) {
