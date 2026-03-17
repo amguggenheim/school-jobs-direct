@@ -1566,6 +1566,7 @@ async function openSalaryDetail(districtName, schoolYear = '', { pushState = tru
 
     renderAuditSummary(detail.audit_summary);
     renderPivotTable(detail);
+    _renderProCompNote();
     renderDetailRules(detail.rules);
     // Set district name color based on non-union status
     const districtNameEl = document.getElementById('detail-district-name');
@@ -1669,6 +1670,22 @@ function renderAuditSummary(summary) {
   }
   if (verified_count > 0) html += `<div class="audit-chip audit-chip-verified">✓ ${verified_count} Verified</div>`;
   document.getElementById('detail-audit-summary').innerHTML = html;
+}
+
+function _renderProCompNote() {
+  const existing = document.getElementById('procomp-note');
+  if (existing) existing.remove();
+
+  const isDPS = _currentDistrict && _currentDistrict.toLowerCase().includes('denver');
+  const year = parseInt((_currentSchoolYear || '').split('-')[0], 10);
+  if (!isDPS || !year || year > 2018) return;
+
+  const note = document.createElement('div');
+  note.id = 'procomp-note';
+  note.style.cssText = 'margin-top:12px;padding:14px 18px;background:#faf8f5;border:1px solid #d6cbbf;border-radius:8px;font-size:12px;color:#56493c;line-height:1.6;';
+  note.innerHTML = `<strong style="color:#3a5a78;">Note on DPS ProComp-Era Schedules (2006\u20132019):</strong> This schedule reflects initial base salary placement only. During this period, DPS operated a performance-based compensation system called ProComp in which teachers could earn additional base-building salary increases of approximately $1,600/year through professional development units (~$800), satisfactory evaluation (~$400), and student learning objectives (~$400). These incentives were cumulative and permanently added to base salary each year they were earned, meaning a teacher\u2019s actual base salary could significantly exceed their schedule placement over time. Variable incentives for hard-to-serve schools, hard-to-staff assignments, and teacher leadership roles were paid separately and are not reflected here. Beginning in 2019\u201320, DPS replaced this system with a unified Step and Grade schedule where the posted salary is the complete base salary.`;
+  const pivotContainer = document.getElementById('salary-pivot-container');
+  if (pivotContainer) pivotContainer.parentNode.insertBefore(note, pivotContainer.nextSibling);
 }
 
 function renderPivotTable(data) {
