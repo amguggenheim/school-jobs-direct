@@ -80,15 +80,24 @@ function switchTab(name) {
   }
 }
 
+function _parseDistrictHash(hash) {
+  // Parse "#d=District%20Name&y=2025-2026" into {district, year}
+  const params = new URLSearchParams(hash);
+  return {
+    district: params.get('d') || '',
+    year: params.get('y') || '',
+  };
+}
+
 window.addEventListener('hashchange', () => {
   const hash = window.location.hash.slice(1);
   if (hash.startsWith('d=')) {
     // Deep link to a salary district: switch to salary tab first, then open district
-    const district = decodeURIComponent(hash.slice(2));
+    const { district, year } = _parseDistrictHash(hash);
     switchTab('salary');
     // Wait for loadSalary to complete (it sets tabLoaded.salary = true when done)
     const tryOpen = (attempts) => {
-      if (window._salaryLoaded) { openSalaryDetail(district, { pushState: false }); return; }
+      if (window._salaryLoaded) { openSalaryDetail(district, year, { pushState: false }); return; }
       if (attempts > 0) setTimeout(() => tryOpen(attempts - 1), 200);
     };
     tryOpen(15);
@@ -103,16 +112,19 @@ function initDashboard() {
   const validTabs = ['analytics', 'query', 'scrape', 'salary'];
   let startTab = 'analytics';
   let startDistrict = null;
+  let startYear = '';
   if (hash.startsWith('d=')) {
     startTab = 'salary';
-    startDistrict = decodeURIComponent(hash.slice(2));
+    const parsed = _parseDistrictHash(hash);
+    startDistrict = parsed.district;
+    startYear = parsed.year;
   } else if (validTabs.includes(hash)) {
     startTab = hash;
   }
   switchTab(startTab);
   if (startDistrict) {
     const tryOpen = (attempts) => {
-      if (window._salaryLoaded) { openSalaryDetail(startDistrict, { pushState: false }); return; }
+      if (window._salaryLoaded) { openSalaryDetail(startDistrict, startYear, { pushState: false }); return; }
       if (attempts > 0) setTimeout(() => tryOpen(attempts - 1), 200);
     };
     tryOpen(15);
