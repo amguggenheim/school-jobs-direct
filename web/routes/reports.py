@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -801,3 +802,604 @@ def _get_top_paying_districts(db) -> list[tuple[str, float]]:
             LIMIT 10
         """)
         return cur.fetchall() or []
+
+
+# ===================================================================
+# REPORT 3: SALARY LONGITUDINAL ANALYSIS
+# ===================================================================
+
+@router.get("/api/admin/reports/salary-longitudinal")
+async def salary_longitudinal_report(
+    _: None = Depends(require_admin),
+):
+    """Generate Salary Longitudinal Analysis as inline HTML."""
+    try:
+        html = await run_in_threadpool(_generate_longitudinal_report)
+        return HTMLResponse(content=html)
+    except Exception as exc:
+        logger.error("Failed to generate longitudinal report: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.get("/api/admin/reports/salary-longitudinal/pdf")
+async def salary_longitudinal_report_pdf(
+    _: None = Depends(require_admin),
+):
+    """Download Salary Longitudinal Analysis as PDF."""
+    try:
+        html = await run_in_threadpool(_generate_longitudinal_report)
+        pdf_bytes = await run_in_threadpool(_html_to_pdf, html)
+        return StreamingResponse(
+            iter([pdf_bytes]),
+            media_type="application/pdf",
+            headers={"Content-Disposition": "attachment; filename=salary-longitudinal-analysis.pdf"},
+        )
+    except Exception as exc:
+        logger.error("Failed to generate longitudinal PDF: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+def _generate_longitudinal_report() -> str:
+    """Build HTML for the Salary Longitudinal Analysis report."""
+    db = _get_app().db
+    now = datetime.now().strftime("%B %d, %Y at %I:%M %p")
+
+    # ---- Gather data ----
+    growth_data = _long_salary_growth(db)
+    experience_premium = _long_experience_premium(db)
+    education_premium = _long_education_premium(db)
+    competitiveness = _long_competitiveness(db)
+    stipend_data = _long_stipends(db)
+    union_comparison = _long_union_comparison(db)
+    key_findings = _long_key_findings(
+        growth_data, experience_premium, education_premium, stipend_data
+    )
+
+    # ---- Section 1: Key Findings ----
+    findings_html = ""
+    for label, value in key_findings:
+        findings_html += f"""
+        <div class="stat-box">
+            <div class="stat-label">{label}</div>
+            <div class="stat-number">{value}</div>
+        </div>"""
+
+    # ---- Section 2: Salary Growth Over Time ----
+    growth_html = _build_growth_table(growth_data)
+
+    # ---- Section 3: Experience Premium ----
+    exp_rows = ""
+    for d, entry, max_sal, multiplier in experience_premium:
+        exp_rows += f"<tr><td>{d}</td><td>${_fmt(entry)}</td><td>${_fmt(max_sal)}</td><td>{multiplier:.2f}x</td></tr>"
+
+    # ---- Section 4: Education Lane Premium ----
+    edu_rows = ""
+    for row in education_premium:
+        district = row[0]
+        ba_entry = row[1]
+        ma_entry = row[2]
+        ma_dollar = row[3]
+        ma_pct = row[4]
+        ma60 = row[5]
+        ma90 = row[6]
+        phd = row[7]
+        edu_rows += f"""<tr>
+            <td>{district}</td>
+            <td>{'$' + _fmt(ba_entry) if ba_entry else 'N/A'}</td>
+            <td>{'$' + _fmt(ma_entry) if ma_entry else 'N/A'}</td>
+            <td>{'$' + _fmt(ma_dollar) if ma_dollar else 'N/A'}</td>
+            <td>{f'{ma_pct:.1f}%' if ma_pct else 'N/A'}</td>
+            <td>{'$' + _fmt(ma60) if ma60 else 'N/A'}</td>
+            <td>{'$' + _fmt(ma90) if ma90 else 'N/A'}</td>
+            <td>{'$' + _fmt(phd) if phd else 'N/A'}</td>
+        </tr>"""
+
+    # ---- Section 5: Competitiveness Ranking ----
+    comp_html = _build_competitiveness_table(competitiveness)
+
+    # ---- Section 6: Stipend & Benefits ----
+    stipend_rows = ""
+    for d, stips, is_non_union in stipend_data:
+        s = stips if isinstance(stips, dict) else {}
+
+        def _fs(key, pct_key=None, _s=s):
+            val = _s.get(key)
+            pct_val = _s.get(pct_key) if pct_key else None
+            if val:
+                return f"${_fmt(val)}"
+            if pct_val:
+                return f"{pct_val}%"
+            return "-"
+
+        nbct = _fs("nbct", "nbct_pct")
+        bilingual = _fs("bilingual", "bilingual_pct")
+        sped = _fs("sped", "sped_pct")
+        htf = _fs("hard_to_fill", "hard_to_fill_pct")
+        sign_on = _fs("sign_on_bonus")
+        stipend_rows += f"""<tr>
+            <td>{d}</td>
+            <td>{nbct}</td>
+            <td>{bilingual}</td>
+            <td>{sped}</td>
+            <td>{htf}</td>
+            <td>{sign_on}</td>
+        </tr>"""
+
+    # ---- Section 7: Union vs Non-Union ----
+    union_rows = ""
+    for label, avg_entry, avg_max, avg_mult, count in union_comparison:
+        union_rows += f"""<tr>
+            <td>{label}</td>
+            <td>${_fmt(avg_entry)}</td>
+            <td>${_fmt(avg_max)}</td>
+            <td>{avg_mult:.2f}x</td>
+            <td>{count}</td>
+        </tr>"""
+
+    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>{_REPORT_CSS}
+    .findings-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin: 20px 0; }}
+    </style></head><body>
+    <div class="page cover">
+        <h1>Salary Longitudinal Analysis</h1>
+        <h2 style="color:#fff;font-size:22px;">All Districts &mdash; All School Years</h2>
+        <p style="margin-top:40px;font-size:16px;">K-12 Compensation Trends &amp; Competitiveness</p>
+        <p style="margin-top:60px;font-size:14px;opacity:0.9;">Generated {now}</p>
+    </div>
+
+    <div class="page">
+        <h1>Key Findings</h1>
+        <div class="findings-grid">
+            {findings_html}
+        </div>
+    </div>
+
+    <div class="page">
+        <h1>Salary Growth Over Time</h1>
+        <p>Entry-level BA salary by school year for each district. YoY shows year-over-year percentage change. CAGR is compound annual growth rate across all available years.</p>
+        {growth_html}
+    </div>
+
+    <div class="page">
+        <h1>Experience Premium Analysis</h1>
+        <p>Entry vs maximum salary by district (active schedules). Experience multiplier = max salary / entry salary. Sorted by multiplier, highest first.</p>
+        <table>
+            <tr><th>District</th><th>Entry Salary</th><th>Max Salary</th><th>Multiplier</th></tr>
+            {exp_rows}
+        </table>
+    </div>
+
+    <div class="page">
+        <h1>Education Lane Premium</h1>
+        <p>BA vs MA (and higher) at entry level by district (active schedules). Premium shown in dollars and percentage above BA.</p>
+        <table>
+            <tr><th>District</th><th>BA Entry</th><th>MA Entry</th><th>MA Premium $</th><th>MA Premium %</th><th>MA+60</th><th>MA+90</th><th>PhD</th></tr>
+            {edu_rows}
+        </table>
+    </div>
+
+    <div class="page">
+        <h1>Salary Competitiveness Ranking</h1>
+        <p>Active districts ranked by multiple salary benchmarks. Percentile indicates where each district falls relative to all others (100th = highest).</p>
+        {comp_html}
+    </div>
+
+    <div class="page">
+        <h1>Stipend &amp; Benefits Comparison</h1>
+        <p>Supplemental pay by district from active salary rules. Dollar amounts shown as flat stipends; percentages indicate percentage of base salary.</p>
+        <table>
+            <tr><th>District</th><th>NBCT</th><th>Bilingual</th><th>SpEd</th><th>Hard-to-Fill</th><th>Sign-On</th></tr>
+            {stipend_rows}
+        </table>
+    </div>
+
+    <div class="page">
+        <h1>Union vs Non-Union Comparison</h1>
+        <p>Aggregate salary comparison between union and non-union districts (active schedules only).</p>
+        <table>
+            <tr><th>Status</th><th>Avg Entry</th><th>Avg Max</th><th>Avg Multiplier</th><th>Districts</th></tr>
+            {union_rows}
+        </table>
+    </div>
+
+    <div class="page">
+        <div class="freshness">
+            <strong>Methodology:</strong> All salary data sourced from publicly available district master agreements and salary schedules.
+            Entry-level salaries use the minimum experience step for the BA lane. CAGR calculated as (end/start)^(1/years) - 1
+            across the full span of available data for each district. Experience multiplier uses active-year data only.
+            Percentiles computed across all active districts in the dataset.<br><br>
+            Generated {now}.
+        </div>
+    </div>
+    </body></html>"""
+    return html
+
+
+# ---- Longitudinal report queries ----
+
+def _long_salary_growth(db) -> dict:
+    """Entry-level BA salary by district and school year, all years."""
+    with db._cursor() as cur:
+        cur.execute(r"""
+            SELECT
+                s.district_name,
+                s.school_year,
+                MIN(s.salary_amount) as entry_salary
+            FROM salary_schedules s
+            WHERE s.education_lane LIKE '%%BA%%'
+              AND s.education_lane NOT LIKE '%%+%%'
+              AND s.salary_amount > 0
+              AND s.experience_years = (
+                  SELECT MIN(s2.experience_years)
+                  FROM salary_schedules s2
+                  WHERE s2.district_name = s.district_name
+                    AND s2.school_year = s.school_year
+                    AND s2.education_lane = s.education_lane
+              )
+            GROUP BY s.district_name, s.school_year
+            ORDER BY s.district_name, s.school_year
+        """)
+        rows = cur.fetchall() or []
+
+    # Organize into {district: [(year, salary), ...]}
+    by_district = {}
+    for district, year, salary in rows:
+        by_district.setdefault(district, []).append((year, salary))
+    return by_district
+
+
+def _build_growth_table(growth_data: dict) -> str:
+    """Build HTML table showing salary growth over time with YoY and CAGR."""
+    if not growth_data:
+        return "<p>No salary growth data available.</p>"
+
+    # Collect all years
+    all_years = sorted(set(
+        yr for entries in growth_data.values() for yr, _ in entries
+    ))
+
+    if not all_years:
+        return "<p>No salary growth data available.</p>"
+
+    # Build header
+    header = "<tr><th>District</th>"
+    for yr in all_years:
+        header += f"<th>{yr}</th>"
+    header += "<th>CAGR</th></tr>"
+
+    # Build rows sorted by district name
+    rows = ""
+    for district in sorted(growth_data.keys()):
+        entries = dict(growth_data[district])
+        rows += f"<tr><td>{district}</td>"
+        prev_salary = None
+        first_salary = None
+        last_salary = None
+        first_year_idx = None
+        last_year_idx = None
+
+        for i, yr in enumerate(all_years):
+            salary = entries.get(yr)
+            if salary:
+                if first_salary is None:
+                    first_salary = salary
+                    first_year_idx = i
+                last_salary = salary
+                last_year_idx = i
+
+                if prev_salary:
+                    yoy = (salary - prev_salary) / prev_salary * 100
+                    rows += f"<td>${_fmt(salary)}<br><span style='font-size:10px;color:#6b5c4d;'>{yoy:+.1f}%</span></td>"
+                else:
+                    rows += f"<td>${_fmt(salary)}</td>"
+                prev_salary = salary
+            else:
+                rows += "<td style='color:#999;'>-</td>"
+
+        # CAGR
+        if first_salary and last_salary and first_year_idx is not None and last_year_idx is not None:
+            n_years = last_year_idx - first_year_idx
+            if n_years > 0 and first_salary > 0:
+                cagr = (pow(last_salary / first_salary, 1 / n_years) - 1) * 100
+                rows += f"<td><strong>{cagr:.1f}%</strong></td>"
+            else:
+                rows += "<td>-</td>"
+        else:
+            rows += "<td>-</td>"
+
+        rows += "</tr>"
+
+    return f"<table>{header}{rows}</table>"
+
+
+def _long_experience_premium(db) -> list[tuple]:
+    """Entry vs max salary by district (active), sorted by multiplier."""
+    with db._cursor() as cur:
+        cur.execute(r"""
+            WITH active AS (
+                SELECT s.district_name,
+                    MIN(s.salary_amount) as entry_salary,
+                    MAX(s.salary_amount) as max_salary
+                FROM salary_schedules s
+                JOIN salary_rules r ON r.district_name = s.district_name AND r.school_year = s.school_year
+                WHERE r.status = 'active'
+                  AND s.salary_amount > 0
+                GROUP BY s.district_name
+            )
+            SELECT district_name, entry_salary, max_salary,
+                   CASE WHEN entry_salary > 0 THEN max_salary::float / entry_salary ELSE 0 END as multiplier
+            FROM active
+            ORDER BY multiplier DESC
+        """)
+        return cur.fetchall() or []
+
+
+def _long_education_premium(db) -> list[tuple]:
+    """BA vs MA (and higher) at entry level by district, active schedules."""
+    with db._cursor() as cur:
+        cur.execute(r"""
+            WITH entry_by_lane AS (
+                SELECT
+                    s.district_name,
+                    s.education_lane,
+                    MIN(s.salary_amount) as entry_salary
+                FROM salary_schedules s
+                JOIN salary_rules r ON r.district_name = s.district_name AND r.school_year = s.school_year
+                WHERE r.status = 'active'
+                  AND s.salary_amount > 0
+                  AND s.experience_years = (
+                      SELECT MIN(s2.experience_years)
+                      FROM salary_schedules s2
+                      WHERE s2.district_name = s.district_name
+                        AND s2.school_year = s.school_year
+                        AND s2.education_lane = s.education_lane
+                  )
+                GROUP BY s.district_name, s.education_lane
+            ),
+            ba AS (
+                SELECT district_name, entry_salary
+                FROM entry_by_lane
+                WHERE education_lane LIKE '%%BA%%' AND education_lane NOT LIKE '%%+%%'
+            ),
+            ma AS (
+                SELECT district_name, entry_salary
+                FROM entry_by_lane
+                WHERE (education_lane LIKE '%%MA%%' OR education_lane LIKE '%%Master%%')
+                  AND education_lane NOT LIKE '%%+%%'
+                  AND education_lane NOT LIKE '%%MA+%%'
+            ),
+            ma60 AS (
+                SELECT district_name, entry_salary
+                FROM entry_by_lane
+                WHERE education_lane LIKE '%%MA+60%%' OR education_lane LIKE '%%MA + 60%%'
+            ),
+            ma90 AS (
+                SELECT district_name, entry_salary
+                FROM entry_by_lane
+                WHERE education_lane LIKE '%%MA+90%%' OR education_lane LIKE '%%MA + 90%%'
+            ),
+            phd AS (
+                SELECT district_name, entry_salary
+                FROM entry_by_lane
+                WHERE education_lane LIKE '%%PhD%%' OR education_lane LIKE '%%Doctorate%%'
+                   OR education_lane LIKE '%%Ed.D%%' OR education_lane LIKE '%%EdD%%'
+            )
+            SELECT
+                ba.district_name,
+                ba.entry_salary as ba_entry,
+                ma.entry_salary as ma_entry,
+                COALESCE(ma.entry_salary, 0) - COALESCE(ba.entry_salary, 0) as ma_premium_dollar,
+                CASE WHEN COALESCE(ba.entry_salary, 0) > 0
+                     THEN (COALESCE(ma.entry_salary, 0) - ba.entry_salary)::float / ba.entry_salary * 100
+                     ELSE NULL END as ma_premium_pct,
+                ma60.entry_salary as ma60_entry,
+                ma90.entry_salary as ma90_entry,
+                phd.entry_salary as phd_entry
+            FROM ba
+            LEFT JOIN ma ON ba.district_name = ma.district_name
+            LEFT JOIN ma60 ON ba.district_name = ma60.district_name
+            LEFT JOIN ma90 ON ba.district_name = ma90.district_name
+            LEFT JOIN phd ON ba.district_name = phd.district_name
+            ORDER BY ma_premium_pct DESC NULLS LAST
+        """)
+        return cur.fetchall() or []
+
+
+def _long_competitiveness(db) -> dict:
+    """Rank active districts by multiple salary benchmarks."""
+    results = {}
+    benchmarks = [
+        ("entry_ba", r"""
+            SELECT s.district_name, MIN(s.salary_amount) as sal
+            FROM salary_schedules s
+            JOIN salary_rules r ON r.district_name = s.district_name AND r.school_year = s.school_year
+            WHERE r.status = 'active'
+              AND s.education_lane LIKE '%%BA%%' AND s.education_lane NOT LIKE '%%+%%'
+              AND s.salary_amount > 0
+              AND s.experience_years = (
+                  SELECT MIN(s2.experience_years)
+                  FROM salary_schedules s2
+                  WHERE s2.district_name = s.district_name AND s2.school_year = s.school_year
+                    AND s2.education_lane = s.education_lane
+              )
+            GROUP BY s.district_name ORDER BY sal DESC
+        """),
+        ("entry_ma", r"""
+            SELECT s.district_name, MIN(s.salary_amount) as sal
+            FROM salary_schedules s
+            JOIN salary_rules r ON r.district_name = s.district_name AND r.school_year = s.school_year
+            WHERE r.status = 'active'
+              AND (s.education_lane LIKE '%%MA%%' OR s.education_lane LIKE '%%Master%%')
+              AND s.education_lane NOT LIKE '%%+%%' AND s.education_lane NOT LIKE '%%MA+%%'
+              AND s.salary_amount > 0
+              AND s.experience_years = (
+                  SELECT MIN(s2.experience_years)
+                  FROM salary_schedules s2
+                  WHERE s2.district_name = s.district_name AND s2.school_year = s.school_year
+                    AND s2.education_lane = s.education_lane
+              )
+            GROUP BY s.district_name ORDER BY sal DESC
+        """),
+        ("10yr_ba", r"""
+            SELECT s.district_name, MAX(s.salary_amount) as sal
+            FROM salary_schedules s
+            JOIN salary_rules r ON r.district_name = s.district_name AND r.school_year = s.school_year
+            WHERE r.status = 'active'
+              AND s.education_lane LIKE '%%BA%%' AND s.education_lane NOT LIKE '%%+%%'
+              AND s.experience_years = 10
+              AND s.salary_amount > 0
+            GROUP BY s.district_name ORDER BY sal DESC
+        """),
+        ("10yr_ma", r"""
+            SELECT s.district_name, MAX(s.salary_amount) as sal
+            FROM salary_schedules s
+            JOIN salary_rules r ON r.district_name = s.district_name AND r.school_year = s.school_year
+            WHERE r.status = 'active'
+              AND (s.education_lane LIKE '%%MA%%' OR s.education_lane LIKE '%%Master%%')
+              AND s.education_lane NOT LIKE '%%+%%' AND s.education_lane NOT LIKE '%%MA+%%'
+              AND s.experience_years = 10
+              AND s.salary_amount > 0
+            GROUP BY s.district_name ORDER BY sal DESC
+        """),
+        ("max_salary", r"""
+            SELECT s.district_name, MAX(s.salary_amount) as sal
+            FROM salary_schedules s
+            JOIN salary_rules r ON r.district_name = s.district_name AND r.school_year = s.school_year
+            WHERE r.status = 'active'
+              AND s.salary_amount > 0
+            GROUP BY s.district_name ORDER BY sal DESC
+        """),
+    ]
+    with db._cursor() as cur:
+        for key, sql in benchmarks:
+            cur.execute(sql)
+            rows = cur.fetchall() or []
+            results[key] = rows
+    return results
+
+
+def _build_competitiveness_table(comp_data: dict) -> str:
+    """Build HTML tables for competitiveness rankings."""
+    labels = {
+        "entry_ba": "Entry BA",
+        "entry_ma": "Entry MA",
+        "10yr_ba": "10-Year BA",
+        "10yr_ma": "10-Year MA",
+        "max_salary": "Max Salary",
+    }
+    html = ""
+    for key in ["entry_ba", "entry_ma", "10yr_ba", "10yr_ma", "max_salary"]:
+        rows = comp_data.get(key, [])
+        if not rows:
+            continue
+        total = len(rows)
+        html += f"<h2>{labels[key]}</h2><table><tr><th>Rank</th><th>District</th><th>Salary</th><th>Percentile</th></tr>"
+        for i, (district, salary) in enumerate(rows):
+            rank = i + 1
+            percentile = round((total - rank) / total * 100) if total > 0 else 0
+            html += f"<tr><td>{rank}</td><td>{district}</td><td>${_fmt(salary)}</td><td>{percentile}th</td></tr>"
+        html += "</table>"
+    return html
+
+
+def _long_stipends(db) -> list[tuple]:
+    """Stipend data for all active districts."""
+    with db._cursor() as cur:
+        cur.execute(r"""
+            SELECT r.district_name, r.stipends, r.is_non_union
+            FROM salary_rules r
+            WHERE r.status = 'active'
+            ORDER BY r.district_name
+        """)
+        return cur.fetchall() or []
+
+
+def _long_union_comparison(db) -> list[tuple]:
+    """Union vs non-union aggregate comparison."""
+    with db._cursor() as cur:
+        cur.execute(r"""
+            WITH district_stats AS (
+                SELECT
+                    s.district_name,
+                    r.is_non_union,
+                    MIN(s.salary_amount) as entry_salary,
+                    MAX(s.salary_amount) as max_salary,
+                    CASE WHEN MIN(s.salary_amount) > 0
+                         THEN MAX(s.salary_amount)::float / NULLIF(MIN(s.salary_amount), 0)
+                         ELSE NULL END as multiplier
+                FROM salary_schedules s
+                JOIN salary_rules r ON r.district_name = s.district_name AND r.school_year = s.school_year
+                WHERE r.status = 'active'
+                  AND s.salary_amount > 0
+                GROUP BY s.district_name, r.is_non_union
+            )
+            SELECT
+                CASE WHEN is_non_union THEN 'Non-Union' ELSE 'Union' END as status,
+                ROUND(AVG(entry_salary))::integer as avg_entry,
+                ROUND(AVG(max_salary))::integer as avg_max,
+                COALESCE(AVG(multiplier), 0) as avg_multiplier,
+                COUNT(*) as district_count
+            FROM district_stats
+            GROUP BY is_non_union
+            ORDER BY is_non_union
+        """)
+        return cur.fetchall() or []
+
+
+def _long_key_findings(growth_data, experience_premium, education_premium, stipend_data) -> list[tuple]:
+    """Derive key findings from the gathered data."""
+    findings = []
+
+    # Highest-paying district at entry (from growth data, latest year)
+    latest_entries = {}
+    for district, entries in growth_data.items():
+        if entries:
+            latest = max(entries, key=lambda x: x[0])
+            latest_entries[district] = latest[1]
+    if latest_entries:
+        top_district = max(latest_entries, key=latest_entries.get)
+        findings.append(("Highest Entry BA (Latest Year)", f"{top_district}: ${_fmt(latest_entries[top_district])}"))
+
+    # Fastest salary growth (CAGR) — need all_years ordering
+    best_cagr = None
+    best_cagr_district = None
+    all_years = sorted(set(yr for entries in growth_data.values() for yr, _ in entries))
+    for district, entries in growth_data.items():
+        entry_dict = dict(entries)
+        years_present = [yr for yr in all_years if yr in entry_dict]
+        if len(years_present) >= 2:
+            first_yr = years_present[0]
+            last_yr = years_present[-1]
+            first_idx = all_years.index(first_yr)
+            last_idx = all_years.index(last_yr)
+            n = last_idx - first_idx
+            if n > 0 and entry_dict[first_yr] > 0:
+                cagr = (pow(entry_dict[last_yr] / entry_dict[first_yr], 1 / n) - 1) * 100
+                if best_cagr is None or cagr > best_cagr:
+                    best_cagr = cagr
+                    best_cagr_district = district
+    if best_cagr_district:
+        findings.append(("Fastest Salary Growth (CAGR)", f"{best_cagr_district}: {best_cagr:.1f}%"))
+
+    # Biggest MA premium
+    if education_premium:
+        best_ma = None
+        for row in education_premium:
+            if row[4] is not None:  # ma_premium_pct
+                if best_ma is None or row[4] > best_ma[4]:
+                    best_ma = row
+        if best_ma:
+            findings.append(("Biggest MA Premium", f"{best_ma[0]}: +{best_ma[4]:.1f}% (${_fmt(best_ma[3])})"))
+
+    # Best NBCT stipend
+    best_nbct = None
+    best_nbct_district = None
+    for d, stips, _ in stipend_data:
+        s = stips if isinstance(stips, dict) else {}
+        nbct_val = s.get("nbct")
+        if isinstance(nbct_val, (int, float)) and (best_nbct is None or nbct_val > best_nbct):
+            best_nbct = nbct_val
+            best_nbct_district = d
+    if best_nbct_district:
+        findings.append(("Best NBCT Stipend", f"{best_nbct_district}: ${_fmt(best_nbct)}"))
+
+    return findings
