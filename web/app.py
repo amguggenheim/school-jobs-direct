@@ -111,7 +111,16 @@ def _normalize_district_name(district_name: str) -> str:
 
     try:
         with db._cursor() as cur:
-            # 2. Exact case-insensitive
+            # 1b. Already exists in salary data — it's canonical, don't mangle it
+            cur.execute(
+                "SELECT DISTINCT district_name FROM salary_rules WHERE LOWER(district_name) = %s LIMIT 1",
+                (name_lower,),
+            )
+            row = cur.fetchone()
+            if row:
+                return row[0]
+
+            # 2. Exact case-insensitive match in districts (job scraper) table
             cur.execute("SELECT name FROM districts WHERE LOWER(name) = %s", (name_lower,))
             row = cur.fetchone()
             if row:
