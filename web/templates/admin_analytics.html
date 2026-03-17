@@ -158,6 +158,56 @@
       border-radius: 8px;
       margin-bottom: 20px;
     }
+    .report-section + .report-section {
+      margin-top: 24px;
+    }
+    .report-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+    .report-controls select {
+      padding: 10px 14px;
+      border: 1px solid #d6cbbf;
+      border-radius: 6px;
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 15px;
+      background: white;
+      color: #44403c;
+    }
+    .report-output {
+      margin-top: 20px;
+      border: 1px solid #d6cbbf;
+      border-radius: 8px;
+      overflow: auto;
+      max-height: 600px;
+      background: white;
+    }
+    .report-output iframe {
+      width: 100%;
+      min-height: 500px;
+      border: none;
+    }
+    .btn-secondary {
+      background: #f5f0eb;
+      color: #3a5a78;
+      border: 1px solid #d6cbbf;
+      padding: 10px 20px;
+      border-radius: 6px;
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 15px;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+    .btn-secondary:hover {
+      background: #ede5db;
+    }
+    .btn-secondary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
   </style>
 </head>
 <body>
@@ -215,21 +265,51 @@
       <div id="report-success" class="success" style="display: none;"></div>
       <div id="report-error" class="error" style="display: none;"></div>
 
+      <!-- Jobs Report -->
       <div class="report-section">
-        <h2>State of the Metro 2025-2026</h2>
-        <p>Generate a comprehensive PDF report analyzing the Colorado Front Range K-12 teacher job market, including:</p>
-        <ul style="margin-left: 20px; color: #666; margin-bottom: 16px;">
-          <li>Total active job listings and districts tracked</li>
-          <li>Jobs by category breakdown</li>
-          <li>Top hiring districts</li>
-          <li>Salary analysis by education lane</li>
-          <li>Union vs non-union compensation comparison</li>
-          <li>Top paying districts</li>
-          <li>Market insights and recommendations</li>
-        </ul>
-        <button class="report-button" id="generate-report-btn" onclick="generateStateOfMetroReport()">
-          Generate & Download PDF
-        </button>
+        <h2>State of Metro Jobs Report</h2>
+        <p>Active postings by district, top role categories, posting velocity (7-day vs 30-day), fill rate proxy, and district-by-district breakdown.</p>
+        <div class="report-controls">
+          <select id="jobs-region">
+            <option value="">Loading regions...</option>
+          </select>
+          <button class="report-button" id="gen-jobs-btn" onclick="generateReport('jobs')">
+            Generate Report
+          </button>
+          <button class="btn-secondary" id="pdf-jobs-btn" onclick="downloadReportPDF('jobs')" disabled>
+            Download PDF
+          </button>
+        </div>
+        <div id="jobs-report-output" class="report-output" style="display:none;"></div>
+      </div>
+
+      <!-- Salary Report -->
+      <div class="report-section">
+        <h2>State of Metro Salary Report</h2>
+        <p>Entry-level BA comparison, salary at 5/10/15 years for BA and MA lanes, salary ranges, stipend comparison (NBCT, bilingual, SpEd, hard-to-fill), union status, and top-paying districts at each experience level.</p>
+        <div class="report-controls">
+          <select id="salary-region">
+            <option value="">Loading regions...</option>
+          </select>
+          <button class="report-button" id="gen-salary-btn" onclick="generateReport('salary')">
+            Generate Report
+          </button>
+          <button class="btn-secondary" id="pdf-salary-btn" onclick="downloadReportPDF('salary')" disabled>
+            Download PDF
+          </button>
+        </div>
+        <div id="salary-report-output" class="report-output" style="display:none;"></div>
+      </div>
+
+      <!-- Legacy combined report -->
+      <div class="report-section">
+        <h2>Combined Report (Legacy PDF)</h2>
+        <p>The original State of the Metro 2025-2026 combined jobs + salary PDF report.</p>
+        <div class="report-controls">
+          <button class="report-button" id="generate-report-btn" onclick="generateStateOfMetroReport()">
+            Generate & Download PDF
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -244,6 +324,7 @@
       document.getElementById('error').textContent = 'Missing admin key. Open the admin dashboard first.';
     } else {
       loadAnalytics();
+      loadRegions();
     }
 
     async function loadAnalytics() {
@@ -301,6 +382,111 @@
 
       // Activate clicked button
       event.target.classList.add('active');
+    }
+
+    // ---- New report functions ----
+
+    async function loadRegions() {
+      try {
+        const resp = await fetch('/api/admin/reports/regions', {
+          headers: { 'X-Admin-Key': adminKey }
+        });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const regions = data.regions || [];
+        ['jobs-region', 'salary-region'].forEach(id => {
+          const sel = document.getElementById(id);
+          sel.innerHTML = regions.map(r =>
+            `<option value="${r}"${r === 'Denver Metro' ? ' selected' : ''}>${r}</option>`
+          ).join('');
+        });
+      } catch (e) {
+        console.error('Failed to load regions:', e);
+      }
+    }
+
+    async function generateReport(type) {
+      const region = document.getElementById(type === 'jobs' ? 'jobs-region' : 'salary-region').value;
+      const btn = document.getElementById(`gen-${type}-btn`);
+      const pdfBtn = document.getElementById(`pdf-${type}-btn`);
+      const output = document.getElementById(`${type}-report-output`);
+      const errorDiv = document.getElementById('report-error');
+      const successDiv = document.getElementById('report-success');
+
+      errorDiv.style.display = 'none';
+      successDiv.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = 'Generating...';
+
+      try {
+        const endpoint = type === 'jobs' ? 'metro-jobs' : 'metro-salary';
+        const resp = await fetch(`/api/admin/reports/${endpoint}?region=${encodeURIComponent(region)}`, {
+          headers: { 'X-Admin-Key': adminKey }
+        });
+        if (!resp.ok) {
+          throw new Error(resp.status === 403 ? 'Invalid admin key' : 'Failed to generate report');
+        }
+        const html = await resp.text();
+
+        // Render in an iframe to isolate report CSS
+        output.style.display = 'block';
+        output.innerHTML = '';
+        const iframe = document.createElement('iframe');
+        output.appendChild(iframe);
+        const doc = iframe.contentDocument || iframe.contentWindow.document;
+        doc.open();
+        doc.write(html);
+        doc.close();
+        // Auto-size iframe height
+        iframe.onload = function() {
+          iframe.style.height = (doc.body.scrollHeight + 40) + 'px';
+        };
+        setTimeout(() => { iframe.style.height = (doc.body.scrollHeight + 40) + 'px'; }, 200);
+
+        pdfBtn.disabled = false;
+        successDiv.textContent = 'Report generated successfully.';
+        successDiv.style.display = 'block';
+      } catch (err) {
+        errorDiv.textContent = err.message;
+        errorDiv.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Generate Report';
+      }
+    }
+
+    async function downloadReportPDF(type) {
+      const region = document.getElementById(type === 'jobs' ? 'jobs-region' : 'salary-region').value;
+      const pdfBtn = document.getElementById(`pdf-${type}-btn`);
+      const errorDiv = document.getElementById('report-error');
+
+      errorDiv.style.display = 'none';
+      pdfBtn.disabled = true;
+      pdfBtn.textContent = 'Downloading...';
+
+      try {
+        const endpoint = type === 'jobs' ? 'metro-jobs' : 'metro-salary';
+        const resp = await fetch(`/api/admin/reports/${endpoint}/pdf?region=${encodeURIComponent(region)}`, {
+          headers: { 'X-Admin-Key': adminKey }
+        });
+        if (!resp.ok) throw new Error('Failed to generate PDF');
+        const blob = await resp.blob();
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        const safe = region.replace(/\s+/g, '-').toLowerCase();
+        link.download = `metro-${type}-${safe}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
+      } catch (err) {
+        errorDiv.textContent = err.message;
+        errorDiv.style.display = 'block';
+      } finally {
+        pdfBtn.disabled = false;
+        pdfBtn.textContent = 'Download PDF';
+      }
     }
 
     async function generateStateOfMetroReport() {
