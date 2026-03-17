@@ -104,6 +104,18 @@ async def salary_wizard_extract(
                 district_name = normalized or fn_district
                 logger.info("Filename hint: district=%r → normalized=%r, year=%r", fn_district, district_name, fn_year)
 
+            # Auto-alias: if Gemini extracted a different name than what we resolved,
+            # create an alias so future PDFs with that name auto-resolve
+            gemini_name = raw.get("district_name", "").strip()
+            if gemini_name and district_name and gemini_name.lower() != district_name.lower():
+                from web.utils.salary_names import _SALARY_NAME_ALIASES
+                alias_key = gemini_name.strip().lower()
+                if alias_key not in _SALARY_NAME_ALIASES:
+                    from web.routes.salary_wizard import _persist_alias_to_file
+                    _SALARY_NAME_ALIASES[alias_key] = district_name
+                    _persist_alias_to_file(alias_key, district_name)
+                    logger.info("Auto-created alias from Gemini extraction: %r → %r", alias_key, district_name)
+
             region = ""
             try:
                 with _get_app().db._cursor() as _cur:

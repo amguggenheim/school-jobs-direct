@@ -242,6 +242,12 @@ async def salary_wizard_import(
     district_name = app._normalize_district_name(raw_name) or raw_name
     if district_name != raw_name:
         logger.info("District name normalized: %r → %r", raw_name, district_name)
+        # Auto-create alias so this variant is recognized in all future imports
+        alias_key = raw_name.strip().lower()
+        if alias_key not in _SALARY_NAME_ALIASES:
+            _SALARY_NAME_ALIASES[alias_key] = district_name
+            _persist_alias_to_file(alias_key, district_name)
+            logger.info("Auto-created alias: %r → %r", alias_key, district_name)
     school_year = body.get("school_year", "").strip()
     schedule = body.get("schedule", [])
     rules = body.get("rules") or {}
