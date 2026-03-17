@@ -2377,8 +2377,7 @@ async function saveDistrictEdits() {
       btn.disabled = false;
       btn.textContent = 'Save';
       btn.style.background = '';
-      // Force fresh data load by clearing cache then reloading
-      tabLoaded.salary = false;
+      // Reload detail view only — coverage list refreshes when user navigates back
       openSalaryDetail(_currentDistrict, _currentSchoolYear, { pushState: false });
     }, 1200);
   } catch(e) {

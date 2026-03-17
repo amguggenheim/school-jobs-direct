@@ -445,6 +445,7 @@ async def salary_wizard_import(
     except Exception as exc:
         logger.warning("Could not set %s status for %s: %s", final_status, district_name, exc)
 
+    _coverage_cache["data"] = None  # invalidate coverage cache
     logger.info("Salary Wizard: imported %d rows for %s (%s) → %s", sched_count, district_name, school_year, final_status)
     return JSONResponse({
         "imported": sched_count,
@@ -1115,9 +1116,17 @@ async def admin_salary_merge(request: Request):
     return JSONResponse(results)
 
 
+_coverage_cache: dict = {"data": None, "ts": 0}
+_COVERAGE_TTL = 5  # seconds
+
 @router.get("/api/admin/salary-coverage")
 async def admin_salary_coverage(request: Request, _: None = Depends(require_admin)):
     """Return salary schedule coverage + per-district audit status from the DB."""
+    import time as _time
+    # Short TTL cache — avoids re-running the heavy audit query on rapid page switches
+    if _coverage_cache["data"] and (_time.time() - _coverage_cache["ts"]) < _COVERAGE_TTL:
+        return JSONResponse(_coverage_cache["data"])
+
     db = _get_app().db
 
     try:
@@ -1200,4 +1209,7 @@ async def admin_salary_coverage(request: Request, _: None = Depends(require_admi
         archive_folders = await run_in_threadpool(db.get_archive_folders)
     except Exception:
         archive_folders = []
-    return JSONResponse({"district_count": district_count, "districts": result, "archive_folders": archive_folders})
+    response_data = {"district_count": district_count, "districts": result, "archive_folders": archive_folders}
+    _coverage_cache["data"] = response_data
+    _coverage_cache["ts"] = _time.time()
+    return JSONResponse(response_data)
