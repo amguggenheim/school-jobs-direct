@@ -2034,8 +2034,8 @@ function startLaneRename(th, currentLane) {
       <button onclick="this.closest('.lane-rename-popup').remove()" style="background:#d6cbbf;color:#56493c;border:none;border-radius:4px;padding:4px 8px;font-size:12px;cursor:pointer;">✕</button>
     </div>
     <div style="margin-top:8px;border-top:1px solid #d6cbbf;padding-top:8px;display:flex;gap:6px;">
-      <button onclick="_saveRename('${thId}','${currentLaneJs}')"
-        style="flex:1;background:#276749;color:#fff;border:none;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;font-weight:600;">Save Rename</button>
+      <button onclick="_detailDirty=true;this.closest('.lane-rename-popup').remove();"
+        style="flex:1;background:#3a5a78;color:#fff;border:none;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;font-weight:600;">Done</button>
       <button onclick="deleteColumn('${primJs}');this.closest('.lane-rename-popup').remove();" style="background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;">🗑 Delete</button>
     </div>`;
     return h;
