@@ -2885,7 +2885,8 @@ class PostgresDB:
                 COALESCE(sr.status, 'active') AS status,
                 COALESCE(sr.archive_folder, '') AS archive_folder,
                 COALESCE(sr.is_non_union, FALSE) AS is_non_union,
-                CASE WHEN sr.max_entry_experience IS NOT NULL
+                CASE WHEN COALESCE((sr.extra_rules->>'no_cba')::boolean, FALSE) THEN FALSE
+                     WHEN sr.max_entry_experience IS NOT NULL
                        OR (sr.stipends IS NOT NULL AND sr.stipends != '{}'::jsonb)
                      THEN TRUE ELSE FALSE END AS has_cba
             FROM salary_schedules ss
@@ -3208,6 +3209,7 @@ class PostgresDB:
                 "hard_to_fill_max_experience": extra.get("hard_to_fill_max_experience"),
                 "further_incentives_notes": extra.get("further_incentives_notes") or "",
                 "experience_to_step": extra.get("experience_to_step") or [],
+                "no_cba": bool(extra.get("no_cba", False)),
                 "hidden_from_calc": bool(rules_row[13]) if len(rules_row) > 13 else False,
                 "is_non_union": bool(rules_row[14]) if len(rules_row) > 14 else False,
             }

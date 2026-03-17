@@ -2409,8 +2409,25 @@ async function confirmDeleteDistrict() {
   }
 }
 
+function _toggleNoCba(checked) {
+  _currentRules.no_cba = checked;
+  _detailDirty = true;
+  const rulesDiv = document.getElementById('detail-rules');
+  if (rulesDiv) {
+    rulesDiv.style.opacity = checked ? '0.35' : '1';
+    rulesDiv.style.pointerEvents = checked ? 'none' : '';
+  }
+}
+
 function renderDetailRules(rules) {
   if (!rules) { document.getElementById('detail-rules').innerHTML = '<p class="section-empty">No rules on file.</p>'; return; }
+
+  // Set No CBA toggle state
+  const noCbaCheckbox = document.getElementById('no-cba-checkbox');
+  if (noCbaCheckbox) {
+    noCbaCheckbox.checked = !!(rules.no_cba);
+    _toggleNoCba(noCbaCheckbox.checked);
+  }
 
   const maxEntry = rules.max_entry_experience != null ? rules.max_entry_experience + ' years' : '—';
   const notes = rules.notes || '—';
@@ -2881,6 +2898,7 @@ function _readDetailRulesFromDOM() {
     longevity_notes: longevityEl?.value.trim() || '',
     further_incentives_notes: furtherEl?.value.trim() || '',
     is_non_union: nonUnionEl?.checked || false,
+    no_cba: document.getElementById('no-cba-checkbox')?.checked || false,
   };
   // Always include experience_to_step so clearing all bands actually persists
   result.experience_to_step = stepBands;
