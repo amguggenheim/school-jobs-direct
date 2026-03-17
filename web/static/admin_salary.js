@@ -925,6 +925,12 @@ async function importSalaryData() {
     loadSalary(true);
     const importedDistrict = data.district_name || payload.district_name_override || payload.district_name || '';
     const importedYear = data.school_year || payload.school_year || '';
+    // Clear extraction state so old results don't linger
+    _lastExtractionResult = null;
+    document.getElementById('extraction-result').style.display = 'none';
+    document.getElementById('pdf-upload').value = '';
+    document.getElementById('pdf-filename').textContent = 'Choose PDF(s)…';
+
     if (importedDistrict) {
       switchTab('salary');
       setTimeout(() => openSalaryDetail(importedDistrict, importedYear), 400);
