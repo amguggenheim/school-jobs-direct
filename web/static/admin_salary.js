@@ -2141,7 +2141,23 @@ function _saveRename(thId, originalLane) {
   const th = document.querySelector('[data-lrp-id="' + thId + '"]');
   if (!th) return;
   const lanes = (th.dataset.lanes || '').split(',').filter(Boolean);
-  const newLane = lanes.find(l => l !== originalLane) || lanes[0] || originalLane;
+
+  // Multiple chips — just close the popup. The save button will duplicate
+  // each cell's value across all lane chips when saving to DB.
+  if (lanes.length > 1) {
+    document.querySelector('.lane-rename-popup')?.remove();
+    _detailDirty = true;
+    // Update all td data-lane attributes in this column to the primary lane
+    const colIdx = Array.from(th.parentElement.children).indexOf(th);
+    document.querySelectorAll('#salary-pivot-container tbody tr').forEach(tr => {
+      const td = tr.children[colIdx];
+      if (td) td.dataset.lane = lanes[0];
+    });
+    return;
+  }
+
+  // Single chip — do a server-side rename
+  const newLane = lanes[0] || originalLane;
   confirmLaneRename(originalLane, newLane);
 }
 
