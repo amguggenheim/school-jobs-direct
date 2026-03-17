@@ -1024,7 +1024,13 @@ async def admin_fix_rules(request: Request):
                 status_val = body["status"]
                 folder_val = body.get("set_folder", "")
                 exclude_year = body.get("exclude_year", "")
-                if exclude_year:
+                only_year = body.get("only_year", "")
+                if only_year:
+                    cur.execute(
+                        "UPDATE salary_rules SET status = %s, archive_folder = %s WHERE district_name = %s AND school_year = %s",
+                        (status_val, folder_val, district, only_year),
+                    )
+                elif exclude_year:
                     cur.execute(
                         "UPDATE salary_rules SET status = %s, archive_folder = %s WHERE district_name = %s AND school_year != %s",
                         (status_val, folder_val, district, exclude_year),
