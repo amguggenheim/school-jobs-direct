@@ -1192,6 +1192,8 @@ async def admin_salary_coverage(request: Request, _: None = Depends(require_admi
             "audit_cleared_at": (r.get("audit_overrides") or {}).get("audit_cleared_at"),
             "status": r.get("status") or "active",
             "archive_folder": r.get("archive_folder") or "",
+            "is_non_union": bool(r.get("is_non_union", False)),
+            "no_cba": bool(r.get("no_cba", False)),
         })
 
     try:
