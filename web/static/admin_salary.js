@@ -1080,7 +1080,7 @@ function _buildDraggableRow(d) {
   const maxEntry = d.max_entry_experience != null ? d.max_entry_experience : '–';
   const typeBadge = d.has_rules
     ? (d.is_non_union
-      ? '<span class="badge" style="background:#f0fff4;color:#276749;border:1px solid #9ae6b4;">Non-Union</span>'
+      ? '<span class="badge" style="background:#fef2f2;color:#991b1b;border:1px solid #fca5a5;">Non-Union</span>'
       : '<span class="badge" style="background:#ebf8ff;color:#2b6cb0;border:1px solid #90cdf4;">Union</span>')
     : '<span class="badge badge-gray">–</span>';
   const cbaBadge = d.no_cba

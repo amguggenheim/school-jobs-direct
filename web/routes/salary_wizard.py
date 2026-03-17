@@ -980,22 +980,46 @@ async def salary_set_status(
     return JSONResponse({"ok": True, "district_name": district_name, "status": status})
 
 
-@router.post("/api/admin/salary-debug/fix-folder")
-async def admin_fix_folder(request: Request):
-    """Temp: fix archive_folder for specific entries."""
+@router.post("/api/admin/salary-debug/fix-rules")
+async def admin_fix_rules(request: Request):
+    """Temp: batch-fix salary_rules fields."""
     body = await request.json()
     district = body.get("district_name", "")
-    folder = body.get("archive_folder", "")
     db = _get_app().db
+    results = {}
     def _fix():
         with db._cursor() as cur:
-            cur.execute(
-                "UPDATE salary_rules SET archive_folder = %s WHERE district_name = %s AND (archive_folder IS NULL OR archive_folder = '')",
-                (folder, district),
-            )
-            return cur.rowcount
-    count = await run_in_threadpool(_fix)
-    return JSONResponse({"ok": True, "updated": count})
+            # Fix archive_folder
+            folder = body.get("archive_folder")
+            if folder is not None:
+                cur.execute(
+                    "UPDATE salary_rules SET archive_folder = %s WHERE district_name = %s AND (archive_folder IS NULL OR archive_folder = '')",
+                    (folder, district),
+                )
+                results["archive_folder"] = cur.rowcount
+            # Fix is_non_union (with optional year filter)
+            if "is_non_union" in body:
+                val = body["is_non_union"]
+                min_year = body.get("min_year", "")
+                max_year = body.get("max_year", "")
+                if min_year and max_year:
+                    cur.execute(
+                        "UPDATE salary_rules SET is_non_union = %s WHERE district_name = %s AND school_year >= %s AND school_year <= %s",
+                        (val, district, min_year, max_year),
+                    )
+                elif min_year:
+                    cur.execute(
+                        "UPDATE salary_rules SET is_non_union = %s WHERE district_name = %s AND school_year >= %s",
+                        (val, district, min_year),
+                    )
+                else:
+                    cur.execute(
+                        "UPDATE salary_rules SET is_non_union = %s WHERE district_name = %s",
+                        (val, district),
+                    )
+                results["is_non_union"] = cur.rowcount
+    await run_in_threadpool(_fix)
+    return JSONResponse({"ok": True, "results": results})
 
 
 @router.get("/api/admin/salary-debug/{search}")
