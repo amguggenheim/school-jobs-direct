@@ -3328,10 +3328,22 @@ async function _permanentlyDelete(district, year) {
       `/api/admin/salary-wizard/district/${encodeURIComponent(district)}?school_year=${encodeURIComponent(year)}&permanent=true`,
       { method: 'DELETE', headers: { 'X-Admin-Key': adminKey } }
     );
-    if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    loadSalary(true);
+    if (!resp.ok) {
+      const detail = await resp.json().catch(() => ({}));
+      throw new Error(detail.detail || 'HTTP ' + resp.status);
+    }
+    // Remove from local data and re-render
+    if (_lastSalaryData) {
+      _lastSalaryData.districts = _lastSalaryData.districts.filter(
+        d => !(d.district_name === district && d.school_year === year)
+      );
+      renderSalary(_lastSalaryData);
+    }
+    showToast(`Deleted ${district} (${year})`, 'success');
   } catch(e) {
     alert('Delete failed: ' + e.message);
+    tabLoaded.salary = false;
+    loadSalary(true);
   }
 }
 
@@ -3340,17 +3352,29 @@ async function _emptyTrash() {
   const trashed = _lastSalaryData.districts.filter(d => d.status === 'trashed');
   if (!trashed.length) { alert('Trash is already empty.'); return; }
   if (!confirm(`Permanently delete ${trashed.length} item${trashed.length > 1 ? 's' : ''} from trash? This cannot be undone.`)) return;
+  let deleted = 0;
   try {
     for (const d of trashed) {
+      console.log('Deleting:', d.district_name, d.school_year);
       const resp = await fetch(
         `/api/admin/salary-wizard/district/${encodeURIComponent(d.district_name)}?school_year=${encodeURIComponent(d.school_year)}&permanent=true`,
         { method: 'DELETE', headers: { 'X-Admin-Key': adminKey } }
       );
-      if (!resp.ok) throw new Error(`Failed to delete ${d.district_name}: HTTP ${resp.status}`);
+      if (!resp.ok) {
+        const detail = await resp.json().catch(() => ({}));
+        console.error('Delete failed:', d.district_name, d.school_year, resp.status, detail);
+        throw new Error(`Failed to delete ${d.district_name} (${d.school_year}): ${detail.detail || resp.status}`);
+      }
+      const result = await resp.json();
+      console.log('Delete result:', result);
+      deleted++;
     }
+    showToast(`Permanently deleted ${deleted} item${deleted > 1 ? 's' : ''}`, 'success');
+    tabLoaded.salary = false;
     loadSalary(true);
   } catch(e) {
     alert('Empty trash failed: ' + e.message);
+    tabLoaded.salary = false;
     loadSalary(true);
   }
 }
