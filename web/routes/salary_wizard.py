@@ -1035,7 +1035,7 @@ async def admin_salary_debug(search: str, request: Request):
             return [dict(zip(cols, row)) for row in cur.fetchall()]
     try:
         results["rules"] = await run_in_threadpool(
-            _query, "SELECT district_name, school_year, status, archive_folder FROM salary_rules WHERE district_name ILIKE %s", (pattern,))
+            _query, "SELECT district_name, school_year, status, archive_folder, is_non_union, extra_rules->>'no_cba' as no_cba FROM salary_rules WHERE district_name ILIKE %s", (pattern,))
     except Exception as e:
         results["rules_error"] = str(e)
     try:
