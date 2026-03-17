@@ -215,12 +215,84 @@
     <h1>📊 OneBoard Analytics</h1>
 
     <div class="tabs">
-      <button class="tab-button active" onclick="switchTab('analytics')">Trends</button>
-      <button class="tab-button" onclick="switchTab('reports')">Reports</button>
+      <button class="tab-button active" onclick="switchTab('salary-trends')">Salary Trends</button>
+      <button class="tab-button" onclick="switchTab('job-trends')">Job Trends</button>
+      <button class="tab-button" onclick="switchTab('analytics')">Site Analytics</button>
     </div>
 
-    <!-- ANALYTICS TAB -->
-    <div id="analytics" class="tab-content active">
+    <!-- SALARY TRENDS TAB -->
+    <div id="salary-trends" class="tab-content active">
+      <div id="report-success" class="success" style="display: none;"></div>
+      <div id="report-error" class="error" style="display: none;"></div>
+
+      <!-- Longitudinal Salary Analysis -->
+      <div class="report-section">
+        <h2>Salary Longitudinal Analysis</h2>
+        <p>Cross-year salary trends for all districts: growth over time (CAGR), experience premium, education lane premium (BA vs MA+), competitiveness ranking, stipend comparison, and union vs non-union analysis.</p>
+        <div class="report-controls">
+          <button class="report-button" id="gen-longitudinal-btn" onclick="generateLongitudinalReport()">
+            Generate Report
+          </button>
+          <button class="btn-secondary" id="pdf-longitudinal-btn" onclick="downloadLongitudinalPDF()" disabled>
+            Download PDF
+          </button>
+        </div>
+        <div id="longitudinal-report-output" class="report-output" style="display:none;"></div>
+      </div>
+
+      <!-- Salary Report by Region -->
+      <div class="report-section">
+        <h2>State of Metro Salary Report</h2>
+        <p>Entry-level BA comparison, salary at 5/10/15 years for BA and MA lanes, salary ranges, stipend comparison (NBCT, bilingual, SpEd, hard-to-fill), union status, and top-paying districts.</p>
+        <div class="report-controls">
+          <select id="salary-region">
+            <option value="">Loading regions...</option>
+          </select>
+          <button class="report-button" id="gen-salary-btn" onclick="generateReport('salary')">
+            Generate Report
+          </button>
+          <button class="btn-secondary" id="pdf-salary-btn" onclick="downloadReportPDF('salary')" disabled>
+            Download PDF
+          </button>
+        </div>
+        <div id="salary-report-output" class="report-output" style="display:none;"></div>
+      </div>
+    </div>
+
+    <!-- JOB TRENDS TAB -->
+    <div id="job-trends" class="tab-content">
+      <!-- Jobs Report -->
+      <div class="report-section">
+        <h2>State of Metro Jobs Report</h2>
+        <p>Active postings by district, top role categories, posting velocity (7-day vs 30-day), fill rate proxy, and district-by-district breakdown.</p>
+        <div class="report-controls">
+          <select id="jobs-region">
+            <option value="">Loading regions...</option>
+          </select>
+          <button class="report-button" id="gen-jobs-btn" onclick="generateReport('jobs')">
+            Generate Report
+          </button>
+          <button class="btn-secondary" id="pdf-jobs-btn" onclick="downloadReportPDF('jobs')" disabled>
+            Download PDF
+          </button>
+        </div>
+        <div id="jobs-report-output" class="report-output" style="display:none;"></div>
+      </div>
+
+      <!-- Legacy combined report -->
+      <div class="report-section">
+        <h2>Combined Report (Legacy PDF)</h2>
+        <p>The original State of the Metro 2025-2026 combined jobs + salary PDF report.</p>
+        <div class="report-controls">
+          <button class="report-button" id="generate-report-btn" onclick="generateStateOfMetroReport()">
+            Generate & Download PDF
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SITE ANALYTICS TAB -->
+    <div id="analytics" class="tab-content">
       <div id="error" class="error" style="display: none;"></div>
       <div id="loading" class="loading">Loading analytics...</div>
 
@@ -259,74 +331,6 @@
       </div>
     </div>
     </div>
-
-    <!-- REPORTS TAB -->
-    <div id="reports" class="tab-content">
-      <div id="report-success" class="success" style="display: none;"></div>
-      <div id="report-error" class="error" style="display: none;"></div>
-
-      <!-- Jobs Report -->
-      <div class="report-section">
-        <h2>State of Metro Jobs Report</h2>
-        <p>Active postings by district, top role categories, posting velocity (7-day vs 30-day), fill rate proxy, and district-by-district breakdown.</p>
-        <div class="report-controls">
-          <select id="jobs-region">
-            <option value="">Loading regions...</option>
-          </select>
-          <button class="report-button" id="gen-jobs-btn" onclick="generateReport('jobs')">
-            Generate Report
-          </button>
-          <button class="btn-secondary" id="pdf-jobs-btn" onclick="downloadReportPDF('jobs')" disabled>
-            Download PDF
-          </button>
-        </div>
-        <div id="jobs-report-output" class="report-output" style="display:none;"></div>
-      </div>
-
-      <!-- Salary Report -->
-      <div class="report-section">
-        <h2>State of Metro Salary Report</h2>
-        <p>Entry-level BA comparison, salary at 5/10/15 years for BA and MA lanes, salary ranges, stipend comparison (NBCT, bilingual, SpEd, hard-to-fill), union status, and top-paying districts at each experience level.</p>
-        <div class="report-controls">
-          <select id="salary-region">
-            <option value="">Loading regions...</option>
-          </select>
-          <button class="report-button" id="gen-salary-btn" onclick="generateReport('salary')">
-            Generate Report
-          </button>
-          <button class="btn-secondary" id="pdf-salary-btn" onclick="downloadReportPDF('salary')" disabled>
-            Download PDF
-          </button>
-        </div>
-        <div id="salary-report-output" class="report-output" style="display:none;"></div>
-      </div>
-
-      <!-- Longitudinal Salary Analysis -->
-      <div class="report-section">
-        <h2>Salary Longitudinal Analysis</h2>
-        <p>Cross-year salary trends for all districts: growth over time (CAGR), experience premium, education lane premium (BA vs MA+), competitiveness ranking, stipend comparison, and union vs non-union analysis.</p>
-        <div class="report-controls">
-          <button class="report-button" id="gen-longitudinal-btn" onclick="generateLongitudinalReport()">
-            Generate Report
-          </button>
-          <button class="btn-secondary" id="pdf-longitudinal-btn" onclick="downloadLongitudinalPDF()" disabled>
-            Download PDF
-          </button>
-        </div>
-        <div id="longitudinal-report-output" class="report-output" style="display:none;"></div>
-      </div>
-
-      <!-- Legacy combined report -->
-      <div class="report-section">
-        <h2>Combined Report (Legacy PDF)</h2>
-        <p>The original State of the Metro 2025-2026 combined jobs + salary PDF report.</p>
-        <div class="report-controls">
-          <button class="report-button" id="generate-report-btn" onclick="generateStateOfMetroReport()">
-            Generate & Download PDF
-          </button>
-        </div>
-      </div>
-    </div>
   </div>
 
   <script>
@@ -338,7 +342,6 @@
       document.getElementById('error').style.display = 'block';
       document.getElementById('error').textContent = 'Missing admin key. Open the admin dashboard first.';
     } else {
-      loadAnalytics();
       loadRegions();
     }
 
@@ -353,6 +356,7 @@
         }
 
         const data = await response.json();
+        window._analyticsLoaded = true;
 
         document.getElementById('loading').style.display = 'none';
         document.getElementById('content').style.display = 'block';
@@ -397,6 +401,11 @@
 
       // Activate clicked button
       event.target.classList.add('active');
+
+      // Lazy-load analytics data
+      if (tabName === 'analytics' && !window._analyticsLoaded) {
+        loadAnalytics();
+      }
     }
 
     // ---- New report functions ----
