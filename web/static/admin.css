@@ -986,7 +986,7 @@ td[data-tip]:hover::after {
 
 /* ── Salary sub-tabs (Staged / Salary Calc / Archive) ── */
 .salary-subtab {
-  padding: 8px 18px;
+  padding: 10px 20px;
   font-size: 13px;
   font-weight: 600;
   color: #6b5c4d;
@@ -994,13 +994,18 @@ td[data-tip]:hover::after {
   border: none;
   border-bottom: 3px solid transparent;
   cursor: pointer;
-  transition: color .15s, border-color .15s;
+  transition: color .15s, border-color .15s, background .15s, outline .15s;
   margin-bottom: -2px;
+  border-radius: 6px 6px 0 0;
 }
 .salary-subtab:hover { color: #332e2a; }
 .salary-subtab.active {
   color: #3a5a78;
   border-bottom-color: #3a5a78;
+}
+.salary-subtab.drag-target {
+  outline: 2px dashed #90cdf4;
+  background: #ebf8ff;
 }
 
 /* Drag-and-drop styling */

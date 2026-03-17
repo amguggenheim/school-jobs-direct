@@ -1205,8 +1205,8 @@ function _onRowDragStart(e, row) {
   _dragScrollInterval = setInterval(() => {
     if (!_isDraggingRow) return;
     const y = _lastDragY;
-    const edge = 60;
-    const speed = 12;
+    const edge = 80;
+    const speed = 18;
     if (y < edge) {
       window.scrollBy(0, -speed);
     } else if (y > window.innerHeight - edge) {
@@ -1223,7 +1223,10 @@ function _onRowDragStart(e, row) {
 }
 
 let _lastDragY = 0;
-document.addEventListener('dragover', e => { _lastDragY = e.clientY; });
+document.addEventListener('dragover', e => {
+  _lastDragY = e.clientY;
+  if (_isDraggingRow) e.preventDefault(); // required for drop to work anywhere on page
+});
 
 function _onRowDragEnd(e, row) {
   _isDraggingRow = false;
@@ -1233,8 +1236,7 @@ function _onRowDragEnd(e, row) {
     tab.removeEventListener('dragover', _onTabDragOver);
     tab.removeEventListener('dragleave', _onTabDragLeave);
     tab.removeEventListener('drop', _onTabDrop);
-    tab.style.outline = '';
-    tab.style.background = '';
+    tab.classList.remove('drag-target');
   });
 }
 
@@ -1242,8 +1244,7 @@ function _onRowDragEnd(e, row) {
 function _onTabDragOver(e) {
   e.preventDefault();
   e.dataTransfer.dropEffect = 'move';
-  e.currentTarget.style.outline = '2px dashed #90cdf4';
-  e.currentTarget.style.background = '#ebf8ff';
+  e.currentTarget.classList.add('drag-target');
   // Auto-switch to this tab after a brief hover
   const tabName = e.currentTarget.dataset.subtab;
   if (tabName && _activeSalarySubtab !== tabName) {
@@ -1253,8 +1254,7 @@ function _onTabDragOver(e) {
   }
 }
 function _onTabDragLeave(e) {
-  e.currentTarget.style.outline = '';
-  e.currentTarget.style.background = '';
+  e.currentTarget.classList.remove('drag-target');
   if (e.currentTarget._switchTimer) { clearTimeout(e.currentTarget._switchTimer); e.currentTarget._switchTimer = null; }
 }
 function _onTabDrop(e) {
@@ -1678,7 +1678,7 @@ function renderPivotTable(data) {
   html += '<th class="step-col">Step</th>';
   for (const lane of lanes) {
     const laneJs = esc(lane).replace(/'/g, "\\'");
-    html += `<th data-lanes="${esc(lane)}" draggable="true" ondragstart="_colDragStart(event,this)" ondragover="_colDragOver(event,this)" ondragleave="_colDragLeave(this)" ondrop="_colDrop(event,this)" ondragend="_colDragEnd(this)" title="Double-click to manage lane tags · Drag to reorder columns" ondblclick="startLaneRename(this,'${laneJs}')" style="cursor:grab;"><span class="lane-badge-wrap" style="display:inline-flex;gap:3px;flex-wrap:wrap;justify-content:center;">${_renderLaneBadges(lane)}</span></th>`;
+    html += `<th data-lanes="${esc(lane)}" draggable="true" ondragstart="_colDragStart(event,this)" ondragover="_colDragOver(event,this)" ondragleave="_colDragLeave(this)" ondrop="_colDrop(event,this)" ondragend="_colDragEnd(this)" title="Double-click to manage lane tags · Drag to reorder columns" ondblclick="startLaneRename(this,'${laneJs}')" style="cursor:grab;"><span class="lane-badge-wrap" style="display:inline-flex;gap:3px;flex-wrap:wrap;justify-content:center;">${_renderLaneBadges(lane)}</span><button onclick="event.stopPropagation();startLaneRename(this.closest('th'),'${laneJs}')" style="display:block;margin:2px auto 0;background:none;border:none;cursor:pointer;font-size:10px;color:#90cdf4;padding:0;" title="Edit lane">✎</button></th>`;
   }
   html += '</tr></thead><tbody>';
 
