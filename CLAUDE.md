@@ -50,6 +50,7 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `web/routes/salary_wizard.py` | Salary wizard admin CRUD (import, rename, audit, history, overrides) |
 | `web/routes/salary.py` | Public + admin salary API routes |
 | `web/routes/analytics.py` | Analytics API endpoints |
+| `web/routes/reports.py` | Metro reports: Jobs, Salary, Longitudinal Analysis (HTML + PDF) |
 | `web/routes/artemis.py` | Artemis admin routes (CBA hunt, dig triggers, bulk dig resume) |
 | `web/routes/gemini.py` | Gemini extraction endpoints |
 | `web/services/gemini_extraction.py` | Gemini PDF → salary grid parsing + audit annotation |
