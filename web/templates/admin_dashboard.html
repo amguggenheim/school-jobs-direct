@@ -224,6 +224,28 @@
             <div id="trends-yoy-table" style="margin-bottom:20px;"></div>
           </div>
 
+          <!-- Salary Reports -->
+          <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;margin-top:20px;">
+            <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">State of Metro — Salary Reports</h3>
+            <p style="font-size:12px;color:#a89880;margin-bottom:14px;">Downloadable salary analysis reports</p>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <span style="font-size:13px;font-weight:600;color:#56493c;min-width:160px;">Salary Snapshot</span>
+                <select id="trends-salary-region" style="font-size:12px;padding:4px 8px;border:1px solid #d6cbbf;border-radius:4px;">
+                  <option value="">All Regions</option>
+                </select>
+                <button onclick="_genTrendReport('salary')" style="padding:4px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Generate</button>
+                <button onclick="_dlTrendReportPdf('salary')" id="trends-salary-pdf" disabled style="padding:4px 14px;font-size:12px;background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;cursor:pointer;">PDF</button>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <span style="font-size:13px;font-weight:600;color:#56493c;min-width:160px;">Longitudinal Analysis</span>
+                <button onclick="_genTrendReport('longitudinal')" style="padding:4px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Generate</button>
+                <button onclick="_dlTrendReportPdf('longitudinal')" id="trends-longitudinal-pdf" disabled style="padding:4px 14px;font-size:12px;background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;cursor:pointer;">PDF</button>
+              </div>
+            </div>
+            <div id="trends-salary-report-output" style="display:none;margin-top:12px;border:1px solid #d6cbbf;border-radius:8px;overflow:auto;max-height:500px;background:#fff;"></div>
+          </div>
+
           <!-- ═══════════════════════════════════════════ -->
           <!-- SECTION 2: JOB MARKET                      -->
           <!-- ═══════════════════════════════════════════ -->
@@ -310,6 +332,20 @@
                 </div>
               </div>
             </div>
+          </div>
+
+          <!-- Jobs Report -->
+          <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;margin-top:20px;">
+            <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">State of Metro — Jobs Report</h3>
+            <p style="font-size:12px;color:#a89880;margin-bottom:14px;">Posting counts, top roles, velocity, fill rate</p>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <select id="trends-jobs-region" style="font-size:12px;padding:4px 8px;border:1px solid #d6cbbf;border-radius:4px;">
+                <option value="">All Regions</option>
+              </select>
+              <button onclick="_genTrendReport('jobs')" style="padding:4px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Generate</button>
+              <button onclick="_dlTrendReportPdf('jobs')" id="trends-jobs-pdf" disabled style="padding:4px 14px;font-size:12px;background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;cursor:pointer;">PDF</button>
+            </div>
+            <div id="trends-jobs-report-output" style="display:none;margin-top:12px;border:1px solid #d6cbbf;border-radius:8px;overflow:auto;max-height:500px;background:#fff;"></div>
           </div>
 
         </div>

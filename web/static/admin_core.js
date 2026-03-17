@@ -1656,6 +1656,87 @@ function _renderCalibReport(r) {
   return note + badges + jsonBlock + wordsSection + nmSection + ksSection + fnSection;
 }
 
+// ── State of Metro report generators (Trends tab) ────────────────────────
+
+async function _loadTrendRegions() {
+  try {
+    const resp = await fetch('/api/admin/reports/regions', { headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const regions = data.regions || [];
+    for (const selId of ['trends-salary-region', 'trends-jobs-region']) {
+      const sel = document.getElementById(selId);
+      if (!sel) continue;
+      sel.innerHTML = '<option value="">All Regions</option>' +
+        regions.map(r => `<option value="${r}">${r}</option>`).join('');
+    }
+  } catch(e) { console.warn('Failed to load report regions:', e); }
+}
+
+async function _genTrendReport(type) {
+  const regionEl = document.getElementById(type === 'jobs' ? 'trends-jobs-region' : 'trends-salary-region');
+  const region = regionEl?.value || '';
+  const outputEl = document.getElementById(type === 'jobs' ? 'trends-jobs-report-output' : 'trends-salary-report-output');
+  if (!outputEl) return;
+
+  outputEl.style.display = 'block';
+  outputEl.innerHTML = '<p style="padding:20px;color:#8c7a64;">Generating report...</p>';
+
+  try {
+    const endpoint = type === 'longitudinal'
+      ? '/api/admin/reports/salary-longitudinal'
+      : `/api/admin/reports/metro-${type}?region=${encodeURIComponent(region)}`;
+    const resp = await fetch(endpoint, { headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const html = await resp.text();
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText = 'width:100%;min-height:500px;border:none;';
+    outputEl.innerHTML = '';
+    outputEl.appendChild(iframe);
+    iframe.contentDocument.open();
+    iframe.contentDocument.write(html);
+    iframe.contentDocument.close();
+    // Auto-resize
+    setTimeout(() => { iframe.style.height = iframe.contentDocument.body.scrollHeight + 20 + 'px'; }, 500);
+    // Enable PDF button
+    const pdfBtn = document.getElementById(`trends-${type}-pdf`);
+    if (pdfBtn) pdfBtn.disabled = false;
+  } catch(e) {
+    outputEl.innerHTML = `<p style="padding:20px;color:#c53030;">Report failed: ${e.message}</p>`;
+  }
+}
+
+async function _dlTrendReportPdf(type) {
+  const regionEl = document.getElementById(type === 'jobs' ? 'trends-jobs-region' : 'trends-salary-region');
+  const region = regionEl?.value || '';
+  const endpoint = type === 'longitudinal'
+    ? '/api/admin/reports/salary-longitudinal/pdf'
+    : `/api/admin/reports/metro-${type}/pdf?region=${encodeURIComponent(region)}`;
+  try {
+    const resp = await fetch(endpoint, { headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const blob = await resp.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `oneboard-${type}-report.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  } catch(e) { alert('PDF download failed: ' + e.message); }
+}
+
+// Load regions when trends tab is opened
+if (typeof _trendsRegionsLoaded === 'undefined') {
+  window._trendsRegionsLoaded = false;
+  const _origInitTrends = window.initTrendsPanel;
+  window.initTrendsPanel = function() {
+    if (_origInitTrends) _origInitTrends();
+    if (!_trendsRegionsLoaded) { _loadTrendRegions(); _trendsRegionsLoaded = true; }
+  };
+}
+
 // ── Utility ───────────────────────────────────────────────────────────────
 function esc(str) {
   if (!str) return '';
