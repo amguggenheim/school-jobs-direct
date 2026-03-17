@@ -1271,7 +1271,18 @@ function _onTabDrop(e) {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
     body: JSON.stringify({ status: targetStatus, school_year: payload.school_year, archive_folder: '' }),
-  }).then(r => { if (r.ok) { tabLoaded.salary = false; loadSalary(true); } });
+  }).then(r => {
+    if (!r.ok) return;
+    // Update local data and re-render instantly (no server round-trip)
+    if (_lastSalaryData) {
+      const dist = _lastSalaryData.districts.find(
+        d => d.district_name === payload.district_name && d.school_year === payload.school_year
+      );
+      if (dist) { dist.status = targetStatus; dist.archive_folder = ''; }
+      renderSalary(_lastSalaryData);
+    }
+    switchSalarySubtab(tabName);
+  });
 }
 
 function _onSubtabDragOver(e) {
@@ -3346,6 +3357,16 @@ async function _emptyTrash() {
 
 // ── District Aliases (Feature 3) ──────────────────────────────────────────
 let _aliasesLoaded = false;
+let _aliasCollapsed = true;
+
+function _toggleAliasPanel() {
+  _aliasCollapsed = !_aliasCollapsed;
+  const panel = document.getElementById('alias-panel');
+  const icon = document.getElementById('alias-collapse-icon');
+  if (panel) panel.style.display = _aliasCollapsed ? 'none' : '';
+  if (icon) icon.style.transform = _aliasCollapsed ? 'rotate(-90deg)' : '';
+  if (!_aliasCollapsed && !_aliasesLoaded) _loadAliases();
+}
 
 async function _loadAliases() {
   try {
@@ -3353,16 +3374,19 @@ async function _loadAliases() {
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const data = await resp.json();
     const aliases = data.aliases || {};
+    const count = Object.keys(aliases).length;
+    const countEl = document.getElementById('alias-count');
+    if (countEl) countEl.textContent = `(${count})`;
     const tbody = document.getElementById('alias-table-body');
-    if (!Object.keys(aliases).length) {
-      tbody.innerHTML = '<tr><td colspan="3" style="color:#888;padding:6px 8px;">No aliases configured.</td></tr>';
+    if (!count) {
+      tbody.innerHTML = '<tr><td colspan="3" class="section-empty">No aliases configured.</td></tr>';
       return;
     }
     tbody.innerHTML = Object.entries(aliases).sort((a, b) => a[0].localeCompare(b[0])).map(([alias, canonical]) =>
       `<tr>
-        <td style="padding:4px 8px;border-bottom:1px solid #eee;">${esc(alias)}</td>
-        <td style="padding:4px 8px;border-bottom:1px solid #eee;">${esc(canonical)}</td>
-        <td style="padding:4px 8px;border-bottom:1px solid #eee;">
+        <td>${esc(alias)}</td>
+        <td>${esc(canonical)}</td>
+        <td>
           <button onclick="_deleteAlias('${esc(alias).replace(/'/g, "\\'")}')" style="padding:2px 8px;font-size:11px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">Del</button>
         </td>
       </tr>`
