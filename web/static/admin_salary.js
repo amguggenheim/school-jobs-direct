@@ -1083,9 +1083,9 @@ function _buildDraggableRow(d) {
       ? '<span class="badge" style="background:#f0fff4;color:#276749;border:1px solid #9ae6b4;">Non-Union</span>'
       : '<span class="badge" style="background:#ebf8ff;color:#2b6cb0;border:1px solid #90cdf4;">Union</span>')
     : '<span class="badge badge-gray">–</span>';
-  const cbaBadge = d.has_cba
-    ? ''
-    : '<span class="badge" style="background:#fffbeb;color:#92400e;border:1px solid #fde68a;font-size:10px;">No CBA</span>';
+  const cbaBadge = d.no_cba
+    ? '<span class="badge" style="background:#fffbeb;color:#92400e;border:1px solid #fde68a;font-size:10px;">No CBA</span>'
+    : '';
   const rulesBadge = typeBadge + (cbaBadge ? ' ' + cbaBadge : '');
 
   let auditBadge;
@@ -1566,6 +1566,8 @@ async function openSalaryDetail(districtName, schoolYear = '', { pushState = tru
     renderSourceFiles(_currentRules);
     renderHistoryList(histData.snapshots || []);
     _renderCbaNotesLinks(_currentRules.cba_pdf_key, _currentRules.notes || '');
+    // Reset dirty flag AFTER all rendering — oninput handlers fire during render
+    _detailDirty = false;
   } catch(e) {
     document.getElementById('salary-pivot-container').innerHTML = '';
     document.getElementById('detail-rules').innerHTML = '';
