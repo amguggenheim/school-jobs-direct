@@ -2895,7 +2895,7 @@ class PostgresDB:
                AND sr.school_year   = ss.school_year
             GROUP BY ss.district_name, ss.school_year, sr.district_name,
                      sr.max_entry_experience, sr.notes, sr.updated_at, sr.audit_overrides,
-                     sr.status, sr.archive_folder, sr.is_non_union, sr.stipends
+                     sr.status, sr.archive_folder, sr.is_non_union, sr.stipends, sr.extra_rules
             ORDER BY ss.district_name;
         """
         with self._cursor() as cur:
