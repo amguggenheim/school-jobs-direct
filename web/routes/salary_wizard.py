@@ -1019,6 +1019,22 @@ async def admin_fix_rules(request: Request):
                         (val, district),
                     )
                 results["is_non_union"] = cur.rowcount
+            # Fix status (with optional year filter)
+            if "status" in body:
+                status_val = body["status"]
+                folder_val = body.get("set_folder", "")
+                exclude_year = body.get("exclude_year", "")
+                if exclude_year:
+                    cur.execute(
+                        "UPDATE salary_rules SET status = %s, archive_folder = %s WHERE district_name = %s AND school_year != %s",
+                        (status_val, folder_val, district, exclude_year),
+                    )
+                else:
+                    cur.execute(
+                        "UPDATE salary_rules SET status = %s, archive_folder = %s WHERE district_name = %s",
+                        (status_val, folder_val, district),
+                    )
+                results["status"] = cur.rowcount
     await run_in_threadpool(_fix)
     return JSONResponse({"ok": True, "results": results})
 
