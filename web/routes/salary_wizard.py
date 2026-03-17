@@ -972,6 +972,24 @@ async def salary_set_status(
     return JSONResponse({"ok": True, "district_name": district_name, "status": status})
 
 
+@router.post("/api/admin/salary-debug/fix-folder")
+async def admin_fix_folder(request: Request):
+    """Temp: fix archive_folder for specific entries."""
+    body = await request.json()
+    district = body.get("district_name", "")
+    folder = body.get("archive_folder", "")
+    db = _get_app().db
+    def _fix():
+        with db._cursor() as cur:
+            cur.execute(
+                "UPDATE salary_rules SET archive_folder = %s WHERE district_name = %s AND (archive_folder IS NULL OR archive_folder = '')",
+                (folder, district),
+            )
+            return cur.rowcount
+    count = await run_in_threadpool(_fix)
+    return JSONResponse({"ok": True, "updated": count})
+
+
 @router.get("/api/admin/salary-debug/{search}")
 async def admin_salary_debug(search: str, request: Request):
     """Temporary debug endpoint to inspect salary data for a district."""

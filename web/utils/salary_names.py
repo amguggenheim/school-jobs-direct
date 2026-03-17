@@ -22,6 +22,12 @@ _SALARY_NAME_ALIASES: dict[str, str] = {
     "douglas county schools": "Douglas County SD",
     "douglas county school district re-1": "Douglas County SD",
     "douglas county re-1": "Douglas County SD",
+    # Eagle County
+    "eagle county school district": "Eagle County Schools RE-50J",
+    "eagle county schools": "Eagle County Schools RE-50J",
+    "eagle county sd": "Eagle County Schools RE-50J",
+    "eagle county school district re-50j": "Eagle County Schools RE-50J",
+    "eagle county re-50j": "Eagle County Schools RE-50J",
 }
 
 # Lane name aliases: maps common PDF variants → canonical lane names.
