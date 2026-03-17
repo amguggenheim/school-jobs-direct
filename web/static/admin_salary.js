@@ -1127,8 +1127,11 @@ function _buildDraggableRow(d) {
 }
 
 function _renderArchiveTree(archived) {
+  // Sort all archived items chronologically (newest first)
+  const chronoSort = (a, b) => (b.school_year || '').localeCompare(a.school_year || '');
+
   // Unfiled items (no archive_folder)
-  const unfiled = archived.filter(d => !d.archive_folder);
+  const unfiled = archived.filter(d => !d.archive_folder).sort(chronoSort);
   _renderSalaryTable('salary-archived-unfiled-body', unfiled, 'archived');
 
   // Folder sections
@@ -1140,7 +1143,7 @@ function _renderArchiveTree(archived) {
   const allFolders = [...new Set([..._archiveFolders, ...dataFolders])].sort();
 
   container.innerHTML = allFolders.map(folder => {
-    const folderItems = archived.filter(d => d.archive_folder === folder);
+    const folderItems = archived.filter(d => d.archive_folder === folder).sort(chronoSort);
     const collapsed = _collapsedFolders[folder] ? 'collapsed' : '';
     const folderId = 'archive-folder-' + folder.replace(/[^a-zA-Z0-9]/g, '_');
     return `
