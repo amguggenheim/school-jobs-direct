@@ -1152,7 +1152,15 @@ function _buildDraggableRow(d) {
     <td>${rulesBadge}</td>
     <td>${auditBadge}</td>
     <td style="font-size:11px;color:#6b5c4d;white-space:nowrap;">${esc(d.updated_at || '—')}</td>
-    <td><span style="color:#3a5a78;font-size:12px;white-space:nowrap;">View →</span></td>
+    <td style="white-space:nowrap;">
+      <select onchange="_moveRow(this,'${distNameJs}','${yearJs}')" onclick="event.stopPropagation()" style="font-size:11px;padding:2px 4px;border:1px solid #d6cbbf;border-radius:4px;background:#fff;color:#56493c;cursor:pointer;">
+        <option value="">Move…</option>
+        <option value="staged">Staged</option>
+        <option value="active">Production</option>
+        <option value="archived">Archive…</option>
+        <option value="trashed">Trash</option>
+      </select>
+    </td>
   </tr>`;
 }
 
@@ -1227,6 +1235,92 @@ function switchSalarySubtab(name) {
 // ── Drag-and-drop ─────────────────────────────────────────────────────────
 let _dragScrollInterval = null;
 let _isDraggingRow = false;
+
+async function _moveRow(select, district, year) {
+  const status = select.value;
+  if (!status) return;
+  select.value = ''; // reset dropdown
+
+  let folder = '';
+  if (status === 'archived') {
+    folder = await _pickArchiveFolderInline(district);
+    if (folder === null) return; // cancelled
+  }
+
+  try {
+    const resp = await fetch(
+      `/api/admin/salary-wizard/district/${encodeURIComponent(district)}/status`,
+      { method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+        body: JSON.stringify({ status, school_year: year, archive_folder: folder }) }
+    );
+    if (!resp.ok) { const d = await resp.json().catch(() => ({})); throw new Error(d.detail || resp.status); }
+    if (_lastSalaryData) {
+      const dist = _lastSalaryData.districts.find(
+        d => d.district_name === district && d.school_year === year
+      );
+      if (dist) { dist.status = status; dist.archive_folder = folder; }
+      renderSalary(_lastSalaryData);
+    }
+  } catch(err) { alert('Move failed: ' + err.message); }
+}
+
+function _pickArchiveFolderInline(districtName) {
+  return new Promise(resolve => {
+    // Build folder list from current data
+    const folders = [...new Set([
+      ..._archiveFolders,
+      ...(_lastSalaryData?.districts || []).filter(d => d.archive_folder).map(d => d.archive_folder),
+    ])].sort();
+
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.3);z-index:1000;display:flex;align-items:center;justify-content:center;';
+
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#fff;border-radius:10px;padding:20px;min-width:320px;max-width:400px;box-shadow:0 8px 30px rgba(0,0,0,0.2);font-family:Newsreader,Georgia,serif;';
+
+    let html = `<div style="font-size:15px;font-weight:600;color:#3a5a78;margin-bottom:12px;">Archive Folder</div>`;
+    html += `<input id="_folder-input" type="text" placeholder="Type folder name…" list="_folder-list" style="width:100%;padding:8px 10px;border:1px solid #d6cbbf;border-radius:6px;font-size:14px;font-family:Newsreader,Georgia,serif;margin-bottom:8px;">`;
+    html += `<datalist id="_folder-list">${folders.map(f => `<option value="${f}">`).join('')}</datalist>`;
+
+    if (folders.length) {
+      html += `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px;">`;
+      for (const f of folders) {
+        html += `<button onclick="document.getElementById('_folder-input').value='${f.replace(/'/g, "\\'")}'" style="padding:3px 10px;font-size:12px;background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;cursor:pointer;">${f}</button>`;
+      }
+      html += `</div>`;
+    }
+
+    html += `<div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button id="_folder-cancel" style="padding:6px 16px;font-size:13px;background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;border-radius:6px;cursor:pointer;">Cancel</button>
+      <button id="_folder-ok" style="padding:6px 16px;font-size:13px;background:#3a5a78;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;">Move to Archive</button>
+    </div>`;
+
+    box.innerHTML = html;
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+
+    const input = document.getElementById('_folder-input');
+    input.focus();
+    // Default to district name
+    input.value = districtName || '';
+
+    document.getElementById('_folder-ok').onclick = () => {
+      const val = input.value.trim();
+      overlay.remove();
+      resolve(val);
+    };
+    document.getElementById('_folder-cancel').onclick = () => {
+      overlay.remove();
+      resolve(null);
+    };
+    input.onkeydown = e => {
+      if (e.key === 'Enter') document.getElementById('_folder-ok').click();
+      if (e.key === 'Escape') document.getElementById('_folder-cancel').click();
+    };
+    overlay.onclick = e => { if (e.target === overlay) { overlay.remove(); resolve(null); } };
+  });
+}
 
 function _onRowDragStart(e, row) {
   _isDraggingRow = true;
