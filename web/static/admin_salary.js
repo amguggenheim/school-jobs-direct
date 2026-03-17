@@ -360,7 +360,7 @@ async function extractCBARules() {
     _cbaExtractAbort = null;
     if (err.name === 'AbortError') return; // cancelled by user
     setProgress(0, '');
-    errEl.textContent = 'CBA extraction failed: ' + err.message;
+    errEl.innerHTML = 'CBA extraction failed: ' + err.message + ' <button onclick="this.parentElement.style.display=\'none\';extractCBARules()" style="margin-left:8px;padding:3px 12px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Retry</button>';
     errEl.style.display = 'block';
   } finally {
     loadEl.style.display = 'none';
@@ -681,7 +681,7 @@ async function extractSalaryPDF() {
     if (_salaryExtractSim) { clearInterval(_salaryExtractSim); _salaryExtractSim = null; }
     loading.style.display = 'none';
     errBox.style.display = 'block';
-    errBox.textContent = e.message;
+    errBox.innerHTML = e.message + ' <button onclick="this.parentElement.style.display=\'none\';extractSalaryPDF()" style="margin-left:8px;padding:3px 12px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Retry</button>';
   } finally {
     extractBtn.disabled = false;
   }
