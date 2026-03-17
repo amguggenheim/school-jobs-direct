@@ -1078,11 +1078,15 @@ function _buildDraggableRow(d) {
     : '–';
   const maxExp = d.max_experience != null ? d.max_experience + ' yrs' : '–';
   const maxEntry = d.max_entry_experience != null ? d.max_entry_experience : '–';
-  const rulesBadge = d.has_rules
+  const typeBadge = d.has_rules
     ? (d.is_non_union
       ? '<span class="badge" style="background:#f0fff4;color:#276749;border:1px solid #9ae6b4;">Non-Union</span>'
       : '<span class="badge" style="background:#ebf8ff;color:#2b6cb0;border:1px solid #90cdf4;">Union</span>')
     : '<span class="badge badge-gray">–</span>';
+  const cbaBadge = d.has_cba
+    ? ''
+    : '<span class="badge" style="background:#fffbeb;color:#92400e;border:1px solid #fde68a;font-size:10px;">No CBA</span>';
+  const rulesBadge = typeBadge + (cbaBadge ? ' ' + cbaBadge : '');
 
   let auditBadge;
   if (d.audit_cleared_at) {

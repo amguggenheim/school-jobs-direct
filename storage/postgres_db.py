@@ -2884,7 +2884,10 @@ class PostgresDB:
                 sr.audit_overrides,
                 COALESCE(sr.status, 'active') AS status,
                 COALESCE(sr.archive_folder, '') AS archive_folder,
-                COALESCE(sr.is_non_union, FALSE) AS is_non_union
+                COALESCE(sr.is_non_union, FALSE) AS is_non_union,
+                CASE WHEN sr.max_entry_experience IS NOT NULL
+                       OR (sr.stipends IS NOT NULL AND sr.stipends != '{}'::jsonb)
+                     THEN TRUE ELSE FALSE END AS has_cba
             FROM salary_schedules ss
             LEFT JOIN salary_rules sr
                 ON sr.district_name = ss.district_name
