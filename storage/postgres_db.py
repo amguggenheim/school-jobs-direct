@@ -2781,18 +2781,32 @@ class PostgresDB:
             )
 
     def set_salary_status(
-        self, district_name: str, school_year: str, status: str, archive_folder: str = ""
+        self, district_name: str, school_year: str, status: str, archive_folder: str = None
     ) -> None:
-        """Move a district+year between staged/active/archived."""
+        """Move a district+year between staged/active/archived.
+
+        archive_folder=None preserves the existing folder (used by import to avoid wiping it).
+        archive_folder="" explicitly clears the folder.
+        archive_folder="FolderName" sets a specific folder.
+        """
         if status not in ("staged", "active", "archived", "trashed"):
             raise ValueError(f"Invalid status: {status}")
         with self._cursor() as cur:
-            cur.execute(
-                """UPDATE salary_rules
-                   SET status = %s, archive_folder = %s, updated_at = NOW()
-                   WHERE district_name = %s AND school_year = %s""",
-                (status, archive_folder if status == "archived" else "", district_name, school_year),
-            )
+            if archive_folder is not None:
+                cur.execute(
+                    """UPDATE salary_rules
+                       SET status = %s, archive_folder = %s, updated_at = NOW()
+                       WHERE district_name = %s AND school_year = %s""",
+                    (status, archive_folder if status == "archived" else "", district_name, school_year),
+                )
+            else:
+                # Preserve existing archive_folder
+                cur.execute(
+                    """UPDATE salary_rules
+                       SET status = %s, updated_at = NOW()
+                       WHERE district_name = %s AND school_year = %s""",
+                    (status, district_name, school_year),
+                )
 
     def get_archive_folders(self) -> List[str]:
         """Return distinct archive folder names."""
