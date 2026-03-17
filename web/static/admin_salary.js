@@ -512,6 +512,30 @@ function _copyCBAToNotes() {
 
 // ── end CBA Rules Extraction ───────────────────────────────────────────
 
+// ── Manual PDF delete ──────────────────────────────────────────────────
+
+async function _deleteSourcePdf() {
+  if (!confirm('Remove the attached salary schedule PDF?')) return;
+  if (!_currentRules) return;
+  _currentRules.source_url = '';
+  renderSourceFiles(_currentRules);
+  if (_currentDistrict && _currentSchoolYear) {
+    await fetch(`/api/admin/salary-wizard/district/${encodeURIComponent(_currentDistrict)}/source-url`, {
+      method: 'PATCH',
+      headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ school_year: _currentSchoolYear, source_url: '' }),
+    });
+  }
+}
+
+async function _deleteCbaPdf() {
+  if (!confirm('Remove the attached CBA PDF?')) return;
+  if (!_currentRules) return;
+  _currentRules.cba_pdf_key = '';
+  renderSourceFiles(_currentRules);
+  _detailDirty = true;
+}
+
 // ── Manual PDF attach (topbar 📎 buttons) ──────────────────────────────
 
 async function _attachSourcePdf(input) {
@@ -2959,20 +2983,21 @@ function renderSourceFiles(rules) {
   // Close panel if district changed and no PDF
   if (!srcHref) closePdfCompare();
 
-  const row = (icon, label, href, attachHandler) => `
+  const row = (icon, label, href, attachHandler, deleteHandler) => `
     <div style="display:flex;align-items:center;gap:10px;padding:9px 12px;background:#f5f0eb;border:1px solid #d6cbbf;border-radius:6px;">
       <span style="font-size:13px;font-weight:600;color:#56493c;min-width:130px;">${icon} ${label}</span>
       ${href
-        ? `<a href="${href}" target="_blank" style="font-size:12px;color:#3a5a78;text-decoration:underline;">View PDF</a>`
+        ? `<a href="${href}" target="_blank" style="font-size:12px;color:#3a5a78;text-decoration:underline;">View PDF</a>
+           <button onclick="${deleteHandler}()" style="font-size:11px;padding:2px 8px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">✕ Remove</button>`
         : '<span style="font-size:12px;color:#8c7a64;">Not attached</span>'}
       <label style="margin-left:auto;cursor:pointer;padding:3px 10px;font-size:12px;background:#fff;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;white-space:nowrap;">
-        📎 Attach PDF
+        📎 ${href ? 'Replace' : 'Attach'} PDF
         <input type="file" accept=".pdf" style="display:none;" onchange="${attachHandler}(this)">
       </label>
     </div>`;
   el.innerHTML = `<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
-    ${row('📄', 'Salary Schedule', srcHref, '_attachSourcePdf')}
-    ${row('📋', 'CBA', cbaHref, '_attachCbaPdf')}
+    ${row('📄', 'Salary Schedule', srcHref, '_attachSourcePdf', '_deleteSourcePdf')}
+    ${row('📋', 'CBA', cbaHref, '_attachCbaPdf', '_deleteCbaPdf')}
   </div>`;
 }
 
