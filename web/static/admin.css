@@ -561,8 +561,8 @@ tr:last-child td { border-bottom: none; }
   min-width: 100%;
 }
 .salary-pivot th {
-  background: #241f1c;
-  color: #d6cbbf;
+  background: #3a5a78;
+  color: #e8eef4;
   padding: 9px 12px;
   font-size: 11px;
   font-weight: 700;
@@ -577,7 +577,7 @@ tr:last-child td { border-bottom: none; }
   left: 0;
   z-index: 3;
   min-width: 64px;
-  background: #241f1c;
+  background: #3a5a78;
 }
 .salary-pivot td {
   padding: 0;

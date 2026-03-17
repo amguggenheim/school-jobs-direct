@@ -1080,7 +1080,7 @@ function _buildDraggableRow(d) {
   const maxEntry = d.max_entry_experience != null ? d.max_entry_experience : '–';
   const typeBadge = d.has_rules
     ? (d.is_non_union
-      ? '<span class="badge" style="background:#fef2f2;color:#991b1b;border:1px solid #fca5a5;">Non-Union</span>'
+      ? '<span class="badge" style="background:#f5f3ff;color:#6b21a8;border:1px solid #c4b5fd;">Non-Union</span>'
       : '<span class="badge" style="background:#ebf8ff;color:#2b6cb0;border:1px solid #90cdf4;">Union</span>')
     : '<span class="badge badge-gray">–</span>';
   const cbaBadge = d.no_cba
@@ -1904,7 +1904,7 @@ const _STANDARD_LANES = [
 // Render comma-separated lane names as styled chip badges
 function _renderLaneBadges(lanesStr) {
   return (lanesStr || '').split(',').filter(Boolean).map(l =>
-    `<span style="display:inline-block;background:#f4f6ee;color:#3a5a78;border:1px solid #bee3f8;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:600;white-space:nowrap;">${esc(l)}</span>`
+    `<span style="display:inline-block;background:rgba(255,255,255,0.2);color:#fff;border:1px solid rgba(255,255,255,0.35);border-radius:4px;padding:1px 6px;font-size:11px;font-weight:600;white-space:nowrap;">${esc(l)}</span>`
   ).join(' ');
 }
 
