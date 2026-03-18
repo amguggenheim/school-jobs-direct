@@ -32,7 +32,7 @@ _REPORT_CSS = """
     body { font-family: 'Newsreader', Georgia, serif; color: #44403c; line-height: 1.6; }
     .page { max-width: 8.5in; margin: 0 auto; padding: 0.5in; page-break-after: always; }
     .cover { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; height: 10in; background: linear-gradient(135deg, #3a5a78 0%, #2d4760 100%); color: white; }
-    .cover h1 { font-family: 'Playfair Display', Georgia, serif; font-size: 48px; margin-bottom: 20px; }
+    .cover h1 { font-family: 'Playfair Display', Georgia, serif; font-size: 48px; margin-bottom: 20px; color: white; border: none; }
     .cover p { font-size: 18px; margin-bottom: 10px; }
     h1 { font-family: 'Playfair Display', Georgia, serif; font-size: 28px; color: #3a5a78; margin-top: 30px; margin-bottom: 15px; border-bottom: 2px solid #d6cbbf; padding-bottom: 10px; }
     h2 { font-family: 'Playfair Display', Georgia, serif; font-size: 18px; color: #44403c; margin-top: 20px; margin-bottom: 12px; }
