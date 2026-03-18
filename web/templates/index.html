@@ -143,6 +143,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Newsreader:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <link rel="stylesheet" href="/static/style.css?v={{ sv }}">
 </head>
 <body>
@@ -166,7 +168,7 @@
         <button type="button" class="nav-link" data-view="add-district" onclick="showView('add-district')">Add District</button>
         <button type="button" class="nav-link" data-view="faq" onclick="showView('faq')">FAQ & Contact</button>
         <a href="/salary-calculator" class="nav-link">Salary & ROI</a>
-        <a href="/our-data" class="nav-link">Our Data</a>
+        <button type="button" class="nav-link" data-view="data" onclick="showView('data')">Our Data</button>
       </div>
       <button class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle menu">
         <span></span><span></span><span></span>
@@ -395,7 +397,7 @@
       </details>
 
       <h3 class="faq-category-heading" style="margin-top: 40px;">Data Integrity &amp; Methodology</h3>
-      <p style="color:#6b5c4d;font-size:14px;margin-bottom:16px;">For detailed information about data sources, extraction methodology, and quality assurance, visit the <a href="/our-data" style="color:#3a5a78;font-weight:600;">Our Data</a> page.</p>
+      <p style="color:#6b5c4d;font-size:14px;margin-bottom:16px;">For detailed information about data sources, extraction methodology, and quality assurance, visit the <a href="#" onclick="showView('data');return false;" style="color:#3a5a78;font-weight:600;">Our Data</a> page.</p>
 
       <details class="faq-item">
         <summary>What if the data for my district is wrong?</summary>
@@ -509,6 +511,222 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- View 7: Our Data -->
+  <div id="view-data" class="view" style="display:none">
+
+<!-- ── Hero ── -->
+<div class="data-hero">
+  <h1>A salary and job <span>database</span> for Colorado schools</h1>
+  <p>Salary schedules sourced from collective bargaining agreements, board-adopted pay scales, and non-union compensation plans. Job postings aggregated daily from 39 district career pages. Each salary year is human-audited before publication.</p>
+</div>
+
+<!-- ── Stats ── -->
+<div class="data-stats-bar">
+  <div class="data-stat"><div class="data-stat-value">23</div><div class="data-stat-desc">School Districts</div></div>
+  <div class="data-stat"><div class="data-stat-value">112</div><div class="data-stat-desc">District-Years of Salary Data</div></div>
+  <div class="data-stat"><div class="data-stat-value">21.5K</div><div class="data-stat-desc">Data Points</div></div>
+  <div class="data-stat"><div class="data-stat-value">82%</div><div class="data-stat-desc">CO Teacher Coverage</div></div>
+</div>
+
+<div class="data-content">
+
+  <!-- ── Coverage Map ── -->
+  <div class="data-section-header">
+    <h2>What's covered</h2>
+    <p>23 Colorado school districts. Up to 12 years of salary history archived and queryable. 82% of the state's teachers.</p>
+  </div>
+
+  <div class="data-map-wrap">
+    <div id="data-map"></div>
+    <div class="data-map-legend">
+      <span><span class="data-map-legend-dot" style="background:#3a5a78;"></span> Live in calculator</span>
+      <span><span class="data-map-legend-dot" style="background:#b8956a;"></span> Data collected</span>
+    </div>
+  </div>
+
+  <!-- ── Two columns ── -->
+  <div class="data-two-col">
+    <div class="data-col-section">
+      <h3>What you see</h3>
+      <p class="data-col-sub">The public tools built on top of the data.</p>
+      <ul class="data-list">
+        <li><div class="data-icon icon-blue"></div><div><strong>Salary Calculator</strong><span class="sub">Enter a district, experience level, and education lane. Returns exact base salary plus applicable stipends.</span></div></li>
+        <li><div class="data-icon icon-sage"></div><div><strong>District Comparison</strong><span class="sub">Side-by-side salary comparison across multiple districts at the same career stage.</span></div></li>
+        <li><div class="data-icon icon-warm"></div><div><strong>ROI Calculator</strong><span class="sub">Break-even analysis on graduate degrees. Time to recoup tuition through lane advancement, with COLA projections.</span></div></li>
+        <li><div class="data-icon icon-plum"></div><div><strong>Lifetime Earnings</strong><span class="sub">Career earnings estimates across districts, accounting for step progression and stipend eligibility.</span></div></li>
+        <li><div class="data-icon icon-stone"></div><div><strong>Job Board</strong><span class="sub">Aggregated postings from 39 district career pages, refreshed twice daily.</span></div></li>
+        <li><div class="data-icon icon-sky"></div><div><strong>Email Alerts</strong><span class="sub">Daily or weekly notifications for new postings matching selected districts and roles.</span></div></li>
+      </ul>
+    </div>
+    <div class="data-col-section" style="background:#fcfbf9;">
+      <h3>Behind the calculator and job board</h3>
+      <p class="data-col-sub">The database and analysis layer underneath.</p>
+      <ul class="data-list">
+        <li><div class="data-icon icon-blue"></div><div><strong>21,500+ Salary Data Points</strong><span class="sub">Complete step-and-lane grids from official documents. Every experience level, every lane, every dollar.</span></div></li>
+        <li><div class="data-icon icon-sage"></div><div><strong>112 District-Years of History</strong><span class="sub">Up to 12 consecutive years per district. Changes tracked at the individual cell level.</span></div></li>
+        <li><div class="data-icon icon-warm"></div><div><strong>Stipend & Placement Rules</strong><span class="sub">NBCT, bilingual, special education, hard-to-fill differentials. Experience caps, step-band conversions, union status.</span></div></li>
+        <li><div class="data-icon icon-plum"></div><div><strong>Human-Audited Quality</strong><span class="sub">Each schedule year reviewed against its source document. Automated validation catches outliers and missing data.</span></div></li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ── Reports Available (Flip Cards) ── -->
+  <div class="data-section-header">
+    <h2>Salary reports and market intelligence</h2>
+  </div>
+
+  <div class="data-reports-flip-grid">
+    <!-- Report 1: State of Metro — Salary -->
+    <div class="flip-card">
+      <div class="flip-card-inner">
+        <div class="flip-card-front">
+          <div class="report-title">State of Metro — Salary</div>
+          <div class="report-desc">Snapshot of salary competitiveness by region. Entry-level and veteran salary rankings, stipend comparisons, min-to-max spreads, and union status across all active districts.</div>
+          <div class="flip-hint"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
+        </div>
+        <div class="flip-card-back">
+          <button class="zoom-btn" onclick="event.stopPropagation();_dataZoomImg(this.nextElementSibling.src)">&#8853;</button>
+          <img src="/static/data-page/State of the Metro - Salary.png" alt="State of Metro — Salary report screenshot">
+          <div class="flip-hint-back"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
+        </div>
+      </div>
+    </div>
+    <!-- Report 2: Longitudinal Analysis -->
+    <div class="flip-card">
+      <div class="flip-card-inner">
+        <div class="flip-card-front">
+          <div class="report-title">Longitudinal Analysis</div>
+          <div class="report-desc">Multi-year salary trends across all districts. Year-over-year changes, compound growth rates, experience and education premiums, and competitiveness rankings at career benchmarks.</div>
+          <div class="flip-hint"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
+        </div>
+        <div class="flip-card-back">
+          <button class="zoom-btn" onclick="event.stopPropagation();_dataZoomImg(this.nextElementSibling.src)">&#8853;</button>
+          <img src="/static/data-page/LONG.png" alt="Longitudinal Analysis report screenshot">
+          <div class="flip-hint-back"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
+        </div>
+      </div>
+    </div>
+    <!-- Report 3: State of Metro — Jobs -->
+    <div class="flip-card">
+      <div class="flip-card-inner">
+        <div class="flip-card-front">
+          <div class="report-title">State of Metro — Jobs</div>
+          <div class="report-desc">Posting activity and hiring velocity by region. Active postings by district, top role categories, posting velocity, fill rate proxies, and district-by-district breakdowns.</div>
+          <div class="flip-hint"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
+        </div>
+        <div class="flip-card-back">
+          <button class="zoom-btn" onclick="event.stopPropagation();_dataZoomImg(this.nextElementSibling.src)">&#8853;</button>
+          <img src="/static/data-page/state of the metro-jobs.png" alt="State of Metro — Jobs report screenshot">
+          <div class="flip-hint-back"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ── Methodology Flip Cards ── -->
+  <div class="data-section-header" style="margin-top:0;">
+    <h2>How the data is built</h2>
+    <p>From public document to queryable database in four steps.</p>
+  </div>
+
+  <div class="data-method-flip-grid">
+    <!-- Step 1 -->
+    <div class="flip-card">
+      <div class="flip-card-inner">
+        <div class="flip-card-front">
+          <div class="step-label">Step 1 of 4</div>
+          <h3>Document Collection</h3>
+          <p>Salary schedules, collective bargaining agreements, and employee handbooks are public records. They're published in board meeting minutes and on district HR pages. OneBoard uses a system called Artemis that scans district websites, BoardDocs portals, and public archives to locate new and updated salary documents.</p>
+          <div class="detail">Sources include: district HR pages, BoardDocs and BoardBook portals, the Wayback Machine for historical schedules, and direct crawls of Finalsite, Edlio, and Schoolblocks CMS platforms. All source documents are publicly accessible.</div>
+          <div class="flip-hint"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
+        </div>
+        <div class="flip-card-back">
+          <button class="zoom-btn" onclick="event.stopPropagation();_dataZoomImg(this.nextElementSibling.src)">&#8853;</button>
+          <img src="/static/data-page/Step1artemis.png" alt="Document Collection screenshot">
+          <div class="flip-hint-back"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
+        </div>
+      </div>
+    </div>
+    <!-- Step 2 -->
+    <div class="flip-card">
+      <div class="flip-card-inner">
+        <div class="flip-card-front">
+          <div class="step-label">Step 2 of 4</div>
+          <h3>AI-Powered Extraction</h3>
+          <p>Salary schedule PDFs are processed through a Gemini-based extraction pipeline that reads the document and converts still-image and text salary tables into structured data — every step, every lane, every dollar amount. The system normalizes complex formats including letter-step schedules, merged lane headers, and multi-year CBAs.</p>
+          <div class="detail">Extraction handles: numbered and lettered step systems, multi-line column headers, combined lane columns, shaded/blocked cells, and schedules spanning multiple school years in a single document.</div>
+          <div class="flip-hint"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
+        </div>
+        <div class="flip-card-back">
+          <button class="zoom-btn" onclick="event.stopPropagation();_dataZoomImg(this.nextElementSibling.src)">&#8853;</button>
+          <img src="/static/data-page/Gemeni-powered extract.png" alt="AI-Powered Extraction screenshot">
+          <div class="flip-hint-back"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
+        </div>
+      </div>
+    </div>
+    <!-- Step 3 -->
+    <div class="flip-card">
+      <div class="flip-card-inner">
+        <div class="flip-card-front">
+          <div class="step-label">Step 3 of 4</div>
+          <h3>Human-in-the-Loop Audit</h3>
+          <p>Every extracted schedule is reviewed against its source PDF before publication. An automated validation layer checks for out-of-bounds salaries, non-monotonic step progressions, missing data, and cross-district outliers. Flagged cells are manually verified.</p>
+          <div class="detail">The audit process includes: cell-level comparison against the source document within the salary audit interface, automated anomaly detection (salary bounds, monotonicity, year-over-year continuity), and manual verification of flagged values.</div>
+          <div class="flip-hint"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
+        </div>
+        <div class="flip-card-back">
+          <button class="zoom-btn" onclick="event.stopPropagation();_dataZoomImg(this.nextElementSibling.src)">&#8853;</button>
+          <img src="/static/data-page/Step3audit.png" alt="Human-in-the-Loop Audit screenshot">
+          <div class="flip-hint-back"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
+        </div>
+      </div>
+    </div>
+    <!-- Step 4 -->
+    <div class="flip-card">
+      <div class="flip-card-inner">
+        <div class="flip-card-front">
+          <div class="step-label">Step 4 of 4</div>
+          <h3>Structured Database</h3>
+          <p>Verified data is stored as queryable records — one row per experience level per education lane per district per year. Stipend rules, placement caps, step-band conversions, and union status are stored alongside the salary grid. The database powers the salary calculator, comparison tools, and longitudinal reports.</p>
+          <div class="detail">The database currently holds 21,500+ individual salary data points across 112 district-years of data. Data spans from 2013 to 2026 with up to 12 consecutive years per district.</div>
+          <div class="flip-hint"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
+        </div>
+        <div class="flip-card-back">
+          <button class="zoom-btn" onclick="event.stopPropagation();_dataZoomImg(this.nextElementSibling.src)">&#8853;</button>
+          <img src="/static/data-page/Step4 datavault.png" alt="Structured Database screenshot">
+          <div class="flip-hint-back"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<!-- ── Contact ── -->
+<div class="data-contact-section">
+  <div class="data-contact-inner">
+    <h2>Get in touch</h2>
+    <p>Interested in a State of Metro report for your region, data for a specific district, or a partnership? Reach out below.</p>
+    <form class="data-contact-form" onsubmit="event.preventDefault(); this.querySelector('.data-contact-btn').textContent='Sent!'; this.querySelector('.data-contact-btn').disabled=true;">
+      <div class="row">
+        <div><label>Name</label><input type="text" placeholder="Your name" required></div>
+        <div><label>Email</label><input type="email" placeholder="you@example.com" required></div>
+      </div>
+      <div>
+        <label>Role</label>
+        <input type="text" placeholder="e.g. Teacher, HR Director, Board Member, Researcher">
+      </div>
+      <div>
+        <label>Message</label>
+        <textarea placeholder="What can OneBoard help with?"></textarea>
+      </div>
+      <button type="submit" class="data-contact-btn">Send</button>
+    </form>
+  </div>
+</div>
+
   </div>
 
   </main>

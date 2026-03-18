@@ -820,9 +820,9 @@ async def get_positions():
 # =============================================================================
 
 @app.get("/our-data")
-async def data_page(request: Request):
-    """Serve the Our Data page — coverage map, methodology, reports."""
-    return templates.TemplateResponse(request, "data.html")
+async def data_page_redirect(request: Request):
+    """Redirect old /our-data URL to the embedded view in index."""
+    return RedirectResponse(url="/#data", status_code=301)
 
 
 @app.get("/salary-calculator")
