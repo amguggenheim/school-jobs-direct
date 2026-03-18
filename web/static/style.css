@@ -3842,8 +3842,8 @@ body:has(.modal-overlay:not([style*="display: none"])) > *:not(.modal-overlay) {
 #view-data .data-hero p { font-size: 17px; color: var(--warm-500); max-width: 600px; margin: 0 auto; line-height: 1.7; }
 
 /* Stats bar */
-#view-data .data-stats-bar { display: flex; justify-content: center; gap: 0; border-top: 1px solid var(--sand-100); border-bottom: 1px solid var(--sand-100); background: #fff; }
-#view-data .data-stat { text-align: center; padding: 28px 40px; flex: 1; border-right: 1px solid var(--sand-100); }
+#view-data .data-stats-bar { display: flex; justify-content: center; gap: 0; border: 1px solid var(--sand-100); background: #fff; max-width: 800px; margin: 0 auto; border-radius: 10px; }
+#view-data .data-stat { text-align: center; padding: 20px 24px; flex: 1; border-right: 1px solid var(--sand-100); }
 #view-data .data-stat:last-child { border-right: none; }
 #view-data .data-stat-value { font-family: var(--font-display); font-size: 30px; font-weight: 700; color: var(--accent); line-height: 1; }
 #view-data .data-stat-desc { font-size: 12px; color: var(--warm-300); text-transform: uppercase; letter-spacing: 0.8px; margin-top: 6px; }
