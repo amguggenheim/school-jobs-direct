@@ -217,12 +217,6 @@ districts:
     url: https://www.applitrack.com/revere/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug revere)
-  Winthrop Public Schools:
-    region: Boston Metro
-    city_state: Winthrop, MA
-    url: https://winthropk12.schoolspring.com/
-    scraper: schoolspring
-    notes: SchoolSpring (PowerSchool) - REST API
   Poudre School District:
     region: Northern Colorado
     city_state: Fort Collins, CO
