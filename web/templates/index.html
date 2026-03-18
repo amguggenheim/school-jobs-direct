@@ -165,8 +165,6 @@
       <div class="nav-links">
         <button type="button" class="nav-link active" data-view="jobs" onclick="showView('jobs')">Browse Jobs</button>
         <button type="button" class="nav-link" data-view="alerts" onclick="showView('alerts')">Email Alerts</button>
-        <button type="button" class="nav-link" data-view="add-district" onclick="showView('add-district')">Add District</button>
-        <button type="button" class="nav-link" data-view="faq" onclick="showView('faq')">FAQ & Contact</button>
         <a href="/salary-calculator" class="nav-link">Salary & ROI</a>
         <button type="button" class="nav-link" data-view="data" onclick="showView('data')">Our Data</button>
       </div>
@@ -635,21 +633,11 @@
 
   <div class="data-method-flip-grid">
     <!-- Step 1 -->
-    <div class="flip-card">
-      <div class="flip-card-inner">
-        <div class="flip-card-front">
-          <div class="step-label">Step 1 of 4</div>
-          <h3>Document Collection</h3>
-          <p>Salary schedules, collective bargaining agreements, and employee handbooks are public records. They're published in board meeting minutes and on district HR pages. OneBoard uses a system called Artemis that scans district websites, BoardDocs portals, and public archives to locate new and updated salary documents.</p>
-          <div class="detail">Sources include: district HR pages, BoardDocs and BoardBook portals, the Wayback Machine for historical schedules, and direct crawls of Finalsite, Edlio, and Schoolblocks CMS platforms. All source documents are publicly accessible.</div>
-          <div class="flip-hint"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
-        </div>
-        <div class="flip-card-back">
-          <button class="zoom-btn" onclick="event.stopPropagation();_dataZoomImg(this.nextElementSibling.src)">&#8853;</button>
-          <img src="/static/data-page/Step1artemis.png" alt="Document Collection screenshot">
-          <div class="flip-hint-back"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">&#8635;</span></div>
-        </div>
-      </div>
+    <div style="background:#fff;border:1px solid #ede5db;border-radius:14px;padding:28px;">
+      <div class="step-label">Step 1 of 4</div>
+      <h3>Document Collection</h3>
+      <p>Salary schedules, collective bargaining agreements, and employee handbooks are public records. They're published in board meeting minutes and on district HR pages. An automated system scans district websites, board portals, and public archives to locate new and updated salary documents.</p>
+      <div class="detail">Sources include: district HR pages, BoardDocs and BoardBook portals, the Wayback Machine for historical schedules, and direct crawls of district CMS platforms. All source documents are publicly accessible.</div>
     </div>
     <!-- Step 2 -->
     <div class="flip-card">
@@ -735,6 +723,12 @@
     <div class="footer-inner">
       <p>OneBoard &mdash; <span id="last-updated">Updated daily</span></p>
       <p class="footer-links">
+        <a href="#" onclick="showView('faq');return false;">FAQ</a>
+        <span class="footer-sep">|</span>
+        <a href="#" onclick="showView('faq');document.getElementById('contact-box')?.scrollIntoView({behavior:'smooth'});return false;">Contact</a>
+        <span class="footer-sep">|</span>
+        <a href="#" onclick="showView('add-district');return false;">Add a District</a>
+        <span class="footer-sep">|</span>
         <a href="/ethics">Privacy &amp; Ethics</a>
         <span class="footer-sep">|</span>
         <a href="https://ko-fi.com/oneboard" target="_blank" rel="noopener" class="footer-kofi">
