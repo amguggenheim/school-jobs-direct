@@ -2347,15 +2347,15 @@ function finishCellEdit(td, input, originalAmt) {
   const span = td.querySelector('.cell-value');
   span.style.display = '';
 
-  if (!isNaN(newAmt) && newAmt > 0 && newAmt !== originalAmt) {
+  if (!isNaN(newAmt) && newAmt >= 0 && newAmt !== originalAmt) {
     // Push undo entry before changing
     const oldClass = (td.className.match(/cell-\w+/) || ['cell-ok'])[0];
     _pushUndo({ type: 'cell', td, oldAmt: originalAmt, oldClass });
     td.dataset.amt = newAmt;
-    span.textContent = '$' + newAmt.toLocaleString();
+    span.textContent = newAmt === 0 ? '—' : '$' + newAmt.toLocaleString();
     // Clear error/warning/empty, mark as locally modified
     td.classList.remove('cell-error', 'cell-warning', 'cell-verified', 'cell-ok', 'cell-new-empty', 'cell-missing');
-    td.classList.add('cell-modified');
+    td.classList.add(newAmt === 0 ? 'cell-missing' : 'cell-modified');
     td.removeAttribute('data-tip');
     const verifyBtn = td.querySelector('.cell-verify-btn');
     if (verifyBtn) verifyBtn.remove();
