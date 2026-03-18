@@ -166,6 +166,7 @@
         <button type="button" class="nav-link" data-view="add-district" onclick="showView('add-district')">Add District</button>
         <button type="button" class="nav-link" data-view="faq" onclick="showView('faq')">FAQ & Contact</button>
         <a href="/salary-calculator" class="nav-link">Salary & ROI</a>
+        <a href="/our-data" class="nav-link">Our Data</a>
       </div>
       <button class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle menu">
         <span></span><span></span><span></span>
@@ -394,59 +395,12 @@
       </details>
 
       <h3 class="faq-category-heading" style="margin-top: 40px;">Data Integrity &amp; Methodology</h3>
-
-      <details class="faq-item">
-        <summary>What is OneBoard's mission?</summary>
-        <div class="faq-item-body"><div>
-        <p>OneBoard is a neutral, longitudinal research tool for K-12 educators to analyze compensation trends across the metro area. The goal is data-driven transparency — helping educators make informed career decisions and helping districts highlight their competitive incentives in a high-growth market.</p>
-        </div></div>
-      </details>
-
-      <details class="faq-item">
-        <summary>Where is the salary data sourced?</summary>
-        <div class="faq-item-body"><div>
-        <p>All data is sourced exclusively from publicly available records: District Master Agreements, Board of Education filings, and archived public documents via the Wayback Machine. No proprietary or non-public data is used.</p>
-        </div></div>
-      </details>
-
-      <details class="faq-item">
-        <summary>What is Artemis?</summary>
-        <div class="faq-item-body"><div>
-        <p>Artemis is the data discovery and extraction engine OneBoard uses to find and process salary documents. It is human-triggered, meaning a search is manually initiated when a district is known to have updated its records. Every step of the data lifecycle — from discovery to publication — is personally overseen before anything goes live.</p>
-        </div></div>
-      </details>
-
-      <details class="faq-item">
-        <summary>How is salary data extracted?</summary>
-        <div class="faq-item-body"><div>
-        <p>Artemis maps "Steps and Lanes" from unstructured PDFs into a standardized digital grid, enabling apples-to-apples comparisons between districts that use different formatting or terminology. All source documents are publicly available — anyone can independently verify the data against the original PDF.</p>
-        </div></div>
-      </details>
-
-      <details class="faq-item">
-        <summary>How are district "Rules" identified?</summary>
-        <div class="faq-item-body"><div>
-        <p>Artemis extracts the specific rules that directly impact salary logic — how years of service are calculated, how graduate credits are applied, and requirements for moving across lanes. Every rule is linked to a specific reference (Article and Page Number) in the original source document so it can be independently verified.</p>
-        </div></div>
-      </details>
-
-      <details class="faq-item">
-        <summary>How do you ensure data accuracy?</summary>
-        <div class="faq-item-body"><div>
-        <p>Every extraction goes through a multi-stage Human-in-the-Loop validation process:</p>
-        <ul style="margin-top:8px; padding-left:20px;">
-          <li><strong>Logic Audit:</strong> An automated script checks for statistical outliers or "row-shifting" errors in the extracted tables.</li>
-          <li><strong>Side-by-Side PDF Review:</strong> Every data point is cross-referenced against the original source document, which is stored alongside the extracted data for transparent auditing.</li>
-          <li><strong>Human Sign-Off:</strong> All flagged data is verified against the source before going live — no unreviewed extraction reaches the calculator.</li>
-          <li><strong>Lane Normalization:</strong> Lane labels are standardized so an "MA+30" in one district is directly comparable to an "MA+30" in another.</li>
-        </ul>
-        </div></div>
-      </details>
+      <p style="color:#6b5c4d;font-size:14px;margin-bottom:16px;">For detailed information about data sources, extraction methodology, and quality assurance, visit the <a href="/our-data" style="color:#3a5a78;font-weight:600;">Our Data</a> page.</p>
 
       <details class="faq-item">
         <summary>What if the data for my district is wrong?</summary>
         <div class="faq-item-body"><div>
-        <p>Use the contact form below to flag it. Include the district name, the specific data point, and a link to the correct source document if available. Every correction is reviewed against the original PDF before any change is made — corrections from districts and educators are treated the same way.</p>
+        <p>Use the contact form below to flag it. Include the district name, the specific data point, and a link to the correct source document if available. Every correction is reviewed against the original PDF before any change is made.</p>
         </div></div>
       </details>
 

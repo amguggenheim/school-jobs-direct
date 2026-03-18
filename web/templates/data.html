@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OneBoard — Our Data</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Newsreader:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Newsreader', Georgia, serif; background: #faf8f5; color: #44403c; }
+
+/* ── Nav ── */
+.navbar { background: #fff; border-bottom: 1px solid #ede5db; padding: 0 24px; height: 56px; display: flex; align-items: center; position: sticky; top: 0; z-index: 100; }
+.nav-inner { max-width: 1100px; margin: 0 auto; width: 100%; display: flex; align-items: center; gap: 32px; }
+.logo { font-family: 'Playfair Display', Georgia, serif; font-size: 20px; font-weight: 700; color: #44403c; text-decoration: none; }
+.logo-accent { color: #3a5a78; }
+.nav-links { display: flex; gap: 4px; }
+.nav-link { font-family: 'Newsreader', Georgia, serif; font-size: 14px; color: #6b5c4d; text-decoration: none; padding: 8px 14px; border-radius: 6px; transition: background 0.15s; }
+.nav-link:hover { background: #f5f0eb; }
+.nav-link.active { color: #3a5a78; font-weight: 600; background: #e8eef4; }
+
+/* ── Hero ── */
+.hero { max-width: 1100px; margin: 0 auto; padding: 64px 24px 48px; text-align: center; }
+.hero h1 { font-family: 'Playfair Display', Georgia, serif; font-size: 38px; font-weight: 700; color: #44403c; letter-spacing: -0.5px; margin-bottom: 16px; }
+.hero h1 span { color: #3a5a78; }
+.hero p { font-size: 17px; color: #6b5c4d; max-width: 600px; margin: 0 auto; line-height: 1.7; }
+
+/* ── Stats ── */
+.stats-bar { display: flex; justify-content: center; gap: 0; border-top: 1px solid #ede5db; border-bottom: 1px solid #ede5db; background: #fff; }
+.stat { text-align: center; padding: 28px 40px; flex: 1; border-right: 1px solid #ede5db; }
+.stat:last-child { border-right: none; }
+.stat-value { font-family: 'Playfair Display', Georgia, serif; font-size: 30px; font-weight: 700; color: #3a5a78; line-height: 1; }
+.stat-desc { font-size: 12px; color: #a89880; text-transform: uppercase; letter-spacing: 0.8px; margin-top: 6px; }
+
+/* ── Content ── */
+.content { max-width: 1100px; margin: 0 auto; padding: 48px 24px; }
+.section-header { text-align: center; margin-bottom: 32px; }
+.section-header h2 {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 30px;
+  color: #44403c;
+  margin-bottom: 10px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid #d6cbbf;
+  display: inline-block;
+}
+.section-header p { font-size: 15px; color: #a89880; max-width: 520px; margin: 8px auto 0; line-height: 1.6; }
+
+/* ── Flip Cards ── */
+.flip-card {
+  perspective: 1000px;
+  cursor: pointer;
+}
+.flip-card-inner {
+  position: relative;
+  width: 100%;
+  min-height: 440px;
+  transition: transform 0.6s;
+  transform-style: preserve-3d;
+}
+.flip-card.flipped .flip-card-inner {
+  transform: rotateY(180deg);
+}
+.flip-card-front, .flip-card-back {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 14px;
+  border: 1px solid #ede5db;
+  overflow: hidden;
+}
+.flip-card-front {
+  background: #fff;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+}
+.flip-card-back {
+  background: #f5f0eb;
+  transform: rotateY(180deg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+}
+.flip-card-back img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+.flip-hint {
+  font-size: 11px;
+  color: #a89880;
+  text-transform: uppercase;
+  position: absolute;
+  bottom: 14px;
+  left: 0;
+  right: 0;
+  letter-spacing: 0.8px;
+  margin-top: auto;
+  padding-top: 12px;
+  text-align: center;
+}
+.flip-hint-back {
+  font-size: 11px;
+  color: #a89880;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  margin-top: 6px;
+}
+.zoom-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.9);
+  border: 1px solid #d6cbbf;
+  color: #3a5a78;
+  font-size: 18px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+  z-index: 5;
+}
+.zoom-btn:hover { background: #e8eef4; }
+.lightbox {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.85);
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-out;
+  padding: 24px;
+}
+.lightbox img {
+  max-width: 95%;
+  max-height: 95%;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+}
+
+/* Methodology flip grid */
+.method-flip-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  max-width: 900px;
+  margin: 0 auto 48px;
+}
+.method-flip-grid .flip-card-inner {
+  min-height: 440px;
+}
+.method-flip-grid .flip-card-front .step-label {
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: #44403c;
+  margin-bottom: 12px;
+}
+.method-flip-grid .flip-card-front h3 {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 20px;
+  color: #3a5a78;
+  margin-bottom: 12px;
+}
+.method-flip-grid .flip-card-front p {
+  font-size: 14px;
+  color: #6b5c4d;
+  line-height: 1.65;
+}
+.method-flip-grid .flip-card-front .detail {
+  margin-top: 14px;
+  padding: 12px 16px;
+  background: #faf8f5;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #6b5c4d;
+  line-height: 1.6;
+}
+.method-flip-grid .flip-card-back img {
+  max-height: 300px;
+}
+
+/* Reports flip grid */
+.reports-flip-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin-bottom: 48px;
+}
+.reports-flip-grid .flip-card-inner {
+  min-height: 240px;
+}
+.reports-flip-grid .flip-card-front {
+  padding: 20px;
+}
+.reports-flip-grid .flip-card-front .report-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 16px;
+  font-weight: 600;
+  color: #44403c;
+  border-bottom: 1px solid #f5f0eb;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+}
+.reports-flip-grid .flip-card-front .report-desc {
+  font-size: 13px;
+  color: #a89880;
+  line-height: 1.6;
+}
+.reports-flip-grid .flip-card-back img {
+  max-height: 210px;
+}
+
+/* ── Map ── */
+.map-wrap { border-radius: 16px; overflow: hidden; box-shadow: 0 2px 16px rgba(0,0,0,0.06); border: 1px solid #ede5db; margin-bottom: 48px; }
+#map { height: 480px; background: #e8e0d8; }
+.map-legend { display: flex; gap: 24px; justify-content: center; padding: 12px; background: #fff; border-top: 1px solid #ede5db; font-size: 13px; color: #6b5c4d; }
+.map-legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+
+/* ── Two columns ── */
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 48px; }
+.col-section { background: #fff; border: 1px solid #ede5db; border-radius: 14px; padding: 32px; }
+.col-section h3 { font-family: 'Playfair Display', Georgia, serif; font-size: 20px; color: #44403c; margin-bottom: 4px; }
+.col-sub { font-size: 14px; color: #a89880; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid #f5f0eb; }
+.data-list { list-style: none; padding: 0; }
+.data-list li { padding: 12px 0; border-bottom: 1px solid #f5f0eb; display: flex; align-items: flex-start; gap: 14px; font-size: 14px; color: #44403c; line-height: 1.5; }
+.data-list li:last-child { border-bottom: none; }
+.data-icon { flex-shrink: 0; width: 8px; height: 8px; border-radius: 2px; margin-top: 7px; }
+.icon-blue { background: #3a5a78; }
+.icon-sage { background: #6b8f5e; }
+.icon-warm { background: #b8956a; }
+.icon-plum { background: #7e6b99; }
+.icon-stone { background: #78716c; }
+.icon-sky { background: #5a8fa8; }
+.data-list strong { display: block; font-size: 14px; color: #44403c; margin-bottom: 2px; }
+.data-list .sub { font-size: 13px; color: #a89880; }
+
+/* ── Questions section ── */
+.questions-section { margin-bottom: 48px; }
+.questions-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.question-card {
+  background: #fff;
+  border: 1px solid #ede5db;
+  border-radius: 10px;
+  padding: 20px;
+  font-size: 15px;
+  color: #44403c;
+  line-height: 1.5;
+  font-style: italic;
+  transition: box-shadow 0.15s, transform 0.15s;
+  cursor: default;
+}
+.question-card:hover {
+  box-shadow: 0 2px 12px rgba(58,90,120,0.08);
+  transform: translateY(-1px);
+}
+.question-source {
+  font-size: 11px;
+  color: #a89880;
+  font-style: normal;
+  margin-top: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* ── Contact ── */
+.contact-section {
+  background: #fff;
+  border-top: 1px solid #ede5db;
+  padding: 56px 24px;
+}
+.contact-inner {
+  max-width: 560px;
+  margin: 0 auto;
+  text-align: center;
+}
+.contact-inner h2 {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 26px;
+  color: #44403c;
+  margin-bottom: 8px;
+}
+.contact-inner p {
+  font-size: 15px;
+  color: #a89880;
+  margin-bottom: 24px;
+}
+.contact-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+.contact-form label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b5c4d;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.contact-form input,
+.contact-form textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #d6cbbf;
+  border-radius: 8px;
+  font-family: 'Newsreader', Georgia, serif;
+  font-size: 15px;
+  color: #44403c;
+  background: #faf8f5;
+  transition: border-color 0.15s;
+}
+.contact-form input:focus,
+.contact-form textarea:focus {
+  outline: none;
+  border-color: #3a5a78;
+}
+.contact-form textarea { min-height: 100px; resize: vertical; }
+.contact-form .row { display: flex; gap: 12px; }
+.contact-form .row > div { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.contact-btn {
+  padding: 14px 32px;
+  background: #3a5a78;
+  color: #fff;
+  font-family: 'Newsreader', Georgia, serif;
+  font-size: 16px;
+  font-weight: 600;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s;
+  align-self: flex-start;
+}
+.contact-btn:hover { background: #2d4760; }
+
+/* ── CTA ── */
+.cta-section {
+  text-align: center;
+  padding: 48px 24px;
+  background: #faf8f5;
+  border-top: 1px solid #ede5db;
+}
+.cta-section h2 { font-family: 'Playfair Display', Georgia, serif; font-size: 24px; color: #44403c; margin-bottom: 12px; }
+.cta-section p { font-size: 15px; color: #6b5c4d; margin-bottom: 20px; }
+.cta-btn { display: inline-block; padding: 14px 32px; background: #3a5a78; color: #fff; font-family: 'Newsreader', Georgia, serif; font-size: 16px; font-weight: 600; border: none; border-radius: 8px; cursor: pointer; text-decoration: none; transition: background 0.15s; }
+.cta-btn:hover { background: #2d4760; }
+
+.footer { text-align: center; padding: 20px; font-size: 12px; color: #a89880; }
+.footer a { color: #3a5a78; text-decoration: none; }
+
+@media (max-width: 768px) {
+  .stats-bar { flex-wrap: wrap; }
+  .stat { border-right: none; border-bottom: 1px solid #ede5db; }
+  .two-col { grid-template-columns: 1fr; }
+  .questions-grid { grid-template-columns: 1fr; }
+  .hero h1 { font-size: 28px; }
+  #map { height: 350px; }
+  .contact-form .row { flex-direction: column; }
+  .method-flip-grid { grid-template-columns: 1fr; }
+  .reports-flip-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="nav-inner">
+    <a href="/" class="logo">One<span class="logo-accent">Board</span></a>
+    <div class="nav-links">
+      <a href="/" class="nav-link">Browse Jobs</a>
+      <a href="/salary-calculator" class="nav-link">Salary & ROI</a>
+      <a href="#" class="nav-link active">Our Data</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ── Hero ── -->
+<div class="hero">
+  <h1>A salary and job <span>database</span> for Colorado schools</h1>
+  <p>Salary schedules sourced from collective bargaining agreements, board-adopted pay scales, and non-union compensation plans. Job postings aggregated daily from 39 district career pages. Each salary year is human-audited before publication.</p>
+</div>
+
+<!-- ── Stats ── -->
+<div class="stats-bar">
+  <div class="stat"><div class="stat-value">23</div><div class="stat-desc">School Districts</div></div>
+  <div class="stat"><div class="stat-value">112</div><div class="stat-desc">District-Years of Salary Data</div></div>
+  <div class="stat"><div class="stat-value">21.5K</div><div class="stat-desc">Data Points</div></div>
+  <div class="stat"><div class="stat-value">82%</div><div class="stat-desc">CO Teacher Coverage</div></div>
+</div>
+
+<div class="content">
+
+  <!-- ── Coverage Map ── -->
+  <div class="section-header">
+    <h2>What's covered</h2>
+    <p>23 Colorado school districts. Up to 12 years of salary history archived and queryable. 82% of the state's teachers.</p>
+  </div>
+
+  <div class="map-wrap">
+    <div id="map"></div>
+    <div class="map-legend">
+      <span><span class="map-legend-dot" style="background:#3a5a78;"></span> Live in calculator</span>
+      <span><span class="map-legend-dot" style="background:#b8956a;"></span> Data collected</span>
+    </div>
+  </div>
+
+  <!-- ── Two columns ── -->
+  <div class="two-col">
+    <div class="col-section">
+      <h3>What you see</h3>
+      <p class="col-sub">The public tools built on top of the data.</p>
+      <ul class="data-list">
+        <li><div class="data-icon icon-blue"></div><div><strong>Salary Calculator</strong><span class="sub">Enter a district, experience level, and education lane. Returns exact base salary plus applicable stipends.</span></div></li>
+        <li><div class="data-icon icon-sage"></div><div><strong>District Comparison</strong><span class="sub">Side-by-side salary comparison across multiple districts at the same career stage.</span></div></li>
+        <li><div class="data-icon icon-warm"></div><div><strong>ROI Calculator</strong><span class="sub">Break-even analysis on graduate degrees. Time to recoup tuition through lane advancement, with COLA projections.</span></div></li>
+        <li><div class="data-icon icon-plum"></div><div><strong>Lifetime Earnings</strong><span class="sub">Career earnings estimates across districts, accounting for step progression and stipend eligibility.</span></div></li>
+        <li><div class="data-icon icon-stone"></div><div><strong>Job Board</strong><span class="sub">Aggregated postings from 39 district career pages, refreshed twice daily.</span></div></li>
+        <li><div class="data-icon icon-sky"></div><div><strong>Email Alerts</strong><span class="sub">Daily or weekly notifications for new postings matching selected districts and roles.</span></div></li>
+      </ul>
+    </div>
+    <div class="col-section" style="background:#fcfbf9;">
+      <h3>Behind the calculator and job board</h3>
+      <p class="col-sub">The database and analysis layer underneath.</p>
+      <ul class="data-list">
+        <li><div class="data-icon icon-blue"></div><div><strong>21,500+ Salary Data Points</strong><span class="sub">Complete step-and-lane grids from official documents. Every experience level, every lane, every dollar.</span></div></li>
+        <li><div class="data-icon icon-sage"></div><div><strong>112 District-Years of History</strong><span class="sub">Up to 12 consecutive years per district. Changes tracked at the individual cell level.</span></div></li>
+        <li><div class="data-icon icon-warm"></div><div><strong>Stipend & Placement Rules</strong><span class="sub">NBCT, bilingual, special education, hard-to-fill differentials. Experience caps, step-band conversions, union status.</span></div></li>
+        <li><div class="data-icon icon-plum"></div><div><strong>Human-Audited Quality</strong><span class="sub">Each schedule year reviewed against its source document. Automated validation catches outliers and missing data.</span></div></li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ── Reports Available (Flip Cards) ── -->
+  <div class="section-header">
+    <h2>Salary reports and market intelligence</h2>
+  </div>
+
+  <div class="reports-flip-grid">
+    <!-- Report 1: State of Metro — Salary -->
+    <div class="flip-card">
+      <div class="flip-card-inner">
+        <div class="flip-card-front">
+          <div class="report-title">State of Metro — Salary</div>
+          <div class="report-desc">Snapshot of salary competitiveness by region. Entry-level and veteran salary rankings, stipend comparisons, min-to-max spreads, and union status across all active districts.</div>
+          <div class="flip-hint"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">↻</span></div>
+        </div>
+        <div class="flip-card-back">
+          <button class="zoom-btn" onclick="event.stopPropagation();_zoomImg(this.nextElementSibling.src)">⊕</button>
+          <img src="/static/data-page/State of the Metro - Salary.png" alt="State of Metro — Salary report screenshot">
+          <div class="flip-hint-back"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">↻</span></div>
+        </div>
+      </div>
+    </div>
+    <!-- Report 2: Longitudinal Analysis -->
+    <div class="flip-card">
+      <div class="flip-card-inner">
+        <div class="flip-card-front">
+          <div class="report-title">Longitudinal Analysis</div>
+          <div class="report-desc">Multi-year salary trends across all districts. Year-over-year changes, compound growth rates, experience and education premiums, and competitiveness rankings at career benchmarks.</div>
+          <div class="flip-hint"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">↻</span></div>
+        </div>
+        <div class="flip-card-back">
+          <button class="zoom-btn" onclick="event.stopPropagation();_zoomImg(this.nextElementSibling.src)">⊕</button>
+          <img src="/static/data-page/Job trends.png" alt="Longitudinal Analysis report screenshot">
+          <div class="flip-hint-back"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">↻</span></div>
+        </div>
+      </div>
+    </div>
+    <!-- Report 3: State of Metro — Jobs -->
+    <div class="flip-card">
+      <div class="flip-card-inner">
+        <div class="flip-card-front">
+          <div class="report-title">State of Metro — Jobs</div>
+          <div class="report-desc">Posting activity and hiring velocity by region. Active postings by district, top role categories, posting velocity, fill rate proxies, and district-by-district breakdowns.</div>
+          <div class="flip-hint"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">↻</span></div>
+        </div>
+        <div class="flip-card-back">
+          <button class="zoom-btn" onclick="event.stopPropagation();_zoomImg(this.nextElementSibling.src)">⊕</button>
+          <img src="/static/data-page/state of the metro-jobs.png" alt="State of Metro — Jobs report screenshot">
+          <div class="flip-hint-back"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">↻</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ── Methodology Flip Cards ── -->
+  <div class="section-header" style="margin-top:0;">
+    <h2>How the data is built</h2>
+    <p>From public document to queryable database in four steps.</p>
+  </div>
+
+  <div class="method-flip-grid">
+    <!-- Step 1 -->
+    <div class="flip-card">
+      <div class="flip-card-inner">
+        <div class="flip-card-front">
+          <div class="step-label">Step 1 of 4</div>
+          <h3>Document Collection</h3>
+          <p>Salary schedules, collective bargaining agreements, and employee handbooks are public records. They're published in board meeting minutes and on district HR pages. OneBoard uses a system called Artemis that scans district websites, BoardDocs portals, and public archives to locate new and updated salary documents.</p>
+          <div class="detail">Sources include: district HR pages, BoardDocs and BoardBook portals, the Wayback Machine for historical schedules, and direct crawls of Finalsite, Edlio, and Schoolblocks CMS platforms. All source documents are publicly accessible.</div>
+          <div class="flip-hint"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">↻</span></div>
+        </div>
+        <div class="flip-card-back">
+          <button class="zoom-btn" onclick="event.stopPropagation();_zoomImg(this.nextElementSibling.src)">⊕</button>
+          <img src="/static/data-page/Step1artemis.png" alt="Document Collection screenshot">
+          <div class="flip-hint-back"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">↻</span></div>
+        </div>
+      </div>
+    </div>
+    <!-- Step 2 -->
+    <div class="flip-card">
+      <div class="flip-card-inner">
+        <div class="flip-card-front">
+          <div class="step-label">Step 2 of 4</div>
+          <h3>AI-Powered Extraction</h3>
+          <p>Salary schedule PDFs are processed through a Gemini-based extraction pipeline that reads the document and converts still-image and text salary tables into structured data — every step, every lane, every dollar amount. The system normalizes complex formats including letter-step schedules, merged lane headers, and multi-year CBAs.</p>
+          <div class="detail">Extraction handles: numbered and lettered step systems, multi-line column headers, combined lane columns, shaded/blocked cells, and schedules spanning multiple school years in a single document.</div>
+          <div class="flip-hint"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">↻</span></div>
+        </div>
+        <div class="flip-card-back">
+          <button class="zoom-btn" onclick="event.stopPropagation();_zoomImg(this.nextElementSibling.src)">⊕</button>
+          <img src="/static/data-page/Gemeni-powered extract.png" alt="AI-Powered Extraction screenshot">
+          <div class="flip-hint-back"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">↻</span></div>
+        </div>
+      </div>
+    </div>
+    <!-- Step 3 -->
+    <div class="flip-card">
+      <div class="flip-card-inner">
+        <div class="flip-card-front">
+          <div class="step-label">Step 3 of 4</div>
+          <h3>Human-in-the-Loop Audit</h3>
+          <p>Every extracted schedule is reviewed against its source PDF before publication. An automated validation layer checks for out-of-bounds salaries, non-monotonic step progressions, missing data, and cross-district outliers. Flagged cells are manually verified.</p>
+          <div class="detail">The audit process includes: cell-level comparison against the source document within the salary audit interface, automated anomaly detection (salary bounds, monotonicity, year-over-year continuity), and manual verification of flagged values.</div>
+          <div class="flip-hint"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">↻</span></div>
+        </div>
+        <div class="flip-card-back">
+          <button class="zoom-btn" onclick="event.stopPropagation();_zoomImg(this.nextElementSibling.src)">⊕</button>
+          <img src="/static/data-page/Step3audit.png" alt="Human-in-the-Loop Audit screenshot">
+          <div class="flip-hint-back"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">↻</span></div>
+        </div>
+      </div>
+    </div>
+    <!-- Step 4 -->
+    <div class="flip-card">
+      <div class="flip-card-inner">
+        <div class="flip-card-front">
+          <div class="step-label">Step 4 of 4</div>
+          <h3>Structured Database</h3>
+          <p>Verified data is stored as queryable records — one row per experience level per education lane per district per year. Stipend rules, placement caps, step-band conversions, and union status are stored alongside the salary grid. The database powers the salary calculator, comparison tools, and longitudinal reports.</p>
+          <div class="detail">The database currently holds 21,500+ individual salary data points across 112 district-years of data. Data spans from 2013 to 2026 with up to 12 consecutive years per district.</div>
+          <div class="flip-hint"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">↻</span></div>
+        </div>
+        <div class="flip-card-back">
+          <button class="zoom-btn" onclick="event.stopPropagation();_zoomImg(this.nextElementSibling.src)">⊕</button>
+          <img src="/static/data-page/Step4 datavault.png" alt="Structured Database screenshot">
+          <div class="flip-hint-back"><span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:#e8eef4;color:#3a5a78;font-size:12px;line-height:20px;text-align:center;">↻</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+<!-- ── Contact ── -->
+<div class="contact-section">
+  <div class="contact-inner">
+    <h2>Get in touch</h2>
+    <p>Interested in a State of Metro report for your region, data for a specific district, or a partnership? Reach out below.</p>
+    <form class="contact-form" onsubmit="event.preventDefault(); this.querySelector('.contact-btn').textContent='Sent!'; this.querySelector('.contact-btn').disabled=true;">
+      <div class="row">
+        <div><label>Name</label><input type="text" placeholder="Your name" required></div>
+        <div><label>Email</label><input type="email" placeholder="you@example.com" required></div>
+      </div>
+      <div>
+        <label>Role</label>
+        <input type="text" placeholder="e.g. Teacher, HR Director, Board Member, Researcher">
+      </div>
+      <div>
+        <label>Message</label>
+        <textarea placeholder="What can OneBoard help with?"></textarea>
+      </div>
+      <button type="submit" class="contact-btn">Send</button>
+    </form>
+  </div>
+</div>
+
+<div class="footer">
+  <a href="https://oneboardk12.com">oneboardk12.com</a> &middot; &copy; 2026 OneBoard
+</div>
+
+<script>
+// ── Flip card toggle ──
+document.querySelectorAll('.flip-card').forEach(card => {
+  card.onclick = () => card.classList.toggle('flipped');
+});
+
+// ── Lightbox zoom ──
+function _zoomImg(src) {
+  const lb = document.createElement('div');
+  lb.className = 'lightbox';
+  lb.innerHTML = '<img src="' + src + '">';
+  lb.onclick = () => lb.remove();
+  document.body.appendChild(lb);
+}
+
+// ── Map ──
+const districts = [
+  { name: "Denver Public Schools", lat: 39.7392, lon: -104.9903, students: 88000, years: 11, prod: true },
+  { name: "Jefferson County Public Schools", lat: 39.7036, lon: -105.0844, students: 80000, years: 10, prod: true },
+  { name: "Douglas County SD", lat: 39.3722, lon: -104.8561, students: 67000, years: 6, prod: true },
+  { name: "Cherry Creek Schools", lat: 39.6478, lon: -104.8365, students: 55000, years: 12, prod: true },
+  { name: "Aurora Public Schools", lat: 39.7294, lon: -104.8319, students: 38000, years: 7, prod: true },
+  { name: "Adams 12 Five Star", lat: 39.9205, lon: -104.9903, students: 36000, years: 2, prod: true },
+  { name: "St Vrain Valley Schools", lat: 40.1672, lon: -105.1019, students: 32000, years: 8, prod: true },
+  { name: "Poudre School District", lat: 40.5853, lon: -105.0844, students: 30000, years: 6, prod: true },
+  { name: "Boulder Valley SD", lat: 40.0150, lon: -105.2705, students: 29000, years: 4, prod: true },
+  { name: "Colorado Springs D11", lat: 38.8339, lon: -104.8214, students: 24000, years: 4, prod: true },
+  { name: "Falcon D49", lat: 38.8986, lon: -104.7166, students: 24000, years: 1, prod: true },
+  { name: "Greeley-Evans District 6", lat: 40.4233, lon: -104.7091, students: 23000, years: 3, prod: true },
+  { name: "Mesa County Valley SD 51", lat: 39.0639, lon: -108.5506, students: 22000, years: 3, prod: true },
+  { name: "Brighton 27J", lat: 39.9853, lon: -104.8206, students: 18000, years: 3, prod: true },
+  { name: "Thompson School District", lat: 40.4233, lon: -105.0766, students: 16000, years: 3, prod: true },
+  { name: "Pueblo City Schools D60", lat: 38.2544, lon: -104.6091, students: 15000, years: 3, prod: true },
+  { name: "Pueblo County SD 70", lat: 38.3100, lon: -104.5500, students: 11000, years: 2, prod: true },
+  { name: "Littleton Public Schools", lat: 39.6133, lon: -105.0166, students: 14000, years: 5, prod: true },
+  { name: "Westminster Public Schools", lat: 39.8367, lon: -105.0372, students: 9000, years: 3, prod: true },
+  { name: "Mapleton Public Schools", lat: 39.8186, lon: -104.9572, students: 9000, years: 5, prod: true },
+  { name: "Eagle County Schools RE-50J", lat: 39.6403, lon: -106.5217, students: 7000, years: 6, prod: true },
+  { name: "Montrose County SD RE-1J", lat: 38.4783, lon: -107.8762, students: 6000, years: 1, prod: false },
+  { name: "Delta County SD 50J", lat: 38.7422, lon: -107.8644, students: 4000, years: 1, prod: false },
+  { name: "Englewood Schools", lat: 39.6478, lon: -104.9703, students: 3500, years: 4, prod: true },
+];
+
+const map = L.map('map', { zoomControl: true, scrollWheelZoom: false }).setView([39.0, -105.5], 7);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; OpenStreetMap &copy; CARTO', subdomains: 'abcd', maxZoom: 19
+}).addTo(map);
+
+const maxS = Math.max(...districts.map(d => d.students));
+districts.forEach(d => {
+  const r = Math.max(6, Math.sqrt(d.students / maxS) * 36);
+  const color = d.prod ? '#3a5a78' : '#b8956a';
+  L.circleMarker([d.lat, d.lon], {
+    radius: r, fillColor: color, color: '#fff', weight: 2, opacity: 1, fillOpacity: 0.75
+  }).addTo(map).bindPopup(`
+    <div style="font-family:Playfair Display,serif;font-size:15px;font-weight:700;color:#3a5a78;">${d.name}</div>
+    <div style="font-size:13px;color:#6b5c4d;">${d.students.toLocaleString()} students &middot; ${d.years} yr${d.years>1?'s':''} of data</div>
+  `);
+});
+</script>
+</body>
+</html>

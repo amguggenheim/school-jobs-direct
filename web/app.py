@@ -819,6 +819,12 @@ async def get_positions():
 # Floor-match lane logic, step-band conversion, experience cap, stipends.
 # =============================================================================
 
+@app.get("/our-data")
+async def data_page(request: Request):
+    """Serve the Our Data page — coverage map, methodology, reports."""
+    return templates.TemplateResponse(request, "data.html")
+
+
 @app.get("/salary-calculator")
 async def salary_calculator_page(request: Request):
     """Serve the salary calculator page."""
