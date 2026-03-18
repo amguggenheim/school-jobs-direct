@@ -35,6 +35,58 @@ _SALARY_NAME_ALIASES: dict[str, str] = {
     "montrose county schools re-1j": "Montrose County SD RE-1J",
     "montrose county school district": "Montrose County SD RE-1J",
     "montrose county schools": "Montrose County SD RE-1J",
+    # St Vrain variants
+    "st vrain school district": "St Vrain Valley Schools",
+    "st. vrain valley school district": "St Vrain Valley Schools",
+    "st vrain valley sd": "St Vrain Valley Schools",
+    # Greeley-Evans
+    "greeley school district 6": "Greeley-Evans District 6",
+    "greeley-evans sd 6": "Greeley-Evans District 6",
+    "greeley-evans school district 6": "Greeley-Evans District 6",
+    "weld county school district 6": "Greeley-Evans District 6",
+    # Adams 12
+    "adams 12 five star schools": "Adams 12 Five Star",
+    "adams 12": "Adams 12 Five Star",
+    "adams twelve five star schools": "Adams 12 Five Star",
+    # Pueblo City
+    "pueblo school district n. 60": "Pueblo City Schools D60",
+    "pueblo school district no. 60": "Pueblo City Schools D60",
+    "pueblo city school district 60": "Pueblo City Schools D60",
+    "pueblo city schools": "Pueblo City Schools D60",
+    # Pueblo County
+    "pueblo county school district 70": "Pueblo County SD 70",
+    "pueblo county district 70": "Pueblo County SD 70",
+    "pueblo county schools": "Pueblo County SD 70",
+    # Boulder Valley
+    "boulder valley school district": "Boulder Valley SD",
+    "boulder valley schools": "Boulder Valley SD",
+    # Cherry Creek
+    "cherry creek school district": "Cherry Creek Schools",
+    "cherry creek school district no. 5": "Cherry Creek Schools",
+    "cherry creek school district 5": "Cherry Creek Schools",
+    # Mesa County
+    "mesa county valley district 51": "Mesa County Valley SD 51",
+    "mesa county valley school district 51": "Mesa County Valley SD 51",
+    "mesa county schools": "Mesa County Valley SD 51",
+    # Thompson
+    "thompson school district r2-j": "Thompson School District",
+    "thompson school district r-2j": "Thompson School District",
+    # Poudre
+    "poudre school district r-1": "Poudre School District",
+    "poudre r-1": "Poudre School District",
+    # Mapleton
+    "mapleton public schools": "Mapleton Public Schools",
+    "mapleton school district 1": "Mapleton Public Schools",
+    # Colorado Springs D11
+    "colorado springs school district 11": "Colorado Springs District 11",
+    "colorado springs d11": "Colorado Springs District 11",
+    # Academy D20
+    "academy school district 20": "Academy SD 20",
+    "academy district 20": "Academy SD 20",
+    # Falcon D49
+    "falcon school district 49": "El Paso County School District 49",
+    "falcon d49": "El Paso County School District 49",
+    "el paso county sd 49": "El Paso County School District 49",
 }
 
 # Lane name aliases: maps common PDF variants → canonical lane names.
