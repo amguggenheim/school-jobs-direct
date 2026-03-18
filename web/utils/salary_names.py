@@ -30,6 +30,11 @@ _SALARY_NAME_ALIASES: dict[str, str] = {
     "eagle county re-50j": "Eagle County Schools RE-50J",
     "eagle county schools re-52j": "Eagle County Schools RE-50J",
     "eagle county re-52j": "Eagle County Schools RE-50J",
+    # Montrose County
+    "montrose county school district re-1j": "Montrose County SD RE-1J",
+    "montrose county schools re-1j": "Montrose County SD RE-1J",
+    "montrose county school district": "Montrose County SD RE-1J",
+    "montrose county schools": "Montrose County SD RE-1J",
 }
 
 # Lane name aliases: maps common PDF variants → canonical lane names.
