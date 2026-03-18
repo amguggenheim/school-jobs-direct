@@ -531,6 +531,15 @@ class PostgresDB:
                 ADD COLUMN IF NOT EXISTS is_non_union BOOLEAN DEFAULT FALSE;
             """)
 
+            # District name aliases — persists auto-created aliases across deploys
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS district_aliases (
+                    alias       TEXT PRIMARY KEY,
+                    canonical   TEXT NOT NULL,
+                    created_at  TIMESTAMP DEFAULT NOW()
+                );
+            """)
+
             # Partial indexes on scrape_runs — accelerate the intelligence CTE,
             # rolling average, and consecutive-zero queries that all filter on
             # successful runs (errors IS NULL OR errors = '').

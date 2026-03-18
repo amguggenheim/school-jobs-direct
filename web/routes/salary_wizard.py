@@ -62,7 +62,7 @@ async def add_salary_alias(request: Request, _: None = Depends(require_admin)):
     if not alias or not canonical:
         raise HTTPException(status_code=400, detail="Both alias and canonical are required.")
     _SALARY_NAME_ALIASES[alias] = canonical
-    _persist_alias_to_file(alias, canonical)
+    _persist_alias_to_db(alias, canonical)
     logger.info("Alias added: %r → %r", alias, canonical)
     return JSONResponse({"ok": True})
 
@@ -77,66 +77,58 @@ async def delete_salary_alias(request: Request, _: None = Depends(require_admin)
     if alias not in _SALARY_NAME_ALIASES:
         raise HTTPException(status_code=404, detail=f"Alias '{alias}' not found.")
     del _SALARY_NAME_ALIASES[alias]
-    _remove_alias_from_file(alias)
+    _remove_alias_from_db(alias)
     logger.info("Alias removed: %r", alias)
     return JSONResponse({"ok": True})
 
 
-def _persist_alias_to_file(alias: str, canonical: str):
-    """Append a new alias entry to web/utils/salary_names.py so it survives deploys."""
-    import re as _re
-    from pathlib import Path as _Path
-    fpath = _Path(__file__).parent.parent / "utils" / "salary_names.py"
+def _persist_alias_to_db(alias: str, canonical: str):
+    """Save alias to database so it survives deploys (Render ephemeral filesystem)."""
     try:
-        content = fpath.read_text()
-        # Find the closing brace of _SALARY_NAME_ALIASES dict
-        # Insert before the closing }
-        marker = "_SALARY_NAME_ALIASES: dict[str, str] = {"
-        if marker not in content:
-            logger.warning("Could not find alias dict marker in salary_names.py")
-            return
-        # Find the matching closing brace
-        start = content.index(marker)
-        # Find the } that closes the dict — walk from the opening {
-        brace_pos = content.index("{", start)
-        depth = 1
-        pos = brace_pos + 1
-        while depth > 0 and pos < len(content):
-            if content[pos] == "{":
-                depth += 1
-            elif content[pos] == "}":
-                depth -= 1
-            pos += 1
-        close_pos = pos - 1  # position of the closing }
-        # Build new entry
-        escaped_alias = alias.replace('"', '\\"')
-        escaped_canonical = canonical.replace('"', '\\"')
-        new_entry = f'    "{escaped_alias}": "{escaped_canonical}",\n'
-        # Insert before the closing }
-        new_content = content[:close_pos] + new_entry + content[close_pos:]
-        fpath.write_text(new_content)
+        db = _get_app().db
+        with db._cursor() as cur:
+            cur.execute(
+                """INSERT INTO district_aliases (alias, canonical)
+                   VALUES (%s, %s)
+                   ON CONFLICT (alias) DO UPDATE SET canonical = EXCLUDED.canonical""",
+                (alias, canonical),
+            )
     except Exception as exc:
-        logger.error("Failed to persist alias to file: %s", exc)
+        logger.error("Failed to persist alias to DB: %s", exc)
 
+
+def _remove_alias_from_db(alias: str):
+    """Remove alias from database."""
+    try:
+        db = _get_app().db
+        with db._cursor() as cur:
+            cur.execute("DELETE FROM district_aliases WHERE alias = %s", (alias,))
+    except Exception as exc:
+        logger.error("Failed to remove alias from DB: %s", exc)
+
+
+def _load_aliases_from_db():
+    """Load all DB-stored aliases into the in-memory dict on startup."""
+    try:
+        db = _get_app().db
+        with db._cursor() as cur:
+            cur.execute("SELECT alias, canonical FROM district_aliases")
+            rows = cur.fetchall()
+        for alias, canonical in rows:
+            if alias not in _SALARY_NAME_ALIASES:
+                _SALARY_NAME_ALIASES[alias] = canonical
+        if rows:
+            logger.info("Loaded %d aliases from database", len(rows))
+    except Exception as exc:
+        logger.warning("Could not load aliases from DB (table may not exist yet): %s", exc)
+
+
+# Keep backward compat names
+def _persist_alias_to_file(alias: str, canonical: str):
+    _persist_alias_to_db(alias, canonical)
 
 def _remove_alias_from_file(alias: str):
-    """Remove an alias entry from web/utils/salary_names.py."""
-    import re as _re
-    from pathlib import Path as _Path
-    fpath = _Path(__file__).parent.parent / "utils" / "salary_names.py"
-    try:
-        content = fpath.read_text()
-        escaped_alias = alias.replace('"', '\\"')
-        # Remove line matching this alias key
-        pattern = _re.compile(
-            r'^\s*"' + _re.escape(escaped_alias) + r'":\s*"[^"]*",?\s*\n',
-            _re.MULTILINE,
-        )
-        new_content = pattern.sub("", content, count=1)
-        if new_content != content:
-            fpath.write_text(new_content)
-    except Exception as exc:
-        logger.error("Failed to remove alias from file: %s", exc)
+    _remove_alias_from_db(alias)
 
 
 @router.get("/api/admin/salary-source-urls")
@@ -1140,11 +1132,17 @@ async def admin_salary_merge(request: Request):
 
 _coverage_cache: dict = {"data": None, "ts": 0}
 _COVERAGE_TTL = 5  # seconds
+_db_aliases_loaded = False
 
 @router.get("/api/admin/salary-coverage")
 async def admin_salary_coverage(request: Request, _: None = Depends(require_admin)):
     """Return salary schedule coverage + per-district audit status from the DB."""
     import time as _time
+    # Load DB aliases on first request (survives Render deploys)
+    global _db_aliases_loaded
+    if not _db_aliases_loaded:
+        _load_aliases_from_db()
+        _db_aliases_loaded = True
     # Short TTL cache — avoids re-running the heavy audit query on rapid page switches
     if _coverage_cache["data"] and (_time.time() - _coverage_cache["ts"]) < _COVERAGE_TTL:
         return JSONResponse(_coverage_cache["data"])
