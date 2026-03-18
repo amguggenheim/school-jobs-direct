@@ -870,6 +870,12 @@ class TestDeleteOverrideErrors:
 class TestSalaryCoverageEdgeCases:
     """Cover lines 631-633, 639, 647-650, 656-658, 662-680."""
 
+    @pytest.fixture(autouse=True)
+    def _clear_coverage_cache(self):
+        from web.routes.salary_wizard import _coverage_cache
+        _coverage_cache["data"] = None
+        _coverage_cache["ts"] = 0
+
     def test_coverage_db_error_returns_500(self, client):
         """Lines 631-633."""
         import web.app as app_mod
@@ -964,6 +970,9 @@ class TestSalaryCoverageEdgeCases:
     def test_coverage_with_null_updated_at(self, client):
         """Line 678-679: updated_at is None → empty string."""
         import web.app as app_mod
+        from web.routes.salary_wizard import _coverage_cache
+        _coverage_cache["data"] = None
+        _coverage_cache["ts"] = 0
 
         summary_rows = [{
             "district_name": "Test SD",
@@ -1019,6 +1028,11 @@ class TestSalaryCoverageEdgeCases:
     def test_coverage_audit_overrides_load_fails_gracefully(self, client):
         """Lines 656-658: get_all_audit_overrides fails but coverage still works."""
         import web.app as app_mod
+        from web.routes.salary_wizard import _coverage_cache
+
+        # Clear the coverage cache so this test doesn't read stale data
+        _coverage_cache["data"] = None
+        _coverage_cache["ts"] = 0
 
         mock_cur = MagicMock()
         mock_cur.__enter__ = lambda s: mock_cur
@@ -1030,6 +1044,7 @@ class TestSalaryCoverageEdgeCases:
             patch.object(app_mod.db, "count_salary_districts", return_value=0),
             patch.object(app_mod.db, "_cursor", return_value=mock_cur),
             patch.object(app_mod.db, "get_all_audit_overrides", side_effect=RuntimeError("fail")),
+            patch.object(app_mod.db, "get_archive_folders", return_value=[]),
         ):
             r = client.get("/api/admin/salary-coverage", headers=HEADERS)
         assert r.status_code == 200
