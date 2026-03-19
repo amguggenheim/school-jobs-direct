@@ -1672,7 +1672,7 @@ function initDataView() {
         radius: r, fillColor: color, color: '#fff', weight: 2, opacity: 1, fillOpacity: 0.75
       }).addTo(map).bindPopup(
         '<div style="font-family:Playfair Display,serif;font-size:15px;font-weight:700;color:#3a5a78;">' + d.name + '</div>' +
-        '<div style="font-size:13px;color:#6b5c4d;">' + d.students.toLocaleString() + ' students &middot; ' + d.years + ' yr' + (d.years > 1 ? 's' : '') + ' of data</div>'
+        '<div style="margin-top:4px;"><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;' + (d.prod ? 'background:#e8eef4;color:#3a5a78;">In calculator' : 'background:#f5f0eb;color:#a89880;">Data collected') + '</span></div>'
       );
     }
 
