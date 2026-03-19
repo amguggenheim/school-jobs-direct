@@ -522,6 +522,7 @@ async def salary_wizard_clear_audit(
     try:
         await run_in_threadpool(app.db.set_audit_cleared, district_name, school_year, True)
         app._response_cache.pop("salary_districts", None)
+        _coverage_cache["data"] = None
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
     return JSONResponse({"ok": True})
@@ -540,6 +541,7 @@ async def salary_wizard_unset_audit_cleared(
     try:
         await run_in_threadpool(app.db.set_audit_cleared, district_name, school_year, False)
         app._response_cache.pop("salary_districts", None)
+        _coverage_cache["data"] = None
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
     return JSONResponse({"ok": True})
