@@ -445,10 +445,14 @@ function displayResults(result) {
     <div style="background: #f9f9f8; border: 2px solid #c4b8a8; box-shadow: 0 4px 16px rgba(36,31,28,0.10); padding: clamp(20px, 4vw, 32px); border-radius: 10px; margin-bottom: 20px; text-align: center;">
       <div style="margin-bottom: 10px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.35rem; font-weight: 700; color: #332e2a; letter-spacing: -0.01em;">One<span style="color: #3a5a78;">Board</span></div>
       <div style="font-size: clamp(12px, 3vw, 14px); color: #8c7a64; margin-bottom: 6px; word-break: break-word;">${result.district}</div>
-      <div style="font-size: clamp(28px, 9vw, 44px); font-weight: 700; margin-bottom: 2px; line-height: 1.1; color: #332e2a;">$${result.total_salary.toLocaleString()}</div>
+      ${result.no_cba
+        ? `<div style="font-size:12px;color:#92400e;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Entry-Level Placement</div>
+           <div style="font-size: clamp(28px, 9vw, 44px); font-weight: 700; margin-bottom: 2px; line-height: 1.1; color: #332e2a;">$${result.base_salary.toLocaleString()}</div>
+           ${result.max_salary_in_lane ? '<div style="font-size:14px;color:#6b5c4d;margin-top:6px;">Maximum in lane: $' + result.max_salary_in_lane.toLocaleString() + '</div>' : ''}`
+        : `<div style="font-size: clamp(28px, 9vw, 44px); font-weight: 700; margin-bottom: 2px; line-height: 1.1; color: #332e2a;">$${result.total_salary.toLocaleString()}</div>`}
     </div>
 
-    ${result.no_cba ? '<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;color:#92400e;line-height:1.5;">This district uses board-determined compensation. Displayed salary reflects initial placement only — actual salary may differ based on experience credit and annual board-approved adjustments.</div>' : ''}
+    ${result.no_cba ? '<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;color:#92400e;line-height:1.5;">This district does not publish step-by-step salary progression. The entry-level placement salary is shown above. Actual salary placement is determined by the district based on experience and education. Maximum salary in this lane is provided for reference.</div>' : ''}
 
     <div style="background: #f5f0eb; padding: 20px; border-radius: 8px; margin-bottom: 24px;">
       <h4 style="margin: 0 0 16px; color: #44403c;">Breakdown</h4>

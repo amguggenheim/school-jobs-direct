@@ -386,6 +386,17 @@ async def calculate_salary(body: dict):
                 nbct=nbct, bilingual=bilingual, sped=sped, hard_to_fill=hard_to_fill,
             )
 
+            # For no-CBA districts, get the max salary in this lane
+            max_salary_in_lane = None
+            if extra_rules.get("no_cba"):
+                cur.execute(
+                    "SELECT MAX(salary_amount) FROM salary_schedules WHERE district_name = %s AND school_year = %s AND LOWER(education_lane) = LOWER(%s)",
+                    (district, school_year, attempted_lane),
+                )
+                max_row = cur.fetchone()
+                if max_row and max_row[0]:
+                    max_salary_in_lane = max_row[0]
+
             # Build notes — use effective_max (which includes HTF override) not max_exp
             notes = _build_salary_notes(
                 district, lane, attempted_lane, experience, years_credited, effective_max
@@ -424,6 +435,7 @@ async def calculate_salary(body: dict):
                 "coli_county": coli_county,
                 "adjusted_salary": adjusted_salary,
                 "no_cba": bool(extra_rules.get("no_cba", False)),
+                "max_salary_in_lane": max_salary_in_lane,
             }
 
             try:
