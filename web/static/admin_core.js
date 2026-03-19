@@ -1737,6 +1737,308 @@ if (typeof _trendsRegionsLoaded === 'undefined') {
   };
 }
 
+// ── Custom Salary Comparison ──────────────────────────────────────────────
+
+let _customSalaryDistrictList = [];  // [{name, region}]
+let _customSelectedDistricts = [];
+let _customLastBody = null;  // store last request for PDF download
+
+(function _initCustomSalaryPicker() {
+  // Load years and district list when trends panel initializes
+  const _origInit2 = window.initTrendsPanel;
+  window.initTrendsPanel = function() {
+    if (_origInit2) _origInit2();
+    _loadCustomSalaryYears();
+    _loadCustomSalaryDistricts();
+  };
+})();
+
+async function _loadCustomSalaryYears() {
+  try {
+    const resp = await fetch('/api/admin/reports/salary-years', { headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const years = data.years || [];
+    const startSel = document.getElementById('custom-start-year');
+    const endSel = document.getElementById('custom-end-year');
+    if (!startSel || !endSel) return;
+    startSel.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
+    endSel.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
+    // Default: start = first, end = last
+    if (years.length > 0) {
+      startSel.value = years[0];
+      endSel.value = years[years.length - 1];
+    }
+  } catch(e) { console.warn('Failed to load salary years:', e); }
+}
+
+async function _loadCustomSalaryDistricts() {
+  try {
+    const resp = await fetch('/api/salary-districts');
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const groups = data.groups || [];
+    _customSalaryDistrictList = [];
+    groups.forEach(g => {
+      g.districts.forEach(name => {
+        _customSalaryDistrictList.push({ name, region: g.region });
+      });
+    });
+  } catch(e) { console.warn('Failed to load districts for custom salary:', e); }
+}
+
+function _customDistrictSearch(e) {
+  const q = e.target.value.toLowerCase().trim();
+  const dropdown = document.getElementById('custom-district-dropdown');
+  if (!q || q.length < 2) { dropdown.style.display = 'none'; return; }
+
+  const matches = _customSalaryDistrictList
+    .filter(d => d.name.toLowerCase().includes(q) && !_customSelectedDistricts.includes(d.name))
+    .slice(0, 15);
+
+  if (matches.length === 0) { dropdown.style.display = 'none'; return; }
+
+  dropdown.innerHTML = matches.map(d =>
+    `<div style="padding:6px 10px;font-size:12px;cursor:pointer;border-bottom:1px solid #f5f0eb;color:#44403c;" onmousedown="_addCustomDistrict('${d.name.replace(/'/g, "\\'")}')">${esc(d.name)} <span style="color:#a89880;font-size:11px;">${esc(d.region)}</span></div>`
+  ).join('');
+  dropdown.style.display = 'block';
+}
+
+function _addCustomDistrict(name) {
+  if (_customSelectedDistricts.includes(name) || _customSelectedDistricts.length >= 10) return;
+  _customSelectedDistricts.push(name);
+  _renderCustomDistrictChips();
+  const input = document.getElementById('custom-district-search');
+  if (input) { input.value = ''; }
+  document.getElementById('custom-district-dropdown').style.display = 'none';
+}
+
+function _removeCustomDistrict(name) {
+  _customSelectedDistricts = _customSelectedDistricts.filter(d => d !== name);
+  _renderCustomDistrictChips();
+}
+
+function _renderCustomDistrictChips() {
+  const container = document.getElementById('custom-selected-districts');
+  if (!container) return;
+  container.innerHTML = _customSelectedDistricts.map(d =>
+    `<span style="display:inline-flex;align-items:center;gap:4px;background:#e8e0d8;color:#44403c;padding:2px 8px;border-radius:12px;font-size:11px;">${esc(d)} <span onclick="_removeCustomDistrict('${d.replace(/'/g, "\\'")}')" style="cursor:pointer;font-weight:700;color:#8c7a64;">&times;</span></span>`
+  ).join('');
+}
+
+// Attach search handler
+document.addEventListener('DOMContentLoaded', () => {
+  const input = document.getElementById('custom-district-search');
+  if (input) {
+    input.addEventListener('input', _customDistrictSearch);
+    input.addEventListener('blur', () => {
+      setTimeout(() => { document.getElementById('custom-district-dropdown').style.display = 'none'; }, 200);
+    });
+  }
+});
+
+async function _generateCustomSalary() {
+  const districts = _customSelectedDistricts;
+  if (districts.length < 2 || districts.length > 10) {
+    alert('Select 2-10 districts.'); return;
+  }
+
+  const lanes = Array.from(document.querySelectorAll('input[name="custom-lane"]:checked')).map(cb => cb.value);
+  if (lanes.length === 0) { alert('Select at least one lane.'); return; }
+
+  const benchmarks = Array.from(document.querySelectorAll('input[name="custom-benchmark"]:checked')).map(cb => parseInt(cb.value));
+  const stipends = Array.from(document.querySelectorAll('input[name="custom-stipend"]:checked')).map(cb => cb.value);
+  const includeUnion = document.getElementById('custom-union-status')?.checked || false;
+
+  const body = {
+    districts,
+    start_year: document.getElementById('custom-start-year')?.value || '',
+    end_year: document.getElementById('custom-end-year')?.value || '',
+    lanes,
+    benchmarks,
+    include_stipends: stipends,
+    include_union_status: includeUnion,
+  };
+  _customLastBody = body;
+
+  const resultsEl = document.getElementById('custom-salary-results');
+  resultsEl.style.display = 'block';
+  resultsEl.innerHTML = '<p style="color:#8c7a64;font-size:13px;">Generating custom salary comparison...</p>';
+
+  try {
+    const resp = await fetch('/api/admin/reports/custom-salary', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify(body),
+    });
+    if (!resp.ok) {
+      const err = await resp.text();
+      throw new Error('HTTP ' + resp.status + ': ' + err);
+    }
+    const data = await resp.json();
+    _renderCustomSalaryResults(data, body);
+    document.getElementById('custom-salary-pdf-btn').disabled = false;
+  } catch(e) {
+    resultsEl.innerHTML = `<p style="color:#c53030;font-size:13px;">Report failed: ${esc(e.message)}</p>`;
+  }
+}
+
+function _renderCustomSalaryResults(data, body) {
+  const el = document.getElementById('custom-salary-results');
+  const years = data.years || [];
+  const latest = data.latest_year || '';
+  let html = '';
+
+  // Insights
+  const insights = data.insights || [];
+  if (insights.length) {
+    html += '<div style="margin-bottom:16px;"><h4 style="font-size:13px;color:#3a5a78;margin-bottom:6px;">Key Insights</h4><ul style="margin:0;padding-left:18px;">';
+    insights.forEach(i => { html += `<li style="font-size:12px;color:#44403c;margin-bottom:4px;">${esc(i)}</li>`; });
+    html += '</ul></div>';
+  }
+
+  // Entry comparison table
+  const entry = data.entry_comparison || [];
+  if (entry.length) {
+    html += '<div style="margin-bottom:16px;"><h4 style="font-size:13px;color:#3a5a78;margin-bottom:6px;">Entry Salary Comparison</h4>';
+    html += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;">';
+    html += '<thead><tr style="background:#f5f0eb;"><th style="padding:6px 8px;text-align:left;border:1px solid #d6cbbf;">District</th><th style="padding:6px 8px;text-align:left;border:1px solid #d6cbbf;">Lane</th>';
+    years.forEach(y => { html += `<th style="padding:6px 8px;text-align:right;border:1px solid #d6cbbf;">${esc(y)}</th>`; });
+    html += '<th style="padding:6px 8px;text-align:right;border:1px solid #d6cbbf;">CAGR</th></tr></thead><tbody>';
+    entry.forEach((r, i) => {
+      const bg = i % 2 === 0 ? '' : 'background:#faf8f5;';
+      html += `<tr style="${bg}"><td style="padding:6px 8px;border:1px solid #ede5db;">${esc(r.district)}</td><td style="padding:6px 8px;border:1px solid #ede5db;">${esc(r.lane)}</td>`;
+      years.forEach(y => {
+        const v = r.years ? r.years[y] : null;
+        html += `<td style="padding:6px 8px;text-align:right;border:1px solid #ede5db;">${v ? '$' + v.toLocaleString() : '-'}</td>`;
+      });
+      html += `<td style="padding:6px 8px;text-align:right;border:1px solid #ede5db;">${r.cagr != null ? r.cagr.toFixed(1) + '%' : '-'}</td></tr>`;
+    });
+    html += '</tbody></table></div></div>';
+  }
+
+  // Benchmark table
+  const bm = data.benchmarks || [];
+  if (bm.length) {
+    const bmCols = body.benchmarks || [0, 5, 10];
+    html += `<div style="margin-bottom:16px;"><h4 style="font-size:13px;color:#3a5a78;margin-bottom:6px;">Experience Benchmarks (${esc(latest)})</h4>`;
+    html += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;">';
+    html += '<thead><tr style="background:#f5f0eb;"><th style="padding:6px 8px;text-align:left;border:1px solid #d6cbbf;">District</th><th style="padding:6px 8px;text-align:left;border:1px solid #d6cbbf;">Lane</th>';
+    bmCols.forEach(b => { html += `<th style="padding:6px 8px;text-align:right;border:1px solid #d6cbbf;">${b} yrs</th>`; });
+    html += '<th style="padding:6px 8px;text-align:right;border:1px solid #d6cbbf;">Max</th></tr></thead><tbody>';
+    bm.forEach((r, i) => {
+      const bg = i % 2 === 0 ? '' : 'background:#faf8f5;';
+      html += `<tr style="${bg}"><td style="padding:6px 8px;border:1px solid #ede5db;">${esc(r.district)}</td><td style="padding:6px 8px;border:1px solid #ede5db;">${esc(r.lane)}</td>`;
+      bmCols.forEach(b => {
+        const v = r['exp_' + b];
+        html += `<td style="padding:6px 8px;text-align:right;border:1px solid #ede5db;">${v ? '$' + v.toLocaleString() : '-'}</td>`;
+      });
+      html += `<td style="padding:6px 8px;text-align:right;border:1px solid #ede5db;">${r.max ? '$' + r.max.toLocaleString() : '-'}</td></tr>`;
+    });
+    html += '</tbody></table></div></div>';
+
+    // Chart.js benchmark chart
+    html += '<div style="margin-bottom:16px;"><h4 style="font-size:13px;color:#3a5a78;margin-bottom:6px;">Benchmark Comparison Chart</h4>';
+    html += '<div style="position:relative;height:280px;"><canvas id="custom-benchmark-chart"></canvas></div></div>';
+  }
+
+  // Stipend table
+  const stips = data.stipends || [];
+  if (stips.length) {
+    const stTypes = body.include_stipends || [];
+    html += '<div style="margin-bottom:16px;"><h4 style="font-size:13px;color:#3a5a78;margin-bottom:6px;">Stipends</h4>';
+    html += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;">';
+    html += '<thead><tr style="background:#f5f0eb;"><th style="padding:6px 8px;text-align:left;border:1px solid #d6cbbf;">District</th>';
+    stTypes.forEach(s => { html += `<th style="padding:6px 8px;text-align:right;border:1px solid #d6cbbf;">${esc(s.toUpperCase().replace(/_/g, ' '))}</th>`; });
+    if (body.include_union_status) html += '<th style="padding:6px 8px;text-align:center;border:1px solid #d6cbbf;">Non-Union</th>';
+    html += '</tr></thead><tbody>';
+    stips.forEach((r, i) => {
+      const bg = i % 2 === 0 ? '' : 'background:#faf8f5;';
+      html += `<tr style="${bg}"><td style="padding:6px 8px;border:1px solid #ede5db;">${esc(r.district)}</td>`;
+      stTypes.forEach(s => {
+        const v = r[s];
+        if (v == null) html += '<td style="padding:6px 8px;text-align:right;border:1px solid #ede5db;">-</td>';
+        else if (typeof v === 'string') html += `<td style="padding:6px 8px;text-align:right;border:1px solid #ede5db;">${esc(v)}</td>`;
+        else html += `<td style="padding:6px 8px;text-align:right;border:1px solid #ede5db;">$${v.toLocaleString()}</td>`;
+      });
+      if (body.include_union_status) {
+        const nu = r.is_non_union;
+        html += `<td style="padding:6px 8px;text-align:center;border:1px solid #ede5db;">${nu === true ? 'Yes' : nu === false ? 'No' : '-'}</td>`;
+      }
+      html += '</tr>';
+    });
+    html += '</tbody></table></div></div>';
+  }
+
+  el.innerHTML = html;
+
+  // Render benchmark chart if data exists
+  if (bm.length) {
+    _renderCustomBenchmarkChart(bm, body.benchmarks || [0, 5, 10]);
+  }
+}
+
+let _customBenchmarkChart = null;
+
+function _renderCustomBenchmarkChart(bmData, bmCols) {
+  const canvas = document.getElementById('custom-benchmark-chart');
+  if (!canvas) return;
+  if (_customBenchmarkChart) { _customBenchmarkChart.destroy(); _customBenchmarkChart = null; }
+
+  const colors = ['#3a5a78', '#7c9ab5', '#c0826c', '#8fae7e', '#b8a07e', '#6b8e8e', '#a37bc0', '#d4956a', '#5c8a5c', '#8b6f6f'];
+  const labels = bmCols.map(b => b === 0 ? 'Entry' : b + ' yrs');
+  labels.push('Max');
+
+  const datasets = bmData.map((r, idx) => ({
+    label: r.district + (r.lane ? ' (' + r.lane + ')' : ''),
+    data: [...bmCols.map(b => r['exp_' + b] || 0), r.max || 0],
+    backgroundColor: colors[idx % colors.length],
+    borderColor: colors[idx % colors.length],
+    borderWidth: 1,
+  }));
+
+  _customBenchmarkChart = new Chart(canvas, {
+    type: 'bar',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { font: { size: 11 } } },
+        tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': $' + (ctx.raw || 0).toLocaleString() } },
+      },
+      scales: {
+        y: {
+          beginAtZero: false,
+          ticks: { callback: v => '$' + (v / 1000).toFixed(0) + 'k', font: { size: 11 } },
+        },
+        x: { ticks: { font: { size: 11 } } },
+      },
+    },
+  });
+}
+
+async function _downloadCustomSalaryPdf() {
+  if (!_customLastBody) { alert('Generate a report first.'); return; }
+  try {
+    const resp = await fetch('/api/admin/reports/custom-salary/pdf', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify(_customLastBody),
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const blob = await resp.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'custom-salary-comparison.pdf';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  } catch(e) { alert('PDF download failed: ' + e.message); }
+}
+
 // ── Utility ───────────────────────────────────────────────────────────────
 function esc(str) {
   if (!str) return '';

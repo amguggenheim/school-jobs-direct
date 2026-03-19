@@ -244,7 +244,81 @@
               </div>
             </div>
             <div id="trends-salary-report-output" style="display:none;margin-top:12px;border:1px solid #d6cbbf;border-radius:8px;overflow:auto;max-height:500px;background:#fff;"></div>
+
+            <!-- Custom Salary Comparison -->
+            <div style="border-top:1px solid #d6cbbf;margin-top:16px;padding-top:16px;">
+              <h4 style="font-size:14px;color:#44403c;margin-bottom:8px;">Custom Salary Comparison</h4>
+
+              <!-- District picker -->
+              <div style="margin-bottom:12px;">
+                <label style="font-size:12px;font-weight:600;color:#56493c;display:block;margin-bottom:4px;">Districts (2-10)</label>
+                <div id="custom-selected-districts" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;"></div>
+                <div style="position:relative;">
+                  <input type="text" id="custom-district-search" placeholder="Search districts..." autocomplete="off"
+                    style="width:100%;padding:6px 10px;font-size:12px;border:1px solid #d6cbbf;border-radius:4px;box-sizing:border-box;">
+                  <div id="custom-district-dropdown" style="display:none;position:absolute;top:100%;left:0;right:0;max-height:200px;overflow-y:auto;background:#fff;border:1px solid #d6cbbf;border-top:none;border-radius:0 0 4px 4px;z-index:20;"></div>
+                </div>
+              </div>
+
+              <!-- Year range -->
+              <div style="display:flex;gap:12px;margin-bottom:12px;">
+                <div style="flex:1;">
+                  <label style="font-size:12px;font-weight:600;color:#56493c;display:block;margin-bottom:4px;">From</label>
+                  <select id="custom-start-year" style="width:100%;padding:6px;font-size:12px;border:1px solid #d6cbbf;border-radius:4px;"></select>
+                </div>
+                <div style="flex:1;">
+                  <label style="font-size:12px;font-weight:600;color:#56493c;display:block;margin-bottom:4px;">To</label>
+                  <select id="custom-end-year" style="width:100%;padding:6px;font-size:12px;border:1px solid #d6cbbf;border-radius:4px;"></select>
+                </div>
+              </div>
+
+              <!-- Lane filter -->
+              <div style="margin-bottom:12px;">
+                <label style="font-size:12px;font-weight:600;color:#56493c;display:block;margin-bottom:4px;">Lanes</label>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-lane" value="BA" checked style="accent-color:#3a5a78;"> BA</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-lane" value="MA" style="accent-color:#3a5a78;"> MA</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-lane" value="MA+30" style="accent-color:#3a5a78;"> MA+30</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-lane" value="PhD" style="accent-color:#3a5a78;"> PhD</label>
+                </div>
+              </div>
+
+              <!-- Experience benchmarks -->
+              <div style="margin-bottom:12px;">
+                <label style="font-size:12px;font-weight:600;color:#56493c;display:block;margin-bottom:4px;">Experience Benchmarks</label>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-benchmark" value="0" checked style="accent-color:#3a5a78;"> Entry</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-benchmark" value="5" checked style="accent-color:#3a5a78;"> 5 yrs</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-benchmark" value="10" checked style="accent-color:#3a5a78;"> 10 yrs</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-benchmark" value="15" style="accent-color:#3a5a78;"> 15 yrs</label>
+                </div>
+              </div>
+
+              <!-- Stipend toggles -->
+              <div style="margin-bottom:12px;">
+                <label style="font-size:12px;font-weight:600;color:#56493c;display:block;margin-bottom:4px;">Stipends</label>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-stipend" value="nbct" checked style="accent-color:#3a5a78;"> NBCT</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-stipend" value="bilingual" style="accent-color:#3a5a78;"> Bilingual</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-stipend" value="sped" style="accent-color:#3a5a78;"> SpEd</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-stipend" value="hard_to_fill" style="accent-color:#3a5a78;"> Hard-to-Fill</label>
+                </div>
+              </div>
+
+              <!-- Union status -->
+              <div style="margin-bottom:12px;">
+                <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" id="custom-union-status" style="accent-color:#3a5a78;"> Include union status</label>
+              </div>
+
+              <div style="display:flex;gap:8px;">
+                <button onclick="_generateCustomSalary()" style="padding:6px 16px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;">Generate Report</button>
+                <button onclick="_downloadCustomSalaryPdf()" id="custom-salary-pdf-btn" disabled style="padding:6px 16px;font-size:12px;background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;cursor:pointer;">PDF</button>
+              </div>
+            </div>
           </div>
+
+          <!-- Custom salary results -->
+          <div id="custom-salary-results" style="display:none;background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;margin-top:12px;"></div>
 
           <!-- ═══════════════════════════════════════════ -->
           <!-- SECTION 2: JOB MARKET                      -->

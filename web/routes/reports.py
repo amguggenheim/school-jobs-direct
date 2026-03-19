@@ -1403,3 +1403,405 @@ def _long_key_findings(growth_data, experience_premium, education_premium, stipe
         findings.append(("Best NBCT Stipend", f"{best_nbct_district}: ${_fmt(best_nbct)}"))
 
     return findings
+
+
+# ===================================================================
+# CUSTOM SALARY COMPARISON REPORT
+# ===================================================================
+
+@router.get("/api/admin/reports/salary-years")
+async def get_salary_years(_: None = Depends(require_admin)):
+    """Return distinct school years available in salary_schedules."""
+    db = _get_app().db
+    with db._cursor() as cur:
+        cur.execute(
+            "SELECT DISTINCT school_year FROM salary_schedules ORDER BY school_year"
+        )
+        years = [r[0] for r in cur.fetchall()]
+    return {"years": years}
+
+
+def _custom_salary_data(body: dict) -> dict:
+    """Build the custom salary comparison report data."""
+    db = _get_app().db
+
+    districts = body.get("districts", [])
+    start_year = body.get("start_year", "")
+    end_year = body.get("end_year", "")
+    lanes = body.get("lanes", ["BA"])
+    benchmarks = body.get("benchmarks", [0, 5, 10])
+    include_stipends = body.get("include_stipends", [])
+    include_union_status = body.get("include_union_status", False)
+
+    if not districts or len(districts) < 2 or len(districts) > 10:
+        raise ValueError("Select 2-10 districts")
+
+    if "all" in [l.lower() for l in lanes]:
+        lanes = ["BA", "MA", "MA+30", "MA+45", "PhD"]
+
+    # Resolve all years in the range
+    with db._cursor() as cur:
+        cur.execute(
+            "SELECT DISTINCT school_year FROM salary_schedules ORDER BY school_year"
+        )
+        all_years = [r[0] for r in cur.fetchall()]
+
+    if start_year and end_year:
+        years_in_range = [y for y in all_years if start_year <= y <= end_year]
+    elif start_year:
+        years_in_range = [y for y in all_years if y >= start_year]
+    elif end_year:
+        years_in_range = [y for y in all_years if y <= end_year]
+    else:
+        years_in_range = all_years
+
+    if not years_in_range:
+        years_in_range = all_years[-3:] if len(all_years) >= 3 else all_years
+
+    # Lane fallbacks
+    lane_fallbacks = {
+        "BA": ["BA", "BS", "B.A.", "Bachelor", "bachelor"],
+        "MA": ["MA", "MS", "M.A.", "Master", "master", "MA+0"],
+        "MA+30": ["MA+30", "MA+45", "MA+60"],
+        "MA+45": ["MA+45", "MA+60", "MA+30"],
+        "PhD": ["PhD", "EdD", "Doctorate", "PhD/EdD"],
+    }
+
+    dist_placeholders = ",".join(["%s"] * len(districts))
+
+    # ── Entry comparison: MIN(experience_years) salary per district/year/lane
+    entry_comparison = []
+    with db._cursor() as cur:
+        for lane in lanes:
+            ltry = lane_fallbacks.get(lane, [lane])
+            lane_ph = ",".join(["%s"] * len(ltry))
+            lane_params = tuple(l.lower() for l in ltry)
+
+            sql = f"""
+                SELECT district_name, school_year, salary_amount, experience_years
+                FROM salary_schedules
+                WHERE district_name IN ({dist_placeholders})
+                  AND LOWER(education_lane) IN ({lane_ph})
+                  AND school_year = ANY(%s)
+                  AND experience_years = (
+                      SELECT MIN(s2.experience_years)
+                      FROM salary_schedules s2
+                      WHERE s2.district_name = salary_schedules.district_name
+                        AND s2.school_year = salary_schedules.school_year
+                        AND LOWER(s2.education_lane) IN ({lane_ph})
+                  )
+                ORDER BY district_name, school_year
+            """
+            params = (
+                tuple(districts) + lane_params + (years_in_range,) + lane_params
+            )
+            cur.execute(sql, params)
+            rows = cur.fetchall()
+
+            # Group by district
+            dist_years: dict[str, dict[str, int]] = {}
+            for d, yr, sal, _ in rows:
+                dist_years.setdefault(d, {})[yr] = sal
+
+            for d in districts:
+                ydata = dist_years.get(d, {})
+                if not ydata:
+                    continue
+                year_dict = {y: ydata.get(y) for y in years_in_range}
+                # Calculate CAGR
+                available = [(y, v) for y, v in sorted(year_dict.items()) if v]
+                cagr = None
+                if len(available) >= 2:
+                    first_val = available[0][1]
+                    last_val = available[-1][1]
+                    n = len(years_in_range) - 1
+                    if first_val and last_val and n > 0 and first_val > 0:
+                        cagr = round(
+                            ((last_val / first_val) ** (1 / n) - 1) * 100, 2
+                        )
+                entry_comparison.append({
+                    "district": d,
+                    "lane": lane,
+                    "years": year_dict,
+                    "cagr": cagr,
+                })
+
+    # ── Benchmarks: salary at specific experience years (latest year)
+    latest_year = years_in_range[-1] if years_in_range else ""
+    benchmark_data = []
+    if latest_year:
+        with db._cursor() as cur:
+            for lane in lanes:
+                ltry = lane_fallbacks.get(lane, [lane])
+                lane_ph = ",".join(["%s"] * len(ltry))
+                lane_params = tuple(l.lower() for l in ltry)
+
+                sql = f"""
+                    SELECT district_name, experience_years, salary_amount
+                    FROM salary_schedules
+                    WHERE district_name IN ({dist_placeholders})
+                      AND LOWER(education_lane) IN ({lane_ph})
+                      AND school_year = %s
+                    ORDER BY district_name, experience_years
+                """
+                params = tuple(districts) + lane_params + (latest_year,)
+                cur.execute(sql, params)
+                rows = cur.fetchall()
+
+                dist_exp: dict[str, dict[int, int]] = {}
+                for d, exp, sal in rows:
+                    dist_exp.setdefault(d, {})[exp] = sal
+
+                for d in districts:
+                    edata = dist_exp.get(d, {})
+                    if not edata:
+                        continue
+                    row = {"district": d, "lane": lane, "year": latest_year}
+                    for b in benchmarks:
+                        row[f"exp_{b}"] = edata.get(b)
+                    # Max salary
+                    row["max"] = max(edata.values()) if edata else None
+                    benchmark_data.append(row)
+
+    # ── Stipends
+    stipend_data = []
+    if include_stipends:
+        with db._cursor() as cur:
+            sql = f"""
+                SELECT district_name, stipends, is_non_union
+                FROM salary_rules
+                WHERE district_name IN ({dist_placeholders})
+                  AND school_year = %s
+            """
+            cur.execute(sql, tuple(districts) + (latest_year,))
+            rows = cur.fetchall()
+
+            for d, stips_raw, is_nu in rows:
+                stips = stips_raw if isinstance(stips_raw, dict) else {}
+                row: dict = {"district": d}
+                for s in include_stipends:
+                    val = stips.get(s)
+                    if val is None:
+                        # Try percentage variant
+                        pct_val = stips.get(f"{s}_pct")
+                        row[s] = f"{pct_val}%" if pct_val else None
+                    else:
+                        row[s] = val
+                if include_union_status:
+                    row["is_non_union"] = bool(is_nu)
+                stipend_data.append(row)
+
+        # Fill in districts with no rules row
+        found = {r["district"] for r in stipend_data}
+        for d in districts:
+            if d not in found:
+                row = {"district": d}
+                for s in include_stipends:
+                    row[s] = None
+                if include_union_status:
+                    row["is_non_union"] = None
+                stipend_data.append(row)
+
+    # ── Auto-generated insights
+    insights = _generate_custom_insights(
+        entry_comparison, benchmark_data, stipend_data,
+        include_stipends, years_in_range, latest_year,
+    )
+
+    return {
+        "entry_comparison": entry_comparison,
+        "benchmarks": benchmark_data,
+        "stipends": stipend_data,
+        "insights": insights,
+        "years": years_in_range,
+        "latest_year": latest_year,
+    }
+
+
+def _generate_custom_insights(
+    entry_comp, benchmarks, stipends, stipend_types, years, latest_year
+) -> list[str]:
+    """Auto-generate textual insights from the comparison data."""
+    insights = []
+
+    # Highest entry salary per lane
+    for lane in {r["lane"] for r in entry_comp}:
+        lane_rows = [r for r in entry_comp if r["lane"] == lane and r["years"].get(latest_year)]
+        if lane_rows:
+            best = max(lane_rows, key=lambda r: r["years"][latest_year])
+            insights.append(
+                f"{best['district']} has the highest {lane} entry salary at "
+                f"${best['years'][latest_year]:,} ({latest_year})."
+            )
+
+    # Fastest growth (CAGR)
+    cagr_rows = [r for r in entry_comp if r.get("cagr") is not None]
+    if cagr_rows:
+        best_cagr = max(cagr_rows, key=lambda r: r["cagr"])
+        if best_cagr["cagr"] > 0:
+            insights.append(
+                f"{best_cagr['district']} has the fastest {best_cagr['lane']} entry growth "
+                f"at {best_cagr['cagr']:.1f}% CAGR across the selected period."
+            )
+
+    # Best benchmark max salary
+    if benchmarks:
+        max_rows = [r for r in benchmarks if r.get("max")]
+        if max_rows:
+            best_max = max(max_rows, key=lambda r: r["max"])
+            insights.append(
+                f"{best_max['district']} offers the highest {best_max['lane']} max salary "
+                f"at ${best_max['max']:,}."
+            )
+
+    # Best stipends
+    for stype in stipend_types:
+        typed_rows = [r for r in stipends if r.get(stype) and isinstance(r[stype], (int, float))]
+        if typed_rows:
+            best = max(typed_rows, key=lambda r: r[stype])
+            label = stype.upper().replace("_", " ")
+            insights.append(
+                f"{best['district']} offers the highest {label} stipend at ${best[stype]:,}."
+            )
+
+    return insights
+
+
+@router.post("/api/admin/reports/custom-salary")
+async def custom_salary_report(request: Request, _: None = Depends(require_admin)):
+    """Generate custom salary comparison as JSON."""
+    body = await request.json()
+    try:
+        result = await run_in_threadpool(_custom_salary_data, body)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        logger.error("Custom salary report failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc))
+    return result
+
+
+def _custom_salary_report_html(data: dict, body: dict) -> str:
+    """Render the custom salary JSON data as an HTML document for PDF."""
+    now = datetime.now().strftime("%B %d, %Y at %I:%M %p")
+    districts = body.get("districts", [])
+    years = data.get("years", [])
+    latest = data.get("latest_year", "")
+
+    # Cover page
+    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>{_REPORT_CSS}</style></head><body>
+    <div class="page cover">
+        <h1>Custom Salary Comparison</h1>
+        <p style="margin-top:20px;font-size:16px;">{len(districts)} Districts | {years[0] if years else '?'} to {years[-1] if years else '?'}</p>
+        <p style="margin-top:60px;font-size:14px;opacity:0.9;">Generated {now}</p>
+    </div>"""
+
+    # Insights page
+    insights = data.get("insights", [])
+    if insights:
+        html += """<div class="page"><h1>Key Insights</h1><ul>"""
+        for ins in insights:
+            html += f"<li style='margin-bottom:8px;'>{ins}</li>"
+        html += "</ul></div>"
+
+    # Entry comparison table
+    entry = data.get("entry_comparison", [])
+    if entry:
+        html += """<div class="page"><h1>Entry Salary Comparison</h1>"""
+        # Group by lane
+        lane_set = []
+        seen = set()
+        for r in entry:
+            if r["lane"] not in seen:
+                lane_set.append(r["lane"])
+                seen.add(r["lane"])
+        for lane in lane_set:
+            lane_rows = [r for r in entry if r["lane"] == lane]
+            html += f"<h2>{lane} Lane</h2>"
+            html += "<table><thead><tr><th>District</th>"
+            for y in years:
+                html += f"<th>{y}</th>"
+            html += "<th>CAGR</th></tr></thead><tbody>"
+            for r in lane_rows:
+                html += f"<tr><td>{r['district']}</td>"
+                for y in years:
+                    v = r["years"].get(y)
+                    html += f"<td>${_fmt(v)}</td>" if v else "<td>-</td>"
+                cagr = r.get("cagr")
+                html += f"<td>{cagr:.1f}%</td>" if cagr is not None else "<td>-</td>"
+                html += "</tr>"
+            html += "</tbody></table>"
+        html += "</div>"
+
+    # Benchmarks table
+    bm = data.get("benchmarks", [])
+    if bm:
+        html += """<div class="page"><h1>Experience Benchmarks</h1>"""
+        html += f"<p style='color:#6b5c4d;font-size:13px;'>School year: {latest}</p>"
+        # Get benchmark columns
+        bm_cols = sorted({k for r in bm for k in r if k.startswith("exp_")}, key=lambda x: int(x.split("_")[1]))
+        html += "<table><thead><tr><th>District</th><th>Lane</th>"
+        for c in bm_cols:
+            yrs = c.split("_")[1]
+            html += f"<th>{yrs} yrs</th>"
+        html += "<th>Max</th></tr></thead><tbody>"
+        for r in bm:
+            html += f"<tr><td>{r['district']}</td><td>{r['lane']}</td>"
+            for c in bm_cols:
+                v = r.get(c)
+                html += f"<td>${_fmt(v)}</td>" if v else "<td>-</td>"
+            mx = r.get("max")
+            html += f"<td>${_fmt(mx)}</td>" if mx else "<td>-</td>"
+            html += "</tr>"
+        html += "</tbody></table></div>"
+
+    # Stipends table
+    stips = data.get("stipends", [])
+    if stips:
+        html += """<div class="page"><h1>Stipends</h1>"""
+        stip_types = body.get("include_stipends", [])
+        html += "<table><thead><tr><th>District</th>"
+        for s in stip_types:
+            html += f"<th>{s.upper().replace('_', ' ')}</th>"
+        if body.get("include_union_status"):
+            html += "<th>Non-Union</th>"
+        html += "</tr></thead><tbody>"
+        for r in stips:
+            html += f"<tr><td>{r['district']}</td>"
+            for s in stip_types:
+                v = r.get(s)
+                if v is None:
+                    html += "<td>-</td>"
+                elif isinstance(v, str):
+                    html += f"<td>{v}</td>"
+                else:
+                    html += f"<td>${_fmt(v)}</td>"
+            if body.get("include_union_status"):
+                nu = r.get("is_non_union")
+                html += f"<td>{'Yes' if nu else 'No' if nu is not None else '-'}</td>"
+            html += "</tr>"
+        html += "</tbody></table></div>"
+
+    html += f"""<div class="page"><div class="footer">OneBoard K12 Custom Salary Comparison | Generated {now}</div></div>
+    </body></html>"""
+    return html
+
+
+@router.post("/api/admin/reports/custom-salary/pdf")
+async def custom_salary_report_pdf(request: Request, _: None = Depends(require_admin)):
+    """Generate custom salary comparison as PDF."""
+    body = await request.json()
+    try:
+        data = await run_in_threadpool(_custom_salary_data, body)
+        html = _custom_salary_report_html(data, body)
+        pdf_bytes = await run_in_threadpool(_html_to_pdf, html)
+        return StreamingResponse(
+            iter([pdf_bytes]),
+            media_type="application/pdf",
+            headers={"Content-Disposition": "attachment; filename=custom-salary-comparison.pdf"},
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        logger.error("Custom salary PDF failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc))
