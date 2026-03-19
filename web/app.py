@@ -852,6 +852,7 @@ async def data_coverage_stats():
         "Pueblo County SD 70": (38.3100, -104.5500, 11000),
         "Lewis-Palmer SD 38": (39.0917, -104.8614, 8000),
         "Fountain-Fort Carson SD 8": (38.6822, -104.7007, 7955),
+        "Weld County SD RE-4": (40.4748, -104.7714, 8800),
         "Widefield SD 3": (38.7100, -104.7200, 9500),
         "Westminster Public Schools": (39.8367, -105.0372, 9000),
         "Mapleton Public Schools": (39.8186, -104.9572, 9000),
@@ -864,6 +865,7 @@ async def data_coverage_stats():
     _NON_UNION = {
         "Douglas County SD", "Colorado Springs District 11", "Harrison SD 2",
         "Widefield SD 3", "Lewis-Palmer SD 38", "Fountain-Fort Carson SD 8",
+        "Weld County SD RE-4",
     }
     try:
         with db._cursor() as cur:
