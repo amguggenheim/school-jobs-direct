@@ -73,7 +73,7 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `config/job_titles.txt` | Category patterns + exclusions (lines starting with `!`) |
 | `config/district_registry.yaml` | All districts: name, URL, scraper type, region |
 | `data/*.csv` | Salary schedule CSVs (one per district) |
-| `tests/` | 1,872 pytest tests (77% coverage) |
+| `tests/` | 1,894 pytest tests |
 
 ---
 
@@ -341,6 +341,14 @@ python3 -m pytest tests/test_scrapers.py -v   # specific file
 - **PDF serving** — Both salary wizard and CBA PDF endpoints use `StreamingResponse` (not `FileResponse`) to avoid Render gateway 502 timeouts on large files. PDFs are cached to disk after first DB fetch.
 
 ---
+
+## Public Pages
+
+- **Job Board** (`/`) — SPA with views: Browse Jobs, Email Alerts, Add District, FAQ, Contact, Our Data, Privacy
+- **Salary Calculator** (`/salary-calculator`) — separate page, own navbar
+- **Our Data** (`/#data`) — embedded view with dynamic stats + Leaflet map from `/api/data-coverage`
+- **Privacy & Ethics** (`/#privacy`) — embedded view, redirects from `/ethics` and `/privacy`
+- `/api/data-coverage` — public endpoint, returns district count, district-years, data points, teacher coverage %, and district list with coordinates for the map. No admin key required. Stats are live from the database.
 
 ## Admin Dashboard — Scrape Health
 

@@ -513,13 +513,15 @@ curl -X POST http://localhost:8000/api/calculate-salary \
 
 ## 📈 Monitoring
 
+### Public Pages
+- **Job Board** (`/`) — SPA with Browse Jobs, Email Alerts, FAQ, Contact, Our Data, Privacy views
+- **Salary Calculator** (`/salary-calculator`) — step-and-lane lookup, district comparison, ROI, lifetime earnings, NBCT calculator
+- **Our Data** (`/#data`) — coverage map, methodology, report descriptions. Stats pulled live from `/api/data-coverage`
+
 ### Admin Dashboard
 - **Scrape Health**: `/admin/scrape?key=YOUR_KEY` — per-district health table with job counts, uptime, error/diagnosis modals, reset/rescrape buttons
-- **Analytics & Reports**: `/admin/analytics?key=YOUR_KEY` — page views, unique visitors, subscribers, active jobs. Reports tab includes:
-  - **State of Metro Jobs Report** — active postings by district, top categories, velocity, fill rate
-  - **State of Metro Salary Report** — entry salary comparison, experience benchmarks, salary ranges, stipend comparison
-  - **Salary Longitudinal Analysis** — multi-year CAGR, experience premium, lane premium, competitiveness rankings, stipend comparison, union vs non-union
-- **Salary Wizard**: `/admin/salary?key=YOUR_KEY` — PDF upload, Gemini extraction review, salary schedule import. Non-destructive UPSERT saves, district name normalization, status preservation, percentage stipend support, cancel buttons on extractors. See [Data Cleaning Guide](/admin/salary-guide) for workflow.
+- **Analytics & Reports**: `/admin/analytics?key=YOUR_KEY` — Salary Trends tab (longitudinal + metro salary), Job Trends tab (metro jobs + legacy PDF), Site Analytics tab (traffic/visitors)
+- **Salary Wizard**: `/admin/salary?key=YOUR_KEY` — PDF upload, Gemini extraction, salary schedule import. Non-destructive UPSERT, auto-aliasing, status preservation, percentage stipends, no-CBA district handling. See [Data Cleaning Guide](/admin/salary-guide) for workflow.
 
 ### Scrape Health Badges
 | Badge | Meaning |

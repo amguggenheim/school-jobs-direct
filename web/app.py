@@ -936,9 +936,9 @@ async def salary_calculator_page(request: Request):
 
 @app.get("/ethics")
 @app.get("/privacy")
-async def ethics_page(request: Request):
-    """Serve the data ethics and privacy page."""
-    return templates.TemplateResponse(request, "ethics.html")
+async def ethics_page_redirect(request: Request):
+    """Redirect to embedded privacy view."""
+    return RedirectResponse(url="/#privacy", status_code=301)
 
 
 @app.get("/salary/{district_slug}", response_class=HTMLResponse)
