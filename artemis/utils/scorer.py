@@ -41,6 +41,9 @@ _RELEVANCE_KEYWORDS = frozenset({
     "wage", "ratif", "master_agreement", "mou",
     "contract", "labor", "union", "step_and_lane", "pay_scale",
     "pay_grade", "salary_grid", "salary_matrix", "wage_scale",
+    # Non-union districts: handbooks contain compensation rules
+    "employee_handbook", "staff_handbook", "personnel_handbook",
+    "employee_manual", "staff_manual",
 })
 
 _URL_HOLY_GRAIL   = ("certified", "teacher", "cba", "negotiated")
@@ -66,7 +69,9 @@ _URL_KILL_WORDS = (
     "supply",
     "newsletter",
     "calendar",
-    "handbook",
+    "student_handbook",
+    "parent_handbook",
+    "family_handbook",
     "brochure",
     "flyer",
     "yearbook",
@@ -168,6 +173,20 @@ _DOC_TYPE_PHRASES = (
     "pay plan",
     "salary range",
     "compensation package",
+    # Non-union district documents
+    "employee handbook",
+    "staff handbook",
+    "personnel handbook",
+    "employee manual",
+    "staff manual",
+    "personnel manual",
+    "board adopted salary",
+    "board-adopted salary",
+    "board determined compensation",
+    "board-determined compensation",
+    "total compensation",
+    "benefits guide",
+    "compensation philosophy",
 )
 
 # Rich-tier kill words — document types that are NEVER salary schedules.
