@@ -87,6 +87,27 @@ _SALARY_NAME_ALIASES: dict[str, str] = {
     "falcon school district 49": "El Paso County School District 49",
     "falcon d49": "El Paso County School District 49",
     "el paso county sd 49": "El Paso County School District 49",
+    # Harrison D2
+    "harrison school district 2": "Harrison SD 2",
+    "harrison district 2": "Harrison SD 2",
+    "harrison school district two": "Harrison SD 2",
+    # Widefield D3
+    "widefield school district 3": "Widefield SD 3",
+    "widefield district 3": "Widefield SD 3",
+    # Lewis-Palmer D38
+    "lewis-palmer school district 38": "Lewis-Palmer SD 38",
+    "lewis palmer school district 38": "Lewis-Palmer SD 38",
+    "lewis-palmer d38": "Lewis-Palmer SD 38",
+    "lewis palmer district 38": "Lewis-Palmer SD 38",
+    # Woodland Park RE-2
+    "woodland park school district re-2": "Woodland Park RE-2",
+    "woodland park re2": "Woodland Park RE-2",
+    "woodland park sd": "Woodland Park RE-2",
+    # Fountain-Fort Carson D8
+    "fountain-fort carson school district 8": "Fountain-Fort Carson SD 8",
+    "fountain fort carson school district 8": "Fountain-Fort Carson SD 8",
+    "fountain-fort carson d8": "Fountain-Fort Carson SD 8",
+    "ffc8": "Fountain-Fort Carson SD 8",
 }
 
 # Lane name aliases: maps common PDF variants → canonical lane names.
