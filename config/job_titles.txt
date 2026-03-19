@@ -26,6 +26,9 @@ dean of students
 dean of culture
 dean of instruction
 high school dean
+middle school dean
+elementary dean
+dean
 department chair
 division head
 campus administrator

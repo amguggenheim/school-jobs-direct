@@ -1631,14 +1631,14 @@ function initDataView() {
     var districts = [
       { name: "Denver Public Schools", lat: 39.7392, lon: -104.9903, students: 88000, years: 11, prod: true },
       { name: "Jefferson County Public Schools", lat: 39.7036, lon: -105.0844, students: 80000, years: 10, prod: true },
-      { name: "Douglas County SD", lat: 39.3722, lon: -104.8561, students: 67000, years: 6, prod: true },
+      { name: "Douglas County SD", lat: 39.3722, lon: -104.8561, students: 67000, years: 6, prod: true, nu: true },
       { name: "Cherry Creek Schools", lat: 39.6478, lon: -104.8365, students: 55000, years: 12, prod: true },
       { name: "Aurora Public Schools", lat: 39.7294, lon: -104.8319, students: 38000, years: 7, prod: true },
       { name: "Adams 12 Five Star", lat: 39.9205, lon: -104.9903, students: 36000, years: 2, prod: true },
       { name: "St Vrain Valley Schools", lat: 40.1672, lon: -105.1019, students: 32000, years: 8, prod: true },
       { name: "Poudre School District", lat: 40.5853, lon: -105.0844, students: 30000, years: 6, prod: true },
       { name: "Boulder Valley SD", lat: 40.0150, lon: -105.2705, students: 29000, years: 4, prod: true },
-      { name: "Colorado Springs D11", lat: 38.8339, lon: -104.8214, students: 24000, years: 4, prod: true },
+      { name: "Colorado Springs D11", lat: 38.8339, lon: -104.8214, students: 24000, years: 4, prod: true, nu: true },
       { name: "Falcon D49", lat: 38.8986, lon: -104.7166, students: 24000, years: 1, prod: true },
       { name: "Greeley-Evans District 6", lat: 40.4233, lon: -104.7091, students: 23000, years: 3, prod: true },
       { name: "Mesa County Valley SD 51", lat: 39.0639, lon: -108.5506, students: 22000, years: 3, prod: true },
@@ -1667,12 +1667,14 @@ function initDataView() {
     for (var i = 0; i < districts.length; i++) {
       var d = districts[i];
       var r = Math.max(6, Math.sqrt(d.students / maxS) * 36);
-      var color = d.prod ? '#3a5a78' : '#b8956a';
+      var color = d.nu ? '#7e6b99' : (d.prod ? '#3a5a78' : '#b8956a');
       L.circleMarker([d.lat, d.lon], {
         radius: r, fillColor: color, color: '#fff', weight: 2, opacity: 1, fillOpacity: 0.75
       }).addTo(map).bindPopup(
         '<div style="font-family:Playfair Display,serif;font-size:15px;font-weight:700;color:#3a5a78;">' + d.name + '</div>' +
-        '<div style="margin-top:4px;"><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;' + (d.prod ? 'background:#e8eef4;color:#3a5a78;">In calculator' : 'background:#f5f0eb;color:#a89880;">Data collected') + '</span></div>'
+        '<div style="font-size:13px;color:#6b5c4d;">' + d.students.toLocaleString() + ' students</div>' +
+        '<div style="margin-top:4px;"><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;' +
+        (d.nu ? 'background:#f0ecf5;color:#6b21a8;">Non-union' : (d.prod ? 'background:#e8eef4;color:#3a5a78;">In calculator' : 'background:#f5f0eb;color:#a89880;">Data collected')) + '</span></div>'
       );
     }
 

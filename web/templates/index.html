@@ -394,9 +394,6 @@
         </div></div>
       </details>
 
-      <h3 class="faq-category-heading" style="margin-top: 40px;">Data Integrity &amp; Methodology</h3>
-      <p style="color:#6b5c4d;font-size:14px;margin-bottom:16px;">For detailed information about data sources, extraction methodology, and quality assurance, visit the <a href="#" onclick="showView('data');return false;" style="color:#3a5a78;font-weight:600;">Our Data</a> page.</p>
-
       <details class="faq-item">
         <summary>What if the data for my district is wrong?</summary>
         <div class="faq-item-body"><div>
@@ -404,9 +401,16 @@
         </div></div>
       </details>
 
+      <details class="faq-item">
+        <summary>Where does the salary data come from?</summary>
+        <div class="faq-item-body"><div>
+        <p>All data is sourced from publicly available records — collective bargaining agreements, board-adopted salary schedules, and employee handbooks. For more detail, visit the <a href="#" onclick="showView('data');return false;" style="color:#3a5a78;font-weight:600;">Our Data</a> page.</p>
+        </div></div>
+      </details>
+
       <div class="contact-box" id="contact-box">
-        <h3>Questions or feedback?</h3>
-        <p>Bugs, feature requests, miscategorized jobs — drop me a note.</p>
+        <h3>Get in touch</h3>
+        <p>Want to know more about your metro? Want to partner? Need to report an error? Reach out.</p>
         <form id="contact-form" onsubmit="submitContactForm(event)">
           <div class="form-group">
             <input type="email" id="contact-email" placeholder="Your email (optional)" aria-label="Your email" autocomplete="email">
@@ -539,8 +543,10 @@
   <div class="data-map-wrap">
     <div id="data-map"></div>
     <div class="data-map-legend">
-      <span><span class="data-map-legend-dot" style="background:#3a5a78;"></span> Live in calculator</span>
+      <span><span class="data-map-legend-dot" style="background:#3a5a78;"></span> Union (in calculator)</span>
+      <span><span class="data-map-legend-dot" style="background:#7e6b99;"></span> Non-union (in calculator)</span>
       <span><span class="data-map-legend-dot" style="background:#b8956a;"></span> Data collected</span>
+      <span style="font-size:11px;color:#a89880;margin-left:8px;">Circle size = student enrollment</span>
     </div>
   </div>
 
