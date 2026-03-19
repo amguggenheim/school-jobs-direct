@@ -825,6 +825,93 @@ async def data_page_redirect(request: Request):
     return RedirectResponse(url="/#data", status_code=301)
 
 
+@app.get("/api/data-coverage")
+async def data_coverage_stats():
+    """Public endpoint: returns stats and district list for the Our Data page."""
+    # District coordinates for map
+    _COORDS = {
+        "Denver Public Schools": (39.7392, -104.9903, 88000),
+        "Jefferson County Public Schools": (39.7036, -105.0844, 80000),
+        "Douglas County SD": (39.3722, -104.8561, 67000),
+        "Cherry Creek Schools": (39.6478, -104.8365, 55000),
+        "Aurora Public Schools": (39.7294, -104.8319, 38000),
+        "Adams 12 Five Star": (39.9205, -104.9903, 36000),
+        "St Vrain Valley Schools": (40.1672, -105.1019, 32000),
+        "Poudre School District": (40.5853, -105.0844, 30000),
+        "Boulder Valley SD": (40.0150, -105.2705, 29000),
+        "Academy SD 20": (38.9200, -104.7900, 26000),
+        "Colorado Springs District 11": (38.8339, -104.8214, 24000),
+        "El Paso County School District 49": (38.8986, -104.7166, 24000),
+        "Greeley-Evans District 6": (40.4233, -104.7091, 23000),
+        "Mesa County Valley SD 51": (39.0639, -108.5506, 22000),
+        "Brighton 27J": (39.9853, -104.8206, 18000),
+        "Thompson School District": (40.4233, -105.0766, 16000),
+        "Pueblo City Schools D60": (38.2544, -104.6091, 15000),
+        "Littleton Public Schools": (39.6133, -105.0166, 14000),
+        "Harrison SD 2": (38.7800, -104.7800, 12000),
+        "Pueblo County SD 70": (38.3100, -104.5500, 11000),
+        "Widefield SD 3": (38.7100, -104.7200, 9500),
+        "Westminster Public Schools": (39.8367, -105.0372, 9000),
+        "Mapleton Public Schools": (39.8186, -104.9572, 9000),
+        "Eagle County Schools RE-50J": (39.6403, -106.5217, 7000),
+        "Montrose County SD RE-1J": (38.4783, -107.8762, 6000),
+        "Delta County SD 50J": (38.7422, -107.8644, 4000),
+        "Englewood Schools": (39.6478, -104.9703, 3500),
+        "Aspen SD 1": (39.1911, -106.8175, 1800),
+    }
+    _NON_UNION = {
+        "Douglas County SD", "Colorado Springs District 11", "Harrison SD 2",
+        "Widefield SD 3",
+    }
+    try:
+        with db._cursor() as cur:
+            # Distinct districts
+            cur.execute("SELECT DISTINCT district_name FROM salary_schedules")
+            all_districts = [r[0] for r in cur.fetchall()]
+            # District-years
+            cur.execute("SELECT COUNT(DISTINCT district_name || school_year) FROM salary_schedules")
+            district_years = cur.fetchone()[0]
+            # Total data points
+            cur.execute("SELECT COUNT(*) FROM salary_schedules")
+            data_points = cur.fetchone()[0]
+            # Active districts
+            cur.execute("SELECT DISTINCT district_name FROM salary_rules WHERE COALESCE(status, 'active') = 'active'")
+            active_set = {r[0] for r in cur.fetchall()}
+            # Years per district
+            cur.execute("SELECT district_name, COUNT(DISTINCT school_year) FROM salary_schedules GROUP BY district_name")
+            years_map = {r[0]: r[1] for r in cur.fetchall()}
+    except Exception as exc:
+        logger.error("data-coverage query failed: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    districts_list = []
+    for dn in all_districts:
+        coords = _COORDS.get(dn)
+        if not coords:
+            continue
+        lat, lon, students = coords
+        districts_list.append({
+            "name": dn,
+            "lat": lat,
+            "lon": lon,
+            "students": students,
+            "years": years_map.get(dn, 0),
+            "prod": dn in active_set,
+            "nu": dn in _NON_UNION,
+        })
+
+    total_students = sum(d["students"] for d in districts_list)
+    return JSONResponse({
+        "districts": sorted(districts_list, key=lambda d: -d["students"]),
+        "stats": {
+            "district_count": len(districts_list),
+            "district_years": district_years,
+            "data_points": data_points,
+            "teacher_coverage_pct": min(99, total_students * 100 // 883000),
+        },
+    })
+
+
 @app.get("/salary-calculator")
 async def salary_calculator_page(request: Request):
     """Serve the salary calculator page."""

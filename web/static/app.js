@@ -1624,60 +1624,51 @@ function initDataView() {
   }
   _dataViewInitialized = true;
 
-  // Delay map init so the container is visible (display:none prevents rendering)
-  setTimeout(function() {
-    if (typeof L === 'undefined') return;
+  // Fetch live data from API, then render map + stats
+  fetch('/api/data-coverage').then(function(r) { return r.json(); }).then(function(data) {
+    var districts = data.districts;
+    var stats = data.stats;
 
-    var districts = [
-      { name: "Denver Public Schools", lat: 39.7392, lon: -104.9903, students: 88000, years: 11, prod: true },
-      { name: "Jefferson County Public Schools", lat: 39.7036, lon: -105.0844, students: 80000, years: 10, prod: true },
-      { name: "Douglas County SD", lat: 39.3722, lon: -104.8561, students: 67000, years: 6, prod: true, nu: true },
-      { name: "Cherry Creek Schools", lat: 39.6478, lon: -104.8365, students: 55000, years: 12, prod: true },
-      { name: "Aurora Public Schools", lat: 39.7294, lon: -104.8319, students: 38000, years: 7, prod: true },
-      { name: "Adams 12 Five Star", lat: 39.9205, lon: -104.9903, students: 36000, years: 2, prod: true },
-      { name: "St Vrain Valley Schools", lat: 40.1672, lon: -105.1019, students: 32000, years: 8, prod: true },
-      { name: "Poudre School District", lat: 40.5853, lon: -105.0844, students: 30000, years: 6, prod: true },
-      { name: "Boulder Valley SD", lat: 40.0150, lon: -105.2705, students: 29000, years: 4, prod: true },
-      { name: "Colorado Springs D11", lat: 38.8339, lon: -104.8214, students: 24000, years: 4, prod: true, nu: true },
-      { name: "Falcon D49", lat: 38.8986, lon: -104.7166, students: 24000, years: 1, prod: true },
-      { name: "Greeley-Evans District 6", lat: 40.4233, lon: -104.7091, students: 23000, years: 3, prod: true },
-      { name: "Mesa County Valley SD 51", lat: 39.0639, lon: -108.5506, students: 22000, years: 3, prod: true },
-      { name: "Brighton 27J", lat: 39.9853, lon: -104.8206, students: 18000, years: 3, prod: true },
-      { name: "Thompson School District", lat: 40.4233, lon: -105.0766, students: 16000, years: 3, prod: true },
-      { name: "Pueblo City Schools D60", lat: 38.2544, lon: -104.6091, students: 15000, years: 3, prod: true },
-      { name: "Pueblo County SD 70", lat: 38.3100, lon: -104.5500, students: 11000, years: 2, prod: true },
-      { name: "Littleton Public Schools", lat: 39.6133, lon: -105.0166, students: 14000, years: 5, prod: true },
-      { name: "Westminster Public Schools", lat: 39.8367, lon: -105.0372, students: 9000, years: 3, prod: true },
-      { name: "Mapleton Public Schools", lat: 39.8186, lon: -104.9572, students: 9000, years: 5, prod: true },
-      { name: "Eagle County Schools RE-50J", lat: 39.6403, lon: -106.5217, students: 7000, years: 6, prod: true },
-      { name: "Montrose County SD RE-1J", lat: 38.4783, lon: -107.8762, students: 6000, years: 1, prod: false },
-      { name: "Delta County SD 50J", lat: 38.7422, lon: -107.8644, students: 4000, years: 1, prod: false },
-      { name: "Englewood Schools", lat: 39.6478, lon: -104.9703, students: 3500, years: 4, prod: true }
-    ];
-
-    var map = L.map('data-map', { zoomControl: true, scrollWheelZoom: false }).setView([39.0, -105.5], 7);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO', subdomains: 'abcd', maxZoom: 19
-    }).addTo(map);
-
-    var maxS = 0;
-    for (var i = 0; i < districts.length; i++) {
-      if (districts[i].students > maxS) maxS = districts[i].students;
+    // Update stat cards
+    var els = document.querySelectorAll('#view-data .data-stat-value');
+    if (els.length >= 4) {
+      els[0].textContent = stats.district_count;
+      els[1].textContent = stats.district_years;
+      els[2].textContent = (stats.data_points / 1000).toFixed(1) + 'K';
+      els[3].textContent = stats.teacher_coverage_pct + '%';
     }
-    for (var i = 0; i < districts.length; i++) {
-      var d = districts[i];
-      var r = Math.max(6, Math.sqrt(d.students / maxS) * 36);
-      var color = d.nu ? '#7e6b99' : (d.prod ? '#3a5a78' : '#b8956a');
-      L.circleMarker([d.lat, d.lon], {
-        radius: r, fillColor: color, color: '#fff', weight: 2, opacity: 1, fillOpacity: 0.75
-      }).addTo(map).bindPopup(
-        '<div style="font-family:Playfair Display,serif;font-size:15px;font-weight:700;color:#3a5a78;">' + d.name + '</div>' +
-        '<div style="font-size:13px;color:#6b5c4d;">' + d.students.toLocaleString() + ' students</div>' +
-        '<div style="margin-top:4px;"><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;' +
-        (d.nu ? 'background:#f0ecf5;color:#6b21a8;">Non-union' : (d.prod ? 'background:#e8eef4;color:#3a5a78;">In calculator' : 'background:#f5f0eb;color:#a89880;">Data collected')) + '</span></div>'
-      );
-    }
+    // Update coverage subheader
+    var covP = document.querySelector('#view-data .data-section-header p');
+    if (covP) covP.textContent = stats.district_count + ' Colorado school districts. Up to 12 years of salary history archived and queryable. ' + stats.teacher_coverage_pct + '% of the state\u2019s teachers.';
 
-    window._dataMap = map;
-  }, 150);
+    // Delay map init so the container is visible
+    setTimeout(function() {
+      if (typeof L === 'undefined') return;
+
+      var map = L.map('data-map', { zoomControl: true, scrollWheelZoom: false }).setView([39.0, -105.5], 7);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO', subdomains: 'abcd', maxZoom: 19
+      }).addTo(map);
+
+      var maxS = 0;
+      for (var i = 0; i < districts.length; i++) {
+        if (districts[i].students > maxS) maxS = districts[i].students;
+      }
+      for (var i = 0; i < districts.length; i++) {
+        var d = districts[i];
+        var r = Math.max(6, Math.sqrt(d.students / maxS) * 36);
+        var color = d.nu ? '#7e6b99' : (d.prod ? '#3a5a78' : '#b8956a');
+        L.circleMarker([d.lat, d.lon], {
+          radius: r, fillColor: color, color: '#fff', weight: 2, opacity: 1, fillOpacity: 0.75
+        }).addTo(map).bindPopup(
+          '<div style="font-family:Playfair Display,serif;font-size:15px;font-weight:700;color:#3a5a78;">' + d.name + '</div>' +
+          '<div style="font-size:13px;color:#6b5c4d;">' + d.students.toLocaleString() + ' students</div>' +
+          '<div style="margin-top:4px;"><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;' +
+          (d.nu ? 'background:#f0ecf5;color:#6b21a8;">Non-union' : (d.prod ? 'background:#e8eef4;color:#3a5a78;">In calculator' : 'background:#f5f0eb;color:#a89880;">Data collected')) + '</span></div>'
+        );
+      }
+
+      window._dataMap = map;
+    }, 150);
+  }).catch(function(err) { console.error('Failed to load data coverage:', err); });
 }
