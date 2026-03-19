@@ -108,6 +108,15 @@ _SALARY_NAME_ALIASES: dict[str, str] = {
     "fountain fort carson school district 8": "Fountain-Fort Carson SD 8",
     "fountain-fort carson d8": "Fountain-Fort Carson SD 8",
     "ffc8": "Fountain-Fort Carson SD 8",
+    # Sheridan D2
+    "sheridan school district": "Sheridan SD 2",
+    "sheridan school district 2": "Sheridan SD 2",
+    "sheridan d2": "Sheridan SD 2",
+    # Weld RE-4
+    "weld county school district re-4": "Weld County SD RE-4",
+    "weld re-4": "Weld County SD RE-4",
+    "weld re4": "Weld County SD RE-4",
+    "windsor school district": "Weld County SD RE-4",
 }
 
 # Lane name aliases: maps common PDF variants → canonical lane names.

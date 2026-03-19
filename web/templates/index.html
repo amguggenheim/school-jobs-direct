@@ -408,9 +408,15 @@
         </div></div>
       </details>
 
+    </div>
+  </div>
+
+  <!-- View 4b: Contact -->
+  <div id="view-contact" class="view" style="display:none">
+    <div class="page-section">
+      <h2 style="text-align:center;">Get in Touch</h2>
+      <p class="section-subtitle" style="text-align:center;">Want to know more about your metro? Want to partner? Need to report an error? Reach out.</p>
       <div class="contact-box" id="contact-box">
-        <h3>Get in touch</h3>
-        <p>Want to know more about your metro? Want to partner? Need to report an error? Reach out.</p>
         <form id="contact-form" onsubmit="submitContactForm(event)">
           <div class="form-group">
             <input type="email" id="contact-email" placeholder="Your email (optional)" aria-label="Your email" autocomplete="email">
@@ -682,7 +688,7 @@
       <p class="footer-links">
         <a href="#" onclick="showView('faq');return false;">FAQ</a>
         <span class="footer-sep">|</span>
-        <a href="#" onclick="showView('faq');document.getElementById('contact-box')?.scrollIntoView({behavior:'smooth'});return false;">Contact</a>
+        <a href="#" onclick="showView('contact');return false;">Contact</a>
         <span class="footer-sep">|</span>
         <a href="#" onclick="showView('add-district');return false;">Add a District</a>
         <span class="footer-sep">|</span>
