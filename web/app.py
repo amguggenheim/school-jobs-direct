@@ -908,7 +908,18 @@ async def data_coverage_stats():
             "district_count": len(districts_list),
             "district_years": district_years,
             "data_points": data_points,
-            "teacher_coverage_pct": min(99, total_students * 100 // 883000),
+            # Approximate teacher headcount per district (CDE staffing data)
+            # Colorado has ~53,000 total licensed teachers
+            "teacher_coverage_pct": min(99, sum(
+                {
+                    88000:4900, 80000:5200, 67000:3800, 55000:4100, 38000:3200,
+                    36000:2800, 32000:2200, 30000:2100, 29000:2400, 26000:1800,
+                    24000:1700, 23000:1500, 22000:1400, 18000:1200, 16000:1500,
+                    15000:1100, 14000:900, 12000:800, 11000:900, 9500:600,
+                    9000:800, 8000:500, 7000:600, 6000:500, 4000:350, 3500:400,
+                    1800:200,
+                }.get(d["students"], d["students"] // 16) for d in districts_list
+            ) * 100 // 53000),
         },
     })
 
