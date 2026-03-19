@@ -2098,7 +2098,8 @@ input, select, button {
 .footer-links a {
   font-size: 0.82rem;
   color: var(--warm-400);
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
   transition: color 0.2s;
 }
 
