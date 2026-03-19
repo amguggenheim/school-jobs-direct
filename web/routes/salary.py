@@ -423,6 +423,7 @@ async def calculate_salary(body: dict):
                 "coli_index": coli_index,
                 "coli_county": coli_county,
                 "adjusted_salary": adjusted_salary,
+                "no_cba": bool(extra_rules.get("no_cba", False)),
             }
 
             try:

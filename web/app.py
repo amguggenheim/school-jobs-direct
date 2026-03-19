@@ -860,6 +860,7 @@ async def data_coverage_stats():
         "Montrose County SD RE-1J": (38.4783, -107.8762, 6000),
         "Delta County SD 50J": (38.7422, -107.8644, 4000),
         "Englewood Schools": (39.6478, -104.9703, 3500),
+        "Sheridan SD 2": (39.6469, -105.0244, 5000),
         "Aspen SD 1": (39.1911, -106.8175, 1800),
     }
     _NON_UNION = {

@@ -448,6 +448,8 @@ function displayResults(result) {
       <div style="font-size: clamp(28px, 9vw, 44px); font-weight: 700; margin-bottom: 2px; line-height: 1.1; color: #332e2a;">$${result.total_salary.toLocaleString()}</div>
     </div>
 
+    ${result.no_cba ? '<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;color:#92400e;line-height:1.5;">This district uses board-determined compensation. Displayed salary reflects initial placement only — actual salary may differ based on experience credit and annual board-approved adjustments.</div>' : ''}
+
     <div style="background: #f5f0eb; padding: 20px; border-radius: 8px; margin-bottom: 24px;">
       <h4 style="margin: 0 0 16px; color: #44403c;">Breakdown</h4>
       <table style="width: 100%; border-collapse: collapse;">
