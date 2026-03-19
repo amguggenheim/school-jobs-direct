@@ -35,7 +35,7 @@ var ICON_CALENDAR = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="
 
 // ===== Navigation =====
 
-var _validViews = ['jobs', 'alerts', 'add-district', 'faq', 'support', 'privacy', 'data'];
+var _validViews = ['jobs', 'alerts', 'add-district', 'faq', 'contact', 'support', 'privacy', 'data'];
 var _suppressHashChange = false;
 
 function showView(viewName) {
