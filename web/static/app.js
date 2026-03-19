@@ -1664,7 +1664,7 @@ function initDataView() {
           '<div style="font-family:Playfair Display,serif;font-size:15px;font-weight:700;color:#3a5a78;">' + d.name + '</div>' +
           '<div style="font-size:13px;color:#6b5c4d;">' + d.students.toLocaleString() + ' students</div>' +
           '<div style="margin-top:4px;"><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;' +
-          (d.nu ? 'background:#f0ecf5;color:#6b21a8;">Non-union' : (d.prod ? 'background:#e8eef4;color:#3a5a78;">In calculator' : 'background:#f5f0eb;color:#a89880;">Data collected')) + '</span></div>'
+          (d.nu ? 'background:#f0ecf5;color:#6b21a8;">Non-union' : (d.prod ? 'background:#e8eef4;color:#3a5a78;">In calculator' : 'background:#f5f0eb;color:#a89880;">Auditing in progress')) + '</span></div>'
         );
       }
 
