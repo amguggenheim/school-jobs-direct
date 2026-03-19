@@ -567,9 +567,10 @@
                 const noNbct = noNbctSet.has(name);
                 if (noNbct) hasNoNbct = true;
                 const lbl = document.createElement('label');
-                lbl.style.cssText = 'display:block;padding:4px 0;cursor:pointer;';
+                lbl.style.cssText = 'display:block;padding:4px 0;' + (noNbct ? 'cursor:not-allowed;opacity:0.5;' : 'cursor:pointer;');
                 lbl.innerHTML = '<input type="checkbox" name="nbct-district" value="' +
-                  name.replace(/"/g, '&quot;') + '" onchange="updateNBCTDistrictCount()"> ' + name +
+                  name.replace(/"/g, '&quot;') + '"' + (noNbct ? ' disabled' : '') +
+                  ' onchange="updateNBCTDistrictCount()"> ' + name +
                   (noNbct ? ' <span style="color:#3a5a78;font-weight:600;">*</span>' : '');
                 inner.appendChild(lbl);
               });
