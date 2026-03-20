@@ -1290,29 +1290,29 @@ async def admin_salary_export(
             rules_cols = [d[0] for d in cur.description]
             rules_rows = cur.fetchall()
 
-        # ── Aliases
-        with db._cursor() as cur:
-            cur.execute("SELECT alias_name, canonical_name FROM district_aliases ORDER BY canonical_name, alias_name")
-            alias_cols = [d[0] for d in cur.description]
-            alias_rows = cur.fetchall()
+        # ── Aliases (table may not exist on older deployments)
+        try:
+            with db._cursor() as cur:
+                cur.execute("SELECT alias_name, canonical_name FROM district_aliases ORDER BY canonical_name, alias_name")
+                alias_cols = [d[0] for d in cur.description]
+                alias_rows = cur.fetchall()
+        except Exception:
+            alias_cols = ["alias_name", "canonical_name"]
+            alias_rows = []
 
         return sched_cols, sched_rows, rules_cols, rules_rows, alias_cols, alias_rows
 
-    sched_cols, sched_rows, rules_cols, rules_rows, alias_cols, alias_rows = await run_in_threadpool(_export)
+    try:
+        sched_cols, sched_rows, rules_cols, rules_rows, alias_cols, alias_rows = await run_in_threadpool(_export)
+    except Exception as exc:
+        logger.error("salary-export query failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc))
 
     if fmt == "json":
-        def _serialize(val):
-            if hasattr(val, "isoformat"):
-                return val.isoformat()
-            return val
-
         data = {
             "exported_at": __import__("datetime").datetime.now().isoformat(),
             "salary_schedules": [dict(zip(sched_cols, row)) for row in sched_rows],
-            "salary_rules": [
-                {k: _serialize(v) for k, v in zip(rules_cols, row)}
-                for row in rules_rows
-            ],
+            "salary_rules": [dict(zip(rules_cols, row)) for row in rules_rows],
             "district_aliases": [dict(zip(alias_cols, row)) for row in alias_rows],
         }
         content = _json.dumps(data, indent=2, default=str)
