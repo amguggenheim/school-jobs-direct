@@ -327,41 +327,98 @@ function updateTrendsCola(val) {
   document.getElementById('trends-cola-display').textContent = parseFloat(val) + '% annual COLA';
 }
 
+let _trendsDistrictList = [];  // all available districts
+let _trendsSelectedDistricts = [];  // currently selected (max 4)
+
 async function initTrendsPanel() {
   if (!adminKey) return;
   tabLoaded.trends = true;
 
-  // Populate district checkboxes
+  // Load district list for searchable picker
   try {
     const resp = await fetch('/api/salary-districts');
     if (!resp.ok) return;
     const data = await resp.json();
     const groups = data.groups || data;
-    const container = document.getElementById('trends-district-list');
-    container.innerHTML = '';
+    _trendsDistrictList = [];
     groups.forEach(g => {
-      g.districts.forEach(name => {
-        const lbl = document.createElement('label');
-        lbl.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:12px;color:#44403c;cursor:pointer;padding:2px 0;';
-        lbl.innerHTML = '<input type="checkbox" name="trends-district" value="' +
-          name.replace(/"/g, '&quot;') + '" onchange="updateTrendsDistrictCount()" style="accent-color:#3a5a78;"> ' + esc(name);
-        container.appendChild(lbl);
-      });
+      g.districts.forEach(name => _trendsDistrictList.push(name));
     });
+    _trendsDistrictList.sort();
+    _initTrendsDistrictPicker();
   } catch (e) { /* non-fatal */ }
 }
 
-function updateTrendsDistrictCount() {
-  const checked = document.querySelectorAll('input[name="trends-district"]:checked');
+function _initTrendsDistrictPicker() {
+  const input = document.getElementById('trends-district-search');
+  const dropdown = document.getElementById('trends-district-dropdown');
+  if (!input || !dropdown) return;
+
+  input.addEventListener('focus', () => _renderTrendsDropdown());
+  input.addEventListener('input', () => _renderTrendsDropdown());
+  document.addEventListener('click', (e) => {
+    if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+      dropdown.style.display = 'none';
+    }
+  });
+}
+
+function _renderTrendsDropdown() {
+  const input = document.getElementById('trends-district-search');
+  const dropdown = document.getElementById('trends-district-dropdown');
+  const q = (input.value || '').toLowerCase().trim();
+  const filtered = _trendsDistrictList.filter(d =>
+    !_trendsSelectedDistricts.includes(d) && (!q || d.toLowerCase().includes(q))
+  );
+  if (filtered.length === 0) {
+    dropdown.innerHTML = '<div style="padding:8px 10px;font-size:12px;color:#a89880;">No matches</div>';
+  } else {
+    dropdown.innerHTML = filtered.map(d =>
+      `<div onclick="_addTrendsDistrict('${d.replace(/'/g, "\\'")}')" style="padding:6px 10px;font-size:12px;color:#44403c;cursor:pointer;border-bottom:1px solid #f5f0eb;" onmouseover="this.style.background='#f5f0eb'" onmouseout="this.style.background='#fff'">${esc(d)}</div>`
+    ).join('');
+  }
+  dropdown.style.display = 'block';
+}
+
+function _addTrendsDistrict(name) {
+  if (_trendsSelectedDistricts.length >= 4) { return; }
+  if (_trendsSelectedDistricts.includes(name)) return;
+  _trendsSelectedDistricts.push(name);
+  _renderTrendsChips();
+  document.getElementById('trends-district-search').value = '';
+  document.getElementById('trends-district-dropdown').style.display = 'none';
+}
+
+function _removeTrendsDistrict(name) {
+  _trendsSelectedDistricts = _trendsSelectedDistricts.filter(d => d !== name);
+  _renderTrendsChips();
+}
+
+function _renderTrendsChips() {
+  const container = document.getElementById('trends-selected-chips');
+  container.innerHTML = _trendsSelectedDistricts.map(d =>
+    `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;font-size:11px;background:#3a5a78;color:#fff;border-radius:12px;"><span style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d)}</span><span onclick="_removeTrendsDistrict('${d.replace(/'/g, "\\'")}')" style="cursor:pointer;font-size:14px;line-height:1;opacity:0.8;">&times;</span></span>`
+  ).join('');
+
+  // Update count
   const el = document.getElementById('trends-district-count');
-  const n = checked.length;
+  const n = _trendsSelectedDistricts.length;
   if (n === 0) { el.textContent = 'Select 1-4 districts'; el.style.color = '#8c7a64'; }
   else if (n <= 4) { el.textContent = n + ' district' + (n > 1 ? 's' : '') + ' selected'; el.style.color = '#3a5a78'; }
-  else { el.textContent = 'Too many (' + n + '/4) — uncheck some'; el.style.color = '#c0826c'; }
+
+  // Sync hidden checkboxes for loadSalaryTrends() compat
+  const hidden = document.getElementById('trends-district-list');
+  hidden.innerHTML = _trendsSelectedDistricts.map(d =>
+    `<label><input type="checkbox" name="trends-district" value="${d.replace(/"/g, '&quot;')}" checked></label>`
+  ).join('');
+}
+
+function updateTrendsDistrictCount() {
+  // No-op — handled by _renderTrendsChips now
 }
 
 async function loadSalaryTrends() {
-  const selected = Array.from(document.querySelectorAll('input[name="trends-district"]:checked')).map(cb => cb.value);
+  const selected = _trendsSelectedDistricts;
   if (selected.length === 0 || selected.length > 4) { alert('Select 1-4 districts.'); return; }
 
   const lane = TRENDS_LANES[parseInt(document.getElementById('trends-lane-slider').value)];
