@@ -1876,3 +1876,378 @@ async def custom_salary_report_pdf(request: Request, _: None = Depends(require_a
     except Exception as exc:
         logger.error("Custom salary PDF failed: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+# ===================================================================
+# V2 CUSTOM JOBS REPORT — Category-filtered hiring pattern analysis
+# ===================================================================
+
+@router.post("/api/admin/reports/custom-jobs")
+async def custom_jobs_report(request: Request, _: None = Depends(require_admin)):
+    """Generate custom jobs hiring-pattern report as JSON."""
+    body = await request.json()
+    try:
+        result = await run_in_threadpool(_custom_jobs_data, body)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        logger.error("Custom jobs report failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc))
+    return result
+
+
+@router.post("/api/admin/reports/custom-jobs/pdf")
+async def custom_jobs_report_pdf(request: Request, _: None = Depends(require_admin)):
+    """Generate custom jobs hiring-pattern report as PDF."""
+    body = await request.json()
+    try:
+        data = await run_in_threadpool(_custom_jobs_data, body)
+        html = _custom_jobs_report_html(data, body)
+        pdf_bytes = await run_in_threadpool(_html_to_pdf, html)
+        return StreamingResponse(
+            iter([pdf_bytes]),
+            media_type="application/pdf",
+            headers={"Content-Disposition": "attachment; filename=custom-jobs-report.pdf"},
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        logger.error("Custom jobs PDF failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+def _custom_jobs_data(body: dict) -> dict:
+    """Build the custom jobs hiring-pattern report data."""
+    db = _get_app().db
+
+    categories = body.get("categories", [])  # e.g. ["sped/interventionist", "elementary"]
+    districts = body.get("districts", [])  # optional filter; empty = all
+    region = body.get("region", "")  # optional region filter
+    days = body.get("days", 90)  # lookback window
+
+    if not categories:
+        raise ValueError("Select at least one role category")
+
+    # Resolve districts from region if no explicit list
+    if not districts and region:
+        districts = _get_region_districts(db, region)
+    # If still no districts, use all active districts
+    if not districts:
+        with db._cursor() as cur:
+            cur.execute("SELECT DISTINCT district FROM jobs ORDER BY district")
+            districts = [r[0] for r in cur.fetchall()]
+
+    cat_ph = ",".join(["%s"] * len(categories))
+    cat_params = tuple(c.lower() for c in categories)
+    dist_ph = ",".join(["%s"] * len(districts))
+    dist_params = tuple(districts)
+
+    with db._cursor() as cur:
+        # 1. Active postings by district + category
+        cur.execute(
+            f"""SELECT district, LOWER(category), COUNT(*)
+                FROM jobs
+                WHERE is_active = TRUE
+                  AND district IN ({dist_ph})
+                  AND LOWER(category) IN ({cat_ph})
+                GROUP BY district, LOWER(category)
+                ORDER BY district, LOWER(category)""",
+            dist_params + cat_params,
+        )
+        active_rows = cur.fetchall()
+
+        # 2. Removed (deactivated) postings in the lookback window
+        cur.execute(
+            f"""SELECT district, LOWER(category), COUNT(*)
+                FROM jobs
+                WHERE is_active = FALSE
+                  AND last_seen > NOW() - INTERVAL '1 day' * %s
+                  AND district IN ({dist_ph})
+                  AND LOWER(category) IN ({cat_ph})
+                GROUP BY district, LOWER(category)
+                ORDER BY district, LOWER(category)""",
+            (days,) + dist_params + cat_params,
+        )
+        removed_rows = cur.fetchall()
+
+        # 3. New postings in the lookback window
+        cur.execute(
+            f"""SELECT district, LOWER(category), COUNT(*)
+                FROM jobs
+                WHERE first_seen > NOW() - INTERVAL '1 day' * %s
+                  AND district IN ({dist_ph})
+                  AND LOWER(category) IN ({cat_ph})
+                GROUP BY district, LOWER(category)
+                ORDER BY district, LOWER(category)""",
+            (days,) + dist_params + cat_params,
+        )
+        new_rows = cur.fetchall()
+
+        # 4. Average posting duration (days active) for removed jobs
+        cur.execute(
+            f"""SELECT district, LOWER(category),
+                       ROUND(AVG(EXTRACT(EPOCH FROM (last_seen - first_seen)) / 86400)::numeric, 1) as avg_days,
+                       ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (last_seen - first_seen)) / 86400)::numeric, 1) as median_days
+                FROM jobs
+                WHERE is_active = FALSE
+                  AND last_seen > NOW() - INTERVAL '1 day' * %s
+                  AND district IN ({dist_ph})
+                  AND LOWER(category) IN ({cat_ph})
+                GROUP BY district, LOWER(category)
+                ORDER BY district, LOWER(category)""",
+            (days,) + dist_params + cat_params,
+        )
+        duration_rows = cur.fetchall()
+
+        # 5. Weekly posting velocity (last N days, by week)
+        cur.execute(
+            f"""SELECT district,
+                       DATE_TRUNC('week', first_seen)::date as week_start,
+                       COUNT(*)
+                FROM jobs
+                WHERE first_seen > NOW() - INTERVAL '1 day' * %s
+                  AND district IN ({dist_ph})
+                  AND LOWER(category) IN ({cat_ph})
+                GROUP BY district, DATE_TRUNC('week', first_seen)::date
+                ORDER BY week_start""",
+            (days,) + dist_params + cat_params,
+        )
+        velocity_rows = cur.fetchall()
+
+        # 6. Removal velocity (when jobs disappear, by week)
+        cur.execute(
+            f"""SELECT district,
+                       DATE_TRUNC('week', last_seen)::date as week_end,
+                       COUNT(*)
+                FROM jobs
+                WHERE is_active = FALSE
+                  AND last_seen > NOW() - INTERVAL '1 day' * %s
+                  AND district IN ({dist_ph})
+                  AND LOWER(category) IN ({cat_ph})
+                GROUP BY district, DATE_TRUNC('week', last_seen)::date
+                ORDER BY week_end""",
+            (days,) + dist_params + cat_params,
+        )
+        removal_velocity_rows = cur.fetchall()
+
+    # ── Assemble district-level data
+    district_data = []
+    for d in sorted(districts):
+        active_by_cat = {cat: cnt for dd, cat, cnt in active_rows if dd == d}
+        removed_by_cat = {cat: cnt for dd, cat, cnt in removed_rows if dd == d}
+        new_by_cat = {cat: cnt for dd, cat, cnt in new_rows if dd == d}
+        dur_by_cat = {cat: {"avg": avg, "median": med} for dd, cat, avg, med in duration_rows if dd == d}
+
+        total_active = sum(active_by_cat.values())
+        total_removed = sum(removed_by_cat.values())
+        total_new = sum(new_by_cat.values())
+
+        if total_active == 0 and total_removed == 0 and total_new == 0:
+            continue
+
+        row = {
+            "district": d,
+            "active": total_active,
+            "removed": total_removed,
+            "new_posted": total_new,
+            "by_category": {},
+        }
+        for c in categories:
+            cl = c.lower()
+            row["by_category"][cl] = {
+                "active": active_by_cat.get(cl, 0),
+                "removed": removed_by_cat.get(cl, 0),
+                "new_posted": new_by_cat.get(cl, 0),
+                "avg_days": float(dur_by_cat.get(cl, {}).get("avg", 0) or 0),
+                "median_days": float(dur_by_cat.get(cl, {}).get("median", 0) or 0),
+            }
+        district_data.append(row)
+
+    # ── Velocity timeline (posting + removal)
+    posting_timeline: dict[str, dict[str, int]] = {}
+    for d, wk, cnt in velocity_rows:
+        wk_str = str(wk)
+        posting_timeline.setdefault(wk_str, {}).setdefault(d, 0)
+        posting_timeline[wk_str][d] += cnt
+
+    removal_timeline: dict[str, dict[str, int]] = {}
+    for d, wk, cnt in removal_velocity_rows:
+        wk_str = str(wk)
+        removal_timeline.setdefault(wk_str, {}).setdefault(d, 0)
+        removal_timeline[wk_str][d] += cnt
+
+    # ── Category totals
+    cat_totals = []
+    for c in categories:
+        cl = c.lower()
+        total_a = sum(r["by_category"].get(cl, {}).get("active", 0) for r in district_data)
+        total_r = sum(r["by_category"].get(cl, {}).get("removed", 0) for r in district_data)
+        total_n = sum(r["by_category"].get(cl, {}).get("new_posted", 0) for r in district_data)
+        cat_totals.append({
+            "category": cl,
+            "active": total_a,
+            "removed": total_r,
+            "new_posted": total_n,
+        })
+
+    # ── Insights
+    insights = _generate_jobs_insights(district_data, categories, days)
+
+    return {
+        "districts": district_data,
+        "category_totals": cat_totals,
+        "posting_timeline": posting_timeline,
+        "removal_timeline": removal_timeline,
+        "insights": insights,
+        "days": days,
+        "categories": categories,
+    }
+
+
+def _generate_jobs_insights(district_data, categories, days) -> list[str]:
+    """Auto-generate textual insights from the jobs data."""
+    insights = []
+
+    if not district_data:
+        return insights
+
+    # Most active district for selected categories
+    top_active = max(district_data, key=lambda r: r["active"])
+    if top_active["active"] > 0:
+        insights.append(
+            f"{top_active['district']} has the most active postings "
+            f"({top_active['active']}) in the selected categories."
+        )
+
+    # Highest removal rate (proxy for fill rate or posting churn)
+    districts_with_activity = [r for r in district_data if r["active"] + r["removed"] > 0]
+    if districts_with_activity:
+        for r in districts_with_activity:
+            total = r["active"] + r["removed"]
+            r["_removal_pct"] = r["removed"] / total * 100 if total else 0
+        top_removal = max(districts_with_activity, key=lambda r: r["_removal_pct"])
+        if top_removal["removed"] > 2:
+            insights.append(
+                f"{top_removal['district']} has the highest turnover rate — "
+                f"{top_removal['removed']} postings removed ({top_removal['_removal_pct']:.0f}% "
+                f"of total activity) in the last {days} days."
+            )
+        # Clean up temp key
+        for r in districts_with_activity:
+            r.pop("_removal_pct", None)
+
+    # Lowest removal rate (jobs staying up longest)
+    sticky_districts = [r for r in district_data if r["active"] > 3 and r["removed"] == 0]
+    if sticky_districts:
+        names = ", ".join(r["district"] for r in sticky_districts[:3])
+        insights.append(
+            f"{names} {'has' if len(sticky_districts) == 1 else 'have'} "
+            f"not removed any postings in the last {days} days — "
+            f"positions may be harder to fill or postings are left open longer."
+        )
+
+    # Most new postings (hiring ramp)
+    top_new = max(district_data, key=lambda r: r["new_posted"])
+    if top_new["new_posted"] > 0:
+        insights.append(
+            f"{top_new['district']} posted the most new roles "
+            f"({top_new['new_posted']}) in the last {days} days."
+        )
+
+    # Per-category insights
+    for c in categories:
+        cl = c.lower()
+        cat_active = [(r["district"], r["by_category"].get(cl, {}).get("active", 0)) for r in district_data]
+        cat_active = [(d, n) for d, n in cat_active if n > 0]
+        if cat_active:
+            top = max(cat_active, key=lambda x: x[1])
+            label = cl.replace("/", " / ").replace("_", " ").title()
+            insights.append(
+                f"{top[0]} leads in active {label} postings ({top[1]})."
+            )
+
+    return insights
+
+
+def _custom_jobs_report_html(data: dict, body: dict) -> str:
+    """Render the custom jobs JSON data as an HTML document for PDF."""
+    now = datetime.now().strftime("%B %d, %Y at %I:%M %p")
+    categories = body.get("categories", [])
+    days = data.get("days", 90)
+    district_data = data.get("districts", [])
+
+    cat_labels = {
+        "elementary": "Elementary",
+        "secondary": "Secondary",
+        "sped/interventionist": "SPED / Interventionist",
+        "school_admin": "School Admin",
+        "senior_admin": "Senior Admin",
+        "executive": "Executive",
+        "instructional_coach": "Instructional Coach",
+        "early_childhood": "Early Childhood",
+        "student_support": "Student Support",
+        "summer_school": "Summer School",
+    }
+
+    cats_display = ", ".join(cat_labels.get(c.lower(), c) for c in categories)
+
+    # Cover
+    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>{_REPORT_CSS}
+    .removal-high {{ color: #c53030; font-weight: 600; }}
+    .removal-low {{ color: #2d8a4e; }}
+    </style></head><body>
+    <div class="page cover">
+        <h1>Hiring Pattern Analysis</h1>
+        <p style="margin-top:20px;font-size:16px;">{cats_display}</p>
+        <p style="margin-top:10px;font-size:14px;">{len(district_data)} Districts | {days}-Day Window</p>
+        <p style="margin-top:60px;font-size:14px;opacity:0.9;">Generated {now}</p>
+    </div>"""
+
+    # Insights page
+    insights = data.get("insights", [])
+    if insights:
+        html += """<div class="page"><h1>Key Findings</h1><ul>"""
+        for ins in insights:
+            html += f"<li style='margin-bottom:8px;'>{ins}</li>"
+        html += "</ul></div>"
+
+    # Category totals
+    cat_totals = data.get("category_totals", [])
+    if cat_totals:
+        html += """<div class="page"><h1>Category Overview</h1>
+        <table><thead><tr><th>Category</th><th>Active</th><th>New Posted</th><th>Removed</th><th>Net</th></tr></thead><tbody>"""
+        for ct in cat_totals:
+            label = cat_labels.get(ct["category"], ct["category"])
+            net = ct["new_posted"] - ct["removed"]
+            net_str = f"+{net}" if net > 0 else str(net)
+            html += f"<tr><td>{label}</td><td>{_fmt(ct['active'])}</td><td>{_fmt(ct['new_posted'])}</td><td>{_fmt(ct['removed'])}</td><td>{net_str}</td></tr>"
+        html += "</tbody></table></div>"
+
+    # District breakdown
+    if district_data:
+        html += f"""<div class="page"><h1>District Breakdown ({days} Days)</h1>
+        <table><thead><tr><th>District</th><th>Active</th><th>New</th><th>Removed</th><th>Avg Days Open</th></tr></thead><tbody>"""
+        for r in sorted(district_data, key=lambda x: x["removed"], reverse=True):
+            # Compute weighted avg duration across selected categories
+            durations = [r["by_category"].get(c.lower(), {}).get("avg_days", 0) for c in categories]
+            durations = [d for d in durations if d > 0]
+            avg_dur = sum(durations) / len(durations) if durations else 0
+            html += f"<tr><td>{r['district']}</td><td>{_fmt(r['active'])}</td><td>{_fmt(r['new_posted'])}</td><td>{_fmt(r['removed'])}</td><td>{avg_dur:.0f}</td></tr>"
+        html += "</tbody></table></div>"
+
+        # Per-category detail tables
+        for c in categories:
+            cl = c.lower()
+            label = cat_labels.get(cl, cl)
+            rows_with_data = [(r["district"], r["by_category"].get(cl, {})) for r in district_data]
+            rows_with_data = [(d, cd) for d, cd in rows_with_data if cd.get("active", 0) + cd.get("removed", 0) + cd.get("new_posted", 0) > 0]
+            if rows_with_data:
+                html += f"""<div class="page"><h1>{label} — By District</h1>
+                <table><thead><tr><th>District</th><th>Active</th><th>New</th><th>Removed</th><th>Avg Days</th><th>Median Days</th></tr></thead><tbody>"""
+                for d, cd in sorted(rows_with_data, key=lambda x: x[1].get("removed", 0), reverse=True):
+                    html += f"<tr><td>{d}</td><td>{cd.get('active', 0)}</td><td>{cd.get('new_posted', 0)}</td><td>{cd.get('removed', 0)}</td><td>{cd.get('avg_days', 0):.0f}</td><td>{cd.get('median_days', 0):.0f}</td></tr>"
+                html += "</tbody></table></div>"
+
+    html += f"""<div class="page"><div class="footer">OneBoard K12 Hiring Pattern Analysis | Generated {now}</div></div>
+    </body></html>"""
+    return html

@@ -420,7 +420,57 @@
               <button onclick="_dlTrendReportPdf('jobs')" id="trends-jobs-pdf" disabled style="padding:4px 14px;font-size:12px;background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;cursor:pointer;">PDF</button>
             </div>
             <div id="trends-jobs-report-output" style="display:none;margin-top:12px;border:1px solid #d6cbbf;border-radius:8px;overflow:auto;max-height:500px;background:#fff;"></div>
+
+            <!-- Custom Hiring Analysis -->
+            <div style="border-top:1px solid #d6cbbf;margin-top:16px;padding-top:16px;">
+              <h4 style="font-size:14px;color:#44403c;margin-bottom:4px;">Custom Hiring Analysis</h4>
+              <p style="font-size:12px;color:#a89880;margin-bottom:12px;">Filter by role to compare district hiring patterns, removal rates, and posting duration.</p>
+
+              <!-- Category picker -->
+              <div style="margin-bottom:12px;">
+                <label style="font-size:12px;font-weight:600;color:#56493c;display:block;margin-bottom:4px;">Role Categories</label>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-jobs-cat" value="elementary" checked style="accent-color:#3a5a78;"> Elementary</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-jobs-cat" value="secondary" checked style="accent-color:#3a5a78;"> Secondary</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-jobs-cat" value="sped/interventionist" style="accent-color:#3a5a78;"> SPED</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-jobs-cat" value="school_admin" style="accent-color:#3a5a78;"> School Admin</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-jobs-cat" value="senior_admin" style="accent-color:#3a5a78;"> Senior Admin</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-jobs-cat" value="executive" style="accent-color:#3a5a78;"> Executive</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-jobs-cat" value="instructional_coach" style="accent-color:#3a5a78;"> Coach</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-jobs-cat" value="early_childhood" style="accent-color:#3a5a78;"> Early Childhood</label>
+                  <label style="font-size:12px;color:#44403c;cursor:pointer;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="custom-jobs-cat" value="student_support" style="accent-color:#3a5a78;"> Student Support</label>
+                </div>
+              </div>
+
+              <!-- Region filter -->
+              <div style="display:flex;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
+                <div style="flex:1;min-width:150px;">
+                  <label style="font-size:12px;font-weight:600;color:#56493c;display:block;margin-bottom:4px;">Region</label>
+                  <select id="custom-jobs-region" style="width:100%;padding:6px;font-size:12px;border:1px solid #d6cbbf;border-radius:4px;">
+                    <option value="">All Regions</option>
+                  </select>
+                </div>
+                <div style="flex:1;min-width:150px;">
+                  <label style="font-size:12px;font-weight:600;color:#56493c;display:block;margin-bottom:4px;">Lookback Window</label>
+                  <select id="custom-jobs-days" style="width:100%;padding:6px;font-size:12px;border:1px solid #d6cbbf;border-radius:4px;">
+                    <option value="30">30 days</option>
+                    <option value="60">60 days</option>
+                    <option value="90" selected>90 days</option>
+                    <option value="180">180 days</option>
+                    <option value="365">1 year</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style="display:flex;gap:8px;">
+                <button onclick="_generateCustomJobs()" style="padding:6px 16px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;">Generate Report</button>
+                <button onclick="_downloadCustomJobsPdf()" id="custom-jobs-pdf-btn" disabled style="padding:6px 16px;font-size:12px;background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;cursor:pointer;">PDF</button>
+              </div>
+            </div>
           </div>
+
+          <!-- Custom jobs results -->
+          <div id="custom-jobs-results" style="display:none;background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;margin-top:12px;"></div>
 
         </div>
       </div>

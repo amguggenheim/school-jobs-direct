@@ -2039,6 +2039,194 @@ async function _downloadCustomSalaryPdf() {
   } catch(e) { alert('PDF download failed: ' + e.message); }
 }
 
+// ── Custom Jobs Hiring Analysis ──────────────────────────────────────────
+
+let _customJobsLastBody = null;
+
+// Populate region dropdown for custom jobs when trends panel loads
+(function _initCustomJobsRegion() {
+  const _origInit3 = window.initTrendsPanel;
+  window.initTrendsPanel = function() {
+    if (_origInit3) _origInit3();
+    _loadCustomJobsRegions();
+  };
+})();
+
+async function _loadCustomJobsRegions() {
+  try {
+    const resp = await fetch('/api/admin/reports/regions', { headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const sel = document.getElementById('custom-jobs-region');
+    if (!sel) return;
+    (data.regions || []).forEach(r => {
+      const opt = document.createElement('option');
+      opt.value = r; opt.textContent = r;
+      sel.appendChild(opt);
+    });
+  } catch(e) { console.warn('Failed to load jobs regions:', e); }
+}
+
+async function _generateCustomJobs() {
+  const cats = Array.from(document.querySelectorAll('input[name="custom-jobs-cat"]:checked')).map(cb => cb.value);
+  const region = document.getElementById('custom-jobs-region')?.value || '';
+  const days = parseInt(document.getElementById('custom-jobs-days')?.value || '90');
+
+  if (cats.length === 0) { alert('Select at least one role category'); return; }
+
+  const body = { categories: cats, region, days };
+  _customJobsLastBody = body;
+
+  const output = document.getElementById('custom-jobs-results');
+  output.style.display = 'block';
+  output.innerHTML = '<p style="color:#8c7a64;">Generating report...</p>';
+
+  try {
+    const resp = await fetch('/api/admin/reports/custom-jobs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify(body),
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const data = await resp.json();
+    _renderCustomJobsResults(data, body);
+    document.getElementById('custom-jobs-pdf-btn').disabled = false;
+  } catch(e) {
+    output.innerHTML = `<p style="color:#c53030;">Report failed: ${e.message}</p>`;
+  }
+}
+
+const _CAT_LABELS = {
+  'elementary': 'Elementary', 'secondary': 'Secondary',
+  'sped/interventionist': 'SPED / Interventionist', 'school_admin': 'School Admin',
+  'senior_admin': 'Senior Admin', 'executive': 'Executive',
+  'instructional_coach': 'Coach', 'early_childhood': 'Early Childhood',
+  'student_support': 'Student Support', 'summer_school': 'Summer School',
+};
+
+function _renderCustomJobsResults(data, body) {
+  const output = document.getElementById('custom-jobs-results');
+  const districts = data.districts || [];
+  const catTotals = data.category_totals || [];
+  const insights = data.insights || [];
+  const days = data.days || 90;
+
+  let html = '';
+
+  // Insights
+  if (insights.length) {
+    html += '<div style="margin-bottom:16px;padding:14px;background:#fff;border:1px solid #d6cbbf;border-radius:8px;">';
+    html += '<h4 style="font-size:13px;color:#3a5a78;margin-bottom:8px;">Key Findings</h4><ul style="margin:0;padding-left:18px;">';
+    insights.forEach(i => { html += `<li style="font-size:12px;color:#44403c;margin-bottom:4px;">${esc(i)}</li>`; });
+    html += '</ul></div>';
+  }
+
+  // Category totals
+  if (catTotals.length) {
+    html += '<div style="margin-bottom:16px;">';
+    html += '<h4 style="font-size:13px;color:#44403c;margin-bottom:8px;">Category Overview</h4>';
+    html += '<table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="background:#f5f0eb;">';
+    html += '<th style="padding:8px;text-align:left;border:1px solid #d6cbbf;">Category</th>';
+    html += '<th style="padding:8px;text-align:right;border:1px solid #d6cbbf;">Active</th>';
+    html += '<th style="padding:8px;text-align:right;border:1px solid #d6cbbf;">New Posted</th>';
+    html += '<th style="padding:8px;text-align:right;border:1px solid #d6cbbf;">Removed</th>';
+    html += '<th style="padding:8px;text-align:right;border:1px solid #d6cbbf;">Net</th>';
+    html += '</tr></thead><tbody>';
+    catTotals.forEach(ct => {
+      const label = _CAT_LABELS[ct.category] || ct.category;
+      const net = ct.new_posted - ct.removed;
+      const netStr = net > 0 ? `<span style="color:#2d8a4e;">+${net}</span>` : net < 0 ? `<span style="color:#c53030;">${net}</span>` : '0';
+      html += `<tr><td style="padding:6px 8px;border:1px solid #ede5db;">${esc(label)}</td>`;
+      html += `<td style="padding:6px 8px;border:1px solid #ede5db;text-align:right;">${ct.active}</td>`;
+      html += `<td style="padding:6px 8px;border:1px solid #ede5db;text-align:right;">${ct.new_posted}</td>`;
+      html += `<td style="padding:6px 8px;border:1px solid #ede5db;text-align:right;">${ct.removed}</td>`;
+      html += `<td style="padding:6px 8px;border:1px solid #ede5db;text-align:right;">${netStr}</td></tr>`;
+    });
+    html += '</tbody></table></div>';
+  }
+
+  // District breakdown
+  if (districts.length) {
+    // Sort by removed desc to surface churn
+    const sorted = [...districts].sort((a, b) => b.removed - a.removed);
+    html += '<div style="margin-bottom:16px;">';
+    html += `<h4 style="font-size:13px;color:#44403c;margin-bottom:8px;">District Breakdown (${days} Days)</h4>`;
+    html += '<table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="background:#f5f0eb;">';
+    html += '<th style="padding:8px;text-align:left;border:1px solid #d6cbbf;">District</th>';
+    html += '<th style="padding:8px;text-align:right;border:1px solid #d6cbbf;">Active</th>';
+    html += '<th style="padding:8px;text-align:right;border:1px solid #d6cbbf;">New</th>';
+    html += '<th style="padding:8px;text-align:right;border:1px solid #d6cbbf;">Removed</th>';
+    html += '<th style="padding:8px;text-align:right;border:1px solid #d6cbbf;">Turnover</th>';
+    html += '</tr></thead><tbody>';
+    sorted.forEach(r => {
+      const total = r.active + r.removed;
+      const turnover = total > 0 ? (r.removed / total * 100).toFixed(0) + '%' : '-';
+      const turnoverStyle = r.removed > r.active ? 'color:#c53030;font-weight:600;' : '';
+      html += `<tr><td style="padding:6px 8px;border:1px solid #ede5db;">${esc(r.district)}</td>`;
+      html += `<td style="padding:6px 8px;border:1px solid #ede5db;text-align:right;">${r.active}</td>`;
+      html += `<td style="padding:6px 8px;border:1px solid #ede5db;text-align:right;">${r.new_posted}</td>`;
+      html += `<td style="padding:6px 8px;border:1px solid #ede5db;text-align:right;">${r.removed}</td>`;
+      html += `<td style="padding:6px 8px;border:1px solid #ede5db;text-align:right;${turnoverStyle}">${turnover}</td></tr>`;
+    });
+    html += '</tbody></table></div>';
+
+    // Per-category detail (expandable)
+    body.categories.forEach(c => {
+      const cl = c.toLowerCase();
+      const label = _CAT_LABELS[cl] || cl;
+      const catRows = districts.filter(r => {
+        const cd = r.by_category[cl];
+        return cd && (cd.active + cd.removed + cd.new_posted > 0);
+      }).sort((a, b) => (b.by_category[cl]?.removed || 0) - (a.by_category[cl]?.removed || 0));
+
+      if (catRows.length) {
+        html += `<details style="margin-bottom:12px;"><summary style="cursor:pointer;font-size:13px;font-weight:600;color:#3a5a78;margin-bottom:8px;">${esc(label)} — By District</summary>`;
+        html += '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;"><thead><tr style="background:#f5f0eb;">';
+        html += '<th style="padding:6px 8px;text-align:left;border:1px solid #d6cbbf;">District</th>';
+        html += '<th style="padding:6px 8px;text-align:right;border:1px solid #d6cbbf;">Active</th>';
+        html += '<th style="padding:6px 8px;text-align:right;border:1px solid #d6cbbf;">New</th>';
+        html += '<th style="padding:6px 8px;text-align:right;border:1px solid #d6cbbf;">Removed</th>';
+        html += '<th style="padding:6px 8px;text-align:right;border:1px solid #d6cbbf;">Avg Days</th>';
+        html += '<th style="padding:6px 8px;text-align:right;border:1px solid #d6cbbf;">Median Days</th>';
+        html += '</tr></thead><tbody>';
+        catRows.forEach(r => {
+          const cd = r.by_category[cl];
+          html += `<tr><td style="padding:5px 8px;border:1px solid #ede5db;">${esc(r.district)}</td>`;
+          html += `<td style="padding:5px 8px;border:1px solid #ede5db;text-align:right;">${cd.active}</td>`;
+          html += `<td style="padding:5px 8px;border:1px solid #ede5db;text-align:right;">${cd.new_posted}</td>`;
+          html += `<td style="padding:5px 8px;border:1px solid #ede5db;text-align:right;">${cd.removed}</td>`;
+          html += `<td style="padding:5px 8px;border:1px solid #ede5db;text-align:right;">${cd.avg_days.toFixed(0)}</td>`;
+          html += `<td style="padding:5px 8px;border:1px solid #ede5db;text-align:right;">${cd.median_days.toFixed(0)}</td></tr>`;
+        });
+        html += '</tbody></table></details>';
+      }
+    });
+  }
+
+  output.innerHTML = html || '<p style="color:#a89880;">No data found for the selected filters.</p>';
+}
+
+async function _downloadCustomJobsPdf() {
+  if (!_customJobsLastBody) { alert('Generate a report first'); return; }
+  try {
+    const resp = await fetch('/api/admin/reports/custom-jobs/pdf', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify(_customJobsLastBody),
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const blob = await resp.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'custom-jobs-report.pdf';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  } catch(e) { alert('PDF download failed: ' + e.message); }
+}
+
 // ── Utility ───────────────────────────────────────────────────────────────
 function esc(str) {
   if (!str) return '';
