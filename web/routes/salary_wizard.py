@@ -1019,19 +1019,21 @@ async def admin_fix_rules(request: Request):
                 folder_val = body.get("set_folder", "")
                 exclude_year = body.get("exclude_year", "")
                 only_year = body.get("only_year", "")
+                # Also reset hidden_from_calc when setting to active
+                hidden_reset = ", hidden_from_calc = FALSE" if status_val == "active" else ""
                 if only_year:
                     cur.execute(
-                        "UPDATE salary_rules SET status = %s, archive_folder = %s WHERE district_name = %s AND school_year = %s",
+                        f"UPDATE salary_rules SET status = %s, archive_folder = %s{hidden_reset} WHERE district_name = %s AND school_year = %s",
                         (status_val, folder_val, district, only_year),
                     )
                 elif exclude_year:
                     cur.execute(
-                        "UPDATE salary_rules SET status = %s, archive_folder = %s WHERE district_name = %s AND school_year != %s",
+                        f"UPDATE salary_rules SET status = %s, archive_folder = %s{hidden_reset} WHERE district_name = %s AND school_year != %s",
                         (status_val, folder_val, district, exclude_year),
                     )
                 else:
                     cur.execute(
-                        "UPDATE salary_rules SET status = %s, archive_folder = %s WHERE district_name = %s",
+                        f"UPDATE salary_rules SET status = %s, archive_folder = %s{hidden_reset} WHERE district_name = %s",
                         (status_val, folder_val, district),
                     )
                 results["status"] = cur.rowcount
