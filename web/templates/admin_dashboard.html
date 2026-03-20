@@ -241,6 +241,18 @@
           <!-- ═══════════════════════════════════════════ -->
           <div id="trends-sub-salary-reports" style="display:none;">
 
+          <!-- Data Export -->
+          <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:16px 20px;margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <div>
+              <h3 style="font-size:14px;color:#44403c;margin:0;">Data Backup</h3>
+              <p style="font-size:12px;color:#a89880;margin:2px 0 0;">Download all salary schedules, rules, and aliases</p>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button onclick="_exportSalaryData('csv')" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;">CSV (ZIP)</button>
+              <button onclick="_exportSalaryData('json')" style="padding:6px 14px;font-size:12px;background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;cursor:pointer;">JSON</button>
+            </div>
+          </div>
+
           <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;">
             <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">State of Metro — Salary Reports</h3>
             <p style="font-size:12px;color:#a89880;margin-bottom:14px;">Downloadable salary analysis reports</p>

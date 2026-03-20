@@ -2117,6 +2117,25 @@ let _customJobsLastBody = null;
 
 // custom-jobs-region is now populated by _loadTrendRegions()
 
+// ── Data export ──────────────────────────────────────────────────────────
+async function _exportSalaryData(fmt) {
+  try {
+    const resp = await fetch(`/api/admin/salary-export?fmt=${fmt}`, {
+      headers: { 'X-Admin-Key': adminKey }
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const blob = await resp.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fmt === 'json' ? 'oneboard-salary-export.json' : 'oneboard-salary-export.zip';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  } catch(e) { alert('Export failed: ' + e.message); }
+}
+
 async function _generateCustomJobs() {
   const cats = Array.from(document.querySelectorAll('input[name="custom-jobs-cat"]:checked')).map(cb => cb.value);
   const region = document.getElementById('custom-jobs-region')?.value || '';

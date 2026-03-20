@@ -1241,3 +1241,112 @@ async def admin_salary_coverage(request: Request, _: None = Depends(require_admi
     _coverage_cache["data"] = response_data
     _coverage_cache["ts"] = _time.time()
     return JSONResponse(response_data)
+
+
+# ── Data export / backup ─────────────────────────────────────────────────
+
+
+@router.get("/api/admin/salary-export")
+async def admin_salary_export(
+    request: Request,
+    fmt: str = Query("csv"),
+    _: None = Depends(require_admin),
+):
+    """Export all salary data (schedules + rules) as CSV or JSON.
+
+    ?fmt=csv  → ZIP with salary_schedules.csv + salary_rules.csv
+    ?fmt=json → single JSON file with both tables
+    """
+    import csv
+    import io
+    import json as _json
+    import zipfile
+
+    app = _get_app()
+    db = app.db
+
+    def _export():
+        # ── Schedules
+        with db._cursor() as cur:
+            cur.execute(
+                "SELECT district_name, school_year, experience_years, education_lane, salary_amount "
+                "FROM salary_schedules ORDER BY district_name, school_year, education_lane, experience_years"
+            )
+            sched_cols = [d[0] for d in cur.description]
+            sched_rows = cur.fetchall()
+
+        # ── Rules
+        with db._cursor() as cur:
+            cur.execute(
+                "SELECT district_name, school_year, status, archive_folder, max_entry_experience, "
+                "source_file, is_non_union, hidden_from_calc, stipends, extra_rules, notes, updated_at "
+                "FROM salary_rules ORDER BY district_name, school_year"
+            )
+            rules_cols = [d[0] for d in cur.description]
+            rules_rows = cur.fetchall()
+
+        # ── Aliases
+        with db._cursor() as cur:
+            cur.execute("SELECT alias_name, canonical_name FROM district_aliases ORDER BY canonical_name, alias_name")
+            alias_cols = [d[0] for d in cur.description]
+            alias_rows = cur.fetchall()
+
+        return sched_cols, sched_rows, rules_cols, rules_rows, alias_cols, alias_rows
+
+    sched_cols, sched_rows, rules_cols, rules_rows, alias_cols, alias_rows = await run_in_threadpool(_export)
+
+    if fmt == "json":
+        def _serialize(val):
+            if hasattr(val, "isoformat"):
+                return val.isoformat()
+            return val
+
+        data = {
+            "exported_at": __import__("datetime").datetime.now().isoformat(),
+            "salary_schedules": [dict(zip(sched_cols, row)) for row in sched_rows],
+            "salary_rules": [
+                {k: _serialize(v) for k, v in zip(rules_cols, row)}
+                for row in rules_rows
+            ],
+            "district_aliases": [dict(zip(alias_cols, row)) for row in alias_rows],
+        }
+        content = _json.dumps(data, indent=2, default=str)
+        from starlette.responses import StreamingResponse as _SR
+        return _SR(
+            iter([content.encode()]),
+            media_type="application/json",
+            headers={"Content-Disposition": "attachment; filename=oneboard-salary-export.json"},
+        )
+
+    # CSV → ZIP with 3 files
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        # schedules
+        sio = io.StringIO()
+        w = csv.writer(sio)
+        w.writerow(sched_cols)
+        w.writerows(sched_rows)
+        zf.writestr("salary_schedules.csv", sio.getvalue())
+
+        # rules
+        sio = io.StringIO()
+        w = csv.writer(sio)
+        w.writerow(rules_cols)
+        for row in rules_rows:
+            w.writerow([str(v) if v is not None else "" for v in row])
+        zf.writestr("salary_rules.csv", sio.getvalue())
+
+        # aliases
+        sio = io.StringIO()
+        w = csv.writer(sio)
+        w.writerow(alias_cols)
+        w.writerows(alias_rows)
+        zf.writestr("district_aliases.csv", sio.getvalue())
+
+    buf.seek(0)
+    from starlette.responses import StreamingResponse as _SR
+    return _SR(
+        iter([buf.getvalue()]),
+        media_type="application/zip",
+        headers={"Content-Disposition": "attachment; filename=oneboard-salary-export.zip"},
+    )
