@@ -778,12 +778,6 @@ async function displayComparisonResults(results) {
 
   });
 
-  // No-CBA footnote for comparison mode
-  const noCbaDistricts = results.filter(r => r.no_cba);
-  if (noCbaDistricts.length > 0) {
-    html += `<div style="padding:8px 16px 4px;font-size:11px;color:#d97706;line-height:1.4;"><span style="font-weight:700;">*</span> Does not publish step-by-step salary progression. Entry-level placement salary shown. Actual placement determined by district. Verify with HR.</div>`;
-  }
-
   // Longevity section
   const districtsWithLongevity = results.filter(r =>
     (r.longevity_notes && r.longevity_notes.trim()) || (r.longevity_bonuses && r.longevity_bonuses.length > 0)
