@@ -1355,3 +1355,50 @@ async def admin_salary_export(
         media_type="application/zip",
         headers={"Content-Disposition": "attachment; filename=oneboard-salary-export.zip"},
     )
+
+
+@router.get("/api/admin/salary-export-pdfs")
+async def admin_salary_export_pdfs(
+    request: Request,
+    _: None = Depends(require_admin),
+):
+    """Export all uploaded salary schedule + CBA PDFs as a ZIP."""
+    import io
+    import zipfile
+
+    db = _get_app().db
+
+    def _fetch_pdfs():
+        salary_pdfs = []
+        cba_pdfs = []
+        with db._cursor() as cur:
+            cur.execute("SELECT pdf_key, pdf_data, filename FROM salary_pdfs")
+            for key, data, fname in cur.fetchall():
+                salary_pdfs.append((key, bytes(data), fname))
+            cur.execute("SELECT pdf_key, pdf_data, filename FROM cba_pdfs")
+            for key, data, fname in cur.fetchall():
+                cba_pdfs.append((key, bytes(data), fname))
+        return salary_pdfs, cba_pdfs
+
+    try:
+        salary_pdfs, cba_pdfs = await run_in_threadpool(_fetch_pdfs)
+    except Exception as exc:
+        logger.error("PDF export failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for key, data, fname in salary_pdfs:
+            name = fname if fname else f"{key}.pdf"
+            zf.writestr(f"salary_schedules/{name}", data)
+        for key, data, fname in cba_pdfs:
+            name = fname if fname else f"cba_{key}.pdf"
+            zf.writestr(f"cbas/{name}", data)
+
+    buf.seek(0)
+    from starlette.responses import StreamingResponse as _SR
+    return _SR(
+        iter([buf.getvalue()]),
+        media_type="application/zip",
+        headers={"Content-Disposition": "attachment; filename=oneboard-pdfs-backup.zip"},
+    )

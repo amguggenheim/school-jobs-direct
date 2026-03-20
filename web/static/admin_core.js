@@ -1717,7 +1717,7 @@ function _renderCalibReport(r) {
 
 // ── Trends sub-tab switching ──────────────────────────────────────────────
 function _switchTrendsTab(name) {
-  const tabs = ['salary-trends', 'salary-reports', 'job-market', 'job-reports'];
+  const tabs = ['salary-trends', 'salary-reports', 'job-market', 'job-reports', 'backups'];
   tabs.forEach(t => {
     const panel = document.getElementById('trends-sub-' + t);
     const btn = document.getElementById('subtab-' + t);
@@ -2134,6 +2134,27 @@ async function _exportSalaryData(fmt) {
     document.body.removeChild(link);
     window.URL.revokeObjectURL(url);
   } catch(e) { alert('Export failed: ' + e.message); }
+}
+
+async function _exportPdfs() {
+  const btn = document.getElementById('export-pdfs-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Downloading...'; }
+  try {
+    const resp = await fetch('/api/admin/salary-export-pdfs', {
+      headers: { 'X-Admin-Key': adminKey }
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const blob = await resp.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'oneboard-pdfs-backup.zip';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  } catch(e) { alert('PDF export failed: ' + e.message); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = 'Download All PDFs (ZIP)'; } }
 }
 
 async function _generateCustomJobs() {
