@@ -1658,19 +1658,93 @@ function _renderCalibReport(r) {
 
 // ── State of Metro report generators (Trends tab) ────────────────────────
 
+let _selectedSalaryRegions = new Set();
+
 async function _loadTrendRegions() {
   try {
     const resp = await fetch('/api/admin/reports/regions', { headers: { 'X-Admin-Key': adminKey } });
     if (!resp.ok) return;
     const data = await resp.json();
     const regions = data.regions || [];
-    for (const selId of ['trends-salary-region', 'trends-jobs-region']) {
-      const sel = document.getElementById(selId);
-      if (!sel) continue;
-      sel.innerHTML = '<option value="">All Regions</option>' +
+
+    // Jobs dropdown (single-select)
+    const jobsSel = document.getElementById('trends-jobs-region');
+    if (jobsSel) {
+      jobsSel.innerHTML = '<option value="">All Regions</option>' +
         regions.map(r => `<option value="${r}">${r}</option>`).join('');
     }
+
+    // Salary region chips (multi-select)
+    const chipsEl = document.getElementById('salary-region-chips');
+    if (chipsEl) {
+      chipsEl.innerHTML = regions.map(r =>
+        `<span class="region-chip" data-region="${esc(r)}" onclick="_toggleSalaryRegion(this)" style="padding:5px 12px;font-size:12px;border:1px solid #d6cbbf;border-radius:16px;cursor:pointer;color:#56493c;background:#fff;transition:all 0.15s;user-select:none;">${esc(r)}</span>`
+      ).join('');
+    }
   } catch(e) { console.warn('Failed to load report regions:', e); }
+}
+
+function _toggleSalaryRegion(el) {
+  const region = el.dataset.region;
+  if (_selectedSalaryRegions.has(region)) {
+    _selectedSalaryRegions.delete(region);
+    el.style.background = '#fff';
+    el.style.color = '#56493c';
+    el.style.borderColor = '#d6cbbf';
+  } else {
+    _selectedSalaryRegions.add(region);
+    el.style.background = '#3a5a78';
+    el.style.color = '#fff';
+    el.style.borderColor = '#3a5a78';
+  }
+}
+
+async function _genSalaryReportMultiRegion(type) {
+  // If regions selected, generate one report per region sequentially
+  const regions = _selectedSalaryRegions.size > 0
+    ? Array.from(_selectedSalaryRegions)
+    : [''];  // empty = all
+  const outputEl = document.getElementById('trends-salary-report-output');
+  if (!outputEl) return;
+
+  outputEl.style.display = 'block';
+  outputEl.innerHTML = '<p style="padding:20px;color:#8c7a64;">Generating report...</p>';
+
+  try {
+    // For single region, use the existing endpoint
+    if (regions.length === 1) {
+      const endpoint = `/api/admin/reports/metro-salary?region=${encodeURIComponent(regions[0])}`;
+      const resp = await fetch(endpoint, { headers: { 'X-Admin-Key': adminKey } });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const html = await resp.text();
+      _renderReportIframe(outputEl, html);
+    } else {
+      // Multiple regions: concatenate reports
+      let combinedHtml = '';
+      for (const region of regions) {
+        const endpoint = `/api/admin/reports/metro-salary?region=${encodeURIComponent(region)}`;
+        const resp = await fetch(endpoint, { headers: { 'X-Admin-Key': adminKey } });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${region}`);
+        combinedHtml += await resp.text();
+      }
+      _renderReportIframe(outputEl, combinedHtml);
+    }
+    const pdfBtn = document.getElementById('trends-salary-pdf');
+    if (pdfBtn) pdfBtn.disabled = false;
+  } catch(e) {
+    outputEl.innerHTML = `<p style="padding:20px;color:#c53030;">Report failed: ${e.message}</p>`;
+  }
+}
+
+function _renderReportIframe(container, html) {
+  const iframe = document.createElement('iframe');
+  iframe.style.cssText = 'width:100%;min-height:500px;border:none;';
+  container.innerHTML = '';
+  container.appendChild(iframe);
+  iframe.contentDocument.open();
+  iframe.contentDocument.write(html);
+  iframe.contentDocument.close();
+  setTimeout(() => { iframe.style.height = iframe.contentDocument.body.scrollHeight + 20 + 'px'; }, 500);
 }
 
 async function _genTrendReport(type) {

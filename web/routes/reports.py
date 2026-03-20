@@ -49,11 +49,17 @@ _REPORT_CSS = """
 """
 
 
+_CO_REGIONS = frozenset({
+    "Denver Metro", "Northern Colorado", "Pikes Peak",
+    "Western Slope", "Southern Colorado", "Central Mountains", "Southwest",
+})
+
+
 def _get_regions(db) -> list[str]:
-    """Return sorted list of distinct regions from districts table."""
+    """Return sorted list of distinct Colorado regions from districts table."""
     with db._cursor() as cur:
         cur.execute("SELECT DISTINCT region FROM districts WHERE region != '' ORDER BY region")
-        return [row[0] for row in cur.fetchall()]
+        return [r[0] for r in cur.fetchall() if r[0] in _CO_REGIONS]
 
 
 def _get_region_districts(db, region: str) -> list[str]:

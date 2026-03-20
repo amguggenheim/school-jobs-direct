@@ -228,13 +228,21 @@
           <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;margin-top:20px;">
             <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">State of Metro — Salary Reports</h3>
             <p style="font-size:12px;color:#a89880;margin-bottom:14px;">Downloadable salary analysis reports</p>
+
+            <!-- Region chips (multi-select) -->
+            <div style="margin-bottom:12px;">
+              <label style="font-size:12px;font-weight:600;color:#56493c;display:block;margin-bottom:6px;">Regions (click to select)</label>
+              <div id="salary-region-chips" style="display:flex;gap:6px;flex-wrap:wrap;">
+                <span style="font-size:12px;color:#a89880;">Loading regions...</span>
+              </div>
+            </div>
+            <!-- Hidden select kept for backward compat with _genTrendReport -->
+            <select id="trends-salary-region" style="display:none;"><option value="">All Regions</option></select>
+
             <div style="display:flex;flex-direction:column;gap:10px;">
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                 <span style="font-size:13px;font-weight:600;color:#56493c;min-width:160px;">Salary Snapshot</span>
-                <select id="trends-salary-region" style="font-size:12px;padding:4px 8px;border:1px solid #d6cbbf;border-radius:4px;">
-                  <option value="">All Regions</option>
-                </select>
-                <button onclick="_genTrendReport('salary')" style="padding:4px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Generate</button>
+                <button onclick="_genSalaryReportMultiRegion('salary')" style="padding:4px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Generate</button>
                 <button onclick="_dlTrendReportPdf('salary')" id="trends-salary-pdf" disabled style="padding:4px 14px;font-size:12px;background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;cursor:pointer;">PDF</button>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
