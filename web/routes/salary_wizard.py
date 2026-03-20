@@ -1372,15 +1372,22 @@ async def admin_salary_export_pdfs(
     import zipfile
 
     db = _get_app().db
+    page = int(request.query_params.get("page", "1"))
+    page_size = 25
     sql_table = "salary_pdfs" if table == "salary" else "cba_pdfs"
     prefix = "salary_schedules" if table == "salary" else "cbas"
-    filename = f"oneboard-{table}-pdfs.zip"
+    offset = (page - 1) * page_size
+    filename = f"oneboard-{table}-pdfs-part{page}.zip"
 
     def _build_zip() -> bytes:
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:
             with db._cursor() as cur:
-                cur.execute(f"SELECT pdf_key, pdf_data, filename FROM {sql_table}")
+                cur.execute(
+                    f"SELECT pdf_key, pdf_data, filename FROM {sql_table} "
+                    f"ORDER BY pdf_key LIMIT %s OFFSET %s",
+                    (page_size, offset),
+                )
                 for key, data, fname in cur.fetchall():
                     name = fname if fname else f"{key}.pdf"
                     zf.writestr(f"{prefix}/{name}", bytes(data))

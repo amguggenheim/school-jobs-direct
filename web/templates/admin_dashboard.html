@@ -517,18 +517,25 @@
           </div>
 
           <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;">
-            <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">Salary Schedule PDFs</h3>
-            <p style="font-size:12px;color:#a89880;margin-bottom:14px;">Uploaded salary schedule source documents</p>
-            <div style="display:flex;gap:8px;">
-              <button onclick="_exportPdfs('salary')" id="export-salary-pdfs-btn" style="padding:8px 18px;font-size:13px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;">Download (ZIP)</button>
+            <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">Salary Schedule PDFs <span style="font-size:12px;font-weight:400;color:#a89880;">(139 files, ~48 MB)</span></h3>
+            <p style="font-size:12px;color:#a89880;margin-bottom:14px;">25 PDFs per download</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;" id="salary-pdf-buttons">
+              <button onclick="_exportPdfs('salary',1)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 1</button>
+              <button onclick="_exportPdfs('salary',2)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 2</button>
+              <button onclick="_exportPdfs('salary',3)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 3</button>
+              <button onclick="_exportPdfs('salary',4)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 4</button>
+              <button onclick="_exportPdfs('salary',5)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 5</button>
+              <button onclick="_exportPdfs('salary',6)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 6</button>
             </div>
           </div>
 
           <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;">
-            <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">CBA PDFs</h3>
-            <p style="font-size:12px;color:#a89880;margin-bottom:14px;">Uploaded collective bargaining agreements</p>
-            <div style="display:flex;gap:8px;">
-              <button onclick="_exportPdfs('cba')" id="export-cba-pdfs-btn" style="padding:8px 18px;font-size:13px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;">Download (ZIP)</button>
+            <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">CBA PDFs <span style="font-size:12px;font-weight:400;color:#a89880;">(63 files, ~86 MB)</span></h3>
+            <p style="font-size:12px;color:#a89880;margin-bottom:14px;">25 PDFs per download</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;" id="cba-pdf-buttons">
+              <button onclick="_exportPdfs('cba',1)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 1</button>
+              <button onclick="_exportPdfs('cba',2)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 2</button>
+              <button onclick="_exportPdfs('cba',3)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 3</button>
             </div>
           </div>
 
