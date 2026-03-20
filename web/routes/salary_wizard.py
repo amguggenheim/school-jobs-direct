@@ -1360,27 +1360,30 @@ async def admin_salary_export(
 @router.get("/api/admin/salary-export-pdfs")
 async def admin_salary_export_pdfs(
     request: Request,
+    table: str = Query("salary"),
     _: None = Depends(require_admin),
 ):
-    """Export all uploaded salary schedule + CBA PDFs as a ZIP (streamed)."""
+    """Export salary schedule or CBA PDFs as a ZIP.
+
+    ?table=salary → salary schedule PDFs
+    ?table=cba    → CBA PDFs
+    """
     import io
     import zipfile
 
     db = _get_app().db
+    sql_table = "salary_pdfs" if table == "salary" else "cba_pdfs"
+    prefix = "salary_schedules" if table == "salary" else "cbas"
+    filename = f"oneboard-{table}-pdfs.zip"
 
     def _build_zip() -> bytes:
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:
             with db._cursor() as cur:
-                cur.execute("SELECT pdf_key, pdf_data, filename FROM salary_pdfs")
+                cur.execute(f"SELECT pdf_key, pdf_data, filename FROM {sql_table}")
                 for key, data, fname in cur.fetchall():
                     name = fname if fname else f"{key}.pdf"
-                    zf.writestr(f"salary_schedules/{name}", bytes(data))
-            with db._cursor() as cur:
-                cur.execute("SELECT pdf_key, pdf_data, filename FROM cba_pdfs")
-                for key, data, fname in cur.fetchall():
-                    name = fname if fname else f"cba_{key}.pdf"
-                    zf.writestr(f"cbas/{name}", bytes(data))
+                    zf.writestr(f"{prefix}/{name}", bytes(data))
         return buf.getvalue()
 
     try:
@@ -1393,5 +1396,5 @@ async def admin_salary_export_pdfs(
     return _SR(
         iter([zip_bytes]),
         media_type="application/zip",
-        headers={"Content-Disposition": "attachment; filename=oneboard-pdfs-backup.zip"},
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
     )

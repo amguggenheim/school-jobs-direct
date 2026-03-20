@@ -2136,25 +2136,72 @@ async function _exportSalaryData(fmt) {
   } catch(e) { alert('Export failed: ' + e.message); }
 }
 
-async function _exportPdfs() {
-  const btn = document.getElementById('export-pdfs-btn');
+async function _exportPdfs(table) {
+  const btnId = table === 'cba' ? 'export-cba-pdfs-btn' : 'export-salary-pdfs-btn';
+  const btn = document.getElementById(btnId);
+  const origText = btn ? btn.textContent : '';
+
+  // Create progress bar below button
+  let progressWrap = btn?.nextElementSibling;
+  if (!progressWrap || !progressWrap.classList.contains('export-progress')) {
+    progressWrap = document.createElement('div');
+    progressWrap.className = 'export-progress';
+    progressWrap.style.cssText = 'margin-top:8px;background:#ede5db;border-radius:4px;height:20px;overflow:hidden;position:relative;';
+    progressWrap.innerHTML = '<div style="height:100%;background:#3a5a78;border-radius:4px;width:0%;transition:width 0.3s;"></div><span style="position:absolute;top:0;left:0;right:0;text-align:center;font-size:11px;line-height:20px;color:#44403c;font-weight:600;">0%</span>';
+    btn?.parentElement?.appendChild(progressWrap);
+  }
+  progressWrap.style.display = 'block';
+  const bar = progressWrap.querySelector('div');
+  const label = progressWrap.querySelector('span');
+
   if (btn) { btn.disabled = true; btn.textContent = 'Downloading...'; }
+
   try {
-    const resp = await fetch('/api/admin/salary-export-pdfs', {
+    const resp = await fetch(`/api/admin/salary-export-pdfs?table=${table}`, {
       headers: { 'X-Admin-Key': adminKey }
     });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    const blob = await resp.blob();
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'oneboard-pdfs-backup.zip';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
+
+    const contentLength = resp.headers.get('content-length');
+    const total = contentLength ? parseInt(contentLength) : 0;
+
+    if (!total || !resp.body) {
+      // No content-length or no streaming support — fallback
+      const blob = await resp.blob();
+      bar.style.width = '100%'; label.textContent = '100%';
+      _downloadBlob(blob, `oneboard-${table}-pdfs.zip`);
+    } else {
+      const reader = resp.body.getReader();
+      const chunks = [];
+      let received = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.length;
+        const pct = Math.min(100, Math.round(received / total * 100));
+        bar.style.width = pct + '%';
+        label.textContent = pct + '%';
+      }
+      const blob = new Blob(chunks);
+      _downloadBlob(blob, `oneboard-${table}-pdfs.zip`);
+    }
   } catch(e) { alert('PDF export failed: ' + e.message); }
-  finally { if (btn) { btn.disabled = false; btn.textContent = 'Download All PDFs (ZIP)'; } }
+  finally {
+    if (btn) { btn.disabled = false; btn.textContent = origText; }
+    setTimeout(() => { if (progressWrap) progressWrap.style.display = 'none'; }, 2000);
+  }
+}
+
+function _downloadBlob(blob, filename) {
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.URL.revokeObjectURL(url);
 }
 
 async function _generateCustomJobs() {

@@ -517,10 +517,18 @@
           </div>
 
           <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;">
-            <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">Source PDFs</h3>
-            <p style="font-size:12px;color:#a89880;margin-bottom:14px;">All uploaded salary schedule and CBA PDFs</p>
+            <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">Salary Schedule PDFs</h3>
+            <p style="font-size:12px;color:#a89880;margin-bottom:14px;">Uploaded salary schedule source documents</p>
             <div style="display:flex;gap:8px;">
-              <button onclick="_exportPdfs()" id="export-pdfs-btn" style="padding:8px 18px;font-size:13px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;">Download All PDFs (ZIP)</button>
+              <button onclick="_exportPdfs('salary')" id="export-salary-pdfs-btn" style="padding:8px 18px;font-size:13px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;">Download (ZIP)</button>
+            </div>
+          </div>
+
+          <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;">
+            <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">CBA PDFs</h3>
+            <p style="font-size:12px;color:#a89880;margin-bottom:14px;">Uploaded collective bargaining agreements</p>
+            <div style="display:flex;gap:8px;">
+              <button onclick="_exportPdfs('cba')" id="export-cba-pdfs-btn" style="padding:8px 18px;font-size:13px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;">Download (ZIP)</button>
             </div>
           </div>
 
