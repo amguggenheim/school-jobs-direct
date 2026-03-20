@@ -1658,7 +1658,20 @@ function _renderCalibReport(r) {
 
 // ── State of Metro report generators (Trends tab) ────────────────────────
 
-let _selectedSalaryRegions = new Set();
+// ── Trends sub-tab switching ──────────────────────────────────────────────
+function _switchTrendsTab(name) {
+  const tabs = ['salary-trends', 'salary-reports', 'job-market', 'job-reports'];
+  tabs.forEach(t => {
+    const panel = document.getElementById('trends-sub-' + t);
+    const btn = document.getElementById('subtab-' + t);
+    if (panel) panel.style.display = t === name ? '' : 'none';
+    if (btn) {
+      btn.style.color = t === name ? '#3a5a78' : '#8c7a64';
+      btn.style.borderBottomColor = t === name ? '#3a5a78' : 'transparent';
+    }
+  });
+}
+window._switchTrendsTab = _switchTrendsTab;
 
 async function _loadTrendRegions() {
   try {
@@ -1666,85 +1679,13 @@ async function _loadTrendRegions() {
     if (!resp.ok) return;
     const data = await resp.json();
     const regions = data.regions || [];
-
-    // Jobs dropdown (single-select)
-    const jobsSel = document.getElementById('trends-jobs-region');
-    if (jobsSel) {
-      jobsSel.innerHTML = '<option value="">All Regions</option>' +
-        regions.map(r => `<option value="${r}">${r}</option>`).join('');
-    }
-
-    // Salary region chips (multi-select)
-    const chipsEl = document.getElementById('salary-region-chips');
-    if (chipsEl) {
-      chipsEl.innerHTML = regions.map(r =>
-        `<span class="region-chip" data-region="${esc(r)}" onclick="_toggleSalaryRegion(this)" style="padding:5px 12px;font-size:12px;border:1px solid #d6cbbf;border-radius:16px;cursor:pointer;color:#56493c;background:#fff;transition:all 0.15s;user-select:none;">${esc(r)}</span>`
-      ).join('');
+    const opts = '<option value="">All Regions</option>' +
+      regions.map(r => `<option value="${r}">${r}</option>`).join('');
+    for (const selId of ['trends-salary-region', 'trends-jobs-region', 'custom-jobs-region']) {
+      const sel = document.getElementById(selId);
+      if (sel) sel.innerHTML = opts;
     }
   } catch(e) { console.warn('Failed to load report regions:', e); }
-}
-
-function _toggleSalaryRegion(el) {
-  const region = el.dataset.region;
-  if (_selectedSalaryRegions.has(region)) {
-    _selectedSalaryRegions.delete(region);
-    el.style.background = '#fff';
-    el.style.color = '#56493c';
-    el.style.borderColor = '#d6cbbf';
-  } else {
-    _selectedSalaryRegions.add(region);
-    el.style.background = '#3a5a78';
-    el.style.color = '#fff';
-    el.style.borderColor = '#3a5a78';
-  }
-}
-
-async function _genSalaryReportMultiRegion(type) {
-  // If regions selected, generate one report per region sequentially
-  const regions = _selectedSalaryRegions.size > 0
-    ? Array.from(_selectedSalaryRegions)
-    : [''];  // empty = all
-  const outputEl = document.getElementById('trends-salary-report-output');
-  if (!outputEl) return;
-
-  outputEl.style.display = 'block';
-  outputEl.innerHTML = '<p style="padding:20px;color:#8c7a64;">Generating report...</p>';
-
-  try {
-    // For single region, use the existing endpoint
-    if (regions.length === 1) {
-      const endpoint = `/api/admin/reports/metro-salary?region=${encodeURIComponent(regions[0])}`;
-      const resp = await fetch(endpoint, { headers: { 'X-Admin-Key': adminKey } });
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
-      const html = await resp.text();
-      _renderReportIframe(outputEl, html);
-    } else {
-      // Multiple regions: concatenate reports
-      let combinedHtml = '';
-      for (const region of regions) {
-        const endpoint = `/api/admin/reports/metro-salary?region=${encodeURIComponent(region)}`;
-        const resp = await fetch(endpoint, { headers: { 'X-Admin-Key': adminKey } });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${region}`);
-        combinedHtml += await resp.text();
-      }
-      _renderReportIframe(outputEl, combinedHtml);
-    }
-    const pdfBtn = document.getElementById('trends-salary-pdf');
-    if (pdfBtn) pdfBtn.disabled = false;
-  } catch(e) {
-    outputEl.innerHTML = `<p style="padding:20px;color:#c53030;">Report failed: ${e.message}</p>`;
-  }
-}
-
-function _renderReportIframe(container, html) {
-  const iframe = document.createElement('iframe');
-  iframe.style.cssText = 'width:100%;min-height:500px;border:none;';
-  container.innerHTML = '';
-  container.appendChild(iframe);
-  iframe.contentDocument.open();
-  iframe.contentDocument.write(html);
-  iframe.contentDocument.close();
-  setTimeout(() => { iframe.style.height = iframe.contentDocument.body.scrollHeight + 20 + 'px'; }, 500);
 }
 
 async function _genTrendReport(type) {
@@ -2117,29 +2058,7 @@ async function _downloadCustomSalaryPdf() {
 
 let _customJobsLastBody = null;
 
-// Populate region dropdown for custom jobs when trends panel loads
-(function _initCustomJobsRegion() {
-  const _origInit3 = window.initTrendsPanel;
-  window.initTrendsPanel = function() {
-    if (_origInit3) _origInit3();
-    _loadCustomJobsRegions();
-  };
-})();
-
-async function _loadCustomJobsRegions() {
-  try {
-    const resp = await fetch('/api/admin/reports/regions', { headers: { 'X-Admin-Key': adminKey } });
-    if (!resp.ok) return;
-    const data = await resp.json();
-    const sel = document.getElementById('custom-jobs-region');
-    if (!sel) return;
-    (data.regions || []).forEach(r => {
-      const opt = document.createElement('option');
-      opt.value = r; opt.textContent = r;
-      sel.appendChild(opt);
-    });
-  } catch(e) { console.warn('Failed to load jobs regions:', e); }
-}
+// custom-jobs-region is now populated by _loadTrendRegions()
 
 async function _generateCustomJobs() {
   const cats = Array.from(document.querySelectorAll('input[name="custom-jobs-cat"]:checked')).map(cb => cb.value);
