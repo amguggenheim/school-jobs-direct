@@ -1139,7 +1139,7 @@ async def admin_salary_merge(request: Request):
 
 
 _coverage_cache: dict = {"data": None, "ts": 0}
-_COVERAGE_TTL = 5  # seconds
+_COVERAGE_TTL = 60  # seconds — audit query is heavy (~25K rows)
 _db_aliases_loaded = False
 
 @router.get("/api/admin/salary-coverage")
@@ -1193,12 +1193,17 @@ async def admin_salary_coverage(request: Request, _: None = Depends(require_admi
     result = []
     for r in summary_rows:
         name = r["district_name"]
-        district_rows = by_district.get(name, [])
-        audit = _audit_salary_rows(
-            district_rows,
-            region=district_regions.get(name, ""),
-            overrides=all_overrides.get(name, {}),
-        )
+        # Skip full audit for districts with audit_cleared_at — they've been signed off
+        cleared_at = (r.get("audit_overrides") or {}).get("audit_cleared_at")
+        if cleared_at:
+            audit = {"status": "CLEAN", "issues": [], "issue_objects": [], "warnings": []}
+        else:
+            district_rows = by_district.get(name, [])
+            audit = _audit_salary_rows(
+                district_rows,
+                region=district_regions.get(name, ""),
+                overrides=all_overrides.get(name, {}),
+            )
         updated_at = r.get("updated_at")
         if updated_at:
             from zoneinfo import ZoneInfo
