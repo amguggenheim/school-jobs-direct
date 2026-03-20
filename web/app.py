@@ -760,7 +760,7 @@ async def get_salary_districts():
     by_region: dict = {}
     all_names: set = set()
     for name, region in rows:
-        r = region or "Other"
+        r = region or "Colorado"
         by_region.setdefault(r, [])
         if name not in by_region[r]:
             by_region[r].append(name)

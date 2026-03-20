@@ -407,7 +407,7 @@ input, select, button {
 
 /* ===== Search Section ===== */
 .search-section {
-  max-width: 640px;
+  max-width: 900px;
   margin: 0 auto 32px;
   padding: 0 24px;
   position: relative;

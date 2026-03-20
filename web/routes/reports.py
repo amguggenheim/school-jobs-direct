@@ -1467,41 +1467,61 @@ def _custom_salary_data(body: dict) -> dict:
         "PhD": ["PhD", "EdD", "Doctorate", "PhD/EdD"],
     }
 
+    # PhD cascade: if PhD not found, try these in order
+    _PHD_CASCADE = [
+        ("MA+45", ["MA+45", "MA+60"]),
+        ("MA+30", ["MA+30"]),
+        ("MA", ["MA", "MS", "M.A.", "Master", "master", "MA+0"]),
+    ]
+
     dist_placeholders = ",".join(["%s"] * len(districts))
+
+    def _entry_query(cur, lane_names, dists, yrs):
+        """Run entry-salary query for a set of lane names. Returns {dist: {year: sal}}."""
+        lph = ",".join(["%s"] * len(lane_names))
+        lp = tuple(l.lower() for l in lane_names)
+        sql = f"""
+            SELECT district_name, school_year, salary_amount, experience_years
+            FROM salary_schedules
+            WHERE district_name IN ({dist_placeholders})
+              AND LOWER(education_lane) IN ({lph})
+              AND school_year = ANY(%s)
+              AND experience_years = (
+                  SELECT MIN(s2.experience_years)
+                  FROM salary_schedules s2
+                  WHERE s2.district_name = salary_schedules.district_name
+                    AND s2.school_year = salary_schedules.school_year
+                    AND LOWER(s2.education_lane) IN ({lph})
+              )
+            ORDER BY district_name, school_year
+        """
+        params = tuple(dists) + lp + (yrs,) + lp
+        cur.execute(sql, params)
+        result: dict[str, dict[str, int]] = {}
+        for d, yr, sal, _ in cur.fetchall():
+            result.setdefault(d, {})[yr] = sal
+        return result
 
     # ── Entry comparison: MIN(experience_years) salary per district/year/lane
     entry_comparison = []
     with db._cursor() as cur:
         for lane in lanes:
             ltry = lane_fallbacks.get(lane, [lane])
-            lane_ph = ",".join(["%s"] * len(ltry))
-            lane_params = tuple(l.lower() for l in ltry)
+            dist_years = _entry_query(cur, ltry, districts, years_in_range)
 
-            sql = f"""
-                SELECT district_name, school_year, salary_amount, experience_years
-                FROM salary_schedules
-                WHERE district_name IN ({dist_placeholders})
-                  AND LOWER(education_lane) IN ({lane_ph})
-                  AND school_year = ANY(%s)
-                  AND experience_years = (
-                      SELECT MIN(s2.experience_years)
-                      FROM salary_schedules s2
-                      WHERE s2.district_name = salary_schedules.district_name
-                        AND s2.school_year = salary_schedules.school_year
-                        AND LOWER(s2.education_lane) IN ({lane_ph})
-                  )
-                ORDER BY district_name, school_year
-            """
-            params = (
-                tuple(districts) + lane_params + (years_in_range,) + lane_params
-            )
-            cur.execute(sql, params)
-            rows = cur.fetchall()
-
-            # Group by district
-            dist_years: dict[str, dict[str, int]] = {}
-            for d, yr, sal, _ in rows:
-                dist_years.setdefault(d, {})[yr] = sal
+            # PhD fallback: for districts missing PhD data, cascade down
+            fallback_notes: dict[str, str] = {}  # district -> fallback lane label
+            if lane == "PhD":
+                missing = [d for d in districts if d not in dist_years]
+                for fb_label, fb_names in _PHD_CASCADE:
+                    if not missing:
+                        break
+                    fb_data = _entry_query(cur, fb_names, missing, years_in_range)
+                    for d in list(missing):
+                        if d in fb_data:
+                            dist_years[d] = fb_data[d]
+                            fallback_notes[d] = fb_label
+                            missing.remove(d)
 
             for d in districts:
                 ydata = dist_years.get(d, {})
@@ -1519,12 +1539,15 @@ def _custom_salary_data(body: dict) -> dict:
                         cagr = round(
                             ((last_val / first_val) ** (1 / n) - 1) * 100, 2
                         )
-                entry_comparison.append({
+                row = {
                     "district": d,
                     "lane": lane,
                     "years": year_dict,
                     "cagr": cagr,
-                })
+                }
+                if d in fallback_notes:
+                    row["fallback_lane"] = fallback_notes[d]
+                entry_comparison.append(row)
 
     # ── Benchmarks: salary at specific experience years (latest year)
     latest_year = years_in_range[-1] if years_in_range else ""
@@ -1552,11 +1575,36 @@ def _custom_salary_data(body: dict) -> dict:
                 for d, exp, sal in rows:
                     dist_exp.setdefault(d, {})[exp] = sal
 
+                # PhD fallback for benchmarks too
+                bm_fallback_notes: dict[str, str] = {}
+                if lane == "PhD":
+                    missing = [d for d in districts if d not in dist_exp]
+                    for fb_label, fb_names in _PHD_CASCADE:
+                        if not missing:
+                            break
+                        fb_ph = ",".join(["%s"] * len(fb_names))
+                        fb_params = tuple(l.lower() for l in fb_names)
+                        fb_sql = f"""
+                            SELECT district_name, experience_years, salary_amount
+                            FROM salary_schedules
+                            WHERE district_name IN ({dist_placeholders})
+                              AND LOWER(education_lane) IN ({fb_ph})
+                              AND school_year = %s
+                            ORDER BY district_name, experience_years
+                        """
+                        cur.execute(fb_sql, tuple(missing) + fb_params + (latest_year,))
+                        for d, exp, sal in cur.fetchall():
+                            dist_exp.setdefault(d, {})[exp] = sal
+                            bm_fallback_notes[d] = fb_label
+                        missing = [d for d in missing if d not in dist_exp]
+
                 for d in districts:
                     edata = dist_exp.get(d, {})
                     if not edata:
                         continue
                     row = {"district": d, "lane": lane, "year": latest_year}
+                    if d in bm_fallback_notes:
+                        row["fallback_lane"] = bm_fallback_notes[d]
                     for b in benchmarks:
                         row[f"exp_{b}"] = edata.get(b)
                     # Max salary
@@ -1664,6 +1712,19 @@ def _generate_custom_insights(
                 f"{best['district']} offers the highest {label} stipend at ${best[stype]:,}."
             )
 
+    # PhD fallback notes
+    fb_rows = [r for r in entry_comp if r.get("fallback_lane")]
+    if fb_rows:
+        grouped: dict[str, list[str]] = {}
+        for r in fb_rows:
+            grouped.setdefault(r["fallback_lane"], []).append(r["district"])
+        for fb_lane, dists in grouped.items():
+            names = ", ".join(dists)
+            insights.append(
+                f"PhD lane not available for {names} — showing {fb_lane} "
+                f"(next highest lane with data)."
+            )
+
     return insights
 
 
@@ -1723,14 +1784,24 @@ def _custom_salary_report_html(data: dict, body: dict) -> str:
                 html += f"<th>{y}</th>"
             html += "<th>CAGR</th></tr></thead><tbody>"
             for r in lane_rows:
-                html += f"<tr><td>{r['district']}</td>"
+                fb = r.get("fallback_lane")
+                name = r["district"]
+                if fb:
+                    name += f" <span style='color:#b8956a;font-size:11px;'>({fb}*)</span>"
+                html += f"<tr><td>{name}</td>"
                 for y in years:
                     v = r["years"].get(y)
                     html += f"<td>${_fmt(v)}</td>" if v else "<td>-</td>"
                 cagr = r.get("cagr")
                 html += f"<td>{cagr:.1f}%</td>" if cagr is not None else "<td>-</td>"
                 html += "</tr>"
-            html += "</tbody></table>"
+            # Fallback footnote
+            fb_dists = [r for r in lane_rows if r.get("fallback_lane")]
+            if fb_dists:
+                html += "</tbody></table>"
+                html += "<p style='font-size:11px;color:#8c7a64;margin-top:4px;'>* PhD lane not available — showing next highest lane with data.</p>"
+            else:
+                html += "</tbody></table>"
         html += "</div>"
 
     # Benchmarks table
