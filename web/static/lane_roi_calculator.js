@@ -92,6 +92,7 @@ async function calculateLaneROI(district, currentLane, targetLane, experience, d
       colaRate: data.cola_rate,
       notRecognized,
       worthIt,
+      no_cba: data.no_cba || false,
     };
   } catch (error) {
     console.error('Degree ROI calculation error:', error);
@@ -156,7 +157,7 @@ function renderSingleROICard(container, r) {
   let html = `
     <div style="background: #f9f9f8; border: 2px solid #c4b8a8; box-shadow: 0 4px 16px rgba(36,31,28,0.10); padding: clamp(20px, 5vw, 32px) clamp(16px, 5vw, 32px); border-radius: 10px; margin-bottom: 20px; text-align: center;">
       <div style="margin-bottom: 10px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.35rem; font-weight: 700; color: #332e2a; letter-spacing: -0.01em;">One<span style="color: #3a5a78;">Board</span></div>
-      <div style="font-size: clamp(1.1rem, 4vw, 1.35rem); font-weight: 700; margin-bottom: 4px; color: #332e2a;">${r.district}</div>
+      <div style="font-size: clamp(1.1rem, 4vw, 1.35rem); font-weight: 700; margin-bottom: 4px; color: #332e2a;">${r.district}${r.no_cba ? '<span onclick="event.stopPropagation();_showNoCbaTooltip(event)" style="cursor:pointer;color:#d97706;font-size:14px;margin-left:4px;font-weight:700;user-select:none;" title="No step-by-step salary progression">*</span>' : ''}</div>
       <div style="font-size: clamp(0.85rem, 3vw, 1rem); color: #56493c; margin-bottom: 8px;">${laneLabel}</div>
       <div style="font-size: clamp(0.75rem, 2.5vw, 0.85rem); color: #8c7a64; line-height: 1.4;">${r.experience} yrs experience &nbsp;•&nbsp; $${r.degreeCost.toLocaleString()} investment &nbsp;•&nbsp; ${r.yearsRemaining} yrs remaining</div>
     </div>
@@ -313,7 +314,7 @@ function renderMultiROIView(container, results, requestedDistricts) {
     html += `
           <tr style="background: ${rowBg}; border-bottom: 1px solid #ddd5c8;">
             <td style="padding: 10px 12px; font-weight: ${isBest ? '700' : '500'}; color: #241f1c;">
-              ${r.district}${isBest ? ' <span style="font-size:0.7rem;background:#4a8c63;color:white;padding:1px 6px;border-radius:4px;margin-left:4px;vertical-align:middle;">Best</span>' : ''}
+              ${r.district}${r.no_cba ? '<span onclick="event.stopPropagation();_showNoCbaTooltip(event)" style="cursor:pointer;color:#d97706;font-size:14px;margin-left:3px;font-weight:700;user-select:none;" title="No step-by-step salary progression">*</span>' : ''}${isBest ? ' <span style="font-size:0.7rem;background:#4a8c63;color:white;padding:1px 6px;border-radius:4px;margin-left:4px;vertical-align:middle;">Best</span>' : ''}
               <div class="roi-mobile-detail" style="display:none;font-size:0.75rem;font-weight:400;color:#8c7a64;margin-top:3px;">
                 ${r.notRecognized ? 'Lane not recognized' : `+$${r.annualIncrease.toLocaleString()}/yr • ${fmtBreakEven(r)} break-even`}
               </div>
@@ -370,7 +371,7 @@ function renderMultiROIView(container, results, requestedDistricts) {
     <details style="border: 1px solid #d6cbbf; border-radius: 10px; margin-bottom: 10px; overflow: hidden;"${i === 0 ? ' open' : ''}>
       <summary style="padding: 12px 16px; cursor: pointer; background: #f5f0eb; display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none;">
         <div style="min-width: 0;">
-          <div style="font-weight: 600; color: #241f1c; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${r.district}</div>
+          <div style="font-weight: 600; color: #241f1c; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${r.district}${r.no_cba ? '<span onclick="event.stopPropagation();_showNoCbaTooltip(event)" style="cursor:pointer;color:#d97706;font-size:14px;margin-left:3px;font-weight:700;user-select:none;">*</span>' : ''}</div>
           <div style="font-size: 0.78rem; color: ${r.worthIt ? '#3a6b4e' : r.notRecognized ? '#c2832b' : '#6b5c4d'}; margin-top: 2px; display: flex; align-items: center; gap: 4px;">${summaryIcon} ${summaryVerdict}</div>
         </div>
         <span style="font-size: 0.75rem; color: #a39585; flex-shrink: 0;">details</span>
