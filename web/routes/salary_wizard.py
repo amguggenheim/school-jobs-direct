@@ -971,6 +971,10 @@ async def salary_set_status(
         logger.error("set_salary_status failed for %s/%s: %s", district_name, school_year, exc)
         raise HTTPException(status_code=500, detail=str(exc))
 
+    # Invalidate salary_districts cache so the public calculator picks up the change
+    from web.cache import _response_cache
+    _response_cache.pop("salary_districts", None)
+
     logger.info("Salary status changed: %s/%s → %s (folder=%s)", district_name, school_year, status, archive_folder)
     return JSONResponse({"ok": True, "district_name": district_name, "status": status})
 

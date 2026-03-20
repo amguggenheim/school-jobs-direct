@@ -2802,19 +2802,21 @@ class PostgresDB:
         """
         if status not in ("staged", "active", "archived", "trashed"):
             raise ValueError(f"Invalid status: {status}")
+        # Reset hidden_from_calc when activating so the district appears in the public calculator
+        hidden_reset = ", hidden_from_calc = FALSE" if status == "active" else ""
         with self._cursor() as cur:
             if archive_folder is not None:
                 cur.execute(
-                    """UPDATE salary_rules
-                       SET status = %s, archive_folder = %s, updated_at = NOW()
+                    f"""UPDATE salary_rules
+                       SET status = %s, archive_folder = %s{hidden_reset}, updated_at = NOW()
                        WHERE district_name = %s AND school_year = %s""",
                     (status, archive_folder if status == "archived" else "", district_name, school_year),
                 )
             else:
                 # Preserve existing archive_folder
                 cur.execute(
-                    """UPDATE salary_rules
-                       SET status = %s, updated_at = NOW()
+                    f"""UPDATE salary_rules
+                       SET status = %s{hidden_reset}, updated_at = NOW()
                        WHERE district_name = %s AND school_year = %s""",
                     (status, district_name, school_year),
                 )
