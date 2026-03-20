@@ -2156,17 +2156,17 @@ function _renderCustomJobsResults(data, body) {
     html += '<th style="padding:8px;text-align:right;border:1px solid #d6cbbf;">Active</th>';
     html += '<th style="padding:8px;text-align:right;border:1px solid #d6cbbf;">New</th>';
     html += '<th style="padding:8px;text-align:right;border:1px solid #d6cbbf;">Removed</th>';
-    html += '<th style="padding:8px;text-align:right;border:1px solid #d6cbbf;">Turnover</th>';
+    html += '<th style="padding:8px;text-align:right;border:1px solid #d6cbbf;">Removal Rate</th>';
     html += '</tr></thead><tbody>';
     sorted.forEach(r => {
       const total = r.active + r.removed;
-      const turnover = total > 0 ? (r.removed / total * 100).toFixed(0) + '%' : '-';
-      const turnoverStyle = r.removed > r.active ? 'color:#c53030;font-weight:600;' : '';
+      const removalRate = total > 0 ? (r.removed / total * 100).toFixed(0) + '%' : '-';
+      const removalRateStyle = r.removed > r.active ? 'color:#c53030;font-weight:600;' : '';
       html += `<tr><td style="padding:6px 8px;border:1px solid #ede5db;">${esc(r.district)}</td>`;
       html += `<td style="padding:6px 8px;border:1px solid #ede5db;text-align:right;">${r.active}</td>`;
       html += `<td style="padding:6px 8px;border:1px solid #ede5db;text-align:right;">${r.new_posted}</td>`;
       html += `<td style="padding:6px 8px;border:1px solid #ede5db;text-align:right;">${r.removed}</td>`;
-      html += `<td style="padding:6px 8px;border:1px solid #ede5db;text-align:right;${turnoverStyle}">${turnover}</td></tr>`;
+      html += `<td style="padding:6px 8px;border:1px solid #ede5db;text-align:right;${removalRateStyle}">${removalRate}</td></tr>`;
     });
     html += '</tbody></table></div>';
 

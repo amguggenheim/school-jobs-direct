@@ -1931,10 +1931,17 @@ def _custom_jobs_data(body: dict) -> dict:
     # Resolve districts from region if no explicit list
     if not districts and region:
         districts = _get_region_districts(db, region)
-    # If still no districts, use all active districts
+    # If still no districts, use Colorado districts only
     if not districts:
+        co_regions = ("Denver Metro", "Northern Colorado", "Pikes Peak",
+                      "Western Slope", "Southern Colorado", "Central Mountains", "Southwest")
         with db._cursor() as cur:
-            cur.execute("SELECT DISTINCT district FROM jobs ORDER BY district")
+            cur.execute(
+                "SELECT DISTINCT j.district FROM jobs j "
+                "JOIN districts d ON d.name = j.district "
+                "WHERE d.region = ANY(%s) ORDER BY j.district",
+                (list(co_regions),),
+            )
             districts = [r[0] for r in cur.fetchall()]
 
     cat_ph = ",".join(["%s"] * len(categories))
@@ -2128,7 +2135,7 @@ def _generate_jobs_insights(district_data, categories, days) -> list[str]:
         top_removal = max(districts_with_activity, key=lambda r: r["_removal_pct"])
         if top_removal["removed"] > 2:
             insights.append(
-                f"{top_removal['district']} has the highest turnover rate — "
+                f"{top_removal['district']} has the highest posting removal rate — "
                 f"{top_removal['removed']} postings removed ({top_removal['_removal_pct']:.0f}% "
                 f"of total activity) in the last {days} days."
             )

@@ -111,6 +111,43 @@ function showNotesTooltip(event, html) {
 }
 // ────────────────────────────────────────────────────────────────────────────
 
+// ── No-CBA tooltip (compare mode asterisk) ────────────────────────────────
+function _showNoCbaTooltip(event) {
+  event.stopPropagation();
+  let popup = document.getElementById('_nocba-popup');
+  if (!popup) {
+    popup = document.createElement('div');
+    popup.id = '_nocba-popup';
+    popup.style.cssText = [
+      'position:fixed', 'z-index:9999',
+      'background:#fffbeb', 'color:#92400e',
+      'border:1px solid #fde68a',
+      'padding:12px 14px', 'border-radius:10px',
+      'font-size:12px', 'line-height:1.5',
+      'max-width:min(300px, calc(100vw - 32px))',
+      'box-shadow:0 4px 16px rgba(36,31,28,0.15)',
+      'display:none',
+    ].join(';');
+    document.body.appendChild(popup);
+    document.addEventListener('click', () => { popup.style.display = 'none'; });
+  }
+  popup.innerHTML = _tooltipWithClose(
+    'This district does not publish step-by-step salary progression. '
+    + 'The entry-level placement salary is shown. Actual salary placement is determined '
+    + 'by the district based on experience and education. Maximum salary in this lane is '
+    + 'provided for reference. <strong>Verify with HR.</strong>',
+    '_nocba-popup'
+  );
+  popup.style.display = 'block';
+  const r = event.target.getBoundingClientRect();
+  let left = Math.max(8, Math.min(r.left, window.innerWidth - 316));
+  let top = r.bottom + 8;
+  if (top + 180 > window.innerHeight) top = r.top - 188;
+  popup.style.left = left + 'px';
+  popup.style.top = top + 'px';
+}
+// ────────────────────────────────────────────────────────────────────────────
+
 // ── COLI tooltip ──────────────────────────────────────────────────────────
 const _COLI_TOOLTIP_TEXT = '<strong>Cost of Living</strong><br><br>'
   + 'What your salary is worth after local living costs.<br><br>'
@@ -708,7 +745,7 @@ async function displayComparisonResults(results) {
     html += `
       <div class="cg-row" style="background: ${bgColor}; border-bottom: 1px solid #c4b8a8;">
         <div class="cg-district">
-          ${result.district}
+          ${result.district}${result.no_cba ? '<span onclick="event.stopPropagation();_showNoCbaTooltip(event)" style="cursor:pointer;color:#d97706;font-size:14px;margin-left:4px;font-weight:700;user-select:none;" title="This district does not publish step-by-step salary progression.">*</span>' : ''}
           ${isHighest ? '<span style="color: #3a6b4e; font-size: 11px; margin-left: 6px; font-weight: 600;">Highest</span>' : ''}
           ${isLowest && results.length > 2 ? '<span style="color: #8c7a64; font-size: 11px; margin-left: 6px; font-weight: 600;">Lowest</span>' : ''}
           ${result.signon_bonuses && result.signon_bonuses.length > 0
@@ -740,6 +777,12 @@ async function displayComparisonResults(results) {
     `;
 
   });
+
+  // No-CBA footnote for comparison mode
+  const noCbaDistricts = results.filter(r => r.no_cba);
+  if (noCbaDistricts.length > 0) {
+    html += `<div style="padding:8px 16px 4px;font-size:11px;color:#d97706;line-height:1.4;"><span style="font-weight:700;">*</span> Does not publish step-by-step salary progression. Entry-level placement salary shown. Actual placement determined by district. Verify with HR.</div>`;
+  }
 
   // Longevity section
   const districtsWithLongevity = results.filter(r =>
