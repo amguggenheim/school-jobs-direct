@@ -481,7 +481,7 @@ function displayResults(result) {
   let html = `
     <div style="background: #f9f9f8; border: 2px solid #c4b8a8; box-shadow: 0 4px 16px rgba(36,31,28,0.10); padding: clamp(20px, 4vw, 32px); border-radius: 10px; margin-bottom: 20px; text-align: center;">
       <div style="margin-bottom: 10px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.35rem; font-weight: 700; color: #332e2a; letter-spacing: -0.01em;">One<span style="color: #3a5a78;">Board</span></div>
-      <div style="font-size: clamp(12px, 3vw, 14px); color: #8c7a64; margin-bottom: 6px; word-break: break-word;">${result.district}${result.no_cba ? '<span onclick="event.stopPropagation();_showNoCbaTooltip(event)" style="cursor:pointer;color:#d97706;font-size:14px;margin-left:4px;font-weight:700;user-select:none;" title="No step-by-step salary progression">*</span>' : ''}</div>
+      <div style="font-size: clamp(12px, 3vw, 14px); color: #8c7a64; margin-bottom: 6px; word-break: break-word;">${result.district}${result.no_cba ? '<span onclick="event.stopPropagation();_showNoCbaTooltip(event)" style="cursor:pointer;color:#d97706;font-size:22px;margin-left:4px;font-weight:700;user-select:none;vertical-align:middle;line-height:0;" title="No step-by-step salary progression">*</span>' : ''}</div>
       ${result.no_cba
         ? `<div style="font-size:12px;color:#92400e;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Entry-Level Placement</div>
            <div style="font-size: clamp(28px, 9vw, 44px); font-weight: 700; margin-bottom: 2px; line-height: 1.1; color: #332e2a;">$${result.base_salary.toLocaleString()}</div>
@@ -743,7 +743,7 @@ async function displayComparisonResults(results) {
     html += `
       <div class="cg-row" style="background: ${bgColor}; border-bottom: 1px solid #c4b8a8;">
         <div class="cg-district">
-          ${result.district}${result.no_cba ? '<span onclick="event.stopPropagation();_showNoCbaTooltip(event)" style="cursor:pointer;color:#d97706;font-size:14px;margin-left:4px;font-weight:700;user-select:none;" title="This district does not publish step-by-step salary progression.">*</span>' : ''}
+          ${result.district}${result.no_cba ? '<span onclick="event.stopPropagation();_showNoCbaTooltip(event)" style="cursor:pointer;color:#d97706;font-size:22px;margin-left:4px;font-weight:700;user-select:none;vertical-align:middle;line-height:0;" title="This district does not publish step-by-step salary progression.">*</span>' : ''}
           ${isHighest ? '<span style="color: #3a6b4e; font-size: 11px; margin-left: 6px; font-weight: 600;">Highest</span>' : ''}
           ${isLowest && results.length > 2 ? '<span style="color: #8c7a64; font-size: 11px; margin-left: 6px; font-weight: 600;">Lowest</span>' : ''}
           ${result.signon_bonuses && result.signon_bonuses.length > 0
