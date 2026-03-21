@@ -732,6 +732,27 @@ async def get_jobs(
     return JSONResponse(content=result)
 
 
+@app.get("/api/admin/jobs-by-region")
+async def admin_jobs_by_region(
+    request: Request,
+    region: str = Query(...),
+):
+    """Return active jobs for a specific region (bypasses Colorado filter). Admin only."""
+    import secrets as _secrets
+    api_key = request.headers.get("X-Admin-Key", "")
+    admin_key = os.environ.get("ADMIN_API_KEY", "")
+    if not api_key or not admin_key or not _secrets.compare_digest(api_key, admin_key):
+        raise HTTPException(status_code=403, detail="Invalid admin key.")
+    try:
+        all_districts = await run_in_threadpool(db.get_districts, active_only=True)
+        region_districts = [d["name"] for d in all_districts if d.get("region", "") == region]
+        jobs = await run_in_threadpool(db.get_all_jobs, region_districts=region_districts)
+        return JSONResponse(_serialize_rows(jobs))
+    except Exception as exc:
+        logger.error("admin_jobs_by_region failed: %s", exc)
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
 @app.get("/api/districts")
 async def get_districts():
     """Return all active districts (cached 5 min)."""

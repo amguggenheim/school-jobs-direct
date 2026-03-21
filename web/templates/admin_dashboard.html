@@ -61,6 +61,12 @@
       <a class="nav-link" id="nav-artemis" onclick="switchTab('artemis'); return false;" href="#">
         <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="12" rx="10" ry="4"/><path d="M2 12c0 4.418 4.477 8 10 8s10-3.582 10-8"/><path d="M2 12c0-4.418 4.477-8 10-8s10 3.582 10 8"/></svg></span> Artemis
       </a>
+      <a class="nav-link" id="nav-chicago" onclick="switchTab('chicago'); return false;" href="#">
+        <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg></span> Chicago
+      </a>
+      <a class="nav-link" id="nav-backups" onclick="switchTab('backups'); return false;" href="#">
+        <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span> Backups
+      </a>
       <a class="nav-link" id="nav-guide" onclick="switchTab('guide'); return false;" href="#">
         <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span> Data Guide
       </a>
@@ -170,7 +176,6 @@
             <button onclick="_switchTrendsTab('salary-reports')" class="trends-subtab" id="subtab-salary-reports" style="padding:10px 20px;font-size:13px;font-weight:600;color:#8c7a64;background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-2px;cursor:pointer;">Salary Reports</button>
             <button onclick="_switchTrendsTab('job-market')" class="trends-subtab" id="subtab-job-market" style="padding:10px 20px;font-size:13px;font-weight:600;color:#8c7a64;background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-2px;cursor:pointer;">Job Market</button>
             <button onclick="_switchTrendsTab('job-reports')" class="trends-subtab" id="subtab-job-reports" style="padding:10px 20px;font-size:13px;font-weight:600;color:#8c7a64;background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-2px;cursor:pointer;">Job Reports</button>
-            <button onclick="_switchTrendsTab('backups')" class="trends-subtab" id="subtab-backups" style="padding:10px 20px;font-size:13px;font-weight:600;color:#8c7a64;background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-2px;cursor:pointer;">Backups</button>
           </div>
 
           <!-- ═══════════════════════════════════════════ -->
@@ -501,45 +506,6 @@
           <div id="custom-jobs-results" style="display:none;background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;margin-top:12px;"></div>
 
           </div><!-- end sub-tab job-reports -->
-
-          <!-- ═══════════════════════════════════════════ -->
-          <!-- SUB-TAB 5: BACKUPS                         -->
-          <!-- ═══════════════════════════════════════════ -->
-          <div id="trends-sub-backups" style="display:none;">
-
-          <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;">
-            <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">Salary Data</h3>
-            <p style="font-size:12px;color:#a89880;margin-bottom:14px;">All salary schedules, rules, and district aliases</p>
-            <div style="display:flex;gap:8px;">
-              <button onclick="_exportSalaryData('csv')" style="padding:8px 18px;font-size:13px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;">Download CSV (ZIP)</button>
-              <button onclick="_exportSalaryData('json')" style="padding:8px 18px;font-size:13px;background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;cursor:pointer;">Download JSON</button>
-            </div>
-          </div>
-
-          <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;">
-            <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">Salary Schedule PDFs <span style="font-size:12px;font-weight:400;color:#a89880;">(139 files, ~48 MB)</span></h3>
-            <p style="font-size:12px;color:#a89880;margin-bottom:14px;">25 PDFs per download</p>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;" id="salary-pdf-buttons">
-              <button onclick="_exportPdfs('salary',1)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 1</button>
-              <button onclick="_exportPdfs('salary',2)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 2</button>
-              <button onclick="_exportPdfs('salary',3)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 3</button>
-              <button onclick="_exportPdfs('salary',4)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 4</button>
-              <button onclick="_exportPdfs('salary',5)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 5</button>
-              <button onclick="_exportPdfs('salary',6)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 6</button>
-            </div>
-          </div>
-
-          <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;">
-            <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">CBA PDFs <span style="font-size:12px;font-weight:400;color:#a89880;">(63 files, ~86 MB)</span></h3>
-            <p style="font-size:12px;color:#a89880;margin-bottom:14px;">25 PDFs per download</p>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;" id="cba-pdf-buttons">
-              <button onclick="_exportPdfs('cba',1)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 1</button>
-              <button onclick="_exportPdfs('cba',2)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 2</button>
-              <button onclick="_exportPdfs('cba',3)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 3</button>
-            </div>
-          </div>
-
-          </div><!-- end sub-tab backups -->
 
         </div>
       </div>
@@ -1092,6 +1058,72 @@
 
         </div>
       </div><!-- /#tab-artemis -->
+
+      <!-- ── Chicago Jobs tab ── -->
+      <div id="tab-chicago" class="tab-panel">
+        <div style="max-width:960px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
+            <div>
+              <h2 style="margin:0;color:#44403c;">Chicago Suburbs</h2>
+              <p style="color:#8c7a64;font-size:13px;margin:4px 0 0;">Job postings from Illinois districts (not shown on public site)</p>
+            </div>
+            <button onclick="_loadChicagoJobs()" style="padding:8px 18px;font-size:13px;background:#3a5a78;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;">Refresh</button>
+          </div>
+          <div id="chicago-jobs-loading" style="display:none;text-align:center;padding:40px;color:#8c7a64;">Loading Chicago jobs...</div>
+          <div id="chicago-jobs-list"></div>
+        </div>
+      </div>
+
+      <!-- ── Backups tab ── -->
+      <div id="tab-backups" class="tab-panel">
+        <div style="max-width:900px;">
+          <h2 style="margin:0 0 20px;color:#44403c;">Data Backups</h2>
+
+          <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;">
+            <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">Salary Data</h3>
+            <p style="font-size:12px;color:#a89880;margin-bottom:14px;">All salary schedules, rules, and district aliases</p>
+            <div style="display:flex;gap:8px;">
+              <button onclick="_exportSalaryData('csv')" style="padding:8px 18px;font-size:13px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;">Download CSV (ZIP)</button>
+              <button onclick="_exportSalaryData('json')" style="padding:8px 18px;font-size:13px;background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;cursor:pointer;">Download JSON</button>
+            </div>
+          </div>
+
+          <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;">
+            <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">Salary Schedule PDFs <span style="font-size:12px;font-weight:400;color:#a89880;">(139 files, ~48 MB)</span></h3>
+            <p style="font-size:12px;color:#a89880;margin-bottom:14px;">10 PDFs per download</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button onclick="_exportPdfs('salary',1)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 1</button>
+              <button onclick="_exportPdfs('salary',2)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 2</button>
+              <button onclick="_exportPdfs('salary',3)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 3</button>
+              <button onclick="_exportPdfs('salary',4)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 4</button>
+              <button onclick="_exportPdfs('salary',5)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 5</button>
+              <button onclick="_exportPdfs('salary',6)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 6</button>
+              <button onclick="_exportPdfs('salary',7)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 7</button>
+              <button onclick="_exportPdfs('salary',8)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 8</button>
+              <button onclick="_exportPdfs('salary',9)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 9</button>
+              <button onclick="_exportPdfs('salary',10)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 10</button>
+              <button onclick="_exportPdfs('salary',11)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 11</button>
+              <button onclick="_exportPdfs('salary',12)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 12</button>
+              <button onclick="_exportPdfs('salary',13)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 13</button>
+              <button onclick="_exportPdfs('salary',14)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 14</button>
+            </div>
+          </div>
+
+          <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;">
+            <h3 style="font-size:14px;color:#44403c;margin-bottom:4px;">CBA PDFs <span style="font-size:12px;font-weight:400;color:#a89880;">(63 files, ~86 MB)</span></h3>
+            <p style="font-size:12px;color:#a89880;margin-bottom:14px;">10 PDFs per download</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button onclick="_exportPdfs('cba',1)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 1</button>
+              <button onclick="_exportPdfs('cba',2)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 2</button>
+              <button onclick="_exportPdfs('cba',3)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 3</button>
+              <button onclick="_exportPdfs('cba',4)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 4</button>
+              <button onclick="_exportPdfs('cba',5)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 5</button>
+              <button onclick="_exportPdfs('cba',6)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 6</button>
+              <button onclick="_exportPdfs('cba',7)" style="padding:6px 14px;font-size:12px;background:#3a5a78;color:#fff;border:none;border-radius:4px;cursor:pointer;">Part 7</button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <!-- ── Data Guide tab ── -->
       <div id="tab-guide" class="tab-panel" style="padding:0;height:calc(100vh - 56px);">

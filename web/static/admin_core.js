@@ -45,7 +45,7 @@ function showKeyForm(message) {
 }
 
 // ── Tab routing ───────────────────────────────────────────────────────────
-const TAB_TITLES = { analytics: 'Analytics', trends: 'Trends', scrape: 'Scrape Audit', salary: 'Salary Data', artemis: 'Artemis', guide: 'Data Guide' };
+const TAB_TITLES = { analytics: 'Analytics', trends: 'Trends', scrape: 'Scrape Audit', salary: 'Salary Data', artemis: 'Artemis', chicago: 'Chicago', backups: 'Backups', guide: 'Data Guide' };
 let activeTab = null;
 const tabLoaded = {};
 
@@ -1717,7 +1717,7 @@ function _renderCalibReport(r) {
 
 // ── Trends sub-tab switching ──────────────────────────────────────────────
 function _switchTrendsTab(name) {
-  const tabs = ['salary-trends', 'salary-reports', 'job-market', 'job-reports', 'backups'];
+  const tabs = ['salary-trends', 'salary-reports', 'job-market', 'job-reports'];
   tabs.forEach(t => {
     const panel = document.getElementById('trends-sub-' + t);
     const btn = document.getElementById('subtab-' + t);
@@ -2327,6 +2327,89 @@ async function _downloadCustomJobsPdf() {
     window.URL.revokeObjectURL(url);
   } catch(e) { alert('PDF download failed: ' + e.message); }
 }
+
+// ── Chicago Jobs ─────────────────────────────────────────────────────────
+
+let _chicagoLoaded = false;
+const _CHICAGO_DISTRICTS = [
+  'Community HSD 128', 'Evanston Township HSD 202', 'Glenbrook HSD 225',
+  'Maine Township HSD 207', 'New Trier HSD 203', 'Niles Township HSD 219',
+  'Stevenson HSD 125', 'Township HSD 113', 'Township HSD 214',
+];
+
+async function _loadChicagoJobs() {
+  const container = document.getElementById('chicago-jobs-list');
+  const loading = document.getElementById('chicago-jobs-loading');
+  if (!container) return;
+  loading.style.display = 'block';
+  container.innerHTML = '';
+
+  try {
+    const resp = await fetch('/api/admin/jobs-by-region?region=Chicago+Suburbs', {
+      headers: { 'X-Admin-Key': adminKey }
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const rawJobs = await resp.json();
+
+    // Filter to categories Aaron cares about
+    const _CHICAGO_CATS = new Set(['secondary', 'school_admin', 'instructional_coach', 'executive', 'senior_admin']);
+    const allJobs = rawJobs.filter(j => {
+      const cat = (j.category || '').toLowerCase();
+      if (_CHICAGO_CATS.has(cat)) return true;
+      // Also include jobs with "english" in the title
+      const title = (j.title || '').toLowerCase();
+      return title.includes('english') || title.includes('ela') || title.includes('language arts');
+    });
+
+    loading.style.display = 'none';
+
+    if (allJobs.length === 0) {
+      container.innerHTML = '<p style="color:#a89880;padding:20px;">No Chicago jobs found. Jobs may not have been scraped yet.</p>';
+      return;
+    }
+
+    // Sort by newest first
+    allJobs.sort((a, b) => new Date(b.first_seen || 0) - new Date(a.first_seen || 0));
+
+    // Group by district
+    const byDistrict = {};
+    allJobs.forEach(j => {
+      const d = j.district || 'Unknown';
+      if (!byDistrict[d]) byDistrict[d] = [];
+      byDistrict[d].push(j);
+    });
+
+    let html = `<p style="font-size:13px;color:#3a5a78;font-weight:600;margin-bottom:16px;">${allJobs.length} active postings across ${Object.keys(byDistrict).length} districts</p>`;
+
+    for (const [district, jobs] of Object.entries(byDistrict).sort((a, b) => b[1].length - a[1].length)) {
+      html += `<details style="margin-bottom:12px;background:#faf8f5;border:1px solid #d6cbbf;border-radius:8px;overflow:hidden;" open>`;
+      html += `<summary style="padding:12px 16px;cursor:pointer;font-weight:600;font-size:13px;color:#44403c;background:#f5f0eb;">${esc(district)} <span style="font-weight:400;color:#a89880;">(${jobs.length})</span></summary>`;
+      html += '<div style="padding:8px 16px;">';
+      jobs.forEach(j => {
+        const isNew = j.first_seen && (Date.now() - new Date(j.first_seen).getTime()) < 7 * 86400000;
+        html += `<div style="padding:8px 0;border-bottom:1px solid #ede5db;display:flex;justify-content:space-between;align-items:center;gap:8px;">`;
+        html += `<div style="min-width:0;"><a href="${esc(j.url)}" target="_blank" rel="noopener" style="font-size:13px;color:#3a5a78;text-decoration:none;font-weight:500;">${esc(j.title)}</a>`;
+        if (isNew) html += ' <span style="font-size:10px;background:#3a5a78;color:#fff;padding:1px 5px;border-radius:3px;vertical-align:middle;">NEW</span>';
+        if (j.category) html += `<div style="font-size:11px;color:#a89880;margin-top:2px;">${esc(j.category)}</div>`;
+        html += '</div></div>';
+      });
+      html += '</div></details>';
+    }
+
+    container.innerHTML = html;
+    _chicagoLoaded = true;
+  } catch(e) {
+    loading.style.display = 'none';
+    container.innerHTML = `<p style="color:#c53030;padding:20px;">Failed to load: ${e.message}</p>`;
+  }
+}
+
+// Auto-load Chicago jobs when tab is opened
+const _origSwitchTab = window.switchTab;
+window.switchTab = function(name) {
+  _origSwitchTab(name);
+  if (name === 'chicago' && !_chicagoLoaded) _loadChicagoJobs();
+};
 
 // ── Utility ───────────────────────────────────────────────────────────────
 function esc(str) {
