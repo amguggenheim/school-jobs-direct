@@ -130,9 +130,13 @@ class AppliTrackScraper(BaseScraper):
         if not listings and ("applyFor" in html or "wrapword" in html):
             logger.warning(
                 "[%s] Output.asp has job markers but parser returned 0 listings "
-                "(%d bytes) — HTML format may have changed",
+                "(%d bytes) — trying OLA2 category crawl",
                 self.district_name, len(html),
             )
+            # Fall through to OLA2 category crawl via default.aspx
+            ola2_listings = self._try_default_aspx_fallback(base)
+            if ola2_listings:
+                return ola2_listings
 
         logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
         return listings
@@ -144,6 +148,11 @@ class AppliTrackScraper(BaseScraper):
         and require navigating to default.aspx?all=all to get the actual Output.asp
         content rendered.
         """
+        # Strip query params from base (e.g. default.aspx?all=1 → onlineapp/)
+        clean_base = base.split("?")[0]
+        if clean_base.endswith(".aspx") or clean_base.endswith(".asp"):
+            clean_base = clean_base.rsplit("/", 1)[0] + "/"
+        base = clean_base
         fallback_url = base + "default.aspx?all=all"
         try:
             resp = self._get(fallback_url, timeout=self.timeout)
@@ -155,7 +164,11 @@ class AppliTrackScraper(BaseScraper):
 
         # Check if this page has the Output.asp content embedded or linked
         if "VacanciesAreOnThisPage" in html or "applyFor" in html:
-            return self._parse_output_page(html, base)
+            parsed = self._parse_output_page(html, base)
+            if parsed:
+                return parsed
+            # Parser returned 0 — may be OLA2 landing page with applyFor in JS
+            # Fall through to category crawl below
 
         # Some versions embed an iframe to Output.asp — extract the iframe src
         iframe_match = re.search(
@@ -175,6 +188,39 @@ class AppliTrackScraper(BaseScraper):
             except Exception as exc:
                 logger.debug("[%s] iframe Output.asp fallback failed: %s",
                              self.district_name, exc)
+
+        # OLA2 category landing page — extract category params and fetch Output.asp per category
+        cat_links = re.findall(
+            r'href="default\.aspx\?(Category=[^"]+)"[^>]*>([^<]+)</a>',
+            html,
+        )
+        if cat_links:
+            logger.info("[%s] OLA2 landing page detected — crawling %d categories via Output.asp",
+                        self.district_name, len(cat_links))
+            all_listings = []
+            seen_urls = set()
+            for cat_param, cat_label in cat_links:
+                output_url = base + "jobpostings/Output.asp?" + cat_param
+                try:
+                    # Use clean headers — session's iframe headers cause redirects
+                    out_resp = self.session.get(output_url, timeout=self.timeout,
+                        headers={**self.session.headers, "Sec-Fetch-Dest": "document", "Sec-Fetch-Site": "none"})
+                    out_resp.encoding = "latin-1"
+                    out_html = out_resp.text.replace("\\'", "'").replace('\\"', '"')
+                    if "applyFor" in out_html or "wrapword" in out_html:
+                        parsed = self._parse_output_page(out_html, base)
+                        for job in parsed:
+                            # Dedup by URL (contains AppliTrackJobId)
+                            if job.url not in seen_urls:
+                                seen_urls.add(job.url)
+                                all_listings.append(job)
+                except Exception as exc:
+                    logger.debug("[%s] OLA2 category '%s' failed: %s",
+                                 self.district_name, cat_label.strip(), exc)
+            if all_listings:
+                logger.info("[%s] OLA2 crawl found %d listings across %d categories",
+                            self.district_name, len(all_listings), len(cat_links))
+                return all_listings
 
         return []
 

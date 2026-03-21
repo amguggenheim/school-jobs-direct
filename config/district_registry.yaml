@@ -270,7 +270,7 @@ districts:
     city_state: Loveland, CO
     url: https://www.applitrack.com/thompson/onlineapp/default.aspx?all=1
     scraper: applitrack
-    notes: Frontline/AppliTrack (slug thompson)
+    notes: OLA2 format — uses category crawl via Output.asp per category
   Harrison District 2:
     region: Pikes Peak
     city_state: Colorado Springs, CO
@@ -287,9 +287,9 @@ districts:
   Weld County RE-4:
     region: Northern Colorado
     city_state: Windsor, CO
-    url: https://www.applitrack.com/weldre4/onlineapp/default.aspx?all=1
-    scraper: applitrack
-    notes: Frontline/AppliTrack (slug weldre4)
+    url: https://jobs.redroverk12.com/org/weldre4
+    scraper: redrover
+    notes: Red Rover K12
   Fountain-Fort Carson District 8:
     region: Pikes Peak
     city_state: Fountain, CO
