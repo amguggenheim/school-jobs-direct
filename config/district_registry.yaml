@@ -268,10 +268,9 @@ districts:
   Thompson School District:
     region: Northern Colorado
     city_state: Loveland, CO
-    url: https://www.thompsonschools.org
-    scraper: generic_html
-    notes: Internal ATS — needs new scraper before activating
-    active: false
+    url: https://www.applitrack.com/thompson/onlineapp/default.aspx?all=1
+    scraper: applitrack
+    notes: Frontline/AppliTrack (slug thompson)
   Harrison District 2:
     region: Pikes Peak
     city_state: Colorado Springs, CO
@@ -288,10 +287,9 @@ districts:
   Weld County RE-4:
     region: Northern Colorado
     city_state: Windsor, CO
-    url: https://www.weldre4.org/human-resources
-    scraper: generic_html
-    notes: Internal ATS — needs new scraper before activating
-    active: false
+    url: https://www.applitrack.com/weldre4/onlineapp/default.aspx?all=1
+    scraper: applitrack
+    notes: Frontline/AppliTrack (slug weldre4)
   Fountain-Fort Carson District 8:
     region: Pikes Peak
     city_state: Fountain, CO
@@ -307,10 +305,9 @@ districts:
   Eagle County Schools:
     region: Western Slope
     city_state: Eagle, CO
-    url: https://www.eagleschools.net/careers
-    scraper: generic_html
-    notes: Internal ATS — needs new scraper before activating
-    active: false
+    url: https://eagle.schoolspring.com/
+    scraper: schoolspring
+    notes: SchoolSpring (slug eagle)
   Montrose County RE-1J:
     region: Western Slope
     city_state: Montrose, CO
