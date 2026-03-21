@@ -743,10 +743,23 @@ async def admin_jobs_by_region(
     admin_key = os.environ.get("ADMIN_API_KEY", "")
     if not api_key or not admin_key or not _secrets.compare_digest(api_key, admin_key):
         raise HTTPException(status_code=403, detail="Invalid admin key.")
+    categories_filter = request.query_params.get("categories", "")
+    title_keywords = request.query_params.get("title_keywords", "")
     try:
         all_districts = await run_in_threadpool(db.get_districts, active_only=True)
         region_districts = [d["name"] for d in all_districts if d.get("region", "") == region]
-        jobs = await run_in_threadpool(db.get_all_jobs, region_districts=region_districts)
+        cats = [c.strip() for c in categories_filter.split(",") if c.strip()] if categories_filter else None
+        jobs = await run_in_threadpool(db.get_all_jobs, region_districts=region_districts, categories=cats)
+        # Additional title keyword filter (e.g. "english,ela,language arts")
+        if title_keywords:
+            kws = [k.strip().lower() for k in title_keywords.split(",") if k.strip()]
+            if cats:
+                # Include jobs matching categories OR title keywords
+                cat_set = set(c.lower() for c in cats)
+                jobs = [j for j in jobs if j.get("category", "").lower() in cat_set
+                        or any(kw in (j.get("title", "") or "").lower() for kw in kws)]
+            else:
+                jobs = [j for j in jobs if any(kw in (j.get("title", "") or "").lower() for kw in kws)]
         return JSONResponse(_serialize_rows(jobs))
     except Exception as exc:
         logger.error("admin_jobs_by_region failed: %s", exc)

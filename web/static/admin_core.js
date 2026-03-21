@@ -2345,21 +2345,11 @@ async function _loadChicagoJobs() {
   container.innerHTML = '';
 
   try {
-    const resp = await fetch('/api/admin/jobs-by-region?region=Chicago+Suburbs', {
+    const resp = await fetch('/api/admin/jobs-by-region?region=Chicago+Suburbs&categories=secondary,school_admin,instructional_coach,executive,senior_admin&title_keywords=english,ela,language+arts', {
       headers: { 'X-Admin-Key': adminKey }
     });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    const rawJobs = await resp.json();
-
-    // Filter to categories Aaron cares about
-    const _CHICAGO_CATS = new Set(['secondary', 'school_admin', 'instructional_coach', 'executive', 'senior_admin']);
-    const allJobs = rawJobs.filter(j => {
-      const cat = (j.category || '').toLowerCase();
-      if (_CHICAGO_CATS.has(cat)) return true;
-      // Also include jobs with "english" in the title
-      const title = (j.title || '').toLowerCase();
-      return title.includes('english') || title.includes('ela') || title.includes('language arts');
-    });
+    const allJobs = await resp.json();
 
     loading.style.display = 'none';
 
@@ -2387,11 +2377,14 @@ async function _loadChicagoJobs() {
       html += '<div style="padding:8px 16px;">';
       jobs.forEach(j => {
         const isNew = j.first_seen && (Date.now() - new Date(j.first_seen).getTime()) < 7 * 86400000;
-        html += `<div style="padding:8px 0;border-bottom:1px solid #ede5db;display:flex;justify-content:space-between;align-items:center;gap:8px;">`;
-        html += `<div style="min-width:0;"><a href="${esc(j.url)}" target="_blank" rel="noopener" style="font-size:13px;color:#3a5a78;text-decoration:none;font-weight:500;">${esc(j.title)}</a>`;
+        const posted = j.posted_date || (j.first_seen ? j.first_seen.split('T')[0] : '');
+        const loc = j.location || '';
+        html += `<div style="padding:8px 0;border-bottom:1px solid #ede5db;">`;
+        html += `<a href="${esc(j.url)}" target="_blank" rel="noopener" style="font-size:13px;color:#3a5a78;text-decoration:none;font-weight:500;">${esc(j.title)}</a>`;
         if (isNew) html += ' <span style="font-size:10px;background:#3a5a78;color:#fff;padding:1px 5px;border-radius:3px;vertical-align:middle;">NEW</span>';
-        if (j.category) html += `<div style="font-size:11px;color:#a89880;margin-top:2px;">${esc(j.category)}</div>`;
-        html += '</div></div>';
+        const meta = [loc, posted, j.category].filter(Boolean).join(' · ');
+        if (meta) html += `<div style="font-size:11px;color:#a89880;margin-top:3px;">${esc(meta)}</div>`;
+        html += '</div>';
       });
       html += '</div></details>';
     }
