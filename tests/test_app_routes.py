@@ -145,7 +145,7 @@ class TestSitemap:
             r = client.get("/sitemap.xml")
         assert r.status_code == 200
         assert "<urlset" in r.text
-        assert "denver-public-schools" in r.text
+        assert "salary-calculator" in r.text
 
     def test_sitemap_db_error_falls_back_gracefully(self, client):
         import web.app as app_mod

@@ -648,8 +648,7 @@ async def sitemap_xml():
         (f"{BASE_URL}/#alerts", lastmod, "monthly", "0.6"),
         (f"{BASE_URL}/#privacy", lastmod, "monthly", "0.5"),
     ]
-    for name in salary_districts:
-        urls.append((f"{BASE_URL}/salary/{_district_to_slug(name)}", lastmod, "monthly", "0.8"))
+    # Ghost pages disabled — noindexed and excluded from sitemap
 
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
