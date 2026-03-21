@@ -610,6 +610,12 @@ async def health_check():
         return JSONResponse({"status": "error"}, status_code=503)
 
 
+@app.get("/google788cae1bbc37be1c.html", response_class=PlainTextResponse)
+async def google_verification():
+    """Google Search Console verification file."""
+    return "google-site-verification: google788cae1bbc37be1c.html"
+
+
 @app.get("/robots.txt", response_class=PlainTextResponse)
 async def robots_txt():
     """Serve robots.txt for search engine crawlers."""
