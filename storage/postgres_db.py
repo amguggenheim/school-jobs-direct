@@ -747,6 +747,10 @@ class PostgresDB:
             if cur.rowcount:
                 logger.info("Deactivated %d internal-only job(s).", cur.rowcount)
 
+            cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE '%office executive assistant%'")
+            if cur.rowcount:
+                logger.info("Deactivated %d 'office executive assistant' job(s).", cur.rowcount)
+
             # Fix PeopleSoft deep links (Jeffco) — replace broken job-specific
             # URLs with the main search page URL.
             cur.execute(r"""
