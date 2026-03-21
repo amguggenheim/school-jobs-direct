@@ -51,7 +51,7 @@ async function showDashboard() {
   // Blur restricted tabs for guests (after DOM is ready)
   if (userRole === 'guest') {
     setTimeout(() => {
-      const restricted = ['nav-analytics', 'nav-backups', 'nav-trends'];
+      const restricted = ['nav-analytics', 'nav-backups', 'nav-trends', 'nav-scrape', 'nav-chicago'];
       restricted.forEach(id => {
         const el = document.getElementById(id);
         if (el) {
