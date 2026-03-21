@@ -1031,6 +1031,14 @@ async def admin_dashboard(request: Request):
     return templates.TemplateResponse(request, "admin_dashboard.html")
 
 
+@app.get("/api/admin/role")
+async def admin_role(request: Request):
+    """Return the user's role (admin or guest) based on their key."""
+    from web.auth import get_role
+    role = get_role(request)
+    return JSONResponse({"role": role})
+
+
 @app.get("/admin/salary-guide", response_class=HTMLResponse)
 async def admin_salary_guide(request: Request):
     return templates.TemplateResponse(request, "admin_salary_guide.html")

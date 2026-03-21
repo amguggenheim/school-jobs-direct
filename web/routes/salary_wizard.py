@@ -29,7 +29,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from utils.salary_utils import lane_sort_key as _lane_sort_key
-from web.auth import require_admin
+from web.auth import require_admin, require_admin_only
 from web.services.gemini_extraction import _annotate_salary_rows, _audit_salary_rows
 from web.utils.salary_names import _SALARY_NAME_ALIASES
 
@@ -553,7 +553,7 @@ async def salary_wizard_delete_district(
     request: Request,
     school_year: Optional[str] = Query(None),
     permanent: bool = Query(False),
-    _: None = Depends(require_admin),
+    _: None = Depends(require_admin_only),
 ):
     """Soft-delete (trash) salary data for a district, or permanently delete if permanent=true."""
     app = _get_app()
@@ -949,9 +949,9 @@ async def salary_wizard_delete_override(
 async def salary_set_status(
     district_name: str,
     request: Request,
-    _: None = Depends(require_admin),
+    _: None = Depends(require_admin_only),
 ):
-    """Move a district+year between staged / active / archived."""
+    """Move a district+year between staged / active / archived. Admin only."""
     app = _get_app()
     db = app.db
     district_name = app._normalize_district_name(district_name) or district_name

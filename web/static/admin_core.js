@@ -31,8 +31,33 @@ document.getElementById('key-input').addEventListener('keydown', e => {
   if (e.key === 'Enter') submitKey();
 });
 
-function showDashboard() {
+let userRole = 'admin';  // default, updated on login
+
+async function showDashboard() {
+  // Check role before showing dashboard
+  try {
+    const resp = await fetch('/api/admin/role', { headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) { showKeyForm('Invalid key.'); return; }
+    const data = await resp.json();
+    userRole = data.role || 'guest';
+  } catch(e) {
+    showKeyForm('Connection error.');
+    return;
+  }
+
   document.getElementById('key-overlay').classList.add('hidden');
+
+  // Hide restricted tabs for guests
+  if (userRole === 'guest') {
+    const hidden = ['nav-analytics', 'nav-backups'];
+    hidden.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+    // Also hide production status controls in salary wizard
+    document.querySelectorAll('[data-admin-only]').forEach(el => el.style.display = 'none');
+  }
+
   initDashboard();
 }
 
