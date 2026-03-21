@@ -262,8 +262,8 @@ app.add_middleware(
         "https://www.oneboardk12.com",
     ],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Admin-Key"],
 )
 
 
@@ -787,8 +787,10 @@ async def get_salary_districts():
 @app.post("/api/admin/salary-districts/{district_name}/toggle-calc")
 async def toggle_salary_calc_visibility(district_name: str, request: Request):
     """Toggle whether a district appears in the public salary calculator."""
+    import secrets as _secrets
     api_key = request.headers.get("X-Admin-Key", "")
-    if api_key != os.environ.get("ADMIN_API_KEY", ""):
+    admin_key = os.environ.get("ADMIN_API_KEY", "")
+    if not api_key or not admin_key or not _secrets.compare_digest(api_key, admin_key):
         raise HTTPException(status_code=403, detail="Invalid admin key.")
     body = await request.json()
     hidden = bool(body.get("hidden", False))
@@ -796,7 +798,7 @@ async def toggle_salary_calc_visibility(district_name: str, request: Request):
         await run_in_threadpool(db.set_hidden_from_calc, district_name, hidden)
     except Exception as exc:
         logger.error("toggle_salary_calc_visibility failed for %s: %s", district_name, exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
     _response_cache.pop("salary_districts", None)
     logger.info("Salary calc visibility toggled: %s hidden=%s", district_name, hidden)
     return JSONResponse({"ok": True, "district_name": district_name, "hidden": hidden})
@@ -896,7 +898,7 @@ async def data_coverage_stats():
             years_map = {r[0]: r[1] for r in cur.fetchall()}
     except Exception as exc:
         logger.error("data-coverage query failed: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
     districts_list = []
     for dn in all_districts:

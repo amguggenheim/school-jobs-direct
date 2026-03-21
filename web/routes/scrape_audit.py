@@ -402,7 +402,7 @@ async def admin_enable_district(
         return JSONResponse({"success": True, "district": district, "message": f"{district} re-enabled."})
     except Exception as exc:
         logger.error("Failed to re-enable district %s: %s", district, exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.get("/api/admin/districts")
@@ -416,7 +416,7 @@ async def admin_list_districts(request: Request, _: None = Depends(require_admin
             for d in districts
         ])
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.post("/api/admin/add-district")
@@ -446,7 +446,7 @@ async def admin_add_district(
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.post("/api/admin/toggle-district")
@@ -464,7 +464,7 @@ async def admin_toggle_district(
         logger.info("Admin %s district: %s", status, district)
         return JSONResponse({"success": True, "district": district, "active": active})
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.post("/api/admin/clear-repair")
@@ -498,7 +498,7 @@ async def admin_clear_repair(request: Request, _: None = Depends(require_admin))
                     skipped.remove(district)
             return JSONResponse({"success": True, "message": f"{district} cleared for scraping."})
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.get("/api/admin/scraper-health")

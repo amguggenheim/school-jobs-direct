@@ -93,7 +93,7 @@ async def admin_analytics(
         return JSONResponse(stats)
     except Exception as e:
         logger.error(f"Failed to get analytics: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.get("/api/analytics/jobs-by-district")
@@ -112,7 +112,7 @@ async def analytics_jobs_by_district(
         )
     except Exception as exc:
         logger.error("analytics_jobs_by_district: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.get("/api/analytics/posting-trends")
@@ -132,7 +132,7 @@ async def analytics_posting_trends(
         )
     except Exception as exc:
         logger.error("analytics_posting_trends: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.get("/api/analytics/top-titles")
@@ -152,7 +152,7 @@ async def analytics_top_titles(
         )
     except Exception as exc:
         logger.error("analytics_top_titles: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.get("/api/analytics/top-categories")
@@ -172,7 +172,7 @@ async def analytics_top_categories(
         )
     except Exception as exc:
         logger.error("analytics_top_categories: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.get("/api/analytics/district-history")
@@ -190,7 +190,7 @@ async def analytics_district_history(
         )
     except Exception as exc:
         logger.error("analytics_district_history: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.get("/api/admin/subscribers")
@@ -206,7 +206,7 @@ async def admin_list_subscribers(request: Request, _: None = Depends(require_adm
         return JSONResponse(rows)
     except Exception as exc:
         logger.error("admin_list_subscribers: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.delete("/api/admin/subscribers/{email}")
@@ -222,7 +222,7 @@ async def admin_unsubscribe(email: str, request: Request, _: None = Depends(requ
         raise
     except Exception as exc:
         logger.error("admin_unsubscribe: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.get("/api/analytics/subscriber-growth")
@@ -237,7 +237,7 @@ async def analytics_subscriber_growth(
         return JSONResponse(await run_in_threadpool(db.get_subscriber_growth, days))
     except Exception as exc:
         logger.error("analytics_subscriber_growth: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.get("/api/analytics/salary-comparison")
@@ -255,7 +255,7 @@ async def analytics_salary_comparison(
         )
     except Exception as exc:
         logger.error("analytics_salary_comparison: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 @router.get("/api/analytics/job-lifecycle")
@@ -272,7 +272,7 @@ async def analytics_job_lifecycle(
         )
     except Exception as exc:
         logger.error("analytics_job_lifecycle: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 # ---------------------------------------------------------------------------
@@ -534,7 +534,7 @@ async def analytics_ask(
         raise
     except Exception as exc:
         logger.error("Query picker failed: %s", exc)
-        raise HTTPException(status_code=500, detail=f"Query picker failed: {exc}")
+        raise HTTPException(status_code=500, detail="Query picker failed")
 
     query_id = picked.get("query_id", "")
     params = picked.get("params") or {}
@@ -602,7 +602,7 @@ async def analytics_ask(
         data = await run_in_threadpool(handler, db, coerced)
     except Exception as exc:
         logger.error("Analytics query %s failed: %s", query_id, exc)
-        raise HTTPException(status_code=500, detail=f"Query execution failed: {exc}")
+        raise HTTPException(status_code=500, detail="Query execution failed")
 
     return JSONResponse({
         "query_id": query_id,

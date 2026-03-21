@@ -110,7 +110,7 @@ async def get_salary_rules(district: str):
             }
     except Exception as e:
         logger.error(f"Failed to get salary rules: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 # ---------------------------------------------------------------------------
@@ -328,7 +328,7 @@ async def calculate_salary(body: dict):
     try:
         validate_experience_years(experience)
     except SalaryValidationError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail="Internal server error")
 
     try:
         db = _get_db()
@@ -449,7 +449,7 @@ async def calculate_salary(body: dict):
         raise
     except Exception as e:
         logger.error(f"Failed to calculate salary: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 # ---------------------------------------------------------------------------
@@ -827,7 +827,7 @@ async def calculate_lifetime_earnings(body: dict):
         raise
     except Exception as e:
         logger.error(f"Failed to calculate lifetime earnings: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 
 # ---------------------------------------------------------------------------
