@@ -1389,6 +1389,7 @@ function _onTabDrop(e) {
   e.currentTarget.style.outline = '';
   e.currentTarget.style.background = '';
   if (e.currentTarget._switchTimer) { clearTimeout(e.currentTarget._switchTimer); e.currentTarget._switchTimer = null; }
+  if (typeof userRole !== 'undefined' && userRole === 'guest') { alert('Admin access required to move districts.'); return; }
   const tabName = e.currentTarget.dataset.subtab;
   if (!tabName) return;
   // Map tab name to status
@@ -1429,6 +1430,7 @@ function _onSubtabDragLeave(e) {
 async function _onSubtabDrop(e) {
   e.preventDefault();
   e.currentTarget.classList.remove('drag-over');
+  if (typeof userRole !== 'undefined' && userRole === 'guest') { alert('Admin access required to move districts.'); return; }
   let payload;
   try { payload = JSON.parse(e.dataTransfer.getData('text/plain')); } catch { return; }
 
