@@ -759,6 +759,18 @@ class PostgresDB:
             if cur.rowcount:
                 logger.info("Cleaned up %d orphaned scrape_run(s) for removed districts.", cur.rowcount)
 
+            # Backfill empty locations with district city_state
+            cur.execute("""
+                UPDATE jobs j SET location = d.city_state
+                FROM districts d
+                WHERE j.district = d.name
+                  AND j.is_active = TRUE
+                  AND (j.location IS NULL OR j.location = '')
+                  AND d.city_state IS NOT NULL AND d.city_state != ''
+            """)
+            if cur.rowcount:
+                logger.info("Backfilled location for %d job(s) from district city_state.", cur.rowcount)
+
             # Fix PeopleSoft deep links (Jeffco) — replace broken job-specific
             # URLs with the main search page URL.
             cur.execute(r"""
