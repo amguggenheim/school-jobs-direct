@@ -1204,10 +1204,25 @@ async def get_stats():
         co_names = [d["name"] for d in all_dists if d.get("region", "") in _CO_REGIONS]
         total_districts = len(co_names)
 
-        ninety_days_ago = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
-        one_week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
-        total_jobs = await run_in_threadpool(db.count_jobs_since, ninety_days_ago)
-        new_this_week = await run_in_threadpool(db.count_jobs_since, one_week_ago)
+        def _co_job_counts():
+            if not co_names:
+                return 0, 0
+            with db._cursor() as cur:
+                ph = ",".join(["%s"] * len(co_names))
+                cur.execute(
+                    f"SELECT COUNT(*) FROM jobs WHERE is_active = TRUE AND district IN ({ph})",
+                    tuple(co_names),
+                )
+                total = cur.fetchone()[0]
+                cur.execute(
+                    f"SELECT COUNT(*) FROM jobs WHERE is_active = TRUE AND district IN ({ph}) "
+                    f"AND first_seen > NOW() - INTERVAL '7 days'",
+                    tuple(co_names),
+                )
+                new = cur.fetchone()[0]
+                return total, new
+
+        total_jobs, new_this_week = await run_in_threadpool(_co_job_counts)
         last_scrape = await run_in_threadpool(db.get_last_scrape_time)
         last_updated = last_scrape.isoformat() if last_scrape else None
     except Exception as exc:

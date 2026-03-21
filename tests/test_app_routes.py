@@ -1124,11 +1124,15 @@ class TestStats:
         import web.app as app_mod
         from datetime import datetime, timezone
         last_scrape = datetime(2025, 3, 1, 4, 0, 0, tzinfo=timezone.utc)
+        mock_cur = MagicMock()
+        mock_cur.__enter__ = lambda s: mock_cur
+        mock_cur.__exit__ = MagicMock(return_value=False)
+        mock_cur.fetchone = MagicMock(side_effect=[(500,), (100,)])
         with (
             patch.object(app_mod.db, "get_districts", return_value=[
                 {"name": "Denver PS", "region": "Denver Metro"},
             ]),
-            patch.object(app_mod.db, "count_jobs_since", return_value=500),
+            patch.object(app_mod.db, "_cursor", return_value=mock_cur),
             patch.object(app_mod.db, "get_last_scrape_time", return_value=last_scrape),
         ):
             r = client.get("/api/stats")
@@ -1136,14 +1140,13 @@ class TestStats:
         data = r.json()
         assert data["total_jobs"] == 500
         assert data["total_districts"] == 1
-        assert data["new_this_week"] == 500
+        assert data["new_this_week"] == 100
         assert "last_updated" in data
 
     def test_last_updated_none_when_no_scrape(self, client):
         import web.app as app_mod
         with (
             patch.object(app_mod.db, "get_districts", return_value=[]),
-            patch.object(app_mod.db, "count_jobs_since", return_value=0),
             patch.object(app_mod.db, "get_last_scrape_time", return_value=None),
         ):
             r = client.get("/api/stats")
