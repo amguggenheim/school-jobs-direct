@@ -53,6 +53,7 @@ async function showDashboard() {
     document.body.insertAdjacentHTML('beforeend',
       '<style id="guest-lock">' +
       '#nav-analytics,#nav-backups,#nav-trends,#nav-scrape,#nav-chicago{opacity:0.3!important;pointer-events:none!important;}' +
+      '.salary-subtab[data-subtab="active"],.salary-subtab[data-subtab="archived"]{opacity:0.3!important;pointer-events:none!important;}' +
       '</style>'
     );
     console.log('Guest lock applied, role:', userRole);
