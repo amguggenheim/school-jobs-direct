@@ -50,19 +50,12 @@ async function showDashboard() {
 
   // Blur restricted tabs for guests
   if (userRole === 'guest') {
-    const style = document.createElement('style');
-    style.textContent = `
-      #nav-analytics, #nav-backups, #nav-trends, #nav-scrape, #nav-chicago {
-        opacity: 0.3 !important;
-        pointer-events: none !important;
-      }
-      #nav-analytics::after, #nav-backups::after, #nav-trends::after, #nav-scrape::after, #nav-chicago::after {
-        content: ' (locked)';
-        font-size: 10px;
-        color: #c0826c;
-      }
-    `;
-    document.head.appendChild(style);
+    document.body.insertAdjacentHTML('beforeend',
+      '<style id="guest-lock">' +
+      '#nav-analytics,#nav-backups,#nav-trends,#nav-scrape,#nav-chicago{opacity:0.3!important;pointer-events:none!important;}' +
+      '</style>'
+    );
+    console.log('Guest lock applied, role:', userRole);
   }
 }
 
