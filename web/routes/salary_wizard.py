@@ -1373,7 +1373,7 @@ async def admin_salary_export_pdfs(
 
     db = _get_app().db
     page = int(request.query_params.get("page", "1"))
-    page_size = 25
+    page_size = 10
     sql_table = "salary_pdfs" if table == "salary" else "cba_pdfs"
     prefix = "salary_schedules" if table == "salary" else "cbas"
     offset = (page - 1) * page_size
@@ -1383,14 +1383,25 @@ async def admin_salary_export_pdfs(
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:
             with db._cursor() as cur:
+                # Fetch only keys and filenames first (no binary data)
                 cur.execute(
-                    f"SELECT pdf_key, pdf_data, filename FROM {sql_table} "
+                    f"SELECT pdf_key, filename FROM {sql_table} "
                     f"ORDER BY pdf_key LIMIT %s OFFSET %s",
                     (page_size, offset),
                 )
-                for key, data, fname in cur.fetchall():
-                    name = fname if fname else f"{key}.pdf"
-                    zf.writestr(f"{prefix}/{name}", bytes(data))
+                keys = cur.fetchall()
+            # Fetch each PDF individually to avoid holding all in memory
+            for key, fname in keys:
+                with db._cursor() as cur:
+                    cur.execute(
+                        f"SELECT pdf_data FROM {sql_table} WHERE pdf_key = %s",
+                        (key,),
+                    )
+                    row = cur.fetchone()
+                    if row:
+                        name = fname if fname else f"{key}.pdf"
+                        zf.writestr(f"{prefix}/{name}", bytes(row[0]))
+                        del row  # free memory immediately
         return buf.getvalue()
 
     try:
