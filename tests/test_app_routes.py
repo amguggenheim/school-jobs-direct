@@ -193,7 +193,7 @@ class TestGetDistricts:
     def test_returns_200_list(self, client):
         import web.app as app_mod
         with patch.object(app_mod.db, "get_districts", return_value=[
-            {"name": "Denver PS", "url": "https://x.com", "region": "metro"},
+            {"name": "Denver PS", "url": "https://x.com", "region": "Denver Metro"},
         ]):
             r = client.get("/api/districts")
         assert r.status_code == 200

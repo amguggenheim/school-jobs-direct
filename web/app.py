@@ -674,6 +674,12 @@ async def sitemap_xml():
 # /api/unsubscribe  /api/districts/detect  /api/districts/request
 # =============================================================================
 
+_CO_REGIONS = frozenset({
+    "Denver Metro", "Northern Colorado", "Pikes Peak",
+    "Western Slope", "Southern Colorado", "Central Mountains", "Southwest",
+})
+
+
 @app.get("/api/jobs")
 async def get_jobs(
     request: Request,
@@ -692,10 +698,16 @@ async def get_jobs(
         all_districts = await run_in_threadpool(db.get_districts, active_only=True)
         city_state_map = {d["name"]: d.get("city_state", "") for d in all_districts}
 
+        # Colorado-only: restrict to CO regions on public frontend
+        co_district_names = {d["name"] for d in all_districts if d.get("region", "") in _CO_REGIONS}
+
         # If region filter is set, get districts in that region and filter
         region_districts = None
         if region:
             region_districts = [d["name"] for d in all_districts if d.get("region", "").lower() == region.lower()]
+        else:
+            # Default to Colorado districts only
+            region_districts = list(co_district_names)
 
         # Support comma-separated categories for multi-select
         categories = [c.strip() for c in category.split(",") if c.strip()] if category else None
@@ -728,6 +740,8 @@ async def get_districts():
         return JSONResponse(content=cached)
     try:
         districts = await run_in_threadpool(db.get_districts, active_only=True)
+        # Colorado-only on public frontend
+        districts = [d for d in districts if d.get("region", "") in _CO_REGIONS]
     except Exception as exc:
         logger.error("Failed to fetch districts: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve districts.")
