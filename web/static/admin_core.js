@@ -46,26 +46,26 @@ async function showDashboard() {
   }
 
   document.getElementById('key-overlay').classList.add('hidden');
+  initDashboard();
 
-  // Blur restricted tabs for guests
+  // Blur restricted tabs for guests (after DOM is ready)
   if (userRole === 'guest') {
-    const restricted = ['nav-analytics', 'nav-backups'];
-    restricted.forEach(id => {
-      const el = document.getElementById(id);
-      if (el) {
+    setTimeout(() => {
+      const restricted = ['nav-analytics', 'nav-backups', 'nav-trends'];
+      restricted.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.style.opacity = '0.35';
+          el.style.pointerEvents = 'none';
+          el.title = 'Admin access required';
+        }
+      });
+      document.querySelectorAll('[data-admin-only]').forEach(el => {
         el.style.opacity = '0.35';
         el.style.pointerEvents = 'none';
-        el.title = 'Admin access required';
-      }
-    });
-    // Blur the production drop zone in salary wizard
-    document.querySelectorAll('[data-admin-only]').forEach(el => {
-      el.style.opacity = '0.35';
-      el.style.pointerEvents = 'none';
-    });
+      });
+    }, 100);
   }
-
-  initDashboard();
 }
 
 function showKeyForm(message) {
