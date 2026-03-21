@@ -48,23 +48,21 @@ async function showDashboard() {
   document.getElementById('key-overlay').classList.add('hidden');
   initDashboard();
 
-  // Blur restricted tabs for guests (after DOM is ready)
+  // Blur restricted tabs for guests
   if (userRole === 'guest') {
-    setTimeout(() => {
-      const restricted = ['nav-analytics', 'nav-backups', 'nav-trends', 'nav-scrape', 'nav-chicago'];
-      restricted.forEach(id => {
-        const el = document.getElementById(id);
-        if (el) {
-          el.style.opacity = '0.35';
-          el.style.pointerEvents = 'none';
-          el.title = 'Admin access required';
-        }
-      });
-      document.querySelectorAll('[data-admin-only]').forEach(el => {
-        el.style.opacity = '0.35';
-        el.style.pointerEvents = 'none';
-      });
-    }, 100);
+    const style = document.createElement('style');
+    style.textContent = `
+      #nav-analytics, #nav-backups, #nav-trends, #nav-scrape, #nav-chicago {
+        opacity: 0.3 !important;
+        pointer-events: none !important;
+      }
+      #nav-analytics::after, #nav-backups::after, #nav-trends::after, #nav-scrape::after, #nav-chicago::after {
+        content: ' (locked)';
+        font-size: 10px;
+        color: #c0826c;
+      }
+    `;
+    document.head.appendChild(style);
   }
 }
 
