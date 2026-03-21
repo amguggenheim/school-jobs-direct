@@ -759,6 +759,10 @@ class PostgresDB:
             if cur.rowcount:
                 logger.info("Cleaned up %d orphaned scrape_run(s) for removed districts.", cur.rowcount)
 
+            cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE '%classroom aide%'")
+            if cur.rowcount:
+                logger.info("Deactivated %d 'classroom aide' job(s).", cur.rowcount)
+
             # Backfill empty locations with district city_state
             cur.execute("""
                 UPDATE jobs j SET location = d.city_state

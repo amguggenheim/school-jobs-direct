@@ -553,6 +553,7 @@ english language learning
 !kids club
 !homework room
 !classroom assistant
+!classroom aide
 !recess
 !daily living skills
 !therapy assistant
