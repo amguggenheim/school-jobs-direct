@@ -637,7 +637,10 @@ async def sitemap_xml():
     urls = [
         (f"{BASE_URL}/", lastmod, "daily", "1.0"),
         (f"{BASE_URL}/salary-calculator", lastmod, "weekly", "0.9"),
-        (f"{BASE_URL}/ethics", lastmod, "monthly", "0.5"),
+        (f"{BASE_URL}/#data", lastmod, "weekly", "0.8"),
+        (f"{BASE_URL}/#faq", lastmod, "monthly", "0.6"),
+        (f"{BASE_URL}/#alerts", lastmod, "monthly", "0.6"),
+        (f"{BASE_URL}/#privacy", lastmod, "monthly", "0.5"),
     ]
     for name in salary_districts:
         urls.append((f"{BASE_URL}/salary/{_district_to_slug(name)}", lastmod, "monthly", "0.8"))
