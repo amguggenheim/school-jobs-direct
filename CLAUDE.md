@@ -2,9 +2,9 @@
 
 ## What Is This
 
-OneBoard (oneboardk12.com) is a K-12 teacher job board aggregator. It scrapes job listings from 100+ school districts across multiple ATS platforms, normalizes them, and serves a public job board + salary calculator. Teachers can subscribe to email alerts. An admin panel handles scrape monitoring, salary data ingestion, and analytics.
+OneBoard (oneboardk12.com) is a job and salary intelligence platform for K-12 educators. It scrapes job listings from 50+ school districts, normalizes them, and serves a public job board + salary calculator covering 88% of Colorado teachers. Teachers can compare salaries across 20+ districts, calculate degree/credit ROI, and subscribe to email alerts. An admin panel handles scrape monitoring, salary data ingestion, reports, and analytics.
 
-Hosted on Render.com (Docker + PostgreSQL). Two environments: production (main branch) and staging (staging branch).
+Hosted on Render.com (Docker + PostgreSQL). Production on main branch. Local staging on port 8001 (`staging` alias).
 
 ---
 
@@ -50,7 +50,7 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `web/routes/salary_wizard.py` | Salary wizard admin CRUD (import, rename, audit, history, overrides) |
 | `web/routes/salary.py` | Public + admin salary API routes |
 | `web/routes/analytics.py` | Analytics API endpoints |
-| `web/routes/reports.py` | Metro reports: Jobs, Salary, Longitudinal Analysis (HTML + PDF) |
+| `web/routes/reports.py` | Reports: State of Metro (Jobs + Salary), Longitudinal, V2 Custom Salary, V2 Custom Hiring Analysis (HTML + PDF) |
 | `web/routes/artemis.py` | Artemis admin routes (CBA hunt, dig triggers, bulk dig resume) |
 | `web/routes/gemini.py` | Gemini extraction endpoints |
 | `web/services/gemini_extraction.py` | Gemini PDF → salary grid parsing + audit annotation |
@@ -345,7 +345,7 @@ python3 -m pytest tests/test_scrapers.py -v   # specific file
 ## Public Pages
 
 - **Job Board** (`/`) — SPA with views: Browse Jobs, Email Alerts, Add District, FAQ, Contact, Our Data, Privacy
-- **Salary Calculator** (`/salary-calculator`) — separate page, own navbar
+- **Salary Calculator** (`/salary-calculator`) — separate page, navbar synced with main (4 links: Browse Jobs, Email Alerts, Salary & ROI, Our Data). No-CBA districts show orange asterisk tooltip on all modes (single, compare, ROI).
 - **Our Data** (`/#data`) — embedded view with dynamic stats + Leaflet map from `/api/data-coverage`
 - **Privacy & Ethics** (`/#privacy`) — embedded view, redirects from `/ethics` and `/privacy`
 - `/api/data-coverage` — public endpoint, returns district count, district-years, data points, teacher coverage %, and district list with coordinates for the map. No admin key required. Stats are live from the database.
@@ -364,9 +364,54 @@ The scrape health tab (`/admin/scrape?key=...`) shows per-district health with:
 
 | File | Purpose |
 |------|---------|
-| `web/static/admin_core.js` | Scrape health dashboard: district table, error/diagnosis modals, rescrape triggers |
+| `web/static/admin_core.js` | Admin dashboard: scrape health, Trends tab (5 sub-tabs: Salary Trends, Salary Reports, Job Market, Job Reports, Backups), report generators, data export |
 | `web/static/admin_salary.js` | Salary wizard admin: district list, PDF upload, extraction review |
 | `web/static/admin_artemis.js` | Artemis admin: CBA hunt, bulk dig, resume interrupted digs |
+
+---
+
+## Admin Trends Tab — 5 Sub-Tabs
+
+| Tab | Contents |
+|-----|----------|
+| Salary Trends | Progression charts, district picker (searchable dropdown, max 4), lane slider, COLA slider, YoY anomalies |
+| Salary Reports | State of Metro Salary, Longitudinal Analysis, V2 Custom Salary Comparison (district picker, year range, lane/benchmark/stipend filters, PhD fallback) |
+| Job Market | Posting volume (90d), jobs by district, posting duration by role, hot roles, seasonality, duration by district |
+| Job Reports | State of Metro Jobs (region dropdown), V2 Custom Hiring Analysis (category checkboxes, region, lookback window) |
+| Backups | Salary data export (CSV/JSON), salary schedule PDFs (paginated, 10/ZIP), CBA PDFs (paginated, 10/ZIP) |
+
+All report region dropdowns are **Colorado-only** (no Chicago/Boston).
+
+## Data Export & Backups
+
+- `GET /api/admin/salary-export?fmt=csv` → ZIP with salary_schedules.csv + salary_rules.csv + district_aliases.csv
+- `GET /api/admin/salary-export?fmt=json` → single JSON file
+- `GET /api/admin/salary-export-pdfs?table=salary&page=1` → ZIP of 10 salary PDFs
+- `GET /api/admin/salary-export-pdfs?table=cba&page=1` → ZIP of 10 CBA PDFs
+
+PDFs are stored in PostgreSQL (BYTEA), not on Render's ephemeral filesystem. They survive deploys.
+
+## Performance Notes
+
+- **Coverage endpoint** (`/api/admin/salary-coverage`): 60-second cache TTL. Districts with `audit_cleared_at` skip the full row-level audit and return CLEAN immediately. Cache is busted on imports, audit clears, and status changes.
+- **`set_salary_status()`**: Auto-resets `hidden_from_calc = FALSE` when status is set to `active`. Also invalidates the `salary_districts` cache.
+- **PDF export**: Paginated (10 per ZIP, `ZIP_STORED` — no compression since PDFs are already compressed). Individual PDFs fetched one at a time to avoid OOM on Render's 512MB instance.
+
+## Local Staging Workflow
+
+```bash
+staging   # alias — cd to project, source .env.local, run uvicorn on port 8001
+```
+
+Workflow: commit → push to staging (`git push origin main:staging`) or test on localhost:8001 → verify → push to main.
+`.env.local` contains external DATABASE_URL + API keys (gitignored).
+
+## SEO
+
+- Google Search Console verified (`/google788cae1bbc37be1c.html` route)
+- Sitemap at `/sitemap.xml` includes all pages + per-district salary ghost pages
+- Titles/descriptions focus on "Colorado Teacher Salary Comparison"
+- FAQPage structured data for rich snippets
 
 ---
 
