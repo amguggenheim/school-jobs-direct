@@ -2345,11 +2345,16 @@ async function _loadChicagoJobs() {
   container.innerHTML = '';
 
   try {
-    const resp = await fetch('/api/admin/jobs-by-region?region=Chicago+Suburbs&categories=secondary,school_admin,instructional_coach&title_keywords=english,ela,language+arts', {
+    const resp = await fetch('/api/admin/jobs-by-region?region=Chicago+Suburbs&categories=school_admin,instructional_coach&title_keywords=english,ela,language+arts', {
       headers: { 'X-Admin-Key': adminKey }
     });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    const allJobs = await resp.json();
+    const rawJobs = await resp.json();
+    // Drop Suburban Cook County and non-target roles
+    const allJobs = rawJobs.filter(j => {
+      if ((j.district || '') === 'Suburban Cook County') return false;
+      return true;
+    });
 
     loading.style.display = 'none';
 
