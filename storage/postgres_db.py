@@ -751,6 +751,14 @@ class PostgresDB:
             if cur.rowcount:
                 logger.info("Deactivated %d 'office executive assistant' job(s).", cur.rowcount)
 
+            # Clean up orphaned scrape_runs for removed districts
+            cur.execute("""
+                DELETE FROM scrape_runs
+                WHERE district NOT IN (SELECT name FROM districts)
+            """)
+            if cur.rowcount:
+                logger.info("Cleaned up %d orphaned scrape_run(s) for removed districts.", cur.rowcount)
+
             # Fix PeopleSoft deep links (Jeffco) — replace broken job-specific
             # URLs with the main search page URL.
             cur.execute(r"""
