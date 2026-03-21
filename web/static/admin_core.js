@@ -2345,7 +2345,7 @@ async function _loadChicagoJobs() {
   container.innerHTML = '';
 
   try {
-    const resp = await fetch('/api/admin/jobs-by-region?region=Chicago+Suburbs&categories=secondary,school_admin,instructional_coach,executive,senior_admin&title_keywords=english,ela,language+arts', {
+    const resp = await fetch('/api/admin/jobs-by-region?region=Chicago+Suburbs&categories=secondary,school_admin,instructional_coach&title_keywords=english,ela,language+arts', {
       headers: { 'X-Admin-Key': adminKey }
     });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
