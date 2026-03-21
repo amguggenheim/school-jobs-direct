@@ -1139,10 +1139,13 @@ async def get_stats():
     if cached is not None:
         return JSONResponse(content=cached)
     try:
+        all_dists = await run_in_threadpool(db.get_districts, active_only=True)
+        co_names = [d["name"] for d in all_dists if d.get("region", "") in _CO_REGIONS]
+        total_districts = len(co_names)
+
         ninety_days_ago = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
         one_week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
         total_jobs = await run_in_threadpool(db.count_jobs_since, ninety_days_ago)
-        total_districts = await run_in_threadpool(db.count_active_districts)
         new_this_week = await run_in_threadpool(db.count_jobs_since, one_week_ago)
         last_scrape = await run_in_threadpool(db.get_last_scrape_time)
         last_updated = last_scrape.isoformat() if last_scrape else None
