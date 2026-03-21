@@ -666,20 +666,21 @@ async def salary_roi(body: dict):
         result["degree_cost"] = degree_cost
         result["years_left"] = years_left
 
-        # Check no_cba flag
-        cur.execute(
-            "SELECT extra_rules FROM salary_rules WHERE district_name = %s AND school_year = %s LIMIT 1",
-            (district, school_year),
-        )
-        er_row = cur.fetchone()
-        er_val = er_row[0] if er_row and er_row[0] else {}
-        if isinstance(er_val, str):
-            import json as _json
-            try:
-                er_val = _json.loads(er_val)
-            except (ValueError, TypeError):
-                er_val = {}
-        result["no_cba"] = bool(er_val.get("no_cba", False)) if isinstance(er_val, dict) else False
+        # Check no_cba flag (need a new cursor — the with block above is closed)
+        with _get_db()._cursor() as cur2:
+            cur2.execute(
+                "SELECT extra_rules FROM salary_rules WHERE district_name = %s AND school_year = %s LIMIT 1",
+                (district, school_year),
+            )
+            er_row = cur2.fetchone()
+            er_val = er_row[0] if er_row and er_row[0] else {}
+            if isinstance(er_val, str):
+                import json as _json
+                try:
+                    er_val = _json.loads(er_val)
+                except (ValueError, TypeError):
+                    er_val = {}
+            result["no_cba"] = bool(er_val.get("no_cba", False)) if isinstance(er_val, dict) else False
 
         return result
 
