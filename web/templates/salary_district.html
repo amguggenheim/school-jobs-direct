@@ -127,10 +127,21 @@
       </div>
     </div>
 
+    {% if other_districts %}
+    <hr class="divider">
+    <h2 style="font-size:16px;color:#44403c;margin-bottom:16px;">Compare with other Colorado districts</h2>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:32px;">
+      {% for d in other_districts %}
+      <a href="/salary/{{ d.slug }}" style="font-size:12px;color:#3a5a78;text-decoration:none;padding:4px 10px;border:1px solid #d6cbbf;border-radius:4px;background:#fff;">{{ d.name }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+
     <footer>
       <a href="/">OneBoard K-12</a> &nbsp;·&nbsp;
       <a href="/salary-calculator">Salary Calculator</a> &nbsp;·&nbsp;
-      <a href="/ethics">Privacy & Ethics</a>
+      <a href="/#data">Our Data</a> &nbsp;·&nbsp;
+      <a href="/#privacy">Privacy</a>
     </footer>
   </div>
 </body>

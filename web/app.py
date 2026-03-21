@@ -1006,10 +1006,30 @@ async def salary_district_page(request: Request, district_slug: str):
     district_name = await run_in_threadpool(_slug_to_district, district_slug)
     if not district_name:
         raise HTTPException(status_code=404, detail="District not found")
+    # Get other CO salary districts for internal linking
+    try:
+        with db._cursor() as cur:
+            cur.execute("""
+                SELECT DISTINCT ss.district_name FROM salary_schedules ss
+                LEFT JOIN salary_rules sr ON sr.district_name = ss.district_name
+                LEFT JOIN districts d ON d.name = ss.district_name
+                WHERE COALESCE(sr.status, 'active') = 'active'
+                  AND COALESCE(sr.hidden_from_calc, FALSE) = FALSE
+                  AND d.region = ANY(%s)
+                  AND ss.district_name != %s
+                ORDER BY ss.district_name
+            """, (list(_CO_REGIONS), district_name))
+            other_districts = [
+                {"name": r[0], "slug": _district_to_slug(r[0])}
+                for r in cur.fetchall()
+            ]
+    except Exception:
+        other_districts = []
     return templates.TemplateResponse(request, "salary_district.html", {
         "district_name": district_name,
         "district_slug": district_slug,
         "base_url": BASE_URL,
+        "other_districts": other_districts,
     })
 
 
@@ -1193,7 +1213,7 @@ async def get_stats():
         last_updated = last_scrape.isoformat() if last_scrape else None
     except Exception as exc:
         logger.error("Failed to compute stats: %s", exc, exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Could not retrieve stats: {exc}")
+        raise HTTPException(status_code=500, detail="Could not retrieve stats.")
     result = {
         "total_jobs": total_jobs,
         "total_districts": total_districts,
