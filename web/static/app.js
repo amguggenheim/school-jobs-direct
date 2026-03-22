@@ -426,6 +426,7 @@ function jobCardHTML(job) {
     "@context": "https://schema.org",
     "@type": "JobPosting",
     "title": job.title || "Untitled Position",
+    "description": job.description_snippet || ((job.title || "Position") + " at " + (job.district || "school district")),
     "hiringOrganization": {
       "@type": "Organization",
       "name": job.district || ""
@@ -434,17 +435,23 @@ function jobCardHTML(job) {
     "employmentType": "FULL_TIME"
   };
   if (job.url) jsonLd.url = job.url;
+  if (job.closing_date) jsonLd.validThrough = job.closing_date;
+  var addrLocality = '';
+  var addrRegion = 'CO';
   if (job.city_state) {
     var parts = job.city_state.split(',');
-    jsonLd.jobLocation = {
-      "@type": "Place",
-      "address": {
-        "@type": "PostalAddress",
-        "addressLocality": (parts[0] || '').trim(),
-        "addressRegion": (parts[1] || '').trim()
-      }
-    };
+    addrLocality = (parts[0] || '').trim();
+    if (parts[1]) addrRegion = parts[1].trim();
   }
+  jsonLd.jobLocation = {
+    "@type": "Place",
+    "address": {
+      "@type": "PostalAddress",
+      "addressLocality": addrLocality,
+      "addressRegion": addrRegion,
+      "addressCountry": "US"
+    }
+  };
   var jsonLdTag = '<script type="application/ld+json">' + JSON.stringify(jsonLd) + '<\/script>';
 
   // Line 2: school site — extract building name, show city separately after a divider
