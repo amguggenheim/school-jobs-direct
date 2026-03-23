@@ -129,11 +129,13 @@ function relativeDate(dateStr) {
 }
 
 function getLastVisit() {
-  var stored = localStorage.getItem('oneboard_last_visit');
-  if (stored) {
-    var ts = parseInt(stored, 10);
-    if (!isNaN(ts)) return ts;
-  }
+  try {
+    var stored = localStorage.getItem('oneboard_last_visit');
+    if (stored) {
+      var ts = parseInt(stored, 10);
+      if (!isNaN(ts)) return ts;
+    }
+  } catch (_) { /* localStorage unavailable */ }
   // First visit: default to 7 days ago so they see some NEW badges
   return Date.now() - (7 * 24 * 60 * 60 * 1000);
 }
@@ -141,7 +143,7 @@ function getLastVisit() {
 var _lastVisitTs = getLastVisit();
 
 function saveLastVisit() {
-  localStorage.setItem('oneboard_last_visit', String(Date.now()));
+  try { localStorage.setItem('oneboard_last_visit', String(Date.now())); } catch (_) {}
 }
 
 function isNewJob(job) {
@@ -1296,14 +1298,16 @@ async function submitContactForm(e) {
 
 function showGratitudeModal() {
   // Check if user dismissed within the last 7 days
-  var dismissed = localStorage.getItem('gratitude_dismissed');
-  if (dismissed) {
-    var dismissedAt = parseInt(dismissed, 10);
-    var sevenDays = 7 * 24 * 60 * 60 * 1000;
-    if (Date.now() - dismissedAt < sevenDays) {
-      return; // Still within cooldown
+  try {
+    var dismissed = localStorage.getItem('gratitude_dismissed');
+    if (dismissed) {
+      var dismissedAt = parseInt(dismissed, 10);
+      var sevenDays = 7 * 24 * 60 * 60 * 1000;
+      if (Date.now() - dismissedAt < sevenDays) {
+        return; // Still within cooldown
+      }
     }
-  }
+  } catch (_) { /* localStorage unavailable */ }
 
   var modal = document.getElementById('gratitude-modal');
   if (modal) {
@@ -1333,14 +1337,8 @@ function closeGratitudeModal() {
 }
 
 function dismissGratitudeModal() {
-  localStorage.setItem('gratitude_dismissed', String(Date.now()));
+  try { localStorage.setItem('gratitude_dismissed', String(Date.now())); } catch (_) {}
   closeGratitudeModal();
-}
-
-// ===== Sticky Search Bar =====
-
-function initStickySearch() {
-  // Sticky search disabled — search bar stays in place.
 }
 
 // ===== Search Autocomplete =====
@@ -1528,7 +1526,6 @@ document.addEventListener('DOMContentLoaded', function() {
   loadDistricts();
   loadDistrictGrid();
   loadPositions();
-  initStickySearch();
 
   // Search with debounce on typing, immediate on Enter + autocomplete
   var searchInput = document.getElementById('search-input');

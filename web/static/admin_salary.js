@@ -1128,8 +1128,8 @@ function _buildDraggableRow(d) {
     auditBadge = `<span class="badge badge-orange">⚠ ${n} Issue${n !== 1 ? 's' : ''}</span>`;
   }
 
-  const distNameJs = esc(d.district_name).replace(/'/g, "\\'");
-  const yearJs = esc(d.school_year || '').replace(/'/g, "\\'");
+  const distNameJs = esc(d.district_name);
+  const yearJs = esc(d.school_year || '');
   const isClean = d.audit_status === 'OK' || !!d.audit_cleared_at;
   const rowStyle = isClean
     ? 'border-left:3px solid #48bb78;background:#f0fdf4;'
@@ -1286,7 +1286,7 @@ function _pickArchiveFolderInline(districtName) {
     if (folders.length) {
       html += `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px;">`;
       for (const f of folders) {
-        html += `<button onclick="document.getElementById('_folder-input').value='${f.replace(/'/g, "\\'")}'" style="padding:3px 10px;font-size:12px;background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;cursor:pointer;">${f}</button>`;
+        html += `<button onclick="document.getElementById('_folder-input').value='${esc(f)}'" style="padding:3px 10px;font-size:12px;background:#f5f0eb;color:#56493c;border:1px solid #d6cbbf;border-radius:4px;cursor:pointer;">${esc(f)}</button>`;
       }
       html += `</div>`;
     }
@@ -1825,7 +1825,7 @@ function renderPivotTable(data) {
   let html = '<table class="salary-pivot"><thead><tr>';
   html += '<th class="step-col">Step</th>';
   for (const lane of lanes) {
-    const laneJs = esc(lane).replace(/'/g, "\\'");
+    const laneJs = esc(lane);
     html += `<th data-lanes="${esc(lane)}" draggable="true" ondragstart="_colDragStart(event,this)" ondragover="_colDragOver(event,this)" ondragleave="_colDragLeave(this)" ondrop="_colDrop(event,this)" ondragend="_colDragEnd(this)" title="Double-click to manage lane tags · Drag to reorder columns" ondblclick="startLaneRename(this,'${laneJs}')" style="cursor:grab;"><span class="lane-badge-wrap" style="display:inline-flex;gap:3px;flex-wrap:wrap;justify-content:center;">${_renderLaneBadges(lane)}</span><button onclick="event.stopPropagation();startLaneRename(this.closest('th'),'${laneJs}')" style="display:block;margin:2px auto 0;background:none;border:none;cursor:pointer;font-size:10px;color:#90cdf4;padding:0;" title="Edit lane">✎</button></th>`;
   }
   html += '</tr></thead><tbody>';
@@ -2095,18 +2095,17 @@ function startLaneRename(th, currentLane) {
   function buildHtml() {
     const active = (th.dataset.lanes || '').split(',').filter(Boolean);
     const primaryLane = active[0] || currentLane;
-    const primJs = primaryLane.replace(/'/g, "\\'");
-    const currentLaneJs = currentLane.replace(/'/g, "\\'");
+    const primJs = esc(primaryLane);
+    const currentLaneJs = esc(currentLane);
 
     let h = `<div style="font-size:12px;color:#6b5c4d;margin-bottom:6px;">Lane tags for this column</div>`;
 
     // Current chips with remove buttons
     h += `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;min-height:22px;">`;
     for (const l of active) {
-      const lJs = l.replace(/'/g, "\\'");
       h += `<span style="display:inline-flex;align-items:center;gap:2px;background:#f4f6ee;color:#3a5a78;border:1px solid #bee3f8;border-radius:4px;padding:2px 6px;font-size:12px;font-weight:600;">
         ${esc(l)}
-        <button onclick="_removeLaneChip('${thId}','${lJs}');this.closest('.lane-rename-popup').__refresh()" style="background:none;border:none;cursor:pointer;color:#63b3ed;font-size:11px;padding:0 0 0 2px;line-height:1;" title="Remove tag">✕</button>
+        <button onclick="_removeLaneChip('${thId}','${esc(l)}');this.closest('.lane-rename-popup').__refresh()" style="background:none;border:none;cursor:pointer;color:#63b3ed;font-size:11px;padding:0 0 0 2px;line-height:1;" title="Remove tag">✕</button>
       </span>`;
     }
     h += `</div>`;
@@ -2116,10 +2115,9 @@ function startLaneRename(th, currentLane) {
     for (const grp of _STANDARD_LANES) {
       h += `<div style="margin-bottom:5px;"><span style="font-size:10px;color:#cbd5e0;">${grp.group}</span><div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:2px;">`;
       for (const l of grp.lanes) {
-        const lJs = l.replace(/'/g, "\\'");
         const isActive = active.includes(l);
         const style = isActive ? 'background:#3182ce;color:#fff;opacity:.55;cursor:default;' : 'background:#edf2f7;color:#2d3748;cursor:pointer;';
-        const click = isActive ? '' : `_addLaneChip('${thId}','${lJs}');this.closest('.lane-rename-popup').__refresh()`;
+        const click = isActive ? '' : `_addLaneChip('${thId}','${esc(l)}');this.closest('.lane-rename-popup').__refresh()`;
         h += `<button onclick="${click}" style="${style}border:none;border-radius:4px;padding:2px 7px;font-size:11px;">${l}</button>`;
       }
       h += `</div></div>`;
@@ -3465,8 +3463,8 @@ function _renderTrash(trashed) {
     return;
   }
   const rows = trashed.map(d => {
-    const distJs = esc(d.district_name).replace(/'/g, "\\'");
-    const yearJs = esc(d.school_year || '').replace(/'/g, "\\'");
+    const distJs = esc(d.district_name);
+    const yearJs = esc(d.school_year || '');
     const salRange = d.min_salary && d.max_salary
       ? `$${Math.round(d.min_salary / 1000)}k – $${Math.round(d.max_salary / 1000)}k`
       : '–';
@@ -3599,7 +3597,7 @@ async function _loadAliases() {
         <td>${esc(alias)}</td>
         <td>${esc(canonical)}</td>
         <td>
-          <button onclick="_deleteAlias('${esc(alias).replace(/'/g, "\\'")}')" style="padding:2px 8px;font-size:11px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">Del</button>
+          <button onclick="_deleteAlias('${esc(alias)}')" style="padding:2px 8px;font-size:11px;background:#fff5f5;color:#c53030;border:1px solid #fed7d7;border-radius:4px;cursor:pointer;">Del</button>
         </td>
       </tr>`
     ).join('');

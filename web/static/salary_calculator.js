@@ -1,5 +1,18 @@
 // Salary Calculator Wizard Logic
 
+// Single listener to close all tooltip popups on click-away or Escape
+(function() {
+  const _popupIds = ['_salary-info-popup', '_notes-popup', '_nocba-popup', '_coli-popup'];
+  function _closeAllPopups() {
+    _popupIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+  }
+  document.addEventListener('click', _closeAllPopups);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') _closeAllPopups(); });
+})();
+
 function _tooltipWithClose(html, popupId) {
   return '<div style="display:flex;justify-content:space-between;align-items:start;gap:8px;">'
     + '<div>' + html + '</div>'
@@ -35,7 +48,6 @@ function showSalaryInfoTooltip(event) {
       'display:none',
     ].join(';');
     document.body.appendChild(popup);
-    document.addEventListener('click', () => { popup.style.display = 'none'; });
   }
   popup.innerHTML = _tooltipWithClose(_SALARY_TOOLTIP_TEXT, '_salary-info-popup');
   popup.style.display = 'block';
@@ -98,7 +110,6 @@ function showNotesTooltip(event, html) {
       'display:none',
     ].join(';');
     document.body.appendChild(popup);
-    document.addEventListener('click', () => { popup.style.display = 'none'; });
   }
   popup.innerHTML = _tooltipWithClose(html, '_notes-popup');
   popup.style.display = 'block';
@@ -129,7 +140,6 @@ function _showNoCbaTooltip(event) {
       'display:none',
     ].join(';');
     document.body.appendChild(popup);
-    document.addEventListener('click', () => { popup.style.display = 'none'; });
   }
   popup.innerHTML = _tooltipWithClose(
     'This district does not publish step-by-step salary progression. '
@@ -175,7 +185,6 @@ function showColiTooltip(event) {
       'display:none',
     ].join(';');
     document.body.appendChild(popup);
-    document.addEventListener('click', () => { popup.style.display = 'none'; });
   }
   popup.innerHTML = _tooltipWithClose(_COLI_TOOLTIP_TEXT, '_coli-popup');
   popup.style.display = 'block';

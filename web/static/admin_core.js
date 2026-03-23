@@ -399,7 +399,7 @@ function _renderTrendsDropdown() {
     dropdown.innerHTML = '<div style="padding:8px 10px;font-size:12px;color:#a89880;">No matches</div>';
   } else {
     dropdown.innerHTML = filtered.map(d =>
-      `<div onclick="_addTrendsDistrict('${d.replace(/'/g, "\\'")}')" style="padding:6px 10px;font-size:12px;color:#44403c;cursor:pointer;border-bottom:1px solid #f5f0eb;" onmouseover="this.style.background='#f5f0eb'" onmouseout="this.style.background='#fff'">${esc(d)}</div>`
+      `<div onclick="_addTrendsDistrict('${esc(d)}')" style="padding:6px 10px;font-size:12px;color:#44403c;cursor:pointer;border-bottom:1px solid #f5f0eb;" onmouseover="this.style.background='#f5f0eb'" onmouseout="this.style.background='#fff'">${esc(d)}</div>`
     ).join('');
   }
   dropdown.style.display = 'block';
@@ -422,7 +422,7 @@ function _removeTrendsDistrict(name) {
 function _renderTrendsChips() {
   const container = document.getElementById('trends-selected-chips');
   container.innerHTML = _trendsSelectedDistricts.map(d =>
-    `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;font-size:11px;background:#3a5a78;color:#fff;border-radius:12px;"><span style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d)}</span><span onclick="_removeTrendsDistrict('${d.replace(/'/g, "\\'")}')" style="cursor:pointer;font-size:14px;line-height:1;opacity:0.8;">&times;</span></span>`
+    `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;font-size:11px;background:#3a5a78;color:#fff;border-radius:12px;"><span style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d)}</span><span onclick="_removeTrendsDistrict('${esc(d)}')" style="cursor:pointer;font-size:14px;line-height:1;opacity:0.8;">&times;</span></span>`
   ).join('');
 
   // Update count
@@ -1056,7 +1056,7 @@ function renderScrape(data) {
   if ((data.stale_districts || []).length > 0) {
     const list = data.stale_districts.map(sd => {
       const drop = sd.previous > 0 ? Math.round((1 - sd.current / sd.previous) * 100) : 100;
-      return `<span style="white-space:nowrap;"><strong>${esc(sd.name)}</strong>: ${sd.previous} &rarr; ${sd.current} (&#8722;${drop}%) <button onclick="dismissStaleAlert('${esc(sd.name).replace(/'/g,"\\'")}',this)" style="font-size:11px;padding:1px 6px;border:1px solid #c05621;border-radius:4px;background:#fff;color:#c05621;cursor:pointer;margin-left:4px;">✕ dismiss</button></span>`;
+      return `<span style="white-space:nowrap;"><strong>${esc(sd.name)}</strong>: ${sd.previous} &rarr; ${sd.current} (&#8722;${drop}%) <button onclick="dismissStaleAlert('${esc(sd.name)}',this)" style="font-size:11px;padding:1px 6px;border:1px solid #c05621;border-radius:4px;background:#fff;color:#c05621;cursor:pointer;margin-left:4px;">✕ dismiss</button></span>`;
     }).join(' &nbsp; ');
     alertsHtml += `<div class="alert-box orange">
       <strong>Stale Districts (&gt;50% job count drop):</strong><br style="margin-bottom:4px;"> ${list}
@@ -1164,7 +1164,7 @@ function buildDistrictRow(d) {
   // Alert badges (only show problems — errors, silent failures, diagnosis)
   let alerts = '';
   if (d.error) {
-    alerts += `<span class="badge badge-red badge-clickable" onclick="showErrorModal('${esc(d.name).replace(/'/g,"\\'")}', this.closest('tr').dataset.error)" title="Click to view error">Error</span> `;
+    alerts += `<span class="badge badge-red badge-clickable" onclick="showErrorModal('${esc(d.name)}', this.closest('tr').dataset.error)" title="Click to view error">Error</span> `;
   }
   if (d.stale) {
     alerts += '<span class="badge badge-orange">Stale</span> ';
@@ -1176,7 +1176,7 @@ function buildDistrictRow(d) {
     alerts += '<span class="badge badge-orange" title="Returned 0 jobs on last 3 consecutive successful runs">⚠ Silent</span> ';
   }
   if (d.diagnosis) {
-    alerts += `<span class="badge badge-blue badge-clickable" onclick="showDiagnosisModal('${esc(d.name).replace(/'/g,"\\'")}', '${esc(d.diagnosis).replace(/'/g,"\\'").replace(/\n/g,'\\n')}', '${d.diagnosed_at || ''}')" title="AI diagnosis available">🔍 Dx</span> `;
+    alerts += `<span class="badge badge-blue badge-clickable" onclick="showDiagnosisModal('${esc(d.name)}', '${esc(d.diagnosis).replace(/\n/g,'\\n')}', '${d.diagnosed_at || ''}')" title="AI diagnosis available">🔍 Dx</span> `;
   }
 
   // Last new job (relative time)
@@ -1209,7 +1209,7 @@ function buildDistrictRow(d) {
     <td>${delta}</td>
     <td class="${uptimeCls}">${uptime}</td>
     <td>${toggleBtn}</td>
-    <td>${alerts}<button class="rescrape-btn" onclick="rescrapeDistrict('${safeName.replace(/'/g,"\\'")}')" title="Re-scrape this district">🔄</button></td>
+    <td>${alerts}<button class="rescrape-btn" onclick="rescrapeDistrict('${safeName}')" title="Re-scrape this district">🔄</button></td>
   </tr>`;
 }
 
@@ -1219,8 +1219,7 @@ function _buildToggleHtml(safeName, offline, toggleId) {
   const knobLeft = offline ? '2px' : '22px';
   const label = offline ? 'OFF' : 'ON';
   const labelClr = offline ? '#a0aec0' : '#2f855a';
-  const escapedName = safeName.replace(/'/g,"\\'");
-  return `<div id="${toggleId}" title="${tip}" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;user-select:none;" onclick="toggleDistrict('${escapedName}', ${offline})">
+    return `<div id="${toggleId}" title="${tip}" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;user-select:none;" onclick="toggleDistrict('${safeName}', ${offline})">
     <div style="position:relative;width:44px;height:24px;border-radius:12px;background:${trackBg};transition:background .25s;box-shadow:inset 0 1px 3px rgba(0,0,0,.15);">
       <div style="position:absolute;top:2px;left:${knobLeft};width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .25s;"></div>
     </div>
@@ -1896,7 +1895,7 @@ function _customDistrictSearch(e) {
   if (matches.length === 0) { dropdown.style.display = 'none'; return; }
 
   dropdown.innerHTML = matches.map(d =>
-    `<div style="padding:6px 10px;font-size:12px;cursor:pointer;border-bottom:1px solid #f5f0eb;color:#44403c;" onmousedown="_addCustomDistrict('${d.name.replace(/'/g, "\\'")}')">${esc(d.name)} <span style="color:#a89880;font-size:11px;">${esc(d.region)}</span></div>`
+    `<div style="padding:6px 10px;font-size:12px;cursor:pointer;border-bottom:1px solid #f5f0eb;color:#44403c;" onmousedown="_addCustomDistrict('${esc(d.name)}')">${esc(d.name)} <span style="color:#a89880;font-size:11px;">${esc(d.region)}</span></div>`
   ).join('');
   dropdown.style.display = 'block';
 }
@@ -1919,7 +1918,7 @@ function _renderCustomDistrictChips() {
   const container = document.getElementById('custom-selected-districts');
   if (!container) return;
   container.innerHTML = _customSelectedDistricts.map(d =>
-    `<span style="display:inline-flex;align-items:center;gap:4px;background:#e8e0d8;color:#44403c;padding:2px 8px;border-radius:12px;font-size:11px;">${esc(d)} <span onclick="_removeCustomDistrict('${d.replace(/'/g, "\\'")}')" style="cursor:pointer;font-weight:700;color:#8c7a64;">&times;</span></span>`
+    `<span style="display:inline-flex;align-items:center;gap:4px;background:#e8e0d8;color:#44403c;padding:2px 8px;border-radius:12px;font-size:11px;">${esc(d)} <span onclick="_removeCustomDistrict('${esc(d)}')" style="cursor:pointer;font-weight:700;color:#8c7a64;">&times;</span></span>`
   ).join('');
 }
 
@@ -2441,5 +2440,6 @@ function esc(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }

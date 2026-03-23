@@ -94,7 +94,10 @@ async function resumeDig(jobId) {
 
     const logEl = document.getElementById('resume-log');
     let lastLogLen = 0;
+    let _polling = false;
     const poll = setInterval(async () => {
+      if (_polling) return;
+      _polling = true;
       try {
         const r = await fetch(`/api/admin/bulk-dig/${newJobId}`, {
           headers: { 'X-Admin-Key': adminKey },
@@ -130,6 +133,7 @@ async function resumeDig(jobId) {
           if (pbHeader) pbHeader.textContent = `Running — ${done} / ${total} districts complete`;
         }
       } catch (_) { /* keep polling */ }
+      finally { _polling = false; }
     }, 2500);
 
   } catch (e) {
@@ -204,8 +208,11 @@ async function triggerArtemis() {
   }
 
   let lastResultCount = 0;
+  let _artPolling = false;
 
   _artPollTimer = setInterval(async () => {
+    if (_artPolling) return;
+    _artPolling = true;
     try {
       const r = await fetch(`/api/admin/artemis-log/${jobId}`, {
         headers: { 'X-Admin-Key': adminKey }
@@ -277,6 +284,7 @@ async function triggerArtemis() {
         }
       }
     } catch (e) { /* ignore transient poll errors */ }
+    finally { _artPolling = false; }
   }, 2000);
 }
 
@@ -474,8 +482,11 @@ async function startHistoricalDig() {
 
     // Poll for progress every 2.5 s
     let lastLogLen = 0;
+    let _digPolling = false;
     await new Promise((resolve, reject) => {
       const poll = setInterval(async () => {
+        if (_digPolling) return;
+        _digPolling = true;
         try {
           const r = await fetch(`/api/admin/bulk-dig/${job_id}`, {
             headers: { 'X-Admin-Key': adminKey },
@@ -502,6 +513,7 @@ async function startHistoricalDig() {
             reject(new Error(job.error));
           }
         } catch (_) { /* keep polling */ }
+        finally { _digPolling = false; }
       }, 2500);
     });
 
