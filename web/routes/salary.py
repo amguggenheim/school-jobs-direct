@@ -442,7 +442,7 @@ async def calculate_salary(body: dict):
                 validate_salary_calculation_result(result)
             except SalaryValidationError as e:
                 logger.error(f"Salary validation failed: {e}")
-                raise HTTPException(status_code=500, detail=f"Data integrity error: {str(e)}")
+                raise HTTPException(status_code=500, detail="Data integrity error")
 
             return result
     except HTTPException:
