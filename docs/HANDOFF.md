@@ -223,7 +223,7 @@ school-jobs-direct/
 │   ├── import_all_salaries.py          # Batch import all salary CSVs
 │   └── tag_districts.py               # Tag districts in DB before Artemis run
 │
-└── tests/                              # 1,902 pytest tests (69% coverage)
+└── tests/                              # 1,902 pytest tests (71% line coverage)
     ├── test_scrapers.py                # Scraper HTML parsing for all ATS platforms
     ├── test_app_routes.py              # 33 route tests + salary calc + ROI
     ├── test_salary_wizard.py           # Salary wizard CRUD
