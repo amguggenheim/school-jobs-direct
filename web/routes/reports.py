@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -161,7 +161,7 @@ def _generate_jobs_report(region: str) -> str:
     velocity = _jobs_velocity(db, districts)
     fill_rate = _jobs_fill_rate(db, districts)
 
-    now = datetime.now().strftime("%B %d, %Y at %I:%M %p")
+    now = datetime.now(timezone(timedelta(hours=-6))).strftime("%B %d, %Y at %I:%M %p")
 
     # ---- build rows ----
     district_rows = "".join(
@@ -324,7 +324,7 @@ def _generate_salary_report(region: str) -> str:
     if not districts:
         return f"<p>No districts found for region: {region}</p>"
 
-    now = datetime.now().strftime("%B %d, %Y at %I:%M %p")
+    now = datetime.now(timezone(timedelta(hours=-6))).strftime("%B %d, %Y at %I:%M %p")
 
     entry_ba = _salary_entry_ba(db, districts)
     experience_grid = _salary_experience_grid(db, districts)
@@ -599,7 +599,7 @@ def _generate_metro_report() -> str:
             <h1>State of the Metro</h1>
             <h2 style="color: #ffffff; font-size: 24px;">2025-2026 Teacher Job Market Report</h2>
             <p style="margin-top: 40px; font-size: 16px;">Colorado Front Range K-12 Districts</p>
-            <p style="margin-top: 60px; font-size: 14px; opacity: 0.9;">Generated {datetime.now().strftime('%B %d, %Y')}</p>
+            <p style="margin-top: 60px; font-size: 14px; opacity: 0.9;">Generated {datetime.now(timezone(timedelta(hours=-6))).strftime('%B %d, %Y')}</p>
         </div>
 
         <div class="page">
@@ -701,7 +701,7 @@ def _generate_metro_report() -> str:
 
             <div style="margin-top: 40px; padding: 15px; background: #f5f0eb; border: 1px solid #d6cbbf; border-radius: 8px;">
                 <p style="font-size: 12px; color: #56493c;"><strong>Data Source:</strong> OneBoard aggregates salary schedules from public district master agreements and daily job postings from 98+ Colorado school districts.</p>
-                <p style="font-size: 12px; color: #56493c; margin-top: 10px;"><strong>Methodology:</strong> All salary data is sourced from publicly available official documents. Job availability reflects current postings as of {datetime.now().strftime('%B %d, %Y')}.</p>
+                <p style="font-size: 12px; color: #56493c; margin-top: 10px;"><strong>Methodology:</strong> All salary data is sourced from publicly available official documents. Job availability reflects current postings as of {datetime.now(timezone(timedelta(hours=-6))).strftime('%B %d, %Y')}.</p>
             </div>
 
             <div class="footer">Page 3 | State of the Metro 2025-2026</div>
@@ -847,7 +847,7 @@ async def salary_longitudinal_report_pdf(
 def _generate_longitudinal_report() -> str:
     """Build HTML for the Salary Longitudinal Analysis report."""
     db = _get_app().db
-    now = datetime.now().strftime("%B %d, %Y at %I:%M %p")
+    now = datetime.now(timezone(timedelta(hours=-6))).strftime("%B %d, %Y at %I:%M %p")
 
     # ---- Gather data ----
     growth_data = _long_salary_growth(db)
@@ -1749,7 +1749,7 @@ async def custom_salary_report(request: Request, _: None = Depends(require_admin
 
 def _custom_salary_report_html(data: dict, body: dict) -> str:
     """Render the custom salary JSON data as an HTML document for PDF."""
-    now = datetime.now().strftime("%B %d, %Y at %I:%M %p")
+    now = datetime.now(timezone(timedelta(hours=-6))).strftime("%B %d, %Y at %I:%M %p")
     districts = body.get("districts", [])
     years = data.get("years", [])
     latest = data.get("latest_year", "")
@@ -2183,7 +2183,7 @@ def _generate_jobs_insights(district_data, categories, days) -> list[str]:
 
 def _custom_jobs_report_html(data: dict, body: dict) -> str:
     """Render the custom jobs JSON data as an HTML document for PDF."""
-    now = datetime.now().strftime("%B %d, %Y at %I:%M %p")
+    now = datetime.now(timezone(timedelta(hours=-6))).strftime("%B %d, %Y at %I:%M %p")
     categories = body.get("categories", [])
     days = data.get("days", 90)
     district_data = data.get("districts", [])
