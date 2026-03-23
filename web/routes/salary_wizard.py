@@ -980,7 +980,7 @@ async def salary_set_status(
 
 
 @router.post("/api/admin/salary-debug/fix-rules")
-async def admin_fix_rules(request: Request):
+async def admin_fix_rules(request: Request, _: None = Depends(require_admin)):
     """Temp: batch-fix salary_rules fields."""
     body = await request.json()
     district = body.get("district_name", "")
@@ -1046,7 +1046,7 @@ async def admin_fix_rules(request: Request):
 
 
 @router.get("/api/admin/salary-debug/{search}")
-async def admin_salary_debug(search: str, request: Request):
+async def admin_salary_debug(search: str, request: Request, _: None = Depends(require_admin)):
     """Temporary debug endpoint to inspect salary data for a district."""
     db = _get_app().db
     pattern = f"%{search}%"
@@ -1075,7 +1075,7 @@ async def admin_salary_debug(search: str, request: Request):
 
 
 @router.post("/api/admin/salary-debug/merge")
-async def admin_salary_merge(request: Request):
+async def admin_salary_merge(request: Request, _: None = Depends(require_admin)):
     """Merge salary data from variant district names into the canonical name."""
     db = _get_app().db
     body = await request.json()
