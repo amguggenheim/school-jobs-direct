@@ -421,39 +421,6 @@ function jobCardHTML(job) {
     viewBtn = '<a href="' + escapeHTML(job.url) + '" target="_blank" rel="noopener" class="btn btn-sm">View \u2192</a>';
   }
 
-  // JobPosting JSON-LD for SEO
-  var jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "JobPosting",
-    "title": job.title || "Untitled Position",
-    "description": job.description_snippet || ((job.title || "Position") + " at " + (job.district || "school district")),
-    "hiringOrganization": {
-      "@type": "Organization",
-      "name": job.district || ""
-    },
-    "datePosted": job.posted_date || job.first_seen || "",
-    "employmentType": "FULL_TIME"
-  };
-  if (job.url) jsonLd.url = job.url;
-  if (job.closing_date) jsonLd.validThrough = job.closing_date;
-  var addrLocality = '';
-  var addrRegion = 'CO';
-  if (job.city_state) {
-    var parts = job.city_state.split(',');
-    addrLocality = (parts[0] || '').trim();
-    if (parts[1]) addrRegion = parts[1].trim();
-  }
-  jsonLd.jobLocation = {
-    "@type": "Place",
-    "address": {
-      "@type": "PostalAddress",
-      "addressLocality": addrLocality,
-      "addressRegion": addrRegion,
-      "addressCountry": "US"
-    }
-  };
-  var jsonLdTag = '<script type="application/ld+json">' + JSON.stringify(jsonLd) + '<\/script>';
-
   // Line 2: school site — extract building name, show city separately after a divider
   var locationLine = '';
   if (job.location || job.city_state) {
@@ -492,7 +459,6 @@ function jobCardHTML(job) {
 
   return (
     '<article class="job-card ' + categoryClass + '">' +
-      jsonLdTag +
       '<div class="job-card-body">' +
         '<div class="job-card-title">' +
           escapeHTML(job.title || 'Untitled Position') +

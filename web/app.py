@@ -589,8 +589,32 @@ def _build_email_html(
 
 @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def index(request: Request):
-    """Serve the single-page frontend."""
-    return templates.TemplateResponse(request, "index.html", {"base_url": BASE_URL})
+    """Serve the single-page frontend with server-rendered JobPosting JSON-LD."""
+    seo_jobs = []
+    try:
+        all_districts = await run_in_threadpool(db.get_districts, active_only=True)
+        city_state_map = {d["name"]: d.get("city_state", "") for d in all_districts}
+        co_names = [d["name"] for d in all_districts if d.get("region", "") in _CO_REGIONS]
+        jobs = await run_in_threadpool(db.get_all_jobs, region_districts=co_names)
+        for j in jobs:
+            j["city_state"] = city_state_map.get(j.get("district", ""), "")
+        jobs = rank_jobs(jobs, target_count=100)
+        for j in jobs:
+            cs = j.get("city_state", "")
+            parts = cs.split(",") if cs else []
+            seo_jobs.append({
+                "title": j.get("title") or "Untitled Position",
+                "description": j.get("description_snippet") or f"{j.get('title', 'Position')} at {j.get('district', 'school district')}",
+                "district": j.get("district", ""),
+                "url": j.get("url", ""),
+                "datePosted": j.get("posted_date") or j.get("first_seen") or "",
+                "validThrough": j.get("closing_date") or "",
+                "addressLocality": (parts[0].strip() if parts else ""),
+                "addressRegion": (parts[1].strip() if len(parts) > 1 else "CO"),
+            })
+    except Exception:
+        pass  # Degrade gracefully — page works fine without JSON-LD
+    return templates.TemplateResponse(request, "index.html", {"base_url": BASE_URL, "seo_jobs": seo_jobs})
 
 
 @app.get("/favicon.ico", include_in_schema=False)

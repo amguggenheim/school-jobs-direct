@@ -139,6 +139,37 @@
   }
   </script>
 
+  <!-- Server-rendered JobPosting JSON-LD for SEO (visible to crawlers without JS) -->
+  {% if seo_jobs %}
+  <script type="application/ld+json">
+  [{% for job in seo_jobs %}
+    {
+      "@context": "https://schema.org",
+      "@type": "JobPosting",
+      "title": {{ job.title | tojson }},
+      "description": {{ job.description | tojson }},
+      "hiringOrganization": {
+        "@type": "Organization",
+        "name": {{ job.district | tojson }}
+      },
+      "datePosted": {{ job.datePosted | tojson }},
+      "employmentType": "FULL_TIME",
+      {% if job.url %}"url": {{ job.url | tojson }},{% endif %}
+      {% if job.validThrough %}"validThrough": {{ job.validThrough | tojson }},{% endif %}
+      "jobLocation": {
+        "@type": "Place",
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": {{ job.addressLocality | tojson }},
+          "addressRegion": {{ job.addressRegion | tojson }},
+          "addressCountry": "US"
+        }
+      }
+    }{% if not loop.last %},{% endif %}
+  {% endfor %}]
+  </script>
+  {% endif %}
+
   <link rel="dns-prefetch" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
