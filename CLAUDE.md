@@ -151,8 +151,7 @@ Admin uploads a salary schedule PDF → stored in `data/wizard_pdfs/` → sent t
 - `is_non_union`, `hidden_from_calc`, `audit_overrides` are preserved across saves and year changes.
 - Percentage stipends (`_pct` suffix keys) are parsed as float, not silently dropped.
 
-Extraction jobs are tracked in `_extract_jobs: dict[str, dict]` (in-memory, lost on restart).
-CBA search jobs are tracked in `_hunt_jobs: dict[str, dict]` (also in-memory). Both extractors have Cancel buttons in the UI.
+Extraction and CBA search jobs are tracked via `JobTracker` (`web/services/job_tracker.py`) — hybrid in-memory cache with write-through to PostgreSQL. Survives server restarts and Render redeploys. Both extractors have Cancel buttons in the UI.
 
 ---
 
@@ -342,8 +341,7 @@ python3 -m pytest tests/test_scrapers.py -v   # specific file
 ## Known Complexity / Gotchas
 
 - **`app.py` is ~1,650 lines** after extracting routes into `web/routes/`, subscribers into `web/routes/subscribers.py`, and email cron into `web/services/email_cron.py`. Remaining: public pages, scrape triggers, salary calculator, rate limiting.
-- **`_extract_jobs` and `_hunt_jobs`** are plain dicts in process memory. Lost on restart/redeploy. Running salary wizard jobs will show as missing after a deploy.
-- **JobTracker** (`web/services/job_tracker.py`) — hybrid in-memory + Postgres tracker for long-running jobs. On startup, marks orphaned running jobs as "interrupted". Bulk dig jobs track `districts_completed` and can be resumed via `POST /api/admin/bulk-dig/{job_id}/resume`. Check interrupted digs via `GET /api/admin/interrupted-digs`.
+- **JobTracker** (`web/services/job_tracker.py`) — hybrid in-memory + Postgres tracker for all long-running jobs (extraction, CBA hunt, bulk dig). Survives restarts/redeploys. On startup, marks orphaned running jobs as "interrupted". Bulk dig jobs track `districts_completed` and can be resumed via `POST /api/admin/bulk-dig/{job_id}/resume`. Check interrupted digs via `GET /api/admin/interrupted-digs`.
 - **Single Gemini key** — if it's rotated or rate-limited, salary wizard and analytics "Ask" both break simultaneously.
 - **`experience_to_step` vs `max_entry_experience`** — these are mutually exclusive patterns. BVSD uses step-band (no year cap). Most districts use a year cap. Don't set both.
 - **`years_credited` must be snapshotted BEFORE `_apply_experience_to_step()`** — the function returns a step number, not years. The note string must use the pre-conversion value.
