@@ -980,6 +980,12 @@ async function previewAlert() {
   listEl.innerHTML = '<div class="loading-indicator">Loading preview...</div>';
 
   var payload = getAlertPayload();
+  if (!payload.email) {
+    statusEl.textContent = 'Enter your email address above, then preview your matches.';
+    statusEl.className = 'form-status error';
+    statusEl.style.display = 'block';
+    return;
+  }
 
   try {
     var resp = await fetch('/api/preview-alert', {
@@ -1026,7 +1032,8 @@ async function previewAlert() {
     listEl.innerHTML = html;
   } catch (err) {
     console.error('Preview error:', err);
-    statusEl.textContent = 'Error: ' + err.message;
+    var msg = (err && typeof err.message === 'string') ? err.message : 'Preview failed. Please try again.';
+    statusEl.textContent = msg;
     statusEl.className = 'form-status error';
     statusEl.style.display = 'block';
     resultsEl.style.display = 'none';

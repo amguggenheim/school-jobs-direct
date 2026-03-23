@@ -805,14 +805,12 @@ class TestAdminSendStatsEmail:
     HEADERS = {"x-admin-key": _ADMIN_KEY}
 
     def test_succeeds(self, client):
-        import web.app as app_mod
-        with patch.object(app_mod, "send_daily_stats_email"):
+        with patch("web.services.email_cron.send_daily_stats_email"):
             r = client.post("/api/admin/send-stats-email", headers=self.HEADERS)
         assert r.status_code == 200
 
     def test_error_returns_500(self, client):
-        import web.app as app_mod
-        with patch.object(app_mod, "send_daily_stats_email",
+        with patch("web.services.email_cron.send_daily_stats_email",
                           side_effect=Exception("Email fail")):
             r = client.post("/api/admin/send-stats-email", headers=self.HEADERS)
         assert r.status_code == 500
@@ -1171,14 +1169,14 @@ class TestSendStatsEmail:
         assert r.status_code == 403
 
     def test_triggers_email_and_returns_message(self, client):
-        with patch("web.app.send_daily_stats_email") as mock_send:
+        with patch("web.services.email_cron.send_daily_stats_email") as mock_send:
             r = client.post("/api/admin/send-stats-email", headers={"x-admin-key": _ADMIN_KEY})
         assert r.status_code == 200
         assert "sent" in r.json()["message"].lower()
         mock_send.assert_called_once()
 
     def test_email_failure_returns_500(self, client):
-        with patch("web.app.send_daily_stats_email", side_effect=Exception("SMTP error")):
+        with patch("web.services.email_cron.send_daily_stats_email", side_effect=Exception("SMTP error")):
             r = client.post("/api/admin/send-stats-email", headers={"x-admin-key": _ADMIN_KEY})
         assert r.status_code == 500
 
