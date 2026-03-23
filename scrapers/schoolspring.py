@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from urllib.parse import urlparse
 
 from storage.models import JobListing
@@ -29,10 +30,39 @@ class SchoolSpringScraper(BaseScraper):
     """Scraper for SchoolSpring job boards.
 
     SchoolSpring exposes a public REST API that returns job listings as JSON.
-    No browser rendering needed — plain HTTP requests.
+    Falls back to Playwright DOM extraction when the API returns 0 results
+    (some districts have migrated to an SPA that serves empty HTML to
+    non-JS clients).
     """
 
+    requires_browser = True
+
     def fetch_listings(self) -> list[JobListing]:
+        # Try the REST API first — it's fast and lightweight
+        listings = self._fetch_via_api()
+        if listings:
+            return listings
+
+        # API returned 0 results — try Playwright fallback for SPA-only districts
+        logger.warning(
+            "[%s] SchoolSpring API returned 0 results, trying Playwright fallback",
+            self.district_name,
+        )
+        try:
+            return self._fetch_via_playwright()
+        except Exception as e:
+            logger.error(
+                "[%s] SchoolSpring Playwright fallback failed: %s",
+                self.district_name, e,
+            )
+            return []
+
+    # ------------------------------------------------------------------
+    # Primary: REST API
+    # ------------------------------------------------------------------
+
+    def _fetch_via_api(self) -> list[JobListing]:
+        """Fetch listings from the SchoolSpring REST API."""
         # The API identifies the district via Referer/Origin headers
         self.session.headers.update({
             "Referer": self.base_url,
@@ -128,8 +158,116 @@ class SchoolSpringScraper(BaseScraper):
                 "[%s] SchoolSpring pagination incomplete: got %d of %d reported jobs",
                 self.district_name, len(listings), total_records,
             )
-        logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
+        logger.info(f"[{self.district_name}] API found {len(listings)} listings")
         return listings
+
+    # ------------------------------------------------------------------
+    # Fallback: Playwright DOM extraction (SPA districts)
+    # ------------------------------------------------------------------
+
+    def _fetch_via_playwright(self) -> list[JobListing]:
+        """Load the SchoolSpring page in Playwright and extract rendered listings."""
+        context, page = self._get_new_page()
+        try:
+            page.goto(self.base_url, wait_until="networkidle", timeout=45000)
+
+            # Wait for job cards or links to appear in the rendered DOM
+            for selector in [
+                'a[href*="/jobs?jobid="]',
+                'a[href*="/jobs/"]',
+                '.job-listing',
+                '[class*="job"]',
+                'table tr a',
+            ]:
+                try:
+                    page.wait_for_selector(selector, timeout=8000)
+                    break
+                except Exception:
+                    continue
+
+            raw_jobs = page.evaluate("""() => {
+                const results = [];
+                const seen = new Set();
+
+                // SchoolSpring job links contain jobid in the URL
+                for (const link of document.querySelectorAll('a[href*="jobid="], a[href*="/jobs/"]')) {
+                    const url = link.href || '';
+                    if (seen.has(url)) continue;
+                    seen.add(url);
+
+                    // Extract title from link text or nearest heading
+                    let title = link.innerText.trim();
+                    if (!title) {
+                        const heading = link.querySelector('h1, h2, h3, h4, h5, h6');
+                        if (heading) title = heading.innerText.trim();
+                    }
+                    if (!title || title.length < 3) continue;
+
+                    // Try to find location from sibling/parent elements
+                    let location = '';
+                    const parent = link.closest('tr, li, div, article');
+                    if (parent) {
+                        const locEl = parent.querySelector('[class*="location"], [data-field="location"]');
+                        if (locEl) location = locEl.innerText.trim();
+                    }
+
+                    results.push({title, url, location});
+                }
+
+                // Fallback: look for table rows with job-like content
+                if (!results.length) {
+                    for (const row of document.querySelectorAll('table tr')) {
+                        const cells = row.querySelectorAll('td');
+                        if (cells.length < 2) continue;
+                        const link = row.querySelector('a');
+                        if (!link) continue;
+                        const title = cells[0].innerText.trim() || link.innerText.trim();
+                        const url = link.href || '';
+                        if (!title || title.length < 3 || seen.has(url || title)) continue;
+                        seen.add(url || title);
+                        const location = cells.length > 2 ? cells[2].innerText.trim() : '';
+                        results.push({title, url, location});
+                    }
+                }
+
+                return results;
+            }""")
+
+            if not isinstance(raw_jobs, list):
+                logger.warning(
+                    "[%s] Playwright evaluate returned %s",
+                    self.district_name, type(raw_jobs).__name__,
+                )
+                return []
+
+            seen = set()
+            listings = []
+            for job in raw_jobs:
+                if not isinstance(job, dict):
+                    continue
+                title = str(job.get("title", "") or "").strip()
+                url = str(job.get("url", "") or "").strip() or self.base_url
+                key = url if url != self.base_url else title
+                if not title or key in seen:
+                    continue
+                seen.add(key)
+
+                location = str(job.get("location", "") or "").strip()
+
+                listings.append(JobListing(
+                    district=self.district_name,
+                    title=title,
+                    url=url,
+                    location=location,
+                ))
+
+            logger.info(
+                "[%s] Playwright fallback found %d listings",
+                self.district_name, len(listings),
+            )
+            return listings
+        finally:
+            self._safe_close_context(context)
 
     def _get_domain_name(self) -> str:
         """Extract the subdomain prefix for the API domainName parameter.

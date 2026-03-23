@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <rect width="400" height="400" rx="40" fill="#f5f0eb"/>
+  <text x="200" y="215" text-anchor="middle" font-family="Georgia, 'Playfair Display', serif" font-size="72" font-weight="700">
+    <tspan fill="#44403c">One</tspan><tspan fill="#3a5a78">Board</tspan>
+  </text>
+</svg>

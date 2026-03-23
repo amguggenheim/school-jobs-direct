@@ -10,7 +10,6 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
-from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
 from web.routes.jobs import _CO_REGIONS
@@ -21,9 +20,23 @@ logger = logging.getLogger("school_jobs_direct")
 router = APIRouter()
 
 _WEB_DIR = Path(__file__).resolve().parent.parent
-templates = Jinja2Templates(directory=str(_WEB_DIR / "templates"))
+
+
+def _get_templates():
+    """Return the shared Jinja2Templates instance from web.app (has filters + globals)."""
+    import web.app as _app
+    return _app.templates
 
 BASE_URL = os.environ.get("BASE_URL", "https://oneboardk12.com")
+
+
+def _dt_str(val) -> str:
+    """Convert a datetime (or string) to an ISO-format string, or '' if falsy."""
+    if not val:
+        return ""
+    if hasattr(val, "isoformat"):
+        return val.isoformat()
+    return str(val)
 
 
 def _get_db():
@@ -75,14 +88,14 @@ async def index(request: Request):
                 "description": j.get("description_snippet") or f"{j.get('title', 'Position')} at {j.get('district', 'school district')}",
                 "district": j.get("district", ""),
                 "url": j.get("url", ""),
-                "datePosted": j.get("posted_date") or j.get("first_seen") or "",
-                "validThrough": j.get("closing_date") or "",
+                "datePosted": _dt_str(j.get("posted_date") or j.get("first_seen")),
+                "validThrough": _dt_str(j.get("closing_date")),
                 "addressLocality": (parts[0].strip() if parts else ""),
                 "addressRegion": (parts[1].strip() if len(parts) > 1 else "CO"),
             })
     except Exception:
         pass  # Degrade gracefully — page works fine without JSON-LD
-    return templates.TemplateResponse(request, "index.html", {"base_url": BASE_URL, "seo_jobs": seo_jobs})
+    return _get_templates().TemplateResponse(request, "index.html", {"base_url": BASE_URL, "seo_jobs": seo_jobs})
 
 
 @router.get("/favicon.ico", include_in_schema=False)
@@ -274,7 +287,7 @@ async def data_coverage_stats():
 @router.get("/salary-calculator")
 async def salary_calculator_page(request: Request):
     """Serve the salary calculator page."""
-    return templates.TemplateResponse(request, "salary_calculator.html")
+    return _get_templates().TemplateResponse(request, "salary_calculator.html")
 
 
 @router.get("/ethics")
@@ -310,7 +323,7 @@ async def salary_district_page(request: Request, district_slug: str):
             ]
     except Exception:
         other_districts = []
-    return templates.TemplateResponse(request, "salary_district.html", {
+    return _get_templates().TemplateResponse(request, "salary_district.html", {
         "district_name": district_name,
         "district_slug": district_slug,
         "base_url": BASE_URL,
