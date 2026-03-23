@@ -3,14 +3,15 @@ Unit tests for salary utility functions and job title matching.
 
 Covers:
   - utils.salary_utils: apply_experience_to_step, lane_sort_key, parse_filename_hint
-  - storage.postgres_db: _parse_lane, _generate_job_id
+  - storage.postgres_db: _parse_lane, _generate_job_id, resolve_floor_match_lane
   - utils.text_match: matches_any_title, is_excluded, get_exclusion_reason
 
 Run with: pytest tests/test_salary_utils.py
 """
 import pytest
+from unittest.mock import MagicMock, patch
 from utils.salary_utils import apply_experience_to_step, lane_sort_key, parse_filename_hint
-from storage.postgres_db import _parse_lane, _generate_job_id
+from storage.postgres_db import _parse_lane, _generate_job_id, PostgresDB
 from utils.text_match import matches_any_title, is_excluded, get_exclusion_reason
 
 
@@ -447,3 +448,79 @@ class TestColiMath:
             f"Pueblo ${pueblo_salary} (adj ${pueblo_adj}) should beat "
             f"Douglas ${douglas_salary} (adj ${douglas_adj})"
         )
+
+
+# ---------------------------------------------------------------------------
+# resolve_floor_match_lane (from postgres_db)
+# ---------------------------------------------------------------------------
+
+class TestResolveFloorMatchLane:
+    """Tests for floor-match lane resolution with mocked DB cursor."""
+
+    @pytest.fixture(autouse=True)
+    def setup_db(self):
+        """Create a PostgresDB instance with mocked connection pool."""
+        with patch.object(PostgresDB, "__init__", lambda self: None):
+            self.db = PostgresDB()
+            self.mock_cur = MagicMock()
+            self.mock_ctx = MagicMock()
+            self.mock_ctx.__enter__ = MagicMock(return_value=self.mock_cur)
+            self.mock_ctx.__exit__ = MagicMock(return_value=False)
+            self.db._cursor = MagicMock(return_value=self.mock_ctx)
+
+    def test_ba_plus_22_matches_ba_plus_18(self):
+        """BA+22 credits should floor-match to BA+18."""
+        self.mock_cur.fetchone.return_value = ("BA+18",)
+        result = self.db.resolve_floor_match_lane("DPS", "2025-2026", "BA", 22)
+        assert result == "BA+18"
+        # Verify the query passed effective_credits=22
+        call_args = self.mock_cur.execute.call_args
+        assert call_args[0][1] == ("DPS", "2025-2026", "BA", 22)
+
+    def test_ma_plus_50_matches_ma_plus_45(self):
+        """MA+50 credits should floor-match to MA+45."""
+        self.mock_cur.fetchone.return_value = ("MA+45",)
+        result = self.db.resolve_floor_match_lane("JeffCo", "2025-2026", "MA", 50)
+        assert result == "MA+45"
+
+    def test_exact_credit_match(self):
+        """MA+30 credits should match MA+30 exactly."""
+        self.mock_cur.fetchone.return_value = ("MA+30",)
+        result = self.db.resolve_floor_match_lane("DPS", "2025-2026", "MA", 30)
+        assert result == "MA+30"
+
+    def test_phd_with_none_credits(self):
+        """PhD with credits=None should pass effective_credits=0."""
+        self.mock_cur.fetchone.return_value = ("PhD",)
+        result = self.db.resolve_floor_match_lane("BVSD", "2025-2026", "PhD", None)
+        assert result == "PhD"
+        call_args = self.mock_cur.execute.call_args
+        assert call_args[0][1] == ("BVSD", "2025-2026", "PhD", 0)
+
+    def test_no_matching_lane_returns_none(self):
+        """No qualifying lane should return None."""
+        self.mock_cur.fetchone.return_value = None
+        result = self.db.resolve_floor_match_lane("DPS", "2025-2026", "EdD", 10)
+        assert result is None
+
+    def test_zero_credits(self):
+        """BA with 0 credits should match base BA lane."""
+        self.mock_cur.fetchone.return_value = ("BA",)
+        result = self.db.resolve_floor_match_lane("DPS", "2025-2026", "BA", 0)
+        assert result == "BA"
+        call_args = self.mock_cur.execute.call_args
+        assert call_args[0][1] == ("DPS", "2025-2026", "BA", 0)
+
+    def test_ba_with_few_credits_below_first_threshold(self):
+        """BA+5 when lowest lane is BA+15 should fall back to base BA."""
+        self.mock_cur.fetchone.return_value = ("BA",)
+        result = self.db.resolve_floor_match_lane("Aurora", "2025-2026", "BA", 5)
+        assert result == "BA"
+
+    def test_query_uses_correct_sql_structure(self):
+        """Verify the SQL query orders by lane_credits DESC NULLS LAST."""
+        self.mock_cur.fetchone.return_value = ("MA+60",)
+        self.db.resolve_floor_match_lane("Cherry Creek", "2025-2026", "MA", 65)
+        sql = self.mock_cur.execute.call_args[0][0]
+        assert "ORDER BY lane_credits DESC NULLS LAST" in sql
+        assert "LIMIT 1" in sql
