@@ -57,6 +57,9 @@ def _title_case(text: str) -> str:
                         and word.lower() not in _TITLE_NOT_ACRONYMS
                         and word.lower() not in _TITLE_SMALL_WORDS):
                     result.append(word)
+                # Preserve acronym-number combos like ECE-8, PK-5, K-12
+                elif re.match(r'^[A-Z]{1,4}[-][A-Z0-9]+$', word):
+                    result.append(word)
                 else:
                     result.append(word.capitalize())
         else:
@@ -96,8 +99,9 @@ def _clean_title(title: str) -> str:
     # Also strip HTML entity leftovers and control chars
     cleaned = cleaned.replace("\r", "").replace("\n", " ")
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
-    # Normalize ALL CAPS titles to title case
-    if cleaned.isupper():
+    # Normalize ALL CAPS (or mostly-caps) titles to title case
+    alpha = [c for c in cleaned if c.isalpha()]
+    if alpha and sum(1 for c in alpha if c.isupper()) / len(alpha) > 0.5:
         cleaned = _title_case(cleaned)
     return cleaned
 
