@@ -275,8 +275,6 @@ class AppliTrackScraper(BaseScraper):
 
     def _fetch_output_page(self, output_url: str):
         """Fetch Output.asp with redirect protection and extended-timeout retry."""
-        import requests as _requests
-
         # Adaptive retry timeout: 2x the configured timeout (capped at 90s).
         # Large districts (170+ jobs, ~1.5 MB) need more than the default 30s.
         retry_timeout = min(self.timeout * 2, 90)

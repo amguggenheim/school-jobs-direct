@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -716,7 +715,7 @@ def _generate_metro_report() -> str:
 def _html_to_pdf(html_content: str) -> bytes:
     """Convert HTML to PDF using weasyprint."""
     try:
-        from weasyprint import HTML, CSS
+        from weasyprint import HTML
         from io import BytesIO
 
         pdf_bytes = BytesIO()
