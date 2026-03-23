@@ -24,4 +24,5 @@ venv/
 *.swo
 
 .pytest_cache/
+.coverage
 .claude/
