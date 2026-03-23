@@ -226,7 +226,7 @@ school-jobs-direct/
 │       ├── admin_dashboard.html     # Admin panel
 │       └── ...
 │
-├── tests/                           # 1,690 pytest tests
+├── tests/                           # 1,902 pytest tests
 ├── Dockerfile                       # Production container
 ├── render.yaml                      # Render.com deployment
 ├── requirements.txt                 # Python dependencies
@@ -345,10 +345,8 @@ playwright install chromium
 ### 2. Database Setup
 
 ```sql
--- Create database
+-- Create database (tables auto-created on first startup via _create_tables())
 CREATE DATABASE schooljobs;
-
--- Run migrations (tables created on first startup)
 ```
 
 ### 3. Environment Configuration
@@ -485,7 +483,7 @@ CREATE TABLE scrape_runs (
 ## 🧪 Testing
 
 ```bash
-# Run full test suite (1,690 tests)
+# Run full test suite (1,902 tests)
 python3 -m pytest tests/ -q
 
 # Run specific test file
@@ -501,12 +499,16 @@ curl -X POST http://localhost:8000/api/calculate-salary \
 
 ## 🔐 Security
 
-- **API Keys**: Admin endpoints require `ADMIN_API_KEY` (header `X-Admin-Key` or `?key=` query param)
+- **Authentication**: Admin endpoints require `ADMIN_API_KEY` via `X-Admin-Key` header (timing-safe `secrets.compare_digest()`)
 - **Rate Limiting**: 4-tier in-memory token bucket — `read` 60/min, `calc` 30/min, `write` 15/min, `sensitive` 5/min
+- **Security Headers**: `Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`
 - **HTTPS Enforced**: Automatic redirect in production
-- **SQL Injection**: All queries use parameterized statements
-- **Email Validation**: RFC 5322 compliant validation
-- **Input Sanitization**: All user inputs sanitized before processing; contact form escaped with `html.escape()`
+- **SQL Injection**: 100% parameterized queries throughout
+- **XSS Prevention**: `esc()` escapes all 5 HTML special chars; Jinja2 auto-escaping on templates
+- **SSRF Protection**: URL proxy validates scheme, resolves hostname, blocks private/loopback IPs
+- **Input Validation**: Pydantic models with size limits, email format checks, enum constraints on all public endpoints
+- **File Uploads**: PDF type validation (extension + magic bytes), 20MB size limit, disk space check
+- **Error Handling**: Public endpoints return generic messages; admin endpoints include details for debugging
 - **Real IP**: Uses `X-Forwarded-For` header behind Render proxy
 
 ---
@@ -619,22 +621,23 @@ Proprietary - All Rights Reserved
 
 ## 🔄 Recent Updates
 
+- **Mar 22 2026**: Security hardening — CSP header, `esc()` single-quote escaping, error info leakage fix, unprotected admin endpoint fix
+- **Mar 22 2026**: Frontend hardening — polling race guards, tooltip consolidation + Escape key, localStorage try/catch, dead code removal
+- **Mar 22 2026**: Server-side JobPosting JSON-LD for Google for Jobs integration (replaces client-side JS generation)
+- **Mar 22 2026**: Title normalization — mostly-caps titles auto-corrected, preserves acronyms (ECE-8, PK-5, K-12)
+- **Mar 22 2026**: Test coverage expanded to 1,902 tests — `resolve_floor_match_lane` + Gemini extraction fully covered
+- **Mar 22 2026**: Dead code cleanup — vulture audit removed unused imports, stale migrations directory
 - **Mar 13 2026**: Finalsite resource-manager PDF detection — unlocked Cherry Creek (28 PDFs), Jeffco, Greeley, Harrison, Mapleton, Englewood, Eagle County, Summit. 142 new PDFs in one run.
-- **Mar 13 2026**: Scorer fixes — removed "classified" URL kill word (was nuking Classified Salary Schedules), added "job description" kill. Academy SD 20 Classified went from score 95 → 1095.
-- **Mar 13 2026**: LLM scorer (Gemini) for borderline candidates — correctly rejects Climate Surveys, Salary Calculators, Payroll Dates while promoting Teacher Placement Schedules.
-- **Mar 13 2026**: Fixed 12 bad HR URLs — Steamboat Springs was crawling city website, Greeley had raw file URL, D11 had stale path, etc.
-- **Mar 13 2026**: Vault reorg script — reads PDF content to classify opaque UUID filenames into salary/cba year folders.
-- **Mar 2026**: HR/salary URL discovery — `hr_salary_url` column lets direct scraper skip homepage and start from verified salary page.
-- **Mar 2026**: Playwright rendering — fallback for Finalsite JS-heavy pages.
+- **Mar 13 2026**: LLM scorer (Gemini) for borderline candidates — correctly rejects Climate Surveys while promoting Teacher Placement Schedules.
 - **Mar 2026**: AI diagnostic bot — Gemini diagnoses circuit-broken scrapers and emails admin
 - **Mar 2026**: Self-healing scrapers — circuit-broken districts auto-retry every 24h, auto-clear on recovery
 - **Mar 2026**: AppliTrack hardening — browser-like headers, redirect protection, batch DOM extraction
-- **Mar 2026**: Artemis bulk dig resume — interrupted digs survive Render redeploys
 - **Mar 2026**: NCTQ scraper added to Artemis (5 Colorado districts)
 - **Feb 2026**: Salary validation layer, multi-district comparison, analytics dashboard
 
 ---
 
-**Last Updated**: March 13, 2026
-**Version**: 1.7.0
+**Last Updated**: March 22, 2026
+**Version**: 1.8.0
+**Tests**: 1,902
 **Vault**: 410+ PDFs across 41 Colorado districts

@@ -12,7 +12,7 @@ Hosted on Render.com (Docker + PostgreSQL). Production on main branch. Local sta
 
 - **Do not refactor and add features at the same time.** Fix bugs in isolation. Add features in isolation.
 - **Run the test suite after every non-trivial change.** `cd /path/to/project && python -m pytest tests/ -q`
-- **1,894+ tests, all must pass.** If a test breaks, fix it before shipping.
+- **1,902+ tests, all must pass.** If a test breaks, fix it before shipping.
 - **app.py is ~1,650 lines** after extracting routes, subscribers, and email cron into separate modules.
 - **No over-engineering.** Don't add abstractions for one-time use. Don't add error handling for scenarios that can't happen.
 
@@ -73,7 +73,7 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `config/job_titles.txt` | Category patterns + exclusions (lines starting with `!`) |
 | `config/district_registry.yaml` | All districts: name, URL, scraper type, region |
 | `data/*.csv` | Salary schedule CSVs (one per district) |
-| `tests/` | 1,894 pytest tests |
+| `tests/` | 1,902 pytest tests |
 
 ---
 
@@ -240,6 +240,17 @@ Four tiers, enforced via in-memory token bucket middleware:
 | `write` | `/api/subscribers`, `/api/contact` | 15/min |
 | `sensitive` | `/api/preview-alert`, `/api/test-alert` | 5/min |
 
+## Security
+
+- **Auth**: `ADMIN_API_KEY` via `secrets.compare_digest()` (timing-safe). All admin routes use `Depends(require_admin)`.
+- **SQL**: 100% parameterized queries (`%s` placeholders). f-strings only interpolate SQL structure (column names, keywords), never user values.
+- **XSS**: Frontend `esc()` escapes all 5 HTML special chars (`& < > " '`). `escapeHTML()` in public JS uses `textContent`/`innerHTML`. Jinja2 auto-escaping on all templates.
+- **Security headers**: `X-Frame-Options`, `X-Content-Type-Options: nosniff`, `Strict-Transport-Security`, `Referrer-Policy`, `Content-Security-Policy` (allows self + Google Fonts + Leaflet CDN + Ko-fi).
+- **SSRF protection**: `/api/admin/proxy-pdf` validates scheme (http/https only), resolves hostname, blocks private IPs / loopback / link-local / multicast.
+- **Input validation**: Pydantic models on all public endpoints with size limits, email format checks, enum constraints.
+- **Error handling**: Public endpoints return generic error messages. Admin endpoints include exception details for debugging. All errors logged server-side.
+- **File uploads**: PDF type validation (extension + magic bytes), 20MB size limit, disk space check (200MB free).
+
 ---
 
 ## Email
@@ -304,7 +315,7 @@ The scraper cron will NOT run locally unless `RUN_SCRAPER=true`. Safe to omit.
 ## Testing
 
 ```bash
-python3 -m pytest tests/ -q        # all 1,690 tests
+python3 -m pytest tests/ -q        # all 1,902 tests
 python3 -m pytest tests/ -v        # verbose
 python3 -m pytest tests/test_scrapers.py -v   # specific file
 ```
@@ -319,12 +330,12 @@ python3 -m pytest tests/test_scrapers.py -v   # specific file
 | `test_email_services.py` | Email generation, subscriber matching, digest formatting |
 | `test_salary_validator.py` | Salary sanity bound checks |
 | `test_scrape_orchestrator.py` | Orchestrator dedup + upsert logic |
-| `test_salary_utils.py` | Step-band conversion, lane sort, filename parsing, title categorization |
+| `test_salary_utils.py` | Step-band conversion, lane sort, filename parsing, title categorization, resolve_floor_match_lane |
 | `test_app_helpers.py` | App helper functions |
 | `test_oracle_hcm.py` | Oracle HCM scraper |
 | `test_api_endpoints.py` | API endpoint integration tests |
 
-**Remaining gaps**: Gemini extraction (5% coverage), `resolve_floor_match_lane()` (requires live DB).
+**Test coverage is comprehensive.** Gemini extraction has 101 tests (mocked API). `resolve_floor_match_lane()` has 8 tests (mocked cursor). No significant gaps remain.
 
 ---
 
@@ -412,6 +423,8 @@ Workflow: commit → push to staging (`git push origin main:staging`) or test on
 - Sitemap at `/sitemap.xml` includes all pages + per-district salary ghost pages
 - Titles/descriptions focus on "Colorado Teacher Salary Comparison"
 - FAQPage structured data for rich snippets
+- **JobPosting JSON-LD** — server-side rendered in `index.html` (not client-side JS) so Googlebot sees it without executing JavaScript. Includes `description`, `jobLocation` (with `addressCountry: US`), `validThrough`, and `hiringOrganization`. Feeds Google for Jobs integration.
+- **Title normalization** — ALL CAPS and mostly-caps titles (>50% uppercase) are auto-converted to title case via `_clean_title()`. Preserves acronyms (ECE, STEM, IB) and acronym-number combos (ECE-8, PK-5, K-12).
 
 ---
 

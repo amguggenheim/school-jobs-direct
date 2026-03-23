@@ -1,7 +1,7 @@
 # OneBoard K12 — Technical Handoff Document
 
-**Last Updated**: March 10, 2026
-**Version**: 1.6.0
+**Last Updated**: March 22, 2026
+**Version**: 1.8.0
 **Production**: [oneboardk12.com](https://oneboardk12.com)
 **Staging**: [school-jobs-staging.onrender.com](https://school-jobs-staging.onrender.com)
 **Repo**: [github.com/oneboardjobs/School-Jobs-Direct](https://github.com/oneboardjobs/School-Jobs-Direct)
@@ -223,7 +223,7 @@ school-jobs-direct/
 │   ├── import_all_salaries.py          # Batch import all salary CSVs
 │   └── tag_districts.py               # Tag districts in DB before Artemis run
 │
-└── tests/                              # 1,690 pytest tests (69% coverage)
+└── tests/                              # 1,902 pytest tests (69% coverage)
     ├── test_scrapers.py                # Scraper HTML parsing for all ATS platforms
     ├── test_app_routes.py              # 33 route tests + salary calc + ROI
     ├── test_salary_wizard.py           # Salary wizard CRUD
@@ -845,22 +845,41 @@ Render proxy obscures client IP. Always use:
 ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or request.client.host
 ```
 
+### Security Headers
+
+All responses include: `Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
+
 ### SQL Injection Prevention
 
-All queries use parameterized statements (`%s` placeholders, never f-strings).
+All queries use parameterized statements (`%s` placeholders). f-strings only interpolate SQL structure (column names, keywords), never user values.
+
+### XSS Prevention
+
+- Frontend `esc()` escapes all 5 HTML special chars (`& < > " '`)
+- `escapeHTML()` in public JS uses `textContent`/`innerHTML`
+- Jinja2 auto-escaping on all templates
 
 ### Input Sanitization
 
 - Contact form: `html.escape()` before email body
 - PDF keys: hex-only validation (`[0-9a-f]{32}`)
 - District names: validated against DB entries
+- Pydantic models on all public endpoints with size limits, email format checks, enum constraints
+
+### SSRF Protection
+
+`/api/admin/proxy-pdf` validates scheme (http/https only), resolves hostname, blocks private IPs / loopback / link-local / multicast.
+
+### Error Handling
+
+Public endpoints return generic error messages. Admin endpoints include exception details for debugging. All errors logged server-side.
 
 ---
 
 ## Testing
 
 ```bash
-python3 -m pytest tests/ -q          # All 1,690 tests (~19s)
+python3 -m pytest tests/ -q          # All 1,902 tests (~60s)
 python3 -m pytest tests/ -v          # Verbose
 python3 -m pytest tests/test_scrapers.py -v   # Specific file
 ```
