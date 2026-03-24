@@ -9,6 +9,7 @@ import hashlib
 import logging
 import os
 import time as _time
+import uuid
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -152,8 +153,20 @@ def register_middleware(app: FastAPI, db) -> None:
 
     @app.middleware("http")
     async def log_pageviews(request: Request, call_next):
-        """Log page views for analytics."""
+        """Log page views and set visitor cookie for return-visit tracking."""
         response = await call_next(request)
+
+        # Set visitor cookie if missing (random UUID, 2-year expiry, no personal data)
+        visitor_id = request.cookies.get("ob_vid", "")
+        if not visitor_id:
+            visitor_id = uuid.uuid4().hex[:16]
+            response.set_cookie(
+                "ob_vid", visitor_id,
+                max_age=63072000,  # 2 years
+                httponly=True,
+                samesite="lax",
+                secure=request.headers.get("x-forwarded-proto") == "https",
+            )
 
         _TRACKED_PATHS = {"/", "/index.html", "/salary-calculator"}
         if (response.status_code == 200 and
@@ -167,7 +180,7 @@ def register_middleware(app: FastAPI, db) -> None:
                 ip_hash = hashlib.sha256(client_ip.encode()).hexdigest()[:16]
                 user_agent = request.headers.get("user-agent", "")[:500]
 
-                await run_in_threadpool(db.log_pageview, request.url.path, ip_hash, user_agent)
+                await run_in_threadpool(db.log_pageview, request.url.path, ip_hash, user_agent, visitor_id)
             except Exception as e:
                 logger.error(f"Failed to log pageview: {e}")
 

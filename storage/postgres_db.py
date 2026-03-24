@@ -162,7 +162,8 @@ CREATE TABLE IF NOT EXISTS pageviews (
     visited_at      TIMESTAMP DEFAULT NOW(),
     path            TEXT DEFAULT '/',
     ip_hash         TEXT,
-    user_agent      TEXT
+    user_agent      TEXT,
+    visitor_id      TEXT
 );
 
 CREATE TABLE IF NOT EXISTS salary_schedules (
@@ -209,6 +210,7 @@ CREATE INDEX IF NOT EXISTS idx_jobs_first_seen ON jobs (first_seen);
 CREATE INDEX IF NOT EXISTS idx_scrape_runs_district_time ON scrape_runs (district, run_time DESC);
 CREATE INDEX IF NOT EXISTS idx_pageviews_date ON pageviews(visited_at);
 CREATE INDEX IF NOT EXISTS idx_pageviews_ip ON pageviews(ip_hash);
+CREATE INDEX IF NOT EXISTS idx_pageviews_visitor ON pageviews(visitor_id);
 CREATE INDEX IF NOT EXISTS idx_salary_schedules_district ON salary_schedules(district_name, school_year);
 CREATE INDEX IF NOT EXISTS idx_salary_schedules_sort ON salary_schedules(district_name, education_lane, experience_years);
 CREATE INDEX IF NOT EXISTS idx_salary_history_district ON salary_history (district_name, imported_at DESC);
@@ -805,6 +807,10 @@ class PostgresDB:
             cur.execute("""
                 ALTER TABLE pageviews
                 ADD COLUMN IF NOT EXISTS time_on_page_seconds INTEGER;
+            """)
+            cur.execute("""
+                ALTER TABLE pageviews
+                ADD COLUMN IF NOT EXISTS visitor_id TEXT;
             """)
 
         logger.info("Database tables verified / created.")
@@ -1864,12 +1870,12 @@ class PostgresDB:
     # Analytics / Page Views
     # ------------------------------------------------------------------
 
-    def log_pageview(self, path: str, ip_hash: str, user_agent: str = "") -> None:
+    def log_pageview(self, path: str, ip_hash: str, user_agent: str = "", visitor_id: str = "") -> None:
         """Log a page view."""
         with self._cursor() as cur:
             cur.execute(
-                "INSERT INTO pageviews (path, ip_hash, user_agent) VALUES (%s, %s, %s)",
-                (path, ip_hash, user_agent[:500])  # Truncate user agent
+                "INSERT INTO pageviews (path, ip_hash, user_agent, visitor_id) VALUES (%s, %s, %s, %s)",
+                (path, ip_hash, user_agent[:500], visitor_id or None)
             )
 
     def log_time_on_page(self, path: str, ip_hash: str, seconds: int) -> None:
@@ -1958,9 +1964,51 @@ class PostgresDB:
                 for row in cur.fetchall()
             ]
 
+            # Return visitor stats (cookie-based visitor_id)
+            cur.execute(
+                f"""SELECT COUNT(DISTINCT visitor_id) FROM pageviews
+                    WHERE visited_at >= NOW() - INTERVAL '%s days'
+                    AND visitor_id IS NOT NULL {exclude_clause}""",
+                params(days),
+            )
+            unique_cookie_visitors = cur.fetchone()[0]
+
+            cur.execute(
+                f"""SELECT COUNT(*) FROM (
+                        SELECT visitor_id FROM pageviews
+                        WHERE visited_at >= NOW() - INTERVAL '%s days'
+                        AND visitor_id IS NOT NULL {exclude_clause}
+                        GROUP BY visitor_id
+                        HAVING COUNT(DISTINCT DATE(visited_at)) > 1
+                    ) t""",
+                params(days),
+            )
+            return_visitors = cur.fetchone()[0]
+
+            # Frequency breakdown: how many visitors came N distinct days
+            cur.execute(
+                f"""SELECT visit_days, COUNT(*) AS visitors FROM (
+                        SELECT visitor_id, COUNT(DISTINCT DATE(visited_at)) AS visit_days
+                        FROM pageviews
+                        WHERE visited_at >= NOW() - INTERVAL '%s days'
+                        AND visitor_id IS NOT NULL {exclude_clause}
+                        GROUP BY visitor_id
+                    ) t
+                    GROUP BY visit_days
+                    ORDER BY visit_days""",
+                params(days),
+            )
+            visit_frequency = [
+                {"days": row[0], "visitors": row[1]}
+                for row in cur.fetchall()
+            ]
+
             return {
                 'total_pageviews': total_views,
                 'unique_visitors': unique_visitors,
+                'unique_cookie_visitors': unique_cookie_visitors,
+                'return_visitors': return_visitors,
+                'visit_frequency': visit_frequency,
                 'avg_time_on_page_seconds': avg_time,
                 'daily_stats': daily_stats,
                 'page_stats': page_stats,
