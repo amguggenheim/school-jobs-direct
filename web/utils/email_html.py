@@ -71,10 +71,13 @@ def _build_email_html(
         '<table width="600" cellpadding="0" cellspacing="0" '
         'style="max-width:600px;width:100%;background:#ffffff;border-radius:10px;'
         'overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,0.08);">'
-        # Header bar
-        "<tr><td style=\"background:#3a5a78;padding:24px 28px;text-align:center;\">"
-        f'<img src="{BASE_URL}/static/logo-oneboard.png" alt="OneBoard" '
-        'width="180" height="48" border="0" style="display:block;margin:0 auto;">'
+        # Header bar — text logo matching site navbar
+        '<tr><td style="background:#ffffff;padding:24px 28px;text-align:center;'
+        'border-bottom:1px solid #e9ecef;">'
+        '<span style="font-family:Georgia,serif;font-size:24px;font-weight:700;'
+        'color:#241f1c;">One</span>'
+        '<span style="font-family:Georgia,serif;font-size:24px;font-weight:700;'
+        'color:#3a5a78;">Board</span>'
         "</td></tr>"
         # Title + intro
         f"<tr><td style=\"padding:28px 28px 12px;\">"
