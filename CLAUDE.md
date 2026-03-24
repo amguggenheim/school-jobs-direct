@@ -12,8 +12,8 @@ Hosted on Render.com (Docker + PostgreSQL). Production on main branch. Local sta
 
 - **Do not refactor and add features at the same time.** Fix bugs in isolation. Add features in isolation.
 - **Run the test suite after every non-trivial change.** `cd /path/to/project && python -m pytest tests/ -q`
-- **1,902+ tests, all must pass.** If a test breaks, fix it before shipping.
-- **app.py is ~1,650 lines** after extracting routes, subscribers, and email cron into separate modules.
+- **1,919+ tests, all must pass.** If a test breaks, fix it before shipping.
+- **app.py is ~300 lines** — pure wiring (imports, DB init, router includes, middleware, templates).
 - **No over-engineering.** Don't add abstractions for one-time use. Don't add error handling for scenarios that can't happen.
 
 ---
@@ -43,7 +43,11 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 
 | Path | Purpose |
 |------|---------|
-| `web/app.py` | Core FastAPI app: public pages, scrape triggers, salary calc (~1,650 lines) |
+| `web/app.py` | FastAPI app wiring: imports, DB init, router includes, middleware, templates (~300 lines) |
+| `web/lifecycle.py` | Background jobs, startup/shutdown, district seeding, scheduler config |
+| `web/middleware.py` | Rate limiting, redirects, security headers, pageview logging, exception handler |
+| `web/routes/public.py` | Public pages: homepage, salary calculator, sitemap, robots.txt, SEO routes |
+| `web/routes/admin.py` | Admin dashboard pages, stats API, scrape test, salary import |
 | `web/routes/subscribers.py` | Subscriber CRUD, contact form, district request routes |
 | `web/services/email_cron.py` | Scheduled email jobs: subscriber alerts + daily admin stats |
 | `web/routes/scrape_audit.py` | Scrape audit admin routes (health, audit, status, trigger, rescrape, dismiss, enable) |
@@ -340,7 +344,7 @@ python3 -m pytest tests/test_scrapers.py -v   # specific file
 
 ## Known Complexity / Gotchas
 
-- **`app.py` is ~1,650 lines** after extracting routes into `web/routes/`, subscribers into `web/routes/subscribers.py`, and email cron into `web/services/email_cron.py`. Remaining: public pages, scrape triggers, salary calculator, rate limiting.
+- **`app.py` is ~300 lines** — pure wiring after full extraction. All logic lives in `web/routes/`, `web/middleware.py`, and `web/lifecycle.py`. Module-level `__getattr__` proxies `_last_scrape_result`, `_last_scrape_timestamp`, and `_scrape_running` from `web.lifecycle` for `scrape_audit.py` compatibility.
 - **JobTracker** (`web/services/job_tracker.py`) — hybrid in-memory + Postgres tracker for all long-running jobs (extraction, CBA hunt, bulk dig). Survives restarts/redeploys. On startup, marks orphaned running jobs as "interrupted". Bulk dig jobs track `districts_completed` and can be resumed via `POST /api/admin/bulk-dig/{job_id}/resume`. Check interrupted digs via `GET /api/admin/interrupted-digs`.
 - **Single Gemini key** — if it's rotated or rate-limited, salary wizard and analytics "Ask" both break simultaneously.
 - **`experience_to_step` vs `max_entry_experience`** — these are mutually exclusive patterns. BVSD uses step-band (no year cap). Most districts use a year cap. Don't set both.
