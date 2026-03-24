@@ -1,5 +1,8 @@
 FROM python:3.11-slim
 
+# Create non-root user early so Playwright installs to their home
+RUN useradd -m -u 1000 appuser
+
 # Install system dependencies for Playwright
 RUN apt-get update && apt-get install -y \
     wget \
@@ -12,15 +15,13 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Install Playwright and Chromium
-RUN playwright install chromium && playwright install-deps chromium
+# Install Playwright system deps as root, then browser as appuser
+RUN playwright install-deps chromium
+USER appuser
+RUN playwright install chromium
 
 # Copy application code
-COPY . .
-
-# Run as non-root user
-RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
-USER appuser
+COPY --chown=appuser:appuser . .
 
 # Expose port
 EXPOSE 10000
