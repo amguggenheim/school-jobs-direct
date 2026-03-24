@@ -1,15 +1,11 @@
 """OneBoard - FastAPI web application for K-12 school district job board."""
 from __future__ import annotations
 
-import json
 import logging
 import os
 import sys
-import threading
 import time as _time
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, List, Optional
 
 # Ensure project root is on sys.path so we can import sibling packages.
 _PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
@@ -17,14 +13,12 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from contextlib import asynccontextmanager
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-
-from starlette.concurrency import run_in_threadpool
 
 from storage.postgres_db import PostgresDB
 
@@ -154,56 +148,32 @@ def _normalize_district_name(district_name: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Last scrape result (in-memory, for admin audit dashboard)
+# Background jobs, startup/shutdown — extracted to web/lifecycle.py
 # ---------------------------------------------------------------------------
-_last_scrape_result: Optional[ScrapeResult] = None
-_last_scrape_timestamp: Optional[str] = None
+import web.lifecycle as _lifecycle  # noqa: E402
+_lifecycle.init(db, _scrape_orchestrator, _email_service, job_tracker)
+
+# Re-export for scrape_audit.py which accesses these via `app._last_scrape_result` etc.
+_scrape_result_to_dict = _lifecycle._scrape_result_to_dict
+_dict_to_scrape_result = _lifecycle._dict_to_scrape_result
+run_scrape = _lifecycle.run_scrape
+seed_districts_from_yaml = _lifecycle.seed_districts_from_yaml
 
 
-def _scrape_result_to_dict(result: ScrapeResult, timestamp: Optional[str] = None) -> dict:
-    """Serialize a ScrapeResult to a JSON-safe dict."""
-    return {
-        "timestamp": timestamp,
-        "total_new_jobs": result.total_new_jobs,
-        "excluded_jobs": [list(x) for x in result.excluded_jobs],
-        "missing_location_jobs": [list(x) for x in result.missing_location_jobs],
-        "zero_job_districts": result.zero_job_districts,
-        "district_job_counts": result.district_job_counts,
-        "district_scrapers": result.district_scrapers,
-        "stale_districts": [list(x) for x in result.stale_districts],
-        "auto_disabled_districts": result.auto_disabled_districts,
-        "url_updated_districts": [list(x) for x in result.url_updated_districts],
-        "prev_counts": result.prev_counts,
-        "district_errors": result.district_errors,
-        "skipped_districts": result.skipped_districts,
-    }
-
-
-def _dict_to_scrape_result(data: dict):
-    """Reconstruct a ScrapeResult from a persisted dict."""
-    result = ScrapeResult()
-    result.total_new_jobs = data.get("total_new_jobs", 0)
-    result.excluded_jobs = [tuple(x) for x in data.get("excluded_jobs", [])]
-    result.missing_location_jobs = [tuple(x) for x in data.get("missing_location_jobs", [])]
-    result.zero_job_districts = data.get("zero_job_districts", [])
-    result.district_job_counts = data.get("district_job_counts", {})
-    result.district_scrapers = data.get("district_scrapers", {})
-    result.stale_districts = [tuple(x) for x in data.get("stale_districts", [])]
-    result.auto_disabled_districts = data.get("auto_disabled_districts", [])
-    result.url_updated_districts = [tuple(x) for x in data.get("url_updated_districts", [])]
-    result.prev_counts = data.get("prev_counts", {})
-    result.district_errors = data.get("district_errors", {})
-    result.skipped_districts = data.get("skipped_districts", [])
-    return result
+def __getattr__(name: str):
+    """Proxy lifecycle state so `app._last_scrape_result` etc. work transparently."""
+    if name in ("_last_scrape_result", "_last_scrape_timestamp", "_scrape_running"):
+        return getattr(_lifecycle, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # ---------------------------------------------------------------------------
 # FastAPI application
 # ---------------------------------------------------------------------------
 @asynccontextmanager
-async def _lifespan(app: FastAPI):
-    await _startup_event()
+async def _lifespan(app_instance: FastAPI):
+    await _lifecycle.startup_event()
     yield
-    await _shutdown_event()
+    await _lifecycle.shutdown_event()
 
 app = FastAPI(title="OneBoard", version="1.0.0", lifespan=_lifespan)
 app.include_router(_salary_router)
@@ -326,448 +296,5 @@ app.include_router(_admin_router)
 from web.auth import require_admin  # noqa: E402 — FastAPI Depends() auth guard
 
 
-# =============================================================================
-# ### BACKGROUND JOBS & STARTUP ###
-# APScheduler cron jobs: scrape, exclusion audit, subscriber emails, stats email.
-# on_event("startup"): DB init, district seed, scheduler launch.
-# on_event("shutdown"): graceful scheduler stop.
-# =============================================================================
-
-# ---------------------------------------------------------------------------
-# Seed districts from YAML on startup
-# ---------------------------------------------------------------------------
-
-def _load_artemis_csv() -> dict[str, dict]:
-    """Load colorado_districts.csv into {lowercase_name: {domain, boarddocs_url, ...}}.
-
-    Used during seeding to merge Artemis portal URLs into the unified districts table.
-    """
-    import csv as _csv
-    csv_path = Path(_PROJECT_ROOT) / "data" / "colorado_districts.csv"
-    if not csv_path.exists():
-        return {}
-    result: dict[str, dict] = {}
-    with open(csv_path, newline="", encoding="utf-8") as f:
-        for row in _csv.DictReader(f):
-            name = (row.get("district") or "").strip()
-            if not name:
-                continue
-            result[name.lower()] = {
-                "domain": (row.get("domain") or "").strip(),
-                "boarddocs_url": (row.get("boarddocs_url") or "").strip(),
-                "diligent_url": (row.get("diligent_url") or "").strip(),
-                "boardbook_url": (row.get("boardbook_url") or "").strip(),
-                "website_url": (row.get("website_url") or "").strip(),
-            }
-    return result
-
-
-# Explicit CSV→YAML name alias map for _match_csv_portal().
-# Canonical copy lives in scripts/hydrate_districts.py — keep in sync.
-from config.district_aliases import CSV_TO_YAML_NAME as _CSV_TO_YAML_NAME
-
-
-def _match_csv_portal(name: str, csv_data: dict[str, dict]) -> dict:
-    """Match a YAML district name to CSV portal data.  Returns portal dict or empty.
-
-    Uses the explicit alias map rather than substring matching, which could
-    silently cross-match similar names (e.g. "Pueblo City Schools" matching
-    "Pueblo County School District").
-    """
-    nl = name.lower()
-    # Exact match (YAML name already lowercase in csv_data)
-    if nl in csv_data:
-        return csv_data[nl]
-    # Reverse alias lookup: find CSV names that map to this YAML name
-    for csv_lower, yaml_canonical in _CSV_TO_YAML_NAME.items():
-        if yaml_canonical == name and csv_lower in csv_data:
-            return csv_data[csv_lower]
-    return {}
-
-
-def _infer_portal_type(portal: dict) -> str:
-    """Infer board meeting portal type from URLs."""
-    if portal.get("boarddocs_url"):
-        return "boarddocs"
-    if portal.get("diligent_url"):
-        return "diligent"
-    if portal.get("boardbook_url"):
-        return "boardbook"
-    return ""
-
-
-def seed_districts_from_yaml() -> None:
-    """Load district_registry.yaml + colorado_districts.csv and upsert into Postgres.
-
-    YAML provides scraper config (all regions). CSV provides Artemis portal URLs
-    (Colorado only). Both are merged into the unified districts table.
-    """
-    from utils.config_loader import load_yaml
-
-    config_dir = Path(_PROJECT_ROOT) / "config"
-    registry_path = config_dir / "district_registry.yaml"
-    if not registry_path.exists():
-        logger.warning("No district_registry.yaml found; skipping seed.")
-        return
-
-    registry = load_yaml(str(registry_path))
-    all_districts = registry.get("districts", {})
-
-    # Load CSV portal data for merging
-    csv_data = _load_artemis_csv()
-
-    count = 0
-    for name, info in all_districts.items():
-        is_active = info.get("active", True)
-
-        # Merge portal URLs from CSV if available
-        portal = _match_csv_portal(name, csv_data)
-
-        added = db.add_district(
-            name=name,
-            region=info.get("region", ""),
-            url=info.get("url", ""),
-            scraper=info.get("scraper", "generic_html"),
-            notes=info.get("notes", ""),
-            city_state=info.get("city_state", ""),
-            domain=portal.get("domain", ""),
-            boarddocs_url=portal.get("boarddocs_url", ""),
-            diligent_url=portal.get("diligent_url", ""),
-            boardbook_url=portal.get("boardbook_url", ""),
-            website_url=portal.get("website_url", ""),
-            portal_type=_infer_portal_type(portal),
-        )
-        if added:
-            count += 1
-
-        # Sync active status from YAML
-        db.set_district_active(name, is_active)
-
-    if count:
-        logger.info("Seeded %d new districts from YAML.", count)
-
-    # Validate AppliTrack URLs — catch misconfigured districts early
-    _validate_applitrack_urls(all_districts)
-
-
-def _validate_applitrack_urls(all_districts: dict) -> None:
-    """Warn on AppliTrack districts whose URL doesn't look like an AppliTrack endpoint."""
-    _VALID_DOMAINS = {"applitrack.com", "generalasp.com", "phl.applitrack.com"}
-    for name, info in all_districts.items():
-        if info.get("scraper") != "applitrack":
-            continue
-        url = info.get("url", "")
-        from urllib.parse import urlparse
-        parsed = urlparse(url)
-        domain = parsed.netloc.lower()
-        if not any(domain == d or domain.endswith("." + d) for d in _VALID_DOMAINS):
-            logger.warning(
-                "MISCONFIGURED: %s has scraper=applitrack but URL '%s' "
-                "doesn't point to an AppliTrack domain. Jobs will likely fail.",
-                name, url,
-            )
-
-
-# ---------------------------------------------------------------------------
-# Background scraper
-# ---------------------------------------------------------------------------
-
-def purge_excluded_jobs() -> None:
-    """Delete any existing jobs that match current exclusion terms.
-
-    Respects the allowlist so jobs like 'instructional coach' aren't
-    purged even though 'coach' is an exclusion term.
-    """
-    from utils.config_loader import load_job_titles
-    from utils.text_match import _ALLOWLIST
-
-    config_dir = Path(_PROJECT_ROOT) / "config"
-    title_patterns = load_job_titles(str(config_dir / "job_titles.txt"))
-    exclusions = title_patterns.get("_exclusions", [])
-
-    if not exclusions:
-        return
-
-    # Build exclusion clauses
-    excl_clauses = []
-    params = []
-    for term in exclusions:
-        excl_clauses.append("LOWER(title) LIKE %s")
-        params.append(f"%{term}%")
-
-    # Build allowlist clauses (these jobs are protected)
-    allow_clauses = []
-    for phrase in _ALLOWLIST:
-        allow_clauses.append("LOWER(title) NOT LIKE %s")
-        params.append(f"%{phrase}%")
-
-    where = f"({' OR '.join(excl_clauses)})"
-    if allow_clauses:
-        where += f" AND ({' AND '.join(allow_clauses)})"
-
-    # Safety: f-string only assembles SQL structure (count of %s placeholders, AND/OR).
-    # All exclusion term values are in `params` and passed to execute() separately.
-    sql = f"DELETE FROM jobs WHERE {where};"
-
-    with db._cursor() as cur:
-        cur.execute(sql, params)
-        deleted = cur.rowcount
-
-    if deleted:
-        logger.info("Purged %d jobs matching exclusion terms.", deleted)
-
-
-_scrape_lock = threading.Lock()
-_scrape_running = False
-_scheduler = None
-
-
-def run_scrape() -> None:
-    """
-    Execute a full scrape cycle across all active districts.
-
-    REFACTORED: This function now delegates to ScrapeOrchestrator service.
-    The original 286-line God function has been decomposed into:
-    - ScrapeOrchestrator: Manages scrape lifecycle
-    - DistrictScraper: Handles individual district scraping with retry logic
-    - PlaywrightContext: Manages browser lifecycle
-    - ScrapeResult: Encapsulates scrape metrics
-    """
-    global _scrape_running, _last_scrape_result, _last_scrape_timestamp
-    with _scrape_lock:
-        if _scrape_running:
-            logger.info("Scrape already in progress — skipping.")
-            return
-        _scrape_running = True
-
-    result = None
-    try:
-        # Execute scraping via orchestrator
-        result = _scrape_orchestrator.run_scrape()
-    finally:
-        with _scrape_lock:
-            _scrape_running = False
-
-    # Store result for admin audit dashboard (in-memory + persisted to DB)
-    if result is not None:
-        _last_scrape_result = result
-        _last_scrape_timestamp = datetime.now(timezone.utc).isoformat()
-        try:
-            db.save_scrape_summary(_scrape_result_to_dict(result, _last_scrape_timestamp))
-        except Exception as exc:
-            logger.warning("Failed to persist scrape summary: %s", exc)
-
-    # Invalidate response cache so fresh data is served immediately
-    _cache_clear()
-
-    # Send scrape audit email to admin
-    if result is not None:
-        # Query aged-out jobs (hidden from site but still in DB)
-        aged_out_jobs: list[dict] = []
-        try:
-            aged_out_jobs = db.get_aged_out_jobs()
-        except Exception as exc:
-            logger.error("Failed to query aged-out jobs: %s", exc)
-
-        # Query subscriber snapshot for audit
-        subscribers_snapshot: list[dict] = []
-        try:
-            subscribers_snapshot = db.get_all_subscribers()
-        except Exception as exc:
-            logger.error("Failed to query subscribers for audit: %s", exc)
-
-        try:
-            _email_service.send_scrape_audit_email(
-                excluded_jobs=result.excluded_jobs,
-                missing_location_jobs=result.missing_location_jobs,
-                zero_job_districts=result.zero_job_districts,
-                district_job_counts=result.district_job_counts,
-                stale_districts=result.stale_districts,
-                auto_disabled_districts=result.auto_disabled_districts,
-                url_updated_districts=result.url_updated_districts,
-                district_scrapers=result.district_scrapers,
-                prev_counts=result.prev_counts,
-                aged_out_jobs=aged_out_jobs,
-                subscribers=subscribers_snapshot,
-            )
-        except Exception as exc:
-            logger.error("Failed to send exclusion audit email: %s", exc)
-
-    # Subscriber alert emails are sent once daily via a separate scheduled job,
-    # not after every scrape run. See send_subscriber_emails cron job below.
-
-
-def auto_repair_probe() -> None:
-    """Daily probe of NEEDS_REPAIR districts.
-
-    For each broken district, tries a single scrape. If it finds jobs,
-    clears the needs_repair flag and re-enables the district for the
-    next regular scrape run. If it still fails, does nothing.
-    """
-    try:
-        repair_list = db.get_districts_needing_repair()
-    except Exception as exc:
-        logger.warning("auto_repair_probe: failed to query repair list: %s", exc)
-        return
-
-    if not repair_list:
-        return
-
-    logger.info("auto_repair_probe: probing %d broken districts: %s",
-                len(repair_list), ", ".join(repair_list))
-
-    for district_name in repair_list:
-        try:
-            result = _scrape_orchestrator.scrape_single(district_name)
-            jobs = result.district_job_counts.get(district_name, 0)
-            error = result.district_errors.get(district_name, "")
-
-            if jobs > 0 and not error:
-                db.set_district_needs_repair(district_name, False)
-                db.set_district_active(district_name, True)
-                logger.info("auto_repair_probe: %s recovered (%d jobs) — cleared NEEDS_REPAIR",
-                            district_name, jobs)
-            else:
-                logger.info("auto_repair_probe: %s still broken (jobs=%d, error=%s)",
-                            district_name, jobs, error[:80] if error else "none")
-        except Exception as exc:
-            logger.warning("auto_repair_probe: %s probe failed: %s", district_name, exc)
-
-
-# Email cron functions extracted to web/services/email_cron.py
+# Email cron functions — re-exported for backwards compatibility
 from web.services.email_cron import send_subscriber_emails, send_daily_stats_email  # noqa: E402
-
-
-# ---------------------------------------------------------------------------
-# APScheduler startup
-# ---------------------------------------------------------------------------
-
-def _restore_scrape_state() -> None:
-    """Restore last scrape result from DB so admin dashboard isn't blank after restart."""
-    global _last_scrape_result, _last_scrape_timestamp
-    try:
-        saved = db.load_scrape_summary()
-        if saved:
-            _last_scrape_result = _dict_to_scrape_result(saved)
-            _last_scrape_timestamp = saved.get("timestamp")
-            logger.info("Restored scrape summary from DB (timestamp: %s)", _last_scrape_timestamp)
-    except Exception as exc:
-        logger.warning("Could not restore scrape summary from DB: %s", exc)
-
-
-def _cleanup_database() -> None:
-    """Run startup DB maintenance: clean titles, purge exclusions/old records."""
-    # Clean corrupted job titles (JavaScript document.write artifacts)
-    try:
-        with db._cursor() as cur:
-            cur.execute(
-                "UPDATE jobs SET title = regexp_replace(title, E'\\'\\);\\s*document\\.write\\(\\'', ' ', 'gi') "
-                "WHERE title LIKE '%document.write%';"
-            )
-            cur.execute(
-                "UPDATE jobs SET title = regexp_replace(title, E'\\s{2,}', ' ', 'g') "
-                "WHERE title LIKE '%  %';"
-            )
-            cleaned = cur.rowcount
-            if cleaned:
-                logger.info("Cleaned %d corrupted job titles.", cleaned)
-    except Exception as exc:
-        logger.error("Failed to clean corrupted titles: %s", exc)
-
-    try:
-        purge_excluded_jobs()
-    except Exception as exc:
-        logger.error("Failed to purge excluded jobs: %s", exc)
-
-    try:
-        deleted = db.purge_old_records(days=90)
-        if deleted:
-            logger.info("Purged %d jobs older than 90 days.", deleted)
-    except Exception as exc:
-        logger.error("Failed to purge old records: %s", exc)
-
-    try:
-        purged = job_tracker.purge_old(48)
-        if purged:
-            logger.info("Purged %d old job tracking records.", purged)
-    except Exception as exc:
-        logger.error("Failed to purge job tracking: %s", exc)
-
-
-
-def _resume_background_tasks() -> None:
-    """Resume interrupted background tasks (extractions, Artemis runs) after deploy."""
-    try:
-        import web.app as _self_module
-        from web.services.task_resumption import resume_interrupted_tasks
-        resumed = resume_interrupted_tasks(_self_module)
-        if resumed:
-            logger.info("Resumed %d interrupted background tasks.", resumed)
-    except Exception as exc:
-        logger.warning("Task resumption failed (non-fatal): %s", exc)
-
-
-def _configure_scheduler() -> None:
-    """Set up APScheduler with scrape cron, email cron, and maintenance jobs."""
-    from apscheduler.schedulers.background import BackgroundScheduler
-
-    global _scheduler
-    scrape_times_raw = os.environ.get("SCRAPE_TIMES", "") or os.environ.get("SCRAPE_TIME", "08:00")
-    scrape_entries = [t.strip() for t in scrape_times_raw.split(",") if t.strip()]
-    if not scrape_entries:
-        scrape_entries = ["08:00"]
-
-    _scheduler = BackgroundScheduler()
-    scheduler = _scheduler
-    for idx, entry in enumerate(scrape_entries):
-        try:
-            hour, minute = (int(part) for part in entry.split(":"))
-        except ValueError:
-            logger.warning("Invalid scrape time '%s'; skipping.", entry)
-            continue
-        scheduler.add_job(run_scrape, "cron", hour=hour, minute=minute, id=f"scrape_{idx}")
-        logger.info("Scheduled scrape at %02d:%02d UTC.", hour, minute)
-
-    scheduler.add_job(send_daily_stats_email, "cron", hour=7, minute=0, id="daily_stats")
-    scheduler.add_job(send_subscriber_emails, "cron", hour=8, minute=30, id="daily_subscriber_emails")
-    scheduler.add_job(job_tracker.purge_old, "interval", hours=6, args=[48], id="purge_job_tracking")
-    scheduler.add_job(auto_repair_probe, "cron", hour=3, minute=0, id="auto_repair_probe")
-
-    scheduler.add_job(
-        run_scrape,
-        "date",
-        run_date=datetime.now(timezone.utc) + timedelta(seconds=30),
-        id="startup_scrape",
-    )
-    scheduler.start()
-    logger.info(
-        "Background scraper scheduled: %d daily runs, initial run in 30 seconds.",
-        len(scrape_entries),
-    )
-
-
-async def _startup_event() -> None:
-    """Seed districts, clean DB, resume tasks, and start the background scraper."""
-    try:
-        seed_districts_from_yaml()
-    except Exception as exc:
-        logger.error("Failed to seed districts: %s", exc)
-
-    _restore_scrape_state()
-    _cleanup_database()
-    _resume_background_tasks()
-
-    if os.environ.get("RUN_SCRAPER", "").lower() != "true":
-        logger.info("RUN_SCRAPER is not enabled; background scraper will not run.")
-        return
-
-    _configure_scheduler()
-
-
-async def _shutdown_event() -> None:
-    """Gracefully shutdown the background scraper."""
-    global _scheduler
-    if _scheduler:
-        logger.info("Shutting down background scraper...")
-        _scheduler.shutdown(wait=False)  # Don't wait for running jobs
-        logger.info("Background scraper stopped.")
