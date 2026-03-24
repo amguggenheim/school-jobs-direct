@@ -12,9 +12,11 @@ Endpoints:
 from __future__ import annotations
 
 import logging
+from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, field_validator
 
 from storage.postgres_db import _parse_lane
 from utils.salary_utils import apply_experience_to_step as _apply_experience_to_step
@@ -27,6 +29,71 @@ from web.services.salary_validator import (
 logger = logging.getLogger("school_jobs_direct")
 
 router = APIRouter()
+
+
+# ---------------------------------------------------------------------------
+# Pydantic request models
+# ---------------------------------------------------------------------------
+
+class SalaryCalcRequest(BaseModel):
+    district: str
+    experience: int = 0
+    lane: str
+    credits: Optional[int] = None
+    nbct: bool = False
+    bilingual: bool = False
+    sped: bool = False
+    hard_to_fill: bool = False
+
+    @field_validator("district", "lane")
+    @classmethod
+    def not_empty(cls, v):
+        if not v or not v.strip():
+            raise ValueError("must not be empty")
+        return v.strip()
+
+
+class SalaryRoiRequest(BaseModel):
+    district: str
+    current_lane: str = "BA"
+    target_lane: str = "MA"
+    current_step: int = 0
+    years_left: int = 20
+    degree_cost: float = 35000
+    cola_rate: float = 0.025
+
+    @field_validator("district")
+    @classmethod
+    def not_empty(cls, v):
+        if not v or not v.strip():
+            raise ValueError("must not be empty")
+        return v.strip()
+
+    @field_validator("years_left")
+    @classmethod
+    def years_range(cls, v):
+        if v < 1 or v > 50:
+            raise ValueError("must be 1–50")
+        return v
+
+
+class LifetimeEarningsRequest(BaseModel):
+    district: str
+    experience: int = 0
+    lane: str
+    credits: Optional[int] = None
+    years_remaining: int = 20
+    nbct: bool = False
+    bilingual: bool = False
+    sped: bool = False
+    hard_to_fill: bool = False
+
+    @field_validator("district", "lane")
+    @classmethod
+    def not_empty(cls, v):
+        if not v or not v.strip():
+            raise ValueError("must not be empty")
+        return v.strip()
 
 # ---------------------------------------------------------------------------
 # Shared constants — also importable by app.py (salary wizard, etc.)
@@ -309,26 +376,21 @@ def _build_salary_notes(district: str, lane: str, attempted_lane: str,
 # ---------------------------------------------------------------------------
 
 @router.post("/api/calculate-salary")
-async def calculate_salary(body: dict):
+async def calculate_salary(body: SalaryCalcRequest):
     """Calculate salary based on user inputs."""
-    district = body.get("district")
-    experience = int(body.get("experience", 0))
-    lane = body.get("lane")
-    credits = body.get("credits")
-    if credits is not None:
-        credits = int(credits)
-    nbct = body.get("nbct", False)
-    bilingual = body.get("bilingual", False)
-    sped = body.get("sped", False)
-    hard_to_fill = body.get("hard_to_fill", False)
-
-    if not district or not lane:
-        raise HTTPException(status_code=400, detail="District and lane are required")
+    district = body.district
+    experience = body.experience
+    lane = body.lane
+    credits = body.credits
+    nbct = body.nbct
+    bilingual = body.bilingual
+    sped = body.sped
+    hard_to_fill = body.hard_to_fill
 
     try:
         validate_experience_years(experience)
     except SalaryValidationError as e:
-        raise HTTPException(status_code=400, detail="Internal server error")
+        raise HTTPException(status_code=400, detail=str(e))
 
     try:
         db = _get_db()
@@ -548,30 +610,15 @@ def get_roi_verdict(
 # ---------------------------------------------------------------------------
 
 @router.post("/api/salary-roi")
-async def salary_roi(body: dict):
-    """Degree ROI with compounding COLA and step progression.
-
-    Accepts:
-        district      (str)   – canonical district name
-        current_lane  (str)   – e.g. "BA"
-        target_lane   (str)   – e.g. "MA"
-        current_step  (int)   – current experience step
-        years_left    (int)   – years remaining until retirement
-        degree_cost   (float) – total out-of-pocket degree cost
-        cola_rate     (float) – annual COLA rate, default 0.025
-    """
-    district = (body.get("district") or "").strip()
-    current_lane = (body.get("current_lane") or "BA").strip()
-    target_lane = (body.get("target_lane") or "MA").strip()
-    current_step = int(body.get("current_step", 0))
-    years_left = int(body.get("years_left", 20))
-    degree_cost = float(body.get("degree_cost", 35000))
-    cola_rate = float(body.get("cola_rate", 0.025))
-
-    if not district:
-        raise HTTPException(status_code=400, detail="district is required")
-    if years_left < 1 or years_left > 50:
-        raise HTTPException(status_code=400, detail="years_left must be 1–50")
+async def salary_roi(body: SalaryRoiRequest):
+    """Degree ROI with compounding COLA and step progression."""
+    district = body.district
+    current_lane = body.current_lane.strip() or "BA"
+    target_lane = body.target_lane.strip() or "MA"
+    current_step = body.current_step
+    years_left = body.years_left
+    degree_cost = body.degree_cost
+    cola_rate = body.cola_rate
     if cola_rate < 0 or cola_rate > 0.15:
         raise HTTPException(status_code=400, detail="cola_rate must be 0–15%")
 
@@ -696,22 +743,17 @@ async def salary_roi(body: dict):
 # ---------------------------------------------------------------------------
 
 @router.post("/api/calculate-lifetime-earnings")
-async def calculate_lifetime_earnings(body: dict):
+async def calculate_lifetime_earnings(body: LifetimeEarningsRequest):
     """Calculate lifetime earnings with step increases over time."""
-    district = body.get("district")
-    current_experience = int(body.get("experience", 0))
-    lane = body.get("lane")
-    credits = body.get("credits")  # exact graduate credits — enables floor-match when present
-    if credits is not None:
-        credits = int(credits)
-    years_remaining = int(body.get("years_remaining", 20))
-    nbct = body.get("nbct", False)
-    bilingual = body.get("bilingual", False)
-    sped = body.get("sped", False)
-    hard_to_fill = body.get("hard_to_fill", False)
-
-    if not district or not lane:
-        raise HTTPException(status_code=400, detail="District and lane are required")
+    district = body.district
+    current_experience = body.experience
+    lane = body.lane
+    credits = body.credits
+    years_remaining = body.years_remaining
+    nbct = body.nbct
+    bilingual = body.bilingual
+    sped = body.sped
+    hard_to_fill = body.hard_to_fill
 
     try:
         with _get_db()._cursor() as cur:

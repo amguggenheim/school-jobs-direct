@@ -85,7 +85,14 @@ def register_middleware(app: FastAPI, db) -> None:
 
         if tier_info:
             limit, tier_name = tier_info
-            ip = request.headers.get("x-forwarded-for", request.client.host or "unknown").split(",")[0].strip()
+            # Use the rightmost IP in X-Forwarded-For (appended by Render's proxy).
+            # Leftmost can be spoofed by the client; rightmost is set by the trusted proxy.
+            xff = request.headers.get("x-forwarded-for", "")
+            if xff:
+                parts = [p.strip() for p in xff.split(",") if p.strip()]
+                ip = parts[-1] if parts else (request.client.host or "unknown")
+            else:
+                ip = request.client.host or "unknown"
             now = _time.monotonic()
 
             if ip not in _rate_buckets:

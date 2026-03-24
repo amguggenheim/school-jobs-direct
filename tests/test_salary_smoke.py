@@ -551,14 +551,14 @@ class TestSalaryRoiContract:
             "current_lane": "BA", "target_lane": "MA",
             "current_step": 0, "years_left": 20,
         })
-        assert r.status_code == 400
+        assert r.status_code in (400, 422)
 
     def test_years_left_out_of_range(self, client):
         r = client.post("/api/salary-roi", json={
             "district": "DPS", "current_lane": "BA", "target_lane": "MA",
             "current_step": 0, "years_left": 0,
         })
-        assert r.status_code == 400
+        assert r.status_code in (400, 422)
 
     def test_district_not_found_returns_404(self, client):
         import web.app as app_mod
@@ -676,13 +676,13 @@ class TestLifetimeEarningsContract:
         r = client.post("/api/calculate-lifetime-earnings", json={
             "lane": "BA", "experience": 0, "years_remaining": 10,
         })
-        assert r.status_code == 400
+        assert r.status_code in (400, 422)
 
     def test_missing_lane_returns_400(self, client):
         r = client.post("/api/calculate-lifetime-earnings", json={
             "district": "DPS", "experience": 0, "years_remaining": 10,
         })
-        assert r.status_code == 400
+        assert r.status_code in (400, 422)
 
     def test_district_not_found_returns_404(self, client):
         import web.app as app_mod

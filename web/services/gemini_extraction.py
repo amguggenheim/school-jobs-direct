@@ -627,7 +627,11 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
                         if doc_rows:
                             for r in doc_rows:
                                 if isinstance(r, list) and len(r) >= 2:
-                                    schedule.append([int(r[0]), lane_name, int(r[1])])
+                                    salary = int(r[1])
+                                    if salary < SALARY_MIN or salary > SALARY_MAX:
+                                        logger.warning("[Gemini] DOC row rejected: salary %d outside bounds", salary)
+                                        continue
+                                    schedule.append([int(r[0]), lane_name, salary])
                             year_entry["schedule"] = schedule
                             logger.info("[Gemini] Added %d DOC rows (%s)", len(doc_rows), lane_name)
                     except Exception as exc:
@@ -718,10 +722,19 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
                                 if gap_rows:
                                     added = 0
                                     for r in gap_rows:
+                                        # Bounds-check salary before appending
                                         if isinstance(r, list) and len(r) >= 3:
+                                            sal = int(r[2]) if len(r) > 2 else 0
+                                            if sal < SALARY_MIN or sal > SALARY_MAX:
+                                                logger.warning("[Gemini] Gap row rejected: salary %d outside bounds", sal)
+                                                continue
                                             schedule.append(r)
                                             added += 1
                                         elif isinstance(r, dict) and "experience_years" in r:
+                                            sal = int(r.get("salary_amount", 0))
+                                            if sal < SALARY_MIN or sal > SALARY_MAX:
+                                                logger.warning("[Gemini] Gap row rejected: salary %d outside bounds", sal)
+                                                continue
                                             schedule.append(r)
                                             added += 1
                                     year_entry["schedule"] = schedule

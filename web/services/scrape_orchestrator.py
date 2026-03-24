@@ -376,6 +376,8 @@ class ScrapeOrchestrator:
                         except Exception as exc:
                             name = futures[future]
                             logger.error("Lightweight scrape failed for %s: %s", name, exc)
+                            with result._lock:
+                                result.district_errors[name] = str(exc)
 
             # Phase 2: Run heavyweight scrapers sequentially with shared browser
             if heavyweight:

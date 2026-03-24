@@ -62,7 +62,7 @@ async def add_salary_alias(request: Request, _: None = Depends(require_admin)):
     if not alias or not canonical:
         raise HTTPException(status_code=400, detail="Both alias and canonical are required.")
     _SALARY_NAME_ALIASES[alias] = canonical
-    _persist_alias_to_db(alias, canonical)
+    await run_in_threadpool(_persist_alias_to_db, alias, canonical)
     logger.info("Alias added: %r → %r", alias, canonical)
     return JSONResponse({"ok": True})
 
@@ -77,7 +77,7 @@ async def delete_salary_alias(request: Request, _: None = Depends(require_admin)
     if alias not in _SALARY_NAME_ALIASES:
         raise HTTPException(status_code=404, detail=f"Alias '{alias}' not found.")
     del _SALARY_NAME_ALIASES[alias]
-    _remove_alias_from_db(alias)
+    await run_in_threadpool(_remove_alias_from_db, alias)
     logger.info("Alias removed: %r", alias)
     return JSONResponse({"ok": True})
 
