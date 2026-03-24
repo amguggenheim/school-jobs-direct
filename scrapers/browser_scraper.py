@@ -202,21 +202,48 @@ class BrowserScraper(BaseScraper):
         frame = self._get_content_frame(page)
 
         # Try to click search/view-all buttons inside the content frame
+        clicked = False
         for btn_text in ["View All Jobs", "Search Jobs", "Search"]:
             try:
                 btn = frame.locator(f"text={btn_text}").first
                 btn.click(timeout=8000)
-                page.wait_for_timeout(_IDLE_WAIT_MS)
                 logger.info("[%s] Clicked '%s'", self.district_name, btn_text)
+                clicked = True
                 break
             except Exception:
                 continue
 
-        # Wait for job results to appear — look for "Job Title" label or job ID pattern
-        try:
-            frame.locator("text=Job Title").first.wait_for(timeout=15000)
-        except Exception:
-            logger.debug("[%s] 'Job Title' label not found after button clicks", self.district_name)
+        if not clicked:
+            for selector in ['a[title="Search"]', 'button[title="Search"]', '#HRS_AGNT_RSLT_I\\$hviewall\\$0']:
+                try:
+                    btn = frame.locator(selector).first
+                    btn.click(timeout=5000)
+                    logger.info("[%s] Clicked search element: %s", self.district_name, selector)
+                    clicked = True
+                    break
+                except Exception:
+                    continue
+
+        # Wait for AJAX-loaded job results — PeopleSoft loads content after JS executes.
+        # Poll for job data markers (numeric job IDs) rather than relying on a fixed timeout.
+        job_data_appeared = False
+        for wait_round in range(6):  # up to 30 seconds total
+            page.wait_for_timeout(5000)
+            check_text = self._get_full_text(page)
+            if self._text_has_job_data(check_text):
+                job_data_appeared = True
+                logger.info("[%s] Job data appeared after %ds", self.district_name, (wait_round + 1) * 5)
+                break
+            logger.debug("[%s] Waiting for job data (round %d/6)...", self.district_name, wait_round + 1)
+
+        if not job_data_appeared:
+            # Last resort: try clicking Search again — sometimes the first click
+            # navigates to the search form, and a second click executes it.
+            try:
+                frame.locator("text=Search").first.click(timeout=5000)
+                page.wait_for_timeout(8000)
+            except Exception:
+                pass
 
         all_listings: list[JobListing] = []
         for page_num in range(1, _MAX_PAGES + 1):
