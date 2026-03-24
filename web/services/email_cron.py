@@ -37,8 +37,17 @@ def send_subscriber_emails() -> None:
         logger.info("No active subscribers to notify.")
         return
 
+    # Pre-fetch CO district names so "All Districts" subscribers get CO-only jobs
+    from web.routes.jobs import _CO_REGIONS
+    all_districts = app.db.get_districts(active_only=True)
+    co_names = [d["name"] for d in all_districts if d.get("region", "") in _CO_REGIONS]
+
     for sub in subscribers:
         try:
+            # Scope to Colorado districts when subscriber selected "All Districts"
+            if not sub.get("districts"):
+                sub = dict(sub)
+                sub["districts"] = co_names
             matching_jobs = app.db.get_jobs_for_subscriber(sub)
 
             if not matching_jobs:

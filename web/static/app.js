@@ -645,6 +645,7 @@ var REGION_STATE = {
 
 function renderDistrictChips() {
   var container = document.getElementById('district-chips');
+  if (!container) return;
   var html = '<span class="chip ' + (selectedAlertDistricts.indexOf('all') !== -1 ? 'chip-selected' : '') + '" data-district="all" onclick="toggleDistrictChip(\'all\')" style="margin-bottom:10px;">All Districts</span>';
 
   // Group districts by state → region
@@ -888,6 +889,7 @@ function removeExclusion(index) {
 
 function renderExclusionChips() {
   var container = document.getElementById('exclusion-chips');
+  if (!container) return;
   var html = '';
   for (var i = 0; i < alertExclusions.length; i++) {
     html += '<span class="chip chip-selected">' +

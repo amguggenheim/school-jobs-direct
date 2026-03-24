@@ -132,6 +132,16 @@ class DistrictRequestBody(BaseModel):
 # Internal email helpers
 # ---------------------------------------------------------------------------
 
+def _get_co_district_names(db) -> list[str]:
+    """Return names of all active Colorado districts, or empty list on failure."""
+    try:
+        from web.routes.jobs import _CO_REGIONS
+        all_districts = db.get_districts(active_only=True)
+        return [d["name"] for d in all_districts if d.get("region", "") in _CO_REGIONS]
+    except Exception:
+        return []
+
+
 def _send_welcome_email(subscriber: dict) -> None:
     """Send a welcome email with current matching jobs to a new subscriber."""
     app = _get_app()
@@ -141,7 +151,11 @@ def _send_welcome_email(subscriber: dict) -> None:
         return
 
     try:
-        matching_jobs = app.db.get_jobs_for_subscriber(subscriber)
+        # Scope to Colorado districts when subscriber selected "All Districts"
+        sub = dict(subscriber)
+        if not sub.get("districts"):
+            sub["districts"] = _get_co_district_names(app.db)
+        matching_jobs = app.db.get_jobs_for_subscriber(sub)
         token = subscriber.get("unsubscribe_token", "")
         unsub_link = f"{app.BASE_URL}/api/unsubscribe?email={quote(email_addr)}&token={quote(token)}"
 
@@ -237,9 +251,10 @@ async def preview_alert(body: SubscriberCreate):
     """Return matched jobs for the given alert criteria without saving or emailing."""
     app = _get_app()
     try:
+        districts = body.districts or await run_in_threadpool(_get_co_district_names, app.db)
         fake_subscriber = {
             "email": body.email or "preview@example.com",
-            "districts": body.districts,
+            "districts": districts,
             "categories": body.categories,
             "keywords": body.keywords,
             "exclusions": body.exclusions,
@@ -271,9 +286,10 @@ async def test_alert(body: SubscriberCreate):
         raise HTTPException(status_code=400, detail="Email address is required.")
 
     try:
+        districts = body.districts or await run_in_threadpool(_get_co_district_names, app.db)
         fake_subscriber = {
             "email": body.email,
-            "districts": body.districts,
+            "districts": districts,
             "categories": body.categories,
             "keywords": body.keywords,
             "exclusions": body.exclusions,

@@ -1,0 +1,190 @@
+"""HTTP middleware — rate limiting, redirects, security headers, pageview logging.
+
+Extracted from web/app.py. All middleware is registered via `register_middleware(app, db)`.
+"""
+from __future__ import annotations
+
+import collections
+import hashlib
+import logging
+import os
+import time as _time
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
+
+logger = logging.getLogger("school_jobs_direct")
+
+
+# ---------------------------------------------------------------------------
+# Rate limiter — tiered sliding-window counter per IP
+# ---------------------------------------------------------------------------
+_RATE_WINDOW = int(os.environ.get("RATE_WINDOW", "60"))  # seconds
+
+_RATE_LIMITS = {
+    "read": {
+        "limit": int(os.environ.get("RATE_LIMIT_READ", "60")),
+        "endpoints": ("/api/jobs", "/api/districts", "/api/stats", "/api/positions"),
+    },
+    "write": {
+        "limit": int(os.environ.get("RATE_LIMIT_WRITE", "15")),
+        "endpoints": ("/api/subscribers", "/api/contact", "/api/districts/detect",
+                     "/api/districts/request", "/api/unsubscribe"),
+    },
+    "calc": {
+        "limit": int(os.environ.get("RATE_LIMIT_CALC", "30")),
+        "endpoints": (
+            "/api/calculate-salary",
+            "/api/calculate-lifetime-earnings",
+            "/api/salary-roi",
+            "/api/salary-compare",
+        ),
+    },
+    "sensitive": {
+        "limit": int(os.environ.get("RATE_LIMIT_SENSITIVE", "5")),
+        "endpoints": ("/api/preview-alert", "/api/test-alert"),
+    },
+}
+
+_rate_buckets: dict[str, dict[str, collections.deque]] = {}
+_rate_request_count = 0
+
+
+def _get_rate_limit_tier(path: str) -> tuple[int, str] | None:
+    """Return (limit, tier_name) for a given path, or None if not rate-limited."""
+    for tier_name, config in _RATE_LIMITS.items():
+        if any(path.startswith(endpoint) for endpoint in config["endpoints"]):
+            return (config["limit"], tier_name)
+    return None
+
+
+def register_middleware(app: FastAPI, db) -> None:
+    """Register all HTTP middleware on the FastAPI app instance."""
+
+    # NOTE: FastAPI middleware runs in reverse registration order (last registered = first to run).
+    # Register in reverse priority: rate_limit first (runs last), www_redirect last (runs first).
+
+    @app.middleware("http")
+    async def rate_limit(request: Request, call_next):
+        """Tiered rate limiter with separate limits for read/write/sensitive endpoints."""
+        global _rate_request_count
+        _rate_request_count += 1
+
+        if _rate_request_count % 500 == 0:
+            now_sweep = _time.monotonic()
+            dead_ips = [
+                ip for ip, tiers in _rate_buckets.items()
+                if all(not dq or dq[-1] < now_sweep - _RATE_WINDOW for dq in tiers.values())
+            ]
+            for ip in dead_ips:
+                del _rate_buckets[ip]
+
+        path = request.url.path
+        tier_info = _get_rate_limit_tier(path)
+
+        if tier_info:
+            limit, tier_name = tier_info
+            ip = request.headers.get("x-forwarded-for", request.client.host or "unknown").split(",")[0].strip()
+            now = _time.monotonic()
+
+            if ip not in _rate_buckets:
+                _rate_buckets[ip] = {}
+            if tier_name not in _rate_buckets[ip]:
+                _rate_buckets[ip][tier_name] = collections.deque()
+
+            bucket = _rate_buckets[ip][tier_name]
+
+            while bucket and bucket[0] < now - _RATE_WINDOW:
+                bucket.popleft()
+
+            if len(bucket) >= limit:
+                logger.warning(f"Rate limit exceeded for IP {ip} on {tier_name} tier ({path})")
+                return JSONResponse(
+                    {"detail": f"Too many requests. Please wait a minute and try again."},
+                    status_code=429,
+                )
+            bucket.append(now)
+
+        return await call_next(request)
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        """Add security headers and cache-control for static assets."""
+        response = await call_next(request)
+        path = request.url.path
+        if (
+            path == "/admin/salary-guide"
+            or path.startswith("/api/admin/cba/pdf/")
+            or path.startswith("/api/admin/salary-wizard/pdf/")
+        ):
+            response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        else:
+            response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline' https://unpkg.com https://storage.ko-fi.com; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; "
+            "font-src 'self' https://fonts.gstatic.com; "
+            "img-src 'self' data: https:; "
+            "connect-src 'self'; "
+            "frame-src https://ko-fi.com; "
+            "object-src 'none'; "
+            "base-uri 'self'"
+        )
+        if request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "public, max-age=86400"
+        elif not request.url.path.startswith("/api/") and not request.url.path.startswith("/admin"):
+            content_type = response.headers.get("content-type", "")
+            if "text/html" in content_type:
+                response.headers["Cache-Control"] = "public, max-age=300, must-revalidate"
+        return response
+
+    @app.middleware("http")
+    async def log_pageviews(request: Request, call_next):
+        """Log page views for analytics."""
+        response = await call_next(request)
+
+        _TRACKED_PATHS = {"/", "/index.html", "/salary-calculator"}
+        if (response.status_code == 200 and
+            request.url.path in _TRACKED_PATHS and
+            request.method == "GET"):
+            try:
+                forwarded_for = request.headers.get("x-forwarded-for", "")
+                client_ip = forwarded_for.split(",")[0].strip() if forwarded_for else (
+                    request.client.host if request.client else "unknown"
+                )
+                ip_hash = hashlib.sha256(client_ip.encode()).hexdigest()[:16]
+                user_agent = request.headers.get("user-agent", "")[:500]
+
+                await run_in_threadpool(db.log_pageview, request.url.path, ip_hash, user_agent)
+            except Exception as e:
+                logger.error(f"Failed to log pageview: {e}")
+
+        return response
+
+    @app.middleware("http")
+    async def https_redirect(request: Request, call_next):
+        """Redirect HTTP → HTTPS on Render (detected via X-Forwarded-Proto)."""
+        proto = request.headers.get("x-forwarded-proto", "https")
+        if proto == "http" and request.url.path != "/health":
+            url = request.url.replace(scheme="https")
+            return RedirectResponse(url=str(url), status_code=301)
+        return await call_next(request)
+
+    @app.middleware("http")
+    async def www_redirect(request: Request, call_next):
+        """Redirect www.oneboardk12.com → oneboardk12.com (301)."""
+        host = request.headers.get("host", "")
+        if host.startswith("www."):
+            url = str(request.url).replace("://www.", "://", 1)
+            return RedirectResponse(url=url, status_code=301)
+        return await call_next(request)
+
+    @app.exception_handler(Exception)
+    async def global_exception_handler(request: Request, exc: Exception):
+        logger.error("Unhandled exception on %s: %s", request.url.path, exc, exc_info=True)
+        return JSONResponse({"detail": "Internal server error."}, status_code=500)

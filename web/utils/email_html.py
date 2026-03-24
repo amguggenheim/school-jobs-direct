@@ -73,8 +73,8 @@ def _build_email_html(
         'overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,0.08);">'
         # Header bar
         "<tr><td style=\"background:#3a5a78;padding:24px 28px;text-align:center;\">"
-        '<span style="font-size:22px;font-weight:700;color:#ffffff;letter-spacing:0.5px;">'
-        "OneBoard</span>"
+        f'<img src="{BASE_URL}/static/logo-oneboard.png" alt="OneBoard" '
+        'width="180" height="48" border="0" style="display:block;margin:0 auto;">'
         "</td></tr>"
         # Title + intro
         f"<tr><td style=\"padding:28px 28px 12px;\">"
