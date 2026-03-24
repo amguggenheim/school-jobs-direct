@@ -2,7 +2,7 @@
 
 ## What Is This
 
-OneBoard (oneboardk12.com) is a job and salary intelligence platform for K-12 educators. It scrapes job listings from 50+ school districts, normalizes them, and serves a public job board + salary calculator covering 88% of Colorado teachers. Teachers can compare salaries across 20+ districts, calculate degree/credit ROI, and subscribe to email alerts. An admin panel handles scrape monitoring, salary data ingestion, reports, and analytics.
+OneBoard (oneboardk12.com) is a job and salary intelligence platform for K-12 educators. It scrapes job listings from 50+ school districts, normalizes them, and serves a public job board + salary calculator covering 89% of Colorado teachers. Teachers can compare salaries across 20+ districts, calculate degree/credit ROI, and subscribe to email alerts. An admin panel handles scrape monitoring, salary data ingestion, reports, and analytics.
 
 Hosted on Render.com (Docker + PostgreSQL). Production on main branch. Local staging on port 8001 (`staging` alias).
 
@@ -12,7 +12,7 @@ Hosted on Render.com (Docker + PostgreSQL). Production on main branch. Local sta
 
 - **Do not refactor and add features at the same time.** Fix bugs in isolation. Add features in isolation.
 - **Run the test suite after every non-trivial change.** `cd /path/to/project && python -m pytest tests/ -q`
-- **1,919+ tests, all must pass.** If a test breaks, fix it before shipping.
+- **1,883+ tests, all must pass.** If a test breaks, fix it before shipping.
 - **app.py is ~300 lines** — pure wiring (imports, DB init, router includes, middleware, templates).
 - **No over-engineering.** Don't add abstractions for one-time use. Don't add error handling for scenarios that can't happen.
 
@@ -77,7 +77,7 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `config/job_titles.txt` | Category patterns + exclusions (lines starting with `!`) |
 | `config/district_registry.yaml` | All districts: name, URL, scraper type, region |
 | `data/*.csv` | Salary schedule CSVs (one per district) |
-| `tests/` | 1,902 pytest tests |
+| `tests/` | 1,883 pytest tests |
 
 ---
 
@@ -250,9 +250,11 @@ Four tiers, enforced via in-memory token bucket middleware:
 - **XSS**: Frontend `esc()` escapes all 5 HTML special chars (`& < > " '`). `escapeHTML()` in public JS uses `textContent`/`innerHTML`. Jinja2 auto-escaping on all templates.
 - **Security headers**: `X-Frame-Options`, `X-Content-Type-Options: nosniff`, `Strict-Transport-Security`, `Referrer-Policy`, `Content-Security-Policy` (allows self + Google Fonts + Leaflet CDN + Ko-fi).
 - **SSRF protection**: `/api/admin/proxy-pdf` validates scheme (http/https only), resolves hostname, blocks private IPs / loopback / link-local / multicast.
-- **Input validation**: Pydantic models on all public endpoints with size limits, email format checks, enum constraints.
-- **Error handling**: Public endpoints return generic error messages. Admin endpoints include exception details for debugging. All errors logged server-side.
+- **Input validation**: Pydantic models on all public endpoints (including salary calc, ROI, lifetime earnings) with size limits, email format checks, enum constraints.
+- **Error handling**: All endpoints return generic error messages (no exception text to clients). All errors logged server-side with full details.
 - **File uploads**: PDF type validation (extension + magic bytes), 20MB size limit, disk space check (200MB free).
+- **Rate limiting**: Uses rightmost `X-Forwarded-For` IP (proxy-appended, not client-spoofable). See `web/middleware.py`.
+- **Container security**: Dockerfile runs as non-root `appuser` (principle of least privilege).
 
 ---
 
@@ -266,10 +268,12 @@ Contact form input is escaped with `html.escape()` before being included in emai
 
 ## Real IP Behind Render Proxy
 
-`request.client.host` always returns the proxy IP on Render. Use `X-Forwarded-For` header:
+`request.client.host` always returns the proxy IP on Render. Use the **rightmost** IP in `X-Forwarded-For` (appended by Render's proxy, not spoofable by the client):
 
 ```python
-ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or request.client.host
+xff = request.headers.get("x-forwarded-for", "")
+parts = [p.strip() for p in xff.split(",") if p.strip()]
+ip = parts[-1] if parts else (request.client.host or "unknown")
 ```
 
 ---
@@ -318,7 +322,7 @@ The scraper cron will NOT run locally unless `RUN_SCRAPER=true`. Safe to omit.
 ## Testing
 
 ```bash
-python3 -m pytest tests/ -q        # all 1,902 tests
+python3 -m pytest tests/ -q        # all 1,883 tests
 python3 -m pytest tests/ -v        # verbose
 python3 -m pytest tests/test_scrapers.py -v   # specific file
 ```
@@ -348,7 +352,7 @@ python3 -m pytest tests/test_scrapers.py -v   # specific file
 - **JobTracker** (`web/services/job_tracker.py`) — hybrid in-memory + Postgres tracker for all long-running jobs (extraction, CBA hunt, bulk dig). Survives restarts/redeploys. On startup, marks orphaned running jobs as "interrupted". Bulk dig jobs track `districts_completed` and can be resumed via `POST /api/admin/bulk-dig/{job_id}/resume`. Check interrupted digs via `GET /api/admin/interrupted-digs`.
 - **Single Gemini key** — if it's rotated or rate-limited, salary wizard and analytics "Ask" both break simultaneously.
 - **`experience_to_step` vs `max_entry_experience`** — these are mutually exclusive patterns. BVSD uses step-band (no year cap). Most districts use a year cap. Don't set both.
-- **`years_credited` must be snapshotted BEFORE `_apply_experience_to_step()`** — the function returns a step number, not years. The note string must use the pre-conversion value.
+- **`years_credited` must be snapshotted BEFORE `_apply_experience_to_step()`** — the function returns a step number, not years. The note string and `credited_experience` response field must use the pre-conversion value (`years_credited`), not the post-conversion step.
 - **PostgreSQL regex in SQL** — use raw strings (`r"""`) for any SQL containing `\d`, `\+`, etc. to avoid deprecation warnings.
 - **Staging environment** — `staging` branch deploys to `school-jobs-staging.onrender.com`. Push to staging first, verify, then merge to main. Staging has `STAGING=true` (emails suppressed) and `RUN_SCRAPER=false` (no cron scrapes). To populate staging DB with test data, trigger a manual scrape from the admin panel.
 - **PDF serving** — Both salary wizard and CBA PDF endpoints use `StreamingResponse` (not `FileResponse`) to avoid Render gateway 502 timeouts on large files. PDFs are cached to disk after first DB fetch.
