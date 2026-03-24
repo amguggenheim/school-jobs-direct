@@ -109,7 +109,7 @@ async def state_of_metro_report(request: Request, _: None = Depends(require_admi
         )
     except Exception as exc:
         logger.error("Failed to generate report: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Report generation failed.")
 
 
 # ===================================================================
@@ -127,7 +127,7 @@ async def metro_jobs_report(
         return HTMLResponse(content=html)
     except Exception as exc:
         logger.error("Failed to generate jobs report: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Report generation failed.")
 
 
 @router.get("/api/admin/reports/metro-jobs/pdf")
@@ -147,7 +147,7 @@ async def metro_jobs_report_pdf(
         )
     except Exception as exc:
         logger.error("Failed to generate jobs PDF: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Report generation failed.")
 
 
 def _generate_jobs_report(region: str) -> str:
@@ -297,7 +297,7 @@ async def metro_salary_report(
         return HTMLResponse(content=html)
     except Exception as exc:
         logger.error("Failed to generate salary report: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Report generation failed.")
 
 
 @router.get("/api/admin/reports/metro-salary/pdf")
@@ -317,7 +317,7 @@ async def metro_salary_report_pdf(
         )
     except Exception as exc:
         logger.error("Failed to generate salary PDF: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Report generation failed.")
 
 
 def _generate_salary_report(region: str) -> str:
@@ -826,7 +826,7 @@ async def salary_longitudinal_report(
         return HTMLResponse(content=html)
     except Exception as exc:
         logger.error("Failed to generate longitudinal report: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Report generation failed.")
 
 
 @router.get("/api/admin/reports/salary-longitudinal/pdf")
@@ -844,7 +844,7 @@ async def salary_longitudinal_report_pdf(
         )
     except Exception as exc:
         logger.error("Failed to generate longitudinal PDF: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Report generation failed.")
 
 
 def _generate_longitudinal_report() -> str:
@@ -1746,7 +1746,7 @@ async def custom_salary_report(request: Request, _: None = Depends(require_admin
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         logger.error("Custom salary report failed: %s", exc, exc_info=True)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Report generation failed.")
     return result
 
 
@@ -1883,7 +1883,7 @@ async def custom_salary_report_pdf(request: Request, _: None = Depends(require_a
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         logger.error("Custom salary PDF failed: %s", exc, exc_info=True)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Report generation failed.")
 
 
 # ===================================================================
@@ -1900,7 +1900,7 @@ async def custom_jobs_report(request: Request, _: None = Depends(require_admin))
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         logger.error("Custom jobs report failed: %s", exc, exc_info=True)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Report generation failed.")
     return result
 
 
@@ -1921,7 +1921,7 @@ async def custom_jobs_report_pdf(request: Request, _: None = Depends(require_adm
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         logger.error("Custom jobs PDF failed: %s", exc, exc_info=True)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Report generation failed.")
 
 
 def _custom_jobs_data(body: dict) -> dict:

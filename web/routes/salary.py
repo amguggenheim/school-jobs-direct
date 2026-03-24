@@ -17,6 +17,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, field_validator
+from starlette.concurrency import run_in_threadpool
 
 from storage.postgres_db import _parse_lane
 from utils.salary_utils import apply_experience_to_step as _apply_experience_to_step
@@ -376,7 +377,7 @@ def _build_salary_notes(district: str, lane: str, attempted_lane: str,
 # ---------------------------------------------------------------------------
 
 @router.post("/api/calculate-salary")
-async def calculate_salary(body: SalaryCalcRequest):
+def calculate_salary(body: SalaryCalcRequest):
     """Calculate salary based on user inputs."""
     district = body.district
     experience = body.experience
@@ -484,7 +485,7 @@ async def calculate_salary(body: SalaryCalcRequest):
                 "district": district,
                 "school_year": school_year,
                 "base_salary": base_salary,
-                "credited_experience": credited_exp,
+                "credited_experience": years_credited,
                 "lane": attempted_lane,
                 "stipends": applied_stipends,
                 "total_salary": total_salary,
@@ -610,7 +611,7 @@ def get_roi_verdict(
 # ---------------------------------------------------------------------------
 
 @router.post("/api/salary-roi")
-async def salary_roi(body: SalaryRoiRequest):
+def salary_roi(body: SalaryRoiRequest):
     """Degree ROI with compounding COLA and step progression."""
     district = body.district
     current_lane = body.current_lane.strip() or "BA"
@@ -730,7 +731,6 @@ async def salary_roi(body: SalaryRoiRequest):
             result["no_cba"] = bool(er_val.get("no_cba", False)) if isinstance(er_val, dict) else False
 
         return result
-
     except HTTPException:
         raise
     except Exception as exc:
@@ -743,7 +743,7 @@ async def salary_roi(body: SalaryRoiRequest):
 # ---------------------------------------------------------------------------
 
 @router.post("/api/calculate-lifetime-earnings")
-async def calculate_lifetime_earnings(body: LifetimeEarningsRequest):
+def calculate_lifetime_earnings(body: LifetimeEarningsRequest):
     """Calculate lifetime earnings with step increases over time."""
     district = body.district
     current_experience = body.experience
@@ -864,7 +864,6 @@ async def calculate_lifetime_earnings(body: LifetimeEarningsRequest):
                 "lifetime_earnings": total_lifetime,
                 "school_year": school_year
             }
-
     except HTTPException:
         raise
     except Exception as e:
@@ -1094,7 +1093,7 @@ async def salary_compare_all(
                     "school_year": school_year,
                     "base_salary": int(salary_amount),
                     "total_salary": total,
-                    "credited_experience": credited_exp,
+                    "credited_experience": years_credited,
                     "lane": actual_lane,
                     "stipends_applied": applied_stipends,
                     "stipends_available": available_stipends,

@@ -137,7 +137,7 @@ async def salary_source_urls(request: Request, _: None = Depends(require_admin))
     try:
         rows = await run_in_threadpool(_get_app().db.get_source_urls)
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error.")
     # Group by district
     by_district: dict = {}
     for r in rows:
@@ -368,7 +368,7 @@ async def salary_wizard_import(
         )
     except Exception as exc:
         logger.error("Failed to replace salary schedule for %s: %s", district_name, exc)
-        raise HTTPException(status_code=500, detail=f"Failed to import salary schedule: {exc}")
+        raise HTTPException(status_code=500, detail="Failed to import salary schedule.")
 
     if rules:
         stipends = rules.get("stipends") or {}
@@ -416,7 +416,7 @@ async def salary_wizard_import(
                 )
         except Exception as exc:
             logger.error("Failed to upsert salary rules for %s: %s", district_name, exc)
-            raise HTTPException(status_code=500, detail=f"Salary rules save failed: {exc}")
+            raise HTTPException(status_code=500, detail="Salary rules save failed.")
 
     # Prune overrides whose lane_step key no longer exists in the new schedule
     try:
@@ -465,7 +465,7 @@ async def salary_wizard_get_district(
         data = await run_in_threadpool(db.get_district_salary_full, district_name, school_year)
     except Exception as exc:
         logger.error("get_district_salary_full failed for %s: %s", district_name, exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error.")
 
     # If normalized name found nothing, try original name as fallback
     if not data["schedule"] and district_name != original_name:
@@ -524,7 +524,7 @@ async def salary_wizard_clear_audit(
         app._response_cache.pop("salary_districts", None)
         _coverage_cache["data"] = None
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error.")
     return JSONResponse({"ok": True})
 
 
@@ -543,7 +543,7 @@ async def salary_wizard_unset_audit_cleared(
         app._response_cache.pop("salary_districts", None)
         _coverage_cache["data"] = None
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error.")
     return JSONResponse({"ok": True})
 
 
@@ -568,7 +568,7 @@ async def salary_wizard_delete_district(
                 counts = await run_in_threadpool(db.wipe_district_salary_data, district_name)
         except Exception as exc:
             logger.error("wipe salary data failed for %s: %s", district_name, exc)
-            raise HTTPException(status_code=500, detail=str(exc))
+            raise HTTPException(status_code=500, detail="Internal server error.")
         logger.info("Permanently deleted salary data for %s %s: %s", district_name, school_year or "all years", counts)
         return JSONResponse({"ok": True, "deleted": counts, "district_name": district_name, "school_year": school_year})
 
@@ -579,7 +579,7 @@ async def salary_wizard_delete_district(
         await run_in_threadpool(db.set_salary_status, district_name, school_year, "trashed")
     except Exception as exc:
         logger.error("trash salary data failed for %s: %s", district_name, exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error.")
     logger.info("Trashed salary data for %s %s", district_name, school_year)
     return JSONResponse({"ok": True, "trashed": True, "district_name": district_name, "school_year": school_year})
 
@@ -645,7 +645,7 @@ async def salary_wizard_patch_rules(district_name: str, request: Request, _: Non
         )
     except Exception as exc:
         logger.error("patch_rules failed for %s: %s", district_name, exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error.")
 
     logger.info("Rules patched for %s", district_name)
     return JSONResponse({"ok": True, "district_name": district_name})
@@ -720,7 +720,7 @@ async def salary_wizard_rename_district(request: Request, _: None = Depends(requ
         counts = await run_in_threadpool(_do_rename)
     except Exception as exc:
         logger.error("rename_district failed %r → %r: %s", old_name, new_name, exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error.")
 
     logger.info("District renamed: %r → %r  (%s)", old_name, new_name, counts)
     return JSONResponse({"ok": True, "old_name": old_name, "new_name": new_name, "updated": counts})
@@ -746,7 +746,7 @@ async def salary_wizard_rename_lane(district_name: str, request: Request, _: Non
         )
     except Exception as exc:
         logger.error("rename_lane failed %r → %r for %s: %s", old_lane, new_lane, district_name, exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error.")
 
     logger.info("Lane renamed: %s %s  %r → %r  (%d rows)", district_name, school_year, old_lane, new_lane, rows)
     return JSONResponse({"ok": True, "rows_updated": rows, "old_lane": old_lane, "new_lane": new_lane})
@@ -772,7 +772,7 @@ async def salary_wizard_change_year(district_name: str, request: Request, _: Non
         )
     except Exception as exc:
         logger.error("change_year failed %s: %s → %s: %s", district_name, old_school_year, new_school_year, exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error.")
 
     logger.info("Year changed: %s  %r → %r  (%d rows copied)", district_name, old_school_year, new_school_year, rows)
     return JSONResponse({"ok": True, "rows_copied": rows, "old_school_year": old_school_year, "new_school_year": new_school_year})
@@ -791,7 +791,7 @@ async def salary_history_list(
         snapshots = await run_in_threadpool(_get_app().db.get_salary_history_snapshots, district_name, school_year)
     except Exception as exc:
         logger.error("get_salary_history_snapshots failed for %s: %s", district_name, exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error.")
 
     return JSONResponse({"district_name": district_name, "snapshots": snapshots})
 
@@ -808,7 +808,7 @@ async def salary_history_delete(
         deleted = await run_in_threadpool(_get_app().db.delete_salary_history_snapshot, snapshot_id)
     except Exception as exc:
         logger.error("delete_salary_history_snapshot failed for id %s: %s", snapshot_id, exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error.")
 
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Snapshot {snapshot_id} not found.")
@@ -860,7 +860,7 @@ async def salary_history_restore(
         )
     except Exception as exc:
         logger.error("Failed to restore salary schedule for %s from snapshot %s: %s", district_name, snapshot_id, exc)
-        raise HTTPException(status_code=500, detail=f"Failed to restore: {exc}")
+        raise HTTPException(status_code=500, detail="Failed to restore snapshot.")
 
     # Restore rules if present
     if rules:
@@ -919,7 +919,7 @@ async def salary_wizard_set_override(
         await run_in_threadpool(app.db.set_audit_override, district_name, lane, step_int, note)
     except Exception as exc:
         logger.error("Failed to set audit override for %s %s_%s: %s", district_name, lane, step_int, exc)
-        raise HTTPException(status_code=500, detail=f"Failed to set override: {exc}")
+        raise HTTPException(status_code=500, detail="Failed to set override.")
 
     logger.info("Audit override SET: %s %s_%s — %s", district_name, lane, step_int, note or "(no note)")
     return JSONResponse({"ok": True, "key": f"{lane}_{step_int}"})
@@ -939,7 +939,7 @@ async def salary_wizard_delete_override(
         await run_in_threadpool(_get_app().db.delete_audit_override, district_name, lane, step)
     except Exception as exc:
         logger.error("Failed to delete audit override for %s %s_%s: %s", district_name, lane, step, exc)
-        raise HTTPException(status_code=500, detail=f"Failed to delete override: {exc}")
+        raise HTTPException(status_code=500, detail="Failed to delete override.")
 
     logger.info("Audit override DELETED: %s %s_%s", district_name, lane, step)
     return JSONResponse({"ok": True, "key": f"{lane}_{step}"})
@@ -969,7 +969,7 @@ async def salary_set_status(
         await run_in_threadpool(db.set_salary_status, district_name, school_year, status, archive_folder)
     except Exception as exc:
         logger.error("set_salary_status failed for %s/%s: %s", district_name, school_year, exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error.")
 
     # Invalidate salary_districts cache so the public calculator picks up the change
     from web.cache import _response_cache
@@ -1306,7 +1306,7 @@ async def admin_salary_export(
         sched_cols, sched_rows, rules_cols, rules_rows, alias_cols, alias_rows = await run_in_threadpool(_export)
     except Exception as exc:
         logger.error("salary-export query failed: %s", exc, exc_info=True)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error.")
 
     if fmt == "json":
         data = {
@@ -1408,7 +1408,7 @@ async def admin_salary_export_pdfs(
         zip_bytes = await run_in_threadpool(_build_zip)
     except Exception as exc:
         logger.error("PDF export failed: %s", exc, exc_info=True)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Internal server error.")
 
     from starlette.responses import StreamingResponse as _SR
     return _SR(

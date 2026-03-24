@@ -63,7 +63,7 @@ def check_anomalies(
     # Check 2: Rolling average drop
     try:
         avg_7d = db.get_7day_rolling_avg(district)
-        if avg_7d and avg_7d > 5 and jobs_found > 0:
+        if avg_7d and avg_7d > 2 and jobs_found > 0:
             drop_pct = 1 - (jobs_found / avg_7d)
             if drop_pct > ROLLING_AVG_DROP_THRESHOLD:
                 alerts.append(

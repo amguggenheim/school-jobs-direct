@@ -190,13 +190,12 @@ class TestCheckAnomaliesRollingAvgDrop:
         assert result == "success"
 
     def test_low_avg_not_flagged(self):
-        """Protects against: tiny districts (avg <= 5) triggering rolling avg alerts
-        because going from 5 to 2 looks like a 60% drop."""
+        """Protects against: tiny districts (avg <= 2) triggering rolling avg alerts."""
         from web.services.scrape_anomaly import check_anomalies
 
         db = _make_db()
         db.get_consecutive_zero_runs.return_value = 0
-        db.get_7day_rolling_avg.return_value = 4  # below 5 threshold
+        db.get_7day_rolling_avg.return_value = 2  # at threshold, not above
 
         listings = [_make_listing()]
 

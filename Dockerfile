@@ -18,6 +18,10 @@ RUN playwright install chromium && playwright install-deps chromium
 # Copy application code
 COPY . .
 
+# Run as non-root user
+RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
+USER appuser
+
 # Expose port
 EXPOSE 10000
 

@@ -968,20 +968,24 @@ class PostgresDB:
             cur.execute(sql, params)
             return self._fetchall_dicts(cur)
 
+    _positions_lock = __import__("threading").Lock()
+
     def _load_positions_config(self) -> Dict[str, Any]:
-        """Load positions.json config. Cached after first load."""
+        """Load positions.json config. Cached after first load (thread-safe)."""
         if not hasattr(self, "_positions_cache"):
-            config_path = Path(__file__).resolve().parent.parent / "config" / "positions.json"
-            if config_path.exists():
-                try:
-                    with open(config_path) as f:
-                        self._positions_cache = json.load(f)
-                except (json.JSONDecodeError, OSError) as exc:
-                    logger.error("Failed to parse positions.json: %s", exc)
-                    self._positions_cache = {}
-            else:
-                logger.warning("positions.json not found at %s; position filtering disabled.", config_path)
-                self._positions_cache = {}
+            with self._positions_lock:
+                if not hasattr(self, "_positions_cache"):  # double-check after lock
+                    config_path = Path(__file__).resolve().parent.parent / "config" / "positions.json"
+                    if config_path.exists():
+                        try:
+                            with open(config_path) as f:
+                                self._positions_cache = json.load(f)
+                        except (json.JSONDecodeError, OSError) as exc:
+                            logger.error("Failed to parse positions.json: %s", exc)
+                            self._positions_cache = {}
+                    else:
+                        logger.warning("positions.json not found at %s; position filtering disabled.", config_path)
+                        self._positions_cache = {}
         return self._positions_cache
 
     def get_jobs_for_subscriber(self, subscriber: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -3089,12 +3093,26 @@ class PostgresDB:
         payload = json.dumps({key: {"verified": True, "note": note}})
         sql = """
             INSERT INTO salary_rules (district_name, school_year, audit_overrides)
-            VALUES (%s, '', %s::jsonb)
-            ON CONFLICT (district_name) DO UPDATE
-                SET audit_overrides = salary_rules.audit_overrides || %s::jsonb;
+            VALUES (%s, %s, %s::jsonb)
+            ON CONFLICT (district_name, school_year) DO UPDATE
+                SET audit_overrides = COALESCE(salary_rules.audit_overrides, '{}'::jsonb) || %s::jsonb;
         """
+        # Look up the current school year for this district
+        current_year = ''
+        try:
+            with self._cursor() as cur:
+                cur.execute(
+                    "SELECT school_year FROM salary_rules WHERE district_name = %s "
+                    "ORDER BY school_year DESC LIMIT 1",
+                    (district_name,),
+                )
+                row = cur.fetchone()
+                if row:
+                    current_year = row[0]
+        except Exception:
+            pass
         with self._cursor() as cur:
-            cur.execute(sql, (district_name, payload, payload))
+            cur.execute(sql, (district_name, current_year, payload, payload))
 
     def delete_audit_override(self, district_name: str, lane: str, step: int) -> None:
         """Remove a previously verified override for a lane+step cell."""
@@ -3572,7 +3590,7 @@ class PostgresDB:
                 "job_id": row[0],
                 "job_type": row[1],
                 "status": row[2],
-                "payload": row[3] if isinstance(row[3], dict) else json.loads(row[3]),
+                "payload": row[3] if isinstance(row[3], dict) else (json.loads(row[3]) if row[3] else {}),
                 "created_at": row[4],
                 "updated_at": row[5],
             }
@@ -3599,7 +3617,7 @@ class PostgresDB:
                     "job_id": r[0],
                     "job_type": r[1],
                     "status": r[2],
-                    "payload": r[3] if isinstance(r[3], dict) else json.loads(r[3]),
+                    "payload": r[3] if isinstance(r[3], dict) else (json.loads(r[3]) if r[3] else {}),
                     "created_at": r[4],
                     "updated_at": r[5],
                 }
@@ -3644,7 +3662,7 @@ class PostgresDB:
                     "job_id": r[0],
                     "job_type": r[1],
                     "status": r[2],
-                    "payload": r[3] if isinstance(r[3], dict) else json.loads(r[3]),
+                    "payload": r[3] if isinstance(r[3], dict) else (json.loads(r[3]) if r[3] else {}),
                     "created_at": r[4],
                     "updated_at": r[5],
                 }

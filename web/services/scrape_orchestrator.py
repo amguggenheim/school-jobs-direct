@@ -6,6 +6,7 @@ clean, testable, service-oriented architecture.
 """
 import hashlib
 import logging
+import os
 import random
 import threading
 import time
@@ -85,10 +86,11 @@ class PlaywrightContext:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         """Clean up browser and Playwright context."""
+        # Always clear shared browser ref, even if close() throws
+        BaseScraper._shared_browser = None
         try:
             if self._browser:
                 self._browser.close()
-                BaseScraper._shared_browser = None
             if self._pw_context:
                 self._pw_context.stop()
         except Exception as exc:
@@ -249,7 +251,7 @@ class ScrapeOrchestrator:
         self.db = db
         self.project_root = project_root
 
-    MAX_TOTAL_RUN_TIME = 90 * 60  # 90 minutes — prevents hung processes on Render
+    MAX_TOTAL_RUN_TIME = int(os.environ.get("MAX_SCRAPE_RUN_TIME", 90 * 60))  # default 90 min
 
     def run_scrape(self) -> ScrapeResult:
         """

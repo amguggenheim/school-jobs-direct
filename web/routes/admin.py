@@ -81,7 +81,7 @@ async def admin_send_stats_email(
         return {"message": "Stats email sent successfully"}
     except Exception as e:
         logger.error(f"Failed to send stats email: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to send stats email.")
 
 
 @router.post("/api/admin/import-salary-data")
@@ -110,7 +110,7 @@ async def admin_import_salary_data(
         return {"message": "Salary data imported successfully! Calculator is now live."}
     except Exception as e:
         logger.error(f"Failed to import salary data: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Failed to import salary data.")
 
 
 @router.get("/api/admin/scrape-test")

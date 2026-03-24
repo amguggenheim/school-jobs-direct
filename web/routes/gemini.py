@@ -412,7 +412,7 @@ async def cba_rules_extract(
         raise
     except Exception as exc:
         logger.error("CBA Gemini extraction failed: %s", exc)
-        raise HTTPException(status_code=500, detail=f"CBA extraction failed: {exc}")
+        raise HTTPException(status_code=500, detail="CBA extraction failed.")
 
     formatted_notes = _format_cba_notes(raw)
     rule_citations = _build_rule_citations(raw.get("rules") or {})
@@ -444,6 +444,6 @@ async def salary_wizard_patch_source_url(district_name: str, request: Request, _
         await run_in_threadpool(_get_app().db.update_source_url, district_name, school_year, source_url)
     except Exception as exc:
         logger.error("patch_source_url failed for %s %s: %s", district_name, school_year, exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Failed to update source URL.")
     logger.info("Source URL patched for %s %s", district_name, school_year)
     return JSONResponse({"ok": True, "district_name": district_name, "school_year": school_year})

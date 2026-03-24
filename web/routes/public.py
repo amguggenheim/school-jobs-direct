@@ -137,15 +137,18 @@ async def robots_txt():
 async def sitemap_xml():
     """Serve an XML sitemap including per-district salary ghost pages."""
     db = _get_db()
-    last_scrape = db.get_last_scrape_time()
+    last_scrape = await run_in_threadpool(db.get_last_scrape_time)
     lastmod = last_scrape.strftime("%Y-%m-%d") if last_scrape else datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
-    try:
-        with db._cursor() as cur:
-            cur.execute("SELECT DISTINCT district_name FROM salary_schedules")
-            salary_districts = sorted(r[0] for r in cur.fetchall())
-    except Exception:
-        salary_districts = []
+    def _get_salary_districts():
+        try:
+            with db._cursor() as cur:
+                cur.execute("SELECT DISTINCT district_name FROM salary_schedules")
+                return sorted(r[0] for r in cur.fetchall())
+        except Exception:
+            return []
+
+    salary_districts = await run_in_threadpool(_get_salary_districts)
 
     urls = [
         (f"{BASE_URL}/", lastmod, "daily", "1.0"),

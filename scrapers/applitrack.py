@@ -87,7 +87,7 @@ class AppliTrackScraper(BaseScraper):
         if not blocked:
             try:
                 resp = self._fetch_output_page(output_url)
-                resp.encoding = "latin-1"
+                resp.encoding = resp.apparent_encoding or "utf-8"
                 html = resp.text.replace("\\'", "'").replace('\\"', '"')
             except ScraperBlocked:
                 blocked = True

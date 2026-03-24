@@ -417,8 +417,8 @@ class TestCalculateSalaryContract:
             })
         assert r.status_code == 200
         data = r.json()
-        # credited_experience should be the step number (1), not years
-        assert data["credited_experience"] == 1
+        # credited_experience should be years (10), not the converted step number (1)
+        assert data["credited_experience"] == 10
 
     def test_cherry_creek_hard_to_hire_note(self, client):
         """Cherry Creek gets a special hard-to-hire note."""

@@ -235,11 +235,11 @@ class BaseScraper(ABC):
             except Exception:
                 pass
 
-        t = threading.Thread(target=_close, daemon=True)
+        t = threading.Thread(target=_close, daemon=False)
         t.start()
         t.join(timeout=10)
         if t.is_alive():
-            logger.warning("context.close() timed out after 10s — abandoned")
+            logger.warning("context.close() timed out after 10s — thread still running")
 
     @abstractmethod
     def fetch_listings(self) -> list[JobListing]:

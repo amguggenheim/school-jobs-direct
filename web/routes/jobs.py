@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import secrets
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
+
+from web.auth import require_admin
 from starlette.concurrency import run_in_threadpool
 
 from web.cache import _response_cache, _cache_get, _cache_set
@@ -91,13 +91,10 @@ async def get_jobs(
 async def admin_jobs_by_region(
     request: Request,
     region: str = Query(...),
+    _: None = Depends(require_admin),
 ):
     """Return active jobs for a specific region (bypasses Colorado filter). Admin only."""
     db = _get_db()
-    api_key = request.headers.get("X-Admin-Key", "")
-    admin_key = os.environ.get("ADMIN_API_KEY", "")
-    if not api_key or not admin_key or not secrets.compare_digest(api_key, admin_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
     categories_filter = request.query_params.get("categories", "")
     title_keywords = request.query_params.get("title_keywords", "")
     try:
@@ -190,13 +187,13 @@ async def get_salary_districts():
 
 
 @router.post("/api/admin/salary-districts/{district_name}/toggle-calc")
-async def toggle_salary_calc_visibility(district_name: str, request: Request):
+async def toggle_salary_calc_visibility(
+    district_name: str,
+    request: Request,
+    _: None = Depends(require_admin),
+):
     """Toggle whether a district appears in the public salary calculator."""
     db = _get_db()
-    api_key = request.headers.get("X-Admin-Key", "")
-    admin_key = os.environ.get("ADMIN_API_KEY", "")
-    if not api_key or not admin_key or not secrets.compare_digest(api_key, admin_key):
-        raise HTTPException(status_code=403, detail="Invalid admin key.")
     body = await request.json()
     hidden = bool(body.get("hidden", False))
     try:
