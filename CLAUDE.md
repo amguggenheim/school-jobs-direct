@@ -349,6 +349,8 @@ python3 -m pytest tests/test_scrapers.py -v   # specific file
 ## Known Complexity / Gotchas
 
 - **`app.py` is ~300 lines** — pure wiring after full extraction. All logic lives in `web/routes/`, `web/middleware.py`, and `web/lifecycle.py`. Module-level `__getattr__` proxies `_last_scrape_result`, `_last_scrape_timestamp`, and `_scrape_running` from `web.lifecycle` for `scrape_audit.py` compatibility.
+- **Database migrations** use Alembic (`migrations/`). The existing `_create_tables()` in `postgres_db.py` still runs on startup for backwards compat. All NEW schema changes should be Alembic migrations: `python3 -m alembic revision -m "description"`, then `python3 -m alembic upgrade head`.
+- **CI/CD** runs on GitHub Actions (`.github/workflows/test.yml`) with a real Postgres 15 service container. All 1,883 tests run on every push to `main`.
 - **JobTracker** (`web/services/job_tracker.py`) — hybrid in-memory + Postgres tracker for all long-running jobs (extraction, CBA hunt, bulk dig). Survives restarts/redeploys. On startup, marks orphaned running jobs as "interrupted". Bulk dig jobs track `districts_completed` and can be resumed via `POST /api/admin/bulk-dig/{job_id}/resume`. Check interrupted digs via `GET /api/admin/interrupted-digs`.
 - **Single Gemini key** — if it's rotated or rate-limited, salary wizard and analytics "Ask" both break simultaneously.
 - **`experience_to_step` vs `max_entry_experience`** — these are mutually exclusive patterns. BVSD uses step-band (no year cap). Most districts use a year cap. Don't set both.
