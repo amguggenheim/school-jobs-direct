@@ -386,434 +386,221 @@ class PostgresDB:
     # ------------------------------------------------------------------
 
     def _create_tables(self) -> None:
-        """Ensure all required tables and columns exist.
+        """Ensure all required tables, columns, and indexes exist.
 
-        Runs on every startup so the DB schema stays in sync with the code
-        regardless of when the instance was first deployed.
+        Runs on every startup. Idempotent — safe to re-run on any deploy.
         """
         with self._cursor() as cur:
-            # 1. Create all tables (idempotent)
             cur.execute(_SCHEMA_SQL)
-
-            # 2. Column migrations — safe to re-run on every deploy
-            for col, default in [
-                ("categories", "'[]'"),
-                ("keywords", "'[]'"),
-                ("exclusions", "'[]'"),
-                ("positions", "'[]'"),
-            ]:
-                cur.execute(f"""
-                    ALTER TABLE subscribers
-                    ADD COLUMN IF NOT EXISTS {col} JSONB DEFAULT {default};
-                """)
-
-            # Districts column migrations
-            cur.execute("""
-                ALTER TABLE districts
-                ADD COLUMN IF NOT EXISTS city_state TEXT DEFAULT '';
-            """)
-            # Artemis portal URL columns (unified SSoT — replaces colorado_districts.csv)
-            for col in ("domain", "boarddocs_url", "diligent_url", "boardbook_url", "website_url", "portal_type"):
-                cur.execute(f"""
-                    ALTER TABLE districts
-                    ADD COLUMN IF NOT EXISTS {col} TEXT DEFAULT '';
-                """)
-
-            # Scrape runs: status column for anomaly tracking
-            cur.execute("""
-                ALTER TABLE scrape_runs
-                ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'success';
-            """)
-            # Content hash for stale HTML detection
-            cur.execute("""
-                ALTER TABLE scrape_runs
-                ADD COLUMN IF NOT EXISTS content_hash TEXT DEFAULT '';
-            """)
-            # Circuit breaker: districts needing repair are skipped by orchestrator
-            cur.execute("""
-                ALTER TABLE districts
-                ADD COLUMN IF NOT EXISTS needs_repair BOOLEAN DEFAULT FALSE;
-            """)
-            # AI diagnosis for circuit-broken scrapers
-            cur.execute("""
-                ALTER TABLE districts
-                ADD COLUMN IF NOT EXISTS diagnosis TEXT DEFAULT '';
-            """)
-            cur.execute("""
-                ALTER TABLE districts
-                ADD COLUMN IF NOT EXISTS diagnosed_at TIMESTAMP;
-            """)
-
-            # Scrape runs: scraper type for vendor-wide failure tracking
-            cur.execute("""
-                ALTER TABLE scrape_runs
-                ADD COLUMN IF NOT EXISTS scraper_type TEXT DEFAULT '';
-            """)
-            # Scrape runs: structural fingerprint for format-change detection
-            cur.execute("""
-                ALTER TABLE scrape_runs
-                ADD COLUMN IF NOT EXISTS fingerprint JSONB DEFAULT '{}';
-            """)
-            # Districts: persistent rate-limit memory
-            cur.execute("""
-                ALTER TABLE districts
-                ADD COLUMN IF NOT EXISTS last_base_delay REAL DEFAULT 1.0;
-            """)
-            # Districts: county + cost-of-living index (MIT Living Wage, Denver=100)
-            cur.execute("""
-                ALTER TABLE districts
-                ADD COLUMN IF NOT EXISTS county TEXT DEFAULT '';
-            """)
-            cur.execute("""
-                ALTER TABLE districts
-                ADD COLUMN IF NOT EXISTS coli_index INTEGER DEFAULT 100;
-            """)
-
-            # Salary rules: audit override storage
-            cur.execute("""
-                ALTER TABLE salary_rules
-                ADD COLUMN IF NOT EXISTS audit_overrides JSONB DEFAULT '{}';
-            """)
-            cur.execute("""
-                ALTER TABLE salary_rules
-                ADD COLUMN IF NOT EXISTS source_file TEXT DEFAULT '';
-            """)
-            cur.execute("""
-                ALTER TABLE salary_rules
-                ADD COLUMN IF NOT EXISTS extraction_flags JSONB DEFAULT '{}';
-            """)
-            cur.execute("""
-                ALTER TABLE salary_rules
-                ADD COLUMN IF NOT EXISTS extra_rules JSONB DEFAULT '{}';
-            """)
-            cur.execute("""
-                ALTER TABLE salary_rules
-                ADD COLUMN IF NOT EXISTS force_import_note TEXT DEFAULT '';
-            """)
-            cur.execute("""
-                ALTER TABLE salary_rules
-                ADD COLUMN IF NOT EXISTS effective_date TEXT DEFAULT '';
-            """)
-            cur.execute("""
-                ALTER TABLE salary_rules
-                ADD COLUMN IF NOT EXISTS pay_model TEXT DEFAULT 'standard';
-            """)
-            cur.execute("""
-                ALTER TABLE salary_rules
-                ADD COLUMN IF NOT EXISTS source_url TEXT DEFAULT '';
-            """)
-            cur.execute("""
-                ALTER TABLE salary_rules
-                ADD COLUMN IF NOT EXISTS rule_citations JSONB DEFAULT '{}';
-            """)
-            cur.execute("""
-                ALTER TABLE salary_history
-                ADD COLUMN IF NOT EXISTS pdf_key TEXT DEFAULT '';
-            """)
-            cur.execute("""
-                ALTER TABLE salary_rules
-                ADD COLUMN IF NOT EXISTS cba_pdf_key TEXT DEFAULT '';
-            """)
-            cur.execute("""
-                ALTER TABLE salary_rules
-                ADD COLUMN IF NOT EXISTS hidden_from_calc BOOLEAN NOT NULL DEFAULT FALSE;
-            """)
-            cur.execute("""
-                ALTER TABLE salary_rules
-                ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
-            """)
-            cur.execute("""
-                ALTER TABLE salary_rules
-                ADD COLUMN IF NOT EXISTS archive_folder TEXT DEFAULT '';
-            """)
-
-            cur.execute("""
-                ALTER TABLE salary_rules
-                ADD COLUMN IF NOT EXISTS is_non_union BOOLEAN DEFAULT FALSE;
-            """)
-
-            # District name aliases — persists auto-created aliases across deploys
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS district_aliases (
-                    alias       TEXT PRIMARY KEY,
-                    canonical   TEXT NOT NULL,
-                    created_at  TIMESTAMP DEFAULT NOW()
-                );
-            """)
-
-            # Partial indexes on scrape_runs — accelerate the intelligence CTE,
-            # rolling average, and consecutive-zero queries that all filter on
-            # successful runs (errors IS NULL OR errors = '').
-            cur.execute("""
-                CREATE INDEX IF NOT EXISTS idx_scrape_runs_success
-                ON scrape_runs (district, run_time DESC)
-                WHERE errors = '' OR errors IS NULL;
-            """)
-            # Standard index on run_time for health dashboard time-range queries.
-            # (Partial indexes can't use volatile functions like NOW().)
-            cur.execute("""
-                CREATE INDEX IF NOT EXISTS idx_scrape_runs_time
-                ON scrape_runs (run_time DESC);
-            """)
-
-            # Boulder Valley: step-band salary grid (Steps 0-3, not individual years).
-            # Always enforce correct mapping and clear any stale year-based cap.
-            cur.execute("""
-                UPDATE salary_rules
-                SET extra_rules = jsonb_set(
-                    COALESCE(extra_rules, '{}'),
-                    '{experience_to_step}',
-                    '[{"min":0,"max":7,"step":0},{"min":8,"max":14,"step":1},{"min":15,"max":21,"step":2},{"min":22,"max":999,"step":3}]'::jsonb
-                ),
-                max_entry_experience = NULL
-                WHERE district_name = 'Boulder Valley School District';
-            """)
-
-            # Jobs lifecycle columns
-            cur.execute("""
-                ALTER TABLE jobs
-                ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
-            """)
-            cur.execute("""
-                ALTER TABLE jobs
-                ADD COLUMN IF NOT EXISTS last_active TIMESTAMP;
-            """)
-            # Index on (district, is_active) — must come after the is_active migration
-            cur.execute("""
-                CREATE INDEX IF NOT EXISTS idx_jobs_district_active ON jobs (district, is_active);
-            """)
-
-            # Full-text search vector (PostgreSQL 12+ generated column).
-            # Silently skipped if the DB doesn't support it.
-            try:
-                cur.execute("""
-                    ALTER TABLE jobs
-                    ADD COLUMN IF NOT EXISTS search_vector TSVECTOR
-                    GENERATED ALWAYS AS (
-                        to_tsvector('english',
-                            coalesce(title, '') || ' ' ||
-                            coalesce(district, '') || ' ' ||
-                            coalesce(location, '') || ' ' ||
-                            coalesce(category, '')
-                        )
-                    ) STORED;
-                """)
-                cur.execute("""
-                    CREATE INDEX IF NOT EXISTS idx_jobs_search
-                    ON jobs USING GIN(search_vector);
-                """)
-            except Exception as exc:
-                logger.warning("search_vector column skipped (requires PG12+): %s", exc)
-
-            # 3. Deduplicate jobs that would collide under the new
-            # district+title+location hash before we migrate IDs.
-            # Keep the most recently seen row per (district, title, location).
-            cur.execute("""
-                DELETE FROM jobs
-                WHERE job_id IN (
-                    SELECT job_id FROM (
-                        SELECT job_id,
-                               ROW_NUMBER() OVER (
-                                   PARTITION BY
-                                       LOWER(TRIM(district)),
-                                       LOWER(TRIM(title)),
-                                       LOWER(TRIM(COALESCE(location, '')))
-                                   ORDER BY last_seen DESC
-                               ) AS rn
-                        FROM jobs
-                    ) ranked
-                    WHERE rn > 1
-                );
-            """)
-            if cur.rowcount:
-                logger.info("Dedup: removed %d duplicate job rows.", cur.rowcount)
-
-            # 4. Migrate job_ids to include location in hash.
-            # This is idempotent: rows already using the new formula are skipped
-            # by the WHERE clause (new_id = current job_id → no-op).
-            # MUST run before deactivate_missing_jobs() is ever called so that
-            # the scraper's new hashes match existing rows on the first run.
-            cur.execute("""
-                UPDATE jobs
-                SET job_id = encode(sha256(convert_to(
-                    lower(trim(district)) || '|' ||
-                    lower(trim(title))    || '|' ||
-                    lower(trim(coalesce(location, '')))
-                , 'UTF8')), 'hex')
-                WHERE job_id != encode(sha256(convert_to(
-                    lower(trim(district)) || '|' ||
-                    lower(trim(title))    || '|' ||
-                    lower(trim(coalesce(location, '')))
-                , 'UTF8')), 'hex');
-            """)
-            if cur.rowcount:
-                logger.info("Hash migration: updated %d job_id(s) to district+title+location formula.", cur.rowcount)
-
-            # 5. Clean up empty-string dates so COALESCE(NULLIF(...)) can
-            # populate them on the next scrape run.
-            cur.execute("""
-                UPDATE jobs SET posted_date = NULL
-                WHERE posted_date = '';
-            """)
-            cur.execute("""
-                UPDATE jobs SET closing_date = NULL
-                WHERE closing_date = '';
-            """)
-
-            # 6. Lane precision columns for floor-match salary lookup
-            cur.execute("""
-                ALTER TABLE salary_schedules
-                ADD COLUMN IF NOT EXISTS base_degree TEXT;
-            """)
-            cur.execute("""
-                ALTER TABLE salary_schedules
-                ADD COLUMN IF NOT EXISTS lane_credits INTEGER;
-            """)
-
-            # 7. Backfill base_degree / lane_credits for rows that pre-date these columns
-            cur.execute(r"""
-                UPDATE salary_schedules
-                SET base_degree = CASE
-                    WHEN education_lane ~ '^(BA|MA|PhD|EdD|EdS|DOC)(\+\d+)?$'
-                        THEN regexp_replace(education_lane, '\+.*$', '')
-                    ELSE education_lane
-                END,
-                lane_credits = CASE
-                    WHEN education_lane ~ '^(BA|MA|PhD|EdD|EdS|DOC)\+(\d+)$'
-                        THEN CAST(regexp_replace(education_lane, '^[^+]+\+', '') AS INTEGER)
-                    ELSE NULL
-                END
-                WHERE base_degree IS NULL;
-            """)
-            if cur.rowcount:
-                logger.info("Lane backfill: populated base_degree/lane_credits for %d rows.", cur.rowcount)
-
-            # Deactivate jobs that match newly-added exclusion patterns.
-            # Idempotent — only affects currently-active rows.
-            _new_exclusions = [
-                "%hourly itinerant%",
-                "%behavior program facilitator%",
-                "%advisor-gt%",
-                "%student support assistant%",
-                "%school support assistant%",
-                "%health assistant%",
-                "%before/after sch%",
-                "%executive office assistant%",
-                "%assistant principal's assistant%",
-                "%assistant principal%s assistant%",
-            ]
-            for pat in _new_exclusions:
-                cur.execute(
-                    "UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE %s",
-                    (pat,),
-                )
-                if cur.rowcount:
-                    logger.info("Deactivated %d job(s) matching exclusion pattern '%s'.", cur.rowcount, pat)
-
-            # Recategorize jobs affected by Phase 0 override changes.
-            _recat = [
-                ("early_childhood", "%early childhood%", "senior_admin"),
-                ("student_support", "%social worker%", "senior_admin"),
-                ("student_support", "%restorative practice%", "senior_admin"),
-                ("school_admin", "%climate and culture%", "senior_admin"),
-                ("student_support", "%english as a second language%", "secondary"),
-                ("student_support", "%english language development%", "secondary"),
-                ("student_support", "%english language learning%", "secondary"),
-            ]
-            for new_cat, pat, old_cat in _recat:
-                cur.execute(
-                    "UPDATE jobs SET category = %s WHERE is_active = TRUE AND LOWER(category) = %s AND LOWER(title) LIKE %s",
-                    (new_cat, old_cat, pat),
-                )
-                if cur.rowcount:
-                    logger.info("Recategorized %d job(s) matching '%s' from %s → %s.", cur.rowcount, pat, old_cat, new_cat)
-
-            # Deactivate uncategorized ("other") jobs — these should not appear on the board.
-            cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(category) = 'other'")
-            if cur.rowcount:
-                logger.info("Deactivated %d 'other' category job(s).", cur.rowcount)
-
-            # Deactivate charter school jobs.
-            cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE '%charter%'")
-            if cur.rowcount:
-                logger.info("Deactivated %d charter school job(s).", cur.rowcount)
-
-            # Deactivate campus supervisor (security guard) positions.
-            cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE '%campus supervisor%'")
-            if cur.rowcount:
-                logger.info("Deactivated %d campus supervisor job(s).", cur.rowcount)
-
-            # Deactivate internal-only postings.
-            cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE '%internal posting only%'")
-            if cur.rowcount:
-                logger.info("Deactivated %d internal-only job(s).", cur.rowcount)
-
-            cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE '%office executive assistant%'")
-            if cur.rowcount:
-                logger.info("Deactivated %d 'office executive assistant' job(s).", cur.rowcount)
-
-            # Clean up orphaned scrape_runs for removed districts
-            cur.execute("""
-                DELETE FROM scrape_runs
-                WHERE district NOT IN (SELECT name FROM districts)
-            """)
-            if cur.rowcount:
-                logger.info("Cleaned up %d orphaned scrape_run(s) for removed districts.", cur.rowcount)
-
-            cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE '%classroom aide%'")
-            if cur.rowcount:
-                logger.info("Deactivated %d 'classroom aide' job(s).", cur.rowcount)
-
-            # Backfill empty locations with district city_state
-            cur.execute("""
-                UPDATE jobs j SET location = d.city_state
-                FROM districts d
-                WHERE j.district = d.name
-                  AND j.is_active = TRUE
-                  AND (j.location IS NULL OR j.location = '')
-                  AND d.city_state IS NOT NULL AND d.city_state != ''
-            """)
-            if cur.rowcount:
-                logger.info("Backfilled location for %d job(s) from district city_state.", cur.rowcount)
-
-            # Fix PeopleSoft deep links (Jeffco) — replace broken job-specific
-            # URLs with the main search page URL.
-            cur.execute(r"""
-                UPDATE jobs SET url = regexp_replace(
-                    url,
-                    'Page=HRS_APP_JBPST_FL&Action=U&FOCUS=Applicant&SiteId=\d+&JobOpeningId=\d+&PostingSeq=\d+',
-                    'FOCUS=Applicant&SiteId=3'
-                )
-                WHERE url LIKE '%HRS_APP_JBPST_FL%'
-            """)
-            if cur.rowcount:
-                logger.info("Fixed %d PeopleSoft deep link URL(s).", cur.rowcount)
-
-            # Fix Oracle HCM proxy-domain URLs (DPS, etc.) — rewrite to use
-            # the Oracle cloud host directly so deep links work.
-            _oracle_url_fixes = [
-                ("dpsjobboard.dpsk12.org", "esgj.fa.us2.oraclecloud.com"),
-                ("careers.dpsk12.org", "esgj.fa.us2.oraclecloud.com"),
-            ]
-            for old_host, new_host in _oracle_url_fixes:
-                cur.execute(
-                    "UPDATE jobs SET url = REPLACE(url, %s, %s) WHERE url LIKE %s",
-                    (old_host, new_host, f"%{old_host}%"),
-                )
-                if cur.rowcount:
-                    logger.info("Fixed %d Oracle HCM URL(s): %s → %s.", cur.rowcount, old_host, new_host)
-
-            cur.execute("""
-                ALTER TABLE pageviews
-                ADD COLUMN IF NOT EXISTS time_on_page_seconds INTEGER;
-            """)
-            cur.execute("""
-                ALTER TABLE pageviews
-                ADD COLUMN IF NOT EXISTS visitor_id TEXT;
-            """)
-            cur.execute("CREATE INDEX IF NOT EXISTS idx_pageviews_visitor ON pageviews(visitor_id);")
-
+            self._run_column_migrations(cur)
+            self._run_data_migrations(cur)
         logger.info("Database tables verified / created.")
+
+    def _run_column_migrations(self, cur) -> None:
+        """Add columns that were introduced after the initial schema.
+
+        All use ADD COLUMN IF NOT EXISTS — safe to re-run.
+        Future schema changes should use Alembic instead (see migrations/).
+        """
+        # Subscribers
+        for col, default in [("categories", "'[]'"), ("keywords", "'[]'"),
+                             ("exclusions", "'[]'"), ("positions", "'[]'")]:
+            cur.execute(f"ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS {col} JSONB DEFAULT {default};")
+
+        # Districts
+        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS city_state TEXT DEFAULT '';")
+        for col in ("domain", "boarddocs_url", "diligent_url", "boardbook_url", "website_url", "portal_type"):
+            cur.execute(f"ALTER TABLE districts ADD COLUMN IF NOT EXISTS {col} TEXT DEFAULT '';")
+        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS needs_repair BOOLEAN DEFAULT FALSE;")
+        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS diagnosis TEXT DEFAULT '';")
+        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS diagnosed_at TIMESTAMP;")
+        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS last_base_delay REAL DEFAULT 1.0;")
+        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS county TEXT DEFAULT '';")
+        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS coli_index INTEGER DEFAULT 100;")
+
+        # Scrape runs
+        cur.execute("ALTER TABLE scrape_runs ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'success';")
+        cur.execute("ALTER TABLE scrape_runs ADD COLUMN IF NOT EXISTS content_hash TEXT DEFAULT '';")
+        cur.execute("ALTER TABLE scrape_runs ADD COLUMN IF NOT EXISTS scraper_type TEXT DEFAULT '';")
+        cur.execute("ALTER TABLE scrape_runs ADD COLUMN IF NOT EXISTS fingerprint JSONB DEFAULT '{}';")
+
+        # Salary rules — JSONB columns
+        for col in ("audit_overrides", "extraction_flags", "extra_rules", "rule_citations"):
+            cur.execute(f"ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS {col} JSONB DEFAULT '{{}}';")
+        # Salary rules — TEXT columns
+        for col in ("source_file", "force_import_note", "effective_date", "source_url",
+                     "cba_pdf_key", "archive_folder"):
+            cur.execute(f"ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS {col} TEXT DEFAULT '';")
+        cur.execute("ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS pay_model TEXT DEFAULT 'standard';")
+        cur.execute("ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS hidden_from_calc BOOLEAN NOT NULL DEFAULT FALSE;")
+        cur.execute("ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';")
+        cur.execute("ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS is_non_union BOOLEAN DEFAULT FALSE;")
+
+        # Salary history
+        cur.execute("ALTER TABLE salary_history ADD COLUMN IF NOT EXISTS pdf_key TEXT DEFAULT '';")
+
+        # Salary schedules (lane precision)
+        cur.execute("ALTER TABLE salary_schedules ADD COLUMN IF NOT EXISTS base_degree TEXT;")
+        cur.execute("ALTER TABLE salary_schedules ADD COLUMN IF NOT EXISTS lane_credits INTEGER;")
+
+        # Jobs lifecycle
+        cur.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;")
+        cur.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS last_active TIMESTAMP;")
+
+        # Full-text search (PG12+)
+        try:
+            cur.execute("""
+                ALTER TABLE jobs ADD COLUMN IF NOT EXISTS search_vector TSVECTOR
+                GENERATED ALWAYS AS (
+                    to_tsvector('english',
+                        coalesce(title, '') || ' ' || coalesce(district, '') || ' ' ||
+                        coalesce(location, '') || ' ' || coalesce(category, ''))
+                ) STORED;
+            """)
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_jobs_search ON jobs USING GIN(search_vector);")
+        except Exception as exc:
+            logger.warning("search_vector column skipped (requires PG12+): %s", exc)
+
+        # Pageviews
+        cur.execute("ALTER TABLE pageviews ADD COLUMN IF NOT EXISTS time_on_page_seconds INTEGER;")
+        cur.execute("ALTER TABLE pageviews ADD COLUMN IF NOT EXISTS visitor_id TEXT;")
+
+        # Additional tables
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS district_aliases (
+                alias TEXT PRIMARY KEY, canonical TEXT NOT NULL, created_at TIMESTAMP DEFAULT NOW());
+        """)
+
+        # Indexes (must come after column migrations)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_jobs_district_active ON jobs (district, is_active);")
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_pageviews_visitor ON pageviews(visitor_id);")
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_scrape_runs_success
+            ON scrape_runs (district, run_time DESC) WHERE errors = '' OR errors IS NULL;
+        """)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_scrape_runs_time ON scrape_runs (run_time DESC);")
+
+    def _run_data_migrations(self, cur) -> None:
+        """One-time data fixups that run idempotently on startup."""
+        # Deduplicate jobs by district+title+location
+        cur.execute("""
+            DELETE FROM jobs WHERE job_id IN (
+                SELECT job_id FROM (
+                    SELECT job_id, ROW_NUMBER() OVER (
+                        PARTITION BY LOWER(TRIM(district)), LOWER(TRIM(title)),
+                                     LOWER(TRIM(COALESCE(location, '')))
+                        ORDER BY last_seen DESC
+                    ) AS rn FROM jobs
+                ) ranked WHERE rn > 1);
+        """)
+        if cur.rowcount:
+            logger.info("Dedup: removed %d duplicate job rows.", cur.rowcount)
+
+        # Migrate job_ids to district+title+location hash
+        cur.execute("""
+            UPDATE jobs SET job_id = encode(sha256(convert_to(
+                lower(trim(district)) || '|' || lower(trim(title)) || '|' ||
+                lower(trim(coalesce(location, ''))), 'UTF8')), 'hex')
+            WHERE job_id != encode(sha256(convert_to(
+                lower(trim(district)) || '|' || lower(trim(title)) || '|' ||
+                lower(trim(coalesce(location, ''))), 'UTF8')), 'hex');
+        """)
+        if cur.rowcount:
+            logger.info("Hash migration: updated %d job_id(s).", cur.rowcount)
+
+        # Clean up empty-string dates
+        cur.execute("UPDATE jobs SET posted_date = NULL WHERE posted_date = '';")
+        cur.execute("UPDATE jobs SET closing_date = NULL WHERE closing_date = '';")
+
+        # Backfill base_degree / lane_credits
+        cur.execute(r"""
+            UPDATE salary_schedules
+            SET base_degree = CASE
+                WHEN education_lane ~ '^(BA|MA|PhD|EdD|EdS|DOC)(\+\d+)?$'
+                    THEN regexp_replace(education_lane, '\+.*$', '')
+                ELSE education_lane END,
+            lane_credits = CASE
+                WHEN education_lane ~ '^(BA|MA|PhD|EdD|EdS|DOC)\+(\d+)$'
+                    THEN CAST(regexp_replace(education_lane, '^[^+]+\+', '') AS INTEGER)
+                ELSE NULL END
+            WHERE base_degree IS NULL;
+        """)
+        if cur.rowcount:
+            logger.info("Lane backfill: populated base_degree/lane_credits for %d rows.", cur.rowcount)
+
+        # BVSD step-band enforcement
+        cur.execute("""
+            UPDATE salary_rules SET extra_rules = jsonb_set(
+                COALESCE(extra_rules, '{}'), '{experience_to_step}',
+                '[{"min":0,"max":7,"step":0},{"min":8,"max":14,"step":1},{"min":15,"max":21,"step":2},{"min":22,"max":999,"step":3}]'::jsonb
+            ), max_entry_experience = NULL
+            WHERE district_name = 'Boulder Valley School District';
+        """)
+
+        # Deactivate jobs matching exclusion patterns
+        for pat in ["%hourly itinerant%", "%behavior program facilitator%", "%advisor-gt%",
+                    "%student support assistant%", "%school support assistant%", "%health assistant%",
+                    "%before/after sch%", "%executive office assistant%",
+                    "%assistant principal's assistant%", "%assistant principal%s assistant%",
+                    "%classroom aide%", "%office executive assistant%",
+                    "%campus supervisor%", "%internal posting only%", "%charter%"]:
+            cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE %s", (pat,))
+            if cur.rowcount:
+                logger.info("Deactivated %d job(s) matching exclusion pattern '%s'.", cur.rowcount, pat)
+
+        # Deactivate uncategorized jobs
+        cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(category) = 'other'")
+        if cur.rowcount:
+            logger.info("Deactivated %d 'other' category job(s).", cur.rowcount)
+
+        # Recategorize misclassified jobs
+        for new_cat, pat, old_cat in [
+            ("early_childhood", "%early childhood%", "senior_admin"),
+            ("student_support", "%social worker%", "senior_admin"),
+            ("student_support", "%restorative practice%", "senior_admin"),
+            ("school_admin", "%climate and culture%", "senior_admin"),
+            ("student_support", "%english as a second language%", "secondary"),
+            ("student_support", "%english language development%", "secondary"),
+            ("student_support", "%english language learning%", "secondary"),
+        ]:
+            cur.execute(
+                "UPDATE jobs SET category = %s WHERE is_active = TRUE AND LOWER(category) = %s AND LOWER(title) LIKE %s",
+                (new_cat, old_cat, pat))
+            if cur.rowcount:
+                logger.info("Recategorized %d job(s) '%s' from %s → %s.", cur.rowcount, pat, old_cat, new_cat)
+
+        # Clean up orphaned scrape_runs
+        cur.execute("DELETE FROM scrape_runs WHERE district NOT IN (SELECT name FROM districts)")
+        if cur.rowcount:
+            logger.info("Cleaned up %d orphaned scrape_run(s).", cur.rowcount)
+
+        # Backfill empty locations from district city_state
+        cur.execute("""
+            UPDATE jobs j SET location = d.city_state FROM districts d
+            WHERE j.district = d.name AND j.is_active = TRUE
+              AND (j.location IS NULL OR j.location = '')
+              AND d.city_state IS NOT NULL AND d.city_state != ''
+        """)
+        if cur.rowcount:
+            logger.info("Backfilled location for %d job(s).", cur.rowcount)
+
+        # Fix PeopleSoft deep links
+        cur.execute(r"""
+            UPDATE jobs SET url = regexp_replace(url,
+                'Page=HRS_APP_JBPST_FL&Action=U&FOCUS=Applicant&SiteId=\d+&JobOpeningId=\d+&PostingSeq=\d+',
+                'FOCUS=Applicant&SiteId=3')
+            WHERE url LIKE '%HRS_APP_JBPST_FL%'
+        """)
+        if cur.rowcount:
+            logger.info("Fixed %d PeopleSoft deep link URL(s).", cur.rowcount)
+
+        # Fix Oracle HCM proxy-domain URLs
+        for old_host, new_host in [("dpsjobboard.dpsk12.org", "esgj.fa.us2.oraclecloud.com"),
+                                   ("careers.dpsk12.org", "esgj.fa.us2.oraclecloud.com")]:
+            cur.execute("UPDATE jobs SET url = REPLACE(url, %s, %s) WHERE url LIKE %s",
+                        (old_host, new_host, f"%{old_host}%"))
+            if cur.rowcount:
+                logger.info("Fixed %d Oracle HCM URL(s): %s → %s.", cur.rowcount, old_host, new_host)
 
     def _fetchall_dicts(self, cur) -> List[Dict[str, Any]]:
         """Convert a cursor's results to a list of dicts."""

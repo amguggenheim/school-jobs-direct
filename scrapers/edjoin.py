@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 from storage.models import JobListing
 from .base import BaseScraper
@@ -18,7 +18,7 @@ def _parse_dotnet_date(date_str: str) -> str:
     try:
         # Extract millisecond timestamp from /Date(1234567890000)/
         ts = int(date_str.replace("/Date(", "").replace(")/", ""))
-        return datetime.utcfromtimestamp(ts / 1000).strftime("%Y-%m-%d")
+        return datetime.fromtimestamp(ts / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
     except (ValueError, AttributeError):
         return ""
 
