@@ -1,0 +1,16 @@
+OneBoard database migrations (Alembic).
+
+The existing schema was created by postgres_db.py._create_tables() which still
+runs on startup for backwards compatibility. Alembic handles all NEW migrations
+going forward.
+
+To create a new migration:
+    python3 -m alembic revision -m "description of change"
+
+To apply migrations:
+    python3 -m alembic upgrade head
+
+To check current version:
+    python3 -m alembic current
+
+The baseline migration (001_baseline) is a no-op that marks the starting point.
