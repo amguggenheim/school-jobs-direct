@@ -44,9 +44,8 @@ function _timeAgo(ts) {
 
 async function resumeDig(jobId) {
   if (!adminKey) return;
-  const btn = event.target;
-  btn.disabled = true;
-  btn.textContent = 'Resuming…';
+  const btn = window.event ? window.event.target : null;
+  if (btn) { btn.disabled = true; btn.textContent = 'Resuming…'; }
 
   try {
     const resp = await fetch(`/api/admin/bulk-dig/${jobId}/resume`, {
@@ -317,7 +316,7 @@ function _artResultCard(r, district) {
         style="font-size:12px;padding:5px 12px;background:#f5f0eb;border:1px solid #d6cbbf;border-radius:5px;color:#374151;text-decoration:none;font-weight:600;white-space:nowrap;">
         View
       </a>
-      ${r.is_pdf ? `<button onclick="huntDownload(${JSON.stringify(r.url)}, this)"
+      ${r.is_pdf ? `<button onclick="huntDownload(${JSON.stringify(esc(r.url))}, this)"
         style="font-size:12px;padding:5px 12px;background:#1d4ed8;color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:600;white-space:nowrap;">
         Download
       </button>` : ''}

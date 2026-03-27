@@ -155,7 +155,8 @@ function initDashboard() {
     tryOpen(15);
   }
   pollHealth();
-  setInterval(pollHealth, 60000);
+  if (window._pollHealthInterval) clearInterval(window._pollHealthInterval);
+  window._pollHealthInterval = setInterval(pollHealth, 60000);
   pollScrapeStatus();
 }
 
@@ -1798,7 +1799,7 @@ async function _genTrendReport(type) {
     const pdfBtn = document.getElementById(`trends-${type}-pdf`);
     if (pdfBtn) pdfBtn.disabled = false;
   } catch(e) {
-    outputEl.innerHTML = `<p style="padding:20px;color:#c53030;">Report failed: ${e.message}</p>`;
+    outputEl.innerHTML = `<p style="padding:20px;color:#c53030;">Report failed: ${esc(e.message)}</p>`;
   }
 }
 
@@ -2217,7 +2218,7 @@ async function _generateCustomJobs() {
     _renderCustomJobsResults(data, body);
     document.getElementById('custom-jobs-pdf-btn').disabled = false;
   } catch(e) {
-    output.innerHTML = `<p style="color:#c53030;">Report failed: ${e.message}</p>`;
+    output.innerHTML = `<p style="color:#c53030;">Report failed: ${esc(e.message)}</p>`;
   }
 }
 
@@ -2422,7 +2423,7 @@ async function _loadChicagoJobs() {
     _chicagoLoaded = true;
   } catch(e) {
     loading.style.display = 'none';
-    container.innerHTML = `<p style="color:#c53030;padding:20px;">Failed to load: ${e.message}</p>`;
+    container.innerHTML = `<p style="color:#c53030;padding:20px;">Failed to load: ${esc(e.message)}</p>`;
   }
 }
 
