@@ -78,25 +78,33 @@ class BrowserScraper(BaseScraper):
         return listings
 
     def _scrape_with_browser(self, browser, jobs_url: str) -> list[JobListing]:
-        """Run the PeopleSoft scraping logic using an existing browser instance."""
-        context = self._new_context(browser)
-        try:
-            page = context.new_page()
-            page.set_default_navigation_timeout(_NAV_TIMEOUT)
-            page.set_default_timeout(45000)
-            self._setup_page_routing(page)
+        """Run the PeopleSoft scraping logic using an existing browser instance.
 
-            listings = self._attempt_peoplesoft_scrape(page, jobs_url)
+        PeopleSoft is flaky — retries up to 3 times with fresh contexts.
+        Each attempt gets a clean session (new cookies, no stale state).
+        """
+        for attempt in range(3):
+            context = self._new_context(browser)
+            try:
+                page = context.new_page()
+                page.set_default_navigation_timeout(_NAV_TIMEOUT)
+                page.set_default_timeout(45000)
+                self._setup_page_routing(page)
 
-            # PeopleSoft is flaky — retry once if we got 0 jobs
-            if not listings:
-                logger.info("[%s] Got 0 jobs on first attempt, retrying", self.district_name)
-                page.wait_for_timeout(3000)
                 listings = self._attempt_peoplesoft_scrape(page, jobs_url)
+                if listings:
+                    return listings
 
-            return listings
-        finally:
-            self._safe_close_context(context)
+                logger.info("[%s] Attempt %d/3 got 0 jobs", self.district_name, attempt + 1)
+            finally:
+                self._safe_close_context(context)
+
+            # Wait before retry — give PeopleSoft time to recover
+            if attempt < 2:
+                import time
+                time.sleep(5)
+
+        return []
 
     def _get_content_frame(self, page):
         """Return the PeopleSoft content iframe, or the page itself as fallback.
@@ -201,47 +209,45 @@ class BrowserScraper(BaseScraper):
         # Get the content frame (PeopleSoft loads content in an iframe)
         frame = self._get_content_frame(page)
 
-        # Try to click search/view-all buttons inside the content frame
-        clicked = False
-        for btn_text in ["View All Jobs", "Search Jobs", "Search"]:
-            try:
-                btn = frame.locator(f"text={btn_text}").first
-                btn.click(timeout=8000)
-                logger.info("[%s] Clicked '%s'", self.district_name, btn_text)
-                clicked = True
-                break
-            except Exception:
-                continue
+        # Staggered button interaction — mimic how a human navigates PeopleSoft.
+        # Step 1: Try "Search" first (navigates to search form)
+        # Step 2: Wait for form to render
+        # Step 3: Click "Search" again or "View All Jobs" (executes the search)
+        _button_sequence = [
+            # (selectors_to_try, wait_after_ms, description)
+            (["text=Search", 'a[title="Search"]', 'button[title="Search"]'], 5000, "search form"),
+            (["text=View All Jobs", "text=Search Jobs", "text=Search",
+              '#HRS_AGNT_RSLT_I\\$hviewall\\$0'], 3000, "execute search"),
+        ]
 
-        if not clicked:
-            for selector in ['a[title="Search"]', 'button[title="Search"]', '#HRS_AGNT_RSLT_I\\$hviewall\\$0']:
+        for selectors, wait_ms, desc in _button_sequence:
+            for sel in selectors:
                 try:
-                    btn = frame.locator(selector).first
-                    btn.click(timeout=5000)
-                    logger.info("[%s] Clicked search element: %s", self.district_name, selector)
-                    clicked = True
+                    btn = frame.locator(sel).first
+                    btn.click(timeout=8000)
+                    logger.info("[%s] Clicked '%s' (%s)", self.district_name, sel, desc)
+                    page.wait_for_timeout(wait_ms)
                     break
                 except Exception:
                     continue
 
-        # Wait for AJAX-loaded job results — PeopleSoft loads content after JS executes.
-        # Poll for job data markers (numeric job IDs) rather than relying on a fixed timeout.
+        # Poll for AJAX-loaded job results — up to 60 seconds.
+        # PeopleSoft loads content after JS executes; fixed waits aren't reliable.
         job_data_appeared = False
-        for wait_round in range(6):  # up to 30 seconds total
+        for wait_round in range(12):  # up to 60 seconds total
             page.wait_for_timeout(5000)
             check_text = self._get_full_text(page)
             if self._text_has_job_data(check_text):
                 job_data_appeared = True
                 logger.info("[%s] Job data appeared after %ds", self.district_name, (wait_round + 1) * 5)
                 break
-            logger.debug("[%s] Waiting for job data (round %d/6)...", self.district_name, wait_round + 1)
+            logger.debug("[%s] Waiting for job data (round %d/12)...", self.district_name, wait_round + 1)
 
         if not job_data_appeared:
-            # Last resort: try clicking Search again — sometimes the first click
-            # navigates to the search form, and a second click executes it.
+            # Last resort: try clicking Search one more time
             try:
                 frame.locator("text=Search").first.click(timeout=5000)
-                page.wait_for_timeout(8000)
+                page.wait_for_timeout(10000)
             except Exception:
                 pass
 
