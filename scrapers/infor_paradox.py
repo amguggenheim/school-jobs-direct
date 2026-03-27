@@ -311,7 +311,8 @@ class InforParadoxScraper(BaseScraper):
         context = browser.new_context(user_agent=self.user_agent)
         try:
             page = context.new_page()
-            page.goto(self.base_url, wait_until="networkidle", timeout=60000)
+            page.set_default_timeout(45000)
+            page.goto(self.base_url, wait_until="networkidle", timeout=45000)
             page.wait_for_timeout(5000)
 
             listings = []

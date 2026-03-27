@@ -170,14 +170,17 @@ class BaseScraper(ABC):
         blocked_types = self._BLOCKED_RESOURCE_TYPES
 
         def _route_handler(route):
-            if route.request.resource_type in blocked_types:
-                route.abort()
-                return
-            url = route.request.url.split("?")[0].lower()
-            if any(url.endswith(ext) for ext in blocked_ext):
-                route.abort()
-                return
-            route.continue_()
+            try:
+                if route.request.resource_type in blocked_types:
+                    route.abort()
+                    return
+                url = route.request.url.split("?")[0].lower()
+                if any(url.endswith(ext) for ext in blocked_ext):
+                    route.abort()
+                    return
+                route.continue_()
+            except Exception:
+                pass  # Route already handled or page closed
 
         page.route("**/*", _route_handler)
 
@@ -235,11 +238,11 @@ class BaseScraper(ABC):
             except Exception:
                 pass
 
-        t = threading.Thread(target=_close, daemon=False)
+        t = threading.Thread(target=_close, daemon=True)
         t.start()
         t.join(timeout=10)
         if t.is_alive():
-            logger.warning("context.close() timed out after 10s — thread still running")
+            logger.warning("context.close() timed out after 10s — abandoned")
 
     @abstractmethod
     def fetch_listings(self) -> list[JobListing]:
