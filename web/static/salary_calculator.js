@@ -690,6 +690,7 @@ async function displayComparisonResults(results) {
   // Sort by total salary descending
   results.sort((a, b) => b.total_salary - a.total_salary);
 
+  if (!results.length) return;
   const highest = results[0].total_salary;
   const lowest = results[results.length - 1].total_salary;
 
@@ -754,7 +755,7 @@ async function displayComparisonResults(results) {
         <div class="cg-district">
           ${result.district}${result.no_cba ? '<span onclick="event.stopPropagation();_showNoCbaTooltip(event)" style="cursor:pointer;color:#d97706;font-size:22px;margin-left:4px;font-weight:700;user-select:none;vertical-align:middle;line-height:0;" title="This district does not publish step-by-step salary progression.">*</span>' : ''}
           ${isHighest ? '<span style="color: #3a6b4e; font-size: 11px; margin-left: 6px; font-weight: 600;">Highest</span>' : ''}
-          ${isLowest && results.length > 2 ? '<span style="color: #8c7a64; font-size: 11px; margin-left: 6px; font-weight: 600;">Lowest</span>' : ''}
+          ${isLowest && results.length >= 2 ? '<span style="color: #8c7a64; font-size: 11px; margin-left: 6px; font-weight: 600;">Lowest</span>' : ''}
           ${result.signon_bonuses && result.signon_bonuses.length > 0
             ? `<div style="font-size: 11px; color: #d97706; margin-top: 2px;">⭐ ${result.signon_bonuses.map(b => `$${b.amount.toLocaleString()} ${b.name}`).join(' · ')} (one-time)</div>`
             : ''}

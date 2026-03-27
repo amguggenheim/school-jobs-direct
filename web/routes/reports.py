@@ -172,7 +172,7 @@ def _generate_jobs_report(region: str) -> str:
     )
     category_rows = "".join(
         f"<tr><td>{cat}</td><td>{_fmt(cnt)}</td><td>{cnt / total_active * 100:.1f}%</td></tr>"
-        if total_active else f"<tr><td>{cat}</td><td>{_fmt(cnt)}</td><td>-</td></tr>"
+        if total_active > 0 else f"<tr><td>{cat}</td><td>{_fmt(cnt)}</td><td>-</td></tr>"
         for cat, cnt in top_categories
     )
     removed_30 = fill_rate.get("removed_30", 0)
