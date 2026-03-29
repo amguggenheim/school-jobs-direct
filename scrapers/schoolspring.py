@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from urllib.parse import urlparse
 
 from storage.models import JobListing
@@ -173,8 +174,7 @@ class SchoolSpringScraper(BaseScraper):
 
             # Wait for job cards or links to appear in the rendered DOM.
             # Cap total selector wait at 15s (not 8s per selector × 5 = 40s).
-            import time as _time
-            _selector_deadline = _time.monotonic() + 15
+            _selector_deadline = time.monotonic() + 15
             for selector in [
                 'a[href*="/jobs?jobid="]',
                 'a[href*="/jobs/"]',
@@ -182,7 +182,7 @@ class SchoolSpringScraper(BaseScraper):
                 '[class*="job"]',
                 'table tr a',
             ]:
-                remaining = max(1000, int((_selector_deadline - _time.monotonic()) * 1000))
+                remaining = max(1000, int((_selector_deadline - time.monotonic()) * 1000))
                 if remaining <= 1000:
                     break
                 try:

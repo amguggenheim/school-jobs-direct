@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 
 from storage.models import JobListing
 from .base import BaseScraper
@@ -101,7 +102,6 @@ class BrowserScraper(BaseScraper):
 
             # Wait before retry — give PeopleSoft time to recover
             if attempt < 2:
-                import time
                 time.sleep(5)
 
         return []
