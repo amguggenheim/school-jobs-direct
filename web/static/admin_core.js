@@ -256,6 +256,19 @@ async function loadAnalytics(force) {
     document.getElementById('avg-time-on-page').textContent = fmtTime(data.avg_time_on_page_seconds);
     document.getElementById('total-subscribers').textContent = (data.total_subscribers ?? 0).toLocaleString();
     document.getElementById('active-jobs').textContent = (data.active_jobs ?? 0).toLocaleString();
+    document.getElementById('return-visitors').textContent = (data.return_visitors ?? 0).toLocaleString();
+
+    // Visit frequency breakdown
+    const freqSection = document.getElementById('visit-frequency-section');
+    const freqBody = document.getElementById('visit-frequency-body');
+    if (freqBody && data.visit_frequency && data.visit_frequency.length > 0) {
+      freqBody.innerHTML = data.visit_frequency.map(f => `
+        <tr>
+          <td>${f.days === 1 ? '1 day' : f.days + ' days'}</td>
+          <td>${(f.visitors ?? 0).toLocaleString()}</td>
+        </tr>`).join('');
+      freqSection.style.display = '';
+    }
 
     const tbody = document.getElementById('daily-stats');
     if (data.daily_stats && data.daily_stats.length > 0) {
