@@ -18,6 +18,18 @@ from starlette.concurrency import run_in_threadpool
 logger = logging.getLogger("school_jobs_direct")
 
 
+def _get_ip(request, rightmost: bool = True) -> str:
+    """Extract client IP from X-Forwarded-For. Rightmost = proxy-appended (rate limiting).
+    Leftmost = client-reported (analytics, may be spoofed)."""
+    xff = request.headers.get("x-forwarded-for", "")
+    if not xff:
+        return (request.client.host if request.client else "unknown") or "unknown"
+    parts = [p.strip() for p in xff.split(",") if p.strip()]
+    if not parts:
+        return (request.client.host if request.client else "unknown") or "unknown"
+    return parts[-1] if rightmost else parts[0]
+
+
 # ---------------------------------------------------------------------------
 # Rate limiter — tiered sliding-window counter per IP
 # ---------------------------------------------------------------------------
@@ -86,14 +98,7 @@ def register_middleware(app: FastAPI, db) -> None:
 
         if tier_info:
             limit, tier_name = tier_info
-            # Use the rightmost IP in X-Forwarded-For (appended by Render's proxy).
-            # Leftmost can be spoofed by the client; rightmost is set by the trusted proxy.
-            xff = request.headers.get("x-forwarded-for", "")
-            if xff:
-                parts = [p.strip() for p in xff.split(",") if p.strip()]
-                ip = parts[-1] if parts else (request.client.host or "unknown")
-            else:
-                ip = request.client.host or "unknown"
+            ip = _get_ip(request, rightmost=True)
             now = _time.monotonic()
 
             if ip not in _rate_buckets:
@@ -173,10 +178,7 @@ def register_middleware(app: FastAPI, db) -> None:
             request.url.path in _TRACKED_PATHS and
             request.method == "GET"):
             try:
-                forwarded_for = request.headers.get("x-forwarded-for", "")
-                client_ip = forwarded_for.split(",")[0].strip() if forwarded_for else (
-                    request.client.host if request.client else "unknown"
-                )
+                client_ip = _get_ip(request, rightmost=False)
                 ip_hash = hashlib.sha256(client_ip.encode()).hexdigest()[:16]
                 user_agent = request.headers.get("user-agent", "")[:500]
 

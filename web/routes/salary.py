@@ -32,9 +32,11 @@ logger = logging.getLogger("school_jobs_direct")
 router = APIRouter()
 
 
-# ---------------------------------------------------------------------------
-# Pydantic request models
-# ---------------------------------------------------------------------------
+def _check_not_empty(v: str) -> str:
+    if not v or not v.strip():
+        raise ValueError("must not be empty")
+    return v.strip()
+
 
 class SalaryCalcRequest(BaseModel):
     district: str
@@ -49,9 +51,7 @@ class SalaryCalcRequest(BaseModel):
     @field_validator("district", "lane")
     @classmethod
     def not_empty(cls, v):
-        if not v or not v.strip():
-            raise ValueError("must not be empty")
-        return v.strip()
+        return _check_not_empty(v)
 
 
 class SalaryRoiRequest(BaseModel):
@@ -66,9 +66,7 @@ class SalaryRoiRequest(BaseModel):
     @field_validator("district")
     @classmethod
     def not_empty(cls, v):
-        if not v or not v.strip():
-            raise ValueError("must not be empty")
-        return v.strip()
+        return _check_not_empty(v)
 
     @field_validator("years_left")
     @classmethod
@@ -92,9 +90,7 @@ class LifetimeEarningsRequest(BaseModel):
     @field_validator("district", "lane")
     @classmethod
     def not_empty(cls, v):
-        if not v or not v.strip():
-            raise ValueError("must not be empty")
-        return v.strip()
+        return _check_not_empty(v)
 
 # ---------------------------------------------------------------------------
 # Shared constants — also importable by app.py (salary wizard, etc.)
@@ -646,19 +642,7 @@ def salary_roi(body: SalaryRoiRequest):
                 rows = cur.fetchall()
                 return {r[0]: r[1] for r in rows}
 
-            _lane_fallbacks = {
-                "BA": [], "BA+15": ["BA"], "BA+30": ["BA+15", "BA"],
-                "BA+45": ["BA+30", "BA+15", "BA"],
-                "BA+60": ["BA+45", "BA+30", "BA+15", "BA"],
-                "BA+90": ["BA+60", "BA+45", "BA+30", "BA+15", "BA"],
-                "MA": [], "MA+15": ["MA"], "MA+30": ["MA+15", "MA"],
-                "MA+45": ["MA+30", "MA+15", "MA"],
-                "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
-                "MA+90": ["MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-                "PhD": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-                "EdD": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-                "DOC": ["MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-            }
+            # Reuse module-level fallback chain
 
             ba_schedule = _fetch_lane(current_lane)
             # Floor-match first — precise for districts with non-standard lanes (e.g. Englewood BA+20)
@@ -671,7 +655,7 @@ def salary_roi(body: SalaryRoiRequest):
                         current_lane = matched
             # Standard fallback chain if floor-match didn't work
             if not ba_schedule:
-                for fb in _lane_fallbacks.get(current_lane, []):
+                for fb in _LANE_FALLBACKS.get(current_lane, []):
                     ba_schedule = _fetch_lane(fb)
                     if ba_schedule:
                         current_lane = fb
@@ -688,7 +672,7 @@ def salary_roi(body: SalaryRoiRequest):
                         target_lane = matched
             # Standard fallback chain if floor-match didn't work
             if not ma_schedule:
-                for fb in _lane_fallbacks.get(target_lane, []):
+                for fb in _LANE_FALLBACKS.get(target_lane, []):
                     ma_schedule = _fetch_lane(fb)
                     if ma_schedule:
                         target_lane = fb
@@ -714,21 +698,15 @@ def salary_roi(body: SalaryRoiRequest):
         result["degree_cost"] = degree_cost
         result["years_left"] = years_left
 
-        # Check no_cba flag (need a new cursor — the with block above is closed)
-        with _get_db()._cursor() as cur2:
-            cur2.execute(
+        # Check no_cba flag
+        with _get_db()._cursor() as cur:
+            cur.execute(
                 "SELECT extra_rules FROM salary_rules WHERE district_name = %s AND school_year = %s LIMIT 1",
                 (district, school_year),
             )
-            er_row = cur2.fetchone()
-            er_val = er_row[0] if er_row and er_row[0] else {}
-            if isinstance(er_val, str):
-                import json as _json
-                try:
-                    er_val = _json.loads(er_val)
-                except (ValueError, TypeError):
-                    er_val = {}
-            result["no_cba"] = bool(er_val.get("no_cba", False)) if isinstance(er_val, dict) else False
+            er_row = cur.fetchone()
+            er_val = er_row[0] if er_row and isinstance(er_row[0], dict) else {}
+            result["no_cba"] = bool(er_val.get("no_cba", False))
 
         return result
     except HTTPException:
