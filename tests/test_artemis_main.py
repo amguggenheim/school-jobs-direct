@@ -88,6 +88,11 @@ class TestDnaCheck:
 # =============================================================================
 
 class TestLoadDistricts:
+    @pytest.fixture(autouse=True)
+    def _skip_db(self):
+        with patch.object(main_mod, "_load_districts_from_db", return_value=None):
+            yield
+
     def _csv_content(self, rows):
         output = io.StringIO()
         writer = csv.DictWriter(output, fieldnames=[
@@ -521,6 +526,11 @@ class TestRunDistrictForWeb:
 # =============================================================================
 
 class TestMainEntryPoint:
+    @pytest.fixture(autouse=True)
+    def _skip_db(self):
+        with patch.object(main_mod, "_load_districts_from_db", return_value=None):
+            yield
+
     def test_main_dry_run_no_crash(self, tmp_path):
         csv_content = (
             "district,domain,boarddocs_url,diligent_url,boardbook_url,website_url\n"

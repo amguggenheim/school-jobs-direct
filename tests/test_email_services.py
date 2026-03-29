@@ -313,10 +313,10 @@ class TestEmailConfig:
 
     @patch.dict("os.environ", {
         "GMAIL_ADDRESS": "test@gmail.com",
-        "GMAIL_APP_PASSWORD": "password123"
-    })
+        "GMAIL_APP_PASSWORD": "password123",
+    }, clear=True)
     def test_default_admin_email(self):
-        """Should default admin email to gmail address."""
+        """Should default admin email to gmail address when ADMIN_EMAIL is not set."""
         config = EmailConfig()
         assert config.admin_email == "test@gmail.com"
 
