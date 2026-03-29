@@ -193,15 +193,27 @@ school-jobs-direct/
 │   └── sender.py                    # Brevo API email wrapper
 │
 ├── web/
-│   ├── app.py                       # FastAPI main application (~1,650 lines)
+│   ├── app.py                       # FastAPI wiring (~300 lines)
+│   ├── lifecycle.py                 # Background jobs, startup/shutdown, district seeding
+│   ├── middleware.py                # Rate limiting, redirects, security headers, pageviews
+│   ├── auth.py                      # Admin authentication (timing-safe)
+│   ├── cache.py                     # In-memory response cache
 │   ├── routes/
+│   │   ├── public.py                # Homepage, salary calc page, sitemap, SEO
+│   │   ├── admin.py                 # Admin dashboard, stats, scrape test
+│   │   ├── jobs.py                  # Job board + district API
 │   │   ├── artemis.py               # Artemis admin (hunt, dig, resume)
-│   │   ├── salary.py                # Public + admin salary API
+│   │   ├── salary.py                # Salary calc API (Pydantic validated)
 │   │   ├── salary_wizard.py         # Salary wizard admin CRUD
 │   │   ├── scrape_audit.py          # Scrape audit admin routes
 │   │   ├── subscribers.py           # Subscriber CRUD, contact form
 │   │   ├── analytics.py             # Analytics API
+│   │   ├── reports.py               # State of Metro + custom reports (HTML/PDF)
 │   │   └── gemini.py                # Gemini extraction endpoints
+│   ├── utils/
+│   │   ├── text.py                  # Title cleaning, date validation, serialization
+│   │   ├── email_html.py            # Branded email template builder
+│   │   └── salary_names.py          # District name aliases, lane normalization
 │   ├── services/
 │   │   ├── cba_hunt.py              # CBA PDF search (Bing + DDG + BoardDocs)
 │   │   ├── email_cron.py            # Scheduled email jobs
@@ -226,10 +238,12 @@ school-jobs-direct/
 │       ├── admin_dashboard.html     # Admin panel
 │       └── ...
 │
-├── tests/                           # 1,902 pytest tests
+├── tests/                           # 1,883 pytest tests
+├── migrations/                      # Alembic database migrations
 ├── Dockerfile                       # Production container
 ├── render.yaml                      # Render.com deployment
 ├── requirements.txt                 # Python dependencies
+├── alembic.ini                      # Alembic configuration
 └── CLAUDE.md                        # Architecture guide for Claude
 ```
 
@@ -483,7 +497,7 @@ CREATE TABLE scrape_runs (
 ## 🧪 Testing
 
 ```bash
-# Run full test suite (1,902 tests)
+# Run full test suite (1,883 tests)
 python3 -m pytest tests/ -q
 
 # Run specific test file
@@ -621,11 +635,16 @@ Proprietary - All Rights Reserved
 
 ## 🔄 Recent Updates
 
+- **Mar 28 2026**: Full modular refactor — app.py 1,650 → 300 lines. Extracted to `web/lifecycle.py`, `web/middleware.py`, `web/routes/public.py`, `web/routes/admin.py`. Alembic migrations, CI/CD with Postgres, `_create_tables()` split into 3 methods.
+- **Mar 28 2026**: White-box security audit — Pydantic on salary endpoints, rate limiter XFF hardening, Gemini bounds checks, generic error messages, scrape error recording, browser crash cascade fix.
+- **Mar 28 2026**: Scraper hardening — PeopleSoft 3-retry with fresh contexts + 60s polling, SchoolSpring selector cap, route handler safety, daemon thread cleanup.
+- **Mar 28 2026**: Visitor cookie tracking (`ob_vid`) with return visitor analytics + visit frequency breakdown.
+- **Mar 28 2026**: Email scoped to Colorado districts, template matched to site branding, `credited_experience` bug fixed.
 - **Mar 22 2026**: Security hardening — CSP header, `esc()` single-quote escaping, error info leakage fix, unprotected admin endpoint fix
 - **Mar 22 2026**: Frontend hardening — polling race guards, tooltip consolidation + Escape key, localStorage try/catch, dead code removal
 - **Mar 22 2026**: Server-side JobPosting JSON-LD for Google for Jobs integration (replaces client-side JS generation)
 - **Mar 22 2026**: Title normalization — mostly-caps titles auto-corrected, preserves acronyms (ECE-8, PK-5, K-12)
-- **Mar 22 2026**: Test coverage expanded to 1,902 tests — `resolve_floor_match_lane` + Gemini extraction fully covered
+- **Mar 22 2026**: Test coverage expanded to 1,883 tests — `resolve_floor_match_lane` + Gemini extraction fully covered
 - **Mar 22 2026**: Dead code cleanup — vulture audit removed unused imports, stale migrations directory
 - **Mar 13 2026**: Finalsite resource-manager PDF detection — unlocked Cherry Creek (28 PDFs), Jeffco, Greeley, Harrison, Mapleton, Englewood, Eagle County, Summit. 142 new PDFs in one run.
 - **Mar 13 2026**: LLM scorer (Gemini) for borderline candidates — correctly rejects Climate Surveys while promoting Teacher Placement Schedules.
@@ -637,7 +656,8 @@ Proprietary - All Rights Reserved
 
 ---
 
-**Last Updated**: March 22, 2026
-**Version**: 1.8.0
-**Tests**: 1,902
+**Last Updated**: March 28, 2026
+**Version**: 2.0.0
+**Tests**: 1,883
+**app.py**: 300 lines (pure wiring)
 **Vault**: 410+ PDFs across 41 Colorado districts
