@@ -381,29 +381,30 @@ class ScrapeOrchestrator:
                             with result._lock:
                                 result.district_errors[name] = str(exc)
 
-            # Phase 2: Run heavyweight scrapers sequentially with shared browser
+            # Phase 2: Run heavyweight scrapers sequentially — one browser per district
+            # to keep memory usage bounded on constrained instances (Render 1GB).
             if heavyweight:
-                logger.info("── Phase 2: %d heavyweight scrapers (sequential) ──", len(heavyweight))
-                with PlaywrightContext():
-                    for idx, ds in enumerate(heavyweight):
-                        elapsed = time.time() - run_start
-                        if elapsed > self.MAX_TOTAL_RUN_TIME:
-                            msg = (
-                                f"Global timeout after {elapsed / 60:.0f}m "
-                                f"({idx}/{len(heavyweight)} heavyweight completed)"
-                            )
-                            logger.warning("⏱ %s — breaking heavyweight loop.", msg)
-                            result.district_errors["__watchdog__"] = msg
-                            break
+                logger.info("── Phase 2: %d heavyweight scrapers (sequential, per-district browser) ──", len(heavyweight))
+                for idx, ds in enumerate(heavyweight):
+                    elapsed = time.time() - run_start
+                    if elapsed > self.MAX_TOTAL_RUN_TIME:
+                        msg = (
+                            f"Global timeout after {elapsed / 60:.0f}m "
+                            f"({idx}/{len(heavyweight)} heavyweight completed)"
+                        )
+                        logger.warning("⏱ %s — breaking heavyweight loop.", msg)
+                        result.district_errors["__watchdog__"] = msg
+                        break
 
-                        if idx > 0:
-                            jitter = random.uniform(
-                                INTER_DISTRICT_JITTER_MIN(),
-                                INTER_DISTRICT_JITTER_MAX()
-                            )
-                            logger.info("Waiting %.1fs before next heavyweight district...", jitter)
-                            time.sleep(jitter)
+                    if idx > 0:
+                        jitter = random.uniform(
+                            INTER_DISTRICT_JITTER_MIN(),
+                            INTER_DISTRICT_JITTER_MAX()
+                        )
+                        logger.info("Waiting %.1fs before next heavyweight district...", jitter)
+                        time.sleep(jitter)
 
+                    with PlaywrightContext():
                         self._scrape_district(ds, result)
 
             # Post-game summary report
