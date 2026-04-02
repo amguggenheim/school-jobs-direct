@@ -153,7 +153,7 @@ def _check_fingerprint_regression(
 
 
 # Max parallel lightweight scrapers
-LIGHTWEIGHT_MAX_WORKERS = 5
+LIGHTWEIGHT_MAX_WORKERS = 2
 
 
 class DistrictScraper:
