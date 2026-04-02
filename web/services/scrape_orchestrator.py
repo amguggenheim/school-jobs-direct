@@ -74,6 +74,9 @@ class PlaywrightContext:
                     "--disable-setuid-sandbox",
                     "--disable-dev-shm-usage",
                     "--disable-blink-features=AutomationControlled",
+                    "--single-process",
+                    "--disable-gpu",
+                    "--js-flags=--max-old-space-size=256",
                 ],
             )
             BaseScraper._shared_browser = self._browser
@@ -406,6 +409,10 @@ class ScrapeOrchestrator:
 
                     with PlaywrightContext():
                         self._scrape_district(ds, result)
+
+                    # Force garbage collection after browser closes to reclaim memory
+                    import gc
+                    gc.collect()
 
             # Post-game summary report
             total_time = time.time() - run_start
