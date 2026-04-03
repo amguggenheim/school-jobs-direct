@@ -256,14 +256,18 @@ class ScrapeOrchestrator:
 
     MAX_TOTAL_RUN_TIME = int(os.environ.get("MAX_SCRAPE_RUN_TIME", 90 * 60))  # default 90 min
 
-    def run_scrape(self) -> ScrapeResult:
+    def run_scrape(self, heavyweight_only: bool = False, lightweight_only: bool = False) -> ScrapeResult:
         """
-        Execute a full scrape cycle across all active districts.
+        Execute a scrape cycle across active districts.
+
+        Args:
+            heavyweight_only: Only run Playwright-based scrapers (RedRover, Oracle, etc.)
+            lightweight_only: Only run HTTP-based scrapers (AppliTrack, Workday, etc.)
 
         Returns:
             ScrapeResult with metrics and detected issues
 
-        Note: Lock management is handled by the caller (run_scrape() in app.py)
+        Note: Lock management is handled by the caller (run_scrape() in lifecycle.py)
         """
         result = ScrapeResult()
         run_start = time.time()
@@ -356,9 +360,16 @@ class ScrapeOrchestrator:
                 else:
                     lightweight.append(ds)
 
+            # Filter phases based on mode
+            if lightweight_only:
+                heavyweight = []
+            if heavyweight_only:
+                lightweight = []
+
             logger.info(
-                "Scrape plan: %d lightweight (parallel, max %d) + %d heavyweight (sequential)",
+                "Scrape plan: %d lightweight (parallel, max %d) + %d heavyweight (sequential)%s",
                 len(lightweight), LIGHTWEIGHT_MAX_WORKERS, len(heavyweight),
+                " [lightweight-only]" if lightweight_only else (" [heavyweight-only]" if heavyweight_only else ""),
             )
 
             # Phase 1: Run lightweight scrapers in parallel

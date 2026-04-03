@@ -239,8 +239,8 @@ def purge_excluded_jobs() -> None:
         logger.info("Purged %d jobs matching exclusion terms.", deleted)
 
 
-def run_scrape() -> None:
-    """Execute a full scrape cycle across all active districts."""
+def run_scrape(heavyweight_only: bool = False, lightweight_only: bool = False) -> None:
+    """Execute a scrape cycle. Can be split into lightweight-only or heavyweight-only."""
     global _scrape_running, _last_scrape_result, _last_scrape_timestamp
     with _scrape_lock:
         if _scrape_running:
@@ -250,7 +250,10 @@ def run_scrape() -> None:
 
     result = None
     try:
-        result = _scrape_orchestrator.run_scrape()
+        result = _scrape_orchestrator.run_scrape(
+            heavyweight_only=heavyweight_only,
+            lightweight_only=lightweight_only,
+        )
     finally:
         with _scrape_lock:
             _scrape_running = False
@@ -411,29 +414,51 @@ def _configure_scheduler() -> None:
 
     _scheduler = BackgroundScheduler()
     scheduler = _scheduler
+    # Schedule lightweight (HTTP) scrapers at configured times
     for idx, entry in enumerate(scrape_entries):
         try:
             hour, minute = (int(part) for part in entry.split(":"))
         except ValueError:
             logger.warning("Invalid scrape time '%s'; skipping.", entry)
             continue
-        scheduler.add_job(run_scrape, "cron", hour=hour, minute=minute, id=f"scrape_{idx}")
-        logger.info("Scheduled scrape at %02d:%02d UTC.", hour, minute)
+        scheduler.add_job(
+            run_scrape, "cron", hour=hour, minute=minute,
+            kwargs={"lightweight_only": True},
+            id=f"scrape_light_{idx}",
+        )
+        logger.info("Scheduled lightweight scrape at %02d:%02d UTC.", hour, minute)
+
+    # Schedule heavyweight (Playwright) scrapers offset by 2 hours
+    for idx, entry in enumerate(scrape_entries):
+        try:
+            hour, minute = (int(part) for part in entry.split(":"))
+        except ValueError:
+            continue
+        hw_hour = (hour + 2) % 24
+        scheduler.add_job(
+            run_scrape, "cron", hour=hw_hour, minute=minute,
+            kwargs={"heavyweight_only": True},
+            id=f"scrape_heavy_{idx}",
+        )
+        logger.info("Scheduled heavyweight scrape at %02d:%02d UTC.", hw_hour, minute)
 
     scheduler.add_job(send_daily_stats_email, "cron", hour=7, minute=0, id="daily_stats")
     scheduler.add_job(send_subscriber_emails, "cron", hour=8, minute=30, id="daily_subscriber_emails")
     scheduler.add_job(_job_tracker.purge_old, "interval", hours=6, args=[48], id="purge_job_tracking")
     scheduler.add_job(auto_repair_probe, "cron", hour=3, minute=0, id="auto_repair_probe")
 
+    # Startup scrape — lightweight only (quick, no Chromium)
     scheduler.add_job(
         run_scrape,
         "date",
         run_date=datetime.now(timezone.utc) + timedelta(seconds=30),
+        kwargs={"lightweight_only": True},
         id="startup_scrape",
     )
     scheduler.start()
     logger.info(
-        "Background scraper scheduled: %d daily runs, initial run in 30 seconds.",
+        "Background scraper scheduled: %d daily lightweight + %d daily heavyweight runs.",
+        len(scrape_entries), len(scrape_entries),
         len(scrape_entries),
     )
 
