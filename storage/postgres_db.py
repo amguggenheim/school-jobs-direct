@@ -3531,19 +3531,18 @@ class PostgresDB:
     # ------------------------------------------------------------------
 
     def store_cba_pdf(self, pdf_key: str, pdf_data: bytes, filename: str) -> None:
-        """Upsert a CBA PDF into the database."""
-        with self._cursor() as cur:
-            cur.execute(
-                r"""
-                INSERT INTO cba_pdfs (pdf_key, pdf_data, filename)
-                VALUES (%s, %s, %s)
-                ON CONFLICT (pdf_key) DO NOTHING
-                """,
-                (pdf_key, pdf_data, filename),
-            )
+        """Store a CBA PDF in R2 object storage."""
+        from storage.r2_storage import store_pdf
+        store_pdf("cba", pdf_key, pdf_data, filename)
 
     def get_cba_pdf(self, pdf_key: str):
-        """Return (pdf_data: bytes, filename: str) or None if not found."""
+        """Return (pdf_data: bytes, filename: str) or None if not found.
+        Checks R2 first, falls back to legacy DB storage for old PDFs."""
+        from storage.r2_storage import get_pdf
+        result = get_pdf("cba", pdf_key)
+        if result:
+            return result
+        # Fallback: check legacy DB storage
         with self._cursor() as cur:
             cur.execute(
                 "SELECT pdf_data, filename FROM cba_pdfs WHERE pdf_key = %s",
@@ -3555,19 +3554,18 @@ class PostgresDB:
             return None
 
     def store_salary_pdf(self, pdf_key: str, pdf_data: bytes, filename: str) -> None:
-        """Upsert a salary schedule PDF into the database."""
-        with self._cursor() as cur:
-            cur.execute(
-                r"""
-                INSERT INTO salary_pdfs (pdf_key, pdf_data, filename)
-                VALUES (%s, %s, %s)
-                ON CONFLICT (pdf_key) DO NOTHING
-                """,
-                (pdf_key, pdf_data, filename),
-            )
+        """Store a salary schedule PDF in R2 object storage."""
+        from storage.r2_storage import store_pdf
+        store_pdf("salary", pdf_key, pdf_data, filename)
 
     def get_salary_pdf(self, pdf_key: str):
-        """Return (pdf_data: bytes, filename: str) or None if not found."""
+        """Return (pdf_data: bytes, filename: str) or None if not found.
+        Checks R2 first, falls back to legacy DB storage for old PDFs."""
+        from storage.r2_storage import get_pdf
+        result = get_pdf("salary", pdf_key)
+        if result:
+            return result
+        # Fallback: check legacy DB storage
         with self._cursor() as cur:
             cur.execute(
                 "SELECT pdf_data, filename FROM salary_pdfs WHERE pdf_key = %s",
