@@ -252,7 +252,9 @@ Four tiers, enforced via in-memory token bucket middleware:
 - **SSRF protection**: `/api/admin/proxy-pdf` validates scheme (http/https only), resolves hostname, blocks private IPs / loopback / link-local / multicast.
 - **Input validation**: Pydantic models on all public endpoints (including salary calc, ROI, lifetime earnings) with size limits, email format checks, enum constraints.
 - **Error handling**: All endpoints return generic error messages (no exception text to clients). All errors logged server-side with full details.
-- **File uploads**: PDF type validation (extension + magic bytes), 20MB size limit, disk space check (200MB free).
+- **File uploads**: PDF type validation (extension + magic bytes), 20MB size limit, 200-page cap, disk space check (200MB free).
+- **PDF storage**: New PDFs stored in Cloudflare R2 (`oneboard` bucket). Legacy PDFs served from PostgreSQL BYTEA as fallback. See `storage/r2_storage.py`.
+- **AI rate limiting**: Gemini extraction and analytics ask endpoints limited to 10 requests/minute per IP to prevent unbounded API costs.
 - **Rate limiting**: Uses rightmost `X-Forwarded-For` IP (proxy-appended, not client-spoofable). See `web/middleware.py`.
 - **Container security**: Dockerfile runs as non-root `appuser` (principle of least privilege).
 
@@ -408,7 +410,7 @@ All report region dropdowns are **Colorado-only** (no Chicago/Boston).
 - `GET /api/admin/salary-export-pdfs?table=salary&page=1` → ZIP of 10 salary PDFs
 - `GET /api/admin/salary-export-pdfs?table=cba&page=1` → ZIP of 10 CBA PDFs
 
-PDFs are stored in PostgreSQL (BYTEA), not on Render's ephemeral filesystem. They survive deploys.
+New PDFs are stored in Cloudflare R2 (`storage/r2_storage.py`). Legacy PDFs remain in PostgreSQL (BYTEA) and are served as fallback. Both survive deploys.
 
 ## Performance Notes
 
