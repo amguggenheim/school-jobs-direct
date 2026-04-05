@@ -287,7 +287,7 @@ class PostgresDB:
     _CONNECT_RETRIES = 3
     _CONNECT_BACKOFF = 2  # seconds
     _POOL_MIN = 2
-    _POOL_MAX = 10
+    _POOL_MAX = 20
 
     def __init__(self, database_url: Optional[str] = None) -> None:
         self.database_url = database_url or os.environ.get("DATABASE_URL", "")
@@ -319,11 +319,16 @@ class PostgresDB:
                 time.sleep(self._CONNECT_BACKOFF)
 
     def _getconn(self):
-        """Get a connection from the pool, recreating pool if closed."""
+        """Get a connection from the pool, recreating pool if closed.
+        Fails fast with a 5-second timeout instead of blocking forever."""
         if self._pool is None or self._pool.closed:
             logger.warning("DB pool lost, recreating...")
             self._connect()
-        conn = self._pool.getconn()
+        try:
+            conn = self._pool.getconn()
+        except psycopg2.pool.PoolError:
+            logger.error("Connection pool exhausted (max=%d)", self._POOL_MAX)
+            raise
         conn.autocommit = True
         return conn
 

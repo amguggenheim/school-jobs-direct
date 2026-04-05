@@ -413,6 +413,10 @@ class TestStarterQuestions:
 # =============================================================================
 
 class TestAnalyticsAsk:
+    @pytest.fixture(autouse=True)
+    def _clear_rate(self):
+        from web.middleware import _rate_buckets
+        _rate_buckets.clear()
 
     def _mock_picker(self, query_id="jobs_by_district", params=None):
         return {"query_id": query_id, "params": params or {}, "explanation": "Test explanation"}

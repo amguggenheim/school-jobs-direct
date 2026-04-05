@@ -58,6 +58,14 @@ _RATE_LIMITS = {
         "limit": int(os.environ.get("RATE_LIMIT_SENSITIVE", "5")),
         "endpoints": ("/api/preview-alert", "/api/test-alert"),
     },
+    "ai": {
+        "limit": int(os.environ.get("RATE_LIMIT_AI", "10")),
+        "endpoints": (
+            "/api/admin/salary-wizard/extract",
+            "/api/admin/cba-rules-extract",
+            "/api/analytics/ask",
+        ),
+    },
 }
 
 _rate_buckets: dict[str, dict[str, collections.deque]] = {}

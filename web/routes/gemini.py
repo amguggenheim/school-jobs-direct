@@ -67,6 +67,18 @@ async def salary_wizard_extract(
     if len(pdf_bytes) > 20 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="PDF must be under 20 MB.")
 
+    # Reject oversized PDFs to prevent unbounded Gemini API costs
+    try:
+        from pypdf import PdfReader
+        import io
+        page_count = len(PdfReader(io.BytesIO(pdf_bytes)).pages)
+        if page_count > 200:
+            raise HTTPException(status_code=413, detail=f"PDF has {page_count} pages (max 200). Upload the salary schedule only, not the full handbook.")
+    except HTTPException:
+        raise
+    except Exception:
+        pass  # If page count fails, allow upload — Gemini handles it
+
     # Persist the PDF so the audit UI can link directly to pay-relevant pages.
     pdf_key = hashlib.md5(pdf_bytes).hexdigest()
     pdf_storage_path = _get_app()._WIZARD_PDF_DIR / f"{pdf_key}.pdf"
