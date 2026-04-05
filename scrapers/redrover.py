@@ -25,7 +25,9 @@ class RedRoverScraper(BaseScraper):
     only if the RSC approach finds nothing.
     """
 
-    requires_browser = True
+    # HTTP + RSC parsing is the primary path — Playwright only as fallback.
+    # Mark as lightweight so it runs in Phase 1 without Chromium.
+    requires_browser = False
 
     def fetch_listings(self) -> list[JobListing]:
         try:

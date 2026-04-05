@@ -36,7 +36,10 @@ class SchoolSpringScraper(BaseScraper):
     non-JS clients).
     """
 
-    requires_browser = True
+    # Playwright only needed as fallback — HTTP API is primary path.
+    # Mark as lightweight so it runs in Phase 1 without Chromium.
+    # If API fails, Playwright fallback self-launches a browser.
+    requires_browser = False
 
     def fetch_listings(self) -> list[JobListing]:
         # Try the REST API first — it's fast and lightweight

@@ -610,9 +610,9 @@ class TestScraperClassification:
         """Protects against: BrowserScraper (Playwright) running in parallel pool, OOM."""
         assert _scraper_requires_browser("browser") is True
 
-    def test_redrover_is_heavyweight(self):
-        """Protects against: RedRover (Playwright fallback) running in parallel pool."""
-        assert _scraper_requires_browser("redrover") is True
+    def test_redrover_is_lightweight(self):
+        """RedRover uses HTTP+RSC primary path — Playwright is fallback only."""
+        assert _scraper_requires_browser("redrover") is False
 
     def test_oracle_hcm_is_lightweight(self):
         """Oracle HCM uses REST API only — should NOT be classified as heavyweight."""
