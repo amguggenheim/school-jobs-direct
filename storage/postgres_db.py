@@ -637,13 +637,26 @@ class PostgresDB:
         RETURNING (xmax = 0) AS is_new;
     """
 
+    _city_state_cache: dict[str, str] = {}
+
+    def _get_city_state(self, district: str, cur) -> str:
+        """Return cached city_state for a district."""
+        if district not in self._city_state_cache:
+            cur.execute("SELECT city_state FROM districts WHERE name = %s", (district,))
+            row = cur.fetchone()
+            self._city_state_cache[district] = (row[0] if row and row[0] else "")
+        return self._city_state_cache[district]
+
     def _upsert_job_exec(self, job: JobListing, cur) -> bool:
         """Execute the upsert SQL on the given cursor. Returns True if new."""
         now = _now()
-        job_id = job.job_id or _generate_job_id(job.district, job.title, job.url, job.location or "")
+        location = job.location or ""
+        if not location.strip():
+            location = self._get_city_state(job.district, cur)
+        job_id = job.job_id or _generate_job_id(job.district, job.title, job.url, location)
         cur.execute(self._UPSERT_JOB_SQL, (
             job_id, job.district, job.title, job.url,
-            job.category or "", job.location or "",
+            job.category or "", location,
             job.posted_date or None, job.closing_date or None,
             job.description_snippet or "",
             now, now, job.notified,
