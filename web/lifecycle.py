@@ -259,6 +259,38 @@ def run_scrape(heavyweight_only: bool = False, lightweight_only: bool = False) -
             _scrape_running = False
 
     if result is not None:
+        # For partial runs (lightweight_only / heavyweight_only), merge into the
+        # existing result instead of replacing — otherwise the dashboard only shows
+        # districts from the most recent partial run.
+        if (lightweight_only or heavyweight_only) and _last_scrape_result is not None:
+            prev = _last_scrape_result
+            # Merge district-level data (new run's districts overwrite prev's)
+            merged_counts = dict(prev.district_job_counts)
+            merged_counts.update(result.district_job_counts)
+            result.district_job_counts = merged_counts
+
+            merged_scrapers = dict(prev.district_scrapers)
+            merged_scrapers.update(result.district_scrapers)
+            result.district_scrapers = merged_scrapers
+
+            merged_errors = dict(prev.district_errors)
+            merged_errors.update(result.district_errors)
+            result.district_errors = merged_errors
+
+            merged_prev = dict(prev.prev_counts)
+            merged_prev.update(result.prev_counts)
+            result.prev_counts = merged_prev
+
+            # Keep prev's issue lists for districts not in this run
+            this_run_districts = set(result.district_job_counts.keys()) - set(result.district_job_counts.keys()) | set(merged_counts.keys()) - set(result.district_job_counts.keys())
+            # Simpler: merge excluded/missing/stale lists (dedup by tuple)
+            result.excluded_jobs = list({tuple(x) for x in (prev.excluded_jobs + result.excluded_jobs)})
+            result.missing_location_jobs = list({tuple(x) for x in (prev.missing_location_jobs + result.missing_location_jobs)})
+            result.stale_districts = list({tuple(x) for x in (prev.stale_districts + result.stale_districts)})
+            result.zero_job_districts = list(set(prev.zero_job_districts + result.zero_job_districts))
+            result.auto_disabled_districts = list(set(prev.auto_disabled_districts + result.auto_disabled_districts))
+            result.total_new_jobs = prev.total_new_jobs + result.total_new_jobs
+
         _last_scrape_result = result
         _last_scrape_timestamp = datetime.now(timezone.utc).isoformat()
         try:
