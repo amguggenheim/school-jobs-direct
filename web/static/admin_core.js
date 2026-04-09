@@ -2,8 +2,14 @@
 
 // ── Auth ──────────────────────────────────────────────────────────────────
 let adminKey = sessionStorage.getItem('adminKey') || new URLSearchParams(window.location.search).get('key');
-// Seed sessionStorage from URL on first visit so refresh keeps the key
-if (adminKey) sessionStorage.setItem('adminKey', adminKey);
+// Seed sessionStorage from URL on first visit so refresh keeps the key,
+// then strip the key from the URL so it doesn't linger in history or logs.
+if (adminKey) {
+  sessionStorage.setItem('adminKey', adminKey);
+  if (new URLSearchParams(window.location.search).get('key')) {
+    history.replaceState({}, '', window.location.pathname + window.location.hash);
+  }
+}
 
 if (adminKey) {
   showDashboard();

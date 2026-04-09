@@ -58,6 +58,8 @@ class SubscriberCreate(BaseModel):
     exclusions: list[str] = []
     positions: list[str] = []
     frequency: str = "daily"
+    # Honeypot — hidden in the UI; real users never fill it.
+    website: str = ""
 
     @field_validator("email")
     @classmethod
@@ -85,6 +87,8 @@ class SubscriberCreate(BaseModel):
 class ContactMessage(BaseModel):
     email: str = ""
     message: str
+    # Honeypot — hidden in the UI; real users never fill it.
+    website: str = ""
 
     @field_validator("email")
     @classmethod
@@ -119,6 +123,8 @@ class DistrictRequestBody(BaseModel):
     name: str = ""
     detected_platform: str = ""
     region: str = ""
+    # Honeypot — hidden in the UI; real users never fill it.
+    website: str = ""
 
     @field_validator("url")
     @classmethod
@@ -222,6 +228,12 @@ def _send_district_request_email(name: str, url: str, region: str, platform: str
 async def create_subscriber(body: SubscriberCreate, background_tasks: BackgroundTasks):
     """Create a new email subscription and send a welcome email."""
     app = _get_app()
+    if body.website:
+        logger.info("Honeypot tripped on /api/subscribers (email=%s)", body.email)
+        return JSONResponse(
+            content={"message": "Subscription created successfully."},
+            status_code=201,
+        )
     try:
         subscriber = await run_in_threadpool(
             app.db.add_subscriber,
@@ -384,6 +396,12 @@ async def detect_district_platform(body: DistrictDetectRequest):
 async def request_district(body: DistrictRequestBody):
     """Save a district addition request and notify admin via email."""
     app = _get_app()
+    if body.website:
+        logger.info("Honeypot tripped on /api/districts/request (url=%s)", body.url)
+        return JSONResponse(
+            content={"message": "District request submitted for review. We'll add it after verifying jobs import correctly."},
+            status_code=201,
+        )
     # Detect platform if not provided
     platform = body.detected_platform
     if not platform:
@@ -428,6 +446,9 @@ async def request_district(body: DistrictRequestBody):
 @router.post("/api/contact")
 async def submit_contact(body: ContactMessage):
     """Receive feedback/feature request and email it to admin."""
+    if body.website:
+        logger.info("Honeypot tripped on /api/contact (email=%s)", body.email or "anon")
+        return JSONResponse(content={"message": "Thanks for your feedback!"}, status_code=201)
     if not body.message.strip():
         raise HTTPException(status_code=400, detail="Message is required.")
 

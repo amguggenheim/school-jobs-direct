@@ -17,6 +17,11 @@ from fastapi import HTTPException, Request
 
 
 def _get_key(request: Request) -> str:
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+        if token:
+            return token
     return (
         request.headers.get("x-admin-key", "")
         or request.query_params.get("key", "")

@@ -66,6 +66,8 @@ function showView(viewName) {
   if (navLinks) {
     navLinks.classList.remove('open');
   }
+  var menuBtn = document.querySelector('.mobile-menu-btn');
+  if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
 
   // Update URL hash without triggering hashchange handler
   _suppressHashChange = true;
@@ -91,9 +93,22 @@ window.addEventListener('hashchange', function() {
 
 function toggleMobileMenu() {
   var navLinks = document.querySelector('.nav-links');
+  var btn = document.querySelector('.mobile-menu-btn');
   if (navLinks) {
-    navLinks.classList.toggle('open');
+    var opened = navLinks.classList.toggle('open');
+    if (btn) btn.setAttribute('aria-expanded', opened ? 'true' : 'false');
   }
+}
+
+// Intercept nav-link clicks so plain clicks stay SPA-fast, but middle-click,
+// cmd/ctrl-click, and right-click fall through to native browser behavior.
+function navClick(e, view) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+    return true;
+  }
+  e.preventDefault();
+  showView(view);
+  return false;
 }
 
 // ===== Utility =====
@@ -962,12 +977,14 @@ function getAlertPayload() {
   var email = document.getElementById('alert-email').value.trim();
   var frequency = document.getElementById('alert-frequency').value;
   var districts = selectedAlertDistricts.indexOf('all') !== -1 ? [] : selectedAlertDistricts;
+  var hp = document.getElementById('alert-website');
   return {
     email: email,
     districts: districts,
     positions: Array.from(selectedPositions),
     exclusions: alertExclusions,
-    frequency: frequency
+    frequency: frequency,
+    website: hp ? hp.value : ''
   };
 }
 
@@ -1163,11 +1180,13 @@ async function submitDistrict(e) {
     detected_platform = 'edjoin';
   }
 
+  var hp = document.getElementById('district-website');
   var payload = {
     url: url,
     name: name,
     detected_platform: detected_platform,
-    region: region
+    region: region,
+    website: hp ? hp.value : ''
   };
 
   try {
@@ -1278,6 +1297,8 @@ async function submitContactForm(e) {
   var btn = document.getElementById('contact-submit-btn');
   var email = document.getElementById('contact-email').value.trim();
   var message = document.getElementById('contact-message').value.trim();
+  var hp = document.getElementById('contact-website');
+  var website = hp ? hp.value : '';
 
   if (!message) return;
 
@@ -1288,7 +1309,7 @@ async function submitContactForm(e) {
     var resp = await fetch('/api/contact', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({email: email, message: message})
+      body: JSON.stringify({email: email, message: message, website: website})
     });
     if (!resp.ok) throw new Error('Failed to send');
     document.getElementById('contact-form').reset();

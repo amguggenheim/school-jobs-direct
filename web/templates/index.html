@@ -192,14 +192,14 @@
   <!-- Navbar -->
   <nav class="navbar">
     <div class="nav-inner">
-      <button type="button" class="logo" onclick="showView('jobs')" aria-label="OneBoard - Go to Browse Jobs">One<span class="logo-accent">Board</span></button>
-      <div class="nav-links">
-        <button type="button" class="nav-link active" data-view="jobs" onclick="showView('jobs')">Browse Jobs</button>
-        <button type="button" class="nav-link" data-view="alerts" onclick="showView('alerts')">Email Alerts</button>
+      <a href="/" class="logo" onclick="return navClick(event, 'jobs')" aria-label="OneBoard - Go to Browse Jobs">One<span class="logo-accent">Board</span></a>
+      <div class="nav-links" id="nav-links">
+        <a href="/" class="nav-link active" data-view="jobs" onclick="return navClick(event, 'jobs')">Browse Jobs</a>
+        <a href="/#alerts" class="nav-link" data-view="alerts" onclick="return navClick(event, 'alerts')">Email Alerts</a>
         <a href="/salary-calculator" class="nav-link">Salary & ROI</a>
-        <button type="button" class="nav-link" data-view="data" onclick="showView('data')">Our Data</button>
+        <a href="/#data" class="nav-link" data-view="data" onclick="return navClick(event, 'data')">Our Data</a>
       </div>
-      <button class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle menu">
+      <button class="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle menu" aria-expanded="false" aria-controls="nav-links">
         <span></span><span></span><span></span>
       </button>
     </div>
@@ -276,6 +276,10 @@
       <p class="section-subtitle">Choose districts and job types — get matching jobs daily.</p>
 
       <form id="alert-form" class="alert-form" onsubmit="subscribe(event)">
+        <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true">
+          <label for="alert-website">Website (leave blank)</label>
+          <input type="text" id="alert-website" name="website" tabindex="-1" autocomplete="off">
+        </div>
         <div class="form-group">
           <label for="alert-email">Email Address</label>
           <input type="email" id="alert-email" placeholder="you@example.com" autocomplete="email" required>
@@ -337,6 +341,10 @@
       </div>
 
       <form id="add-district-form" class="add-district-form" onsubmit="submitDistrict(event)" style="display:none">
+        <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true">
+          <label for="district-website">Website (leave blank)</label>
+          <input type="text" id="district-website" name="website" tabindex="-1" autocomplete="off">
+        </div>
         <div class="form-group">
           <label for="district-name">District Name</label>
           <input type="text" id="district-name" placeholder="e.g. Springfield Public Schools" required>
@@ -451,6 +459,10 @@
       <p class="section-subtitle" style="text-align:center;">Want to know more about your metro? Want to partner? Need to report an error? Reach out.</p>
       <div class="contact-box" id="contact-box">
         <form id="contact-form" onsubmit="submitContactForm(event)">
+          <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true">
+            <label for="contact-website">Website (leave blank)</label>
+            <input type="text" id="contact-website" name="website" tabindex="-1" autocomplete="off">
+          </div>
           <div class="form-group">
             <input type="email" id="contact-email" placeholder="Your email (optional)" aria-label="Your email" autocomplete="email">
           </div>
