@@ -199,8 +199,9 @@ input, select, button {
   left: 0;
   right: 0;
   z-index: 200;
-  background: var(--accent);
-  color: var(--white);
+  background: var(--sand-50);
+  border-bottom: 1px solid var(--sand-100);
+  color: var(--warm-700);
   transform: translateY(-100%);
   transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -220,11 +221,11 @@ input, select, button {
 }
 
 .alert-bar-text {
+  font-family: var(--font-display);
   font-size: 0.9rem;
-  font-weight: 400;
-  letter-spacing: 0.01em;
+  font-weight: 500;
+  color: var(--warm-800);
   white-space: nowrap;
-  opacity: 0.95;
 }
 
 .alert-bar-form {
@@ -236,27 +237,24 @@ input, select, button {
 
 .alert-bar-input {
   padding: 6px 12px;
-  border: 1px solid rgba(255,255,255,0.3);
+  border: 1px solid var(--sand-100);
   border-radius: 4px;
-  background: rgba(255,255,255,0.12);
-  color: var(--white);
+  background: var(--white);
+  color: var(--warm-700);
   font-family: var(--font-body);
   font-size: 0.85rem;
   width: 200px;
   outline: none;
-  transition: border-color 0.2s, background 0.2s;
+  transition: border-color 0.2s;
 }
 
-.alert-bar-input::placeholder { color: rgba(255,255,255,0.5); }
-.alert-bar-input:focus {
-  border-color: rgba(255,255,255,0.6);
-  background: rgba(255,255,255,0.18);
-}
+.alert-bar-input::placeholder { color: var(--warm-400); }
+.alert-bar-input:focus { border-color: var(--accent); }
 
 .alert-bar-btn {
   padding: 6px 16px;
-  background: var(--white);
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--white);
   border: none;
   border-radius: 4px;
   font-family: var(--font-body);
@@ -267,12 +265,12 @@ input, select, button {
   white-space: nowrap;
 }
 
-.alert-bar-btn:hover { background: var(--sand-50); }
+.alert-bar-btn:hover { background: var(--accent-hover); }
 
 .alert-bar-dismiss {
   background: none;
   border: none;
-  color: rgba(255,255,255,0.6);
+  color: var(--warm-400);
   font-size: 1.1rem;
   cursor: pointer;
   padding: 4px 8px;
@@ -281,7 +279,7 @@ input, select, button {
   flex-shrink: 0;
 }
 
-.alert-bar-dismiss:hover { color: var(--white); }
+.alert-bar-dismiss:hover { color: var(--warm-700); }
 
 .navbar {
   background: var(--white);
