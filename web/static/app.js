@@ -1542,6 +1542,64 @@ function initSearchAutocomplete(input) {
   });
 }
 
+// ===== Alert Bar (scroll-triggered subscriber capture) =====
+
+(function() {
+  var bar = document.getElementById('alert-bar');
+  var navbar = document.getElementById('navbar');
+  var dismissBtn = document.getElementById('alert-bar-dismiss');
+  if (!bar || !navbar) return;
+
+  var dismissed = localStorage.getItem('alert-bar-dismissed') === '1';
+  var barVisible = false;
+
+  window.addEventListener('scroll', function() {
+    if (dismissed) return;
+    var show = window.scrollY > 300;
+    if (show && !barVisible) {
+      barVisible = true;
+      bar.classList.add('visible');
+      navbar.classList.add('bar-visible');
+    } else if (!show && barVisible) {
+      barVisible = false;
+      bar.classList.remove('visible');
+      navbar.classList.remove('bar-visible');
+    }
+  }, { passive: true });
+
+  dismissBtn.addEventListener('click', function() {
+    dismissed = true;
+    localStorage.setItem('alert-bar-dismissed', '1');
+    bar.classList.add('dismissed');
+    bar.classList.remove('visible');
+    navbar.classList.remove('bar-visible');
+  });
+})();
+
+function handleAlertBar(e) {
+  e.preventDefault();
+  var email = document.getElementById('alert-bar-email').value.trim();
+  if (!email) return false;
+  // Navigate to alerts view and pre-fill the email
+  var alertEmail = document.getElementById('alert-email');
+  if (alertEmail) alertEmail.value = email;
+  showView('alerts');
+  // Dismiss the bar after use
+  var bar = document.getElementById('alert-bar');
+  var navbar = document.getElementById('navbar');
+  if (bar) { bar.classList.add('dismissed'); bar.classList.remove('visible'); }
+  if (navbar) navbar.classList.remove('bar-visible');
+  localStorage.setItem('alert-bar-dismissed', '1');
+  // Scroll to top so they see the form
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  // Focus the next unfilled field
+  setTimeout(function() {
+    var alertEmail = document.getElementById('alert-email');
+    if (alertEmail) alertEmail.focus();
+  }, 300);
+  return false;
+}
+
 // ===== Init =====
 
 document.addEventListener('DOMContentLoaded', function() {

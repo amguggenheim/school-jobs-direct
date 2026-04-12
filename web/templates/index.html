@@ -189,8 +189,20 @@
   <!-- Toast container -->
   <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
 
+  <!-- Scroll-triggered alert bar -->
+  <div class="alert-bar" id="alert-bar">
+    <div class="alert-bar-inner">
+      <span class="alert-bar-text">Get new teaching jobs in your inbox — no spam, just matches.</span>
+      <form class="alert-bar-form" id="alert-bar-form" onsubmit="return handleAlertBar(event)">
+        <input type="email" class="alert-bar-input" id="alert-bar-email" placeholder="you@email.com" required>
+        <button type="submit" class="alert-bar-btn">Get Alerts</button>
+      </form>
+      <button class="alert-bar-dismiss" id="alert-bar-dismiss" aria-label="Dismiss">&times;</button>
+    </div>
+  </div>
+
   <!-- Navbar -->
-  <nav class="navbar">
+  <nav class="navbar" id="navbar">
     <div class="nav-inner">
       <a href="/" class="logo" onclick="return navClick(event, 'jobs')" aria-label="OneBoard - Go to Browse Jobs">One<span class="logo-accent">Board</span></a>
       <div class="nav-links" id="nav-links">
