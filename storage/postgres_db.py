@@ -1700,31 +1700,35 @@ class PostgresDB:
     def get_pageview_stats(self, days: int = 30, exclude_ip_hash: str = None) -> Dict[str, Any]:
         """Get page view statistics for the last N days.
 
+        Pass days=0 for all-time stats.
         Pass exclude_ip_hash to filter out a specific visitor (e.g. the admin themselves).
         """
         exclude_clause = "AND ip_hash != %s" if exclude_ip_hash else ""
+        date_clause = "visited_at >= NOW() - INTERVAL '%s days'" if days > 0 else "TRUE"
 
-        def params(*base):
+        def params():
+            """Build query params: (days,) when filtered, () for all-time, plus exclude_ip_hash if set."""
+            base = (days,) if days > 0 else ()
             return (*base, exclude_ip_hash) if exclude_ip_hash else base
 
         with self._cursor() as cur:
             cur.execute(
-                f"SELECT COUNT(*) FROM pageviews WHERE visited_at >= NOW() - INTERVAL '%s days' {exclude_clause}",
-                params(days),
+                f"SELECT COUNT(*) FROM pageviews WHERE {date_clause} {exclude_clause}",
+                params(),
             )
             total_views = cur.fetchone()[0]
 
             cur.execute(
-                f"SELECT COUNT(DISTINCT ip_hash) FROM pageviews WHERE visited_at >= NOW() - INTERVAL '%s days' {exclude_clause}",
-                params(days),
+                f"SELECT COUNT(DISTINCT ip_hash) FROM pageviews WHERE {date_clause} {exclude_clause}",
+                params(),
             )
             unique_visitors = cur.fetchone()[0]
 
             cur.execute(
                 f"""SELECT ROUND(AVG(time_on_page_seconds) FILTER (WHERE time_on_page_seconds IS NOT NULL))::INTEGER
                     FROM pageviews
-                    WHERE visited_at >= NOW() - INTERVAL '%s days' {exclude_clause}""",
-                params(days),
+                    WHERE {date_clause} {exclude_clause}""",
+                params(),
             )
             avg_time = cur.fetchone()[0]
 
@@ -1734,10 +1738,10 @@ class PostgresDB:
                            COUNT(DISTINCT ip_hash) as unique_visitors,
                            ROUND(AVG(time_on_page_seconds) FILTER (WHERE time_on_page_seconds IS NOT NULL))::INTEGER as avg_time
                     FROM pageviews
-                    WHERE visited_at >= NOW() - INTERVAL '%s days' {exclude_clause}
+                    WHERE {date_clause} {exclude_clause}
                     GROUP BY DATE(visited_at)
                     ORDER BY date DESC""",
-                params(days),
+                params(),
             )
             daily_stats = []
             for row in cur.fetchall():
@@ -1754,10 +1758,10 @@ class PostgresDB:
                            COUNT(DISTINCT ip_hash) as unique_visitors,
                            ROUND(AVG(time_on_page_seconds) FILTER (WHERE time_on_page_seconds IS NOT NULL))::INTEGER as avg_time
                     FROM pageviews
-                    WHERE visited_at >= NOW() - INTERVAL '%s days' {exclude_clause}
+                    WHERE {date_clause} {exclude_clause}
                     GROUP BY path
                     ORDER BY views DESC""",
-                params(days),
+                params(),
             )
             page_stats = [
                 {
@@ -1772,21 +1776,21 @@ class PostgresDB:
             # Return visitor stats (cookie-based visitor_id)
             cur.execute(
                 f"""SELECT COUNT(DISTINCT visitor_id) FROM pageviews
-                    WHERE visited_at >= NOW() - INTERVAL '%s days'
+                    WHERE {date_clause}
                     AND visitor_id IS NOT NULL {exclude_clause}""",
-                params(days),
+                params(),
             )
             unique_cookie_visitors = cur.fetchone()[0]
 
             cur.execute(
                 f"""SELECT COUNT(*) FROM (
                         SELECT visitor_id FROM pageviews
-                        WHERE visited_at >= NOW() - INTERVAL '%s days'
+                        WHERE {date_clause}
                         AND visitor_id IS NOT NULL {exclude_clause}
                         GROUP BY visitor_id
                         HAVING COUNT(DISTINCT DATE(visited_at)) > 1
                     ) t""",
-                params(days),
+                params(),
             )
             return_visitors = cur.fetchone()[0]
 
@@ -1795,13 +1799,13 @@ class PostgresDB:
                 f"""SELECT visit_days, COUNT(*) AS visitors FROM (
                         SELECT visitor_id, COUNT(DISTINCT DATE(visited_at)) AS visit_days
                         FROM pageviews
-                        WHERE visited_at >= NOW() - INTERVAL '%s days'
+                        WHERE {date_clause}
                         AND visitor_id IS NOT NULL {exclude_clause}
                         GROUP BY visitor_id
                     ) t
                     GROUP BY visit_days
                     ORDER BY visit_days""",
-                params(days),
+                params(),
             )
             visit_frequency = [
                 {"days": row[0], "visitors": row[1]}

@@ -251,8 +251,13 @@ async function loadAnalytics(force) {
   }
 
   try {
+    const days = document.getElementById('analytics-period')?.value || '30';
+    const periodLabel = days === '0' ? 'All Time' : `Last ${days} Days`;
+    document.querySelectorAll('.analytics-period-label').forEach(el => {
+      el.textContent = el.textContent.replace(/\(.*\)/, `(${periodLabel})`);
+    });
     const excludeSelf = document.getElementById('exclude-self-toggle')?.checked ? '&exclude_self=true' : '';
-    const resp = await fetch(`/api/admin/analytics?days=30${excludeSelf}`, { headers: { 'X-Admin-Key': adminKey } });
+    const resp = await fetch(`/api/admin/analytics?days=${days}${excludeSelf}`, { headers: { 'X-Admin-Key': adminKey } });
     if (resp.status === 403) { showKeyForm('Invalid admin key.'); return; }
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const data = await resp.json();
