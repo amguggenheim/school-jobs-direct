@@ -1553,26 +1553,38 @@ function initSearchAutocomplete(input) {
   var dismissed = localStorage.getItem('alert-bar-dismissed') === '1';
   var barVisible = false;
 
+  function showBar() {
+    barVisible = true;
+    bar.classList.add('visible');
+    // Measure actual bar height and push navbar down to match
+    requestAnimationFrame(function() {
+      navbar.style.top = bar.offsetHeight + 'px';
+    });
+  }
+
+  function hideBar() {
+    barVisible = false;
+    bar.classList.remove('visible');
+    navbar.style.top = '';
+  }
+
   window.addEventListener('scroll', function() {
     if (dismissed) return;
     var show = window.scrollY > 300;
-    if (show && !barVisible) {
-      barVisible = true;
-      bar.classList.add('visible');
-      navbar.classList.add('bar-visible');
-    } else if (!show && barVisible) {
-      barVisible = false;
-      bar.classList.remove('visible');
-      navbar.classList.remove('bar-visible');
-    }
+    if (show && !barVisible) showBar();
+    else if (!show && barVisible) hideBar();
+  }, { passive: true });
+
+  // Recalculate bar height on resize (mobile orientation change, etc.)
+  window.addEventListener('resize', function() {
+    if (barVisible) navbar.style.top = bar.offsetHeight + 'px';
   }, { passive: true });
 
   dismissBtn.addEventListener('click', function() {
     dismissed = true;
     localStorage.setItem('alert-bar-dismissed', '1');
     bar.classList.add('dismissed');
-    bar.classList.remove('visible');
-    navbar.classList.remove('bar-visible');
+    hideBar();
   });
 })();
 
@@ -1588,7 +1600,7 @@ function handleAlertBar(e) {
   var bar = document.getElementById('alert-bar');
   var navbar = document.getElementById('navbar');
   if (bar) { bar.classList.add('dismissed'); bar.classList.remove('visible'); }
-  if (navbar) navbar.classList.remove('bar-visible');
+  if (navbar) navbar.style.top = '';
   localStorage.setItem('alert-bar-dismissed', '1');
   // Scroll to top so they see the form
   window.scrollTo({ top: 0, behavior: 'smooth' });

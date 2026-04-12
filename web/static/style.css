@@ -291,7 +291,7 @@ input, select, button {
   transition: top 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.navbar.bar-visible { top: 44px; }
+/* navbar top is set dynamically by JS to match alert bar height */
 
 .nav-inner {
   max-width: 1200px;
@@ -2540,8 +2540,6 @@ input, select, button {
     top: 6px;
     right: 8px;
   }
-
-  .navbar.bar-visible { top: 82px; }
 
   .mobile-menu-btn {
     display: flex;
