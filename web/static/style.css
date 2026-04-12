@@ -176,7 +176,6 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  overflow-x: hidden;
   width: 100%;
   max-width: 100vw;
 }
@@ -2442,8 +2441,8 @@ input, select, button {
 
 /* ===== Responsive ===== */
 @media (max-width: 768px) {
-  /* Prevent horizontal scroll on mobile */
-  html, body {
+  /* Prevent horizontal scroll on mobile (only on html — body overflow breaks sticky) */
+  html {
     overflow-x: hidden !important;
     width: 100% !important;
   }
