@@ -1550,7 +1550,9 @@ function initSearchAutocomplete(input) {
   var dismissBtn = document.getElementById('alert-bar-dismiss');
   if (!bar || !navbar) return;
 
-  var dismissed = localStorage.getItem('alert-bar-dismissed') === '1';
+  var DISMISS_DAYS = 7;
+  var dismissedAt = parseInt(localStorage.getItem('alert-bar-dismissed-at') || '0', 10);
+  var dismissed = dismissedAt > 0 && (Date.now() - dismissedAt) < DISMISS_DAYS * 86400000;
   var barVisible = false;
 
   function showBar() {
@@ -1582,7 +1584,7 @@ function initSearchAutocomplete(input) {
 
   dismissBtn.addEventListener('click', function() {
     dismissed = true;
-    localStorage.setItem('alert-bar-dismissed', '1');
+    localStorage.setItem('alert-bar-dismissed-at', String(Date.now()));
     bar.classList.add('dismissed');
     hideBar();
   });
@@ -1601,7 +1603,7 @@ function handleAlertBar(e) {
   var navbar = document.getElementById('navbar');
   if (bar) { bar.classList.add('dismissed'); bar.classList.remove('visible'); }
   if (navbar) navbar.style.top = '';
-  localStorage.setItem('alert-bar-dismissed', '1');
+  localStorage.setItem('alert-bar-dismissed-at', String(Date.now()));
   // Scroll to top so they see the form
   window.scrollTo({ top: 0, behavior: 'smooth' });
   // Focus the next unfilled field
