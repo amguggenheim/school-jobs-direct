@@ -215,8 +215,7 @@ async function loadStats() {
     document.getElementById('stat-listings').textContent = data.total_jobs || 0;
     document.getElementById('stat-new').textContent = data.new_this_week || 0;
 
-    // Update last-updated timestamps (top of board + footer)
-    var footerEl = document.getElementById('last-updated');
+    // Update last-updated timestamp (top of job board)
     var boardEl = document.getElementById('jobs-updated');
     if (data.last_updated) {
       var d = new Date(data.last_updated);
@@ -229,9 +228,7 @@ async function loadStats() {
         var diffD = Math.round(diffH / 24);
         timeStr = diffD + ' day' + (diffD !== 1 ? 's' : '') + ' ago';
       }
-      var text = 'Last updated ' + timeStr;
-      if (footerEl) { footerEl.textContent = text; footerEl.title = d.toLocaleString(); }
-      if (boardEl) { boardEl.textContent = text; boardEl.title = d.toLocaleString(); }
+      if (boardEl) { boardEl.textContent = 'Last updated ' + timeStr; boardEl.title = d.toLocaleString(); }
     }
   } catch (err) {
     console.error('Error loading stats:', err);
@@ -1574,7 +1571,9 @@ function initSearchAutocomplete(input) {
 
   window.addEventListener('scroll', function() {
     if (dismissed) return;
-    var show = window.scrollY > 300;
+    var jobsView = document.getElementById('view-jobs');
+    var onJobsPage = jobsView && jobsView.style.display !== 'none';
+    var show = window.scrollY > 300 && onJobsPage;
     if (show && !barVisible) showBar();
     else if (!show && barVisible) hideBar();
   }, { passive: true });
