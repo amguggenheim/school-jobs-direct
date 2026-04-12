@@ -951,6 +951,7 @@ async function subscribe(e) {
       throw new Error(errorMsg);
     }
     showToast('Subscribed! You\'ll receive job alerts at ' + payload.email + '.');
+    localStorage.setItem('oneboard-subscribed', '1');
 
     // Show gratitude modal (peak gratitude moment)
     showGratitudeModal();
@@ -1552,7 +1553,8 @@ function initSearchAutocomplete(input) {
 
   var DISMISS_DAYS = 7;
   var dismissedAt = parseInt(localStorage.getItem('alert-bar-dismissed-at') || '0', 10);
-  var dismissed = dismissedAt > 0 && (Date.now() - dismissedAt) < DISMISS_DAYS * 86400000;
+  var dismissed = localStorage.getItem('oneboard-subscribed') === '1' ||
+    (dismissedAt > 0 && (Date.now() - dismissedAt) < DISMISS_DAYS * 86400000);
   var barVisible = false;
 
   function showBar() {
