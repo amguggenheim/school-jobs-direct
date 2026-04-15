@@ -1150,8 +1150,40 @@ function renderScrape(data) {
 }
 
 // Persisted filter state for excluded-jobs dropdown.
-// Defaults to "no category match" (uncategorized) — most actionable reason.
-var _excludedFilter = 'no category match';
+// Defaults to "uncategorized" — most actionable bucket (the patterns we should probably add).
+var _excludedFilter = 'uncategorized';
+
+// Bucket definitions: each bucket has a label and a list of substring keywords
+// that map an exclusion reason into that bucket. First match wins.
+// Order matters — specific buckets should come before catch-alls.
+var _EXCLUSION_BUCKETS = [
+  { key: 'uncategorized',   label: 'Uncategorized (no pattern match)', match: ['no category match'] },
+  { key: 'athletics',       label: 'Athletics & Coaching',             match: ['coach', 'athletic', 'sport', 'football', 'basketball', 'baseball', 'softball', 'soccer', 'volleyball', 'wrestling', 'track', 'cheer', 'gymnastics', 'lacrosse', 'tennis', 'swim', 'golf', 'aquatic', 'referee', 'frisbee', 'cross country', 'game', 'field hockey', 'color guard', 'marching band', 'dance', 'crew'] },
+  { key: 'aide_support',    label: 'Aides & Support Staff',            match: ['aide', 'paraprofessional', 'paraeducator', 'para educator', 'para professional', 'parapro', 'teaching assistant', 'instructional assistant', 'classroom assistant', 'library assistant', 'special education assistant', 'health aide', 'bus aide', 'bus attendant', 'bus assistant', 'childcare', 'child care', 'playground', 'lunch', 'cafeteria', 'recess', 'home visitor', 'game worker', 'gameworker'] },
+  { key: 'maintenance',     label: 'Maintenance & Facilities',         match: ['maintenance', 'custod', 'plumber', 'electrician', 'hvac', 'mechanic', 'painter', 'carpenter', 'locksmith', 'roofing', 'grounds', 'warehouse', 'facility', 'facilities', 'building engineer', 'building manager', 'cabinet', 'sweeper', 'stadium', 'pavement', 'physical plant', 'pool', 'caretaker', 'laundry'] },
+  { key: 'transportation',  label: 'Transportation',                   match: ['bus driver', 'bus operator', 'van driver', 'vehicle driver', 'route driver', 'non cdl', 'transportation', 'crossing guard'] },
+  { key: 'food_service',    label: 'Food Service',                     match: ['nutrition', 'food service', 'dishwasher', 'cook', 'cafeteria', 'catering', 'caterer', 'chef', 'banquet', 'kitchen', 'quest food'] },
+  { key: 'it_tech',         label: 'IT & Systems',                     match: ['network administrator', 'peoplesoft', 'erp', 'system integration', 'it security', 'it client', 'it college', 'it support', 'application specialist', 'user support specialist', 'technology support specialist', 'instructional data specialist', 'cybersecurity', 'network support', 'network administrrator', 'technology specialist', 'enterprise', 'data systems', 'client technologies', 'media support specialist', 'it college student', 'client technologies', 'system integration engineer'] },
+  { key: 'security',        label: 'Security & Safety',                match: ['security', 'safety', 'campus safety', 'watchman', 'investigator'] },
+  { key: 'finance_admin',   label: 'Finance, Legal & HR',              match: ['accountant', 'accounting', 'budget', 'procurement', 'senior buyer', 'accounts payable', 'payroll', 'hris', 'human resources', 'bookkeeper', 'benefits', 'attorney', 'legal', 'planner', 'risk manager', 'manager, accounting', 'manager, budget', 'manager, reporting', 'manager, facilities', 'manager of contract', 'supply chain', 'strategic sourcing', 'financial reporting', 'financial specialist', 'capital accounting', 'special revenue', 'budget director'] },
+  { key: 'clerical',        label: 'Clerical & Office',                match: ['secretary', 'secretaries', 'receptionist', 'office assistant', 'office manager', 'office support', 'office executive', 'executive assistant', 'clerk', 'attendance clerk', 'administrative assistant', 'registrar', 'scheduler', 'dispatcher', 'staff aide', 'division assistant', 'director\'s assistant', 'assistant principal\'s assistant', 'client technologies'] },
+  { key: 'substitute',      label: 'Substitutes & Temporary',          match: ['substitute', 'long-term sub', 'long term sub', 'temporary', 'seasonal', 'student teacher', 'student teaching', 'guest teacher', 'lts', 'call-in', 'retiree', 'licensed retiree', 'pre-approved'] },
+  { key: 'student_role',    label: 'Student & Intern Roles',           match: ['student worker', 'student employee', 'student employment', 'student union', 'student council', 'student intern', 'internship', 'intern', 'fellowship', 'apprentice', 'trainee', 'work study', 'volunteer', 'student management'] },
+  { key: 'events',          label: 'Events & One-Off',                 match: ['career fair', 'job fair', 'recruitment fair', 'recruitment event', 'career/job', 'mpde in-person', 'ckla revision', 'revision work', 'finalizing', 'generic job posting', 'preview program', 'implementation team'] },
+  { key: 'advisor_club',    label: 'Clubs, Advisors & Sponsors',       match: ['advisor', 'sponsor', 'club', 'mentor', 'chaperone', 'chaplain', 'ambassador', 'guest staff', 'guest artist', 'mock trial', 'musical', 'theater', 'theatrical', 'theatre', 'accompanist', 'pit musician', 'jazz', 'orchestra', 'choir', 'chamber music', 'drama', 'director of musical', 'music lesson', 'music director', 'pacesetters', 'partnerships coordinator', 'clinical coordinator', 'community field coordinator', 'project coordinator', 'site coordinator', 'costume', 'set designer', 'light designer', 'sound designer'] },
+  { key: 'nurse_therapy',   label: 'Nursing & Clinical Assistants',    match: ['nurse', 'nursing', 'health aide', 'health services', 'health office', 'health assistant', 'health liaison', 'therapy assistant', 'pathology assistant', 'psychology intern', 'counselor intern', 'social work intern', 'audiologist', 'phlebotomy', 'dietitian', 'pathologist assistant', 'physical therapist', 'occupational therapist', 'media specialist', 'braillist', 'braille', 'transcriber', 'audiology assistant', 'ot assessment specialist'] },
+  { key: 'other',           label: 'Other / Misc',                     match: [] },
+];
+
+function _bucketForReason(reason) {
+  const r = (reason || '').toLowerCase();
+  for (const b of _EXCLUSION_BUCKETS) {
+    for (const kw of b.match) {
+      if (r.includes(kw)) return b.key;
+    }
+  }
+  return 'other';
+}
 
 function renderExcludedJobs() {
   const body = document.getElementById('excluded-jobs-body');
@@ -1163,22 +1195,30 @@ function renderExcludedJobs() {
     return;
   }
 
-  // Build unique reason list with counts
-  const counts = {};
-  all.forEach(j => { counts[j.reason] = (counts[j.reason] || 0) + 1; });
-  const reasons = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  // Assign each job to a bucket and count
+  const bucketCounts = {};
+  all.forEach(j => {
+    const b = _bucketForReason(j.reason);
+    bucketCounts[b] = (bucketCounts[b] || 0) + 1;
+  });
 
-  // If the current filter isn't present in this dataset, fall back to first available
-  if (!counts[_excludedFilter]) _excludedFilter = reasons[0] || 'no category match';
+  // Build ordered options list, only for buckets that have jobs this run
+  const activeBuckets = _EXCLUSION_BUCKETS.filter(b => bucketCounts[b.key] > 0);
+
+  // Fall back to first available bucket if the stored filter isn't active this run
+  if (!bucketCounts[_excludedFilter]) _excludedFilter = (activeBuckets[0] || {}).key || 'uncategorized';
 
   const options = [
     `<option value="__all__"${_excludedFilter === '__all__' ? ' selected' : ''}>All (${all.length})</option>`,
-    ...reasons.map(r =>
-      `<option value="${esc(r)}"${_excludedFilter === r ? ' selected' : ''}>${esc(r)} (${counts[r]})</option>`
+    ...activeBuckets.map(b =>
+      `<option value="${esc(b.key)}"${_excludedFilter === b.key ? ' selected' : ''}>${esc(b.label)} (${bucketCounts[b.key]})</option>`
     ),
   ].join('');
 
-  const filtered = _excludedFilter === '__all__' ? all : all.filter(j => j.reason === _excludedFilter);
+  const filtered = _excludedFilter === '__all__'
+    ? all
+    : all.filter(j => _bucketForReason(j.reason) === _excludedFilter);
+
   const rows = filtered.map(j => `<tr>
     <td>${esc(j.title)}</td>
     <td>${esc(j.district)}</td>
