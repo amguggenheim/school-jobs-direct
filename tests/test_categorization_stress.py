@@ -292,8 +292,29 @@ class TestRealWorldUncategorizedFixes:
     def test_culturally_linguistically_diverse(self):
         assert _cat("Culturally Linguistically Diverse Teacher (CLD)") is not None
 
-    def test_behavior_specialist(self):
-        assert _cat("Behavior Specialist (2026-2027 School Year)") == "sped/interventionist"
+    def test_behavior_specialist_excluded(self):
+        assert _excl("Behavior Specialist (2026-2027 School Year)") is True
+
+    def test_braillist_excluded(self):
+        assert _excl("Braillist") is True
+
+    def test_family_advocate_excluded(self):
+        assert _excl("2026-27 McKinney Vento District Family Advocate-Language, Culture, and Equity Department") is True
+
+    def test_universal_preschool_specialist(self):
+        assert _cat("Universal Preschool and Title Programs Specialist") == "senior_admin"
+
+    def test_tosa_engagement_is_student_support(self):
+        assert _cat("TOSA-Engagement") == "student_support"
+
+    def test_regular_tosa_is_instructional_coach(self):
+        assert _cat("Online Program TOSA") == "instructional_coach"
+
+    def test_gt_coordinator_assessment_excluded(self):
+        assert _excl(".4 GT Coordinator and Assessment Support SY26-27") is True
+
+    def test_career_discovery_excluded(self):
+        assert _excl("Anticipated Career Discovery Department Supervisor") is True
 
 
 class TestShouldBeExcluded:

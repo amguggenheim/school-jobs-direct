@@ -41,6 +41,7 @@ pathways coordinator
 reading coordinator
 department supervisor
 district specialist
+universal preschool
 
 # School Admin
 principal
@@ -130,8 +131,6 @@ head teacher
 csd program
 severe disabilities
 teacher special educator
-behavior specialist
-behavioral specialist
 gifted education
 gifted resource
 teacher of the visually impaired
@@ -376,8 +375,6 @@ english language learning
 audiology
 audiologist
 neurodiverse
-braillist
-braille specialist
 pathology liaison
 student achievement resource
 student services liaison
@@ -387,12 +384,10 @@ wrap around case manager
 school based therapy
 school-based therapy
 school health professional
-family advocate
 transition specialist
 transition pathway
-universal preschool
-behavior program specialist
-boces behavioral
+tosa-engagement
+tosa engagement
 
 # Exclusions - these jobs are skipped entirely
 !coach
@@ -1035,3 +1030,14 @@ boces behavioral
 !education aide
 !program aide
 !lead satellite
+!behavior specialist
+!behavioral specialist
+!behavior program specialist
+!boces behavioral
+!braillist
+!braille
+!family advocate
+!career discovery
+!anticipated career discovery
+!gt coordinator and assessment support
+!.4 gt coordinator

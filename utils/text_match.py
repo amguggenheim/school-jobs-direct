@@ -127,6 +127,9 @@ _CATEGORY_OVERRIDES: list[tuple[str, str]] = [
     ("english as a second language", "student_support"),
     ("english language development", "student_support"),
     ("english language learning", "student_support"),
+    # TOSA is usually instructional coach, but engagement-focused TOSA is student support
+    ("tosa-engagement", "student_support"),
+    ("tosa engagement", "student_support"),
 ]
 
 
