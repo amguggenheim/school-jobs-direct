@@ -62,6 +62,8 @@ def _scrape_result_to_dict(result: ScrapeResult, timestamp: Optional[str] = None
         "prev_counts": result.prev_counts,
         "district_errors": result.district_errors,
         "skipped_districts": result.skipped_districts,
+        "silent_exclusion_districts": [list(x) for x in getattr(result, "silent_exclusion_districts", [])],
+        "missing_location_districts": [list(x) for x in getattr(result, "missing_location_districts", [])],
     }
 
 
@@ -80,6 +82,8 @@ def _dict_to_scrape_result(data: dict) -> ScrapeResult:
     result.prev_counts = data.get("prev_counts", {})
     result.district_errors = data.get("district_errors", {})
     result.skipped_districts = data.get("skipped_districts", [])
+    result.silent_exclusion_districts = [tuple(x) for x in data.get("silent_exclusion_districts", [])]
+    result.missing_location_districts = [tuple(x) for x in data.get("missing_location_districts", [])]
     return result
 
 
