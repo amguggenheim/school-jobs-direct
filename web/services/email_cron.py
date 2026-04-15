@@ -103,6 +103,86 @@ def send_daily_stats_email() -> None:
             )
             new_signups_today = cur.fetchone()[0]
 
+        # ── Silent-issue monitors (catch failures that don't fire other alerts) ──
+        silent_issues_rows = ""
+
+        # Monitor 1: Cron death — last successful scrape older than 36h
+        last_ts_str = getattr(app, "_last_scrape_timestamp", None)
+        if last_ts_str:
+            try:
+                last_ts = datetime.fromisoformat(last_ts_str.replace("Z", "+00:00"))
+                hours_since = (datetime.now(timezone.utc) - last_ts).total_seconds() / 3600
+                if hours_since > 36:
+                    silent_issues_rows += (
+                        f"<tr><td style='padding:6px 10px;border-bottom:1px solid #eee;font-weight:600;color:#c53030;'>Scrape cron stale</td>"
+                        f"<td style='padding:6px 10px;border-bottom:1px solid #eee;color:#c53030;'>Last scrape {hours_since:.0f}h ago — APScheduler may have died</td></tr>"
+                    )
+            except Exception as exc:
+                logger.warning("Could not parse last_scrape_timestamp: %s", exc)
+        else:
+            silent_issues_rows += (
+                f"<tr><td style='padding:6px 10px;border-bottom:1px solid #eee;font-weight:600;color:#c53030;'>Scrape cron stale</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;color:#c53030;'>No scrape has run since server start</td></tr>"
+            )
+
+        # Monitor 2: Zombie circuit-breaker districts (stuck >30 days)
+        try:
+            zombies = db.get_zombie_repair_districts(stuck_days=30)
+        except Exception as exc:
+            logger.warning("Zombie repair check failed: %s", exc)
+            zombies = []
+        for z in zombies:
+            silent_issues_rows += (
+                f"<tr><td style='padding:6px 10px;border-bottom:1px solid #eee;font-weight:600;color:#c53030;'>{z['name']}</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;color:#6b5c4d;'>Stuck in needs_repair since {(z['diagnosed_at'] or '?')[:10]} — manual intervention needed</td></tr>"
+            )
+
+        # Monitor 3: Email delivery failures in the last 24h window
+        try:
+            from utils.sender import get_send_stats
+            send_stats = get_send_stats()
+        except Exception:
+            send_stats = {"failed": 0, "last_failure_reason": "", "sent": 0}
+        if send_stats.get("failed", 0) > 0:
+            silent_issues_rows += (
+                f"<tr><td style='padding:6px 10px;border-bottom:1px solid #eee;font-weight:600;color:#c53030;'>Email delivery</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;color:#c53030;'>"
+                f"{send_stats['failed']} failed / {send_stats['sent']} sent. "
+                f"Last: {send_stats.get('last_failure_reason', '')[:120]}</td></tr>"
+            )
+
+        # Monitor 4: Near-duplicate active jobs (likely same job indexed twice)
+        try:
+            dupes = db.find_near_duplicate_jobs(similarity_threshold=0.92)
+        except Exception as exc:
+            logger.warning("Near-duplicate check failed: %s", exc)
+            dupes = []
+        if dupes:
+            # Summarize by district rather than listing each pair
+            by_district = {}
+            for d in dupes:
+                by_district[d["district"]] = by_district.get(d["district"], 0) + 1
+            dup_summary = ", ".join(f"{k} ({v})" for k, v in sorted(by_district.items(), key=lambda x: -x[1])[:5])
+            silent_issues_rows += (
+                f"<tr><td style='padding:6px 10px;border-bottom:1px solid #eee;font-weight:600;color:#b7791f;'>Near-duplicate jobs</td>"
+                f"<td style='padding:6px 10px;border-bottom:1px solid #eee;color:#6b5c4d;'>"
+                f"{len(dupes)} pairs found (&geq;92% similar). Top: {dup_summary}</td></tr>"
+            )
+
+        silent_issues_section = ""
+        if silent_issues_rows:
+            silent_issues_section = (
+                f"<h3 style='color:#c53030;margin-top:20px;'>🔕 Silent Issues</h3>"
+                f"<p style='color:#666;font-size:13px;margin:4px 0 10px;'>Failures that don't fire other alerts.</p>"
+                f"<table style='border-collapse:collapse;width:100%;margin-bottom:24px;'>"
+                f"<tr style='background:#fff5f5;'>"
+                f"<th style='padding:6px 10px;text-align:left;'>Issue</th>"
+                f"<th style='padding:6px 10px;text-align:left;'>Detail</th>"
+                f"</tr>"
+                f"{silent_issues_rows}"
+                f"</table>"
+            )
+
         # Scraper health — errors and silent failures from recent runs
         intel = db.get_district_intelligence()
         error_rows = ""
@@ -228,6 +308,7 @@ def send_daily_stats_email() -> None:
             f"<tr><td style='padding:8px 16px;font-weight:600;'>Active Districts</td>"
             f"<td style='padding:8px 16px;'>{total_districts}</td></tr>"
             f"</table>"
+            f"{silent_issues_section}"
             f"{audit_alerts_section}"
             f"{scraper_health_section}"
             f"<h3 style='color:#1e3a5f;'>Districts ({len(districts)})</h3>"
@@ -242,7 +323,7 @@ def send_daily_stats_email() -> None:
             f"</body></html>"
         )
 
-        subject = f"{'⚠️ ' if error_rows or audit_alerts_section else ''}OneBoard Daily Stats - {today_str}"
+        subject = f"{'⚠️ ' if error_rows or audit_alerts_section or silent_issues_section else ''}OneBoard Daily Stats - {today_str}"
         if _brevo_send(admin_email, subject, html_body):
             logger.info("Sent daily stats email to %s.", admin_email)
     except Exception as exc:

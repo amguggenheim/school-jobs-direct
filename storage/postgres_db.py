@@ -989,6 +989,58 @@ class PostgresDB:
             cur.execute(f"SELECT COUNT(*) FROM jobs WHERE {_DATE_COALESCE_SQL} >= %s::date;", (since,))
             return cur.fetchone()[0]
 
+    def find_near_duplicate_jobs(self, similarity_threshold: float = 0.90) -> List[Dict[str, Any]]:
+        """Find jobs within the same district that likely represent the same real job.
+
+        Uses PostgreSQL's similarity() from pg_trgm to compare title+location.
+        Two jobs are flagged if within the same active district they score >= threshold.
+        Requires the pg_trgm extension (CREATE EXTENSION IF NOT EXISTS pg_trgm).
+
+        Returns list of dicts: {district, title_a, title_b, location_a, location_b, similarity}
+        Returns [] silently if pg_trgm isn't available.
+        """
+        with self._cursor() as cur:
+            try:
+                cur.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
+            except Exception:
+                # No superuser, extension may not be creatable — skip the check
+                return []
+
+            # Self-join active jobs in the same district, skipping identical rows.
+            # Using a < b on job_id to avoid (a,b) and (b,a) duplicate pairs.
+            cur.execute(
+                """
+                SELECT a.district, a.title, b.title, a.location, b.location,
+                       similarity(a.title || ' ' || COALESCE(a.location,''),
+                                  b.title || ' ' || COALESCE(b.location,'')) AS sim,
+                       a.job_id, b.job_id
+                  FROM jobs a
+                  JOIN jobs b
+                    ON a.district = b.district
+                   AND a.job_id < b.job_id
+                   AND a.is_active = TRUE
+                   AND b.is_active = TRUE
+                 WHERE similarity(a.title || ' ' || COALESCE(a.location,''),
+                                  b.title || ' ' || COALESCE(b.location,'')) >= %s
+                 ORDER BY sim DESC
+                 LIMIT 100
+                """,
+                (similarity_threshold,),
+            )
+            return [
+                {
+                    "district": r[0],
+                    "title_a": r[1],
+                    "title_b": r[2],
+                    "location_a": r[3] or "",
+                    "location_b": r[4] or "",
+                    "similarity": float(r[5]),
+                    "job_id_a": r[6],
+                    "job_id_b": r[7],
+                }
+                for r in cur.fetchall()
+            ]
+
     def count_active_districts(self) -> int:
         """Return number of active districts."""
         with self._cursor() as cur:
@@ -1554,6 +1606,32 @@ class PostgresDB:
         with self._cursor() as cur:
             cur.execute(sql)
             return [r[0] for r in cur.fetchall()]
+
+    def get_zombie_repair_districts(self, stuck_days: int = 30) -> List[Dict[str, Any]]:
+        """Return districts stuck in needs_repair for more than *stuck_days*.
+
+        Uses diagnosed_at as the flagging timestamp. A district 'zombie' means
+        self-healing retry never succeeded and no one cleared it manually —
+        these won't fix themselves and need attention.
+        """
+        sql = r"""
+            SELECT name, diagnosed_at, diagnosis
+              FROM districts
+             WHERE needs_repair = TRUE
+               AND diagnosed_at IS NOT NULL
+               AND diagnosed_at < NOW() - make_interval(days => %s)
+          ORDER BY diagnosed_at ASC;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (stuck_days,))
+            return [
+                {
+                    "name": r[0],
+                    "diagnosed_at": r[1].isoformat() if r[1] else None,
+                    "diagnosis": r[2] or "",
+                }
+                for r in cur.fetchall()
+            ]
 
     def get_repair_districts_eligible_for_retry(self, cooldown_hours: int = 24) -> List[str]:
         """Return circuit-broken districts whose last scrape attempt was
