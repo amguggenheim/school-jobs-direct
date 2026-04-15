@@ -27,6 +27,19 @@ curriculum department
 assistant director for curriculum and instruction
 curriculum specialist
 instructional specialist
+specialist, academics
+coordinator of curriculum
+coordinator of data
+coordinator of assessment
+assessment coordinator
+data coordinator
+district assessment
+gt coordinator
+k-8 instructional coordinator
+instructional coordinator
+pathways coordinator
+reading coordinator
+department supervisor
 district specialist
 
 # School Admin
@@ -90,6 +103,13 @@ extended school year
 
 # SPED/Interventionist
 special education
+sped teacher
+sped resource
+sped insteps
+sped significant
+sped
+ess teacher
+ess coordinator
 specialist education
 intervention
 affective needs
@@ -108,6 +128,16 @@ inclusive practices support
 inclusion specialist
 head teacher
 csd program
+severe disabilities
+teacher special educator
+behavior specialist
+behavioral specialist
+gifted education
+gifted resource
+teacher of the visually impaired
+vision teacher
+vision and mobility
+vision mobility specialist
 
 # Elementary
 elementary
@@ -228,10 +258,69 @@ english learner
 gifted and talented
 technology teaching
 culturally and linguistically diverse
+culturally linguistically diverse
 cld teacher
 math instructor
 credit recovery
 course recovery
+general education
+teaching position
+el teacher
+esl teacher
+world language teacher
+world languages
+humanities teacher
+teacher - humanities
+humanities
+teacher - health
+health education teacher
+stem teacher
+stem exploratory
+newcomer academy
+reading specialist
+cte teacher
+teacher - cte
+teacher-cte
+vocational tech
+teacher - vocational
+teacher-vocational
+band teacher
+theater teacher
+drama teacher
+teacher - band
+teacher - drama
+teacher-band
+teacher-drama
+teacher-social science
+teacher-family and consumer
+teacher-foreign language
+teacher-real estate
+teacher - firefighting
+teacher - law enforcement
+teacher - visual art
+teacher - instructional technology
+teacher - computer education
+teacher - english
+teacher - biology
+teacher - chemistry
+teacher - physics
+teacher - science
+teacher - math
+teacher - mathematics
+teacher - social studies
+teacher - history
+teacher - reading
+teacher - latin
+teacher - general science
+apex teacher
+apex instructor
+sei endorsement
+foreign language teacher
+chinese teacher
+japanese teacher
+italian teacher
+arabic teacher
+partner of instructional
 
 # Student Support
 psychologist
@@ -284,6 +373,26 @@ migrant
 english as a second language
 english language development
 english language learning
+audiology
+audiologist
+neurodiverse
+braillist
+braille specialist
+pathology liaison
+student achievement resource
+student services liaison
+family outreach liaison
+student support and family
+wrap around case manager
+school based therapy
+school-based therapy
+school health professional
+family advocate
+transition specialist
+transition pathway
+universal preschool
+behavior program specialist
+boces behavioral
 
 # Exclusions - these jobs are skipped entirely
 !coach
@@ -753,3 +862,176 @@ english language learning
 !charter
 !internal posting only
 \!assistant principal's assistant
+!network administrator
+!network administrrator
+!peoplesoft developer
+!peoplesoft
+!erp systems
+!erp programmer
+!system integration engineer
+!it security analyst
+!it client services
+!it college student
+!instructional data specialist
+!user support specialist
+!technology support specialist
+!application specialist
+!admissions specialist
+!facility rental specialist
+!executive assistant
+!school security
+!security officer
+!security patrol
+!security guard
+!security assistant
+!safety and security
+!campus safety
+!student teaching-
+!student teaching
+!career/job fair
+!recruitment fair
+!recruitment event
+!career fair
+!job fair
+!banquet server
+!sous chef
+!chef
+!procurement agent
+!procurement manager
+!senior buyer
+!manager, accounting
+!manager, budget
+!manager of contract
+!manager, contract
+!manager, facilities
+!manager ii, facility
+!manager, reporting
+!manager, highly mobile
+!senior manager,
+!assistant manager
+!building manager
+!building assistant
+!production center manager
+!production assistant
+!partnerships coordinator
+!performance management
+!community field coordinator
+!community education instructor
+!community education special interest
+!scheduler/dispatcher
+!architectural/engineering
+!sport utility vehicle
+!compact engines
+!daktronics
+!photographer
+!print production
+!inventory and merchandising
+!merchandising coordinator
+!exchange manager
+!student employment
+!student employee
+!rhs student
+!green team
+!risk manager
+!real-time transcriber
+!hearing and vision screener
+!hearing and vision screeners
+!bilingual ed. aide
+!bilingual aide
+!robotics club assistant
+!fine arts director's assistant
+!director's assistant
+!finalizing ckla
+!ckla revision
+!revision work
+!leadership work-oracle
+!oracle functional analyst
+!legal counsel
+!attorney, labor
+!attorney
+!public information officer
+!ombudsperson
+!pacesetters coordinator
+!auto technology licensed project
+!project contributor
+!fellowship
+!partner of industry
+!sps career
+!mpde in-person
+!creative director
+!recruitment and events
+!district security officer
+!title ix - nondiscrimination
+!nondiscrimination coordinator
+!research and assessment specialist
+!armed security
+!school bus operator
+!school club support
+!primary teacher aide
+!preschool assistant teacher
+!preschool or infant/toddler assistant
+!preschool lead instructor
+!exploratory arts program support
+!regional rp/saws
+!saws specialist
+!operation/safety specialist
+!operations specialist
+!school operations
+!logistics manager
+!photography instructor
+!first years chaplain
+!student teacher
+!student-teacher
+!student teaching- fall
+!special revenue
+!capital accounting
+!financial reporting
+!accounting and financial
+!financial specialist
+!cclc site leader
+!band director
+!musical producer
+!theater technical
+!set designer
+!music lesson
+!game management
+!auditorium
+!k-8 technology/ media
+!technology/innovation
+!technology/ innovation
+!technology/ media
+!online program tosa
+!senior erp
+!teacher- band director
+!teacher - band director
+!band director
+!director of musical
+!director for equity and excellence
+!director - office of basic
+!director of basic needs
+!director of capital
+!director of facilities
+!tech integration coordinator
+!it support manager
+!system integration
+!audiologist
+!account manager
+!base49
+!community schools extra duty
+!psd after 3
+!performance management systems
+!college course-taking coordinator
+!partnerships coordinator
+!clinical coordinator
+!partner of industry
+!family resource center director
+!pavement
+!locker room
+!internal posting
+!ns manager
+!management systems
+!coordinator iv: talent
+!education para
+!education aide
+!program aide
+!lead satellite

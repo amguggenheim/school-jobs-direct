@@ -231,6 +231,114 @@ class TestNewlyAddedPatterns:
         assert _cat("Instructional Specialist") == "senior_admin"
 
 
+class TestBostonTeacherFormat:
+    """Boston Public Schools uses 'Teacher - {Subject}, Gr. X-Y (SY26-27)' format."""
+
+    def test_boston_foreign_language(self):
+        assert _cat("Teacher - Foreign Language [Arabic], Gr. 7-12 (SY26-27)") is not None
+
+    def test_boston_biology(self):
+        assert _cat("Teacher - Biology, Gr. 9-12 (SEI Endorsement Required) (SY26-27)") is not None
+
+    def test_boston_history(self):
+        assert _cat("Teacher - History (SEI Endorsement Required) (SY26-27)") is not None
+
+    def test_boston_visual_art(self):
+        assert _cat("Teacher - Visual Art, Gr. 8-12 (SY26-27)") is not None
+
+    def test_boston_english_language_arts(self):
+        assert _cat("Teacher - English/Language Arts Gr. 9-12 (SY26-27)") is not None
+
+    def test_boston_general_science(self):
+        assert _cat("Teacher - General Science (SEI Endorsement Required) (SY26-27)") is not None
+
+
+class TestRealWorldUncategorizedFixes:
+    """Patterns added from real scrape data that were sitting uncategorized."""
+
+    def test_sped_teacher(self):
+        assert _cat("SPED Teacher - Moderate Needs") == "sped/interventionist"
+
+    def test_general_education_teacher(self):
+        assert _cat("General Education") is not None
+
+    def test_intermediate_general_education(self):
+        assert _cat("Intermediate General Education Teacher (Grades 3-5)") is not None
+
+    def test_esl_teacher(self):
+        assert _cat("ESL Teacher SY26-27") is not None
+
+    def test_reading_specialist(self):
+        assert _cat("26-27 Reading Specialist") is not None
+
+    def test_world_language_teacher(self):
+        assert _cat("World Language Teacher - Challenge School") is not None
+
+    def test_humanities_teacher(self):
+        assert _cat("Humanities Teacher - Challenge School") is not None
+
+    def test_gifted_education_teacher(self):
+        assert _cat("Gifted Education Teacher") == "sped/interventionist"
+
+    def test_vision_teacher(self):
+        assert _cat("Teacher of the Visually Impaired (26-27 School Year)") == "sped/interventionist"
+
+    def test_stem_teacher(self):
+        assert _cat("STEM Teacher (Part-Time)") is not None
+
+    def test_teacher_special_educator(self):
+        assert _cat("Teacher Special Educator, ASD (11 months), CRLS / OSS") == "sped/interventionist"
+
+    def test_culturally_linguistically_diverse(self):
+        assert _cat("Culturally Linguistically Diverse Teacher (CLD)") is not None
+
+    def test_behavior_specialist(self):
+        assert _cat("Behavior Specialist (2026-2027 School Year)") == "sped/interventionist"
+
+
+class TestShouldBeExcluded:
+    """Non-teacher jobs that were sitting uncategorized — should now be excluded."""
+
+    def test_network_administrator(self):
+        assert _excl("Network Administrrator") is True
+
+    def test_it_security_analyst(self):
+        assert _excl("IT Security Analyst-Engineer") is True
+
+    def test_peoplesoft_developer(self):
+        assert _excl("PeopleSoft Developer (SY26-27)") is True
+
+    def test_executive_assistant(self):
+        assert _excl("Executive Assistant") is True
+
+    def test_banquet_server(self):
+        assert _excl("Banquet Server - Cherry Creek Innovation Campus") is True
+
+    def test_sous_chef(self):
+        assert _excl("SOUS CHEF") is True
+
+    def test_school_security_officer(self):
+        assert _excl("School Security Officer I") is True
+
+    def test_armed_security(self):
+        assert _excl("Armed Security Patrol Officer") is True
+
+    def test_career_job_fair(self):
+        assert _excl("SPS CAREER/JOB FAIR - In Person Event, April 7, 2026 - Come by and connect with SPS administrators!") is True
+
+    def test_procurement_manager(self):
+        assert _excl("Procurement Manager") is True
+
+    def test_manager_accounting(self):
+        assert _excl("Manager, Accounting and Budget") is True
+
+    def test_senior_buyer(self):
+        assert _excl("Senior Buyer") is True
+
+    def test_student_teaching(self):
+        assert _excl("Student Teaching- Fall 2026") is True
+
+
 # ===========================================================================
 # 2. CLEAR EXCLUSIONS (should be excluded)
 # ===========================================================================

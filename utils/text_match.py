@@ -5,22 +5,31 @@ from __future__ import annotations
 import re
 
 
-# "Teacher-Language Arts", "Teacher - Math", "Teacher–Science" → "language arts teacher",
-# "math teacher", "science teacher" — used only for matching, not display.
+# "Teacher-Language Arts", "Teacher - Math", "Teacher–Science" → "language arts teacher".
+# Also handles Boston's "Teacher - Foreign Language [Arabic], Gr. 7-12 (SY26-27)" by
+# truncating the subject at the first comma/bracket/paren/grade-marker.
 _TEACHER_PREFIX_RE = re.compile(r"^\s*teacher\s*[-–—]\s*(.+?)\s*$", re.IGNORECASE)
+_SUBJECT_BOUNDARY_RE = re.compile(r"[,\[\(]|\s+gr\.|\s+\d")
 
 
 def _normalize_for_match(title_lower: str) -> str:
     """Return an alt form of the title used only for pattern matching.
 
-    BVSD and some other districts use "Teacher-{Subject}" naming. Our patterns
-    are "{subject} teacher". Rewrite the alt form so substring matching works,
-    without affecting the title shown to users.
+    BVSD uses "Teacher-Language Arts", Boston uses "Teacher - Foreign Language
+    [Arabic], Gr. 7-12 (SY26-27)" — both need to match "{subject} teacher"
+    patterns. This extracts the clean subject and rewrites, without affecting
+    the title shown to users.
     """
     m = _TEACHER_PREFIX_RE.match(title_lower)
-    if m:
-        return f"{m.group(1).strip()} teacher"
-    return title_lower
+    if not m:
+        return title_lower
+    subject = m.group(1).strip()
+    # Stop at comma/bracket/paren/grade-marker so we get just the subject
+    parts = _SUBJECT_BOUNDARY_RE.split(subject, maxsplit=1)
+    clean = parts[0].strip()
+    if not clean:
+        return title_lower
+    return f"{clean} teacher"
 
 
 def matches_any_title(
