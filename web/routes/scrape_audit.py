@@ -299,6 +299,55 @@ async def suggest_patterns(request: Request, _: None = Depends(require_admin)):
     })
 
 
+@router.get("/api/admin/review-queue")
+async def review_queue(
+    request: Request,
+    max_confidence: float = 0.80,
+    limit: int = 100,
+    _: None = Depends(require_admin),
+):
+    """Return low-confidence LLM categorizations awaiting human review."""
+    app = _get_app()
+    try:
+        rows = await run_in_threadpool(
+            app.db.get_review_queue, max_confidence, limit
+        )
+    except Exception as exc:
+        logger.error("Review queue query failed: %s", exc)
+        return JSONResponse({"error": str(exc)}, status_code=500)
+    return JSONResponse({"items": rows})
+
+
+@router.post("/api/admin/review-queue/{title}/set-category")
+async def set_manual_category(
+    title: str,
+    request: Request,
+    _: None = Depends(require_admin),
+):
+    """Admin override for a cached categorization.
+
+    Body: {"category": "secondary"}  (or "__EXCLUDED__" to mark as exclusion)
+    """
+    import urllib.parse
+    title_lower = urllib.parse.unquote(title).lower()
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    category = (body or {}).get("category", "").strip()
+    if not category:
+        return JSONResponse({"error": "category required"}, status_code=400)
+    app = _get_app()
+    try:
+        await run_in_threadpool(
+            app.db.set_manual_categorization, title_lower, category
+        )
+    except Exception as exc:
+        logger.error("Manual categorization update failed: %s", exc)
+        return JSONResponse({"error": str(exc)}, status_code=500)
+    return JSONResponse({"ok": True, "title": title_lower, "category": category})
+
+
 @router.get("/api/admin/version")
 async def admin_version(request: Request, _: None = Depends(require_admin)):
     """Return the deployed commit SHA so you can verify what code is live."""

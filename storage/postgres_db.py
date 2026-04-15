@@ -194,6 +194,23 @@ CREATE TABLE IF NOT EXISTS scrape_summaries (
     data      JSONB NOT NULL
 );
 
+-- Cache of (title → category) decisions. Populated by regex matcher first,
+-- then Gemini for anything regex misses. Subsequent scrapes hit this cache
+-- instead of re-classifying. Low-confidence rows are surfaced to admin review.
+CREATE TABLE IF NOT EXISTS title_categorizations (
+    title_lower TEXT PRIMARY KEY,
+    category    TEXT NOT NULL,       -- category name or '__EXCLUDED__' or '__UNKNOWN__'
+    confidence  REAL NOT NULL DEFAULT 1.0,
+    source      TEXT NOT NULL,       -- 'regex' | 'gemini' | 'manual'
+    reviewed    BOOLEAN NOT NULL DEFAULT FALSE,
+    seen_count  INTEGER NOT NULL DEFAULT 1,
+    last_seen_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    created_at  TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_title_cat_review
+    ON title_categorizations (reviewed, confidence)
+    WHERE reviewed = FALSE;
+
 CREATE TABLE IF NOT EXISTS salary_history (
     id            SERIAL PRIMARY KEY,
     district_name TEXT NOT NULL,
@@ -2663,6 +2680,122 @@ class PostgresDB:
                 json.dumps(rules_dict),
                 pdf_key or "",
             ))
+
+    # ------------------------------------------------------------------
+    # Title categorization cache (regex first, Gemini fallback)
+    # ------------------------------------------------------------------
+
+    def get_cached_categorizations(self, titles: List[str]) -> Dict[str, Dict[str, Any]]:
+        """Bulk-lookup categorization cache for a list of lowercased titles.
+
+        Returns: {title_lower: {"category": str, "confidence": float, "source": str}}
+        Only includes titles present in the cache.
+        """
+        if not titles:
+            return {}
+        with self._cursor() as cur:
+            cur.execute(
+                "SELECT title_lower, category, confidence, source FROM title_categorizations "
+                "WHERE title_lower = ANY(%s::text[])",
+                (list(titles),),
+            )
+            return {
+                row[0]: {"category": row[1], "confidence": float(row[2]), "source": row[3]}
+                for row in cur.fetchall()
+            }
+
+    def upsert_categorization(
+        self,
+        title_lower: str,
+        category: str,
+        confidence: float,
+        source: str,
+    ) -> None:
+        """Insert or update a categorization cache entry.
+
+        On conflict, increments seen_count and updates last_seen_at. Preserves
+        'manual' source over 'gemini' over 'regex' so user overrides stick.
+        """
+        with self._cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO title_categorizations
+                    (title_lower, category, confidence, source, seen_count, last_seen_at)
+                VALUES (%s, %s, %s, %s, 1, NOW())
+                ON CONFLICT (title_lower) DO UPDATE SET
+                    seen_count = title_categorizations.seen_count + 1,
+                    last_seen_at = NOW(),
+                    -- Only overwrite category/confidence if the existing source
+                    -- is lower-priority than the incoming one.
+                    category = CASE
+                        WHEN title_categorizations.source = 'manual' THEN title_categorizations.category
+                        WHEN title_categorizations.source = 'gemini' AND EXCLUDED.source = 'regex'
+                            THEN title_categorizations.category
+                        ELSE EXCLUDED.category
+                    END,
+                    confidence = CASE
+                        WHEN title_categorizations.source = 'manual' THEN title_categorizations.confidence
+                        WHEN title_categorizations.source = 'gemini' AND EXCLUDED.source = 'regex'
+                            THEN title_categorizations.confidence
+                        ELSE EXCLUDED.confidence
+                    END,
+                    source = CASE
+                        WHEN title_categorizations.source = 'manual' THEN title_categorizations.source
+                        WHEN title_categorizations.source = 'gemini' AND EXCLUDED.source = 'regex'
+                            THEN title_categorizations.source
+                        ELSE EXCLUDED.source
+                    END
+                """,
+                (title_lower, category, confidence, source),
+            )
+
+    def get_review_queue(
+        self,
+        max_confidence: float = 0.80,
+        limit: int = 100,
+    ) -> List[Dict[str, Any]]:
+        """Return low-confidence Gemini categorizations that need human review."""
+        with self._cursor() as cur:
+            cur.execute(
+                """
+                SELECT title_lower, category, confidence, source, seen_count, created_at
+                  FROM title_categorizations
+                 WHERE reviewed = FALSE
+                   AND source = 'gemini'
+                   AND confidence < %s
+              ORDER BY seen_count DESC, confidence ASC
+                 LIMIT %s
+                """,
+                (max_confidence, limit),
+            )
+            return [
+                {
+                    "title_lower": row[0],
+                    "category": row[1],
+                    "confidence": float(row[2]),
+                    "source": row[3],
+                    "seen_count": row[4],
+                    "created_at": row[5].isoformat() if row[5] else None,
+                }
+                for row in cur.fetchall()
+            ]
+
+    def set_manual_categorization(self, title_lower: str, category: str) -> None:
+        """Admin override — mark a categorization as manually confirmed."""
+        with self._cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO title_categorizations
+                    (title_lower, category, confidence, source, reviewed, last_seen_at)
+                VALUES (%s, %s, 1.0, 'manual', TRUE, NOW())
+                ON CONFLICT (title_lower) DO UPDATE SET
+                    category = EXCLUDED.category,
+                    confidence = 1.0,
+                    source = 'manual',
+                    reviewed = TRUE
+                """,
+                (title_lower, category),
+            )
 
     def save_scrape_summary(self, data: dict) -> None:
         """Persist the latest scrape result summary as JSON, replacing any previous."""

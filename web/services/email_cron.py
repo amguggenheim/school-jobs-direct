@@ -151,6 +151,20 @@ def send_daily_stats_email() -> None:
                 f"Last: {send_stats.get('last_failure_reason', '')[:120]}</td></tr>"
             )
 
+        # Monitor 4.5: Gemini daily cap usage (not technically silent but useful signal)
+        try:
+            from web.services.gemini_categorizer import get_usage_stats
+            gem = get_usage_stats()
+            # Only surface if we hit >50% of daily cap (early warning)
+            if gem.get("count", 0) > gem.get("daily_cap", 5000) * 0.5:
+                silent_issues_rows += (
+                    f"<tr><td style='padding:6px 10px;border-bottom:1px solid #eee;font-weight:600;color:#b7791f;'>Gemini usage</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;color:#6b5c4d;'>"
+                    f"{gem['count']}/{gem['daily_cap']} titles today — approaching cap</td></tr>"
+                )
+        except Exception:
+            pass
+
         # Monitor 4: Near-duplicate active jobs (likely same job indexed twice)
         try:
             dupes = db.find_near_duplicate_jobs(similarity_threshold=0.92)

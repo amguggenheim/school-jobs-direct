@@ -743,6 +743,9 @@ class ScrapeOrchestrator:
                         district_name
                     ))
 
+    # Confidence floor for Gemini to be used vs. leaving job uncategorized
+    _GEMINI_CONFIDENCE_FLOOR = 0.70
+
     def _categorize_jobs(
         self,
         district_name: str,
@@ -752,36 +755,86 @@ class ScrapeOrchestrator:
     ) -> List[Any]:
         """Filter and categorize listings in memory — no DB writes.
 
+        Pipeline:
+          1. Exclusion check (regex) — hard stop if matched.
+          2. Category cache lookup — use if present.
+          3. Regex category match — fast path.
+          4. Gemini fallback for regex misses (batched).
+
         Returns the list of categorized JobListing objects ready for
-        atomic insertion by the caller.  Exclusions are collected locally
+        atomic insertion by the caller. Exclusions are collected locally
         and merged into result under the lock for thread safety.
         """
         from utils.text_match import matches_any_title, get_exclusion_reason
 
-        matched = []
+        matched: List[Any] = []
         local_excluded: List[Tuple[str, str, str]] = []
+        pending_llm: List[Any] = []  # listings that need Gemini lookup
+
+        # Pre-fetch cache in one query for all titles
+        unique_titles_lower = list({l.title.lower() for l in listings if l.title})
+        cache: Dict[str, Dict[str, Any]] = {}
+        try:
+            getter = getattr(self.db, "get_cached_categorizations", None)
+            if callable(getter):
+                raw = getter(unique_titles_lower)
+                if isinstance(raw, dict):
+                    cache = raw
+        except Exception as exc:
+            logger.warning("Categorization cache lookup failed: %s", exc)
+            cache = {}
+
         for listing in listings:
             listing.title = self._clean_title(listing.title)
+            title_lower = listing.title.lower()
 
             reason = get_exclusion_reason(
-                listing.title,
-                title_patterns,
-                listing.location or "",
+                listing.title, title_patterns, listing.location or "",
             )
             if reason:
                 local_excluded.append((listing.title, district_name, reason))
                 continue
 
-            cat = matches_any_title(
-                listing.title,
-                title_patterns,
-                listing.location or "",
-            )
-            if not cat:
-                local_excluded.append((listing.title, district_name, "no category match"))
+            # Cache lookup
+            cached = cache.get(title_lower)
+            if cached:
+                cat = cached["category"]
+                if cat == "__EXCLUDED__":
+                    local_excluded.append((listing.title, district_name, "llm excluded"))
+                    continue
+                if cat == "__UNKNOWN__":
+                    local_excluded.append((listing.title, district_name, "no category match"))
+                    continue
+                # Cached confidence gate — low confidence gets passed to regex
+                # as a fallback, but we trust the cache once set (manual review
+                # loop will correct false positives)
+                listing.category = cat
+                matched.append(listing)
                 continue
-            listing.category = cat
-            matched.append(listing)
+
+            # Regex match
+            cat = matches_any_title(
+                listing.title, title_patterns, listing.location or "",
+            )
+            if cat:
+                listing.category = cat
+                matched.append(listing)
+                try:
+                    self.db.upsert_categorization(title_lower, cat, 1.0, "regex")
+                except Exception:
+                    pass
+                continue
+
+            # Neither cache nor regex — queue for Gemini batch
+            pending_llm.append(listing)
+
+        # Gemini fallback (batched per district call)
+        if pending_llm:
+            llm_excluded, llm_matched = self._resolve_via_gemini(
+                district_name, pending_llm
+            )
+            matched.extend(llm_matched)
+            local_excluded.extend(llm_excluded)
 
         # Merge exclusions under the lock (safe for parallel Phase 1)
         if local_excluded:
@@ -789,6 +842,84 @@ class ScrapeOrchestrator:
                 result.excluded_jobs.extend(local_excluded)
 
         return matched
+
+    def _resolve_via_gemini(
+        self,
+        district_name: str,
+        pending: List[Any],
+    ) -> Tuple[List[Tuple[str, str, str]], List[Any]]:
+        """Send regex-miss titles to Gemini. Cache results. Return (excluded, matched).
+
+        Degrades silently if Gemini unavailable — everything goes into excluded
+        as 'no category match' just like before, preserving the old behavior.
+        """
+        try:
+            from web.services.gemini_categorizer import categorize_batch, is_available
+        except Exception:
+            is_available = lambda: False  # type: ignore
+            categorize_batch = None       # type: ignore
+
+        excluded: List[Tuple[str, str, str]] = []
+        matched: List[Any] = []
+
+        if not is_available():
+            # Fallback: treat as uncategorized like before
+            for listing in pending:
+                excluded.append((listing.title, district_name, "no category match"))
+            return excluded, matched
+
+        # Batch unique titles to minimize token cost
+        unique = {}
+        for listing in pending:
+            unique.setdefault(listing.title.lower(), listing.title)
+        unique_titles = list(unique.values())
+
+        try:
+            results = categorize_batch(unique_titles)
+        except Exception as exc:
+            logger.error("Gemini batch call failed: %s", exc)
+            for listing in pending:
+                excluded.append((listing.title, district_name, "no category match"))
+            return excluded, matched
+
+        # Build a title_lower → classification map
+        classification = {}
+        for r in results:
+            tl = (r.get("title") or "").lower()
+            classification[tl] = r
+
+        # Persist cache + build final lists
+        for listing in pending:
+            tl = listing.title.lower()
+            r = classification.get(tl)
+            if not r:
+                excluded.append((listing.title, district_name, "no category match"))
+                continue
+            cat = r["category"]
+            conf = r.get("confidence", 0.5)
+
+            # Cache regardless of confidence — review queue picks up low-confidence
+            try:
+                self.db.upsert_categorization(tl, cat, conf, "gemini")
+            except Exception:
+                pass
+
+            if cat == "__EXCLUDED__":
+                excluded.append((listing.title, district_name, "llm excluded"))
+                continue
+            if cat == "__UNKNOWN__" or conf < self._GEMINI_CONFIDENCE_FLOOR:
+                excluded.append((listing.title, district_name, "no category match"))
+                continue
+
+            listing.category = cat
+            matched.append(listing)
+
+        logger.info(
+            "[%s] Gemini resolved %d/%d uncategorized titles (matched %d, excluded %d)",
+            district_name, len(classification), len(pending),
+            len(matched), len(excluded),
+        )
+        return excluded, matched
 
     def scrape_single(self, district_name: str, progress_cb=None) -> "ScrapeResult":
         """Scrape one district. Used for surgical re-scrape from admin dashboard."""
