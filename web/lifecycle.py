@@ -268,31 +268,58 @@ def run_scrape(heavyweight_only: bool = False, lightweight_only: bool = False) -
         # districts from the most recent partial run.
         if (lightweight_only or heavyweight_only) and _last_scrape_result is not None:
             prev = _last_scrape_result
-            # Merge district-level data (new run's districts overwrite prev's)
-            merged_counts = dict(prev.district_job_counts)
+            # Districts THIS partial run actually touched (successful + errored).
+            # For these, we replace any stale prev data with fresh data. For
+            # districts NOT in this run, we keep prev data so the dashboard
+            # still shows combined light+heavy coverage.
+            this_run = set(result.district_job_counts.keys()) | set(result.district_errors.keys())
+
+            # Merge district-level data: prev for districts not in this run,
+            # new data for districts that were scraped
+            merged_counts = {k: v for k, v in prev.district_job_counts.items() if k not in this_run}
             merged_counts.update(result.district_job_counts)
             result.district_job_counts = merged_counts
 
-            merged_scrapers = dict(prev.district_scrapers)
+            merged_scrapers = {k: v for k, v in prev.district_scrapers.items() if k not in this_run}
             merged_scrapers.update(result.district_scrapers)
             result.district_scrapers = merged_scrapers
 
-            merged_errors = dict(prev.district_errors)
+            merged_errors = {k: v for k, v in prev.district_errors.items() if k not in this_run}
             merged_errors.update(result.district_errors)
             result.district_errors = merged_errors
 
-            merged_prev = dict(prev.prev_counts)
+            merged_prev = {k: v for k, v in prev.prev_counts.items() if k not in this_run}
             merged_prev.update(result.prev_counts)
             result.prev_counts = merged_prev
 
-            # Keep prev's issue lists for districts not in this run
-            this_run_districts = set(result.district_job_counts.keys()) - set(result.district_job_counts.keys()) | set(merged_counts.keys()) - set(result.district_job_counts.keys())
-            # Simpler: merge excluded/missing/stale lists (dedup by tuple)
-            result.excluded_jobs = list({tuple(x) for x in (prev.excluded_jobs + result.excluded_jobs)})
-            result.missing_location_jobs = list({tuple(x) for x in (prev.missing_location_jobs + result.missing_location_jobs)})
-            result.stale_districts = list({tuple(x) for x in (prev.stale_districts + result.stale_districts)})
-            result.zero_job_districts = list(set(prev.zero_job_districts + result.zero_job_districts))
-            result.auto_disabled_districts = list(set(prev.auto_disabled_districts + result.auto_disabled_districts))
+            # Issue lists: drop prev entries for districts touched this run
+            # (they had a fresh chance to surface the issue) and keep prev
+            # entries for untouched districts. This was previously a blind
+            # union, which caused stale exclusions/missing-locs to accumulate
+            # forever across partial runs.
+            result.excluded_jobs = [
+                (t, d, r) for t, d, r in prev.excluded_jobs if d not in this_run
+            ] + list(result.excluded_jobs)
+            result.missing_location_jobs = [
+                (t, d) for t, d in prev.missing_location_jobs if d not in this_run
+            ] + list(result.missing_location_jobs)
+            result.stale_districts = [
+                (n, p, c) for n, p, c in prev.stale_districts if n not in this_run
+            ] + list(result.stale_districts)
+            result.zero_job_districts = [
+                d for d in prev.zero_job_districts if d not in this_run
+            ] + list(result.zero_job_districts)
+            result.auto_disabled_districts = [
+                d for d in prev.auto_disabled_districts if d not in this_run
+            ] + list(result.auto_disabled_districts)
+            if hasattr(result, "silent_exclusion_districts") and hasattr(prev, "silent_exclusion_districts"):
+                result.silent_exclusion_districts = [
+                    (n, u, t) for n, u, t in prev.silent_exclusion_districts if n not in this_run
+                ] + list(result.silent_exclusion_districts)
+            if hasattr(result, "missing_location_districts") and hasattr(prev, "missing_location_districts"):
+                result.missing_location_districts = [
+                    (n, m, t) for n, m, t in prev.missing_location_districts if n not in this_run
+                ] + list(result.missing_location_districts)
             result.total_new_jobs = prev.total_new_jobs + result.total_new_jobs
 
         _last_scrape_result = result
