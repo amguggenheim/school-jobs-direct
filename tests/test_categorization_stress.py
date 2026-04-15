@@ -411,6 +411,22 @@ class TestUserCategorizationRound3:
         assert _excl("26-27 Purchasing Services: Procurement Agent") is True
 
 
+class TestUserCategorizationRound4:
+    """Fourth round of user corrections."""
+
+    def test_primary_general_education_is_elementary(self):
+        assert _cat("Primary General Education Teacher") == "elementary"
+
+    def test_ot_assessment_specialist_excluded(self):
+        assert _excl("OT Assessment Specialist - District-Wide") is True
+
+    def test_audiology_assistant_excluded(self):
+        assert _excl("Audiology Assistant-Student Services") is True
+
+    def test_preschool_lead_instructor_is_early_childhood(self):
+        assert _cat("Preschool Lead Instructor, Centennial Preschool") == "early_childhood"
+
+
 class TestShouldBeExcluded:
     """Non-teacher jobs that were sitting uncategorized — should now be excluded."""
 

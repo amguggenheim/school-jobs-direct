@@ -87,6 +87,8 @@ preschool teacher
 pre-k teacher
 child development
 preschool site director
+preschool lead instructor
+preschool lead
 facilitator, preschool
 preschool enrichment
 special education prek aim
@@ -173,6 +175,7 @@ k-5
 primary teacher
 learning community teacher
 5-6 learning community
+primary general education
 
 # Secondary
 middle school
@@ -399,8 +402,6 @@ migrant
 english as a second language
 english language development
 english language learning
-audiology
-audiologist
 neurodiverse
 pathology liaison
 student achievement resource
@@ -992,7 +993,6 @@ tosa engagement
 !primary teacher aide
 !preschool assistant teacher
 !preschool or infant/toddler assistant
-!preschool lead instructor
 !exploratory arts program support
 !regional rp/saws
 !saws specialist
@@ -1079,3 +1079,5 @@ tosa engagement
 !auto technology licensed
 !licensed project contributor
 !project contributor
+!ot assessment specialist
+!audiology assistant
