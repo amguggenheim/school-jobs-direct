@@ -477,6 +477,13 @@ class ScrapeOrchestrator:
 
             logger.info("✓ %s — %d listings (%.1fs)", name, len(raw_listings), duration)
 
+            # Fill in missing locations via Gemini (strict: only applies high-
+            # confidence inferences; low-confidence jobs remain blank and
+            # continue through missing-location tracking below). Runs before
+            # _categorize_jobs so the inferred location feeds location-aware
+            # category matching.
+            self._infer_missing_locations(name, raw_listings)
+
             # Categorize jobs in memory (no DB writes, no shared-state mutation)
             matched_listings = self._categorize_jobs(name, raw_listings, scraper.title_patterns, result)
 
@@ -721,6 +728,117 @@ class ScrapeOrchestrator:
             logger.warning(
                 "%s: job count dropped %d → %d (>%d%% decrease)",
                 district_name, prev, current_count, STALENESS_THRESHOLD_PERCENT(),
+            )
+
+    # Confidence floor for Gemini location inference — below this, we leave
+    # the location blank rather than risk a wrong value.
+    _LOCATION_CONFIDENCE_FLOOR = 0.70
+
+    def _infer_missing_locations(
+        self,
+        district_name: str,
+        listings: List[Any],
+    ) -> None:
+        """Fill empty listing.location via cache + Gemini fallback (strict mode).
+
+        Strict: inferences below _LOCATION_CONFIDENCE_FLOOR are discarded so the
+        listing stays blank and flows through normal missing-location tracking.
+        Cache writes happen for ALL Gemini results (including low-confidence)
+        so we don't re-ask about genuinely ambiguous titles.
+        """
+        missing = [l for l in listings if l.title and not (l.location and l.location.strip())]
+        if not missing:
+            return
+
+        # Dedupe by (district, title_lower) — many scrapers return the same
+        # title multiple times with different URLs.
+        pairs = list({(district_name, l.title.lower()) for l in missing})
+
+        cache: Dict[Tuple[str, str], Dict[str, Any]] = {}
+        try:
+            getter = getattr(self.db, "get_cached_location_inferences", None)
+            if callable(getter):
+                raw = getter(pairs)
+                if isinstance(raw, dict):
+                    cache = raw
+        except Exception as exc:
+            logger.warning("Location inference cache lookup failed: %s", exc)
+            cache = {}
+
+        # Apply cache hits and collect cache misses for Gemini.
+        pending: List[Any] = []
+        for listing in missing:
+            key = (district_name, listing.title.lower())
+            cached = cache.get(key)
+            if cached is None:
+                pending.append(listing)
+                continue
+            loc = cached.get("location", "")
+            conf = float(cached.get("confidence", 0.0))
+            if loc and conf >= self._LOCATION_CONFIDENCE_FLOOR:
+                listing.location = loc
+
+        if not pending:
+            return
+
+        try:
+            from web.services import gemini_location_inferrer
+        except ImportError:
+            logger.error("gemini_location_inferrer import failed")
+            return
+
+        if not gemini_location_inferrer.is_available():
+            return
+
+        # Dedupe the Gemini call by title_lower so repeated titles in `pending`
+        # only cost one inference.
+        unique: Dict[str, Any] = {}
+        for l in pending:
+            unique.setdefault(l.title.lower(), l)
+
+        payload = [
+            {
+                "district": district_name,
+                "title": l.title,
+                "url": getattr(l, "url", "") or "",
+                "snippet": getattr(l, "description_snippet", "") or "",
+            }
+            for l in unique.values()
+        ]
+
+        try:
+            results = gemini_location_inferrer.infer_batch(payload)
+        except Exception as exc:
+            logger.error("Gemini location inference failed for %s: %s", district_name, exc)
+            return
+
+        # Build title_lower -> (location, confidence) map and write-through cache.
+        title_to_result: Dict[str, Dict[str, Any]] = {}
+        upsert = getattr(self.db, "upsert_location_inference", None)
+        for (title_lower, _listing), r in zip(unique.items(), results):
+            loc = r.get("location", "") or ""
+            conf = float(r.get("confidence", 0.0))
+            title_to_result[title_lower] = {"location": loc, "confidence": conf}
+            if callable(upsert):
+                try:
+                    upsert(district_name, title_lower, loc, conf, "gemini")
+                except Exception as exc:
+                    logger.warning("Location inference cache write failed: %s", exc)
+
+        # Apply to every pending listing (even duplicates that weren't in `unique`).
+        filled = 0
+        for listing in pending:
+            r = title_to_result.get(listing.title.lower())
+            if not r:
+                continue
+            if r["location"] and r["confidence"] >= self._LOCATION_CONFIDENCE_FLOOR:
+                listing.location = r["location"]
+                filled += 1
+
+        if filled:
+            logger.info(
+                "%s: Gemini filled %d/%d missing locations",
+                district_name, filled, len(pending),
             )
 
     def _check_missing_locations(

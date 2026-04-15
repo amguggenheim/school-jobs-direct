@@ -201,6 +201,11 @@ Diagnose the most likely cause of failure in 2-3 sentences. Focus on:
 Be specific about what you see in the HTML. If the page returned jobs normally,
 say so — the issue may be in the scraper's parsing logic rather than the site."""
 
+    from web.services import gemini_budget
+    if not gemini_budget.allow():
+        logger.warning("Gemini monthly cap reached — skipping diagnosis for %s", district_name)
+        return ""
+
     try:
         client = genai.Client(api_key=api_key)
         resp = client.models.generate_content(
@@ -208,6 +213,7 @@ say so — the issue may be in the scraper's parsing logic rather than the site.
             contents=prompt,
             config={"http_options": {"timeout": 30_000}},  # 30s timeout
         )
+        gemini_budget.record(resp, model="gemini-2.5-flash")
         return resp.text.strip() if resp.text else ""
     except Exception as exc:
         logger.warning("Gemini diagnosis call failed for %s: %s", district_name, exc)

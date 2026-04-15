@@ -279,6 +279,9 @@ async def suggest_patterns(request: Request, _: None = Depends(require_admin)):
         key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
         if not key:
             return JSONResponse({"error": "GOOGLE_API_KEY not configured"}, status_code=500)
+        from web.services import gemini_budget
+        if not gemini_budget.allow():
+            return JSONResponse({"error": "Gemini monthly cap reached"}, status_code=503)
         from google import genai
         client = genai.Client(api_key=key)
         resp = await run_in_threadpool(
@@ -287,6 +290,7 @@ async def suggest_patterns(request: Request, _: None = Depends(require_admin)):
                 contents=prompt,
             )
         )
+        gemini_budget.record(resp, model="gemini-2.5-flash")
         suggestions = getattr(resp, "text", "") or ""
     except Exception as exc:
         logger.error("Gemini pattern suggestion failed: %s", exc)

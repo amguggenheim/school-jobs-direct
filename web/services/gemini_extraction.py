@@ -555,6 +555,9 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
 
         def _call_gemini(prompt: str, max_tokens: int = 32768) -> str:
             """Call Gemini with retry on rate limits and transient errors. Returns response text."""
+            from web.services import gemini_budget
+            if not gemini_budget.allow():
+                raise RuntimeError("Gemini monthly spend cap reached — extraction blocked")
             last_exc = None
             for attempt_num in range(4):
                 if attempt_num > 0:
@@ -574,6 +577,7 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
                             thinking_config=types.ThinkingConfig(thinking_budget=0),
                         ),
                     )
+                    gemini_budget.record(resp, model="gemini-2.5-flash")
                     return resp.text
                 except Exception as exc:
                     last_exc = exc
@@ -1166,6 +1170,9 @@ def _run_cba_gemini(pdf_bytes: bytes, filename: str) -> dict:
         if _state(uploaded) != "ACTIVE":
             raise RuntimeError(f"Gemini processing failed: {_state(uploaded)}")
 
+        from web.services import gemini_budget
+        if not gemini_budget.allow():
+            raise RuntimeError("Gemini monthly spend cap reached — CBA extraction blocked")
         last_exc = None
         for attempt in range(4):
             if attempt > 0:
@@ -1181,6 +1188,7 @@ def _run_cba_gemini(pdf_bytes: bytes, filename: str) -> dict:
                         thinking_config=types.ThinkingConfig(thinking_budget=1024),
                     ),
                 )
+                gemini_budget.record(resp, model="gemini-2.5-flash")
                 return _normalize_cba_result(_parse_gemini_json(resp.text))
             except Exception as exc:
                 last_exc = exc

@@ -37,6 +37,12 @@ logger = logging.getLogger("school_jobs_direct")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 db = PostgresDB(DATABASE_URL)
 
+# Wire the shared Gemini monthly spend meter. All Gemini callers check this
+# before making API calls and record() after — trips at $25/month (override
+# via GEMINI_MONTHLY_USD_CAP) and emails ADMIN_EMAIL once.
+from web.services import gemini_budget
+gemini_budget.set_db(db)
+
 from web.services.job_tracker import JobTracker
 job_tracker = JobTracker(db)
 

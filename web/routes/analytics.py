@@ -477,12 +477,17 @@ def _run_query_picker(question: str) -> dict:
         question=question,
     )
 
+    from web.services import gemini_budget
+    if not gemini_budget.allow():
+        raise HTTPException(status_code=503, detail="Analytics AI is paused — monthly Gemini cap reached.")
+
     client = genai.Client(api_key=api_key)
     try:
         response = client.models.generate_content(
             model="gemini-2.5-flash",
             contents=[prompt],
         )
+        gemini_budget.record(response, model="gemini-2.5-flash")
         raw_text = response.text.strip()
     except Exception as exc:
         # Gemini API failure (rate limit, network, quota) — surface as 502 not 500

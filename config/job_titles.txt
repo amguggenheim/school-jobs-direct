@@ -1083,3 +1083,7 @@ tosa engagement
 !project contributor
 !ot assessment specialist
 !audiology assistant
+!food management
+!activity worker
+!event worker
+!contractor

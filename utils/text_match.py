@@ -140,6 +140,15 @@ _ALLOWLIST = [
     "preschool facilitator",
     "preschool enrichment",
     "social emotional learning specialist",
+    # "School Psychologist - Long Term Substitute" would otherwise be killed
+    # by !substitute / !long term sub. Narrow match (hyphen+space) so this
+    # does NOT allowlist "School Psychologist Intern" (still excluded by
+    # !psychologist intern).
+    "school psychologist - ",
+    # "Early Childhood Special Education Teacher Pool" would be killed by
+    # !pool matching "teacher pool". Teacher pool postings are legitimate
+    # hiring-pipeline listings, not aquatics roles.
+    "teacher pool",
 ]
 
 

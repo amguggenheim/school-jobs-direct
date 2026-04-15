@@ -142,6 +142,12 @@ def categorize_batch(titles: List[str]) -> List[Dict[str, Any]]:
     if not _check_and_bump(len(titles)):
         return [{"title": t, "category": "__UNKNOWN__", "confidence": 0.0} for t in titles]
 
+    # Monthly USD cap (shared across all Gemini services)
+    from web.services import gemini_budget
+    if not gemini_budget.allow():
+        logger.warning("Gemini monthly cap reached — skipping categorization")
+        return [{"title": t, "category": "__UNKNOWN__", "confidence": 0.0} for t in titles]
+
     try:
         from google import genai
     except ImportError:
@@ -157,6 +163,7 @@ def categorize_batch(titles: List[str]) -> List[Dict[str, Any]]:
         prompt = _PROMPT_TEMPLATE.format(titles_json=json.dumps(chunk, indent=2))
         try:
             resp = client.models.generate_content(model=_MODEL, contents=prompt)
+            gemini_budget.record(resp, model=_MODEL)
             text = (getattr(resp, "text", "") or "").strip()
             parsed = _extract_json_array(text)
             if parsed is None:

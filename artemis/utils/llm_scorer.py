@@ -92,6 +92,15 @@ def _call_gemini(prompt: str) -> Optional[str]:
         return None
 
     try:
+        from web.services import gemini_budget
+    except ImportError:
+        gemini_budget = None  # Artemis can be run standalone without web stack
+
+    if gemini_budget is not None and not gemini_budget.allow():
+        logger.info("Gemini monthly cap reached — LLM scorer skipped")
+        return None
+
+    try:
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
             model="gemini-2.5-flash",
@@ -99,6 +108,8 @@ def _call_gemini(prompt: str) -> Optional[str]:
                 {"role": "user", "parts": [{"text": _SYSTEM_PROMPT + "\n\n" + prompt}]},
             ],
         )
+        if gemini_budget is not None:
+            gemini_budget.record(response, model="gemini-2.5-flash")
         return response.text
     except Exception as exc:
         logger.warning("LLM scorer Gemini call failed: %s", exc)

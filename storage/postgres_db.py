@@ -16,7 +16,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import time
 
@@ -210,6 +210,34 @@ CREATE TABLE IF NOT EXISTS title_categorizations (
 CREATE INDEX IF NOT EXISTS idx_title_cat_review
     ON title_categorizations (reviewed, confidence)
     WHERE reviewed = FALSE;
+
+-- Cache of (district, title → inferred location). Populated by Gemini when a
+-- scraper returns an empty location. Keyed on district+title_lower because
+-- job URLs change but title+district is stable enough that repeat postings
+-- (e.g. recurring "3rd Grade Teacher - Lincoln Elementary") dedupe cleanly.
+-- Low-confidence rows (< floor) are still cached so we don't re-query Gemini
+-- for titles that are genuinely ambiguous.
+-- Monthly Gemini spend meter. One row per calendar month (UTC). Updated by
+-- web/services/gemini_budget.py on every Gemini call. Cap trips → alert_sent
+-- flips TRUE and all Gemini callers are blocked for the rest of the month.
+CREATE TABLE IF NOT EXISTS gemini_spend_monthly (
+    month       TEXT PRIMARY KEY,           -- 'YYYY-MM' UTC
+    usd         DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    alert_sent  BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_at  TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS location_inferences (
+    district     TEXT NOT NULL,
+    title_lower  TEXT NOT NULL,
+    location     TEXT NOT NULL,         -- inferred location, or '' if Gemini couldn't tell
+    confidence   REAL NOT NULL DEFAULT 0.0,
+    source       TEXT NOT NULL,         -- 'gemini' | 'manual'
+    seen_count   INTEGER NOT NULL DEFAULT 1,
+    last_seen_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    created_at   TIMESTAMP NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (district, title_lower)
+);
 
 CREATE TABLE IF NOT EXISTS salary_history (
     id            SERIAL PRIMARY KEY,
@@ -590,10 +618,33 @@ class PostgresDB:
                     "%sport utility%", "%real-time transcriber%", "%game management%",
                     "%curriculum implementation team%", "%auto technology licensed%",
                     "%licensed project contributor%", "%ot assessment specialist%",
-                    "%audiology assistant%", "%title ix - nondiscrimination%"]:
+                    "%audiology assistant%", "%title ix - nondiscrimination%",
+                    # 2026-04-15: pre-approved hourly workers, food-mgmt services, contractors
+                    "%food management%", "%activity worker%", "%event worker%",
+                    "%contractor%"]:
             cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE %s", (pat,))
             if cur.rowcount:
                 logger.info("Deactivated %d job(s) matching exclusion pattern '%s'.", cur.rowcount, pat)
+
+        # 2026-04-15: Reactivate jobs over-excluded by substring matches. These
+        # are legit teaching roles that the allowlist in utils/text_match.py now
+        # protects, but existing rows were already marked inactive by prior runs.
+        cur.execute("""
+            UPDATE jobs SET is_active = TRUE
+            WHERE is_active = FALSE
+              AND LOWER(title) LIKE '%school psychologist - %'
+              AND last_active > NOW() - INTERVAL '30 days'
+        """)
+        if cur.rowcount:
+            logger.info("Reactivated %d school psychologist job(s) over-excluded by !substitute.", cur.rowcount)
+        cur.execute("""
+            UPDATE jobs SET is_active = TRUE
+            WHERE is_active = FALSE
+              AND LOWER(title) LIKE '%teacher pool%'
+              AND last_active > NOW() - INTERVAL '30 days'
+        """)
+        if cur.rowcount:
+            logger.info("Reactivated %d teacher pool job(s) over-excluded by !pool.", cur.rowcount)
 
         # Deactivate uncategorized jobs
         cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(category) = 'other'")
@@ -2795,6 +2846,111 @@ class PostgresDB:
                     reviewed = TRUE
                 """,
                 (title_lower, category),
+            )
+
+    # ------------------------------------------------------------------
+    # Location inference cache (Gemini fallback for empty scraper locations)
+    # ------------------------------------------------------------------
+
+    def get_cached_location_inferences(
+        self, pairs: List[Tuple[str, str]]
+    ) -> Dict[Tuple[str, str], Dict[str, Any]]:
+        """Bulk lookup for (district, title_lower) pairs.
+
+        Returns {(district, title_lower): {"location": str, "confidence": float, "source": str}}
+        for rows present in the cache (including cached empty/low-confidence rows).
+        """
+        if not pairs:
+            return {}
+        districts = [d for d, _ in pairs]
+        titles = [t for _, t in pairs]
+        with self._cursor() as cur:
+            cur.execute(
+                """
+                SELECT district, title_lower, location, confidence, source
+                  FROM location_inferences
+                 WHERE (district, title_lower) IN (
+                     SELECT UNNEST(%s::text[]), UNNEST(%s::text[])
+                 )
+                """,
+                (districts, titles),
+            )
+            return {
+                (row[0], row[1]): {
+                    "location": row[2],
+                    "confidence": float(row[3]),
+                    "source": row[4],
+                }
+                for row in cur.fetchall()
+            }
+
+    def upsert_location_inference(
+        self,
+        district: str,
+        title_lower: str,
+        location: str,
+        confidence: float,
+        source: str,
+    ) -> None:
+        """Insert or update a location-inference cache entry.
+
+        On conflict, increments seen_count and updates last_seen_at. Preserves
+        'manual' source over 'gemini' so admin overrides stick.
+        """
+        with self._cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO location_inferences
+                    (district, title_lower, location, confidence, source, seen_count, last_seen_at)
+                VALUES (%s, %s, %s, %s, %s, 1, NOW())
+                ON CONFLICT (district, title_lower) DO UPDATE SET
+                    seen_count = location_inferences.seen_count + 1,
+                    last_seen_at = NOW(),
+                    location = CASE
+                        WHEN location_inferences.source = 'manual' THEN location_inferences.location
+                        ELSE EXCLUDED.location
+                    END,
+                    confidence = CASE
+                        WHEN location_inferences.source = 'manual' THEN location_inferences.confidence
+                        ELSE EXCLUDED.confidence
+                    END,
+                    source = CASE
+                        WHEN location_inferences.source = 'manual' THEN location_inferences.source
+                        ELSE EXCLUDED.source
+                    END
+                """,
+                (district, title_lower, location, confidence, source),
+            )
+
+    # ------------------------------------------------------------------
+    # Gemini monthly spend meter
+    # ------------------------------------------------------------------
+
+    def get_gemini_spend(self, month: str) -> Optional[Dict[str, Any]]:
+        """Return the row for a given UTC month ('YYYY-MM'), or None."""
+        with self._cursor() as cur:
+            cur.execute(
+                "SELECT usd, alert_sent FROM gemini_spend_monthly WHERE month = %s",
+                (month,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return None
+            return {"usd": float(row[0]), "alert_sent": bool(row[1])}
+
+    def upsert_gemini_spend(self, month: str, usd: float, alert_sent: bool) -> None:
+        """Write-through for the monthly meter. Overwrites usd — caller owns the running total."""
+        with self._cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO gemini_spend_monthly (month, usd, alert_sent, updated_at)
+                VALUES (%s, %s, %s, NOW())
+                ON CONFLICT (month) DO UPDATE SET
+                    usd = EXCLUDED.usd,
+                    alert_sent = EXCLUDED.alert_sent,
+                    updated_at = NOW()
+                """,
+                (month, float(usd), bool(alert_sent)),
             )
 
     def save_scrape_summary(self, data: dict) -> None:
