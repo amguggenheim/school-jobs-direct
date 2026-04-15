@@ -1129,11 +1129,23 @@ function renderScrape(data) {
   if (!missing.length) {
     document.getElementById('missing-locations-body').innerHTML = '<p class="section-empty">No missing locations this run.</p>';
   } else {
+    // Group by district so the user can see which scraper to fix
+    const byDistrict = {};
+    missing.forEach(j => { byDistrict[j.district] = (byDistrict[j.district] || 0) + 1; });
+    const sortedDistricts = Object.keys(byDistrict).sort((a, b) => byDistrict[b] - byDistrict[a]);
+    const summary = sortedDistricts.map(d =>
+      `<span style="display:inline-block;margin:2px 6px 2px 0;padding:2px 8px;background:#f5f0eb;border:1px solid #d4c8b8;border-radius:12px;font-size:12px;"><strong>${esc(d)}</strong>: ${byDistrict[d]}</span>`
+    ).join('');
+
     const rows = missing.map(j => `<tr>
       <td>${esc(j.title)}</td>
       <td>${esc(j.district)}</td>
     </tr>`).join('');
     document.getElementById('missing-locations-body').innerHTML = `
+      <div style="margin-bottom:12px;padding:10px;background:#fafafa;border:1px solid #ede5db;border-radius:6px;">
+        <div style="font-size:12px;color:#6b5c4d;margin-bottom:6px;">By district (fix the scraper for the top offenders):</div>
+        ${summary}
+      </div>
       <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
       <table style="min-width:320px;">
         <thead><tr><th>Title</th><th>District</th></tr></thead>
