@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
+from datetime import datetime, timezone
 from typing import Any
 
 import requests
@@ -17,9 +19,62 @@ logger = logging.getLogger("school_jobs_direct")
 
 _MAX_HTML_BYTES = 10_000  # First 10KB of HTML — enough for Gemini to see structure
 
+# Safety caps — if a whole region of scrapers breaks at once (e.g. Applitrack
+# maintenance), we don't want to fire 50 diagnosis calls + 50 emails.
+MAX_DIAGNOSES_PER_DAY = int(os.environ.get("DIAGNOSIS_DAILY_CAP", "20"))
+_REDIAGNOSE_COOLDOWN_HOURS = 24  # skip if a diagnosis already exists from within this window
+
+_diag_lock = threading.Lock()
+_daily_diag = {"date": "", "count": 0}
+
+
+def _check_daily_cap() -> bool:
+    """Return True if we're under the daily diagnosis cap. Increments on success."""
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    with _diag_lock:
+        if _daily_diag["date"] != today:
+            _daily_diag["date"] = today
+            _daily_diag["count"] = 0
+        if _daily_diag["count"] >= MAX_DIAGNOSES_PER_DAY:
+            return False
+        _daily_diag["count"] += 1
+        return True
+
+
+def get_diagnosis_stats() -> dict:
+    """Today's diagnosis usage — for admin dashboard / daily email."""
+    with _diag_lock:
+        return {
+            "date": _daily_diag["date"],
+            "count": _daily_diag["count"],
+            "daily_cap": MAX_DIAGNOSES_PER_DAY,
+        }
+
 
 def diagnose_district(db: Any, district_name: str, district_url: str, scraper_type: str) -> None:
-    """Fetch HTML from the district URL, send to Gemini for diagnosis, store + email result."""
+    """Fetch HTML from the district URL, send to Gemini for diagnosis, store + email result.
+
+    Guards against runaway cost and email spam:
+      1. Skips if this district already has a fresh diagnosis (<24h old).
+      2. Respects daily cap (MAX_DIAGNOSES_PER_DAY, default 20).
+    """
+    # Guard 1: skip if a fresh diagnosis already exists
+    if _has_fresh_diagnosis(db, district_name):
+        logger.info(
+            "Skipping diagnosis for %s — fresh diagnosis already exists",
+            district_name,
+        )
+        return
+
+    # Guard 2: daily cap
+    if not _check_daily_cap():
+        logger.warning(
+            "Daily diagnosis cap hit (%d) — skipping %s. Clear ADMIN_EMAIL or "
+            "raise DIAGNOSIS_DAILY_CAP if intentional.",
+            MAX_DIAGNOSES_PER_DAY,
+            district_name,
+        )
+        return
 
     # 1. Capture HTML sample
     html_sample = _fetch_html_sample(district_url)
@@ -42,6 +97,32 @@ def diagnose_district(db: Any, district_name: str, district_url: str, scraper_ty
     _email_diagnosis(district_name, district_url, scraper_type, diagnosis)
 
     logger.info("Diagnosis complete for %s: %s", district_name, diagnosis[:120])
+
+
+def _has_fresh_diagnosis(db: Any, district_name: str) -> bool:
+    """Check if district already has a diagnosis from within the cooldown window.
+
+    Returns True only if the DB has a concrete timestamp row. Returns False
+    on any error or on a non-dict/non-tuple result (defensive against mocked
+    DBs in tests).
+    """
+    try:
+        sql = """
+            SELECT diagnosed_at FROM districts
+            WHERE name = %s AND diagnosed_at IS NOT NULL
+              AND diagnosed_at > NOW() - make_interval(hours => %s)
+        """
+        with db._cursor() as cur:
+            cur.execute(sql, (district_name, _REDIAGNOSE_COOLDOWN_HOURS))
+            row = cur.fetchone()
+            # Must be a real tuple/list with a datetime-like value
+            if isinstance(row, (tuple, list)) and len(row) >= 1:
+                from datetime import datetime as _dt
+                return isinstance(row[0], _dt)
+            return False
+    except Exception as exc:
+        logger.warning("Could not check diagnosis freshness for %s: %s", district_name, exc)
+        return False
 
 
 def _fetch_html_sample(url: str) -> str:
