@@ -299,6 +299,31 @@ async def suggest_patterns(request: Request, _: None = Depends(require_admin)):
     })
 
 
+@router.get("/api/admin/version")
+async def admin_version(request: Request, _: None = Depends(require_admin)):
+    """Return the deployed commit SHA so you can verify what code is live."""
+    import subprocess
+    try:
+        sha = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], stderr=subprocess.DEVNULL, timeout=2
+        ).decode().strip()
+    except Exception:
+        sha = "unknown"
+    try:
+        msg = subprocess.check_output(
+            ["git", "log", "-1", "--format=%s"], stderr=subprocess.DEVNULL, timeout=2
+        ).decode().strip()
+    except Exception:
+        msg = ""
+    try:
+        ts = subprocess.check_output(
+            ["git", "log", "-1", "--format=%cI"], stderr=subprocess.DEVNULL, timeout=2
+        ).decode().strip()
+    except Exception:
+        ts = ""
+    return JSONResponse({"commit": sha, "message": msg, "committed_at": ts})
+
+
 @router.get("/api/admin/scrape-status")
 async def admin_scrape_status(request: Request, _: None = Depends(require_admin)):
     """Return whether a scrape is currently running."""
