@@ -1110,23 +1110,9 @@ function renderScrape(data) {
       </div>`;
   }
 
-  // Excluded jobs
-  const excluded = data.excluded_jobs || [];
-  if (!excluded.length) {
-    document.getElementById('excluded-jobs-body').innerHTML = '<p class="section-empty">No excluded jobs this run.</p>';
-  } else {
-    const rows = excluded.map(j => `<tr>
-      <td>${esc(j.title)}</td>
-      <td>${esc(j.district)}</td>
-      <td><span class="badge badge-orange">${esc(j.reason)}</span></td>
-    </tr>`).join('');
-    document.getElementById('excluded-jobs-body').innerHTML = `
-      <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
-      <table style="min-width:420px;">
-        <thead><tr><th>Title</th><th>District</th><th>Exclusion Reason</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table></div>`;
-  }
+  // Excluded jobs (with reason filter — defaults to "no category match")
+  window._excludedJobsData = data.excluded_jobs || [];
+  renderExcludedJobs();
 
   // Missing locations
   const missing = data.missing_location_jobs || [];
@@ -1151,6 +1137,63 @@ function renderScrape(data) {
     <span>Subscribers: <strong>${(db.total_subscribers ?? '–').toLocaleString()}</strong></span>
     <span>Active Jobs: <strong>${(db.total_active_jobs ?? '–').toLocaleString()}</strong></span>
     <span>DB Last Scrape: <strong>${db.last_scrape_time ? new Date(db.last_scrape_time).toLocaleString() : '–'}</strong></span>`;
+}
+
+// Persisted filter state for excluded-jobs dropdown.
+// Defaults to "no category match" (uncategorized) — most actionable reason.
+var _excludedFilter = 'no category match';
+
+function renderExcludedJobs() {
+  const body = document.getElementById('excluded-jobs-body');
+  if (!body) return;
+  const all = window._excludedJobsData || [];
+
+  if (!all.length) {
+    body.innerHTML = '<p class="section-empty">No excluded jobs this run.</p>';
+    return;
+  }
+
+  // Build unique reason list with counts
+  const counts = {};
+  all.forEach(j => { counts[j.reason] = (counts[j.reason] || 0) + 1; });
+  const reasons = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+
+  // If the current filter isn't present in this dataset, fall back to first available
+  if (!counts[_excludedFilter]) _excludedFilter = reasons[0] || 'no category match';
+
+  const options = [
+    `<option value="__all__"${_excludedFilter === '__all__' ? ' selected' : ''}>All (${all.length})</option>`,
+    ...reasons.map(r =>
+      `<option value="${esc(r)}"${_excludedFilter === r ? ' selected' : ''}>${esc(r)} (${counts[r]})</option>`
+    ),
+  ].join('');
+
+  const filtered = _excludedFilter === '__all__' ? all : all.filter(j => j.reason === _excludedFilter);
+  const rows = filtered.map(j => `<tr>
+    <td>${esc(j.title)}</td>
+    <td>${esc(j.district)}</td>
+    <td><span class="badge badge-orange">${esc(j.reason)}</span></td>
+  </tr>`).join('');
+
+  body.innerHTML = `
+    <div style="margin-bottom:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <label for="excluded-filter" style="font-size:13px;color:#56493c;">Filter by reason:</label>
+      <select id="excluded-filter" onchange="setExcludedFilter(this.value)"
+        style="padding:4px 8px;border:1px solid #d4c8b8;border-radius:4px;font-size:13px;background:#fff;color:#56493c;">
+        ${options}
+      </select>
+      <span style="font-size:12px;color:#888;">Showing ${filtered.length} of ${all.length}</span>
+    </div>
+    <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
+    <table style="min-width:420px;">
+      <thead><tr><th>Title</th><th>District</th><th>Exclusion Reason</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
+}
+
+function setExcludedFilter(val) {
+  _excludedFilter = val;
+  renderExcludedJobs();
 }
 
 async function triggerScrape() {
