@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from scrapers.base import BaseScraper, ScraperBlocked
 from storage.postgres_db import PostgresDB, _now
 from utils.config_loader import load_job_titles
-from web.services.scrape_anomaly import check_anomalies
+from web.services.scrape_anomaly import check_anomalies, check_silent_exclusion
 from utils.scraper_config_loader import (
     DISTRICT_TIMEOUT,
     MAX_RETRIES,
@@ -53,6 +53,7 @@ class ScrapeResult:
         self.prev_counts: Dict[str, int] = {}
         self.district_errors: Dict[str, str] = {}  # name -> error message
         self.skipped_districts: List[str] = []  # circuit-breaker skipped districts
+        self.silent_exclusion_districts: List[Tuple[str, int, int]] = []  # (name, uncategorized, total)
 
 
 class PlaywrightContext:
@@ -510,6 +511,20 @@ class ScrapeOrchestrator:
                 jobs_found=len(raw_listings),
                 raw_listings=raw_listings,
             )
+
+            # Silent-exclusion check: catches districts whose scraper works but
+            # whose title format drifted past our patterns (e.g. BVSD's
+            # "Teacher-Language Arts" format). Counts only "no category match"
+            # exclusions, not legitimate exclusion terms like "substitute".
+            uncat_count = sum(
+                1 for t, d, r in result.excluded_jobs
+                if d == name and r == "no category match"
+            )
+            if check_silent_exclusion(name, len(raw_listings), uncat_count):
+                with result._lock:
+                    result.silent_exclusion_districts.append(
+                        (name, uncat_count, len(raw_listings))
+                    )
 
             # Compute content hash for stale HTML detection
             content_hash = ""

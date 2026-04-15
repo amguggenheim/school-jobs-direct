@@ -24,6 +24,8 @@ SLACK_WEBHOOK_URL = os.environ.get("SLACK_WEBHOOK_URL", "")
 CONSECUTIVE_ZERO_THRESHOLD = 3
 ROLLING_AVG_DROP_THRESHOLD = 0.50  # >50% drop from 7-day average
 MALFORMED_THRESHOLD = 0.20  # >20% of results missing title or url
+UNCATEGORIZED_THRESHOLD = 0.40  # >40% of listings uncategorized → likely format drift
+UNCATEGORIZED_MIN_COUNT = 5     # Need at least 5 uncategorized to flag (avoid small-N noise)
 
 
 def check_anomalies(
@@ -106,6 +108,32 @@ def check_anomalies(
         return "anomaly"
 
     return "success"
+
+
+def check_silent_exclusion(
+    district: str,
+    raw_count: int,
+    uncategorized_count: int,
+) -> bool:
+    """Flag districts where a large fraction of scraped jobs fail categorization.
+
+    This catches the case where a scraper is working fine (returning jobs) but
+    the district changed their title format and our patterns no longer match —
+    e.g. BVSD switching to "Teacher-Language Arts" instead of "Language Arts Teacher".
+
+    Returns True if an anomaly was detected (webhook fired).
+    """
+    if raw_count < UNCATEGORIZED_MIN_COUNT or uncategorized_count < UNCATEGORIZED_MIN_COUNT:
+        return False
+    rate = uncategorized_count / raw_count
+    if rate >= UNCATEGORIZED_THRESHOLD:
+        alert = (
+            f"**{district}**: {uncategorized_count}/{raw_count} listings uncategorized "
+            f"({rate:.0%}) — likely title format change, patterns may need update"
+        )
+        _fire_webhook([alert])
+        return True
+    return False
 
 
 def validate_listings(listings: list) -> int:

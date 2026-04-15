@@ -1011,6 +1011,7 @@ function renderScrape(data) {
     { label: 'Excluded',           value: s.excluded_count ?? 0,          cls: s.excluded_count > 0 ? 'warn' : '' },
     { label: 'Missing Locations',  value: s.missing_location_count ?? 0,  cls: s.missing_location_count > 0 ? 'warn' : '' },
     { label: 'Zero-Job Districts', value: s.zero_district_count ?? 0,     cls: s.zero_district_count > 0 ? 'warn' : '' },
+    { label: 'Silent Exclusions',  value: s.silent_exclusion_count ?? 0,  cls: s.silent_exclusion_count > 0 ? 'alert' : '' },
     { label: 'Stale Districts',    value: s.stale_district_count ?? 0,    cls: s.stale_district_count > 0 ? 'alert' : '' },
     { label: 'Auto-Disabled',      value: s.auto_disabled_count ?? 0,     cls: s.auto_disabled_count > 0 ? 'alert' : '' },
   ];
@@ -1092,6 +1093,15 @@ function renderScrape(data) {
     const list = data.zero_job_districts.map(n => `<strong>${esc(n)}</strong>`).join(' &nbsp; ');
     alertsHtml += `<div class="alert-box orange">
       <strong>Zero-Job Districts (scraped but returned 0 jobs):</strong><br style="margin-bottom:4px;"> ${list}
+    </div>`;
+  }
+  if ((data.silent_exclusion_districts || []).length > 0) {
+    const list = data.silent_exclusion_districts.map(sd => {
+      const pct = sd.total > 0 ? Math.round(sd.uncategorized / sd.total * 100) : 0;
+      return `<span style="white-space:nowrap;"><strong>${esc(sd.name)}</strong>: ${sd.uncategorized}/${sd.total} uncategorized (${pct}%)</span>`;
+    }).join(' &nbsp; ');
+    alertsHtml += `<div class="alert-box red">
+      <strong>Silent Exclusions (likely title format change — patterns need update):</strong><br style="margin-bottom:4px;"> ${list}
     </div>`;
   }
   document.getElementById('alerts-section').innerHTML = alertsHtml;

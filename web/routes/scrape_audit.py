@@ -43,7 +43,11 @@ async def admin_scrape_health(request: Request, _: None = Depends(require_admin)
         return JSONResponse({"status": "no_data", "timestamp": None})
     r = app._last_scrape_result
     has_critical = len(r.auto_disabled_districts) > 0
-    has_issues = len(r.stale_districts) + len(r.zero_job_districts) > 0
+    has_issues = (
+        len(r.stale_districts)
+        + len(r.zero_job_districts)
+        + len(getattr(r, "silent_exclusion_districts", []))
+    ) > 0
     status = "critical" if has_critical else ("issues" if has_issues else "healthy")
     return JSONResponse({
         "status": status,
@@ -174,6 +178,7 @@ async def admin_scrape_audit(
             "stale_district_count": len(result.stale_districts),
             "auto_disabled_count": len(result.auto_disabled_districts),
             "url_updates_count": len(result.url_updated_districts),
+            "silent_exclusion_count": len(getattr(result, "silent_exclusion_districts", [])),
         },
         "excluded_jobs": [
             {"title": t, "district": d, "reason": r}
@@ -184,6 +189,10 @@ async def admin_scrape_audit(
             for t, d in result.missing_location_jobs
         ],
         "zero_job_districts": result.zero_job_districts,
+        "silent_exclusion_districts": [
+            {"name": n, "uncategorized": u, "total": t}
+            for n, u, t in getattr(result, "silent_exclusion_districts", [])
+        ],
         "stale_districts": [
             {"name": n, "previous": p, "current": c}
             for n, p, c in result.stale_districts
