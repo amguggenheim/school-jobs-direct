@@ -42,6 +42,10 @@ reading coordinator
 department supervisor
 district specialist
 universal preschool
+partner of instructional
+research and assessment specialist
+director for equity
+equity and excellence
 
 # School Admin
 principal
@@ -166,6 +170,9 @@ gr. k
 k-3
 k-5
 3rd-5th
+primary teacher
+learning community teacher
+5-6 learning community
 
 # Secondary
 middle school
@@ -319,7 +326,27 @@ chinese teacher
 japanese teacher
 italian teacher
 arabic teacher
-partner of instructional
+band director
+teacher, drama
+teacher - drama
+drama qualified
+career technical education instructor
+cte instructor
+cte aerospace
+cte exploratory
+aerospace manufacturing
+medical assistant instructor
+instructor - medical
+instructor - journalism
+instructor - broadcasting
+media teacher
+technology/media
+technology/ media
+technology/innovation
+technology/ innovation
+innovation teacher
+instructional engineering
+teaching positions
 
 # Student Support
 psychologist
@@ -997,9 +1024,6 @@ tosa engagement
 !technology/ media
 !online program tosa
 !senior erp
-!teacher- band director
-!teacher - band director
-!band director
 !director of musical
 !director for equity and excellence
 !director - office of basic
@@ -1041,3 +1065,17 @@ tosa engagement
 !anticipated career discovery
 !gt coordinator and assessment support
 !.4 gt coordinator
+!office assistant iii
+!office assistant iv
+!community liaison
+!compact engines
+!sport utility vehicle
+!sport utility
+!real-time transcriber
+!transcriber
+!game management
+!curriculum implementation team
+!implementation team members
+!auto technology licensed
+!licensed project contributor
+!project contributor

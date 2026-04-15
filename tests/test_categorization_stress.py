@@ -317,6 +317,100 @@ class TestRealWorldUncategorizedFixes:
         assert _excl("Anticipated Career Discovery Department Supervisor") is True
 
 
+class TestUserCategorizationRound3:
+    """User's explicit categorization calls from list review."""
+
+    # Elementary
+    def test_teacher_primary(self):
+        assert _cat("Teacher-Primary") == "elementary"
+
+    def test_teacher_5_6_learning_community(self):
+        assert _cat("Teacher-5-6 Learning Community") == "elementary"
+
+    # Secondary — band/drama/theater
+    def test_teacher_band_director(self):
+        assert _cat("Teacher- Band Director (District)") == "secondary"
+
+    def test_teacher_drama_qualified(self):
+        assert _cat("25-26 Harmony P-8: Teacher, Drama Qualified candidate Under Consideration") == "secondary"
+
+    def test_theater_teacher(self):
+        assert _cat("26-27 Theater Teacher (2026-2027 School Year)") == "secondary"
+
+    def test_newcomer_academy(self):
+        assert _cat("26-27 Grades 6-8 Newcomer Academy Teacher") == "secondary"
+
+    # Secondary — CTE
+    def test_cte_instructor(self):
+        assert _cat("Career Technical Education Instructor - Journalism and Broadcasting") == "secondary"
+
+    def test_cte_aerospace(self):
+        assert _cat("CTE Aerospace Manufacturing Teacher - Cherry Creek Innovation Campus") == "secondary"
+
+    def test_medical_assistant_instructor(self):
+        assert _cat("Instructor - Medical Assistant") == "secondary"
+
+    def test_instructional_engineering(self):
+        assert _cat("Instructional Engineering Specialist - Cherry Creek Innovation Campus") == "secondary"
+
+    def test_k8_technology_media(self):
+        assert _cat("K-8 Technology/ Media Teacher") == "secondary"
+
+    def test_technology_innovation(self):
+        assert _cat("Technology/Innovation Teacher (part-time 50%)") == "secondary"
+
+    # Secondary — teaching positions
+    def test_spanish_teaching_position(self):
+        assert _cat("Spanish Teaching Position for the 2026-2027 School Year") == "secondary"
+
+    def test_social_studies_teaching_position(self):
+        assert _cat("Social Studies Teaching Position for 2026-2027 School Year") == "secondary"
+
+    def test_latin_teaching_position(self):
+        assert _cat("Latin Teaching Position for 2026-2027 School Year (Possible Opening)") == "secondary"
+
+    def test_theology_teaching_position(self):
+        assert _cat("Theology Teaching Positions for 2026-2027 School Year") == "secondary"
+
+    def test_soars_esl_teacher(self):
+        assert _cat("Soars! ESL Teacher") == "secondary"
+
+    # Senior admin
+    def test_partner_of_instructional(self):
+        assert _cat("Partner of Instructional Assessment - Instructional Support Facility") == "senior_admin"
+
+    def test_research_and_assessment_specialist(self):
+        assert _cat("Research and Assessment Specialist (Haitian Creole/French) (SY26-27)") == "senior_admin"
+
+    def test_director_for_equity(self):
+        assert _cat("26-27 Director for Equity and Excellence (Application Deadline: April 10, 2026)") == "senior_admin"
+
+    # Exclusions
+    def test_office_assistant_iii(self):
+        assert _excl("Office Assistant III") is True
+
+    def test_community_liaison(self):
+        assert _excl("Community Liaison") is True
+
+    def test_compact_engines(self):
+        assert _excl("Compact Engines/Sport Utility Vehicle") is True
+
+    def test_real_time_transcriber(self):
+        assert _excl("Real-time Transcriber for Students with Hearing Impairments") is True
+
+    def test_game_management(self):
+        assert _excl("Game Management") is True
+
+    def test_curriculum_implementation_team(self):
+        assert _excl("25-26 Leadership - PK Curriculum Implementation Team Members") is True
+
+    def test_auto_technology_contributor(self):
+        assert _excl("Auto Technology Licensed Project Contributor") is True
+
+    def test_procurement_services(self):
+        assert _excl("26-27 Purchasing Services: Procurement Agent") is True
+
+
 class TestShouldBeExcluded:
     """Non-teacher jobs that were sitting uncategorized — should now be excluded."""
 
