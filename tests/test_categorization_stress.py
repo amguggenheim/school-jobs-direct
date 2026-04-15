@@ -175,6 +175,35 @@ class TestClearCategoryMatches:
 
 
 # ===========================================================================
+# 1.5 BVSD-style "Teacher-{Subject}" titles (inverted hyphenated format)
+# ===========================================================================
+
+class TestBVSDTeacherPrefix:
+    """BVSD and similar districts use "Teacher-Language Arts" not "Language Arts Teacher"."""
+
+    def test_teacher_language_arts(self):
+        assert _cat("Teacher-Language Arts") is not None
+
+    def test_teacher_math(self):
+        assert _cat("Teacher-Math") is not None
+
+    def test_teacher_science(self):
+        assert _cat("Teacher-Science") is not None
+
+    def test_teacher_special_education(self):
+        assert _cat("Teacher-Special Education") == "sped/interventionist"
+
+    def test_teacher_with_em_dash(self):
+        assert _cat("Teacher — Language Arts") is not None
+
+    def test_teacher_with_en_dash(self):
+        assert _cat("Teacher–Math") is not None
+
+    def test_teacher_with_spaces(self):
+        assert _cat("Teacher - Science") is not None
+
+
+# ===========================================================================
 # 2. CLEAR EXCLUSIONS (should be excluded)
 # ===========================================================================
 

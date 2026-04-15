@@ -2,6 +2,26 @@
 
 from __future__ import annotations
 
+import re
+
+
+# "Teacher-Language Arts", "Teacher - Math", "Teacher–Science" → "language arts teacher",
+# "math teacher", "science teacher" — used only for matching, not display.
+_TEACHER_PREFIX_RE = re.compile(r"^\s*teacher\s*[-–—]\s*(.+?)\s*$", re.IGNORECASE)
+
+
+def _normalize_for_match(title_lower: str) -> str:
+    """Return an alt form of the title used only for pattern matching.
+
+    BVSD and some other districts use "Teacher-{Subject}" naming. Our patterns
+    are "{subject} teacher". Rewrite the alt form so substring matching works,
+    without affecting the title shown to users.
+    """
+    m = _TEACHER_PREFIX_RE.match(title_lower)
+    if m:
+        return f"{m.group(1).strip()} teacher"
+    return title_lower
+
 
 def matches_any_title(
     job_title: str,
@@ -25,11 +45,15 @@ def matches_any_title(
     broad exclusion terms (e.g. 'coach').
     """
     title_lower = job_title.lower()
-    check_text = f"{title_lower} {location.lower()}"
+    title_alt = _normalize_for_match(title_lower)
+    # Combined haystack — both forms so "Teacher-Language Arts" matches
+    # the pattern "language arts teacher" without breaking any existing matches.
+    title_search = title_lower if title_alt == title_lower else f"{title_lower} {title_alt}"
+    check_text = f"{title_search} {location.lower()}"
 
     # Phase 0: Explicit category overrides — checked first to beat all other phases.
     for pattern, forced_cat in _CATEGORY_OVERRIDES:
-        if pattern in title_lower:
+        if pattern in title_search:
             return forced_cat
 
     # Phase 1: Check title-only for role categories (highest priority first).
@@ -45,7 +69,7 @@ def matches_any_title(
     for category in title_only_first:
         terms = title_categories.get(category, [])
         for term in terms:
-            if term in title_lower:
+            if term in title_search:
                 return category
 
     # Phase 2: Check combined title+location for school-level categories

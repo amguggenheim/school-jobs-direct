@@ -1010,6 +1010,7 @@ function renderScrape(data) {
     { label: 'New Jobs',           value: s.new_jobs ?? 0,                cls: '' },
     { label: 'Excluded',           value: s.excluded_count ?? 0,          cls: s.excluded_count > 0 ? 'warn' : '' },
     { label: 'Missing Locations',  value: s.missing_location_count ?? 0,  cls: s.missing_location_count > 0 ? 'warn' : '' },
+    { label: 'Zero-Job Districts', value: s.zero_district_count ?? 0,     cls: s.zero_district_count > 0 ? 'warn' : '' },
     { label: 'Stale Districts',    value: s.stale_district_count ?? 0,    cls: s.stale_district_count > 0 ? 'alert' : '' },
     { label: 'Auto-Disabled',      value: s.auto_disabled_count ?? 0,     cls: s.auto_disabled_count > 0 ? 'alert' : '' },
   ];
@@ -1085,6 +1086,12 @@ function renderScrape(data) {
     }).join(' &nbsp; ');
     alertsHtml += `<div class="alert-box orange">
       <strong>Stale Districts (&gt;50% job count drop):</strong><br style="margin-bottom:4px;"> ${list}
+    </div>`;
+  }
+  if ((data.zero_job_districts || []).length > 0) {
+    const list = data.zero_job_districts.map(n => `<strong>${esc(n)}</strong>`).join(' &nbsp; ');
+    alertsHtml += `<div class="alert-box orange">
+      <strong>Zero-Job Districts (scraped but returned 0 jobs):</strong><br style="margin-bottom:4px;"> ${list}
     </div>`;
   }
   document.getElementById('alerts-section').innerHTML = alertsHtml;
