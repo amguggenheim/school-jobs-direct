@@ -806,20 +806,49 @@ class PostgresDB:
         frozenset({"tech", "technology", "computer science", "cs"}),
     ]
 
+    # Normalized-form lookup built lazily from _SEARCH_SYNONYM_GROUPS. Keyed
+    # on each group term with all non-alphanumerics stripped, so "E.L.A.",
+    # "ela", "ELA", and "e-l-a" all resolve to the same group. Multi-word
+    # queries like "english teacher" normalize to "englishteacher" and miss
+    # the lookup → stay literal, preserving the "only expand exact matches"
+    # contract.
+    _NORMALIZED_SYNONYM_LOOKUP: "Optional[Dict[str, List[str]]]" = None
+
+    @staticmethod
+    def _normalize_search(s: str) -> str:
+        """Strip case + all non-alphanumerics. 'Pre-K' → 'prek', 'E.L.A.' → 'ela'."""
+        return re.sub(r"[^a-z0-9]", "", s.lower())
+
+    @classmethod
+    def _get_synonym_lookup(cls) -> Dict[str, List[str]]:
+        """Lazy-build and memoize the normalized → sorted-group lookup."""
+        if cls._NORMALIZED_SYNONYM_LOOKUP is None:
+            lookup: Dict[str, List[str]] = {}
+            for group in cls._SEARCH_SYNONYM_GROUPS:
+                sorted_group = sorted(group)
+                for term in group:
+                    lookup[cls._normalize_search(term)] = sorted_group
+            cls._NORMALIZED_SYNONYM_LOOKUP = lookup
+        return cls._NORMALIZED_SYNONYM_LOOKUP
+
     @classmethod
     def _expand_search_terms(cls, query: str) -> List[str]:
         """Return the list of terms to OR together for a given search query.
 
-        Only expands when the full query exactly matches a group term.
-        Otherwise returns [query] so longer queries stay literal.
+        Expansion only triggers when the normalized full query exactly matches
+        a known group term. Otherwise returns [query_lower] so longer queries
+        stay literal.
         """
-        q = query.lower().strip()
-        if not q:
+        raw = (query or "").strip()
+        if not raw:
             return []
-        for group in cls._SEARCH_SYNONYM_GROUPS:
-            if q in group:
-                return sorted(group)
-        return [q]
+        norm = cls._normalize_search(raw)
+        if not norm:
+            return []
+        lookup = cls._get_synonym_lookup()
+        if norm in lookup:
+            return lookup[norm]
+        return [raw.lower()]
 
     def get_all_jobs(
         self,
