@@ -482,7 +482,7 @@ function jobCardHTML(job) {
         locationLine +
         '<div class="job-card-meta">' +
           '<span>' + ICON_BUILDING + ' ' + escapeHTML(job.district || '') + '</span>' +
-          '<span>' + ICON_CALENDAR + ' ' + formatDate(job.posted_date || job.first_seen) + '</span>' +
+          (job.posted_date ? '<span>' + ICON_CALENDAR + ' ' + formatDate(job.posted_date) + '</span>' : '') +
         '</div>' +
       '</div>' +
       '<div class="job-card-actions">' + viewBtn + '</div>' +

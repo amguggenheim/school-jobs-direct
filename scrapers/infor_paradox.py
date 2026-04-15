@@ -126,7 +126,58 @@ class InforParadoxScraper(BaseScraper):
             f"[{self.district_name}] Paradox API returned {len(listings)} listings "
             f"(total: {total_jobs})"
         )
+
+        # Enrich with posted dates from detail pages. The Paradox /api/get-jobs
+        # endpoint omits dates, but each detail page embeds JSON-LD with datePosted.
+        # Fetch in parallel to minimize added runtime.
+        try:
+            self._enrich_posted_dates(listings)
+        except Exception as exc:
+            logger.warning(
+                f"[{self.district_name}] Date enrichment failed: {exc}"
+            )
+
         return listings
+
+    _DATE_POSTED_RE = re.compile(r'"datePosted":"([^"]+)"')
+
+    def _enrich_posted_dates(self, listings: list[JobListing]) -> None:
+        """Fetch detail pages for listings missing posted_date and extract datePosted.
+
+        Paradox's JSON API doesn't return the posting date, but each detail page
+        embeds Schema.org JobPosting JSON-LD that does. Parallelized to keep
+        runtime reasonable (~2-3s for 100 jobs).
+        """
+        # Only enrich listings whose URL looks like a detail page we can fetch
+        to_fetch = [
+            l for l in listings
+            if not l.posted_date and l.url and l.url.startswith(self.base_url.rstrip("/"))
+        ]
+        if not to_fetch:
+            return
+
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        def fetch_one(listing: JobListing) -> tuple[JobListing, str]:
+            try:
+                resp = self._get(listing.url)
+                m = self._DATE_POSTED_RE.search(resp.text)
+                return listing, (m.group(1)[:10] if m else "")
+            except Exception:
+                return listing, ""
+
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            futures = [pool.submit(fetch_one, l) for l in to_fetch]
+            enriched = 0
+            for f in as_completed(futures):
+                listing, date = f.result()
+                if date:
+                    listing.posted_date = date
+                    enriched += 1
+        logger.info(
+            f"[{self.district_name}] Enriched posted_date for "
+            f"{enriched}/{len(to_fetch)} listings via detail pages"
+        )
 
     def _extract_from_preload(self, html: str) -> list[JobListing]:
         """Try to extract job data from embedded JavaScript state.
