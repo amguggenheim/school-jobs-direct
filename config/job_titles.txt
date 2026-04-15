@@ -115,8 +115,7 @@ sped resource
 sped insteps
 sped significant
 sped
-ess teacher
-ess coordinator
+exceptional student services
 specialist education
 intervention
 affective needs
@@ -259,6 +258,8 @@ automotive
 kinetic wellness
 physical welfare teacher
 physical education
+pe teacher
+business teacher
 mathematics teacher
 history/social science
 clde

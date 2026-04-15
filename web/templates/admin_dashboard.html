@@ -561,7 +561,11 @@
             </div>
 
             <div class="section">
-              <h2>Excluded Jobs</h2>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                <h2 style="margin:0;">Excluded Jobs</h2>
+                <button onclick="suggestPatterns()" class="btn" style="font-size:13px;padding:6px 12px;">Ask Gemini for patterns</button>
+              </div>
+              <div id="pattern-suggestions" style="display:none;margin-top:12px;padding:12px;background:#f5f0eb;border:1px solid #d4c8b8;border-radius:6px;"></div>
               <div id="excluded-jobs-body"></div>
             </div>
 

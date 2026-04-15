@@ -137,6 +137,56 @@ def send_daily_stats_email() -> None:
                 f"</table>"
             )
 
+        # Scrape Audit Alerts — zero-job, stale, silent-exclusion, missing-location
+        audit_alerts_section = ""
+        result = getattr(app, "_last_scrape_result", None)
+        if result is not None:
+            zero = list(getattr(result, "zero_job_districts", []) or [])
+            stale = list(getattr(result, "stale_districts", []) or [])
+            silent = list(getattr(result, "silent_exclusion_districts", []) or [])
+            missing = list(getattr(result, "missing_location_districts", []) or [])
+
+            alerts_rows = ""
+            for d in zero:
+                alerts_rows += (
+                    f"<tr><td style='padding:6px 10px;border-bottom:1px solid #eee;font-weight:600;color:#c53030;'>{d}</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>Zero jobs</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;color:#6b5c4d;'>Scraper blocked or site down</td></tr>"
+                )
+            for n, prev, curr in stale:
+                pct = round((1 - curr / prev) * 100) if prev else 0
+                alerts_rows += (
+                    f"<tr><td style='padding:6px 10px;border-bottom:1px solid #eee;font-weight:600;color:#b7791f;'>{n}</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>Stale ({prev}→{curr}, -{pct}%)</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;color:#6b5c4d;'>Large drop since last run</td></tr>"
+                )
+            for n, uncat, total in silent:
+                pct = round(uncat / total * 100) if total else 0
+                alerts_rows += (
+                    f"<tr><td style='padding:6px 10px;border-bottom:1px solid #eee;font-weight:600;color:#c53030;'>{n}</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>Silent exclusion ({uncat}/{total}, {pct}%)</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;color:#6b5c4d;'>Title format drift — patterns need update</td></tr>"
+                )
+            for n, miss, total in missing:
+                pct = round(miss / total * 100) if total else 0
+                alerts_rows += (
+                    f"<tr><td style='padding:6px 10px;border-bottom:1px solid #eee;font-weight:600;color:#c53030;'>{n}</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;'>Missing locations ({miss}/{total}, {pct}%)</td>"
+                    f"<td style='padding:6px 10px;border-bottom:1px solid #eee;color:#6b5c4d;'>Location extraction may be broken</td></tr>"
+                )
+            if alerts_rows:
+                audit_alerts_section = (
+                    f"<h3 style='color:#c53030;margin-top:20px;'>⚠️ Scrape Audit Alerts</h3>"
+                    f"<table style='border-collapse:collapse;width:100%;margin-bottom:24px;'>"
+                    f"<tr style='background:#fff5f5;'>"
+                    f"<th style='padding:6px 10px;text-align:left;'>District</th>"
+                    f"<th style='padding:6px 10px;text-align:left;'>Issue</th>"
+                    f"<th style='padding:6px 10px;text-align:left;'>Likely Cause</th>"
+                    f"</tr>"
+                    f"{alerts_rows}"
+                    f"</table>"
+                )
+
         # Per-district breakdown
         districts = db.get_districts()
         district_rows = ""
@@ -178,6 +228,7 @@ def send_daily_stats_email() -> None:
             f"<tr><td style='padding:8px 16px;font-weight:600;'>Active Districts</td>"
             f"<td style='padding:8px 16px;'>{total_districts}</td></tr>"
             f"</table>"
+            f"{audit_alerts_section}"
             f"{scraper_health_section}"
             f"<h3 style='color:#1e3a5f;'>Districts ({len(districts)})</h3>"
             f"<table style='border-collapse:collapse;width:100%;'>"
@@ -191,7 +242,7 @@ def send_daily_stats_email() -> None:
             f"</body></html>"
         )
 
-        subject = f"{'⚠️ ' if error_rows else ''}OneBoard Daily Stats - {today_str}"
+        subject = f"{'⚠️ ' if error_rows or audit_alerts_section else ''}OneBoard Daily Stats - {today_str}"
         if _brevo_send(admin_email, subject, html_body):
             logger.info("Sent daily stats email to %s.", admin_email)
     except Exception as exc:

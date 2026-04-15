@@ -26,6 +26,8 @@ ROLLING_AVG_DROP_THRESHOLD = 0.50  # >50% drop from 7-day average
 MALFORMED_THRESHOLD = 0.20  # >20% of results missing title or url
 UNCATEGORIZED_THRESHOLD = 0.40  # >40% of listings uncategorized → likely format drift
 UNCATEGORIZED_MIN_COUNT = 5     # Need at least 5 uncategorized to flag (avoid small-N noise)
+MISSING_LOCATION_THRESHOLD = 0.40  # >40% of listings missing location → scraper drift
+MISSING_LOCATION_MIN_COUNT = 5     # Need at least 5 to flag (avoid small-N noise)
 
 
 def check_anomalies(
@@ -108,6 +110,31 @@ def check_anomalies(
         return "anomaly"
 
     return "success"
+
+
+def check_missing_locations(
+    district: str,
+    raw_count: int,
+    missing_count: int,
+) -> bool:
+    """Flag districts where a large fraction of scraped jobs have no location.
+
+    Catches scraper drift where the source site changed its location field
+    structure and our scraper is no longer extracting it.
+
+    Returns True if an anomaly was detected (webhook fired).
+    """
+    if raw_count < MISSING_LOCATION_MIN_COUNT or missing_count < MISSING_LOCATION_MIN_COUNT:
+        return False
+    rate = missing_count / raw_count
+    if rate >= MISSING_LOCATION_THRESHOLD:
+        alert = (
+            f"**{district}**: {missing_count}/{raw_count} listings missing location "
+            f"({rate:.0%}) — scraper location extraction may be broken"
+        )
+        _fire_webhook([alert])
+        return True
+    return False
 
 
 def check_silent_exclusion(

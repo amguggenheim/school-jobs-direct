@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OneBoard — Subscriber Capture Wireframe</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Newsreader:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --accent: #3a5a78;
+    --accent-hover: #2d4760;
+    --accent-light: #edf2f7;
+    --white: #ffffff;
+    --cream: #faf8f5;
+    --warm-900: #241f1c;
+    --warm-800: #332e2a;
+    --warm-700: #44403c;
+    --warm-600: #56493c;
+    --warm-500: #6b5c4d;
+    --warm-400: #7d6b5a;
+    --sand-100: #ede5db;
+    --sand-50: #f5f0eb;
+    --font-display: 'Playfair Display', Georgia, serif;
+    --font-body: 'Newsreader', Georgia, serif;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--cream);
+    color: var(--warm-700);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ─── Feature 1: Scroll-triggered top bar ─── */
+  .scroll-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 200;
+    background: var(--sand-50);
+    border-bottom: 1px solid var(--sand-100);
+    color: var(--warm-700);
+    transform: translateY(-100%);
+    transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    font-family: var(--font-body);
+  }
+
+  .scroll-bar.visible {
+    transform: translateY(0);
+  }
+
+  .scroll-bar.dismissed {
+    transform: translateY(-100%);
+    pointer-events: none;
+  }
+
+  .scroll-bar-inner {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 10px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+  }
+
+  .scroll-bar-text {
+    font-family: var(--font-display);
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--warm-800);
+    white-space: nowrap;
+  }
+
+  .scroll-bar-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .scroll-bar-input {
+    padding: 6px 12px;
+    border: 1px solid var(--sand-100);
+    border-radius: 4px;
+    background: var(--white);
+    color: var(--warm-700);
+    font-family: var(--font-body);
+    font-size: 0.85rem;
+    width: 200px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .scroll-bar-input::placeholder { color: var(--warm-400); }
+  .scroll-bar-input:focus { border-color: var(--accent); }
+
+  .scroll-bar-btn {
+    padding: 6px 16px;
+    background: var(--accent);
+    color: var(--white);
+    border: none;
+    border-radius: 4px;
+    font-family: var(--font-body);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+    white-space: nowrap;
+  }
+
+  .scroll-bar-btn:hover { background: var(--accent-hover); }
+
+  .scroll-bar-dismiss {
+    background: none;
+    border: none;
+    color: var(--warm-400);
+    font-size: 1.1rem;
+    cursor: pointer;
+    padding: 4px 8px;
+    line-height: 1;
+    transition: color 0.15s;
+    flex-shrink: 0;
+    margin-left: 4px;
+  }
+
+  .scroll-bar-dismiss:hover { color: var(--warm-700); }
+
+  /* ─── Feature 2: Sticky header ─── */
+  .navbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: var(--white);
+    border-bottom: 1px solid var(--sand-100);
+    transition: top 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .navbar.pushed-down {
+    top: 44px;
+  }
+
+  .nav-inner {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 24px;
+    height: 68px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+  }
+
+  .logo {
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--warm-900);
+    text-decoration: none;
+    letter-spacing: -0.01em;
+  }
+
+  .logo-accent { color: var(--accent); }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .nav-link {
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--warm-500);
+    text-decoration: none;
+    padding: 8px 16px;
+    border-radius: 6px;
+    transition: color 0.15s, background 0.15s;
+    position: relative;
+  }
+
+  .nav-link:hover {
+    color: var(--warm-700);
+    background: var(--sand-50);
+  }
+
+  .nav-link.active {
+    color: var(--warm-900);
+    background: var(--sand-50);
+  }
+
+  .nav-link.active::after {
+    content: '';
+    position: absolute;
+    bottom: -1px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 24px;
+    height: 2px;
+    background: var(--accent);
+    border-radius: 1px;
+  }
+
+  .mobile-menu-btn {
+    display: none;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 8px;
+    justify-self: end;
+  }
+
+  .mobile-menu-btn span {
+    display: block;
+    width: 20px;
+    height: 2px;
+    background: var(--warm-700);
+    margin: 4px 0;
+    border-radius: 1px;
+    transition: transform 0.2s, opacity 0.2s;
+  }
+
+  /* ─── Page content ─── */
+  .page-container {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 32px 24px 80px;
+  }
+
+  .page-header {
+    margin-bottom: 28px;
+  }
+
+  .page-title {
+    font-family: var(--font-display);
+    font-size: 1.6rem;
+    font-weight: 600;
+    color: var(--warm-900);
+    margin-bottom: 6px;
+  }
+
+  .page-subtitle {
+    font-size: 0.95rem;
+    color: var(--warm-500);
+  }
+
+  .filters-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+
+  .filter-pill {
+    padding: 6px 14px;
+    border: 1px solid var(--sand-100);
+    border-radius: 20px;
+    font-family: var(--font-body);
+    font-size: 0.85rem;
+    color: var(--warm-600);
+    background: var(--white);
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+
+  .filter-pill:hover {
+    border-color: var(--warm-400);
+    background: var(--sand-50);
+  }
+
+  .filter-pill.active {
+    background: var(--accent-light);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* ─── Job cards ─── */
+  .job-card {
+    background: var(--white);
+    border: 1px solid var(--sand-100);
+    border-radius: 8px;
+    padding: 20px 24px;
+    margin-bottom: 12px;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    cursor: pointer;
+  }
+
+  .job-card:hover {
+    border-color: var(--warm-400);
+    box-shadow: 0 2px 8px rgba(36, 31, 28, 0.06);
+  }
+
+  .job-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 8px;
+  }
+
+  .job-title {
+    font-family: var(--font-display);
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--warm-900);
+    line-height: 1.3;
+  }
+
+  .job-tag {
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 3px 10px;
+    border-radius: 12px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .job-tag.new {
+    background: #e8f5e9;
+    color: #2e7d32;
+  }
+
+  .job-tag.urgent {
+    background: #fff3e0;
+    color: #e65100;
+  }
+
+  .job-district {
+    font-size: 0.9rem;
+    color: var(--warm-500);
+    margin-bottom: 4px;
+  }
+
+  .job-meta {
+    display: flex;
+    gap: 16px;
+    font-size: 0.82rem;
+    color: var(--warm-400);
+  }
+
+  .job-meta span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* ─── Feature 3: End-of-results CTA ─── */
+  .end-cta {
+    background: var(--sand-50);
+    border: 1px solid var(--sand-100);
+    border-radius: 10px;
+    padding: 36px 32px;
+    text-align: center;
+    margin-top: 8px;
+  }
+
+  .end-cta-heading {
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    font-weight: 600;
+    color: var(--warm-900);
+    margin-bottom: 6px;
+  }
+
+  .end-cta-sub {
+    font-size: 0.95rem;
+    color: var(--warm-500);
+    margin-bottom: 24px;
+  }
+
+  .end-cta-form {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+
+  .end-cta-input {
+    flex: 1;
+    padding: 10px 14px;
+    border: 1px solid var(--sand-100);
+    border-radius: 6px;
+    font-family: var(--font-body);
+    font-size: 0.9rem;
+    color: var(--warm-700);
+    background: var(--white);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .end-cta-input::placeholder { color: var(--warm-400); }
+  .end-cta-input:focus { border-color: var(--accent); }
+
+  .end-cta-btn {
+    padding: 10px 22px;
+    background: var(--accent);
+    color: var(--white);
+    border: none;
+    border-radius: 6px;
+    font-family: var(--font-body);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s;
+    white-space: nowrap;
+  }
+
+  .end-cta-btn:hover { background: var(--accent-hover); }
+  .end-cta-btn:active { transform: scale(0.97); }
+
+  .end-cta-note {
+    font-size: 0.78rem;
+    color: var(--warm-400);
+    margin-top: 12px;
+    font-style: italic;
+  }
+
+  /* ─── Wireframe label ─── */
+  .wireframe-label {
+    position: fixed;
+    bottom: 16px;
+    right: 16px;
+    background: var(--warm-900);
+    color: var(--cream);
+    font-family: var(--font-body);
+    font-size: 0.7rem;
+    font-weight: 500;
+    padding: 6px 12px;
+    border-radius: 4px;
+    z-index: 300;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    opacity: 0.7;
+  }
+
+  /* ─── Mobile ─── */
+  @media (max-width: 768px) {
+    .nav-inner {
+      grid-template-columns: 1fr 1fr;
+      height: 56px;
+      padding: 0 16px;
+    }
+
+    .nav-links {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: var(--white);
+      flex-direction: column;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--sand-100);
+      box-shadow: 0 4px 12px rgba(36, 31, 28, 0.08);
+    }
+
+    .nav-links.open { display: flex; }
+
+    .nav-link {
+      padding: 14px 16px;
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      font-size: 1rem;
+      border-radius: 0;
+    }
+
+    .nav-link.active::after { display: none; }
+
+    .mobile-menu-btn {
+      display: block;
+      justify-self: end;
+    }
+
+    .navbar.pushed-down { top: 82px; }
+
+    /* Scroll bar mobile */
+    .scroll-bar-inner {
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 16px 12px;
+      align-items: stretch;
+    }
+
+    .scroll-bar-text {
+      white-space: normal;
+      text-align: center;
+      font-size: 0.85rem;
+      line-height: 1.4;
+    }
+
+    .scroll-bar-form {
+      justify-content: center;
+    }
+
+    .scroll-bar-input { width: 100%; flex: 1; }
+
+    .scroll-bar-dismiss {
+      position: absolute;
+      top: 6px;
+      right: 8px;
+    }
+
+    /* Page */
+    .page-container { padding: 20px 16px 60px; }
+
+    .page-title { font-size: 1.3rem; }
+
+    .job-card { padding: 16px; }
+
+    .job-card-top { flex-direction: column; gap: 6px; }
+
+    .job-title { font-size: 1rem; }
+
+    .job-meta {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* End CTA mobile */
+    .end-cta { padding: 28px 20px; }
+
+    .end-cta-heading { font-size: 1.15rem; }
+
+    .end-cta-form { flex-direction: column; }
+
+    .end-cta-input { width: 100%; }
+
+    .end-cta-btn { width: 100%; padding: 12px; }
+  }
+
+  @media (max-width: 380px) {
+    .scroll-bar-form { flex-direction: column; }
+    .scroll-bar-btn { width: 100%; text-align: center; }
+    .logo { font-size: 1.3rem; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Feature 1: Scroll-triggered top bar -->
+<div class="scroll-bar" id="scrollBar">
+  <div class="scroll-bar-inner">
+    <span class="scroll-bar-text">Get new teaching jobs in your inbox — no spam, just matches.</span>
+    <div class="scroll-bar-form">
+      <input type="email" class="scroll-bar-input" placeholder="you@email.com">
+      <button class="scroll-bar-btn">Subscribe</button>
+    </div>
+    <button class="scroll-bar-dismiss" id="dismissBar" aria-label="Dismiss">&times;</button>
+  </div>
+</div>
+
+<!-- Feature 2: Sticky header -->
+<nav class="navbar" id="navbar">
+  <div class="nav-inner">
+    <a href="#" class="logo">One<span class="logo-accent">Board</span></a>
+    <div class="nav-links" id="navLinks">
+      <a href="#" class="nav-link active">Browse Jobs</a>
+      <a href="#" class="nav-link">Email Alerts</a>
+      <a href="#" class="nav-link">Salary &amp; ROI</a>
+      <a href="#" class="nav-link">Our Data</a>
+    </div>
+    <button class="mobile-menu-btn" onclick="document.getElementById('navLinks').classList.toggle('open')" aria-label="Toggle menu">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+</nav>
+
+<!-- Job listings -->
+<div class="page-container">
+  <div class="page-header">
+    <h1 class="page-title">Teaching Positions in Colorado</h1>
+    <p class="page-subtitle">127 open positions across 48 districts</p>
+  </div>
+
+  <div class="filters-row">
+    <span class="filter-pill active">All</span>
+    <span class="filter-pill">Elementary</span>
+    <span class="filter-pill">Secondary</span>
+    <span class="filter-pill">Special Ed</span>
+    <span class="filter-pill">Admin</span>
+  </div>
+
+  <!-- Job cards -->
+  <div class="job-card">
+    <div class="job-card-top">
+      <div class="job-title">3rd Grade Teacher</div>
+      <span class="job-tag new">New</span>
+    </div>
+    <div class="job-district">Cherry Creek School District</div>
+    <div class="job-meta">
+      <span>Belleview Elementary</span>
+      <span>Posted 1 day ago</span>
+    </div>
+  </div>
+
+  <div class="job-card">
+    <div class="job-card-top">
+      <div class="job-title">Special Education Teacher — Significant Support Needs</div>
+      <span class="job-tag urgent">Urgent</span>
+    </div>
+    <div class="job-district">Denver Public Schools</div>
+    <div class="job-meta">
+      <span>Manual High School</span>
+      <span>Posted 2 days ago</span>
+    </div>
+  </div>
+
+  <div class="job-card">
+    <div class="job-card-top">
+      <div class="job-title">High School Mathematics Teacher</div>
+    </div>
+    <div class="job-district">Douglas County School District</div>
+    <div class="job-meta">
+      <span>Rock Canyon High School</span>
+      <span>Posted 3 days ago</span>
+    </div>
+  </div>
+
+  <div class="job-card">
+    <div class="job-card-top">
+      <div class="job-title">Kindergarten Teacher</div>
+      <span class="job-tag new">New</span>
+    </div>
+    <div class="job-district">Littleton Public Schools</div>
+    <div class="job-meta">
+      <span>Wilder Elementary</span>
+      <span>Posted 1 day ago</span>
+    </div>
+  </div>
+
+  <div class="job-card">
+    <div class="job-card-top">
+      <div class="job-title">Middle School Science Teacher</div>
+    </div>
+    <div class="job-district">Jefferson County Public Schools</div>
+    <div class="job-meta">
+      <span>Deer Creek Middle School</span>
+      <span>Posted 4 days ago</span>
+    </div>
+  </div>
+
+  <div class="job-card">
+    <div class="job-card-top">
+      <div class="job-title">School Psychologist</div>
+    </div>
+    <div class="job-district">Adams 12 Five Star Schools</div>
+    <div class="job-meta">
+      <span>District-Wide</span>
+      <span>Posted 5 days ago</span>
+    </div>
+  </div>
+
+  <div class="job-card">
+    <div class="job-card-top">
+      <div class="job-title">High School Spanish Teacher</div>
+      <span class="job-tag new">New</span>
+    </div>
+    <div class="job-district">Aurora Public Schools</div>
+    <div class="job-meta">
+      <span>Rangeview High School</span>
+      <span>Posted 2 days ago</span>
+    </div>
+  </div>
+
+  <div class="job-card">
+    <div class="job-card-top">
+      <div class="job-title">Instructional Coach — Elementary Literacy</div>
+    </div>
+    <div class="job-district">Boulder Valley School District</div>
+    <div class="job-meta">
+      <span>District-Wide</span>
+      <span>Posted 6 days ago</span>
+    </div>
+  </div>
+
+  <!-- Feature 3: End-of-results CTA -->
+  <div class="end-cta">
+    <div class="end-cta-heading">Seeing jobs you like?</div>
+    <p class="end-cta-sub">Get notified when new positions open — matched to your preferences.</p>
+    <div class="end-cta-form">
+      <input type="email" class="end-cta-input" placeholder="Your email address">
+      <button class="end-cta-btn">Subscribe</button>
+    </div>
+    <p class="end-cta-note">Weekly digest, unsubscribe anytime. We never share your email.</p>
+  </div>
+</div>
+
+<div class="wireframe-label">Wireframe Preview</div>
+
+<script>
+  const scrollBar = document.getElementById('scrollBar');
+  const navbar = document.getElementById('navbar');
+  const dismissBtn = document.getElementById('dismissBar');
+  let dismissed = false;
+  let barVisible = false;
+
+  window.addEventListener('scroll', () => {
+    if (dismissed) return;
+    const show = window.scrollY > 300;
+    if (show && !barVisible) {
+      barVisible = true;
+      scrollBar.classList.add('visible');
+      navbar.classList.add('pushed-down');
+    } else if (!show && barVisible) {
+      barVisible = false;
+      scrollBar.classList.remove('visible');
+      navbar.classList.remove('pushed-down');
+    }
+  }, { passive: true });
+
+  dismissBtn.addEventListener('click', () => {
+    dismissed = true;
+    scrollBar.classList.add('dismissed');
+    scrollBar.classList.remove('visible');
+    navbar.classList.remove('pushed-down');
+  });
+</script>
+</body>
+</html>

@@ -92,6 +92,85 @@ class EmailReportBuilder:
         self.sections.append(html)
         return self
 
+    def add_silent_exclusion_section(
+        self,
+        districts: List[Tuple[str, int, int]]
+    ) -> "EmailReportBuilder":
+        """Add alert section for districts where >40% of listings fail categorization.
+
+        This usually means a title format drift the patterns haven't caught up with.
+        """
+        if not districts:
+            return self
+
+        rows = ""
+        for name, uncat, total in sorted(districts, key=lambda x: -x[1]):
+            pct = round(uncat / total * 100) if total else 0
+            rows += (
+                f"<tr>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{_esc(name)}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{uncat}/{total}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;color:#c0392b;'>{pct}%</td>"
+                f"</tr>"
+            )
+
+        html = (
+            f"<h2 style='color:#c0392b;margin-top:32px;'>Silent Exclusions &mdash; "
+            f"{len(districts)} District(s) With High Uncategorized Rate</h2>"
+            f"<p style='color:#666;'>These districts are scraping fine but most listings "
+            f"fall into 'no category match'. This usually means the district changed their "
+            f"title format — patterns in <code>config/job_titles.txt</code> need updating.</p>"
+            f"<table style='border-collapse:collapse;width:100%;'>"
+            f"<tr style='background:#f5f5f5;'>"
+            f"<th style='padding:8px;text-align:left;'>District</th>"
+            f"<th style='padding:8px;text-align:left;'>Uncategorized</th>"
+            f"<th style='padding:8px;text-align:left;'>Rate</th>"
+            f"</tr>"
+            f"{rows}"
+            f"</table>"
+        )
+        self.sections.append(html)
+        return self
+
+    def add_missing_location_anomaly_section(
+        self,
+        districts: List[Tuple[str, int, int]]
+    ) -> "EmailReportBuilder":
+        """Add alert section for districts where >40% of listings have no location.
+
+        Catches scraper drift in location-extraction logic.
+        """
+        if not districts:
+            return self
+
+        rows = ""
+        for name, missing, total in sorted(districts, key=lambda x: -x[1]):
+            pct = round(missing / total * 100) if total else 0
+            rows += (
+                f"<tr>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{_esc(name)}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;'>{missing}/{total}</td>"
+                f"<td style='padding:8px;border-bottom:1px solid #eee;color:#c0392b;'>{pct}%</td>"
+                f"</tr>"
+            )
+
+        html = (
+            f"<h2 style='color:#c0392b;margin-top:32px;'>Missing Location Anomaly &mdash; "
+            f"{len(districts)} District(s) With Location Drift</h2>"
+            f"<p style='color:#666;'>These districts have more than 40% of listings with "
+            f"no location — scraper location-extraction may be broken.</p>"
+            f"<table style='border-collapse:collapse;width:100%;'>"
+            f"<tr style='background:#f5f5f5;'>"
+            f"<th style='padding:8px;text-align:left;'>District</th>"
+            f"<th style='padding:8px;text-align:left;'>Missing</th>"
+            f"<th style='padding:8px;text-align:left;'>Rate</th>"
+            f"</tr>"
+            f"{rows}"
+            f"</table>"
+        )
+        self.sections.append(html)
+        return self
+
     def add_staleness_section(
         self,
         stale: List[Tuple[str, int, int]]

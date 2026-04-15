@@ -548,7 +548,32 @@ class PostgresDB:
                     "%before/after sch%", "%executive office assistant%",
                     "%assistant principal's assistant%", "%assistant principal%s assistant%",
                     "%classroom aide%", "%office executive assistant%",
-                    "%campus supervisor%", "%internal posting only%", "%charter%"]:
+                    "%campus supervisor%", "%internal posting only%", "%charter%",
+                    # 2026-04-15: new exclusions added after Scrape Audit review
+                    "%network administrator%", "%network administrrator%", "%peoplesoft%",
+                    "%erp systems%", "%erp programmer%", "%system integration engineer%",
+                    "%it security analyst%", "%it client services%", "%it college student%",
+                    "%user support specialist%", "%technology support specialist%",
+                    "%application specialist%", "%admissions specialist%",
+                    "%facility rental specialist%", "%executive assistant%",
+                    "%school security%", "%security officer%", "%security patrol%",
+                    "%security guard%", "%security assistant%", "%safety and security%",
+                    "%career/job fair%", "%recruitment fair%", "%recruitment event%",
+                    "%banquet server%", "%sous chef%", "%procurement manager%",
+                    "%procurement agent%", "%senior buyer%", "%manager, accounting%",
+                    "%manager, budget%", "%manager of contract%", "%manager, facilities%",
+                    "%partnerships coordinator%", "%community field coordinator%",
+                    "%scheduler/dispatcher%", "%student teaching-%", "%first years chaplain%",
+                    "%director of musical%", "%director - office of basic%",
+                    "%director of facilities%", "%director of capital%",
+                    "%behavior specialist%", "%behavioral specialist%",
+                    "%boces behavioral%", "%family advocate%", "%braillist%",
+                    "%career discovery%", "%anticipated career discovery%",
+                    "%office assistant iii%", "%community liaison%", "%compact engines%",
+                    "%sport utility%", "%real-time transcriber%", "%game management%",
+                    "%curriculum implementation team%", "%auto technology licensed%",
+                    "%licensed project contributor%", "%ot assessment specialist%",
+                    "%audiology assistant%", "%title ix - nondiscrimination%"]:
             cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE %s", (pat,))
             if cur.rowcount:
                 logger.info("Deactivated %d job(s) matching exclusion pattern '%s'.", cur.rowcount, pat)

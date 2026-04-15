@@ -1104,6 +1104,15 @@ function renderScrape(data) {
       <strong>Silent Exclusions (likely title format change — patterns need update):</strong><br style="margin-bottom:4px;"> ${list}
     </div>`;
   }
+  if ((data.missing_location_alert_districts || []).length > 0) {
+    const list = data.missing_location_alert_districts.map(md => {
+      const pct = md.total > 0 ? Math.round(md.missing / md.total * 100) : 0;
+      return `<span style="white-space:nowrap;"><strong>${esc(md.name)}</strong>: ${md.missing}/${md.total} missing (${pct}%)</span>`;
+    }).join(' &nbsp; ');
+    alertsHtml += `<div class="alert-box red">
+      <strong>Missing Location Anomaly (scraper location extraction may be broken):</strong><br style="margin-bottom:4px;"> ${list}
+    </div>`;
+  }
   document.getElementById('alerts-section').innerHTML = alertsHtml;
 
   // District health table
@@ -1256,6 +1265,34 @@ function renderExcludedJobs() {
 function setExcludedFilter(val) {
   _excludedFilter = val;
   renderExcludedJobs();
+}
+
+async function suggestPatterns() {
+  if (!adminKey) return;
+  const box = document.getElementById('pattern-suggestions');
+  box.style.display = 'block';
+  box.innerHTML = '<em>Asking Gemini to propose patterns for uncategorized jobs…</em>';
+  try {
+    const resp = await fetch('/api/admin/suggest-patterns', {
+      method: 'POST',
+      headers: { 'X-Admin-Key': adminKey },
+    });
+    const data = await resp.json();
+    if (data.error) {
+      box.innerHTML = `<strong style="color:#c53030;">Error:</strong> ${esc(data.error)}`;
+      return;
+    }
+    const sugg = data.suggestions || '(no suggestions)';
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <strong>Gemini suggestions (${data.sample_size} of ${data.uncategorized_count} titles sampled)</strong>
+        <button onclick="document.getElementById('pattern-suggestions').style.display='none'" style="font-size:11px;padding:2px 8px;background:#fff;border:1px solid #888;border-radius:4px;cursor:pointer;">Close</button>
+      </div>
+      <pre style="white-space:pre-wrap;font-size:13px;color:#44403c;margin:0;font-family:ui-monospace,Menlo,monospace;">${esc(sugg)}</pre>
+      <p style="font-size:11px;color:#888;margin:8px 0 0;">Copy the relevant patterns into <code>config/job_titles.txt</code> and push.</p>`;
+  } catch (e) {
+    box.innerHTML = `<strong style="color:#c53030;">Error:</strong> ${esc(e.message)}`;
+  }
 }
 
 async function triggerScrape() {

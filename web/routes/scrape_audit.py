@@ -47,6 +47,7 @@ async def admin_scrape_health(request: Request, _: None = Depends(require_admin)
         len(r.stale_districts)
         + len(r.zero_job_districts)
         + len(getattr(r, "silent_exclusion_districts", []))
+        + len(getattr(r, "missing_location_districts", []))
     ) > 0
     status = "critical" if has_critical else ("issues" if has_issues else "healthy")
     return JSONResponse({
@@ -179,6 +180,7 @@ async def admin_scrape_audit(
             "auto_disabled_count": len(result.auto_disabled_districts),
             "url_updates_count": len(result.url_updated_districts),
             "silent_exclusion_count": len(getattr(result, "silent_exclusion_districts", [])),
+            "missing_location_alert_count": len(getattr(result, "missing_location_districts", [])),
         },
         "excluded_jobs": [
             {"title": t, "district": d, "reason": r}
@@ -192,6 +194,10 @@ async def admin_scrape_audit(
         "silent_exclusion_districts": [
             {"name": n, "uncategorized": u, "total": t}
             for n, u, t in getattr(result, "silent_exclusion_districts", [])
+        ],
+        "missing_location_alert_districts": [
+            {"name": n, "missing": m, "total": t}
+            for n, m, t in getattr(result, "missing_location_districts", [])
         ],
         "stale_districts": [
             {"name": n, "previous": p, "current": c}
@@ -208,6 +214,88 @@ async def admin_scrape_audit(
             "total_active_jobs": total_active_jobs,
             "last_scrape_time": last_scrape_db_str,
         },
+    })
+
+
+@router.post("/api/admin/suggest-patterns")
+async def suggest_patterns(request: Request, _: None = Depends(require_admin)):
+    """Ask Gemini to suggest category patterns for the uncategorized job titles.
+
+    Reads the current run's 'no category match' exclusions, groups by district,
+    and asks Gemini to propose additions to config/job_titles.txt. Returns the
+    raw suggestion text for the admin to review and apply manually.
+    """
+    app = _get_app()
+    if app._last_scrape_result is None:
+        return JSONResponse({"error": "No scrape data available. Trigger a scrape first."}, status_code=400)
+
+    uncat = [
+        {"title": t, "district": d}
+        for t, d, r in app._last_scrape_result.excluded_jobs
+        if r == "no category match"
+    ]
+    if not uncat:
+        return JSONResponse({"message": "No uncategorized jobs this run — nothing to suggest.", "suggestions": ""})
+
+    # Cap sample size to keep the prompt reasonable
+    sample = uncat[:200]
+    title_list = "\n".join(f"- {j['title']}  [{j['district']}]" for j in sample)
+
+    prompt = (
+        "You are helping maintain a K-12 job categorization system. The available "
+        "categories are:\n"
+        "- elementary (K-5 classroom teachers)\n"
+        "- secondary (middle/high teachers, all subjects including CTE, arts)\n"
+        "- early_childhood (preschool, pre-k)\n"
+        "- sped/interventionist (special ed, gifted, vision teachers, learning specialists)\n"
+        "- student_support (counselors, SLPs, psychologists, social workers, liaisons)\n"
+        "- instructional_coach (coaches, TOSA, instructional guides)\n"
+        "- school_admin (principals, deans, assistant principals)\n"
+        "- senior_admin (district-level directors, coordinators, curriculum specialists)\n"
+        "- executive (superintendent, chief officers)\n"
+        "- EXCLUDE (aides, paras, substitutes, facilities, food service, IT, finance, "
+        "security, athletics coaches, clerical — NOT teaching roles)\n\n"
+        "Below are job titles that failed to match any category pattern. For each, "
+        "suggest either a short substring pattern that should be ADDED to the category, "
+        "or mark it for exclusion. Group by category. Be concise.\n\n"
+        f"{title_list}\n\n"
+        "Output format:\n"
+        "## secondary\n"
+        "- pattern_to_add_1\n"
+        "- pattern_to_add_2\n\n"
+        "## EXCLUDE\n"
+        "- pattern_to_exclude_1\n\n"
+        "Rules:\n"
+        "- Use lowercase.\n"
+        "- Patterns are substring-matched case-insensitive, so 'math teacher' matches "
+        "'MATH TEACHER - 6TH GRADE'.\n"
+        "- Favor specific phrases over one-word patterns to avoid false positives.\n"
+        "- Don't suggest patterns that are already obvious — only for titles that "
+        "seem miscategorized."
+    )
+
+    try:
+        import os
+        key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
+        if not key:
+            return JSONResponse({"error": "GOOGLE_API_KEY not configured"}, status_code=500)
+        from google import genai
+        client = genai.Client(api_key=key)
+        resp = await run_in_threadpool(
+            lambda: client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=prompt,
+            )
+        )
+        suggestions = getattr(resp, "text", "") or ""
+    except Exception as exc:
+        logger.error("Gemini pattern suggestion failed: %s", exc)
+        return JSONResponse({"error": f"Gemini call failed: {exc}"}, status_code=500)
+
+    return JSONResponse({
+        "uncategorized_count": len(uncat),
+        "sample_size": len(sample),
+        "suggestions": suggestions,
     })
 
 

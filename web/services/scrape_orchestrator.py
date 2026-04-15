@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from scrapers.base import BaseScraper, ScraperBlocked
 from storage.postgres_db import PostgresDB, _now
 from utils.config_loader import load_job_titles
-from web.services.scrape_anomaly import check_anomalies, check_silent_exclusion
+from web.services.scrape_anomaly import check_anomalies, check_silent_exclusion, check_missing_locations
 from utils.scraper_config_loader import (
     DISTRICT_TIMEOUT,
     MAX_RETRIES,
@@ -54,6 +54,7 @@ class ScrapeResult:
         self.district_errors: Dict[str, str] = {}  # name -> error message
         self.skipped_districts: List[str] = []  # circuit-breaker skipped districts
         self.silent_exclusion_districts: List[Tuple[str, int, int]] = []  # (name, uncategorized, total)
+        self.missing_location_districts: List[Tuple[str, int, int]] = []  # (name, missing, total)
 
 
 class PlaywrightContext:
@@ -524,6 +525,16 @@ class ScrapeOrchestrator:
                 with result._lock:
                     result.silent_exclusion_districts.append(
                         (name, uncat_count, len(raw_listings))
+                    )
+
+            # Missing-location anomaly: catches scraper drift where location
+            # extraction silently breaks. Uses the raw missing-location count
+            # already tracked per-district by _check_missing_locations above.
+            empty_loc = sum(1 for l in raw_listings if not (l.location and l.location.strip()))
+            if check_missing_locations(name, len(raw_listings), empty_loc):
+                with result._lock:
+                    result.missing_location_districts.append(
+                        (name, empty_loc, len(raw_listings))
                     )
 
             # Compute content hash for stale HTML detection
