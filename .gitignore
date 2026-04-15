@@ -26,3 +26,6 @@ venv/
 .pytest_cache/
 .coverage
 .claude/
+cookies.txt
+/tmp/bvsd*
+wireframe_*.html
