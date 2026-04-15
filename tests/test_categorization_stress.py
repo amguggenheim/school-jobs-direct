@@ -203,6 +203,34 @@ class TestBVSDTeacherPrefix:
         assert _cat("Teacher - Science") is not None
 
 
+class TestNewlyAddedPatterns:
+    """Patterns added after surfacing uncategorized jobs from real scrapes."""
+
+    def test_school_counseling_specialist(self):
+        assert _cat("School Counseling Specialist") == "student_support"
+
+    def test_counseling_specialist(self):
+        assert _cat("Counseling Specialist") == "student_support"
+
+    def test_curriculum_coordinator(self):
+        assert _cat("Curriculum Coordinator") == "senior_admin"
+
+    def test_coordinator_social_studies(self):
+        assert _cat("Coordinator Social Studies & Financial Literacy - Curriculum Department") == "senior_admin"
+
+    def test_coordinator_dash_format(self):
+        assert _cat("Coordinator-Curriculum") == "senior_admin"
+
+    def test_tosa_acronym(self):
+        assert _cat("TOSA") == "instructional_coach"
+
+    def test_teacher_on_special_assignment(self):
+        assert _cat("Teacher on Special Assignment") == "instructional_coach"
+
+    def test_instructional_specialist(self):
+        assert _cat("Instructional Specialist") == "senior_admin"
+
+
 # ===========================================================================
 # 2. CLEAR EXCLUSIONS (should be excluded)
 # ===========================================================================

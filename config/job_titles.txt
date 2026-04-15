@@ -14,8 +14,20 @@ program director
 coordinator,
 coordinator, alternative licensure
 coordinator - alternative licensure
+coordinator-
+coordinator social studies
+coordinator science
+coordinator mathematics
+coordinator math
+coordinator literacy
+coordinator english
+coordinator curriculum
+curriculum coordinator
+curriculum department
 assistant director for curriculum and instruction
 curriculum specialist
+instructional specialist
+district specialist
 
 # School Admin
 principal
@@ -46,6 +58,10 @@ language learner coach
 literacy coach
 math coach
 reading coach
+tosa
+teacher on special assignment
+teacher-on-special-assignment
+teacher, special assignment
 
 # Early Childhood
 early childhood
@@ -221,6 +237,8 @@ course recovery
 psychologist
 social worker
 counselor
+counseling specialist
+school counseling
 therapist
 speech language pathologist
 speech/language pathologist
