@@ -782,6 +782,45 @@ class PostgresDB:
         """
         return self._upsert_job_exec(job, cur)
 
+    # Bidirectional search synonyms. If the user's full query matches any term
+    # in a group, we expand to all terms in the group (OR'd on title+snippet).
+    # Deliberately conservative: expansion only happens when the query EXACTLY
+    # matches a group term, so "english teacher" stays literal but "english"
+    # alone expands to also match "ELA Teacher", "Language Arts Teacher", etc.
+    # Not sourced from config/job_titles.txt on purpose — that file is edited
+    # frequently for categorization and coupling search to it would make every
+    # category tweak silently change search results.
+    _SEARCH_SYNONYM_GROUPS = [
+        frozenset({"english", "ela", "language arts", "literacy"}),
+        frozenset({"math", "mathematics", "maths"}),
+        frozenset({"pe", "physical education", "phys ed"}),
+        frozenset({"sped", "special education", "special ed"}),
+        frozenset({"ece", "early childhood", "pre-k", "prek", "preschool"}),
+        frozenset({"social studies", "history", "social science"}),
+        frozenset({"esl", "ell", "mll", "english language learner", "english learner"}),
+        frozenset({"slp", "speech language pathologist", "speech therapist", "speech"}),
+        frozenset({"psychologist", "psychology"}),
+        frozenset({"counselor", "counseling"}),
+        frozenset({"librarian", "media specialist", "library"}),
+        frozenset({"principal", "assistant principal", "ap"}),
+        frozenset({"tech", "technology", "computer science", "cs"}),
+    ]
+
+    @classmethod
+    def _expand_search_terms(cls, query: str) -> List[str]:
+        """Return the list of terms to OR together for a given search query.
+
+        Only expands when the full query exactly matches a group term.
+        Otherwise returns [query] so longer queries stay literal.
+        """
+        q = query.lower().strip()
+        if not q:
+            return []
+        for group in cls._SEARCH_SYNONYM_GROUPS:
+            if q in group:
+                return sorted(group)
+        return [q]
+
     def get_all_jobs(
         self,
         district: Optional[str] = None,
@@ -810,24 +849,31 @@ class PostgresDB:
             clauses.append(f"LOWER(category) IN ({placeholders})")
             params.extend(categories)
         if search:
-            like = f"%{search.lower()}%"
-            # Word-prefix matching on district: each search word must start a word in district
+            # Expand synonyms (e.g. "english" → {english, ela, language arts, literacy}).
+            # Expansion only happens when the full query matches a known group term.
+            expanded = self._expand_search_terms(search)
+            expanded_likes = [f"%{term}%" for term in expanded]
+            title_or = " OR ".join(["LOWER(title) LIKE %s"] * len(expanded_likes))
+            snippet_or = " OR ".join(["LOWER(description_snippet) LIKE %s"] * len(expanded_likes))
+
+            # Word-prefix matching on district: uses the ORIGINAL query only.
+            # Expanding into district search would be nonsense (typing "english"
+            # shouldn't match "Language Arts School District" by name).
             search_words = search.lower().split()
             if search_words:
                 word_clauses = " AND ".join(
                     [r"LOWER(district) ~ ('\m' || %s)"] * len(search_words)
                 )
                 clauses.append(
-                    f"(LOWER(title) LIKE %s OR ({word_clauses}) OR LOWER(description_snippet) LIKE %s)"
+                    f"(({title_or}) OR ({word_clauses}) OR ({snippet_or}))"
                 )
-                params.append(like)
+                params.extend(expanded_likes)
                 params.extend(search_words)
-                params.append(like)
+                params.extend(expanded_likes)
             else:
-                clauses.append(
-                    "(LOWER(title) LIKE %s OR LOWER(district) LIKE %s OR LOWER(description_snippet) LIKE %s)"
-                )
-                params.extend([like, like, like])
+                clauses.append(f"(({title_or}) OR ({snippet_or}))")
+                params.extend(expanded_likes)
+                params.extend(expanded_likes)
         if region_districts is not None:
             if region_districts:
                 placeholders = ", ".join(["%s"] * len(region_districts))

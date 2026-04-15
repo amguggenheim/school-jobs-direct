@@ -38,7 +38,16 @@ var ICON_CALENDAR = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="
 var _validViews = ['jobs', 'alerts', 'add-district', 'faq', 'contact', 'support', 'privacy', 'data'];
 var _suppressHashChange = false;
 
+var _currentView = 'jobs';
 function showView(viewName) {
+  // When navigating INTO jobs from another view, reset filters so the search
+  // bar doesn't persist stale queries (e.g. user searches "english", clicks
+  // Admin, clicks Browse Jobs — should start fresh).
+  if (viewName === 'jobs' && _currentView !== 'jobs') {
+    try { resetFilters(); } catch (e) { /* resetFilters may be defined later */ }
+  }
+  _currentView = viewName;
+
   var views = document.querySelectorAll('.view');
   for (var i = 0; i < views.length; i++) {
     views[i].style.display = 'none';
