@@ -856,6 +856,7 @@ class PostgresDB:
         categories: Optional[List[str]] = None,
         search: Optional[str] = None,
         region_districts: Optional[List[str]] = None,
+        since: Optional[str] = None,
         limit: int = 5000,
     ) -> List[Dict[str, Any]]:
         """Return jobs with optional filters.
@@ -866,6 +867,7 @@ class PostgresDB:
         categories : filter by one or more categories (case-insensitive).
         search     : case-insensitive substring match on title or
                      description_snippet.
+        since      : ISO timestamp — only return jobs with first_seen >= this.
         """
         clauses: List[str] = []
         params: List[Any] = []
@@ -911,6 +913,10 @@ class PostgresDB:
             else:
                 # No districts in this region — return nothing
                 clauses.append("FALSE")
+
+        if since:
+            clauses.append("first_seen >= %s")
+            params.append(since)
 
         # Only show currently active jobs (is_active = TRUE).
         # Historical queries bypass this by querying the table directly.

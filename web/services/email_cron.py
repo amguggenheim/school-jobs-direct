@@ -70,6 +70,93 @@ def send_subscriber_emails() -> None:
         except Exception as exc:
             logger.error("Failed to send email to %s: %s", sub.get("email"), exc)
 
+    # Personal Slack job alerts (runs after subscriber emails)
+    _send_personal_slack_alerts()
+
+
+def _send_personal_slack_alerts() -> None:
+    """Slack-only job alerts for admin: secondary ELA + admin jobs in Denver Metro.
+
+    Runs after subscriber emails. Hardcoded to one person's preferences —
+    not a subscriber-facing feature.
+    """
+    try:
+        from utils.slack import notify as _slack
+        if not os.environ.get("SLACK_WEBHOOK_URL"):
+            return
+
+        app = _get_app()
+        db = app.db
+
+        # Get Denver Metro district names
+        all_districts = db.get_districts(active_only=True)
+        metro_districts = [d["name"] for d in all_districts if d.get("region") == "Denver Metro"]
+        if not metro_districts:
+            return
+
+        # Find new jobs in the last 24h
+        one_day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+
+        # Query 1: Secondary ELA jobs
+        ela_jobs = db.get_all_jobs(
+            categories=["secondary"],
+            search="english",
+            region_districts=metro_districts,
+            since=one_day_ago,
+        )
+
+        # Also catch "language arts" and "ela" in case synonym expansion
+        # doesn't apply (get_all_jobs uses the synonym map, so "english"
+        # should already expand — but belt and suspenders).
+        for term in ["language arts", "ela", "literacy"]:
+            extra = db.get_all_jobs(
+                categories=["secondary"],
+                search=term,
+                region_districts=metro_districts,
+                since=one_day_ago,
+            )
+            seen_ids = {j.get("job_id") or j.get("id") for j in ela_jobs}
+            ela_jobs.extend(j for j in extra if (j.get("job_id") or j.get("id")) not in seen_ids)
+
+        # Query 2: Admin jobs (school_admin, senior_admin, executive)
+        admin_jobs = []
+        for cat in ["school_admin", "senior_admin", "executive"]:
+            jobs = db.get_all_jobs(
+                categories=[cat],
+                region_districts=metro_districts,
+                since=one_day_ago,
+            )
+            seen_ids = {j.get("job_id") or j.get("id") for j in admin_jobs}
+            admin_jobs.extend(j for j in jobs if (j.get("job_id") or j.get("id")) not in seen_ids)
+
+        if not ela_jobs and not admin_jobs:
+            return
+
+        lines = []
+        if ela_jobs:
+            lines.append(f"*ELA/English ({len(ela_jobs)}):*")
+            for j in ela_jobs[:10]:
+                title = j.get("title", "?")
+                dist = j.get("district", "?")
+                url = j.get("url", "")
+                lines.append(f"  • <{url}|{title}> — {dist}")
+            if len(ela_jobs) > 10:
+                lines.append(f"  _...and {len(ela_jobs) - 10} more_")
+
+        if admin_jobs:
+            lines.append(f"*Admin ({len(admin_jobs)}):*")
+            for j in admin_jobs[:10]:
+                title = j.get("title", "?")
+                dist = j.get("district", "?")
+                url = j.get("url", "")
+                lines.append(f"  • <{url}|{title}> — {dist}")
+            if len(admin_jobs) > 10:
+                lines.append(f"  _...and {len(admin_jobs) - 10} more_")
+
+        _slack(":briefcase: *Denver Metro Job Alert*\n" + "\n".join(lines))
+    except Exception as exc:
+        logger.warning("Personal Slack job alert failed: %s", exc)
+
 
 def send_daily_stats_email() -> None:
     """Send a daily summary email to the admin with key metrics."""
