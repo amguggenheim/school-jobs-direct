@@ -257,6 +257,53 @@ def _has_relevance(text: str) -> bool:
     return any(kw in text for kw in _RELEVANCE_KEYWORDS)
 
 
+def _year_variants(year: str) -> tuple[str, ...]:
+    """Generate common school-year representations for a start year.
+
+    Districts label salary schedules with wildly inconsistent year formats.
+    This expands "2024" into all of:
+      2024, 2025 (end-year rollover),
+      24-25, 24_25, 2024-25, 2024_25, 2024/25,
+      2024-2025, 2024_2025, 2024/2025,
+      sy2425, sy 2024-25, sy 24-25, sy2024-25
+    so a single call to ``score(..., year="2024")`` matches docs titled
+    "SY 2024-25", "2024/25 Salary Schedule", "2025 Teacher Pay", etc.
+    """
+    yr = str(year).strip()
+    if not yr.isdigit() or len(yr) != 4:
+        return (yr,) if yr else ()
+    start = int(yr)
+    end = start + 1
+    short_a, short_b = yr[-2:], str(end)[-2:]
+    return (
+        yr,                              # 2024
+        str(end),                        # 2025 (end-year rollover)
+        f"{short_a}-{short_b}",          # 24-25
+        f"{short_a}_{short_b}",          # 24_25
+        f"{yr}-{short_b}",               # 2024-25
+        f"{yr}_{short_b}",               # 2024_25
+        f"{yr}/{short_b}",               # 2024/25
+        f"{yr}-{end}",                   # 2024-2025
+        f"{yr}_{end}",                   # 2024_2025
+        f"{yr}/{end}",                   # 2024/2025
+        f"sy{short_a}{short_b}",         # sy2425
+        f"sy {yr}-{short_b}",            # sy 2024-25
+        f"sy {short_a}-{short_b}",       # sy 24-25
+        f"sy{yr}-{short_b}",             # sy2024-25
+    )
+
+
+def _year_matches(text: str, year: str) -> bool:
+    """True if any school-year variant of ``year`` appears in ``text``.
+
+    ``text`` should already be lowercased by callers — variants are emitted
+    lowercase to match.
+    """
+    if not year:
+        return False
+    return any(v and v in text for v in _year_variants(year))
+
+
 def _is_opaque_url(url: str) -> bool:
     """Detect URLs that carry no keyword signal in the path.
 
@@ -328,16 +375,11 @@ def score(
             if kw in u:
                 total += 100
 
-        # Year bonus — only fires if URL already has relevance signal
-        if year:
-            yr = str(year)
-            if yr in u:
-                total += 300
-            elif len(yr) == 4:
-                short = yr[-2:]
-                next_short = str(int(yr) + 1)[-2:]
-                if f"{short}-{next_short}" in u or f"{short}_{next_short}" in u:
-                    total += 300
+        # Year bonus — only fires if URL already has relevance signal.
+        # Checks all school-year variants (24-25, 2024-25, SY2425, 2025, etc.)
+        # so we don't miss docs labeled with non-standard year forms.
+        if _year_matches(u, year):
+            total += 300
 
         # Kill-switches — word-boundary, URL tier only
         # These can override a positive score (e.g., "mental" in "mental_health_salary")
@@ -357,16 +399,9 @@ def score(
         if kw in rich_text:
             total += 75
 
-    # Year in rich text
-    if year:
-        yr = str(year)
-        if yr in rich_text:
-            total += 200
-        elif len(yr) == 4:
-            short = yr[-2:]
-            next_short = str(int(yr) + 1)[-2:]
-            if f"{short}-{next_short}" in rich_text or f"{short}_{next_short}" in rich_text:
-                total += 200
+    # Year in rich text — checks all school-year variants.
+    if _year_matches(rich_text, year):
+        total += 200
 
     # District-name word bonus
     if district:

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 import time
 from typing import Any, Dict, List, Optional
 
@@ -136,6 +137,12 @@ def check_missing_locations(
     return False
 
 
+_UNCATEGORIZED_BASELINE_MIN = 5
+_UNCATEGORIZED_BASELINE_MAX = 14
+_uncategorized_baseline: Dict[str, List[float]] = {}
+_uncategorized_baseline_lock = threading.Lock()
+
+
 def check_silent_exclusion(
     district: str,
     raw_count: int,
@@ -147,18 +154,48 @@ def check_silent_exclusion(
     the district changed their title format and our patterns no longer match —
     e.g. BVSD switching to "Teacher-Language Arts" instead of "Language Arts Teacher".
 
+    Fires when the current uncategorized rate spikes relative to the district's
+    own 7-day rolling baseline (10-pt absolute or 50% relative, floored at 15%).
+    Falls back to the absolute 40% threshold during warm-up.
+
     Returns True if an anomaly was detected (webhook fired).
     """
     if raw_count < UNCATEGORIZED_MIN_COUNT or uncategorized_count < UNCATEGORIZED_MIN_COUNT:
         return False
     rate = uncategorized_count / raw_count
-    if rate >= UNCATEGORIZED_THRESHOLD:
-        alert = (
-            f"**{district}**: {uncategorized_count}/{raw_count} listings uncategorized "
-            f"({rate:.0%}) — likely title format change, patterns may need update"
-        )
-        _fire_webhook([alert])
-        return True
+
+    with _uncategorized_baseline_lock:
+        history = list(_uncategorized_baseline.get(district, []))
+
+    fired = False
+    message: Optional[str] = None
+    if len(history) < _UNCATEGORIZED_BASELINE_MIN:
+        if rate >= UNCATEGORIZED_THRESHOLD:
+            message = (
+                f"{district}: {uncategorized_count}/{raw_count} listings uncategorized "
+                f"({rate:.0%}) — likely title format change"
+            )
+            fired = True
+    else:
+        baseline = sum(history) / len(history)
+        absolute_trip = rate >= baseline + 0.10
+        relative_trip = rate >= max(baseline * 1.5, 0.15)
+        if absolute_trip or relative_trip:
+            message = (
+                f"{district}: {uncategorized_count}/{raw_count} listings uncategorized "
+                f"({rate:.0%}, baseline {baseline:.0%}) — likely title format change"
+            )
+            fired = True
+
+    with _uncategorized_baseline_lock:
+        series = _uncategorized_baseline.setdefault(district, [])
+        series.append(rate)
+        if len(series) > _UNCATEGORIZED_BASELINE_MAX:
+            del series[: len(series) - _UNCATEGORIZED_BASELINE_MAX]
+
+    if fired and message:
+        from utils.tripwires import fire as tripwire_fire
+        return tripwire_fire(f"uncategorized_{district}", message, min_interval_s=3600)
     return False
 
 

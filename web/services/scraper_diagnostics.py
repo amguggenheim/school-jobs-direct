@@ -126,7 +126,32 @@ def _has_fresh_diagnosis(db: Any, district_name: str) -> bool:
 
 
 def _fetch_html_sample(url: str) -> str:
-    """Fetch the first 10KB of HTML from a URL. Returns error description on failure."""
+    """Fetch the first 10KB of HTML from a URL. Returns error description on failure.
+
+    URL is admin-configured (district registry), but we still SSRF-validate so
+    a misconfigured entry can't coax the server into fetching internal
+    infrastructure and handing the content to Gemini / admin dashboard.
+    """
+    import socket
+    from ipaddress import ip_address
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        return f"Refused: non-http(s) scheme in district URL"
+    hostname = parsed.hostname or ""
+    if not hostname:
+        return "Refused: no hostname in district URL"
+    try:
+        for _, _, _, _, addr in socket.getaddrinfo(
+            hostname, None, socket.AF_UNSPEC, socket.SOCK_STREAM
+        ):
+            ip = ip_address(addr[0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast:
+                return f"Refused: district URL resolves to private address {ip}"
+    except socket.gaierror as exc:
+        return f"Refused: could not resolve district URL hostname: {exc}"
+
     try:
         resp = requests.get(url, timeout=15, headers={
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",

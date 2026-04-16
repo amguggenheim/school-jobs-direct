@@ -8,10 +8,12 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
+from utils.tripwires import fire as _fire_tripwire
 from web.services.scrape_orchestrator import ScrapeResult
 
 logger = logging.getLogger("school_jobs_direct")
@@ -31,6 +33,13 @@ _last_scrape_timestamp: Optional[str] = None
 _scrape_lock = threading.Lock()
 _scrape_running = False
 _scheduler = None
+
+# APScheduler heartbeat. The scheduler writes _LAST_HEARTBEAT_AT every 5 min;
+# an independent daemon thread reads it. Two threads so a dead scheduler
+# can't silence its own alert.
+_LAST_HEARTBEAT_AT: Optional[datetime] = None
+_HEARTBEAT_STALE_THRESHOLD = timedelta(minutes=15)
+_HEARTBEAT_CHECK_INTERVAL_S = 300
 
 
 def init(db, scrape_orchestrator, email_service, job_tracker) -> None:
@@ -465,6 +474,56 @@ def _resume_background_tasks() -> None:
         logger.warning("Task resumption failed (non-fatal): %s", exc)
 
 
+def _heartbeat_tick() -> None:
+    """Write the current UTC time to the shared heartbeat slot."""
+    global _LAST_HEARTBEAT_AT
+    _LAST_HEARTBEAT_AT = datetime.now(timezone.utc)
+
+
+def _pool_monitor_tick() -> None:
+    """Fire a tripwire if DB pool usage crosses the 80% saturation line."""
+    try:
+        stats = _db.pool_stats()
+    except Exception as exc:
+        logger.warning("pool_monitor_tick: pool_stats() failed: %s", exc)
+        return
+
+    if stats.get("status") != "ok":
+        return
+
+    used = stats.get("used", 0)
+    max_ = stats.get("max", 0)
+    if not max_:
+        return
+
+    if used >= max_ * 0.8:
+        pct = used / max_
+        _fire_tripwire(
+            "db_pool_high",
+            f"DB pool at {used}/{max_} ({pct:.0%}) — risk of exhaustion",
+        )
+
+
+def _start_heartbeat_watcher() -> None:
+    """Spawn a daemon thread that alerts if APScheduler stops ticking."""
+    def _watch() -> None:
+        while True:
+            time.sleep(_HEARTBEAT_CHECK_INTERVAL_S)
+            last = _LAST_HEARTBEAT_AT
+            if last is None:
+                continue
+            delta = datetime.now(timezone.utc) - last
+            if delta > _HEARTBEAT_STALE_THRESHOLD:
+                _fire_tripwire(
+                    "scheduler_silent",
+                    f"APScheduler heartbeat stale for {int(delta.total_seconds())}s "
+                    "— scheduled jobs may be dead",
+                )
+
+    t = threading.Thread(target=_watch, name="heartbeat-watcher", daemon=True)
+    t.start()
+
+
 def _configure_scheduler() -> None:
     """Set up APScheduler with scrape cron, email cron, and maintenance jobs."""
     from apscheduler.schedulers.background import BackgroundScheduler
@@ -512,6 +571,12 @@ def _configure_scheduler() -> None:
     scheduler.add_job(_send_personal_slack_alerts, "cron", hour=22, minute=0, id="slack_alerts_afternoon")
     scheduler.add_job(_job_tracker.purge_old, "interval", hours=6, args=[48], id="purge_job_tracking")
     scheduler.add_job(auto_repair_probe, "cron", hour=3, minute=0, id="auto_repair_probe")
+    scheduler.add_job(_heartbeat_tick, "interval", minutes=5, id="heartbeat")
+    scheduler.add_job(_pool_monitor_tick, "interval", minutes=5, id="pool_monitor")
+
+    # Baseline the heartbeat before the watcher thread starts so it doesn't
+    # trip immediately on boot while APScheduler is warming up.
+    _heartbeat_tick()
 
     # Startup scrape — lightweight only (quick, no Chromium)
     scheduler.add_job(
@@ -522,6 +587,7 @@ def _configure_scheduler() -> None:
         id="startup_scrape",
     )
     scheduler.start()
+    _start_heartbeat_watcher()
     logger.info(
         "Background scraper scheduled: %d daily lightweight + %d daily heavyweight runs.",
         len(scrape_entries), len(scrape_entries),

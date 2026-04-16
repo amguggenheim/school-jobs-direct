@@ -27,6 +27,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from utils.salary_utils import parse_filename_hint as _parse_filename_hint
+from utils.tripwires import fire as tripwire_fire
 from web.auth import require_admin
 from web.routes.salary import CURRENT_SCHOOL_YEAR as _CURRENT_SCHOOL_YEAR
 from web.services.gemini_extraction import (
@@ -189,6 +190,14 @@ async def salary_wizard_extract(
                 }
 
             year_schedules = [_build_year(e) for e in year_entries]
+
+            total_rows = sum(len(y.get("schedule") or []) for y in year_schedules)
+            if total_rows == 0:
+                tripwire_fire(
+                    "pdf_extraction_empty",
+                    f"Gemini PDF extraction returned 0 rows for {filename!r} (district: {district_name or 'unknown'})",
+                    min_interval_s=3600,
+                )
 
             primary = None
             if fn_year:
@@ -428,6 +437,13 @@ async def cba_rules_extract(
 
     formatted_notes = _format_cba_notes(raw)
     rule_citations = _build_rule_citations(raw.get("rules") or {})
+
+    if not (raw.get("rules") or {}) or not rule_citations:
+        tripwire_fire(
+            "cba_extraction_empty",
+            f"Gemini CBA extraction returned no rules/citations for {file.filename!r}",
+            min_interval_s=3600,
+        )
 
     return JSONResponse({
         "meta": raw.get("meta") or {},

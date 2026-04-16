@@ -186,7 +186,8 @@ async def proxy_pdf(url: str, request: Request, _: None = Depends(require_admin)
         )
         resp.raise_for_status()
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Failed to fetch URL: {exc}")
+        logger.error("proxy_pdf fetch failed for %s: %s", url, exc, exc_info=True)
+        raise HTTPException(status_code=502, detail="Failed to fetch URL")
 
     content_type = resp.headers.get("Content-Type", "").lower()
     raw = resp.content

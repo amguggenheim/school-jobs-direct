@@ -213,6 +213,16 @@ AppliTrack is the most common scraper (~70% of districts). Key defenses:
 - **Pre-compiled regex**: All patterns compiled at module level (`_APPLY_PATTERN`, `_TITLE_PATTERN`, `_HTML_TAG`, `_LOC_LABEL`, `_DATE_LABEL`, `_SECTION_ID`).
 - **`ScraperBlocked` re-raise**: Ensures 403/429 errors propagate instead of being caught by the generic `except Exception`.
 
+### Cross-scraper hardening pattern
+
+All scrapers follow the same three-point resilience contract so the anomaly / circuit-breaker pipeline can distinguish "site blocked us" from "silent zero":
+
+1. **Re-raise `ScraperBlocked` before any generic `except Exception`.** 403/429 must propagate to the orchestrator, not be swallowed as a quiet empty list. Applies to every `try/except` that wraps an HTTP call — including probe loops and pagination loops.
+2. **Content-marker sniff on empty parse.** When the page/API returned *something* that looks valid (e.g. RedRover RSC chunks, AppliTrack `VacanciesAreOnThisPage`) but the parser extracted 0 listings, raise `ScraperBlocked` with `status_code=503` instead of returning `[]`. This catches site-shape changes before the 3-run circuit breaker does.
+3. **Pure-parser unit test.** Each scraper ships a test that feeds canned response bytes into the parser so we catch regressions without live HTTP.
+
+Hardened: AppliTrack, RedRover, SchoolSpring, Oracle HCM, Workday, Jeffco PeopleSoft (`browser_scraper.py`). Pending: EdJoin, Infor/Paradox, Generic HTML.
+
 ### Anomaly detection (`scrape_anomaly.py`)
 
 After each district scrape, `check_anomalies()` runs three checks:

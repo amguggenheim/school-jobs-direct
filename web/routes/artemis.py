@@ -187,8 +187,8 @@ async def artemis_calibrate(request: Request, _: None = Depends(require_admin)):
         }
         return JSONResponse(report)
     except Exception as exc:
-        logger.error("Artemis calibration failed: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        logger.error("Artemis calibration failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Calibration failed.")
 
 
 # =============================================================================

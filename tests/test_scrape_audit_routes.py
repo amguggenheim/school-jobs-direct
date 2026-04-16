@@ -535,6 +535,160 @@ class TestDismissZero:
 
 
 # =============================================================================
+# POST /api/admin/dismiss-missing-location-alert
+# =============================================================================
+class TestDismissMissingLocationAlert:
+    def test_dismiss_alert_success(self, client):
+        """Dismissing the district-level banner removes it AND auto-dismisses
+        every per-job missing-location entry for that district."""
+        import web.app as app_mod
+        result = _make_scrape_result(
+            missing_location_jobs=[
+                ("Teacher A", "NoisyHSD"),
+                ("Teacher B", "NoisyHSD"),
+                ("Teacher C", "OtherSD"),
+            ],
+        )
+        # These aren't part of _make_scrape_result defaults; attach directly.
+        result.missing_location_districts = [("NoisyHSD", 2, 10), ("OtherSD", 1, 10)]
+        orig = app_mod._last_scrape_result
+        orig_db = app_mod.db
+        mock_db = MagicMock()
+        app_mod._last_scrape_result = result
+        app_mod.db = mock_db
+        try:
+            r = client.post(
+                "/api/admin/dismiss-missing-location-alert",
+                headers=_headers(),
+                json={"district": "NoisyHSD"},
+            )
+            assert r.status_code == 200
+            assert r.json() == {"ok": True, "district": "NoisyHSD"}
+            # Banner entry removed for that district only
+            names = [m[0] for m in result.missing_location_districts]
+            assert names == ["OtherSD"]
+            # Each NoisyHSD per-job entry was dismissed via db
+            calls = [c.args for c in mock_db.dismiss_missing_location.call_args_list]
+            assert ("NoisyHSD", "Teacher A") in calls
+            assert ("NoisyHSD", "Teacher B") in calls
+            assert ("OtherSD", "Teacher C") not in calls
+        finally:
+            app_mod._last_scrape_result = orig
+            app_mod.db = orig_db
+
+    def test_dismiss_alert_missing_district(self, client):
+        r = client.post(
+            "/api/admin/dismiss-missing-location-alert",
+            headers=_headers(),
+            json={"district": ""},
+        )
+        assert r.status_code == 400
+
+    def test_dismiss_alert_no_scrape_result(self, client):
+        import web.app as app_mod
+        orig = app_mod._last_scrape_result
+        app_mod._last_scrape_result = None
+        try:
+            r = client.post(
+                "/api/admin/dismiss-missing-location-alert",
+                headers=_headers(),
+                json={"district": "Whatever"},
+            )
+            assert r.status_code == 200
+            assert r.json()["ok"] is True
+        finally:
+            app_mod._last_scrape_result = orig
+
+
+# =============================================================================
+# POST /api/admin/dismiss-excluded
+# =============================================================================
+class TestDismissExcluded:
+    def _fixture(self):
+        return [
+            ("Hourly ISF Assistant", "Cherry Creek", "no category match"),
+            ("ELL Teacher", "Suburban Cook County", "no category match"),
+            ("Custodian", "DPS", "!custodian"),
+        ]
+
+    def test_dismiss_by_reason_clears_bucket(self, client):
+        import web.app as app_mod
+        result = _make_scrape_result(excluded_jobs=self._fixture())
+        orig = app_mod._last_scrape_result
+        app_mod._last_scrape_result = result
+        try:
+            r = client.post(
+                "/api/admin/dismiss-excluded",
+                headers=_headers(),
+                json={"reason": "no category match"},
+            )
+            assert r.status_code == 200
+            assert r.json() == {"ok": True, "removed": 2}
+            remaining = result.excluded_jobs
+            assert len(remaining) == 1
+            assert remaining[0][2] == "!custodian"
+        finally:
+            app_mod._last_scrape_result = orig
+
+    def test_dismiss_one_by_district_and_title(self, client):
+        import web.app as app_mod
+        result = _make_scrape_result(excluded_jobs=self._fixture())
+        orig = app_mod._last_scrape_result
+        app_mod._last_scrape_result = result
+        try:
+            r = client.post(
+                "/api/admin/dismiss-excluded",
+                headers=_headers(),
+                json={"district": "DPS", "title": "Custodian"},
+            )
+            assert r.status_code == 200
+            assert r.json()["removed"] == 1
+            assert all(d != "DPS" for _, d, _ in result.excluded_jobs)
+        finally:
+            app_mod._last_scrape_result = orig
+
+    def test_dismiss_all(self, client):
+        import web.app as app_mod
+        result = _make_scrape_result(excluded_jobs=self._fixture())
+        orig = app_mod._last_scrape_result
+        app_mod._last_scrape_result = result
+        try:
+            r = client.post(
+                "/api/admin/dismiss-excluded",
+                headers=_headers(),
+                json={"all": True},
+            )
+            assert r.status_code == 200
+            assert r.json()["removed"] == 3
+            assert result.excluded_jobs == []
+        finally:
+            app_mod._last_scrape_result = orig
+
+    def test_dismiss_excluded_no_args_returns_400(self, client):
+        r = client.post(
+            "/api/admin/dismiss-excluded",
+            headers=_headers(),
+            json={},
+        )
+        assert r.status_code == 400
+
+    def test_dismiss_excluded_no_scrape_result(self, client):
+        import web.app as app_mod
+        orig = app_mod._last_scrape_result
+        app_mod._last_scrape_result = None
+        try:
+            r = client.post(
+                "/api/admin/dismiss-excluded",
+                headers=_headers(),
+                json={"all": True},
+            )
+            assert r.status_code == 200
+            assert r.json() == {"ok": True, "removed": 0}
+        finally:
+            app_mod._last_scrape_result = orig
+
+
+# =============================================================================
 # POST /api/admin/enable-district
 # =============================================================================
 class TestEnableDistrict:

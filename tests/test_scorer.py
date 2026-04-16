@@ -160,6 +160,52 @@ class TestYearInTextAdds200:
 
 
 # ---------------------------------------------------------------------------
+# Year-variant matching — all common school-year representations hit
+# ---------------------------------------------------------------------------
+
+class TestYearVariantsMatch:
+    """Regression: docs titled '2024-25', 'SY 2024-25', '2024/25',
+    '2025' (end-year rollover), etc. must all match year='2024'.
+
+    Before the variants helper, only `2024`, `24-25`, and `24_25` matched —
+    so a schedule titled 'SY 2024-25 Teacher Salary' got +0 year bonus even
+    though a human would instantly see it as the 2024 school year.
+    """
+
+    BASE_URL = "http://district.edu/salary.pdf"
+
+    @pytest.mark.parametrize("title_year", [
+        "2024-25",       # 4-digit start, 2-digit end (most common in CO)
+        "2024_25",
+        "2024/25",
+        "2024-2025",     # full hyphenated form
+        "2024_2025",
+        "2024/2025",
+        "SY 2024-25",    # "school year" prefix with space
+        "SY2425",        # no separator
+        "SY2024-25",
+        "2025",          # end-year rollover — many districts label by end year
+    ])
+    def test_rich_tier_variants_all_score(self, title_year):
+        without = score(url=self.BASE_URL, title="Teacher Salary Schedule", year="2024")
+        with_yr = score(url=self.BASE_URL, title=f"Teacher Salary Schedule {title_year}", year="2024")
+        assert with_yr - without == 200, (
+            f"title variant {title_year!r} should add +200 year bonus"
+        )
+
+    @pytest.mark.parametrize("url_year_segment", [
+        "2024-25", "2024_25", "2024-2025", "sy2425", "2025",
+    ])
+    def test_url_tier_variants_all_score(self, url_year_segment):
+        base = f"http://district.edu/teacher-salary-{url_year_segment}.pdf"
+        plain = "http://district.edu/teacher-salary.pdf"
+        diff = score(url=base, year="2024") - score(url=plain, year="2024")
+        assert diff == 300, (
+            f"URL variant {url_year_segment!r} should add +300 year bonus"
+        )
+
+
+# ---------------------------------------------------------------------------
 # test_district_word_bonus
 # ---------------------------------------------------------------------------
 

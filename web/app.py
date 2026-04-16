@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from storage.postgres_db import PostgresDB
+from utils.tripwires import fire as _fire_tripwire
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -35,7 +36,13 @@ logger = logging.getLogger("school_jobs_direct")
 # Database
 # ---------------------------------------------------------------------------
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
-db = PostgresDB(DATABASE_URL)
+try:
+    db = PostgresDB(DATABASE_URL)
+except Exception as exc:
+    # Short throttle: startup failures should ping loudly on each redeploy
+    # attempt, not wait a full hour.
+    _fire_tripwire("db_startup_failure", f"DB startup failed: {exc}", min_interval_s=300)
+    raise
 
 # Wire the shared Gemini monthly spend meter. All Gemini callers check this
 # before making API calls and record() after — trips at $25/month (override

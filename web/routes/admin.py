@@ -170,8 +170,8 @@ async def scrape_test(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("Scrape test failed for %s: %s", district, exc)
-        raise HTTPException(status_code=500, detail=f"Scrape test failed: {exc}")
+        logger.error("Scrape test failed for %s: %s", district, exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Scrape test failed.")
 
 
 @router.get("/api/stats")

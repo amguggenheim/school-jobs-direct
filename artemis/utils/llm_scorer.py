@@ -33,6 +33,13 @@ _BATCH_SIZE = 10
 # Rate limit between LLM calls
 _LLM_DELAY = 0.5
 
+# Per-run safety cap on borderline candidates sent to the LLM. If a district
+# dump exceeds this, something is wrong upstream (scorer too lenient, site
+# returning garbage). Better to cap the blast radius than rely solely on the
+# monthly budget to catch it. 50 batches × 10 = 500 candidates × ~$0.001 =
+# ~$0.50 worst case per district per run.
+_MAX_CANDIDATES_PER_RUN = 500
+
 _SYSTEM_PROMPT = """You are a document relevance classifier for a K-12 school district salary data project.
 
 You will receive a list of candidate documents (URL, title, snippet) found on school district websites.
@@ -202,9 +209,34 @@ def review_borderline(
     if not candidates:
         return []
 
+    if len(candidates) > _MAX_CANDIDATES_PER_RUN:
+        logger.warning(
+            "[%s] LLM scorer: %d borderline candidates exceeds per-run cap of %d — "
+            "truncating. This usually means the scorer is too lenient or the site "
+            "returned junk; investigate rather than raising the cap.",
+            district, len(candidates), _MAX_CANDIDATES_PER_RUN,
+        )
+        candidates = candidates[:_MAX_CANDIDATES_PER_RUN]
+
     api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY", "")
     if not api_key:
         logger.debug("[%s] LLM scorer: no GOOGLE_API_KEY/GEMINI_API_KEY — skipping", district)
+        return []
+
+    # Hard budget gate: if the monthly cap is already blown, skip the entire
+    # review (including the expensive PDF first-page fetch below). Without this
+    # guard we'd download ~50KB per PDF candidate before discovering every
+    # _call_gemini() returns None. A bulk dig with hundreds of borderlines
+    # would waste minutes of bandwidth for zero Gemini work.
+    try:
+        from web.services import gemini_budget as _budget
+    except ImportError:
+        _budget = None  # Artemis standalone — no gate available
+    if _budget is not None and not _budget.allow():
+        logger.info(
+            "[%s] LLM scorer: Gemini monthly cap already reached — skipping %d candidates",
+            district, len(candidates),
+        )
         return []
 
     # Enrich PDF candidates with first-page text (partial download, ~50KB each)
@@ -221,6 +253,17 @@ def review_borderline(
 
     # Process in batches
     for batch_start in range(0, len(candidates), _BATCH_SIZE):
+        # Re-check budget between batches. A single Artemis run can review
+        # dozens of batches; if the first few trip the cap, bail out of the
+        # rest instead of looping through no-op _call_gemini() calls.
+        if _budget is not None and not _budget.allow():
+            remaining = len(candidates) - batch_start
+            logger.info(
+                "[%s] LLM scorer: budget cap hit mid-run — skipping remaining %d candidates",
+                district, remaining,
+            )
+            break
+
         batch = candidates[batch_start:batch_start + _BATCH_SIZE]
         batch_cands = [c for _, c in batch]
         batch_scores = [s for s, _ in batch]

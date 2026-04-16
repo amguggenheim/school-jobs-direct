@@ -1107,7 +1107,8 @@ function renderScrape(data) {
   if ((data.missing_location_alert_districts || []).length > 0) {
     const list = data.missing_location_alert_districts.map(md => {
       const pct = md.total > 0 ? Math.round(md.missing / md.total * 100) : 0;
-      return `<span style="white-space:nowrap;"><strong>${esc(md.name)}</strong>: ${md.missing}/${md.total} missing (${pct}%)</span>`;
+      const name = esc(md.name);
+      return `<span style="white-space:nowrap;"><strong>${name}</strong>: ${md.missing}/${md.total} missing (${pct}%) <button onclick="dismissMissingLocationAlert('${name.replace(/'/g,"\\'")}',this)" style="font-size:11px;padding:1px 6px;border:1px solid #c53030;border-radius:4px;background:#fff;color:#c53030;cursor:pointer;margin-left:4px;">✕ dismiss</button></span>`;
     }).join(' &nbsp; ');
     alertsHtml += `<div class="alert-box red">
       <strong>Missing Location Anomaly (scraper location extraction may be broken):</strong><br style="margin-bottom:4px;"> ${list}
@@ -1247,6 +1248,11 @@ function renderExcludedJobs() {
     <td><span class="badge badge-orange">${esc(j.reason)}</span></td>
   </tr>`).join('');
 
+  // Reason value for the current filter's jobs (used by Clear button)
+  const clearLabel = _excludedFilter === '__all__'
+    ? `Clear all (${all.length})`
+    : `Clear shown (${filtered.length})`;
+
   body.innerHTML = `
     <div style="margin-bottom:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
       <label for="excluded-filter" style="font-size:13px;color:#56493c;">Filter by reason:</label>
@@ -1255,12 +1261,64 @@ function renderExcludedJobs() {
         ${options}
       </select>
       <span style="font-size:12px;color:#888;">Showing ${filtered.length} of ${all.length}</span>
+      <button onclick="clearExcludedFiltered(this)"
+        style="margin-left:auto;font-size:12px;padding:4px 10px;background:#fff;border:1px solid #c05621;color:#c05621;border-radius:4px;cursor:pointer;"
+        title="Dismiss the currently-filtered excluded jobs. Does not edit job_titles.txt.">
+        ${clearLabel}
+      </button>
     </div>
     <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
     <table style="min-width:420px;">
       <thead><tr><th>Title</th><th>District</th><th>Exclusion Reason</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>`;
+}
+
+async function clearExcludedFiltered(btn) {
+  if (!adminKey) return;
+  const all = window._excludedJobsData || [];
+  const scope = _excludedFilter === '__all__'
+    ? 'all currently-listed'
+    : `the "${_excludedFilter}" bucket`;
+  const filtered = _excludedFilter === '__all__'
+    ? all
+    : all.filter(j => _bucketForReason(j.reason) === _excludedFilter);
+  if (!filtered.length) return;
+  if (!confirm(`Dismiss ${filtered.length} ${scope} excluded jobs from this run? This does not modify exclusion rules.`)) return;
+
+  btn.disabled = true;
+  btn.textContent = 'Clearing…';
+  try {
+    if (_excludedFilter === '__all__') {
+      const r = await fetch('/api/admin/dismiss-excluded', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+        body: JSON.stringify({ all: true }),
+      });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      window._excludedJobsData = [];
+    } else {
+      // Group the filtered jobs by their exact stored reason so we dismiss
+      // by reason (one request per distinct reason string).
+      const reasons = [...new Set(filtered.map(j => j.reason))];
+      for (const reason of reasons) {
+        const r = await fetch('/api/admin/dismiss-excluded', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+          body: JSON.stringify({ reason }),
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+      }
+      // Remove the filtered bucket from local cache
+      window._excludedJobsData = all.filter(
+        j => _bucketForReason(j.reason) !== _excludedFilter
+      );
+    }
+    renderExcludedJobs();
+  } catch (e) {
+    btn.disabled = false;
+    alert('Clear failed: ' + e.message);
+  }
 }
 
 function setExcludedFilter(val) {

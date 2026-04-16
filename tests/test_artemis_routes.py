@@ -277,7 +277,9 @@ class TestArtemisCalibrate:
                 r = client.post("/api/admin/artemis-calibrate", headers=_headers())
 
         assert r.status_code == 500
-        assert "calibration boom" in r.json()["detail"]
+        # Generic error message — raw exception text must not leak to clients.
+        assert "calibration boom" not in r.json()["detail"]
+        assert "failed" in r.json()["detail"].lower()
 
     def test_with_memory_lines_from_dig_jobs(self, client):
         """Dig job log lines are included in calibration input."""

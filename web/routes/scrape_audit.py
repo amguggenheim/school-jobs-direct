@@ -594,6 +594,98 @@ async def admin_dismiss_missing_location(request: Request, _: None = Depends(req
     return JSONResponse({"ok": True, "district": district, "title": title})
 
 
+@router.post("/api/admin/dismiss-missing-location-alert")
+async def admin_dismiss_missing_location_alert(
+    request: Request, _: None = Depends(require_admin)
+):
+    """Dismiss the district-level missing-location anomaly banner.
+
+    Removes the district from the red alert list AND auto-dismisses every
+    missing-location entry currently attributed to that district, so the
+    badge count drops to reflect the ack.
+    """
+    app = _get_app()
+    body = await request.json()
+    district = (body.get("district") or "").strip()
+    if not district:
+        raise HTTPException(status_code=400, detail="district required")
+
+    if app._last_scrape_result is not None:
+        app._last_scrape_result.missing_location_districts = [
+            m for m in app._last_scrape_result.missing_location_districts
+            if m[0] != district
+        ]
+        titles = [
+            t for t, d in app._last_scrape_result.missing_location_jobs
+            if d == district
+        ]
+        for title in titles:
+            try:
+                await run_in_threadpool(
+                    app.db.dismiss_missing_location, district, title
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Dismiss missing-location row failed for %s @ %s: %s",
+                    title, district, exc,
+                )
+
+    logger.info("Admin dismissed missing-location alert for: %s", district)
+    return JSONResponse({"ok": True, "district": district})
+
+
+@router.post("/api/admin/dismiss-excluded")
+async def admin_dismiss_excluded(
+    request: Request, _: None = Depends(require_admin)
+):
+    """Dismiss entries from the Excluded Jobs admin list.
+
+    Body fields (any combination):
+      - ``district`` + ``title``: remove one entry
+      - ``reason``:   remove every entry matching this exclusion reason
+                      (e.g. ``"no category match"``)
+      - ``all``:      if truthy, remove the entire list
+
+    Returns the count of entries removed from ``_last_scrape_result``.
+    """
+    app = _get_app()
+    body = await request.json()
+    district = (body.get("district") or "").strip()
+    title = (body.get("title") or "").strip()
+    reason = (body.get("reason") or "").strip()
+    clear_all = bool(body.get("all"))
+
+    if not (clear_all or reason or (district and title)):
+        raise HTTPException(
+            status_code=400,
+            detail="provide (district+title), reason, or all=true",
+        )
+
+    if app._last_scrape_result is None:
+        return JSONResponse({"ok": True, "removed": 0})
+
+    before = len(app._last_scrape_result.excluded_jobs)
+    if clear_all:
+        app._last_scrape_result.excluded_jobs = []
+    elif reason:
+        app._last_scrape_result.excluded_jobs = [
+            (t, d, r) for t, d, r in app._last_scrape_result.excluded_jobs
+            if r != reason
+        ]
+    else:
+        tl = title.lower()
+        app._last_scrape_result.excluded_jobs = [
+            (t, d, r) for t, d, r in app._last_scrape_result.excluded_jobs
+            if not (d == district and t.lower() == tl)
+        ]
+    removed = before - len(app._last_scrape_result.excluded_jobs)
+    logger.info(
+        "Admin dismissed excluded jobs: removed=%d reason=%r all=%s district=%r title=%r",
+        removed, reason, clear_all, district, title,
+    )
+    return JSONResponse({"ok": True, "removed": removed})
+
+
 @router.post("/api/admin/enable-district")
 async def admin_enable_district(
     request: Request,
