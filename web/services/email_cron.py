@@ -340,5 +340,26 @@ def send_daily_stats_email() -> None:
         subject = f"{'⚠️ ' if error_rows or audit_alerts_section or silent_issues_section else ''}OneBoard Daily Stats - {today_str}"
         if _brevo_send(admin_email, subject, html_body):
             logger.info("Sent daily stats email to %s.", admin_email)
+
+        # Slack summary — one-line daily pulse
+        try:
+            from utils.slack import notify as _slack
+            from web.services.gemini_budget import get_status as _gem_status
+            gem = _gem_status()
+            issues = []
+            if error_rows:
+                issues.append("scraper errors")
+            if silent_issues_rows:
+                issues.append("silent issues")
+            health = " | ".join(issues) if issues else "all clear"
+            _slack(
+                f":bar_chart: *Daily* — {new_today} new jobs | "
+                f"{total_jobs} total (90d) | {total_districts} districts | "
+                f"{total_subscribers} subs | "
+                f"Gemini ${gem['usd']:.2f}/${gem['cap_usd']:.0f} | "
+                f"{health}"
+            )
+        except Exception as exc:
+            logger.warning("Slack daily summary failed: %s", exc)
     except Exception as exc:
         logger.error("Failed to send daily stats email: %s", exc)
