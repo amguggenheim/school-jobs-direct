@@ -70,9 +70,6 @@ def send_subscriber_emails() -> None:
         except Exception as exc:
             logger.error("Failed to send email to %s: %s", sub.get("email"), exc)
 
-    # Personal Slack job alerts (runs after subscriber emails)
-    _send_personal_slack_alerts()
-
 
 def _send_personal_slack_alerts() -> None:
     """Slack-only job alerts for admin: secondary ELA + admin jobs in Denver Metro.

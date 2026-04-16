@@ -399,7 +399,7 @@ def auto_repair_probe() -> None:
 # Startup / shutdown
 # ---------------------------------------------------------------------------
 
-from web.services.email_cron import send_subscriber_emails, send_daily_stats_email  # noqa: E402
+from web.services.email_cron import send_subscriber_emails, send_daily_stats_email, _send_personal_slack_alerts  # noqa: E402
 
 
 def _restore_scrape_state() -> None:
@@ -507,6 +507,9 @@ def _configure_scheduler() -> None:
 
     scheduler.add_job(send_daily_stats_email, "cron", hour=7, minute=0, id="daily_stats")
     scheduler.add_job(send_subscriber_emails, "cron", hour=8, minute=30, id="daily_subscriber_emails")
+    # Personal Slack job alerts: 8 AM + 4 PM Mountain = 14:00 + 22:00 UTC
+    scheduler.add_job(_send_personal_slack_alerts, "cron", hour=14, minute=0, id="slack_alerts_morning")
+    scheduler.add_job(_send_personal_slack_alerts, "cron", hour=22, minute=0, id="slack_alerts_afternoon")
     scheduler.add_job(_job_tracker.purge_old, "interval", hours=6, args=[48], id="purge_job_tracking")
     scheduler.add_job(auto_repair_probe, "cron", hour=3, minute=0, id="auto_repair_probe")
 
