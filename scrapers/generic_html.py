@@ -8,7 +8,7 @@ from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
 
 from storage.models import JobListing
-from .base import BaseScraper
+from .base import BaseScraper, ScraperBlocked
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +36,9 @@ class GenericHTMLScraper(BaseScraper):
     def fetch_listings(self) -> list[JobListing]:
         try:
             resp = self._get(self.base_url)
+        except ScraperBlocked:
+            # 403/429 — surface as blocked, don't pretend we found 0 jobs.
+            raise
         except Exception as e:
             logger.error(f"[{self.district_name}] Failed to fetch career page: {e}")
             return []

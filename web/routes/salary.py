@@ -21,6 +21,7 @@ from starlette.concurrency import run_in_threadpool
 
 from storage.postgres_db import _parse_lane
 from utils.salary_utils import apply_experience_to_step as _apply_experience_to_step
+from utils.tripwires import fire as tripwire_fire
 from web.services.salary_validator import (
     validate_experience_years,
     validate_salary_calculation_result,
@@ -501,6 +502,11 @@ def calculate_salary(body: SalaryCalcRequest):
                 validate_salary_calculation_result(result)
             except SalaryValidationError as e:
                 logger.error(f"Salary validation failed: {e}")
+                tripwire_fire(
+                    f"salary_validation_{result.get('district','?')}",
+                    f"Salary calculation failed validation for {result.get('district')}: {e}",
+                    min_interval_s=3600,
+                )
                 raise HTTPException(status_code=500, detail="Data integrity error")
 
             return result
@@ -1087,3 +1093,229 @@ async def salary_compare_all(
     except Exception as exc:
         logger.error("salary_compare_all failed: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail="Comparison failed. Please try again.")
+
+
+# ---------------------------------------------------------------------------
+# POST /api/salary-ask — natural-language salary chatbot
+# ---------------------------------------------------------------------------
+#
+# Flow: user question → Gemini extracts params → fuzzy-match district →
+# call calculate_salary() → return {extracted, result}. Ambiguous districts
+# return a disambiguation list instead of a calc result (mirrors
+# /api/analytics/ask). Rate-limited via the "ai" tier (10/min).
+
+_SALARY_ASK_PROMPT = """You are a strict parameter extractor for a teacher salary calculator.
+
+From the user's question, extract these fields and return ONLY valid JSON
+(no prose, no markdown fences):
+
+{{
+  "district": "<district name fragment, or empty string>",
+  "experience": <integer years of teaching experience, 0 if unspecified>,
+  "lane": "<education lane: BA, BA+15, BA+30, BA+45, BA+60, BA+90, MA, MA+15, MA+30, MA+45, MA+60, MA+90, PhD, or EdD>",
+  "credits": <integer graduate credits beyond degree, or null>,
+  "nbct": <true if question mentions NBCT or National Board, else false>,
+  "bilingual": <true if question mentions bilingual/ELL/dual language endorsement, else false>,
+  "sped": <true if question mentions SpEd/special education license, else false>,
+  "hard_to_fill": <true if question mentions hard-to-fill/math/science/STEM shortage, else false>,
+  "explanation": "<one short sentence summarizing what you extracted>"
+}}
+
+Rules:
+- "master's", "masters", "MA", "MS" → lane="MA"
+- "bachelor's", "bachelors", "BA", "BS" → lane="BA"
+- "MA+30", "MA with 30 credits" → lane="MA+30", credits=30
+- "doctorate", "PhD" → lane="PhD"; "EdD" → lane="EdD"
+- If no lane is stated, default lane="BA"
+- "5 years", "five-year teacher" → experience=5
+- "starting", "first year", "new teacher" → experience=0
+- District: return the exact fragment the user said (e.g. "Jeffco",
+  "Cherry Creek", "Denver Public Schools") — do NOT invent districts.
+- If the question is not about teacher salary at all, return
+  district="" and explanation="Not a salary question."
+
+Question: {question}
+"""
+
+
+class SalaryAskRequest(BaseModel):
+    question: str
+
+    @field_validator("question")
+    @classmethod
+    def validate_question(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not v:
+            raise ValueError("question is required")
+        if len(v) > 500:
+            raise ValueError("question must be under 500 characters")
+        return v
+
+
+_VALID_LANES = {
+    "BA", "BA+15", "BA+30", "BA+45", "BA+60", "BA+90",
+    "MA", "MA+15", "MA+30", "MA+45", "MA+60", "MA+90",
+    "PhD", "EdD",
+}
+
+
+def _extract_salary_params(question: str) -> dict:
+    """Call Gemini to turn a natural-language question into calc params.
+
+    Returns a dict with keys: district, experience, lane, credits, nbct,
+    bilingual, sped, hard_to_fill, explanation. Raises HTTPException on
+    configuration/API failure so the caller surfaces a clean 503/502.
+    """
+    import os, json
+
+    try:
+        from google import genai  # type: ignore
+    except ImportError:
+        raise HTTPException(status_code=503, detail="Salary Q&A is unavailable (missing AI package).")
+
+    api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY", "")
+    if not api_key:
+        raise HTTPException(status_code=503, detail="Salary Q&A is unavailable (API key not configured).")
+
+    # Share the same monthly spend cap as analytics ask — single Gemini budget.
+    from web.services import gemini_budget
+    if not gemini_budget.allow():
+        raise HTTPException(status_code=503, detail="Salary Q&A is paused — monthly AI cap reached.")
+
+    prompt = _SALARY_ASK_PROMPT.format(question=question)
+    client = genai.Client(api_key=api_key)
+    try:
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=[prompt],
+        )
+        gemini_budget.record(response, model="gemini-2.5-flash")
+        raw = (response.text or "").strip()
+    except Exception as exc:
+        logger.error("Salary-ask Gemini call failed: %s", exc)
+        raise HTTPException(status_code=502, detail="Salary Q&A service is temporarily unavailable.")
+
+    # Strip markdown fences — Gemini sometimes wraps JSON even when told not to.
+    if raw.startswith("```"):
+        raw = raw.split("```")[1]
+        if raw.lower().startswith("json"):
+            raw = raw[4:]
+        raw = raw.strip()
+
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        logger.error("Salary-ask got unparseable response: %r", raw[:200])
+        raise HTTPException(status_code=502, detail="Salary Q&A could not understand the response. Please try again.")
+
+    # Coerce types defensively — the LLM can return strings where we want ints.
+    def _to_int(v, default=0):
+        try:
+            return int(v) if v is not None else default
+        except (TypeError, ValueError):
+            return default
+
+    def _to_opt_int(v):
+        if v in (None, "", "null"):
+            return None
+        try:
+            return int(v)
+        except (TypeError, ValueError):
+            return None
+
+    raw_lane = str(parsed.get("lane") or "BA").strip()
+    if raw_lane not in _VALID_LANES:
+        tripwire_fire(
+            "chatbot_bad_lane",
+            f"Chatbot: Gemini returned invalid lane {raw_lane!r} for question {question[:100]!r} — defaulted to BA",
+            min_interval_s=3600,
+        )
+        lane = "BA"
+    else:
+        lane = raw_lane
+
+    raw_exp = _to_int(parsed.get("experience"), 0)
+    if raw_exp < 0 or raw_exp > 50:
+        tripwire_fire(
+            "chatbot_bad_experience",
+            f"Chatbot: Gemini returned out-of-range experience {raw_exp} for question {question[:100]!r} — clamped",
+            min_interval_s=3600,
+        )
+
+    return {
+        "district": str(parsed.get("district") or "").strip(),
+        "experience": max(0, min(50, raw_exp)),
+        "lane": lane,
+        "credits": _to_opt_int(parsed.get("credits")),
+        "nbct": bool(parsed.get("nbct", False)),
+        "bilingual": bool(parsed.get("bilingual", False)),
+        "sped": bool(parsed.get("sped", False)),
+        "hard_to_fill": bool(parsed.get("hard_to_fill", False)),
+        "explanation": str(parsed.get("explanation") or "").strip()[:300],
+    }
+
+
+@router.post("/api/salary-ask")
+async def salary_ask(body: SalaryAskRequest):
+    """Natural-language salary question → calculated result.
+
+    Body:  {"question": "What does a 5-year MA+30 teacher earn in Jeffco?"}
+    Returns on success:
+      {"extracted": {...}, "result": {...from calculate_salary...}}
+    Returns on ambiguous district:
+      {"extracted": {...}, "disambiguation": {"input", "matches": [...]}}
+    Returns on missing/unknown district:
+      HTTP 404 with a clear message.
+    """
+    extracted = await run_in_threadpool(_extract_salary_params, body.question)
+
+    district_fragment = extracted["district"]
+    if not district_fragment:
+        # Gemini couldn't find a district — not enough info to calculate.
+        raise HTTPException(
+            status_code=400,
+            detail=extracted.get("explanation") or "Please mention a school district in your question.",
+        )
+
+    db = _get_db()
+    matches = await run_in_threadpool(db.fuzzy_match_district, district_fragment)
+
+    if len(matches) == 0:
+        tripwire_fire(
+            "chatbot_no_district_match",
+            f"Chatbot: fuzzy match returned no hits for district fragment {district_fragment!r} (full question: {body.question[:100]!r})",
+            min_interval_s=3600,
+        )
+        raise HTTPException(
+            status_code=404,
+            detail=f"No district found matching {district_fragment!r}. Try the full district name.",
+        )
+
+    if len(matches) > 1:
+        # Ambiguous — let the frontend ask the user to pick.
+        return {
+            "extracted": extracted,
+            "disambiguation": {
+                "input": district_fragment,
+                "matches": matches,
+            },
+        }
+
+    # Unambiguous — fill in the canonical name and run the calc.
+    resolved = matches[0]
+    extracted["district"] = resolved
+
+    calc_body = SalaryCalcRequest(
+        district=resolved,
+        experience=extracted["experience"],
+        lane=extracted["lane"],
+        credits=extracted["credits"],
+        nbct=extracted["nbct"],
+        bilingual=extracted["bilingual"],
+        sped=extracted["sped"],
+        hard_to_fill=extracted["hard_to_fill"],
+    )
+
+    # calculate_salary is sync + DB-bound — run off the event loop.
+    result = await run_in_threadpool(calculate_salary, calc_body)
+    return {"extracted": extracted, "result": result}

@@ -12,9 +12,18 @@ import logging
 import re
 
 from storage.models import JobListing
-from .base import BaseScraper
+from .base import BaseScraper, ScraperBlocked
 
 logger = logging.getLogger(__name__)
+
+# Markers that prove the RedRover RSC page rendered successfully.
+# If we see any of these but parse 0 listings, the page shape has changed
+# (or the site is A/B-testing a new layout) — raise ScraperBlocked so
+# anomaly detection surfaces it instead of a silent zero.
+_RSC_CONTENT_MARKERS = (
+    "SimpleJobPosting",
+    "self.__next_f.push",
+)
 
 
 class RedRoverScraper(BaseScraper):
@@ -30,20 +39,37 @@ class RedRoverScraper(BaseScraper):
     requires_browser = False
 
     def fetch_listings(self) -> list[JobListing]:
+        rsc_rendered_empty = False
         try:
-            listings = self._extract_from_rsc_http()
+            listings, rsc_rendered_empty = self._extract_from_rsc_http_probe()
             if listings:
                 return listings
             logger.warning(f"[{self.district_name}] RSC extraction returned 0")
+        except ScraperBlocked:
+            # Propagate so the orchestrator distinguishes "site blocked us"
+            # from "silent zero" (the 3-run circuit breaker logic).
+            raise
         except Exception as e:
             logger.error(f"[{self.district_name}] RSC extraction failed: {e}")
 
         # Fallback: Playwright for legacy layouts that need JS rendering
         try:
-            return self._extract_with_playwright()
+            dom_listings = self._extract_with_playwright()
+        except ScraperBlocked:
+            raise
         except Exception as e:
             logger.error(f"[{self.district_name}] Playwright fallback failed: {e}")
-            return []
+            dom_listings = []
+
+        # Silent-zero guard: the RSC page clearly rendered (markers present)
+        # but both paths parsed zero. That means the site shape changed —
+        # raise so the anomaly pipeline catches it, don't return a quiet [].
+        if not dom_listings and rsc_rendered_empty:
+            raise ScraperBlocked(
+                f"RedRover RSC rendered but parsed 0 listings for {self.district_name}",
+                status_code=503,
+            )
+        return dom_listings
 
     # ------------------------------------------------------------------
     # Primary: HTTP + RSC parsing
@@ -51,12 +77,24 @@ class RedRoverScraper(BaseScraper):
 
     def _extract_from_rsc_http(self) -> list[JobListing]:
         """Fetch page with requests and parse SimpleJobPosting from RSC data."""
+        listings, _ = self._extract_from_rsc_http_probe()
+        return listings
+
+    def _extract_from_rsc_http_probe(self) -> tuple[list[JobListing], bool]:
+        """Same as _extract_from_rsc_http but also reports whether the page
+        contained RSC content markers. Used by fetch_listings to distinguish
+        "site didn't respond" from "site rendered but parser extracted 0"."""
         resp = self._get(self.base_url)
         html = resp.text
         logger.info(
             f"[{self.district_name}] Fetched {len(html)} bytes from {self.base_url}"
         )
-        return self._parse_rsc(html)
+        listings = self._parse_rsc(html)
+        rendered_empty = (
+            not listings
+            and any(marker in html for marker in _RSC_CONTENT_MARKERS)
+        )
+        return listings, rendered_empty
 
     def _parse_rsc(self, html: str) -> list[JobListing]:
         """Extract job titles and locations from SimpleJobPosting in RSC stream."""
@@ -70,11 +108,15 @@ class RedRoverScraper(BaseScraper):
         joined = "\n".join(chunks)
 
         # Build reference map for SimpleLocation objects.
-        # RSC references look like: XX:{"__typename":"SimpleLocation","id":"...","name":"..."}
-        # and are referenced in postings as "location":"$XX"
+        # RSC refs are emitted as: "<key>:{\"__typename\":\"SimpleLocation\"...}"
+        # In the raw bytes, refs follow a JSON-escaped newline ``\n`` or an
+        # opening quote: ``"16:{\"...`` or ``}\n21:{\"...``. Key is base36
+        # (digits + a-z). We must NOT include the ``n`` of the ``\n`` escape
+        # in the captured key (otherwise `$21` becomes `$n21` and lookups fail).
         loc_refs: dict[str, str] = {}
         for m in re.finditer(
-            r'([0-9a-f]+):\{\\\"__typename\\\":\\\"SimpleLocation\\\",\\\"id\\\":\\\"(\d+)\\\",\\\"name\\\":\\\"(.*?)\\\"',
+            r'(?:^|\\n|[^0-9a-zA-Z\\])([0-9a-z]+):\{\\\"__typename\\\":\\\"SimpleLocation\\\",'
+            r'\\\"id\\\":\\\"(\d+)\\\",\\\"name\\\":\\\"(.*?)\\\"',
             joined,
         ):
             loc_refs[f"${m.group(1)}"] = m.group(3)
@@ -86,9 +128,10 @@ class RedRoverScraper(BaseScraper):
         for m in re.finditer(
             r'\\\"__typename\\\":\\\"SimpleJobPosting\\\"'
             r',\\\"id\\\":\\\"(\d+)\\\"'
-            r',\\\"name\\\":\\\"(.*?)\\\"'
+            r',\\\"name\\\":\\\"((?:[^\\]|\\.)*?)\\\"'
             r'(.*?)(?=\\\"__typename\\\":\\\"SimpleJobPosting\\\"|$)',
             joined,
+            re.DOTALL,
         ):
             job_id = m.group(1)
             title = m.group(2).strip()
@@ -99,22 +142,11 @@ class RedRoverScraper(BaseScraper):
             # Build per-job URL from the posting ID
             job_url = self.base_url.rstrip("/") + "/opening/" + job_id
 
-            # Resolve location: inline object, $ref, or null
-            location = ""
-            posted_date = ""
+            # Resolve location: try each format explicitly, most-specific first.
+            # This is more robust than a single regex with a brittle terminator.
             rest = m.group(3)
-            loc_match = re.search(
-                r'\\\"location\\\":(.*?)(?:,\\\"active)', rest
-            )
-            if loc_match:
-                loc_raw = loc_match.group(1)
-                if "SimpleLocation" in loc_raw:
-                    name_m = re.search(r'\\\"name\\\":\\\"(.*?)\\\"', loc_raw)
-                    if name_m:
-                        location = name_m.group(1)
-                elif loc_raw.startswith('\\"$'):
-                    ref = loc_raw.strip('\\"')
-                    location = loc_refs.get(ref, "")
+            location = self._extract_location(rest, loc_refs)
+            posted_date = ""
 
             # Extract posted date (ISO format or YYYY-MM-DD)
             date_match = re.search(
@@ -147,6 +179,34 @@ class RedRoverScraper(BaseScraper):
             f"[{self.district_name}] RSC extraction found {len(listings)} postings"
         )
         return listings
+
+    @staticmethod
+    def _extract_location(rest: str, loc_refs: dict[str, str]) -> str:
+        """Extract the ``location`` value from a job block, in any of three forms.
+
+        RSC serializes a posting's location as one of:
+          1. ``"location":"$XX"``     — reference to a SimpleLocation defined elsewhere
+          2. ``"location":null``     — no assigned location
+          3. ``"location":{...SimpleLocation...}`` — inline object
+
+        The first match wins. Returns ``""`` when nothing extractable is found.
+        """
+        # 1. $ref form — cheapest, most common
+        ref_m = re.search(r'\\\"location\\\":\\\"(\$[0-9a-z]+)\\\"', rest)
+        if ref_m:
+            return loc_refs.get(ref_m.group(1), "")
+        # 2. null
+        if re.search(r'\\\"location\\\":null', rest):
+            return ""
+        # 3. Inline SimpleLocation — capture the name inside the object.
+        inline_m = re.search(
+            r'\\\"location\\\":\{[^}]{0,400}?\\\"__typename\\\":\\\"SimpleLocation\\\"'
+            r'[^}]{0,400}?\\\"name\\\":\\\"((?:[^\\]|\\.)*?)\\\"',
+            rest,
+        )
+        if inline_m:
+            return inline_m.group(1)
+        return ""
 
     # ------------------------------------------------------------------
     # Fallback: Playwright DOM extraction (legacy/mid-era layouts)

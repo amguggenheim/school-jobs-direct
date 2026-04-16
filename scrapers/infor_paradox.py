@@ -7,7 +7,7 @@ import logging
 import re
 
 from storage.models import JobListing
-from .base import BaseScraper
+from .base import BaseScraper, ScraperBlocked
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +31,9 @@ class InforParadoxScraper(BaseScraper):
             listings = self._try_paradox_api()
             if listings:
                 return listings
+        except ScraperBlocked:
+            # 403/429 must propagate — don't downgrade to a silent fallback.
+            raise
         except Exception as e:
             logger.warning(f"[{self.district_name}] Paradox API failed: {e}")
 
@@ -44,6 +47,8 @@ class InforParadoxScraper(BaseScraper):
                     f"from preload state"
                 )
                 return listings
+        except ScraperBlocked:
+            raise
         except Exception as e:
             logger.warning(f"[{self.district_name}] Preload extraction failed: {e}")
 
@@ -53,12 +58,16 @@ class InforParadoxScraper(BaseScraper):
             api_listings = self._try_api_endpoints(resp.text)
             if api_listings:
                 return api_listings
+        except ScraperBlocked:
+            raise
         except Exception as e:
             logger.warning(f"[{self.district_name}] API endpoint search failed: {e}")
 
         # Third try: use Playwright
         try:
             listings = self._browser_fallback()
+        except ScraperBlocked:
+            raise
         except Exception as e:
             logger.error(f"[{self.district_name}] Browser fallback failed: {e}")
 
@@ -92,6 +101,9 @@ class InforParadoxScraper(BaseScraper):
             try:
                 resp = self._post(api_url, json=post_body, headers=extra_headers)
                 data = self._safe_json(resp)
+            except ScraperBlocked:
+                # 403/429 — don't burn a cookie refresh on a block, just surface it.
+                raise
             except Exception as e:
                 # If the first request fails, the session cookie may be stale.
                 # Re-GET the main page for a fresh cookie and retry once.

@@ -334,7 +334,8 @@ class TestSchoolSpring:
         config = _make_config("Test", "https://test.schoolspring.com/", "schoolspring")
         scraper = SchoolSpringScraper(config, SCRAPING_SETTINGS)
 
-        with patch.object(scraper, "_get", return_value=_mock_response(json_data=empty_resp)):
+        with patch.object(scraper, "_get", return_value=_mock_response(json_data=empty_resp)), \
+             patch.object(scraper, "_fetch_via_playwright", return_value=[]):
             listings = scraper.fetch_listings()
 
         assert len(listings) == 0

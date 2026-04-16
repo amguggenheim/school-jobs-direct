@@ -7,7 +7,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from storage.models import JobListing
-from .base import BaseScraper
+from .base import BaseScraper, ScraperBlocked
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +56,9 @@ class WorkdayScraper(BaseScraper):
                             # Store the working URL so run_scrape can persist it
                             self._redirected_url = f"https://{host}/{alt_site}"
                             break
+                except ScraperBlocked:
+                    # 403/429 on a probe — stop probing; let the caller surface it.
+                    raise
                 except Exception:
                     continue
 
@@ -147,6 +150,9 @@ class WorkdayScraper(BaseScraper):
                 if offset >= total:
                     break
 
+            except ScraperBlocked:
+                # 403/429 — surface as blocked, don't silently return partial results.
+                raise
             except Exception as e:
                 logger.error(f"[{self.district_name}] Workday API error at offset {offset}: {e}")
                 break

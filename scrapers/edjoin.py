@@ -6,7 +6,7 @@ import logging
 from datetime import datetime, timezone
 
 from storage.models import JobListing
-from .base import BaseScraper
+from .base import BaseScraper, ScraperBlocked
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +48,9 @@ class EdJoinScraper(BaseScraper):
         # Visit the page first to establish session cookies
         try:
             self._get(self.base_url)
+        except ScraperBlocked:
+            # 403/429 on the initial page — surface it, don't pretend we scraped.
+            raise
         except Exception as exc:
             logger.error(f"[{self.district_name}] Failed to establish session: {exc}")
             return []
@@ -84,6 +87,9 @@ class EdJoinScraper(BaseScraper):
                     },
                 )
                 data = self._safe_json(resp)
+            except ScraperBlocked:
+                # 403/429 mid-pagination — surface as blocked, not a silent partial.
+                raise
             except Exception as exc:
                 logger.error(f"[{self.district_name}] API request failed (page {page}): {exc}")
                 break

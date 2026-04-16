@@ -74,8 +74,14 @@
   <div class="page-section" style="max-width: 960px; margin: 40px auto; padding: 0 16px;">
     <!-- Tool Selector -->
     <div style="margin-bottom: 24px; text-align: center;">
-      <div class="tool-selector" role="tablist" aria-label="Calculator tools" style="display: inline-flex; background: #f5f0eb; border-radius: 8px; padding: 4px; gap: 4px;">
-        <button id="tool-salary" class="tool-btn tool-active" role="tab" aria-selected="true" aria-controls="salary-calculator-section" onclick="switchTool('salary')" style="padding: 10px 28px; border: none; background: white; border-radius: 6px; cursor: pointer; font-weight: 600; color: #44403c; box-shadow: 0 1px 3px rgba(0,0,0,0.1); transition: all 0.2s; display: flex; align-items: center; gap: 8px;">
+      <div class="tool-selector" role="tablist" aria-label="Calculator tools" style="display: inline-flex; background: #f5f0eb; border-radius: 8px; padding: 4px; gap: 4px; flex-wrap: wrap; justify-content: center;">
+        <button id="tool-ask" class="tool-btn tool-active" role="tab" aria-selected="true" aria-controls="salary-ask-section" onclick="switchTool('ask')" style="padding: 10px 28px; border: none; background: white; border-radius: 6px; cursor: pointer; font-weight: 600; color: #44403c; box-shadow: 0 1px 3px rgba(0,0,0,0.1); transition: all 0.2s; display: flex; align-items: center; gap: 8px;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span class="tool-label-full">Ask</span><span class="tool-label-short" style="display:none;">Ask</span>
+        </button>
+        <button id="tool-salary" class="tool-btn" role="tab" aria-selected="false" aria-controls="salary-calculator-section" onclick="switchTool('salary')" style="padding: 10px 28px; border: none; background: transparent; border-radius: 6px; cursor: pointer; font-weight: 600; color: #6b5c4d; transition: all 0.2s; display: flex; align-items: center; gap: 8px;">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="10"/>
             <path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H6"/>
@@ -105,8 +111,44 @@
 
     <hr style="border: none; border-top: 1px solid #d6cbbf; margin: 0 0 24px;">
 
+    <!-- Ask Section — natural-language salary Q&A -->
+    <div id="salary-ask-section" role="tabpanel" aria-labelledby="tool-ask">
+      <h1 style="color: #241f1c; margin-bottom: 6px; text-align: center;">Ask about Teacher Salaries</h1>
+      <p style="color:#6b5c4d;font-size:14px;margin-bottom:24px;text-align:center;">
+        Ask in plain English — e.g. <em>"What does a 5-year MA+30 teacher earn in Jeffco?"</em>
+      </p>
+
+      <div class="salary-wizard" style="max-width: 640px; margin: 0 auto;">
+        <div class="form-group">
+          <label for="ask-question" style="font-weight:600;color:#332e2a;">Your question</label>
+          <textarea id="ask-question" rows="3" maxlength="500" class="form-control"
+            placeholder="What does a starting teacher with a master's earn in Cherry Creek?"
+            style="resize:vertical;"></textarea>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
+            <span id="ask-char-count" style="font-size:12px;color:#8c7a64;">0 / 500</span>
+            <button class="btn btn-primary" onclick="askSalary()" id="ask-submit" style="min-width:140px;">Ask</button>
+          </div>
+        </div>
+
+        <div style="margin-top:10px;">
+          <div style="font-size:12px;color:#6b5c4d;margin-bottom:8px;">Try one:</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <span class="chip chip-option" onclick="useAskExample(this)">Starting BA teacher in Denver Public Schools</span>
+            <span class="chip chip-option" onclick="useAskExample(this)">10-year MA+30 teacher in Cherry Creek</span>
+            <span class="chip chip-option" onclick="useAskExample(this)">NBCT bilingual teacher in Jeffco with 5 years</span>
+            <span class="chip chip-option" onclick="useAskExample(this)">Master's with SpEd endorsement in Aurora, 3 years</span>
+          </div>
+        </div>
+
+        <div id="ask-status" style="margin-top:20px;min-height:24px;color:#6b5c4d;font-size:14px;"></div>
+        <div id="ask-extracted" style="margin-top:12px;"></div>
+        <div id="ask-disambig" style="margin-top:16px;"></div>
+        <div id="ask-results" style="margin-top:16px;"></div>
+      </div>
+    </div>
+
     <!-- Salary Calculator Section -->
-    <div id="salary-calculator-section" role="tabpanel" aria-labelledby="tool-salary">
+    <div id="salary-calculator-section" role="tabpanel" aria-labelledby="tool-salary" style="display:none;">
       <h1 style="color: #241f1c; margin-bottom: 6px; text-align: center;">Teacher Salary Calculator</h1>
       <p style="color:#6b5c4d;font-size:14px;margin-bottom:28px;text-align:center;">Official 2025–26 schedules · Experience + lane + credential stipends · Estimates only — confirm with HR.</p>
 
@@ -634,8 +676,9 @@
 
     // Tool Switcher
     function switchTool(tool) {
-      const btns = ['tool-salary', 'tool-roi', 'tool-nbct'];
+      const btns = ['tool-ask', 'tool-salary', 'tool-roi', 'tool-nbct'];
       const sections = {
+        ask: 'salary-ask-section',
         salary: 'salary-calculator-section',
         roi: 'lane-roi-section',
         nbct: 'nbct-calculator-section'
@@ -678,6 +721,137 @@
         document.getElementById('roi-step-1').style.display = 'block';
       }
     }
+
+    // ----------------------------------------------------------------
+    // Ask (natural-language salary Q&A)
+    // ----------------------------------------------------------------
+    function _askEsc(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function useAskExample(el) {
+      const ta = document.getElementById('ask-question');
+      ta.value = el.textContent.trim();
+      ta.dispatchEvent(new Event('input'));
+      ta.focus();
+    }
+
+    function _renderExtracted(extracted) {
+      if (!extracted) return '';
+      const pill = (label, value) =>
+        `<span style="display:inline-block;background:#f5f0eb;border:1px solid #d6cbbf;color:#44403c;border-radius:999px;padding:4px 10px;font-size:12px;margin:0 6px 6px 0;"><strong>${_askEsc(label)}:</strong> ${_askEsc(value)}</span>`;
+      const parts = [];
+      if (extracted.district) parts.push(pill('District', extracted.district));
+      if (extracted.lane) parts.push(pill('Lane', extracted.lane));
+      parts.push(pill('Experience', (extracted.experience || 0) + ' yrs'));
+      if (extracted.credits != null) parts.push(pill('Credits', extracted.credits));
+      ['nbct','bilingual','sped','hard_to_fill'].forEach(k => {
+        if (extracted[k]) parts.push(pill(k.replace('_',' '), 'yes'));
+      });
+      return `
+        <div style="background:#faf8f5;border:1px solid #e5ddd0;border-radius:8px;padding:12px 16px;">
+          <div style="font-size:12px;color:#8c7a64;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:6px;">What I understood</div>
+          <div>${parts.join('')}</div>
+          ${extracted.explanation ? `<div style="margin-top:6px;font-size:13px;color:#6b5c4d;">${_askEsc(extracted.explanation)}</div>` : ''}
+        </div>`;
+    }
+
+    async function askSalary() {
+      const ta = document.getElementById('ask-question');
+      const status = document.getElementById('ask-status');
+      const extractedDiv = document.getElementById('ask-extracted');
+      const disambigDiv = document.getElementById('ask-disambig');
+      const resultsDiv = document.getElementById('ask-results');
+      const submitBtn = document.getElementById('ask-submit');
+
+      const question = (ta.value || '').trim();
+      extractedDiv.innerHTML = '';
+      disambigDiv.innerHTML = '';
+      resultsDiv.innerHTML = '';
+
+      if (!question) {
+        status.textContent = 'Type a question first.';
+        ta.focus();
+        return;
+      }
+
+      status.textContent = 'Thinking…';
+      submitBtn.disabled = true;
+      try {
+        const resp = await fetch('/api/salary-ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question })
+        });
+        const data = await resp.json().catch(() => ({}));
+
+        if (!resp.ok) {
+          const detail = data && data.detail ? data.detail : `Request failed (${resp.status}).`;
+          status.innerHTML = `<span style="color:#b45309;">${_askEsc(detail)}</span>`;
+          return;
+        }
+
+        status.textContent = '';
+        if (data.extracted) extractedDiv.innerHTML = _renderExtracted(data.extracted);
+
+        if (data.disambiguation) {
+          const matches = data.disambiguation.matches || [];
+          const btns = matches.map(m =>
+            `<button class="btn btn-outline" style="margin:4px;" onclick="askAgainWith(${JSON.stringify(m).replace(/"/g, '&quot;')})">${_askEsc(m)}</button>`
+          ).join('');
+          disambigDiv.innerHTML = `
+            <div style="background:#fff7ed;border:1px solid #fdba74;border-radius:8px;padding:12px 16px;">
+              <div style="color:#9a3412;font-weight:600;margin-bottom:6px;">Which district did you mean?</div>
+              <div>${btns}</div>
+            </div>`;
+          return;
+        }
+
+        if (data.result) {
+          // Re-use the existing single-district results renderer.
+          const savedTarget = document.getElementById('salary-results');
+          document.getElementById('salary-results').id = 'salary-results-single-hidden';
+          const tempDiv = document.createElement('div');
+          tempDiv.id = 'salary-results';
+          resultsDiv.appendChild(tempDiv);
+          try {
+            displayResults(data.result);
+          } finally {
+            tempDiv.id = 'ask-results-inner';
+            savedTarget.id = 'salary-results';
+          }
+        }
+      } catch (err) {
+        console.error('Ask failed:', err);
+        status.innerHTML = `<span style="color:#b45309;">Something went wrong. Please try again.</span>`;
+      } finally {
+        submitBtn.disabled = false;
+      }
+    }
+
+    function askAgainWith(districtName) {
+      // Re-ask by appending the chosen district to the question for unambiguous resolution.
+      const ta = document.getElementById('ask-question');
+      const base = (ta.value || '').trim().replace(/\s+in\s+[^?]*\??\s*$/i, '');
+      ta.value = `${base} in ${districtName}`;
+      askSalary();
+    }
+
+    // Live char counter
+    document.addEventListener('DOMContentLoaded', function () {
+      const ta = document.getElementById('ask-question');
+      const counter = document.getElementById('ask-char-count');
+      if (ta && counter) {
+        const update = () => { counter.textContent = `${ta.value.length} / 500`; };
+        ta.addEventListener('input', update);
+        ta.addEventListener('keydown', function (e) {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); askSalary(); }
+        });
+        update();
+      }
+    });
 
     // Degree ROI Calculator Functions
     const LANE_PATHS = {

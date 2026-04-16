@@ -10,7 +10,7 @@ import logging
 from urllib.parse import urlparse
 
 from storage.models import JobListing
-from .base import BaseScraper
+from .base import BaseScraper, ScraperBlocked
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +108,9 @@ class OracleHCMScraper(BaseScraper):
                             if new_url != self.base_url:
                                 self._redirected_url = new_url
                             break
+                except ScraperBlocked:
+                    # 403/429 on a probe — stop probing; let the caller surface it.
+                    raise
                 except Exception:
                     continue
 
@@ -139,6 +142,9 @@ class OracleHCMScraper(BaseScraper):
             try:
                 resp = self._get(api_base, params=params)
                 data = self._safe_json(resp)
+            except ScraperBlocked:
+                # 403/429 — surface as blocked, don't silently return partial results.
+                raise
             except Exception as exc:
                 logger.error(f"[{self.district_name}] API request failed at offset {offset}: {exc}")
                 break

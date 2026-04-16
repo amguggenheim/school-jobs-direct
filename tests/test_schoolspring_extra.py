@@ -37,7 +37,8 @@ class TestSchoolSpringErrors:
     def test_api_request_exception(self):
         from scrapers.schoolspring import SchoolSpringScraper
         scraper = SchoolSpringScraper(_make_config("Test", "https://test.schoolspring.com/"), SCRAPING_SETTINGS)
-        with patch.object(scraper, "_get", side_effect=Exception("timeout")):
+        with patch.object(scraper, "_get", side_effect=Exception("timeout")), \
+             patch.object(scraper, "_fetch_via_playwright", return_value=[]):
             listings = scraper.fetch_listings()
         assert listings == []
 
@@ -45,7 +46,8 @@ class TestSchoolSpringErrors:
         from scrapers.schoolspring import SchoolSpringScraper
         scraper = SchoolSpringScraper(_make_config("Test", "https://test.schoolspring.com/"), SCRAPING_SETTINGS)
         resp = _mock_resp({"success": False, "message": "rate limited"})
-        with patch.object(scraper, "_get", return_value=resp):
+        with patch.object(scraper, "_get", return_value=resp), \
+             patch.object(scraper, "_fetch_via_playwright", return_value=[]):
             listings = scraper.fetch_listings()
         assert listings == []
 
@@ -55,7 +57,8 @@ class TestSchoolSpringErrors:
         resp = _mock_resp("not a dict")
         # _safe_json returns a string, not dict
         with patch.object(scraper, "_get", return_value=resp), \
-             patch.object(scraper, "_safe_json", return_value="unexpected"):
+             patch.object(scraper, "_safe_json", return_value="unexpected"), \
+             patch.object(scraper, "_fetch_via_playwright", return_value=[]):
             listings = scraper.fetch_listings()
         assert listings == []
 
@@ -63,7 +66,8 @@ class TestSchoolSpringErrors:
         from scrapers.schoolspring import SchoolSpringScraper
         scraper = SchoolSpringScraper(_make_config("Test", "https://test.schoolspring.com/"), SCRAPING_SETTINGS)
         resp = _mock_resp({"success": True, "value": "not a dict"})
-        with patch.object(scraper, "_get", return_value=resp):
+        with patch.object(scraper, "_get", return_value=resp), \
+             patch.object(scraper, "_fetch_via_playwright", return_value=[]):
             listings = scraper.fetch_listings()
         assert listings == []
 
@@ -74,7 +78,8 @@ class TestSchoolSpringErrors:
             {"jobId": "1", "title": "", "location": "Denver"},
             {"jobId": "2", "title": "   ", "location": "Denver"},
         ]}})
-        with patch.object(scraper, "_get", return_value=resp):
+        with patch.object(scraper, "_get", return_value=resp), \
+             patch.object(scraper, "_fetch_via_playwright", return_value=[]):
             listings = scraper.fetch_listings()
         assert listings == []
 

@@ -7,7 +7,7 @@ import re
 import time
 
 from storage.models import JobListing
-from .base import BaseScraper
+from .base import BaseScraper, ScraperBlocked
 
 logger = logging.getLogger(__name__)
 
@@ -15,6 +15,11 @@ _MAX_PAGES = 100  # Safety cap to prevent runaway pagination
 _MAX_FRAMES = 5   # Cap iframe iteration to prevent resource exhaustion
 _NAV_TIMEOUT = 60000
 _IDLE_WAIT_MS = 4000  # replaced several hardcoded 5000/6000 waits
+
+# Markers that indicate a PeopleSoft career site rendered successfully —
+# used by the silent-zero guard so "scrape ran, parsed nothing" becomes
+# ScraperBlocked (caught by anomaly) instead of a quiet zero (3-run circuit).
+_CONTENT_MARKERS = ("HRS_APP_SCHJOB", "psc_label_search", "Search Jobs", "View All Jobs")
 
 # PeopleSoft career site URLs
 PEOPLESOFT_CONFIGS = {
@@ -59,9 +64,14 @@ class BrowserScraper(BaseScraper):
         listings = []
         shared = self._get_browser()
 
+        # Let ScraperBlocked propagate — the orchestrator distinguishes it
+        # from generic errors (needs_repair vs silent zero). Only swallow
+        # unexpected exceptions (matches the AppliTrack hardening pattern).
         if shared:
             try:
                 listings = self._scrape_with_browser(shared, jobs_url)
+            except ScraperBlocked:
+                raise
             except Exception as e:
                 logger.error(f"[{self.district_name}] Browser scraper failed: {e}")
         else:
@@ -72,6 +82,8 @@ class BrowserScraper(BaseScraper):
                         listings = self._scrape_with_browser(browser, jobs_url)
                     finally:
                         browser.close()
+            except ScraperBlocked:
+                raise
             except Exception as e:
                 logger.error(f"[{self.district_name}] Browser scraper failed: {e}")
 
@@ -84,6 +96,7 @@ class BrowserScraper(BaseScraper):
         PeopleSoft is flaky — retries up to 3 times with fresh contexts.
         Each attempt gets a clean session (new cookies, no stale state).
         """
+        saw_content_markers = False
         for attempt in range(3):
             context = self._new_context(browser)
             try:
@@ -96,6 +109,17 @@ class BrowserScraper(BaseScraper):
                 if listings:
                     return listings
 
+                # Page-content sniff: if any of the PeopleSoft career-site
+                # markers rendered, the scrape HIT the right site but the
+                # parser extracted nothing — treat as blocked rather than
+                # a silent zero (matches AppliTrack's hardening).
+                try:
+                    page_text = page.content() or ""
+                    if any(marker in page_text for marker in _CONTENT_MARKERS):
+                        saw_content_markers = True
+                except Exception:
+                    pass
+
                 logger.info("[%s] Attempt %d/3 got 0 jobs", self.district_name, attempt + 1)
             finally:
                 self._safe_close_context(context)
@@ -104,6 +128,11 @@ class BrowserScraper(BaseScraper):
             if attempt < 2:
                 time.sleep(5)
 
+        if saw_content_markers:
+            raise ScraperBlocked(
+                f"PeopleSoft rendered but 0 listings parsed across 3 attempts",
+                status_code=503,
+            )
         return []
 
     def _get_content_frame(self, page):

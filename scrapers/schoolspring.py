@@ -8,7 +8,7 @@ import time
 from urllib.parse import urlparse
 
 from storage.models import JobListing
-from .base import BaseScraper
+from .base import BaseScraper, ScraperBlocked
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,8 @@ class SchoolSpringScraper(BaseScraper):
     requires_browser = False
 
     def fetch_listings(self) -> list[JobListing]:
-        # Try the REST API first — it's fast and lightweight
+        # Try the REST API first — it's fast and lightweight.
+        # _fetch_via_api raises ScraperBlocked on 403/429; propagate.
         listings = self._fetch_via_api()
         if listings:
             return listings
@@ -54,6 +55,8 @@ class SchoolSpringScraper(BaseScraper):
         )
         try:
             return self._fetch_via_playwright()
+        except ScraperBlocked:
+            raise
         except Exception as e:
             logger.error(
                 "[%s] SchoolSpring Playwright fallback failed: %s",
@@ -99,6 +102,9 @@ class SchoolSpringScraper(BaseScraper):
             try:
                 resp = self._get(JOBS_API, params=params)
                 data = self._safe_json(resp)
+            except ScraperBlocked:
+                # 403/429 must propagate — don't swallow as a silent zero.
+                raise
             except Exception as e:
                 logger.error(
                     f"[{self.district_name}] SchoolSpring API request failed: {e}"

@@ -1,5 +1,48 @@
 // Salary Calculator Wizard Logic
 
+// Escape untrusted strings before inserting into innerHTML templates.
+// District names flow from PDF → Gemini → DB → here; a bad PDF could inject markup.
+function _esc(s) {
+  if (s == null) return '';
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// `h` is a tagged template that auto-escapes every interpolation. Use it
+// instead of plain backticks when building HTML from server data:
+//
+//   el.innerHTML = h`<td>${r.district}</td>`;        // escaped, safe
+//   el.innerHTML = h`<td>${_raw('<b>Safe</b>')}</td>`; // opt-in raw for
+//                                                       pre-built fragments
+//
+// Existing templates in this file use explicit _esc() calls instead of `h`;
+// prefer `h` for new rendering code so escaping is default-on.
+const _RAW = Symbol('raw');
+function _raw(s) { return { [_RAW]: String(s == null ? '' : s) }; }
+function h(strings, ...values) {
+  let out = strings[0];
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    if (v && typeof v === 'object' && _RAW in v) {
+      out += v[_RAW];
+    } else if (Array.isArray(v)) {
+      // Arrays join without separator — matches native template-literal behavior
+      // but escapes each non-_raw element individually.
+      out += v.map(item =>
+        item && typeof item === 'object' && _RAW in item ? item[_RAW] : _esc(item)
+      ).join('');
+    } else {
+      out += _esc(v);
+    }
+    out += strings[i + 1];
+  }
+  return out;
+}
+
 // Single listener to close all tooltip popups on click-away or Escape
 (function() {
   const _popupIds = ['_salary-info-popup', '_notes-popup', '_nocba-popup', '_coli-popup'];
@@ -490,7 +533,7 @@ function displayResults(result) {
   let html = `
     <div style="background: #f9f9f8; border: 2px solid #c4b8a8; box-shadow: 0 4px 16px rgba(36,31,28,0.10); padding: clamp(20px, 4vw, 32px); border-radius: 10px; margin-bottom: 20px; text-align: center;">
       <div style="margin-bottom: 10px; font-family: 'Playfair Display', Georgia, serif; font-size: 1.35rem; font-weight: 700; color: #332e2a; letter-spacing: -0.01em;">One<span style="color: #3a5a78;">Board</span></div>
-      <div style="font-size: clamp(12px, 3vw, 14px); color: #8c7a64; margin-bottom: 6px; word-break: break-word;">${result.district}${result.no_cba ? '<span onclick="event.stopPropagation();_showNoCbaTooltip(event)" style="cursor:pointer;color:#d97706;font-size:22px;margin-left:4px;font-weight:700;user-select:none;vertical-align:middle;line-height:0;" title="No step-by-step salary progression">*</span>' : ''}</div>
+      <div style="font-size: clamp(12px, 3vw, 14px); color: #8c7a64; margin-bottom: 6px; word-break: break-word;">${_esc(result.district)}${result.no_cba ? '<span onclick="event.stopPropagation();_showNoCbaTooltip(event)" style="cursor:pointer;color:#d97706;font-size:22px;margin-left:4px;font-weight:700;user-select:none;vertical-align:middle;line-height:0;" title="No step-by-step salary progression">*</span>' : ''}</div>
       ${result.no_cba
         ? `<div style="font-size:12px;color:#92400e;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Entry-Level Placement</div>
            <div style="font-size: clamp(28px, 9vw, 44px); font-weight: 700; margin-bottom: 2px; line-height: 1.1; color: #332e2a;">$${result.base_salary.toLocaleString()}</div>
@@ -511,7 +554,7 @@ function displayResults(result) {
         </tr>
         <tr style="border-bottom: 1px solid #d6cbbf;">
           <td style="padding: 12px 0; color: #56493c;">Education Lane</td>
-          <td style="padding: 12px 0; text-align: right;">${result.lane}</td>
+          <td style="padding: 12px 0; text-align: right;">${_esc(result.lane)}</td>
         </tr>
   `;
 
@@ -625,7 +668,7 @@ function displayResults(result) {
 
   html += `
     <div style="font-size: 13px; color: #6b5c4d; font-style: italic;">
-      Based on the ${result.school_year} salary schedule. Always verify with the district's HR department.
+      Based on the ${_esc(result.school_year)} salary schedule. Always verify with the district's HR department.
     </div>
   `;
 
@@ -646,7 +689,7 @@ function _buildColiComparisonSection(results) {
     const pct = Math.abs(r.coli_index - 100);
     const tag = pct === 0 ? 'baseline' : `${pct}% ${diff} than Denver`;
     return `<tr style="border-bottom:1px solid #d6cbbf;">
-      <td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;">${r.district}</td>
+      <td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;">${_esc(r.district)}</td>
       <td style="padding:8px 12px;font-size:13px;color:#332e2a;text-align:right;font-weight:600;">$${r.total_salary.toLocaleString()}</td>
       <td style="padding:8px 12px;font-size:13px;color:#332e2a;text-align:right;font-weight:600;">$${r.adjusted_salary.toLocaleString()}</td>
       <td style="padding:8px 12px;font-size:11px;color:#8c7a64;">${tag}</td>
@@ -725,12 +768,12 @@ async function displayComparisonResults(results) {
           <div style="background: #e8f2ec; border: 1px solid #7daa8e; padding: clamp(6px, 2vw, 12px); border-radius: 8px; box-sizing: border-box;">
             <div style="font-size: 10px; color: #3a6b4e; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Highest</div>
             <div style="font-size: clamp(14px, 4.5vw, 20px); font-weight: 700; margin-bottom: 2px; color: #241f1c;">$${highest.toLocaleString()}</div>
-            <div style="font-size: 12px; color: #5a8c6a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${results[0].district}</div>
+            <div style="font-size: 12px; color: #5a8c6a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${_esc(results[0].district)}</div>
           </div>
           <div style="background: #f5f0eb; border: 1px solid #ddd5c8; padding: clamp(6px, 2vw, 12px); border-radius: 8px; box-sizing: border-box;">
             <div style="font-size: 10px; color: #b0a492; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">Lowest</div>
             <div style="font-size: clamp(14px, 4.5vw, 20px); font-weight: 700; margin-bottom: 2px; color: #8c7a64;">$${lowest.toLocaleString()}</div>
-            <div style="font-size: 12px; color: #a89880; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${results[results.length - 1].district}</div>
+            <div style="font-size: 12px; color: #a89880; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${_esc(results[results.length - 1].district)}</div>
           </div>
         </div>
       </div>
@@ -753,20 +796,20 @@ async function displayComparisonResults(results) {
     html += `
       <div class="cg-row" style="background: ${bgColor}; border-bottom: 1px solid #c4b8a8;">
         <div class="cg-district">
-          ${result.district}${result.no_cba ? '<span onclick="event.stopPropagation();_showNoCbaTooltip(event)" style="cursor:pointer;color:#d97706;font-size:22px;margin-left:4px;font-weight:700;user-select:none;vertical-align:middle;line-height:0;" title="This district does not publish step-by-step salary progression.">*</span>' : ''}
+          ${_esc(result.district)}${result.no_cba ? '<span onclick="event.stopPropagation();_showNoCbaTooltip(event)" style="cursor:pointer;color:#d97706;font-size:22px;margin-left:4px;font-weight:700;user-select:none;vertical-align:middle;line-height:0;" title="This district does not publish step-by-step salary progression.">*</span>' : ''}
           ${isHighest ? '<span style="color: #3a6b4e; font-size: 11px; margin-left: 6px; font-weight: 600;">Highest</span>' : ''}
           ${isLowest && results.length >= 2 ? '<span style="color: #8c7a64; font-size: 11px; margin-left: 6px; font-weight: 600;">Lowest</span>' : ''}
           ${result.signon_bonuses && result.signon_bonuses.length > 0
-            ? `<div style="font-size: 11px; color: #d97706; margin-top: 2px;">⭐ ${result.signon_bonuses.map(b => `$${b.amount.toLocaleString()} ${b.name}`).join(' · ')} (one-time)</div>`
+            ? `<div style="font-size: 11px; color: #d97706; margin-top: 2px;">⭐ ${result.signon_bonuses.map(b => `$${b.amount.toLocaleString()} ${_esc(b.name)}`).join(' · ')} (one-time)</div>`
             : ''}
           <div class="cg-mobile-detail" style="font-size: 12px; font-weight: 400; margin-top: 4px; color: #6b5c4d;">
-            ${result.credited_experience} yrs • ${result.lane}
+            ${result.credited_experience} yrs • ${_esc(result.lane)}
           </div>
         </div>
         <div class="cg-salary">
           $${result.total_salary.toLocaleString()}
           ${result.stipends && result.stipends.length > 0
-            ? `<div style="font-size: 11px; font-weight: 400; color: #6b5c4d; margin-top: 2px; line-height: 1.4;">${result.stipends.map(s => `+$${s.amount.toLocaleString()} ${s.name}`).join('<br>')}</div>`
+            ? `<div style="font-size: 11px; font-weight: 400; color: #6b5c4d; margin-top: 2px; line-height: 1.4;">${result.stipends.map(s => `+$${s.amount.toLocaleString()} ${_esc(s.name)}`).join('<br>')}</div>`
             : ''}
           <div class="cg-mobile-detail" style="font-size: 12px; font-weight: 400; margin-top: 3px; color: #6b5c4d;">
             Base: $${result.base_salary.toLocaleString()}
@@ -779,7 +822,7 @@ async function displayComparisonResults(results) {
           ${result.credited_experience} yrs${result.notes ? ` <span onclick="showNotesTooltip(event, ${JSON.stringify(result.notes).replace(/"/g, '&quot;')})" style="cursor:pointer;color:#8c7a64;font-size:11px;user-select:none;" title="Placement note">ℹ</span>` : ''}
         </div>
         <div class="cg-lane cg-desktop-only" style="text-align: center; color: #6b5c4d; font-size: 14px;">
-          ${result.lane}
+          ${_esc(result.lane)}
         </div>
       </div>
     `;
@@ -809,7 +852,7 @@ async function displayComparisonResults(results) {
         const recur = b.recurring === false ? ' (one-time)' : '/yr';
         return `After ${thresh} yrs: +${typ}${recur}`;
       }).join(' · ');
-      return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;border-bottom:1px solid #d6cbbf;">${r.district}</td><td style="padding:8px 12px;font-size:13px;color:#56493c;white-space:pre-line;border-bottom:1px solid #d6cbbf;">${text}</td></tr>`;
+      return `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;border-bottom:1px solid #d6cbbf;">${_esc(r.district)}</td><td style="padding:8px 12px;font-size:13px;color:#56493c;white-space:pre-line;border-bottom:1px solid #d6cbbf;">${_esc(text)}</td></tr>`;
     }).join('');
     longevitySection = `
       <div style="background:#f9f9f8;border:2px solid #c4b8a8;border-radius:10px;overflow:hidden;box-shadow:0 4px 16px rgba(36,31,28,0.10);box-sizing:border-box;max-width:100%;">
@@ -834,7 +877,7 @@ async function displayComparisonResults(results) {
   let furtherIncentivesSection = '';
   if (districtsWithFI.length > 0) {
     const fiRows = districtsWithFI.map(r =>
-      `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;border-bottom:1px solid #d6cbbf;">${r.district}</td><td style="padding:8px 12px;font-size:13px;color:#56493c;white-space:pre-line;border-bottom:1px solid #d6cbbf;">${r.further_incentives_notes.trim()}</td></tr>`
+      `<tr><td style="padding:8px 12px;font-weight:600;font-size:13px;color:#56493c;border-bottom:1px solid #d6cbbf;">${_esc(r.district)}</td><td style="padding:8px 12px;font-size:13px;color:#56493c;white-space:pre-line;border-bottom:1px solid #d6cbbf;">${_esc(r.further_incentives_notes.trim())}</td></tr>`
     ).join('');
     furtherIncentivesSection = `
       <div style="background:#f9f9f8;border:2px solid #c4b8a8;border-radius:10px;overflow:hidden;box-shadow:0 4px 16px rgba(36,31,28,0.10);box-sizing:border-box;max-width:100%;">
