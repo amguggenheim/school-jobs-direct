@@ -621,7 +621,7 @@ class PostgresDB:
                     "%audiology assistant%", "%title ix - nondiscrimination%",
                     # 2026-04-15: pre-approved hourly workers, food-mgmt services, contractors
                     "%food management%", "%activity worker%", "%event worker%",
-                    "%contractor%"]:
+                    "%contractor%", "%facilities director%"]:
             cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE %s", (pat,))
             if cur.rowcount:
                 logger.info("Deactivated %d job(s) matching exclusion pattern '%s'.", cur.rowcount, pat)
