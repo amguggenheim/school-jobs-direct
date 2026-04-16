@@ -94,15 +94,15 @@ def _send_personal_slack_alerts() -> None:
         if not metro_districts:
             return
 
-        # Find new jobs in the last 24h
-        one_day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+        # Find jobs from the last 14 days
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=14)).isoformat()
 
         # Query 1: Secondary ELA jobs
         ela_jobs = db.get_all_jobs(
             categories=["secondary"],
             search="english",
             region_districts=metro_districts,
-            since=one_day_ago,
+            since=cutoff,
         )
 
         # Also catch "language arts" and "ela" in case synonym expansion
@@ -113,7 +113,7 @@ def _send_personal_slack_alerts() -> None:
                 categories=["secondary"],
                 search=term,
                 region_districts=metro_districts,
-                since=one_day_ago,
+                since=cutoff,
             )
             seen_ids = {j.get("job_id") or j.get("id") for j in ela_jobs}
             ela_jobs.extend(j for j in extra if (j.get("job_id") or j.get("id")) not in seen_ids)
@@ -124,7 +124,7 @@ def _send_personal_slack_alerts() -> None:
             jobs = db.get_all_jobs(
                 categories=[cat],
                 region_districts=metro_districts,
-                since=one_day_ago,
+                since=cutoff,
             )
             seen_ids = {j.get("job_id") or j.get("id") for j in admin_jobs}
             admin_jobs.extend(j for j in jobs if (j.get("job_id") or j.get("id")) not in seen_ids)
@@ -132,28 +132,33 @@ def _send_personal_slack_alerts() -> None:
         if not ela_jobs and not admin_jobs:
             return
 
+        def _fmt_job(j):
+            title = j.get("title", "?")
+            dist = j.get("district", "?")
+            url = j.get("url", "")
+            posted = j.get("posted_date") or j.get("first_seen") or ""
+            if posted:
+                # Show just the date portion
+                posted = posted[:10]
+                return f"  • <{url}|{title}> — {dist} ({posted})"
+            return f"  • <{url}|{title}> — {dist}"
+
         lines = []
         if ela_jobs:
             lines.append(f"*ELA/English ({len(ela_jobs)}):*")
-            for j in ela_jobs[:10]:
-                title = j.get("title", "?")
-                dist = j.get("district", "?")
-                url = j.get("url", "")
-                lines.append(f"  • <{url}|{title}> — {dist}")
-            if len(ela_jobs) > 10:
-                lines.append(f"  _...and {len(ela_jobs) - 10} more_")
+            for j in ela_jobs[:15]:
+                lines.append(_fmt_job(j))
+            if len(ela_jobs) > 15:
+                lines.append(f"  _...and {len(ela_jobs) - 15} more_")
 
         if admin_jobs:
             lines.append(f"*Admin ({len(admin_jobs)}):*")
-            for j in admin_jobs[:10]:
-                title = j.get("title", "?")
-                dist = j.get("district", "?")
-                url = j.get("url", "")
-                lines.append(f"  • <{url}|{title}> — {dist}")
-            if len(admin_jobs) > 10:
-                lines.append(f"  _...and {len(admin_jobs) - 10} more_")
+            for j in admin_jobs[:15]:
+                lines.append(_fmt_job(j))
+            if len(admin_jobs) > 15:
+                lines.append(f"  _...and {len(admin_jobs) - 15} more_")
 
-        _slack(":briefcase: *Denver Metro Job Alert*\n" + "\n".join(lines))
+        _slack(":briefcase: *Denver Metro Job Alert (14d)*\n" + "\n".join(lines))
     except Exception as exc:
         logger.warning("Personal Slack job alert failed: %s", exc)
 
