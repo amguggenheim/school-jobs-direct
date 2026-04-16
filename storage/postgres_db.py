@@ -227,6 +227,17 @@ CREATE TABLE IF NOT EXISTS gemini_spend_monthly (
     updated_at  TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+-- Dismissed missing-location entries. When an admin reviews a job that has
+-- no location and decides it's fine (e.g., district-wide role, excluded job
+-- that shows up pre-categorization), they dismiss it here so it stops
+-- counting against the missing-location badge.
+CREATE TABLE IF NOT EXISTS dismissed_missing_locations (
+    district    TEXT NOT NULL,
+    title_lower TEXT NOT NULL,
+    dismissed_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (district, title_lower)
+);
+
 CREATE TABLE IF NOT EXISTS location_inferences (
     district     TEXT NOT NULL,
     title_lower  TEXT NOT NULL,
@@ -3033,6 +3044,27 @@ class PostgresDB:
                 """,
                 (month, float(usd), bool(alert_sent)),
             )
+
+    # ------------------------------------------------------------------
+    # Dismissed missing-location entries
+    # ------------------------------------------------------------------
+
+    def dismiss_missing_location(self, district: str, title: str) -> None:
+        with self._cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO dismissed_missing_locations (district, title_lower)
+                VALUES (%s, %s)
+                ON CONFLICT DO NOTHING
+                """,
+                (district, title.lower()),
+            )
+
+    def get_dismissed_missing_locations(self) -> set:
+        """Return set of (district, title_lower) pairs that are dismissed."""
+        with self._cursor() as cur:
+            cur.execute("SELECT district, title_lower FROM dismissed_missing_locations")
+            return {(row[0], row[1]) for row in cur.fetchall()}
 
     def save_scrape_summary(self, data: dict) -> None:
         """Persist the latest scrape result summary as JSON, replacing any previous."""

@@ -1123,7 +1123,7 @@ function renderScrape(data) {
     document.getElementById('district-health-body').innerHTML = `
       <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
       <table style="min-width:520px;">
-        <thead><tr><th>District</th><th>Jobs</th><th title="When a never-before-seen listing was last found. Districts post in cycles — 10-30d gaps are normal.">Last New Job</th><th>24h Δ</th><th>Uptime</th><th>Status</th><th>Actions</th></tr></thead>
+        <thead><tr><th>District</th><th>Region</th><th>Jobs</th><th title="When a never-before-seen listing was last found. Districts post in cycles — 10-30d gaps are normal.">Last New Job</th><th>24h Δ</th><th>Uptime</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       </div>`;
@@ -1146,9 +1146,10 @@ function renderScrape(data) {
       `<span style="display:inline-block;margin:2px 6px 2px 0;padding:2px 8px;background:#f5f0eb;border:1px solid #d4c8b8;border-radius:12px;font-size:12px;"><strong>${esc(d)}</strong>: ${byDistrict[d]}</span>`
     ).join('');
 
-    const rows = missing.map(j => `<tr>
+    const rows = missing.map(j => `<tr id="mloc-${esc(j.district)}-${esc(j.title).replace(/[^a-zA-Z0-9]/g,'_')}">
       <td>${esc(j.title)}</td>
       <td>${esc(j.district)}</td>
+      <td><button class="rescrape-btn" style="font-size:11px;padding:2px 8px;" onclick="dismissMissingLocation('${esc(j.district).replace(/'/g,"\\'")}','${esc(j.title).replace(/'/g,"\\'")}', this)" title="Dismiss — stop counting this entry">✕</button></td>
     </tr>`).join('');
     document.getElementById('missing-locations-body').innerHTML = `
       <div style="margin-bottom:12px;padding:10px;background:#fafafa;border:1px solid #ede5db;border-radius:6px;">
@@ -1157,7 +1158,7 @@ function renderScrape(data) {
       </div>
       <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
       <table style="min-width:320px;">
-        <thead><tr><th>Title</th><th>District</th></tr></thead>
+        <thead><tr><th>Title</th><th>District</th><th></th></tr></thead>
         <tbody>${rows}</tbody>
       </table></div>`;
   }
@@ -1376,8 +1377,10 @@ function buildDistrictRow(d) {
   const toggleId = `toggle-${safeName.replace(/[^a-zA-Z0-9]/g, '_')}`;
   const toggleBtn = _buildToggleHtml(safeName, isOffline, toggleId);
 
+  const regionShort = (d.region || '').replace(' Colorado', '').replace('Northern ', 'N. ');
   return `<tr data-district="${safeName}" data-error="${esc(d.error || '')}">
     <td>${safeName}</td>
+    <td style="font-size:11px;color:#6b5c4d;">${esc(regionShort)}</td>
     <td>${d.jobs}</td>
     <td class="${lastNewCls}" title="${lastNewTip}">${lastNew}</td>
     <td>${delta}</td>
@@ -1497,6 +1500,34 @@ function updateDistrictRow(name, data) {
 }
 
 // ── Single-district rescrape ──────────────────────────────────────────────
+async function dismissMissingLocation(district, title, btn) {
+  if (!adminKey) return;
+  btn.disabled = true;
+  btn.textContent = '…';
+  try {
+    const resp = await fetch('/api/admin/dismiss-missing-location', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify({ district, title }),
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    // Remove the row
+    const row = btn.closest('tr');
+    if (row) row.remove();
+    // Update the badge count
+    const badge = document.querySelector('.stat-card .warn');
+    if (badge) {
+      const remaining = document.querySelectorAll('#missing-locations-body tbody tr').length;
+      badge.closest('.stat-card').querySelector('.stat-value').textContent = remaining;
+      if (remaining === 0) badge.classList.remove('warn');
+    }
+  } catch (e) {
+    btn.textContent = '✕';
+    btn.disabled = false;
+    alert('Dismiss failed: ' + e.message);
+  }
+}
+
 async function rescrapeDistrict(name) {
   if (!adminKey) return;
   const rows = document.querySelectorAll('#district-health-body tbody tr');

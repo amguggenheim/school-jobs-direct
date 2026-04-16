@@ -107,6 +107,13 @@ async def admin_scrape_audit(
 
     # Build district health table — include successful scrapers, errored ones, AND
     # circuit-breaker-skipped districts (needs_repair=TRUE), all of which are otherwise invisible.
+    # Build name→region lookup for the health table
+    try:
+        _all_dists = await run_in_threadpool(app.db.get_districts, False)
+        _region_map = {d["name"]: d.get("region", "") for d in _all_dists}
+    except Exception:
+        _region_map = {}
+
     district_errors = getattr(result, "district_errors", {})
     skipped = set(getattr(result, "skipped_districts", []))
     all_district_names = sorted(
@@ -147,6 +154,7 @@ async def admin_scrape_audit(
             uptime_days = _days_since(first_run_at)
         district_health.append({
             "name": name,
+            "region": _region_map.get(name, ""),
             "jobs": curr,
             "previous": prev,
             "change": change,
@@ -168,13 +176,23 @@ async def admin_scrape_audit(
 
     district_health.sort(key=_severity)
 
+    # Filter out dismissed missing-location entries
+    try:
+        dismissed = await run_in_threadpool(app.db.get_dismissed_missing_locations)
+    except Exception:
+        dismissed = set()
+    _active_missing = [
+        (t, d) for t, d in result.missing_location_jobs
+        if (d, t.lower()) not in dismissed
+    ]
+
     return JSONResponse({
         "status": "ok",
         "timestamp": app._last_scrape_timestamp,
         "summary": {
             "new_jobs": result.total_new_jobs,
             "excluded_count": len(result.excluded_jobs),
-            "missing_location_count": len(result.missing_location_jobs),
+            "missing_location_count": len(_active_missing),
             "zero_district_count": len(result.zero_job_districts),
             "stale_district_count": len(result.stale_districts),
             "auto_disabled_count": len(result.auto_disabled_districts),
@@ -188,7 +206,7 @@ async def admin_scrape_audit(
         ],
         "missing_location_jobs": [
             {"title": t, "district": d}
-            for t, d in result.missing_location_jobs
+            for t, d in _active_missing
         ],
         "zero_job_districts": result.zero_job_districts,
         "silent_exclusion_districts": [
@@ -560,6 +578,20 @@ async def admin_dismiss_zero(request: Request, _: None = Depends(require_admin))
         ]
     logger.info("Admin dismissed zero-job alert for: %s", district)
     return JSONResponse({"ok": True, "district": district})
+
+
+@router.post("/api/admin/dismiss-missing-location")
+async def admin_dismiss_missing_location(request: Request, _: None = Depends(require_admin)):
+    """Dismiss a missing-location entry so it stops counting in the badge."""
+    app = _get_app()
+    body = await request.json()
+    district = (body.get("district") or "").strip()
+    title = (body.get("title") or "").strip()
+    if not district or not title:
+        raise HTTPException(status_code=400, detail="district and title required")
+    await run_in_threadpool(app.db.dismiss_missing_location, district, title)
+    logger.info("Admin dismissed missing-location: %s @ %s", title, district)
+    return JSONResponse({"ok": True, "district": district, "title": title})
 
 
 @router.post("/api/admin/enable-district")
