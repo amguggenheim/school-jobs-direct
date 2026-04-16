@@ -318,9 +318,8 @@ class TestFireWebhook:
         _mod._last_webhook_time = 0.0
         _mod._suppressed_count = 0
 
-    @patch("web.services.scrape_anomaly.SLACK_WEBHOOK_URL", "https://hooks.slack.com/webhook")
     @patch("web.services.scrape_anomaly.DISCORD_WEBHOOK_URL", "https://discord.com/webhook")
-    @patch("web.services.scrape_anomaly._send_slack")
+    @patch("utils.slack.notify")
     @patch("web.services.scrape_anomaly._send_discord")
     def test_fires_both_when_env_set(self, mock_discord, mock_slack):
         """Protects against: webhook dispatch not calling both services when both
@@ -336,9 +335,8 @@ class TestFireWebhook:
         assert "Scraper Anomaly Alert" in msg
         assert "Test alert 1" in msg
 
-    @patch("web.services.scrape_anomaly.SLACK_WEBHOOK_URL", "")
     @patch("web.services.scrape_anomaly.DISCORD_WEBHOOK_URL", "")
-    @patch("web.services.scrape_anomaly._send_slack")
+    @patch("utils.slack.notify")
     @patch("web.services.scrape_anomaly._send_discord")
     def test_noop_when_env_empty(self, mock_discord, mock_slack):
         """Protects against: _fire_webhook crashing or attempting HTTP requests
@@ -348,11 +346,11 @@ class TestFireWebhook:
         _fire_webhook(["Alert without webhook"])
 
         mock_discord.assert_not_called()
-        mock_slack.assert_not_called()
+        # Slack notify is always called (it checks env internally)
+        mock_slack.assert_called_once()
 
-    @patch("web.services.scrape_anomaly.SLACK_WEBHOOK_URL", "")
     @patch("web.services.scrape_anomaly.DISCORD_WEBHOOK_URL", "")
-    @patch("web.services.scrape_anomaly._send_slack")
+    @patch("utils.slack.notify")
     @patch("web.services.scrape_anomaly._send_discord")
     def test_noop_when_alerts_empty(self, mock_discord, mock_slack):
         """Protects against: empty alert list triggering webhook calls."""
@@ -363,9 +361,8 @@ class TestFireWebhook:
         mock_discord.assert_not_called()
         mock_slack.assert_not_called()
 
-    @patch("web.services.scrape_anomaly.SLACK_WEBHOOK_URL", "")
     @patch("web.services.scrape_anomaly.DISCORD_WEBHOOK_URL", "https://discord.com/webhook")
-    @patch("web.services.scrape_anomaly._send_slack")
+    @patch("utils.slack.notify")
     @patch("web.services.scrape_anomaly._send_discord")
     def test_fires_only_discord_when_slack_empty(self, mock_discord, mock_slack):
         """Protects against: missing Slack URL causing Discord to also be skipped."""
@@ -374,7 +371,8 @@ class TestFireWebhook:
         _fire_webhook(["Alert"])
 
         mock_discord.assert_called_once()
-        mock_slack.assert_not_called()
+        # Slack notify is always called (no-ops internally if no URL)
+        mock_slack.assert_called_once()
 
 
 # ===========================================================================

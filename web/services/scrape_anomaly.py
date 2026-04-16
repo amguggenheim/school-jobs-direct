@@ -16,9 +16,8 @@ from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("school_jobs_direct")
 
-# Env vars for webhook URLs (set one or both)
+# Env var for Discord webhook (Slack uses shared utils/slack.py)
 DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
-SLACK_WEBHOOK_URL = os.environ.get("SLACK_WEBHOOK_URL", "")
 
 # Thresholds
 CONSECUTIVE_ZERO_THRESHOLD = 3
@@ -212,8 +211,8 @@ def _fire_webhook(alerts: List[str]) -> None:
 
     if DISCORD_WEBHOOK_URL:
         _send_discord(message)
-    if SLACK_WEBHOOK_URL:
-        _send_slack(message)
+    from utils.slack import notify as _slack_notify
+    _slack_notify(message)
 
 
 def _send_discord(message: str) -> None:
@@ -229,21 +228,6 @@ def _send_discord(message: str) -> None:
             logger.warning("Discord webhook returned %d", resp.status_code)
     except Exception as exc:
         logger.warning("Discord webhook failed: %s", exc)
-
-
-def _send_slack(message: str) -> None:
-    """Post to Slack incoming webhook."""
-    try:
-        import requests
-        resp = requests.post(
-            SLACK_WEBHOOK_URL,
-            json={"text": message},
-            timeout=10,
-        )
-        if resp.status_code >= 300:
-            logger.warning("Slack webhook returned %d", resp.status_code)
-    except Exception as exc:
-        logger.warning("Slack webhook failed: %s", exc)
 
 
 def _launch_diagnosis(db: Any, district: str) -> None:

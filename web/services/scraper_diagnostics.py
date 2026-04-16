@@ -243,3 +243,14 @@ def _email_diagnosis(district_name: str, district_url: str, scraper_type: str, d
         send_email(admin_email, subject, html_body)
     except Exception as exc:
         logger.warning("Failed to email diagnosis for %s: %s", district_name, exc)
+
+    try:
+        from utils.slack import notify as _slack
+        _slack(
+            f":stethoscope: *Scraper Diagnosis: {district_name}*\n"
+            f"Type: {scraper_type} | URL: {district_url}\n"
+            f"```{diagnosis}```\n"
+            f"_Circuit breaker tripped — auto-retry in 24h._"
+        )
+    except Exception:
+        pass

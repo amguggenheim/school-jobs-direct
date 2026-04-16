@@ -143,6 +143,15 @@ def record(resp: Any, model: str) -> None:
             new_total, MONTHLY_USD_CAP, month,
         )
         _fire_alert_email(month, new_total)
+        try:
+            from utils.slack import notify as _slack
+            _slack(
+                f":rotating_light: *Gemini monthly cap tripped*\n"
+                f"Month: {month} | Spend: ${new_total:.2f} / ${MONTHLY_USD_CAP:.2f}\n"
+                f"All Gemini features are blocked until next month."
+            )
+        except Exception:
+            pass
 
 
 def get_status() -> dict:
