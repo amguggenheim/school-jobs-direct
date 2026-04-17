@@ -64,7 +64,6 @@ _RATE_LIMITS = {
             "/api/admin/salary-wizard/extract",
             "/api/admin/cba-rules-extract",
             "/api/analytics/ask",
-            "/api/salary-ask",
         ),
     },
 }
