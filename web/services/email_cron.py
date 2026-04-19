@@ -152,8 +152,23 @@ def _send_personal_slack_alerts() -> None:
             return f"  • <{url}|{title}> — {dist}"
 
         def _sort_key(j):
+            # Jobs have mixed date formats (ISO from some scrapers, M/D/YYYY
+            # from others). Parse to a real datetime so sorting is chronological
+            # rather than lexicographic. Unparseable dates sort last (epoch).
             posted = j.get("posted_date") or j.get("first_seen") or ""
-            return posted.isoformat() if hasattr(posted, "isoformat") else str(posted)
+            if hasattr(posted, "isoformat"):
+                return posted if posted.tzinfo else posted.replace(tzinfo=timezone.utc)
+            s = str(posted).strip()
+            for fmt in ("%Y-%m-%d", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S",
+                        "%m/%d/%Y", "%-m/%-d/%Y"):
+                try:
+                    return datetime.strptime(s[:19], fmt).replace(tzinfo=timezone.utc)
+                except ValueError:
+                    continue
+            try:
+                return datetime.fromisoformat(s.replace("Z", "+00:00"))
+            except ValueError:
+                return datetime(1970, 1, 1, tzinfo=timezone.utc)
 
         # Slack truncates a single `text` payload around 4000 chars, so each
         # category is sent as its own message with a per-section header.
