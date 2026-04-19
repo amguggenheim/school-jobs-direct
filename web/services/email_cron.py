@@ -126,7 +126,19 @@ def _send_personal_slack_alerts() -> None:
             seen_ids = {j.get("job_id") or j.get("id") for j in admin_jobs}
             admin_jobs.extend(j for j in jobs if (j.get("job_id") or j.get("id")) not in seen_ids)
 
-        if not ela_jobs and not admin_jobs:
+        # Query 3: Instructional coach jobs
+        coach_jobs = db.get_all_jobs(
+            categories=["instructional_coach"],
+            region_districts=metro_districts,
+            since=cutoff,
+        )
+
+        logger.info(
+            "Personal Slack alert query: %d ELA, %d admin, %d coach jobs (14d, Denver Metro).",
+            len(ela_jobs), len(admin_jobs), len(coach_jobs),
+        )
+
+        if not ela_jobs and not admin_jobs and not coach_jobs:
             return
 
         def _fmt_job(j):
@@ -155,9 +167,24 @@ def _send_personal_slack_alerts() -> None:
             if len(admin_jobs) > 15:
                 lines.append(f"  _...and {len(admin_jobs) - 15} more_")
 
+        if coach_jobs:
+            lines.append(f"*Instructional Coach ({len(coach_jobs)}):*")
+            for j in coach_jobs[:15]:
+                lines.append(_fmt_job(j))
+            if len(coach_jobs) > 15:
+                lines.append(f"  _...and {len(coach_jobs) - 15} more_")
+
         _slack(":briefcase: *Denver Metro Job Alert (14d)*\n" + "\n".join(lines))
     except Exception as exc:
-        logger.warning("Personal Slack job alert failed: %s", exc)
+        # Alert on its own failure — a silent job alert is indistinguishable from
+        # "no matching jobs today", which is exactly the signal loss we're
+        # trying to prevent.
+        from utils.tripwires import fire as _tripwire_fire
+        _tripwire_fire(
+            "personal_slack_alert_failed",
+            f"Personal Slack job alert crashed: {exc!r}",
+            min_interval_s=3600,
+        )
 
 
 def send_daily_stats_email() -> None:
