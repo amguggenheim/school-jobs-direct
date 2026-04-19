@@ -170,18 +170,26 @@ def _send_personal_slack_alerts() -> None:
             except ValueError:
                 return datetime(1970, 1, 1, tzinfo=timezone.utc)
 
-        # Slack truncates a single `text` payload around 4000 chars, so each
-        # category is sent as its own message with a per-section header.
+        # Slack truncates a single `text` payload around 4000 chars. Send each
+        # category as one-or-more paginated messages (CHUNK rows per message)
+        # so nothing gets dropped even when categories exceed the single-post
+        # size limit.
+        CHUNK = 15
+
         def _send_section(label: str, jobs: list, emoji: str) -> None:
             if not jobs:
                 return
             jobs_sorted = sorted(jobs, key=_sort_key, reverse=True)
-            lines = [f"{emoji} *{label} ({len(jobs_sorted)}) — Denver Metro 14d*"]
-            for j in jobs_sorted[:15]:
-                lines.append(_fmt_job(j))
-            if len(jobs_sorted) > 15:
-                lines.append(f"  _...and {len(jobs_sorted) - 15} more_")
-            _slack("\n".join(lines))
+            total = len(jobs_sorted)
+            pages = (total + CHUNK - 1) // CHUNK
+            for page_idx in range(pages):
+                chunk = jobs_sorted[page_idx * CHUNK:(page_idx + 1) * CHUNK]
+                if pages > 1:
+                    header = f"{emoji} *{label} ({total}) — Denver Metro 14d — pt {page_idx + 1}/{pages}*"
+                else:
+                    header = f"{emoji} *{label} ({total}) — Denver Metro 14d*"
+                lines = [header] + [_fmt_job(j) for j in chunk]
+                _slack("\n".join(lines))
 
         _send_section("ELA/English", ela_jobs, ":books:")
         _send_section("Admin", admin_jobs, ":briefcase:")
