@@ -84,6 +84,21 @@ async def admin_send_stats_email(
         raise HTTPException(status_code=500, detail="Failed to send stats email.")
 
 
+@router.post("/api/admin/send-personal-slack")
+async def admin_send_personal_slack(
+    request: Request,
+    _: None = Depends(require_admin),
+):
+    """Admin-only endpoint to fire the personal Slack job alert immediately."""
+    from web.services.email_cron import _send_personal_slack_alerts
+    try:
+        await run_in_threadpool(_send_personal_slack_alerts)
+        return {"message": "Personal Slack alert fired (check Slack + server log)."}
+    except Exception as e:
+        logger.error(f"Failed to send personal slack alert: {e}")
+        raise HTTPException(status_code=500, detail="Failed to send personal slack alert.")
+
+
 @router.post("/api/admin/import-salary-data")
 async def admin_import_salary_data(
     request: Request,

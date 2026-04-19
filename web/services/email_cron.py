@@ -147,9 +147,8 @@ def _send_personal_slack_alerts() -> None:
             url = j.get("url", "")
             posted = j.get("posted_date") or j.get("first_seen") or ""
             if posted:
-                # Show just the date portion
-                posted = posted[:10]
-                return f"  • <{url}|{title}> — {dist} ({posted})"
+                posted_str = posted.isoformat() if hasattr(posted, "isoformat") else str(posted)
+                return f"  • <{url}|{title}> — {dist} ({posted_str[:10]})"
             return f"  • <{url}|{title}> — {dist}"
 
         lines = []
