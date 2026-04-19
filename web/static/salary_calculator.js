@@ -1001,22 +1001,24 @@ async function populateShareCardData(results) {
       )
     );
 
-    // Find actual highest and lowest lifetime earners
-    let maxLifetime = -Infinity, minLifetime = Infinity;
-    for (let i = 0; i < results.length; i++) {
-      const lt = lifetimeResults[i];
-      if (!lt) continue;
-      window.lifetimeByDistrict[results[i].district] = lt.lifetime_earnings;
-      if (lt.lifetime_earnings > maxLifetime) {
-        maxLifetime = lt.lifetime_earnings;
-        highestLifetimeDistrict = results[i].district;
+    // Only honor lifetime-based rankings when we got a response for EVERY district.
+    // A partial result set would collapse highest/lowest onto whichever districts
+    // did respond, producing a "Douglas vs Douglas $0" style nonsense comparison.
+    const allLifetimeOk = lifetimeResults.every(lt => lt && typeof lt.lifetime_earnings === 'number');
+    if (allLifetimeOk) {
+      let maxLifetime = -Infinity, minLifetime = Infinity;
+      for (let i = 0; i < results.length; i++) {
+        const lt = lifetimeResults[i];
+        window.lifetimeByDistrict[results[i].district] = lt.lifetime_earnings;
+        if (lt.lifetime_earnings > maxLifetime) {
+          maxLifetime = lt.lifetime_earnings;
+          highestLifetimeDistrict = results[i].district;
+        }
+        if (lt.lifetime_earnings < minLifetime) {
+          minLifetime = lt.lifetime_earnings;
+          lowestLifetimeDistrict = results[i].district;
+        }
       }
-      if (lt.lifetime_earnings < minLifetime) {
-        minLifetime = lt.lifetime_earnings;
-        lowestLifetimeDistrict = results[i].district;
-      }
-    }
-    if (maxLifetime > -Infinity && minLifetime < Infinity) {
       lifetimeDiff = maxLifetime - minLifetime;
     }
   } catch (err) {

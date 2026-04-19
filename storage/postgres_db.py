@@ -678,6 +678,18 @@ class PostgresDB:
             if cur.rowcount:
                 logger.info("Recategorized %d job(s) '%s' from %s → %s.", cur.rowcount, pat, old_cat, new_cat)
 
+        # Significant/Moderate Support Needs are specialized SpEd programs that the
+        # user categorizes as student_support, not sped. Title-specific so we recategorize
+        # regardless of whatever category the match pipeline previously assigned.
+        for pat in ["%significant support needs%", "%moderate needs teacher%"]:
+            cur.execute(
+                "UPDATE jobs SET category = 'student_support' "
+                "WHERE is_active = TRUE AND LOWER(title) LIKE %s AND category != 'student_support'",
+                (pat,),
+            )
+            if cur.rowcount:
+                logger.info("Recategorized %d job(s) '%s' → student_support.", cur.rowcount, pat)
+
         # Clean up orphaned scrape_runs
         cur.execute("DELETE FROM scrape_runs WHERE district NOT IN (SELECT name FROM districts)")
         if cur.rowcount:
