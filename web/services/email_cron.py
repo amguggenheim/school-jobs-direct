@@ -151,16 +151,21 @@ def _send_personal_slack_alerts() -> None:
                 return f"  • <{url}|{title}> — {dist} ({posted_str[:10]})"
             return f"  • <{url}|{title}> — {dist}"
 
+        def _sort_key(j):
+            posted = j.get("posted_date") or j.get("first_seen") or ""
+            return posted.isoformat() if hasattr(posted, "isoformat") else str(posted)
+
         # Slack truncates a single `text` payload around 4000 chars, so each
         # category is sent as its own message with a per-section header.
         def _send_section(label: str, jobs: list, emoji: str) -> None:
             if not jobs:
                 return
-            lines = [f"{emoji} *{label} ({len(jobs)}) — Denver Metro 14d*"]
-            for j in jobs[:15]:
+            jobs_sorted = sorted(jobs, key=_sort_key, reverse=True)
+            lines = [f"{emoji} *{label} ({len(jobs_sorted)}) — Denver Metro 14d*"]
+            for j in jobs_sorted[:15]:
                 lines.append(_fmt_job(j))
-            if len(jobs) > 15:
-                lines.append(f"  _...and {len(jobs) - 15} more_")
+            if len(jobs_sorted) > 15:
+                lines.append(f"  _...and {len(jobs_sorted) - 15} more_")
             _slack("\n".join(lines))
 
         _send_section("ELA/English", ela_jobs, ":books:")
