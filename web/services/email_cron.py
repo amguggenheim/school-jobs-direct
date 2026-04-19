@@ -151,29 +151,21 @@ def _send_personal_slack_alerts() -> None:
                 return f"  • <{url}|{title}> — {dist} ({posted_str[:10]})"
             return f"  • <{url}|{title}> — {dist}"
 
-        lines = []
-        if ela_jobs:
-            lines.append(f"*ELA/English ({len(ela_jobs)}):*")
-            for j in ela_jobs[:15]:
+        # Slack truncates a single `text` payload around 4000 chars, so each
+        # category is sent as its own message with a per-section header.
+        def _send_section(label: str, jobs: list, emoji: str) -> None:
+            if not jobs:
+                return
+            lines = [f"{emoji} *{label} ({len(jobs)}) — Denver Metro 14d*"]
+            for j in jobs[:15]:
                 lines.append(_fmt_job(j))
-            if len(ela_jobs) > 15:
-                lines.append(f"  _...and {len(ela_jobs) - 15} more_")
+            if len(jobs) > 15:
+                lines.append(f"  _...and {len(jobs) - 15} more_")
+            _slack("\n".join(lines))
 
-        if admin_jobs:
-            lines.append(f"*Admin ({len(admin_jobs)}):*")
-            for j in admin_jobs[:15]:
-                lines.append(_fmt_job(j))
-            if len(admin_jobs) > 15:
-                lines.append(f"  _...and {len(admin_jobs) - 15} more_")
-
-        if coach_jobs:
-            lines.append(f"*Instructional Coach ({len(coach_jobs)}):*")
-            for j in coach_jobs[:15]:
-                lines.append(_fmt_job(j))
-            if len(coach_jobs) > 15:
-                lines.append(f"  _...and {len(coach_jobs) - 15} more_")
-
-        _slack(":briefcase: *Denver Metro Job Alert (14d)*\n" + "\n".join(lines))
+        _send_section("ELA/English", ela_jobs, ":books:")
+        _send_section("Admin", admin_jobs, ":briefcase:")
+        _send_section("Instructional Coach", coach_jobs, ":mortar_board:")
     except Exception as exc:
         # Alert on its own failure — a silent job alert is indistinguishable from
         # "no matching jobs today", which is exactly the signal loss we're
