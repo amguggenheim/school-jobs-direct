@@ -263,3 +263,133 @@ def test_daily_stats_scraper_health_issues(mock_get_app, mock_send):
     assert "Timeout after 30s" in html
     assert "Silent District" in html
     assert "Silent failure" in html
+
+
+# ---------------------------------------------------------------------------
+# _send_personal_slack_alerts — cross-session regression guards
+# ---------------------------------------------------------------------------
+# These tests lock in the fixes landed in this branch:
+#   - posted_date as datetime object no longer crashes _fmt_job
+#   - mixed date formats sort chronologically, not lexicographically
+#   - no SLACK_WEBHOOK_URL → early return, no DB work
+#   - categories are paginated into separate Slack messages when large
+
+
+@patch("os.environ", {"SLACK_WEBHOOK_URL": ""})
+@patch("web.services.email_cron._get_app")
+def test_personal_slack_no_webhook_early_return(mock_get_app):
+    from web.services.email_cron import _send_personal_slack_alerts
+
+    app = MagicMock()
+    mock_get_app.return_value = app
+
+    _send_personal_slack_alerts()
+
+    # Nothing touches the DB when the webhook is unset
+    app.db.get_districts.assert_not_called()
+
+
+@patch.dict("os.environ", {"SLACK_WEBHOOK_URL": "https://hooks.example.com/x"})
+@patch("utils.slack.notify")
+@patch("web.services.email_cron._get_app")
+def test_personal_slack_handles_datetime_posted_date(mock_get_app, mock_slack):
+    """posted_date as a datetime object must not crash _fmt_job."""
+    from datetime import datetime, timezone
+    from web.services.email_cron import _send_personal_slack_alerts
+
+    app = MagicMock()
+    db = app.db
+    db.get_districts.return_value = [{"name": "Denver Public Schools", "region": "Denver Metro"}]
+    db.get_all_jobs.return_value = [
+        {
+            "title": "ELA Teacher",
+            "district": "Denver Public Schools",
+            "url": "https://example.com/1",
+            "posted_date": datetime(2026, 4, 15, tzinfo=timezone.utc),
+        },
+    ]
+    mock_get_app.return_value = app
+
+    _send_personal_slack_alerts()
+
+    assert mock_slack.called
+    body = mock_slack.call_args.args[0]
+    assert "ELA Teacher" in body
+    assert "2026-04-15" in body
+
+
+@patch.dict("os.environ", {"SLACK_WEBHOOK_URL": "https://hooks.example.com/x"})
+@patch("utils.slack.notify")
+@patch("web.services.email_cron._get_app")
+def test_personal_slack_sorts_mixed_date_formats(mock_get_app, mock_slack):
+    """ISO ('2026-04-15') and US ('4/17/2026') dates must sort chronologically."""
+    from web.services.email_cron import _send_personal_slack_alerts
+
+    app = MagicMock()
+    db = app.db
+    db.get_districts.return_value = [{"name": "DPS", "region": "Denver Metro"}]
+    # ELA + 3 synonyms + 3 admin cats + 1 coach = 8 get_all_jobs calls
+    db.get_all_jobs.side_effect = [
+        [
+            {"title": "OLDEST", "district": "DPS", "url": "u1", "posted_date": "2026-04-10"},
+            {"title": "NEWEST", "district": "DPS", "url": "u2", "posted_date": "4/17/2026"},
+            {"title": "MIDDLE", "district": "DPS", "url": "u3", "posted_date": "2026-04-14"},
+        ],
+        [], [], [],      # synonyms
+        [], [], [],      # admin cats
+        [],              # coach
+    ]
+    mock_get_app.return_value = app
+
+    _send_personal_slack_alerts()
+
+    body = mock_slack.call_args_list[0].args[0]
+    newest_pos = body.index("NEWEST")
+    middle_pos = body.index("MIDDLE")
+    oldest_pos = body.index("OLDEST")
+    assert newest_pos < middle_pos < oldest_pos, "dates should be sorted newest-first"
+
+
+@patch.dict("os.environ", {"SLACK_WEBHOOK_URL": "https://hooks.example.com/x"})
+@patch("utils.slack.notify")
+@patch("web.services.email_cron._get_app")
+def test_personal_slack_paginates_large_category(mock_get_app, mock_slack):
+    """Admin category with >15 jobs must paginate into multiple messages."""
+    from web.services.email_cron import _send_personal_slack_alerts
+
+    app = MagicMock()
+    db = app.db
+    db.get_districts.return_value = [{"name": "DPS", "region": "Denver Metro"}]
+    admin_jobs = [
+        {"title": f"Admin {i}", "district": "DPS", "url": f"u{i}", "posted_date": "2026-04-10"}
+        for i in range(20)
+    ]
+    db.get_all_jobs.side_effect = [
+        [], [], [], [],
+        admin_jobs, [], [],
+        [],
+    ]
+    mock_get_app.return_value = app
+
+    _send_personal_slack_alerts()
+
+    admin_calls = [c for c in mock_slack.call_args_list if "Admin" in c.args[0]]
+    assert len(admin_calls) >= 2, "should post at least two Admin messages for 20 jobs"
+    assert any("pt 1/" in c.args[0] for c in admin_calls)
+
+
+@patch.dict("os.environ", {"SLACK_WEBHOOK_URL": "https://hooks.example.com/x"})
+@patch("web.services.email_cron._get_app")
+def test_personal_slack_exception_fires_tripwire(mock_get_app):
+    """A crash inside the alert must fire the tripwire, not go silent."""
+    from web.services.email_cron import _send_personal_slack_alerts
+
+    app = MagicMock()
+    app.db.get_districts.side_effect = RuntimeError("db down")
+    mock_get_app.return_value = app
+
+    with patch("utils.tripwires.fire") as mock_fire:
+        _send_personal_slack_alerts()
+
+    assert mock_fire.called
+    assert mock_fire.call_args.args[0] == "personal_slack_alert_failed"

@@ -69,7 +69,7 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `web/static/salary_calculator.js` | Salary wizard frontend — multi-step, comparison, ROI |
 | `web/static/app.js` | Job board frontend |
 | `web/templates/` | Jinja2 templates (index, salary_calculator, admin_dashboard, admin_scrape, etc.) |
-| `storage/postgres_db.py` | All SQL — ~1,800 lines, psycopg2 ThreadedConnectionPool |
+| `storage/postgres_db.py` | All SQL — ~4,100 lines, psycopg2 ThreadedConnectionPool |
 | `storage/models.py` | `JobListing` dataclass |
 | `scrapers/` | One file per ATS platform; all extend `BaseScraper` |
 | `utils/text_match.py` | Job title categorization + exclusion logic |

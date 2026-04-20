@@ -1189,7 +1189,17 @@ def _run_cba_gemini(pdf_bytes: bytes, filename: str) -> dict:
                     ),
                 )
                 gemini_budget.record(resp, model="gemini-2.5-flash")
-                return _normalize_cba_result(_parse_gemini_json(resp.text))
+                # Reject truncated CBA extractions — silently closing a
+                # half-parsed JSON can drop stipend tiers or longevity steps
+                # without the admin noticing. Better to fail loudly and retry.
+                _truncated: list = []
+                parsed = _parse_gemini_json(resp.text, _truncated_out=_truncated)
+                if _truncated:
+                    raise RuntimeError(
+                        "Gemini CBA extraction truncated — increase max_output_tokens "
+                        "or re-extract a smaller PDF section."
+                    )
+                return _normalize_cba_result(parsed)
             except Exception as exc:
                 last_exc = exc
                 # Retry on rate limits, resource exhaustion, and transient server errors

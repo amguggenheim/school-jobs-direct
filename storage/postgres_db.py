@@ -534,12 +534,21 @@ class PostgresDB:
 
         # Indexes (must come after column migrations)
         cur.execute("CREATE INDEX IF NOT EXISTS idx_jobs_district_active ON jobs (district, is_active);")
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_jobs_district_cat_active ON jobs (district, category, is_active);")
         cur.execute("CREATE INDEX IF NOT EXISTS idx_pageviews_visitor ON pageviews(visitor_id);")
         cur.execute("""
             CREATE INDEX IF NOT EXISTS idx_scrape_runs_success
             ON scrape_runs (district, run_time DESC) WHERE errors = '' OR errors IS NULL;
         """)
         cur.execute("CREATE INDEX IF NOT EXISTS idx_scrape_runs_time ON scrape_runs (run_time DESC);")
+
+        # Salary read-path indexes — calculator / reports hit these under user load.
+        # salary_rules filter: (district_name, school_year, status) + hidden_from_calc
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_salary_rules_active
+            ON salary_rules (district_name, school_year, status, hidden_from_calc);
+        """)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_salary_rules_status ON salary_rules (status);")
 
     def _run_data_migrations(self, cur) -> None:
         """One-time data fixups that run idempotently on startup."""
@@ -2728,8 +2737,23 @@ class PostgresDB:
         education_lane: str,
         salary_amount: int,
     ) -> None:
-        """Insert or update a single salary schedule cell."""
+        """Insert or update a single salary schedule cell.
+
+        Validates bounds before writing — poisoned rows (negative, >$500k,
+        non-numeric) are rejected at the DB boundary, not just at display.
+        """
+        from web.services.salary_validator import (
+            validate_salary_amount,
+            validate_experience_years,
+            SalaryValidationError,
+        )
         lane = str(education_lane).strip()
+        try:
+            validate_experience_years(int(experience_years))
+            validate_salary_amount(int(salary_amount), district_name, lane, int(experience_years))
+        except SalaryValidationError as exc:
+            logger.error("Rejected bad salary row at upsert: %s", exc)
+            raise
         base_deg, lane_cred = _parse_lane(lane)
         sql = """
             INSERT INTO salary_schedules
@@ -2760,11 +2784,30 @@ class PostgresDB:
 
         Returns count of upserted rows.
         """
+        from web.services.salary_validator import (
+            validate_salary_amount,
+            validate_experience_years,
+            SalaryValidationError,
+        )
+
         # Deduplicate rows by (experience_years, education_lane) — last value wins.
         deduped: dict[tuple, dict] = {}
         for row in rows:
             key = (int(row["experience_years"]), str(row["education_lane"]).strip())
             deduped[key] = row
+
+        # Validate BEFORE opening the transaction so a single bad row fails
+        # the import cleanly instead of partially writing and rolling back.
+        for row in deduped.values():
+            lane = str(row["education_lane"]).strip()
+            exp = int(row["experience_years"])
+            amount = int(row["salary_amount"])
+            try:
+                validate_experience_years(exp)
+                validate_salary_amount(amount, district_name, lane, exp)
+            except SalaryValidationError as exc:
+                logger.error("Rejected bad salary row in replace_salary_schedule: %s", exc)
+                raise
 
         with self.transaction() as cur:
             # Upsert each row

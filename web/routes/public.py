@@ -104,14 +104,19 @@ async def favicon():
 
 
 @router.get("/health")
-async def health_check():
-    """Health check endpoint for Render probes."""
+async def health_check(request: Request):
+    """Health check endpoint for Render probes.
+
+    Pool stats are included only when ?verbose=1 is passed — Render probes
+    every 30s and the full stats dict just spams logs without value.
+    """
     db = _get_db()
     try:
         with db._cursor() as cur:
             cur.execute("SELECT 1")
-        pool = db.pool_stats()
-        return {"status": "ok", "pool": pool}
+        if request.query_params.get("verbose") == "1":
+            return {"status": "ok", "pool": db.pool_stats()}
+        return {"status": "ok"}
     except Exception:
         return JSONResponse({"status": "error"}, status_code=503)
 

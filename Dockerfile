@@ -8,15 +8,30 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
-# Install Python dependencies
+# Create non-root user first so Playwright installs land in its home.
+# Chromium is the largest process running in the container and the most
+# attractive target for a sandbox escape — running as root means a break
+# gets DATABASE_URL, GOOGLE_API_KEY, etc. Running as appuser contains the
+# blast radius to what the app process needs.
+RUN groupadd --system --gid 1001 appuser \
+    && useradd --system --uid 1001 --gid appuser --create-home --shell /usr/sbin/nologin appuser
+
+# Install Python dependencies (as root, so they land in the system site-packages)
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Install Playwright and Chromium
-RUN playwright install chromium && playwright install-deps chromium
+# Install Playwright system deps (must run as root — installs apt packages)
+RUN playwright install-deps chromium
 
-# Copy application code
-COPY . .
+# Switch to non-root user before installing the browser binary so it lands
+# in /home/appuser/.cache/ms-playwright (writable at runtime).
+USER appuser
+RUN playwright install chromium
+
+# Copy application code (owned by appuser)
+USER root
+COPY --chown=appuser:appuser . /app
+USER appuser
 
 # Expose port
 EXPOSE 10000

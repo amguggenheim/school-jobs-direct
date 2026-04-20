@@ -110,13 +110,25 @@ class TestHealthCheck:
         mock_cur = MagicMock()
         mock_cur.__enter__ = lambda s: mock_cur
         mock_cur.__exit__ = MagicMock(return_value=False)
-        mock_pool = {"status": "ok", "min": 2, "max": 10, "used": 1, "available": 1, "total": 2}
         import web.app as app_mod
-        with patch.object(app_mod.db, "_cursor", return_value=mock_cur), \
-             patch.object(app_mod.db, "pool_stats", return_value=mock_pool):
+        with patch.object(app_mod.db, "_cursor", return_value=mock_cur):
             r = client.get("/health")
         assert r.status_code == 200
         assert r.json()["status"] == "ok"
+        # Pool stats omitted from the default response to keep Render probe
+        # logs quiet; available via /health?verbose=1.
+        assert "pool" not in r.json()
+
+    def test_health_verbose_includes_pool_stats(self, client):
+        mock_cur = MagicMock()
+        mock_cur.__enter__ = lambda s: mock_cur
+        mock_cur.__exit__ = MagicMock(return_value=False)
+        mock_pool = {"status": "ok", "min": 2, "max": 20, "used": 1, "available": 1, "total": 2}
+        import web.app as app_mod
+        with patch.object(app_mod.db, "_cursor", return_value=mock_cur), \
+             patch.object(app_mod.db, "pool_stats", return_value=mock_pool):
+            r = client.get("/health?verbose=1")
+        assert r.status_code == 200
         assert r.json()["pool"]["used"] == 1
 
     def test_health_error_when_db_fails(self, client):

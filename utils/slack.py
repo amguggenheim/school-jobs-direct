@@ -13,7 +13,14 @@ logger = logging.getLogger(__name__)
 
 
 def notify(text: str) -> None:
-    """Post a message to the configured Slack webhook. No-op if unset."""
+    """Post a message to the configured Slack webhook. No-op if unset.
+
+    Suppressed in staging (STAGING=true) — otherwise staging deploys would
+    double-post every alert into the shared production Slack channel.
+    """
+    if os.environ.get("STAGING", "").lower() in ("true", "1"):
+        logger.info("[STAGING] Slack notify suppressed: %s", text[:120])
+        return
     url = os.environ.get("SLACK_WEBHOOK_URL", "")
     if not url:
         return
