@@ -65,8 +65,11 @@ class TestParsePeoplesoftJobs:
         job = listings[0]
         assert job.title == "AP Proctor - Golden High School"
         assert job.location == "Golden Senior"
-        assert job.posted_date == "02/18/2026"
-        assert job.closing_date == "Open Until Filled"
+        # posted_date is normalized to ISO at the JobListing boundary
+        assert job.posted_date == "2026-02-18"
+        # Non-date strings like "Open Until Filled" are dropped — the DB
+        # and JSON-LD validThrough both require a real date or null.
+        assert job.closing_date is None
         assert "JobOpeningId=34827" in job.url
         assert "Job Family: Paraprofessionals" in job.description_snippet
 

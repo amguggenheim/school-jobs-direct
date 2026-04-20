@@ -144,6 +144,16 @@ class EdJoinScraper(BaseScraper):
                 break
             page += 1
 
+        # Content-marker sniff: API claims jobs exist, but our parser got
+        # nothing. That's a schema change, not a legitimate empty district —
+        # surface as blocked so anomaly detection catches it before the
+        # 3-run circuit breaker.
+        if total_records and not listings:
+            raise ScraperBlocked(
+                f"EdJoin API reported {total_records} jobs but parser extracted 0 "
+                f"for {self.district_name} — likely schema change",
+                status_code=503,
+            )
         if total_records and len(listings) < total_records * 0.8:
             logger.warning(
                 "[%s] EdJoin pagination incomplete: got %d of %d reported jobs",

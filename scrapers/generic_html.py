@@ -33,6 +33,22 @@ class GenericHTMLScraper(BaseScraper):
         "twitter", "instagram", "linkedin", "youtube",
     ]
 
+    # Phrases that indicate the page intends to list openings. If any of
+    # these appear in the rendered text but we extract zero candidate
+    # links, the page shape has almost certainly changed — surface as
+    # blocked instead of a silent zero.
+    _EMPLOYMENT_MARKERS = (
+        "current openings",
+        "current job openings",
+        "open positions",
+        "apply now",
+        "employment opportunities",
+        "job opportunities",
+        "we are hiring",
+        "join our team",
+        "available positions",
+    )
+
     def fetch_listings(self) -> list[JobListing]:
         try:
             resp = self._get(self.base_url)
@@ -85,6 +101,15 @@ class GenericHTMLScraper(BaseScraper):
                 title=text,
                 url=full_url,
             ))
+
+        if not listings:
+            body_text = soup.get_text(" ", strip=True).lower()
+            if any(marker in body_text for marker in self._EMPLOYMENT_MARKERS):
+                raise ScraperBlocked(
+                    f"GenericHTML saw employment markers but extracted 0 links "
+                    f"for {self.district_name} — page shape changed or bot wall",
+                    status_code=503,
+                )
 
         logger.info(f"[{self.district_name}] Found {len(listings)} candidate links")
         return listings

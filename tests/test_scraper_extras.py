@@ -233,6 +233,25 @@ class TestEdJoinFetchListings:
             listings = s.fetch_listings()
         assert listings[0].district == "Test SD"
 
+    def test_reported_total_but_zero_parsed_raises_blocked(self):
+        # API claims jobs exist but nothing was parseable — that's the
+        # silent-schema-change case the 3-point resilience contract is
+        # meant to catch before the 3-run circuit breaker trips.
+        from scrapers.base import ScraperBlocked
+        s = self._scraper()
+        cookie_resp = _mock_resp(text="<html>")
+        api_resp = _mock_resp(json_data={
+            "data": [
+                # All entries unparseable: no postingID / no title
+                {"postingID": "", "positionTitle": ""},
+            ],
+            "totalPages": 1,
+            "total": 42,
+        })
+        with patch.object(s.session, "get", side_effect=[cookie_resp, api_resp]):
+            with pytest.raises(ScraperBlocked):
+                s.fetch_listings()
+
 
 # ===========================================================================
 # GenericHTMLScraper
@@ -335,6 +354,34 @@ class TestGenericHTMLScraper:
         s = self._scraper()
         # Link points back to the careers page itself
         html = '<html><body><a href="https://example.com/careers">Careers Home</a></body></html>'
+        resp = _mock_resp(text=html)
+        resp.url = "https://example.com/careers"
+        with patch.object(s, "_get", return_value=resp):
+            assert s.fetch_listings() == []
+
+    def test_employment_markers_but_zero_links_raises_blocked(self):
+        # Page advertises openings in body text but has no parseable links
+        # — almost always a bot wall or rewritten layout. Surface as
+        # blocked so anomaly detection catches it promptly.
+        from scrapers.base import ScraperBlocked
+        s = self._scraper()
+        html = (
+            "<html><body>"
+            "<h1>Current Openings</h1>"
+            "<p>We are hiring! Apply now for open positions.</p>"
+            # No links with 5+ char text pointing anywhere useful
+            "</body></html>"
+        )
+        resp = _mock_resp(text=html)
+        resp.url = "https://example.com/careers"
+        with patch.object(s, "_get", return_value=resp):
+            with pytest.raises(ScraperBlocked):
+                s.fetch_listings()
+
+    def test_empty_page_without_markers_returns_empty(self):
+        # No markers + no links should be a legitimate zero, not a block.
+        s = self._scraper()
+        html = "<html><body><p>Check back later.</p></body></html>"
         resp = _mock_resp(text=html)
         resp.url = "https://example.com/careers"
         with patch.object(s, "_get", return_value=resp):

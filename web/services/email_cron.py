@@ -141,34 +141,23 @@ def _send_personal_slack_alerts() -> None:
         if not ela_jobs and not admin_jobs and not coach_jobs:
             return
 
+        from utils.dates import normalize_posted_date, parse_posted_date
+        _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
         def _fmt_job(j):
             title = j.get("title", "?")
             dist = j.get("district", "?")
             url = j.get("url", "")
-            posted = j.get("posted_date") or j.get("first_seen") or ""
+            posted = normalize_posted_date(
+                j.get("posted_date") or j.get("first_seen") or ""
+            )
             if posted:
-                posted_str = posted.isoformat() if hasattr(posted, "isoformat") else str(posted)
-                return f"  • <{url}|{title}> — {dist} ({posted_str[:10]})"
+                return f"  • <{url}|{title}> — {dist} ({posted})"
             return f"  • <{url}|{title}> — {dist}"
 
         def _sort_key(j):
-            # Jobs have mixed date formats (ISO from some scrapers, M/D/YYYY
-            # from others). Parse to a real datetime so sorting is chronological
-            # rather than lexicographic. Unparseable dates sort last (epoch).
-            posted = j.get("posted_date") or j.get("first_seen") or ""
-            if hasattr(posted, "isoformat"):
-                return posted if posted.tzinfo else posted.replace(tzinfo=timezone.utc)
-            s = str(posted).strip()
-            for fmt in ("%Y-%m-%d", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S",
-                        "%m/%d/%Y", "%-m/%-d/%Y"):
-                try:
-                    return datetime.strptime(s[:19], fmt).replace(tzinfo=timezone.utc)
-                except ValueError:
-                    continue
-            try:
-                return datetime.fromisoformat(s.replace("Z", "+00:00"))
-            except ValueError:
-                return datetime(1970, 1, 1, tzinfo=timezone.utc)
+            raw = j.get("posted_date") or j.get("first_seen") or ""
+            return parse_posted_date(raw) or _EPOCH
 
         # Slack truncates a single `text` payload around 4000 chars. Send each
         # category as one-or-more paginated messages (CHUNK rows per message)

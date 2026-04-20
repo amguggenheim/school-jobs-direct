@@ -807,36 +807,13 @@ def calculate_lifetime_earnings(body: LifetimeEarningsRequest):
                     else:
                         annual_salary = salary_schedule[min(salary_schedule.keys())]
 
-                # Add applicable stipends (same logic as calculate_salary)
-                base_this_year = annual_salary
-                if nbct and "nbct" in stipends:
-                    annual_salary += int(stipends["nbct"])
-                if nbct and "nbct_pct" in stipends:
-                    annual_salary += int(base_this_year * float(stipends["nbct_pct"]) / 100)
-                if lane == "PhD":
-                    for phd_key in ("phd", "doctorate", "edd"):
-                        if phd_key in stipends:
-                            annual_salary += int(stipends[phd_key])
-                            break
-                if bilingual and "bilingual" in stipends:
-                    annual_salary += int(stipends["bilingual"])
-                if bilingual and "bilingual_pct" in stipends:
-                    annual_salary += int(base_this_year * float(stipends["bilingual_pct"]) / 100)
-                if sped:
-                    for sped_key in ("sped", "special_ed", "special_education"):
-                        if sped_key in stipends:
-                            annual_salary += int(stipends[sped_key])
-                            break
-                    for pct_key in ("sped_pct", "special_ed_pct"):
-                        if pct_key in stipends:
-                            # Use base_this_year (not annual_salary) to avoid double-counting
-                            annual_salary += int(base_this_year * float(stipends[pct_key]) / 100)
-                            break
-                if hard_to_fill and "hard_to_fill" in stipends:
-                    annual_salary += int(stipends["hard_to_fill"])
-                if hard_to_fill and "hard_to_fill_pct" in stipends:
-                    annual_salary += int(base_this_year * float(stipends["hard_to_fill_pct"]) / 100)
-                # _signon keys are one-time bonuses — intentionally excluded from lifetime projections
+                # Apply stipends via the shared helper. Sign-on bonuses are
+                # one-time and intentionally dropped from the lifetime sum.
+                annual_salary, _applied, _signons = _apply_stipends(
+                    annual_salary, stipends,
+                    lane=lane, attempted_lane=lane,
+                    nbct=nbct, bilingual=bilingual, sped=sped, hard_to_fill=hard_to_fill,
+                )
 
                 total_lifetime += annual_salary
 

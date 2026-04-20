@@ -134,6 +134,16 @@ class InforParadoxScraper(BaseScraper):
                 break
             page += 1
 
+        # Content-marker sniff: API reported jobs exist but nothing parsed.
+        # Paradox has shifted its response shape before — surface as blocked
+        # rather than returning a silent zero.
+        if total_jobs and not listings:
+            raise ScraperBlocked(
+                f"Paradox API reported {total_jobs} jobs but parser extracted 0 "
+                f"for {self.district_name} — likely schema change",
+                status_code=503,
+            )
+
         logger.info(
             f"[{self.district_name}] Paradox API returned {len(listings)} listings "
             f"(total: {total_jobs})"

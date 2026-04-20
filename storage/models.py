@@ -25,3 +25,11 @@ class JobListing:
             self.title = _html_unescape(self.title)
         if self.location:
             self.location = _html_unescape(self.location)
+        # Normalize date fields to ISO YYYY-MM-DD at the scraper boundary.
+        # Prevents the mixed-format parsing that had to live in every
+        # downstream consumer (Slack alert, SQL, email, admin dashboard).
+        from utils.dates import normalize_posted_date
+        if self.posted_date is not None:
+            self.posted_date = normalize_posted_date(self.posted_date) or None
+        if self.closing_date is not None:
+            self.closing_date = normalize_posted_date(self.closing_date) or None

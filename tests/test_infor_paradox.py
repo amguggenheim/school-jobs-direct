@@ -237,6 +237,24 @@ class TestParadoxAPI:
                 result = scraper._try_paradox_api()
         assert result == []
 
+    def test_total_jobs_but_unparseable_raises_blocked(self):
+        # API claims 5 jobs exist, but every entry is missing the
+        # required fields our extractor looks for — schema drift.
+        # Should raise ScraperBlocked, not return silently empty.
+        from scrapers.base import ScraperBlocked
+        scraper = _scraper()
+        api_data = {
+            "totalJob": 5,
+            "jobs": [
+                {"nope": "nothing useful here"},
+                {"also": "garbage"},
+            ],
+        }
+        with patch.object(scraper, "_get", return_value=_mock_response()):
+            with patch.object(scraper, "_post", return_value=_mock_response(json_data=api_data)):
+                with pytest.raises(ScraperBlocked):
+                    scraper._try_paradox_api()
+
     def test_cookie_retry_on_first_failure(self):
         """First POST fails, triggers cookie refresh, second attempt succeeds."""
         scraper = _scraper()
