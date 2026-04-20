@@ -1,0 +1,46 @@
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = [
+    ".venv",
+    ".claude",
+    "migrations",
+    "artemis/vault",
+    "build",
+    "dist",
+    "OneBoard_Vault",
+]
+
+[tool.ruff.lint]
+# Conservative baseline: only syntax errors and critical pyflakes checks.
+# Passes cleanly against the current codebase.
+# To see more findings locally without failing CI:
+#   ruff check --select=E,F,I,W .
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=. --cov-report=term-missing --cov-report=xml"
+
+[tool.coverage.run]
+branch = true
+omit = [
+    "tests/*",
+    ".venv/*",
+    "migrations/*",
+    ".claude/*",
+    "artemis/vault/*",
+    "OneBoard_Vault/*",
+    "scripts/*",
+]
+
+[tool.coverage.report]
+# No enforced floor yet — add `fail_under = <N>` once baseline is measured.
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]

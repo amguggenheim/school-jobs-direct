@@ -1,0 +1,10 @@
+# Opt-in local hooks. Install with:
+#   pre-commit install
+# CI runs ruff independently in .github/workflows/test.yml — these hooks
+# are here for local convenience, not as a required gate.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.11
+    hooks:
+      - id: ruff
+        args: [--fix]
