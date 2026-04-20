@@ -12,7 +12,7 @@ Hosted on Render.com (Docker + PostgreSQL). Production on main branch. Local sta
 
 - **Do not refactor and add features at the same time.** Fix bugs in isolation. Add features in isolation.
 - **Run the test suite after every non-trivial change.** `cd /path/to/project && python -m pytest tests/ -q`
-- **1,883+ tests, all must pass.** If a test breaks, fix it before shipping.
+- **2,143+ tests, all must pass.** If a test breaks, fix it before shipping.
 - **app.py is ~300 lines** — pure wiring (imports, DB init, router includes, middleware, templates).
 - **No over-engineering.** Don't add abstractions for one-time use. Don't add error handling for scenarios that can't happen.
 
@@ -70,21 +70,30 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `web/static/app.js` | Job board frontend |
 | `web/templates/` | Jinja2 templates (index, salary_calculator, admin_dashboard, admin_scrape, etc.) |
 | `storage/postgres_db.py` | All SQL — ~4,100 lines, psycopg2 ThreadedConnectionPool |
-| `storage/models.py` | `JobListing` dataclass |
+| `storage/models.py` | `JobListing` dataclass — normalizes `posted_date`/`closing_date` to ISO at construction (via `utils.dates`) |
 | `scrapers/` | One file per ATS platform; all extend `BaseScraper` |
 | `utils/text_match.py` | Job title categorization + exclusion logic |
+| `utils/dates.py` | Canonical `posted_date` parser — single source of truth for all mixed-format date strings |
 | `utils/sender.py` | Brevo API wrapper for transactional email |
+| `utils/slack.py` | Slack webhook helper (suppressed when `STAGING=true`) |
+| `scripts/deadmans_switch.py` | Standalone Render cron — alerts when `/health` fails or `scrape_runs` goes stale |
 | `config/job_titles.txt` | Category patterns + exclusions (lines starting with `!`) |
 | `config/district_registry.yaml` | All districts: name, URL, scraper type, region |
 | `data/*.csv` | Salary schedule CSVs (one per district) |
-| `tests/` | 1,883 pytest tests |
+| `tests/` | 2,143 pytest tests |
 
 ---
 
 ## Database
 
-`postgres_db.py` uses `psycopg2.pool.ThreadedConnectionPool` (min=1, max=10).
+`postgres_db.py` uses `psycopg2.pool.ThreadedConnectionPool` (min=2, max=20).
 All queries use parameterized statements. Tables are created/migrated on startup via `_create_tables()`.
+
+**Hot-path indexes** (calculator / reports / scrape-audit read paths):
+- `idx_jobs_district_cat_active` on `jobs (district, category, is_active)`
+- `idx_salary_rules_active` on `salary_rules (district_name, school_year, status, hidden_from_calc)`
+- `idx_salary_rules_status` on `salary_rules (status)`
+- `idx_scrape_runs_time` on `scrape_runs (run_time DESC)` — feeds the dead-man's-switch freshness check
 
 ### Key tables
 
@@ -154,6 +163,8 @@ Admin uploads a salary schedule PDF → stored in `data/wizard_pdfs/` → sent t
 - District name aliases in `web/utils/salary_names.py` map PDF-extracted variants to canonical names.
 - `is_non_union`, `hidden_from_calc`, `audit_overrides` are preserved across saves and year changes.
 - Percentage stipends (`_pct` suffix keys) are parsed as float, not silently dropped.
+- **Salary validation is enforced at the DB boundary**, not only at API display time. `upsert_salary_schedule` and `replace_salary_schedule` run `validate_salary_amount` + `validate_experience_years` before any write, so a bad import can never land in Postgres.
+- **Gemini truncation is a hard-fail** on both salary and CBA paths. If `candidates_token_count` hits the cap mid-JSON, `gemini_extraction` raises rather than quietly returning the partial. Bump `max_output_tokens` or split the PDF — silent dropped rows are no longer possible.
 
 Extraction and CBA search jobs are tracked via `JobTracker` (`web/services/job_tracker.py`) — hybrid in-memory cache with write-through to PostgreSQL. Survives server restarts and Render redeploys. Both extractors have Cancel buttons in the UI.
 
@@ -221,7 +232,7 @@ All scrapers follow the same three-point resilience contract so the anomaly / ci
 2. **Content-marker sniff on empty parse.** When the page/API returned *something* that looks valid (e.g. RedRover RSC chunks, AppliTrack `VacanciesAreOnThisPage`) but the parser extracted 0 listings, raise `ScraperBlocked` with `status_code=503` instead of returning `[]`. This catches site-shape changes before the 3-run circuit breaker does.
 3. **Pure-parser unit test.** Each scraper ships a test that feeds canned response bytes into the parser so we catch regressions without live HTTP.
 
-Hardened: AppliTrack, RedRover, SchoolSpring, Oracle HCM, Workday, Jeffco PeopleSoft (`browser_scraper.py`). Pending: EdJoin, Infor/Paradox, Generic HTML.
+Hardened: AppliTrack, RedRover, SchoolSpring, Oracle HCM, Workday, Jeffco PeopleSoft (`browser_scraper.py`), EdJoin, Infor/Paradox, Generic HTML. All scrapers now follow the contract — a silent zero on any adapter should trip `ScraperBlocked` before the 3-run circuit breaker.
 
 ### Anomaly detection (`scrape_anomaly.py`)
 
@@ -304,7 +315,7 @@ ip = parts[-1] if parts else (request.client.host or "unknown")
 | `SCRAPE_TIMES` | Prod | Comma-separated 24h times, e.g. `04:00,20:00` |
 | `EMAIL_PHYSICAL_ADDRESS` | No | Footer address in emails |
 | `KOFI_PAGE_ID` | No | Ko-fi donation widget |
-| `STAGING` | Staging | Set `true` to suppress outbound emails (logged instead) |
+| `STAGING` | Staging | Set `true` to suppress outbound emails **and Slack notify** (logged instead). Do NOT set on prod. |
 
 ---
 
@@ -334,7 +345,7 @@ The scraper cron will NOT run locally unless `RUN_SCRAPER=true`. Safe to omit.
 ## Testing
 
 ```bash
-python3 -m pytest tests/ -q        # all 1,883 tests
+python3 -m pytest tests/ -q        # all 2,143 tests
 python3 -m pytest tests/ -v        # verbose
 python3 -m pytest tests/test_scrapers.py -v   # specific file
 ```
@@ -362,7 +373,7 @@ python3 -m pytest tests/test_scrapers.py -v   # specific file
 
 - **`app.py` is ~300 lines** — pure wiring after full extraction. All logic lives in `web/routes/`, `web/middleware.py`, and `web/lifecycle.py`. Module-level `__getattr__` proxies `_last_scrape_result`, `_last_scrape_timestamp`, and `_scrape_running` from `web.lifecycle` for `scrape_audit.py` compatibility.
 - **Database migrations** use Alembic (`migrations/`). The existing `_create_tables()` in `postgres_db.py` still runs on startup for backwards compat. All NEW schema changes should be Alembic migrations: `python3 -m alembic revision -m "description"`, then `python3 -m alembic upgrade head`.
-- **CI/CD** runs on GitHub Actions (`.github/workflows/test.yml`) with a real Postgres 15 service container. All 1,883 tests run on every push to `main`.
+- **CI/CD** runs on GitHub Actions (`.github/workflows/test.yml`) with a real Postgres 15 service container. All 2,143 tests run on every push to `main`.
 - **JobTracker** (`web/services/job_tracker.py`) — hybrid in-memory + Postgres tracker for all long-running jobs (extraction, CBA hunt, bulk dig). Survives restarts/redeploys. On startup, marks orphaned running jobs as "interrupted". Bulk dig jobs track `districts_completed` and can be resumed via `POST /api/admin/bulk-dig/{job_id}/resume`. Check interrupted digs via `GET /api/admin/interrupted-digs`.
 - **Single Gemini key** — if it's rotated or rate-limited, salary wizard and analytics "Ask" both break simultaneously.
 - **`experience_to_step` vs `max_entry_experience`** — these are mutually exclusive patterns. BVSD uses step-band (no year cap). Most districts use a year cap. Don't set both.
@@ -370,6 +381,10 @@ python3 -m pytest tests/test_scrapers.py -v   # specific file
 - **PostgreSQL regex in SQL** — use raw strings (`r"""`) for any SQL containing `\d`, `\+`, etc. to avoid deprecation warnings.
 - **Staging environment** — `staging` branch deploys to `school-jobs-staging.onrender.com`. Push to staging first, verify, then merge to main. Staging has `STAGING=true` (emails suppressed) and `RUN_SCRAPER=false` (no cron scrapes). To populate staging DB with test data, trigger a manual scrape from the admin panel.
 - **PDF serving** — Both salary wizard and CBA PDF endpoints use `StreamingResponse` (not `FileResponse`) to avoid Render gateway 502 timeouts on large files. PDFs are cached to disk after first DB fetch.
+- **`posted_date` is normalized at the `JobListing` boundary** — `utils/dates.normalize_posted_date` converts ISO, US slash, long-form month, `.NET /Date(ms)/`, and `datetime` objects to canonical `YYYY-MM-DD`. Unparseable input (e.g. `"Open Until Filled"`) becomes `None`. Downstream consumers (Slack alert, email, JSON-LD `validThrough`, SQL date math) should NOT re-parse — call `parse_posted_date` if a `datetime` is needed. The DB-level `CASE` fallback in `postgres_db.py` is now belt-and-suspenders for legacy rows only.
+- **`calculate_lifetime_earnings` shares stipend logic** with `calculate_salary` via `_apply_stipends`. When adding a new stipend type, put it in the helper — both the single-year calculator and the lifetime projection pick it up automatically.
+- **Dead-man's switch** — `scripts/deadmans_switch.py` runs as a separate Render Cron Job (hourly). It alerts when `/health` is unreachable or `scrape_runs` is stale beyond 20h. Independent of the web process, so it still fires when the app is crashed. Setup steps in `TROUBLESHOOTING.md`.
+- **`/health` is cheap by default** — returns `{"status":"ok"}`. Pool stats are only included when `?verbose=1` is passed. Keeps the dead-man's switch from blowing up logs with internals.
 
 ---
 
