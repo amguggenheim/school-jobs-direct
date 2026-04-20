@@ -184,7 +184,7 @@ school-jobs-direct/
 │   └── tag_districts.py             # Tag districts before Artemis run
 │
 ├── storage/
-│   ├── postgres_db.py               # Database layer (~1,800 lines)
+│   ├── postgres_db.py               # Database layer (~4,100 lines)
 │   └── models.py                    # JobListing dataclass
 │
 ├── utils/
@@ -238,7 +238,7 @@ school-jobs-direct/
 │       ├── admin_dashboard.html     # Admin panel
 │       └── ...
 │
-├── tests/                           # 1,883 pytest tests
+├── tests/                           # 2,143 pytest tests
 ├── migrations/                      # Alembic database migrations
 ├── Dockerfile                       # Production container
 ├── render.yaml                      # Render.com deployment
@@ -386,7 +386,8 @@ Optional variables:
 - `SCRAPE_TIMES` - Comma-separated 24h times, e.g. `04:00,20:00`
 - `DISCORD_WEBHOOK_URL` - Anomaly alerts to Discord
 - `SLACK_WEBHOOK_URL` - Anomaly alerts to Slack
-- `STAGING` - Set `true` to suppress outbound emails
+- `STAGING` - Set `true` to suppress outbound emails **and Slack**. Do NOT set on prod.
+- `SLACK_WEBHOOK_URL` - **Required on prod** — dead-man's switch, anomaly alerts, personal job alerts all silently no-op without it.
 
 ### 4. Import Salary Data
 
@@ -497,7 +498,7 @@ CREATE TABLE scrape_runs (
 ## 🧪 Testing
 
 ```bash
-# Run full test suite (1,883 tests)
+# Run full test suite (2,143 tests)
 python3 -m pytest tests/ -q
 
 # Run specific test file
@@ -557,6 +558,14 @@ Sent to `ADMIN_EMAIL` daily with:
 - Excluded jobs report
 - Staleness alerts (>50% job drop)
 - Auto-disabled districts
+
+### Dead-man's switch
+
+`scripts/deadmans_switch.py` runs as a **separate Render Cron Job**
+(hourly), independent of the web process. It alerts to
+`SLACK_WEBHOOK_URL` when `/health` is unreachable or `scrape_runs`
+hasn't advanced in 20 hours. Silent on success. Must be wired up
+manually in the Render dashboard — setup steps in `TROUBLESHOOTING.md`.
 
 ### AI Diagnostic Alerts
 Sent to `ADMIN_EMAIL` when a circuit breaker trips:
@@ -656,8 +665,8 @@ Proprietary - All Rights Reserved
 
 ---
 
-**Last Updated**: March 28, 2026
-**Version**: 2.0.0
-**Tests**: 1,883
+**Last Updated**: April 19, 2026
+**Version**: 2.1.0
+**Tests**: 2,143
 **app.py**: 300 lines (pure wiring)
 **Vault**: 410+ PDFs across 41 Colorado districts

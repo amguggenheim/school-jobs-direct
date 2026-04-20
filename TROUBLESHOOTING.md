@@ -154,6 +154,71 @@ Setup (one-time, on Render):
 Silent on success (no Slack spam). Posts `:rotating_light:` alerts only
 when a check fails.
 
+## Deploy: push to staging, then promote to main
+
+Never push directly to main. The staging branch exists to catch things
+locally-passing tests can't see (Render build, real DB connection,
+live CSS/JS asset serving).
+
+1. Commit locally.
+2. Push to staging:
+   ```
+   git push origin main:staging
+   ```
+3. Wait ~2 min for the Render deploy. Visit
+   `school-jobs-staging.onrender.com/admin?key=...` and exercise the
+   affected feature. Staging has `STAGING=true` (no emails, no Slack)
+   and `RUN_SCRAPER=false` (no cron), so it's safe to poke at.
+4. If green, promote:
+   ```
+   git push origin main
+   ```
+5. If red, fix locally, re-push to staging, repeat. The staging branch
+   is force-overwritten each cycle — no need to clean it up.
+
+For Alembic migrations: the migration runs on startup in both staging
+and prod. Verify on staging first that it ran cleanly before promoting.
+
+## Roll back a bad commit
+
+1. Find the last known-good SHA — `git log` locally, or Render dashboard
+   → Deploys tab shows the previous deploy's commit.
+2. Revert (do NOT reset — preserve history):
+   ```
+   git revert <bad-sha>
+   git push origin main:staging
+   ```
+3. Verify on staging. If clean, `git push origin main`.
+4. **Never force-push to main.** A revert commit is always the right
+   move, even if the bad commit is minutes old.
+
+Render also has a "Rollback" button on the dashboard that redeploys the
+previous container image without a git change. Use it when the issue is
+a bad env var or config and git itself is already clean.
+
+## Recover from a stuck APScheduler job
+
+**Symptom:** admin scrape audit shows "Last run started" >90 min ago
+with no completion. `/health?verbose=1` shows pool `used` pinned at max.
+
+1. Render dashboard → Restart Service. Safe to do, because:
+   - In-flight scrapes roll back (`ScrapeOrchestrator` is transactional
+     per-district).
+   - Bulk dig jobs resume from their checkpoint on startup
+     (`JobTracker.resume_interrupted`).
+   - Email cron picks up on the next scheduled tick (07:00 / 08:30
+     UTC).
+2. After restart, scrape times should advance on the next cron tick
+   (default 04:00 / 20:00 UTC).
+3. If a single district is the culprit and you need to park it while
+   you fix the scraper, disable it:
+   ```sql
+   UPDATE districts
+      SET needs_repair = TRUE, is_active = FALSE
+    WHERE name = 'Sticky District';
+   ```
+   Re-enable after the scraper is fixed.
+
 ## Useful one-off commands (Render shell)
 
 Fire the personal Slack alert right now:

@@ -214,6 +214,21 @@ All scrapers extend `BaseScraper` (`scrapers/base.py`) and implement `fetch_list
 
 Playwright scrapers share a single browser instance managed by `BaseScraper._get_browser()` / `_new_context()`.
 
+---
+
+## Why we did it this way
+
+Short rationales for non-obvious architectural choices. Future-you / future-Claude: if you're tempted to "fix" one of these, read the why first.
+
+- **APScheduler in-process (not Render Cron)** — scrapes and email jobs run inside the web worker so they share the same DB pool, cached configs, and in-memory `JobTracker` state. The dead-man's switch is the one piece deliberately split to a separate Render Cron Job, because it has to fire *even if the web process itself is dead*.
+- **psycopg2 + threaded pool (not async)** — scrapers and report builders are CPU-bound on parsing/PDF work, not I/O-starved on DB. Async would add complexity without throughput gains on a Starter instance. Pool tuned to min=2, max=20.
+- **No Sentry / external exception telemetry** — Render captures stdout fully, and the anomaly detector + AI diagnostics + dead-man's switch already cover "something silently broke." Adding Sentry would duplicate logs for a solo project.
+- **Staging-first deploys, always** — every push goes `main` (local) → `staging` branch → verify on `school-jobs-staging.onrender.com` → fast-forward `main`. Staging has `STAGING=true` (no email, no Slack) and `RUN_SCRAPER=false` (no cron). Zero blast radius for schema migrations and frontend changes. Do not push directly to main.
+- **Salary wizard uses UPSERT, never DELETE+INSERT** — a 2026-03-16 incident wiped a clean salary schedule when a re-import was interpreted as a replace. Only rows the admin explicitly removes are deleted now. If you "optimize" this back to a bulk replace, you will lose data.
+- **`job_id` = SHA-256 of district+title+location, with URL deliberately excluded** — URLs change (redirects, query params, CMS migrations) while the underlying job doesn't. Excluding URL keeps dedup stable across scraper config tweaks. Adding URL back would re-create every listing every time a district touched their ATS config.
+
+---
+
 ### AppliTrack hardening
 
 AppliTrack is the most common scraper (~70% of districts). Key defenses:
