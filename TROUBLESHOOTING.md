@@ -131,6 +131,29 @@ without anyone noticing.
 | `RUN_SCRAPER` | Prod only | `true` enables the cron; `false` in staging. |
 | `STAGING` | Staging only | Suppresses emails + Slack. Do NOT set on prod. |
 
+## Dead-man's switch
+
+`scripts/deadmans_switch.py` is a standalone script that alerts to Slack
+when the app has gone silent. Intended to run as a **Render Cron Job**
+(separate service from the web app — it fires even if the main app
+process has crashed).
+
+What it checks:
+1. `/health` returns 200
+2. Most recent `scrape_runs.run_time` is within 20 hours
+
+Setup (one-time, on Render):
+1. Render dashboard → New → Cron Job
+2. Same repo, same Docker image as the web service
+3. Schedule: `0 * * * *` (hourly)
+4. Command: `python3 scripts/deadmans_switch.py`
+5. Env vars: `DATABASE_URL`, `SLACK_WEBHOOK_URL`, `BASE_URL` (reuse from
+   web service). Do NOT set `STAGING=true` — you want these alerts in
+   prod.
+
+Silent on success (no Slack spam). Posts `:rotating_light:` alerts only
+when a check fails.
+
 ## Useful one-off commands (Render shell)
 
 Fire the personal Slack alert right now:
