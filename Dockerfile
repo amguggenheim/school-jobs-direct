@@ -14,7 +14,8 @@ WORKDIR /app
 # gets DATABASE_URL, GOOGLE_API_KEY, etc. Running as appuser contains the
 # blast radius to what the app process needs.
 RUN groupadd --system --gid 1001 appuser \
-    && useradd --system --uid 1001 --gid appuser --create-home --shell /usr/sbin/nologin appuser
+    && useradd --system --uid 1001 --gid appuser --create-home --shell /usr/sbin/nologin appuser \
+    && chown appuser:appuser /app
 
 # Install Python dependencies (as root, so they land in the system site-packages)
 COPY requirements.txt .
