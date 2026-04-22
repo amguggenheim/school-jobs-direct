@@ -748,25 +748,30 @@ class TestCategorizeJobsThreadSafety:
 
     def test_concurrent_categorize_no_corruption(self):
         """Protects against: parallel _categorize_jobs calls corrupting the shared
-        excluded_jobs list by writing without lock protection."""
+        excluded_jobs list by writing without lock protection.
+
+        Mocks are entered ONCE before spawning threads — `patch` mutates a module
+        attribute, so per-thread `with patch()` blocks race each other's
+        save/restore and can leave the global mocked for later tests.
+        """
         orch = _make_orch()
         orch._clean_title = lambda t: t
         result = ScrapeResult()
 
         def run_categorize(district_name):
             listings = [_make_listing(title=f"Job-{district_name}-{i}") for i in range(50)]
-            with patch("utils.text_match.get_exclusion_reason", return_value="!excluded"), \
-                 patch("utils.text_match.matches_any_title", return_value=None):
-                orch._categorize_jobs(district_name, listings, {}, result)
+            orch._categorize_jobs(district_name, listings, {}, result)
 
-        threads = [
-            threading.Thread(target=run_categorize, args=(f"District-{i}",))
-            for i in range(10)
-        ]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
+        with patch("utils.text_match.get_exclusion_reason", return_value="!excluded"), \
+             patch("utils.text_match.matches_any_title", return_value=None):
+            threads = [
+                threading.Thread(target=run_categorize, args=(f"District-{i}",))
+                for i in range(10)
+            ]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
 
         # 10 districts x 50 listings each = 500 total exclusions
         assert len(result.excluded_jobs) == 500
