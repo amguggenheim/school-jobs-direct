@@ -46,6 +46,7 @@ partner of instructional
 research and assessment specialist
 director for equity
 equity and excellence
+leadership development coordinator
 
 # School Admin
 principal
@@ -63,6 +64,7 @@ department chair
 division head
 campus administrator
 student support administrator
+head of school
 
 # Instructional Coach
 instructional coach
@@ -142,6 +144,9 @@ teacher of the visually impaired
 vision teacher
 vision and mobility
 vision mobility specialist
+literacy specialist
+ell teacher
+gifted teacher
 
 # Elementary
 elementary
@@ -175,6 +180,8 @@ primary teacher
 learning community teacher
 5-6 learning community
 primary general education
+primary/intermediate teacher
+es technology teacher
 
 # Secondary
 middle school
@@ -351,6 +358,11 @@ technology/ innovation
 innovation teacher
 instructional engineering
 teaching positions
+transition teacher
+technical college
+teacher, library media
+teacher - library media
+information technology teacher
 
 # Student Support
 psychologist
@@ -420,6 +432,8 @@ transition specialist
 transition pathway
 tosa-engagement
 tosa engagement
+school to work
+behavior supports
 
 # Exclusions - these jobs are skipped entirely
 !coach
@@ -1090,3 +1104,6 @@ tosa engagement
 !event worker
 !contractor
 !facilities director
+!administrative specialist
+!isf assistant
+!instructional materials

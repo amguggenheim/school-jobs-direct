@@ -1326,11 +1326,106 @@ function setExcludedFilter(val) {
   renderExcludedJobs();
 }
 
+function _parseGeminiSuggestions(text) {
+  const sections = [];
+  let current = null;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    const header = line.match(/^#+\s*(.+?)\s*$/);
+    if (header) {
+      current = { category: header[1], patterns: [] };
+      sections.push(current);
+      continue;
+    }
+    const bullet = line.match(/^[-*]\s*(.+?)\s*$/);
+    if (bullet && current) {
+      const p = bullet[1].replace(/^`|`$/g, '').trim();
+      if (p) current.patterns.push(p);
+    }
+  }
+  return sections.filter(s => s.patterns.length);
+}
+
+const _CATEGORY_COLORS = {
+  elementary: '#2b6cb0',
+  secondary: '#2f855a',
+  early_childhood: '#b7791f',
+  'sped/interventionist': '#805ad5',
+  sped: '#805ad5',
+  interventionist: '#805ad5',
+  student_support: '#0987a0',
+  instructional_coach: '#975a16',
+  school_admin: '#c05621',
+  senior_admin: '#9b2c2c',
+  executive: '#702459',
+  exclude: '#718096',
+};
+
+function _categoryColor(name) {
+  const key = name.toLowerCase().replace(/\s+/g, '_');
+  return _CATEGORY_COLORS[key] || _CATEGORY_COLORS[name.toLowerCase()] || '#44403c';
+}
+
+function _copyToClipboard(text, el) {
+  const done = () => {
+    if (!el) return;
+    const prev = el.innerHTML;
+    el.innerHTML = '✓ copied';
+    el.style.background = '#d1f0d4';
+    setTimeout(() => { el.innerHTML = prev; el.style.background = ''; }, 900);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => {});
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+}
+
+function _renderSuggestions(data) {
+  const sections = _parseGeminiSuggestions(data.suggestions || '');
+  if (!sections.length) {
+    return `<p style="margin:0;color:#78716c;">No suggestions returned.</p>`;
+  }
+  const cards = sections.map((sec, i) => {
+    const color = _categoryColor(sec.category);
+    const chips = sec.patterns.map(p => `
+      <span class="suggestion-chip" data-pattern="${esc(p)}"
+            style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;margin:2px;background:#fff;border:1px solid #d4c8b8;border-radius:14px;font-size:12px;font-family:ui-monospace,Menlo,monospace;color:#44403c;cursor:pointer;transition:background 0.15s;"
+            onclick="_copyToClipboard(this.dataset.pattern, this)"
+            onmouseover="this.style.background='#faf7f2'" onmouseout="if(this.innerHTML.indexOf('copied')===-1) this.style.background='#fff'">
+        ${esc(p)}
+      </span>`).join('');
+    const allPatterns = sec.patterns.join('\n');
+    return `
+      <div style="margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+          <span style="display:inline-block;padding:2px 8px;background:${color};color:#fff;border-radius:3px;font-size:11px;font-weight:600;text-transform:lowercase;letter-spacing:0.3px;">${esc(sec.category)}</span>
+          <span style="font-size:11px;color:#888;">${sec.patterns.length} pattern${sec.patterns.length === 1 ? '' : 's'}</span>
+          <button data-all="${esc(allPatterns)}" onclick="_copyToClipboard(this.dataset.all, this)"
+                  style="margin-left:auto;font-size:11px;padding:2px 8px;background:#fff;border:1px solid #d4c8b8;border-radius:3px;color:#57534e;cursor:pointer;">copy all</button>
+        </div>
+        <div>${chips}</div>
+      </div>`;
+  }).join('');
+  return `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <strong style="color:#44403c;font-size:13px;">Gemini suggestions · ${data.sample_size} of ${data.uncategorized_count} titles</strong>
+      <button onclick="document.getElementById('pattern-suggestions').style.display='none'"
+              style="font-size:11px;padding:3px 10px;background:#fff;border:1px solid #d4c8b8;border-radius:3px;color:#57534e;cursor:pointer;">Close</button>
+    </div>
+    ${cards}
+    <p style="font-size:11px;color:#a8a29e;margin:6px 0 0;">Click a pattern to copy it. Paste into <code style="background:#fff;padding:1px 4px;border-radius:2px;">config/job_titles.txt</code> under the matching category.</p>`;
+}
+
 async function suggestPatterns() {
   if (!adminKey) return;
   const box = document.getElementById('pattern-suggestions');
   box.style.display = 'block';
-  box.innerHTML = '<em>Asking Gemini to propose patterns for uncategorized jobs…</em>';
+  box.innerHTML = '<em style="color:#78716c;">Asking Gemini to propose patterns for uncategorized jobs…</em>';
   try {
     const resp = await fetch('/api/admin/suggest-patterns', {
       method: 'POST',
@@ -1341,14 +1436,11 @@ async function suggestPatterns() {
       box.innerHTML = `<strong style="color:#c53030;">Error:</strong> ${esc(data.error)}`;
       return;
     }
-    const sugg = data.suggestions || '(no suggestions)';
-    box.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <strong>Gemini suggestions (${data.sample_size} of ${data.uncategorized_count} titles sampled)</strong>
-        <button onclick="document.getElementById('pattern-suggestions').style.display='none'" style="font-size:11px;padding:2px 8px;background:#fff;border:1px solid #888;border-radius:4px;cursor:pointer;">Close</button>
-      </div>
-      <pre style="white-space:pre-wrap;font-size:13px;color:#44403c;margin:0;font-family:ui-monospace,Menlo,monospace;">${esc(sugg)}</pre>
-      <p style="font-size:11px;color:#888;margin:8px 0 0;">Copy the relevant patterns into <code>config/job_titles.txt</code> and push.</p>`;
+    if (data.message && !data.suggestions) {
+      box.innerHTML = `<p style="margin:0;color:#57534e;">${esc(data.message)}</p>`;
+      return;
+    }
+    box.innerHTML = _renderSuggestions(data);
   } catch (e) {
     box.innerHTML = `<strong style="color:#c53030;">Error:</strong> ${esc(e.message)}`;
   }
