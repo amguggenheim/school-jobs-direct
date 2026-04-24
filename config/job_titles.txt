@@ -47,6 +47,8 @@ research and assessment specialist
 director for equity
 equity and excellence
 leadership development coordinator
+instructional technology coordinator
+milestone experiences
 
 # School Admin
 principal
@@ -145,8 +147,9 @@ vision teacher
 vision and mobility
 vision mobility specialist
 literacy specialist
-ell teacher
 gifted teacher
+moderate needs teacher
+special educator
 
 # Elementary
 elementary
@@ -181,6 +184,8 @@ learning community teacher
 5-6 learning community
 primary general education
 primary/intermediate teacher
+teacher-primary/intermediate
+teacher - primary/intermediate
 es technology teacher
 
 # Secondary
@@ -363,6 +368,11 @@ technical college
 teacher, library media
 teacher - library media
 information technology teacher
+health & wellness teacher
+teacher biology
+hospitality and tourism
+orchestra teacher
+band / orchestra
 
 # Student Support
 psychologist
@@ -399,7 +409,8 @@ slife
 students with limited or interrupted formal education
 teacher - student support
 significant support needs
-moderate needs teacher
+ell teacher
+eld teacher
 bilingual family liaison
 family liaison
 language assessment specialist
@@ -1107,3 +1118,12 @@ behavior supports
 !administrative specialist
 !isf assistant
 !instructional materials
+!apply directly with
+!site aide
+!operations and data
+!coordinator of operations
+!aide-
+!icts support
+!erp application
+!preschool assistant
+!irrigation specialist

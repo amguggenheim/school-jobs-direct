@@ -644,7 +644,12 @@ class PostgresDB:
                     "%contractor%", "%facilities director%",
                     # 2026-04-21: non-teaching clerical/support roles surfaced by Gemini triage
                     "%administrative specialist%", "%isf assistant%",
-                    "%instructional materials%"]:
+                    "%instructional materials%",
+                    # 2026-04-24: external-apply redirects + non-teaching support/ops roles
+                    "%apply directly with%", "%site aide%", "%operations and data%",
+                    "%coordinator of operations%", "%aide-%", "%icts support%",
+                    "%erp application%", "%preschool assistant%",
+                    "%irrigation specialist%"]:
             cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE %s", (pat,))
             if cur.rowcount:
                 logger.info("Deactivated %d job(s) matching exclusion pattern '%s'.", cur.rowcount, pat)

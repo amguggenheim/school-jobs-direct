@@ -920,15 +920,15 @@ class ScrapeOrchestrator:
                 if cat == "__EXCLUDED__":
                     local_excluded.append((listing.title, district_name, "llm excluded"))
                     continue
-                if cat == "__UNKNOWN__":
-                    local_excluded.append((listing.title, district_name, "no category match"))
+                if cat != "__UNKNOWN__":
+                    # Cached confidence gate — low confidence gets passed to regex
+                    # as a fallback, but we trust the cache once set (manual review
+                    # loop will correct false positives)
+                    listing.category = cat
+                    matched.append(listing)
                     continue
-                # Cached confidence gate — low confidence gets passed to regex
-                # as a fallback, but we trust the cache once set (manual review
-                # loop will correct false positives)
-                listing.category = cat
-                matched.append(listing)
-                continue
+                # __UNKNOWN__ falls through to regex: patterns added since the
+                # cache entry was written may now classify this title.
 
             # Regex match
             cat = matches_any_title(
@@ -941,6 +941,12 @@ class ScrapeOrchestrator:
                     self.db.upsert_categorization(title_lower, cat, 1.0, "regex")
                 except Exception:
                     pass
+                continue
+
+            if cached:
+                # Cache said __UNKNOWN__ and regex still misses — stay uncategorized.
+                # Don't re-ask Gemini; it already ruled on this title.
+                local_excluded.append((listing.title, district_name, "no category match"))
                 continue
 
             # Neither cache nor regex — queue for Gemini batch
