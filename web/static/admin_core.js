@@ -1411,14 +1411,34 @@ function _renderSuggestions(data) {
         <div>${chips}</div>
       </div>`;
   }).join('');
+  const claudePrompt = _buildClaudePrompt(sections, data);
   return `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
       <strong style="color:#44403c;font-size:13px;">Gemini suggestions · ${data.sample_size} of ${data.uncategorized_count} titles</strong>
-      <button onclick="document.getElementById('pattern-suggestions').style.display='none'"
-              style="font-size:11px;padding:3px 10px;background:#fff;border:1px solid #d4c8b8;border-radius:3px;color:#57534e;cursor:pointer;">Close</button>
+      <div style="display:flex;gap:6px;">
+        <button data-prompt="${esc(claudePrompt)}" onclick="_copyToClipboard(this.dataset.prompt, this)"
+                style="font-size:11px;padding:3px 10px;background:#44403c;border:1px solid #44403c;border-radius:3px;color:#fff;cursor:pointer;font-weight:600;">Copy as Claude prompt</button>
+        <button onclick="document.getElementById('pattern-suggestions').style.display='none'"
+                style="font-size:11px;padding:3px 10px;background:#fff;border:1px solid #d4c8b8;border-radius:3px;color:#57534e;cursor:pointer;">Close</button>
+      </div>
     </div>
     ${cards}
-    <p style="font-size:11px;color:#a8a29e;margin:6px 0 0;">Click a pattern to copy it. Paste into <code style="background:#fff;padding:1px 4px;border-radius:2px;">config/job_titles.txt</code> under the matching category.</p>`;
+    <p style="font-size:11px;color:#a8a29e;margin:6px 0 0;">Click a pattern to copy, or grab everything as a Claude prompt and paste into a Claude Code session to apply + commit.</p>`;
+}
+
+function _buildClaudePrompt(sections, data) {
+  const blocks = sections.map(sec => {
+    const bullets = sec.patterns.map(p => `- ${p}`).join('\n');
+    return `## ${sec.category}\n${bullets}`;
+  }).join('\n\n');
+  return (
+    `Please apply these categorization suggestions to \`config/job_titles.txt\` in the OneBoard K12 repo.\n\n` +
+    `Source: Gemini triage of ${data.sample_size} of ${data.uncategorized_count} uncategorized titles from the latest scrape.\n\n` +
+    `${blocks}\n\n` +
+    `For each category above, add the patterns under the matching section header in \`config/job_titles.txt\` (e.g. \`# Secondary\`, \`# Student Support\`). ` +
+    `For the \`EXCLUDE\` group, add each as \`!pattern\` under the \`# Exclusions\` block and also add it to the startup-migration deactivation list in \`storage/postgres_db.py\`.\n\n` +
+    `Before committing: eyeball each pattern for overly-broad substrings that could miscategorize existing jobs, run the test suite, and flag anything you'd want me to confirm. Then push to main.`
+  );
 }
 
 async function suggestPatterns() {
