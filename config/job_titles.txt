@@ -625,6 +625,7 @@ behavior supports
 !gender and sexuality alliance
 !student intern
 !special services aid
+!special services aide
 !cafe worker
 !clerk
 !non cdl
