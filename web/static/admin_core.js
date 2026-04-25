@@ -1483,11 +1483,17 @@ async function loadRecentWins() {
 
     const cards = data.categories.map(cat => {
       const color = _categoryColor(cat.category);
-      const titles = cat.titles.map(t => `
+      const titles = cat.titles.map(t => {
+        const escTitle = esc(t.title).replace(/'/g, "\\'");
+        const tid = 'wt-' + Math.random().toString(36).slice(2, 9);
+        return `
         <li data-title="${esc(t.title)}" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <button onclick="markRecentWrong(this, '${esc(t.title).replace(/'/g, "\\'")}')"
+          <button onclick="markRecentWrong(this, '${escTitle}')"
                   title="This shouldn't be on the board — kick it off (sets to manual __EXCLUDED__)"
                   style="background:none;border:none;color:#c53030;cursor:pointer;font-size:14px;padding:0 4px;line-height:1;">✗</button>
+          <button onclick="toggleRecategorize('${tid}')"
+                  title="Wrong category? Pick the correct one to move it."
+                  style="background:none;border:none;color:#0369a1;cursor:pointer;font-size:13px;padding:0 4px;line-height:1;">↻</button>
           <span style="display:inline-block;padding:1px 6px;background:${color};color:#fff;border-radius:2px;font-size:10px;font-weight:600;text-transform:lowercase;letter-spacing:0.2px;">${esc(cat.category)}</span>
           <span style="color:#44403c;">${esc(t.title)}</span>
           ${t.matched_pattern
@@ -1496,7 +1502,24 @@ async function loadRecentWins() {
           ${t.source && t.source !== 'regex'
             ? `<span style="color:#a8a29e;">· ${esc(t.source)}</span>`
             : ''}
-        </li>`).join('');
+          <span id="${tid}" style="display:none;margin-left:8px;">
+            <select onchange="recategorizeTitle(this, '${escTitle}', '${tid}')"
+              style="font-size:11px;padding:2px 4px;border:1px solid #d4c8b8;border-radius:3px;background:#fff;">
+              <option value="">→ move to…</option>
+              <option value="executive">executive</option>
+              <option value="senior_admin">senior_admin</option>
+              <option value="school_admin">school_admin</option>
+              <option value="instructional_coach">instructional_coach</option>
+              <option value="summer_school">summer_school</option>
+              <option value="student_support">student_support</option>
+              <option value="early_childhood">early_childhood</option>
+              <option value="sped/interventionist">sped/interventionist</option>
+              <option value="elementary">elementary</option>
+              <option value="secondary">secondary</option>
+            </select>
+          </span>
+        </li>`;
+      }).join('');
       const more = '';
       return `
         <div style="margin-bottom:12px;padding:10px;background:#fff;border:1px solid #e5dfd5;border-radius:6px;">
@@ -1516,6 +1539,50 @@ async function loadRecentWins() {
 function setRecentWinsWindow(days) {
   _recentWinsWindow = parseInt(days, 10) || 7;
   loadRecentWins();
+}
+
+function toggleRecategorize(tid) {
+  const el = document.getElementById(tid);
+  if (!el) return;
+  el.style.display = el.style.display === 'none' ? 'inline' : 'none';
+}
+
+async function recategorizeTitle(select, title, tid) {
+  if (!adminKey) return;
+  const newCat = select.value;
+  if (!newCat) return;
+  if (!confirm(`Move "${title}" to category "${newCat}"?\n\nThis updates the cache (manual override) and reassigns active job rows.`)) {
+    select.value = '';
+    return;
+  }
+  try {
+    const resp = await fetch('/api/admin/recent-categorizations/recategorize', {
+      method: 'POST',
+      headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title_lower: title.toLowerCase(), new_category: newCat }),
+    });
+    const data = await resp.json();
+    if (data.error) {
+      alert(`Error: ${data.error}`);
+      select.value = '';
+      return;
+    }
+    // Visual confirmation: replace the row's category badge text + dim the row.
+    const li = select.closest('li');
+    if (li) {
+      const badge = li.querySelector('span[style*="border-radius:2px"]');
+      if (badge) {
+        badge.textContent = newCat;
+        badge.style.background = '#0369a1';
+      }
+      li.style.opacity = '0.6';
+      const picker = document.getElementById(tid);
+      if (picker) picker.style.display = 'none';
+    }
+  } catch (e) {
+    alert(`Error: ${e.message}`);
+    select.value = '';
+  }
 }
 
 async function markRecentWrong(btn, title) {

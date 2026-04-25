@@ -370,6 +370,67 @@ async def manual_exclusions(
         return JSONResponse({"error": str(exc)}, status_code=500)
 
 
+@router.post("/api/admin/recent-categorizations/recategorize")
+async def recategorize_title(request: Request, _: None = Depends(require_admin)):
+    """Move a title from one category to another.
+
+    Body: {"title_lower": "...", "new_category": "..."}
+
+    Sets cache row to source='manual' so the verdict sticks across all
+    future scrapes. Also updates jobs.category for active rows so the
+    board reflects the new category immediately.
+    """
+    app = _get_app()
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    title_lower = (body.get("title_lower") or "").strip().lower()
+    new_category = (body.get("new_category") or "").strip()
+    if not title_lower or not new_category:
+        return JSONResponse({"error": "title_lower and new_category required"}, status_code=400)
+
+    valid_categories = {
+        "executive", "senior_admin", "school_admin", "instructional_coach",
+        "summer_school", "student_support", "early_childhood",
+        "sped/interventionist", "elementary", "secondary",
+    }
+    if new_category not in valid_categories:
+        return JSONResponse(
+            {"error": f"invalid category {new_category!r}", "valid": sorted(valid_categories)},
+            status_code=400,
+        )
+
+    def _do():
+        with app.db._cursor() as cur:
+            cur.execute(
+                """
+                UPDATE title_categorizations
+                   SET category = %s,
+                       source = 'manual',
+                       confidence = 1.0,
+                       matched_pattern = 'manual:recategorized',
+                       category_decided_at = NOW(),
+                       reviewed = FALSE
+                 WHERE title_lower = %s
+                """,
+                (new_category, title_lower),
+            )
+            cur.execute(
+                "UPDATE jobs SET category = %s "
+                "WHERE LOWER(title) = %s AND is_active = TRUE",
+                (new_category, title_lower),
+            )
+            return cur.rowcount
+
+    try:
+        moved = await run_in_threadpool(_do)
+        return JSONResponse({"ok": True, "moved_jobs": moved})
+    except Exception as exc:
+        logger.exception("recategorize_title failed: %s", exc)
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+
 @router.post("/api/admin/recent-categorizations/mark-wrong")
 async def mark_recent_wrong(request: Request, _: None = Depends(require_admin)):
     """Mark a recently-included title as wrong — kicks it off the board.
