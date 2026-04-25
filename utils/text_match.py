@@ -79,7 +79,7 @@ def matches_any_title(
     for category in title_only_first:
         terms = title_categories.get(category, [])
         for term in terms:
-            if term in title_search:
+            if _category_match(term, title_search):
                 return category
 
     # Phase 2: Check combined title+location for school-level categories
@@ -94,14 +94,14 @@ def matches_any_title(
     for category in priority:
         terms = title_categories.get(category, [])
         for term in terms:
-            if term in check_text:
+            if _category_match(term, check_text):
                 return category
 
     # Phase 3: Check combined text for remaining role categories.
     for category in title_only_first:
         terms = title_categories.get(category, [])
         for term in terms:
-            if term in check_text:
+            if _category_match(term, check_text):
                 return category
 
     # Check any remaining categories not already checked
@@ -110,7 +110,7 @@ def matches_any_title(
         if category in checked or category == "_exclusions":
             continue
         for term in terms:
-            if term in check_text:
+            if _category_match(term, check_text):
                 return category
 
     return None
@@ -148,18 +148,18 @@ def matches_any_title_with_attribution(
     ]
     for category in title_only_first:
         for term in title_categories.get(category, []):
-            if term in title_search:
+            if _category_match(term, title_search):
                 return category, term, category
 
     priority = ["early_childhood", "sped/interventionist", "elementary", "secondary"]
     for category in priority:
         for term in title_categories.get(category, []):
-            if term in check_text:
+            if _category_match(term, check_text):
                 return category, term, category
 
     for category in title_only_first:
         for term in title_categories.get(category, []):
-            if term in check_text:
+            if _category_match(term, check_text):
                 return category, term, category
 
     checked = set(title_only_first) | set(priority)
@@ -167,7 +167,7 @@ def matches_any_title_with_attribution(
         if category in checked or category == "_exclusions":
             continue
         for term in terms:
-            if term in check_text:
+            if _category_match(term, check_text):
                 return category, term, category
 
     return None, None, None
@@ -294,6 +294,38 @@ def is_excluded(
     title matches an allowlisted phrase.
     """
     return get_exclusion_reason(job_title, title_categories, location) is not None
+
+
+@lru_cache(maxsize=4096)
+def _compile_category_pattern(term: str) -> "re.Pattern[str] | None":
+    """Compile a *category* pattern as a word-bounded regex IF it's a single
+    alphanumeric word, else return None (caller falls back to substring).
+
+    Why selective: most category patterns are already multi-word phrases
+    ("instructional coach", "3rd grade", "head of school") where boundaries
+    are implicit and substring works fine. The risk class is short single
+    words ("principal", "dean", "secondary", "summer") that would otherwise
+    substring-match unrelated text.
+
+    Examples:
+        "principal"          → \\bprincipal\\b   (won't match "principalship")
+        "secondary"          → \\bsecondary\\b   (won't match "secondaries")
+        "instructional coach" → None              (substring is fine)
+        "teacher-cte"        → None              (already specific via dash)
+        "3rd grade"          → None              (multi-word)
+    """
+    if not term or not term.isalnum():
+        return None
+    return re.compile(r"\b" + re.escape(term) + r"\b")
+
+
+def _category_match(term: str, haystack: str) -> bool:
+    """Does `term` match `haystack`? Word-bounded for single-word terms,
+    substring for everything else. See _compile_category_pattern."""
+    compiled = _compile_category_pattern(term)
+    if compiled is not None:
+        return compiled.search(haystack) is not None
+    return term in haystack
 
 
 @lru_cache(maxsize=4096)

@@ -127,6 +127,7 @@ sped
 exceptional student services
 specialist education
 intervention
+interventionist
 affective needs
 cross categorical
 multi intensive
@@ -485,8 +486,7 @@ behavior supports
 !custodial
 !custody
 !sports
-!substitute
-!substitutes
+!substitute+
 !bus driver
 !nutrition
 !food service
@@ -502,11 +502,8 @@ behavior supports
 !pool
 !deanna
 !nadine
-!tutor
-!tutors
-!tutoring
-!monitor
-!monitors
+!tutor+
+!monitor+
 !warehouse
 !grounds
 !plumber

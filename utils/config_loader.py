@@ -43,11 +43,52 @@ def load_text_list(filepath: str) -> list[str]:
     return lines
 
 
+# Common English suffix forms that get auto-generated when an exclusion
+# pattern ends with `+`. Examples:
+#   !tutor+  → !tutor, !tutors, !tutoring (drops 'ored' as not a real form)
+#   !facilitator+ → !facilitator, !facilitators
+# Order is "longer suffix first" so the regex compiler hits the longer match.
+_SUFFIX_FORMS = ("ing", "ed", "s")
+
+
+def _expand_suffix_marker(term: str) -> list[str]:
+    """If `term` ends with `+`, expand it into the bare form plus common
+    suffix variants. Otherwise return [term] unchanged.
+
+    Authors mark high-frequency exclusion roots with a trailing `+`:
+        !tutor+    → tutor, tutors, tutoring, tutored
+    Patterns where suffix matching would over-match (e.g. nouns whose
+    plural collides with a different word) just leave the `+` off.
+    """
+    if not term.endswith("+"):
+        return [term]
+    root = term[:-1].rstrip()
+    if not root:
+        return []
+    out = [root]
+    for suf in _SUFFIX_FORMS:
+        # Skip "tutoring" → already 'ing' suffix; skip "tutoreds" doubles.
+        if root.endswith(suf):
+            continue
+        # E-drop rule: words ending in 'e' drop it before -ing / -ed
+        # (substitute → substituting, not substituteing).
+        if suf in ("ing", "ed") and root.endswith("e"):
+            out.append(root[:-1] + suf)
+        else:
+            out.append(root + suf)
+    return out
+
+
 def load_job_titles(filepath: str) -> dict[str, list[str]]:
     """Load job titles grouped by category from the # headers.
 
     Lines starting with ! are exclusion terms stored under the "_exclusions" key.
     A job matching an exclusion won't be included even if it matches a search term.
+
+    A trailing `+` on an exclusion line opts into automatic suffix expansion:
+        !tutor+   → tutor, tutors, tutoring, tutored
+    Useful for high-frequency roots that take regular English suffixes;
+    omit the `+` when you want a literal match only.
 
     Returns: {"executive": ["superintendent", ...], "_exclusions": ["secretary", ...]}
     """
@@ -70,7 +111,9 @@ def load_job_titles(filepath: str) -> dict[str, list[str]]:
             if current_category not in categories:
                 categories[current_category] = []
         elif stripped.startswith("!"):
-            exclusions.append(stripped[1:].strip().lower())
+            raw = stripped[1:].strip().lower()
+            for term in _expand_suffix_marker(raw):
+                exclusions.append(term)
         else:
             if current_category not in categories:
                 categories[current_category] = []
