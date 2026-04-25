@@ -328,10 +328,14 @@ async def recent_categorizations(
     limit: int = 200,
     _: None = Depends(require_admin),
 ):
-    """Return categorization decisions made/refreshed in the last `days`,
-    grouped by category. Used by the admin "Recent Wins" tab so the admin
-    can skim what just started passing through the bouncer without DB
-    queries.
+    """Return titles *newly included* on the board in the last `days`.
+
+    "Newly included" = the cache row was created in the last `days` (first
+    time we made a real categorization decision for this title) OR the row
+    was re-decided by an admin override in that window. We deliberately
+    don't filter on last_seen_at — that gets bumped on every scrape and
+    would surface titles that have been around forever, defeating the
+    point of the panel.
 
     Excludes __EXCLUDED__ and __UNKNOWN__ — admin already has the Excluded
     Jobs panel for those.
@@ -343,14 +347,17 @@ async def recent_categorizations(
             cur.execute(
                 """
                 SELECT title_lower, category, source, matched_pattern,
-                       decided_by_section, last_seen_at, seen_count
+                       decided_by_section, created_at, seen_count
                   FROM title_categorizations
-                 WHERE last_seen_at > NOW() - INTERVAL '%s days'
-                   AND category NOT IN ('__EXCLUDED__', '__UNKNOWN__')
-              ORDER BY last_seen_at DESC
+                 WHERE category NOT IN ('__EXCLUDED__', '__UNKNOWN__')
+                   AND (
+                        created_at > NOW() - INTERVAL '%s days'
+                        OR (source = 'manual' AND last_seen_at > NOW() - INTERVAL '%s days')
+                   )
+              ORDER BY created_at DESC
                  LIMIT %s
                 """,
-                (int(days), int(limit)),
+                (int(days), int(days), int(limit)),
             )
             return [
                 {

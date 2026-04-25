@@ -12,7 +12,7 @@ Hosted on Render.com (Docker + PostgreSQL). Production on main branch. Local sta
 
 - **Do not refactor and add features at the same time.** Fix bugs in isolation. Add features in isolation.
 - **Run the test suite after every non-trivial change.** `cd /path/to/project && python -m pytest tests/ -q`
-- **2,143+ tests, all must pass.** If a test breaks, fix it before shipping.
+- **2,220+ tests, all must pass.** If a test breaks, fix it before shipping.
 - **app.py is ~300 lines** — pure wiring (imports, DB init, router includes, middleware, templates).
 - **No over-engineering.** Don't add abstractions for one-time use. Don't add error handling for scenarios that can't happen.
 
@@ -72,7 +72,10 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `storage/postgres_db.py` | All SQL — ~4,100 lines, psycopg2 ThreadedConnectionPool |
 | `storage/models.py` | `JobListing` dataclass — normalizes `posted_date`/`closing_date` to ISO at construction (via `utils.dates`) |
 | `scrapers/` | One file per ATS platform; all extend `BaseScraper` |
-| `utils/text_match.py` | Job title categorization + exclusion logic |
+| `utils/text_match.py` | Job title categorization + exclusion logic (word-boundary regex compilation, attribution-aware matchers) |
+| `scripts/diff_categorization.py` | Diff tool: see "Diff tool" under Job Categorization |
+| `scripts/llm_categorization_monitor.py` | Weekly LLM correction loop (cron) |
+| `tests/test_categorization_invariants.py` | Allowlist coupling + must-classify/must-exclude invariants |
 | `utils/dates.py` | Canonical `posted_date` parser — single source of truth for all mixed-format date strings |
 | `utils/sender.py` | Brevo API wrapper for transactional email |
 | `utils/slack.py` | Slack webhook helper (suppressed when `STAGING=true`) |
@@ -80,7 +83,7 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `config/job_titles.txt` | Category patterns + exclusions (lines starting with `!`) |
 | `config/district_registry.yaml` | All districts: name, URL, scraper type, region |
 | `data/*.csv` | Salary schedule CSVs (one per district) |
-| `tests/` | 2,143 pytest tests |
+| `tests/` | 2,220 pytest tests |
 
 ---
 
@@ -172,27 +175,99 @@ Extraction and CBA search jobs are tracked via `JobTracker` (`web/services/job_t
 
 ## Job Categorization
 
-`utils/text_match.py` categorizes jobs into buckets (elementary, secondary, sped/interventionist, school_admin, etc.) and applies exclusions.
+`utils/text_match.py` categorizes jobs into buckets (elementary, secondary, sped/interventionist, school_admin, etc.) and applies exclusions. The system has five layers: exclusions → cache → category overrides → regex categorization → Gemini fallback.
+
+### Matching mode (word-boundary regex)
+
+**Exclusions** are word-boundary matched. `_compile_exclusion(term)` builds `\b<term>\b` for patterns starting/ending with alphanumerics; punctuation-anchored patterns (`aide-`, `ns manager,`, `ets, `) skip the boundary on the punctuation side because the punctuation already anchors. Why this matters: previously `!bond` substring-matched "Carbondale" in school-name locations; `!intern` matched "Boston International HS"; `!nce instructor` matched "Science Instructor". Word boundaries fixed all of these without an allowlist gymnastics pass.
+
+**Category patterns** are *selectively* word-bounded via `_category_match`: single-word alphanumeric patterns (`principal`, `secondary`, `kindergarten`, `aba`) get `\b\b`; multi-word phrases (`instructional coach`, `3rd grade`, `head of school`) stay substring because they're already specific. Hyphenated/punctuated patterns like `teacher-cte` stay substring too.
+
+### Suffix-aware exclusion compiler
+
+Authors mark high-frequency exclusion roots with a trailing `+` to opt into auto-pluralization:
+
+```
+!tutor+        → tutor, tutoring, tutored, tutors
+!substitute+   → substitute, substituting, substituted, substitutes
+!monitor+      → monitor, monitoring, monitored, monitors
+```
+
+The expander applies the e-drop rule before `-ing`/`-ed` (substitute → substituting, not substituteing). Patterns where suffix matching would over-match just leave the `+` off and stay literal.
 
 ### Priority order in `matches_any_title()`
 
-1. **Phase 1**: Title-only, admin/coach categories win first (`executive`, `senior_admin`, `school_admin`, `instructional_coach`, `summer_school`, `student_support`)
-2. **Phase 1.5**: `_CATEGORY_OVERRIDES` — hardcoded pattern → category overrides (e.g. `"dual language" → "elementary"`)
+1. **Phase 0**: `_CATEGORY_OVERRIDES` — hardcoded pattern → category overrides (e.g. `"dual language" → "elementary"`, `"tosa-mtss" → "student_support"`)
+2. **Phase 1**: Title-only, admin/coach/summer/support categories (`executive`, `senior_admin`, `school_admin`, `instructional_coach`, `summer_school`, `student_support`)
 3. **Phase 2**: Combined title+location, school-level categories (`early_childhood`, `sped`, `elementary`, `secondary`)
-4. **Phase 3**: Combined text for remaining categories
+4. **Phase 3**: Combined text for remaining role categories
 
-### Exclusions
+`matches_any_title_with_attribution()` returns `(category, matched_pattern, section_name)` and is what the orchestrator calls — the attribution gets stored in the cache for replayability.
 
-Lines in `config/job_titles.txt` starting with `!` are exclusion terms. Matched against `title + " " + location` (case-insensitive substring).
-`_ALLOWLIST` in `text_match.py` overrides exclusions for specific phrases (e.g. `"instructional coach"` overrides `!coaching`).
+### Allowlist
+
+`_ALLOWLIST` in `text_match.py` is a list of phrases that, when substring-matched against `title.lower()`, bypass exclusion entirely. It exists to protect specific real-teacher titles from being eaten by overly-broad exclusion rules (e.g. `"teacher of the deaf"` overrides `!deaf`, `"severe needs teacher"` overrides `!severe needs`, `"turnaround: teacher"` overrides `!turnaround`). The invariant test `tests/test_categorization_invariants.py::test_allowlist_phrase_classifies` enforces that every allowlist phrase has a corresponding category pattern that lands it somewhere — preventing the "allowlisted but no category" gap.
+
+### Cache (`title_categorizations` table)
+
+Decisions are cached `(title_lower → category, confidence, source, matched_pattern, decided_by_section, config_section_hash)`. The latter three are the **replayability layer**:
+
+- `matched_pattern` — the specific pattern that decided this row (e.g. `concurrent enrollment`, `!facilitator`, `gemini:elementary@0.85`). Lets us answer "which pattern caused this row?" via DB query.
+- `decided_by_section` — which `# Section` of `job_titles.txt` the pattern lives in.
+- `config_section_hash` — sha256 prefix of the section's content at decision time.
+
+**Per-section invalidation** runs on app startup: `db.invalidate_stale_categorizations(current_section_hashes)` deletes rows where the section's hash has changed (preserves `source='manual'` and Gemini decisions). Adding a pattern to `# Student Support` invalidates only student_support cache rows, not the 4000+ elementary teachers.
+
+The orchestrator also retries regex on `__UNKNOWN__` cache hits — if patterns were added since the title was first seen, the new pattern gets a chance to fire and upserts the real category.
 
 ### Adding exclusions
 
-1. Add `!term` line to `config/job_titles.txt`
+1. Add `!term` (or `!term+` for suffix-aware) to `config/job_titles.txt`
 2. Add startup migration in `postgres_db.py` `_create_tables()` to deactivate existing matching jobs:
    ```sql
    UPDATE jobs SET is_active = FALSE WHERE LOWER(title) LIKE '%term%'
    ```
+3. Run the diff tool to verify the change does what you expect (see below).
+
+### Diff tool: `scripts/diff_categorization.py`
+
+Standalone script for safely making categorization changes. Modes:
+
+```bash
+# Diff cache vs current matcher (default; "before" = cached decisions)
+python -m scripts.diff_categorization
+
+# Diff against a specific git ref / config snapshot
+python -m scripts.diff_categorization --before-config HEAD~1
+
+# Per-pattern probe — "if I add !coordinator, what does it match?"
+python -m scripts.diff_categorization --probe '!coordinator'
+
+# Trace a single title through the pipeline
+python -m scripts.diff_categorization --explain "7th Grade Science Teacher" --location "Carbondale"
+
+# Filter to wins only — what newly passed the bouncer
+python -m scripts.diff_categorization --regression-class win
+```
+
+Output buckets are tagged `regression | recategorization | win | informational` so CI alerting can fire on regressions but not on wins. Default lookback is 365d (K12 hiring is seasonal). Diff mode bypasses cache and Gemini.
+
+### Invariant tests
+
+`tests/test_categorization_invariants.py` enforces two invariants regardless of pattern set:
+
+1. **Allowlist coupling** — every `_ALLOWLIST` entry must produce a categorizable synthetic title. Catches "shipped allowlist but forgot category pattern" gaps.
+2. **Must-classify / must-exclude** — curated test titles must categorize (Math Teacher, 3rd Grade Teacher, etc.) or stay excluded (Substitute Teacher, Custodian, charter-school Math Teacher via location-side `!charter`).
+
+When you tighten or loosen any pattern, the test suite tells you what broke.
+
+### LLM weekly correction loop
+
+`scripts/llm_categorization_monitor.py` runs weekly (Mondays 06:00 UTC via APScheduler). Targeted sample of ~75 cached decisions across five buckets — recent Gemini decisions, recent regex decisions, low-confidence Gemini rows, ambiguous-keyword titles, and `__EXCLUDED__` revalidation. Asks Gemini "is this right?", flips mismatches above 0.7 confidence to `reviewed=FALSE` so they surface in `/admin/review-queue`, and Slacks a summary. Cost: ~$0.10/run.
+
+### Recent Wins admin tab
+
+`/admin` → Excluded Jobs panel → "Recent Wins" collapsible. `GET /api/admin/recent-categorizations` returns the last 7 days of categorized titles, grouped by category, with `matched_pattern` attribution. Lets admin skim what just started passing through the bouncer without DB digs — the "did I accidentally include something?" check.
 
 ---
 
@@ -360,7 +435,7 @@ The scraper cron will NOT run locally unless `RUN_SCRAPER=true`. Safe to omit.
 ## Testing
 
 ```bash
-python3 -m pytest tests/ -q        # all 2,143 tests
+python3 -m pytest tests/ -q        # all 2,220 tests
 python3 -m pytest tests/ -v        # verbose
 python3 -m pytest tests/test_scrapers.py -v   # specific file
 ```

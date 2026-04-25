@@ -262,14 +262,26 @@ Platform-Specific Scraper (applitrack, redrover, etc.)
     ↓
 Raw Job Listings (JobListing objects)
     ↓
-Title Matching & Categorization (text_match.py)
+Exclusion Filtering (word-boundary regex; allowlist override)
     ↓
-Exclusion Filtering (exclusions.txt)
+title_categorizations Cache Lookup (replayable: matched_pattern, decided_by_section, config_section_hash)
+    ↓
+Regex Categorization (Phase 0 overrides → Phase 1/2/3 priority order)
+    ↓
+Gemini Fallback for regex-misses (batched per district, capped per month)
     ↓
 Database Upsert (postgres_db.py)
     ↓
 Job Deduplication (by job_id hash)
 ```
+
+**Categorization tooling:**
+- `scripts/diff_categorization.py` — preview pattern changes against historical titles before merging.
+- `scripts/llm_categorization_monitor.py` — weekly Gemini QA pass on cached decisions; mismatches flag the review queue and Slack.
+- `tests/test_categorization_invariants.py` — invariants (allowlist coupling, must-classify, must-exclude) that fail loudly when a pattern change regresses.
+- Admin dashboard "Recent Wins" tab (under Excluded Jobs) — skim what just started passing the bouncer.
+
+See **CLAUDE.md → Job Categorization** for the full architecture.
 
 ### 2. Salary Calculator Pipeline
 

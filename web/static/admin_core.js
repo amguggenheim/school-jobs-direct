@@ -1471,14 +1471,16 @@ async function loadRecentWins() {
     }
 
     const cards = data.categories.map(cat => {
+      const color = _categoryColor(cat.category);
       const titles = cat.titles.slice(0, 25).map(t => `
-        <li style="font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:2px 0;">
+        <li style="font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span style="display:inline-block;padding:1px 6px;background:${color};color:#fff;border-radius:2px;font-size:10px;font-weight:600;text-transform:lowercase;letter-spacing:0.2px;">${esc(cat.category)}</span>
           <span style="color:#44403c;">${esc(t.title)}</span>
           ${t.matched_pattern
-            ? `<span style="color:#a8a29e;"> · via <code style="background:#fff;padding:1px 4px;border-radius:2px;">${esc(t.matched_pattern)}</code></span>`
+            ? `<span style="color:#a8a29e;">· via <code style="background:#fff;padding:1px 4px;border-radius:2px;">${esc(t.matched_pattern)}</code></span>`
             : ''}
           ${t.source && t.source !== 'regex'
-            ? `<span style="color:#a8a29e;"> · ${esc(t.source)}</span>`
+            ? `<span style="color:#a8a29e;">· ${esc(t.source)}</span>`
             : ''}
         </li>`).join('');
       const more = cat.titles.length > 25
