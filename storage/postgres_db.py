@@ -727,7 +727,6 @@ class PostgresDB:
         # deactivated by these specific patterns, it should come back. Other
         # exclusions still apply on next scrape if relevant.
         for desc, pat in [
-            ("charter (in title)",           "%charter%"),
             ("esy",                          "%esy%"),
             ("extended school year",         "%extended school year%"),
         ]:
