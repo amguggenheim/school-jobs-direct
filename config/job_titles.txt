@@ -106,7 +106,6 @@ special education aim teacher
 # Summer School
 summer school
 summer program
-summer camp
 stem camp
 teacher-summer
 -summer-
@@ -487,6 +486,8 @@ behavior supports
 !custody
 !sports
 !substitute+
+!summer camp
+!camp counselor
 !bus driver
 !nutrition
 !food service

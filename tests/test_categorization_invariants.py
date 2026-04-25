@@ -135,14 +135,47 @@ def test_allowlist_phrase_classifies(phrase: str, categories: dict[str, list[str
 # teachers, mentor teachers (who are excluded by policy), substitute
 # teacher pools, and so on. New entries here should come with a one-line
 # justification.
+# Each entry: (title, location, why-excluded). location matters for some
+# (charter-school cases hit !charter via the location field).
 _TEACHER_TITLES_THAT_SHOULD_EXCLUDE = [
-    ("Substitute Teacher", "subs are excluded by !substitute"),
-    ("Guest Teacher", "guest teachers are excluded by !guest teacher"),
-    ("Student Teacher", "intern-style placements are excluded"),
-    ("Mentor Teacher", "mentor stipends excluded by !mentor teacher"),
-    ("Long-Term Sub Teacher", "subs are excluded"),
-    ("Acting Instructional Aide Teacher", "aide-level role"),
-    ("Teaching Assistant", "!teaching assistant"),
+    # Substitutes / interns / aides
+    ("Substitute Teacher", "", "subs are excluded by !substitute+"),
+    ("Substitute Teaching Pool", "", "!substitutes plural"),
+    ("Guest Teacher", "", "guest teachers are excluded by !guest teacher"),
+    ("Student Teacher", "", "intern-style placements are excluded"),
+    ("Mentor Teacher", "", "mentor stipends excluded by !mentor teacher"),
+    ("Long-Term Sub Teacher", "", "subs are excluded"),
+    ("Acting Instructional Aide Teacher", "", "aide-level role"),
+    ("Teaching Assistant", "", "!teaching assistant"),
+    ("Math Tutor", "", "!tutor+"),
+    ("Reading Tutoring Coordinator", "", "!tutoring suffix variant"),
+    # Charter-school teachers (per product policy: charter excluded)
+    ("Math Teacher", "Summit Charter Academy", "location-side !charter"),
+    ("3rd Grade Teacher", "Some Charter School", "location-side !charter"),
+    # Athletics/coaching (excluded by !coach / sport-specific)
+    ("Athletic Coach", "", "!athletic + !coach"),
+    ("Football Coach", "", "!football"),
+    ("Soccer Coach", "", "!soccer"),
+    # Operations / non-teaching
+    ("Bus Driver", "", "!bus driver"),
+    ("Custodian", "", "!custodian"),
+    ("Cafeteria Worker", "", "!cafeteria worker"),
+    ("Building Maintenance Technician", "", "!maintenance + !technician"),
+    ("Network Administrator", "", "!network administrator"),
+    ("HVAC Technician", "", "!hvac + !technician"),
+    ("Behavior Technician", "", "!technician — RBT aide-level"),
+    ("Lunch Monitor", "", "!monitor+"),
+    ("Recess Monitor", "", "!monitor+"),
+    # Stipends + after-school programs
+    ("Stipend Opportunity: Curriculum Writer", "", "!stipend"),
+    ("After School Program Teacher", "", "!after school program"),
+    ("Summer Camp Counselor", "", "!summer camp / !camp counselor — recreational, not ESY"),
+    # Internships proper
+    ("Teaching Internship - Fall 2026", "", "!internship"),
+    # Aides plural / generic aide tokens
+    ("Classroom Aide", "", "!classroom aide"),
+    ("Education Para", "", "!education para"),
+    ("Special Education Para Educator", "", "!para educator"),
 ]
 
 _TEACHER_TITLES_THAT_SHOULD_CATEGORIZE = [
@@ -189,15 +222,16 @@ def test_teacher_titles_categorize(
     )
 
 
-@pytest.mark.parametrize("title,reason", _TEACHER_TITLES_THAT_SHOULD_EXCLUDE)
+@pytest.mark.parametrize("title,location,reason", _TEACHER_TITLES_THAT_SHOULD_EXCLUDE)
 def test_teacher_titles_that_should_exclude_still_do(
-    title: str, reason: str, categories: dict[str, list[str]]
+    title: str, location: str, reason: str, categories: dict[str, list[str]]
 ) -> None:
     """Sanity check — these *should* still be excluded after any matcher
     change. If you weakened !substitute, you're probably about to ship
-    a regression."""
-    excl = get_exclusion_reason(title, categories, "")
+    a regression. Location is checked too because some exclusions (like
+    !charter) match school names in the location field."""
+    excl = get_exclusion_reason(title, categories, location)
     assert excl is not None, (
-        f"Title {title!r} should be excluded ({reason}) but is now passing "
-        f"exclusion. Did you weaken a doorman?"
+        f"Title {title!r} (loc={location!r}) should be excluded ({reason}) "
+        f"but is now passing exclusion. Did you weaken a doorman?"
     )

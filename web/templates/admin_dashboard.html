@@ -567,6 +567,17 @@
               </div>
               <div id="pattern-suggestions" style="display:none;margin-top:12px;padding:12px;background:#f5f0eb;border:1px solid #d4c8b8;border-radius:6px;"></div>
               <div id="excluded-jobs-body"></div>
+
+              <details id="recent-wins-section" style="margin-top:18px;border-top:1px solid #e5dfd5;padding-top:14px;" ontoggle="if(this.open)loadRecentWins()">
+                <summary style="cursor:pointer;font-weight:600;color:#44403c;font-size:14px;list-style:none;display:flex;align-items:center;gap:8px;">
+                  <span style="display:inline-block;transition:transform 0.15s;" id="recent-wins-arrow">▶</span>
+                  Recent Wins — titles that just started passing the bouncer
+                  <span id="recent-wins-count" style="font-size:11px;color:#888;font-weight:400;"></span>
+                </summary>
+                <div id="recent-wins-body" style="margin-top:12px;font-size:13px;color:#57534e;">
+                  <em style="color:#a8a29e;">Click to load…</em>
+                </div>
+              </details>
             </div>
 
             <div class="section">

@@ -321,6 +321,71 @@ async def suggest_patterns(request: Request, _: None = Depends(require_admin)):
     })
 
 
+@router.get("/api/admin/recent-categorizations")
+async def recent_categorizations(
+    request: Request,
+    days: int = 7,
+    limit: int = 200,
+    _: None = Depends(require_admin),
+):
+    """Return categorization decisions made/refreshed in the last `days`,
+    grouped by category. Used by the admin "Recent Wins" tab so the admin
+    can skim what just started passing through the bouncer without DB
+    queries.
+
+    Excludes __EXCLUDED__ and __UNKNOWN__ — admin already has the Excluded
+    Jobs panel for those.
+    """
+    app = _get_app()
+
+    def _query():
+        with app.db._cursor() as cur:
+            cur.execute(
+                """
+                SELECT title_lower, category, source, matched_pattern,
+                       decided_by_section, last_seen_at, seen_count
+                  FROM title_categorizations
+                 WHERE last_seen_at > NOW() - INTERVAL '%s days'
+                   AND category NOT IN ('__EXCLUDED__', '__UNKNOWN__')
+              ORDER BY last_seen_at DESC
+                 LIMIT %s
+                """,
+                (int(days), int(limit)),
+            )
+            return [
+                {
+                    "title": r[0],
+                    "category": r[1],
+                    "source": r[2],
+                    "matched_pattern": r[3],
+                    "decided_by_section": r[4],
+                    "last_seen_at": r[5].isoformat() if r[5] else None,
+                    "seen_count": r[6],
+                }
+                for r in cur.fetchall()
+            ]
+
+    try:
+        rows = await run_in_threadpool(_query)
+    except Exception as exc:
+        logger.error("recent-categorizations failed: %s", exc)
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+    # Group by category
+    grouped: dict[str, list[dict]] = {}
+    for r in rows:
+        grouped.setdefault(r["category"], []).append(r)
+
+    return JSONResponse({
+        "total": len(rows),
+        "days": days,
+        "categories": [
+            {"category": cat, "count": len(items), "titles": items}
+            for cat, items in sorted(grouped.items(), key=lambda x: -len(x[1]))
+        ],
+    })
+
+
 @router.get("/api/admin/review-queue")
 async def review_queue(
     request: Request,

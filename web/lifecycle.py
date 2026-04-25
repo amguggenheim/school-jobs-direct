@@ -574,6 +574,22 @@ def _configure_scheduler() -> None:
     scheduler.add_job(_heartbeat_tick, "interval", minutes=5, id="heartbeat")
     scheduler.add_job(_pool_monitor_tick, "interval", minutes=5, id="pool_monitor")
 
+    # LLM categorization monitor — weekly QA pass on cached decisions.
+    # Mondays 06:00 UTC (Sunday 23:00 / 00:00 Mountain). One Gemini call,
+    # ~75 sampled titles, mismatches surface in /admin/review-queue.
+    def _run_llm_monitor():
+        try:
+            from scripts.llm_categorization_monitor import run_monitor
+            summary = run_monitor(db)
+            logger.info("LLM categorization monitor: %s", summary)
+        except Exception as exc:
+            logger.exception("LLM categorization monitor failed: %s", exc)
+    scheduler.add_job(
+        _run_llm_monitor, "cron",
+        day_of_week="mon", hour=6, minute=0,
+        id="llm_categorization_monitor",
+    )
+
     # Baseline the heartbeat before the watcher thread starts so it doesn't
     # trip immediately on boot while APScheduler is warming up.
     _heartbeat_tick()

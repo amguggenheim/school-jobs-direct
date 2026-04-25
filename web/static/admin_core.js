@@ -1441,6 +1441,65 @@ function _buildClaudePrompt(sections, data) {
   );
 }
 
+// ── Recent Wins (collapsed by default, lazy-loaded on first open) ─────────
+let _recentWinsLoaded = false;
+async function loadRecentWins() {
+  // Flip the arrow indicator
+  const arrow = document.getElementById('recent-wins-arrow');
+  if (arrow) arrow.style.transform = 'rotate(90deg)';
+
+  if (_recentWinsLoaded || !adminKey) return;
+  const body = document.getElementById('recent-wins-body');
+  if (!body) return;
+  body.innerHTML = '<em style="color:#a8a29e;">Loading…</em>';
+  try {
+    const resp = await fetch('/api/admin/recent-categorizations?days=7&limit=300', {
+      headers: { 'X-Admin-Key': adminKey },
+    });
+    const data = await resp.json();
+    if (data.error) {
+      body.innerHTML = `<strong style="color:#c53030;">Error:</strong> ${esc(data.error)}`;
+      return;
+    }
+    const countEl = document.getElementById('recent-wins-count');
+    if (countEl) countEl.textContent = `(${data.total} titles in last ${data.days}d)`;
+
+    if (!data.total) {
+      body.innerHTML = '<em style="color:#a8a29e;">No recent categorizations.</em>';
+      _recentWinsLoaded = true;
+      return;
+    }
+
+    const cards = data.categories.map(cat => {
+      const titles = cat.titles.slice(0, 25).map(t => `
+        <li style="font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:2px 0;">
+          <span style="color:#44403c;">${esc(t.title)}</span>
+          ${t.matched_pattern
+            ? `<span style="color:#a8a29e;"> · via <code style="background:#fff;padding:1px 4px;border-radius:2px;">${esc(t.matched_pattern)}</code></span>`
+            : ''}
+          ${t.source && t.source !== 'regex'
+            ? `<span style="color:#a8a29e;"> · ${esc(t.source)}</span>`
+            : ''}
+        </li>`).join('');
+      const more = cat.titles.length > 25
+        ? `<li style="color:#a8a29e;font-size:11px;font-style:italic;padding-top:4px;">… and ${cat.titles.length - 25} more</li>`
+        : '';
+      return `
+        <div style="margin-bottom:12px;padding:10px;background:#fff;border:1px solid #e5dfd5;border-radius:6px;">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+            <span style="display:inline-block;padding:2px 8px;background:${_categoryColor(cat.category)};color:#fff;border-radius:3px;font-size:11px;font-weight:600;">${esc(cat.category)}</span>
+            <span style="font-size:11px;color:#888;">${cat.count} title${cat.count === 1 ? '' : 's'}</span>
+          </div>
+          <ul style="margin:0;padding-left:18px;list-style:disc;">${titles}${more}</ul>
+        </div>`;
+    }).join('');
+    body.innerHTML = cards;
+    _recentWinsLoaded = true;
+  } catch (e) {
+    body.innerHTML = `<strong style="color:#c53030;">Error:</strong> ${esc(e.message)}`;
+  }
+}
+
 async function suggestPatterns() {
   if (!adminKey) return;
   const box = document.getElementById('pattern-suggestions');

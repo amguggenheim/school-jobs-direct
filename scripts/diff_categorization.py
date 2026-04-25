@@ -743,6 +743,14 @@ def main(argv: list[str] | None = None) -> int:
         "--limit", type=int, default=None,
         help="Cap number of distinct titles loaded (for fast iteration).",
     )
+    parser.add_argument(
+        "--regression-class",
+        choices=["regression", "recategorization", "win", "informational"],
+        default=None,
+        help="Filter the diff to a single regression class. Use --regression-class win "
+             "to audit titles that newly appear on the board (most useful for "
+             "verifying you didn't accidentally include something).",
+    )
     parser.add_argument("--probe", help="Probe a single pattern instead of full diff.")
     parser.add_argument("--usage", action="store_true",
                         help="Per-pattern usage stats for the after-config (instead of diff).")
@@ -794,6 +802,15 @@ def main(argv: list[str] | None = None) -> int:
         # Default: cache is the historical record. Compare cached category
         # against fresh re-run with the after-config.
         result = diff_against_cache(titles, after, since_days, args.limit)
+
+    # Regression-class filter
+    if args.regression_class and "buckets" in result:
+        result["buckets"] = [
+            b for b in result["buckets"]
+            if b.get("regression_class") == args.regression_class
+        ]
+        result["summary"]["filtered_by_regression_class"] = args.regression_class
+
     _emit(result, args, csv_format="diff")
     return 0
 
