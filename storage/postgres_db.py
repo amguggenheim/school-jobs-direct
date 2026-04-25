@@ -685,7 +685,22 @@ class PostgresDB:
                     "%apply directly with%", "%site aide%", "%operations and data%",
                     "%coordinator of operations%", "%aide-%", "%icts support%",
                     "%erp application%", "%preschool assistant%",
-                    "%irrigation specialist%"]:
+                    "%irrigation specialist%",
+                    # 2026-04-25: surfaced via Recent Wins audit
+                    "%asst advisor%", "%advisor asst%",
+                    "%business professionals of america%",
+                    "%national honor society%", "%future medical professionals%",
+                    "%internships%", "%chromezone%", "%building coordinator%",
+                    "%summer building%", "%base program site director%",
+                    "%library media/tech assistant%", "%media/tech assistant%",
+                    "%esy social worker%", "%esy bcba%", "%esy clinician%",
+                    "%esy receptionist%", "%esy: bcba%", "%esy: social worker%",
+                    "%esy: clinician%",
+                    "%extended school year (esy) social worker%",
+                    "%extended school year (esy) bcba%",
+                    "%director of operations%", "%general counsel%",
+                    "%oss esy principal%", "%special services aide%",
+                    "%special education teacher assistant%"]:
             cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(title) LIKE %s", (pat,))
             if cur.rowcount:
                 logger.info("Deactivated %d job(s) matching exclusion pattern '%s'.", cur.rowcount, pat)
