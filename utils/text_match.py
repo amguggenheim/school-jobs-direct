@@ -238,7 +238,6 @@ _ALLOWLIST = [
     # !instructional support staff kills the Newton instructional-coach
     # category that uses this exact phrase.
     "instructional support staff-middle school",
-    "instructional support staff-elementary",
     # !facilitator is broad; protect legit teacher-adjacent facilitators.
     "gifted and talented education facilitator",
     "co-teaching facilitator",
@@ -276,7 +275,11 @@ _ALLOWLIST = [
     "teacher/behavioral",
     "teacher / behavioral",
     # Boston "Turnaround: Specialist (BTU), LAB Cluster" — sped.
-    "lab cluster",
+    # Use the more specific phrase, not bare 'lab cluster' — bare phrase
+    # over-bypasses for "Paraprofessional [sped sub/sep. aide, lab cluster]"
+    # which is an aide role and should stay excluded by !paraprofessional.
+    "specialist (btu), lab cluster",
+    "specialist (btu) lab cluster",
     # Special Education Team Chair (Malden) eaten by !team chair — admin role.
     "special education team chair",
     "team chair, special education",

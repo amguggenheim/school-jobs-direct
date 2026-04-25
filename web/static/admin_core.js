@@ -1483,7 +1483,7 @@ async function loadRecentWins() {
 
     const cards = data.categories.map(cat => {
       const color = _categoryColor(cat.category);
-      const titles = cat.titles.slice(0, 50).map(t => `
+      const titles = cat.titles.map(t => `
         <li data-title="${esc(t.title)}" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           <button onclick="markRecentWrong(this, '${esc(t.title).replace(/'/g, "\\'")}')"
                   title="This shouldn't be on the board — kick it off (sets to manual __EXCLUDED__)"
@@ -1497,9 +1497,7 @@ async function loadRecentWins() {
             ? `<span style="color:#a8a29e;">· ${esc(t.source)}</span>`
             : ''}
         </li>`).join('');
-      const more = cat.titles.length > 50
-        ? `<li style="color:#a8a29e;font-size:11px;font-style:italic;padding-top:4px;">… and ${cat.titles.length - 50} more</li>`
-        : '';
+      const more = '';
       return `
         <div style="margin-bottom:12px;padding:10px;background:#fff;border:1px solid #e5dfd5;border-radius:6px;">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
@@ -1580,6 +1578,46 @@ async function runLlmMonitor(btn) {
       result.innerHTML = '<em style="color:#a8a29e;">No mismatches above 0.7 confidence threshold. Categorization looking healthy.</em>';
       result.style.display = 'block';
     }
+  } catch (e) {
+    status.textContent = `Error: ${e.message}`;
+  } finally {
+    btn.disabled = false; btn.style.opacity = '1';
+  }
+}
+
+async function loadManualExclusions(btn) {
+  if (!adminKey) return;
+  const status = document.getElementById('quality-check-status');
+  const result = document.getElementById('quality-check-result');
+  btn.disabled = true; btn.style.opacity = '0.6';
+  status.textContent = 'Loading…';
+  result.style.display = 'none';
+  try {
+    const resp = await fetch('/api/admin/manual-exclusions?days=90', {
+      headers: { 'X-Admin-Key': adminKey },
+    });
+    const data = await resp.json();
+    if (data.error) {
+      status.textContent = `Error: ${data.error}`;
+      btn.disabled = false; btn.style.opacity = '1';
+      return;
+    }
+    status.textContent = `${data.total} title${data.total === 1 ? '' : 's'} manually flagged in last ${data.days}d.`;
+    if (!data.total) {
+      result.innerHTML = '<em style="color:#a8a29e;">Nothing manually flagged yet.</em>';
+    } else {
+      const rows = (data.items || []).map(t => `
+        <li style="font-family:ui-monospace,Menlo,monospace;font-size:11px;padding:2px 0;color:#44403c;">${esc(t.title)}</li>`).join('');
+      const titlesText = (data.items || []).map(t => t.title).join('\n');
+      result.innerHTML = `
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+          <strong>Manually-flagged titles (paste into a Claude prompt to draft <code>!pattern</code> additions):</strong>
+          <button data-text="${esc(titlesText)}" onclick="_copyToClipboard(this.dataset.text, this)"
+            style="margin-left:auto;font-size:11px;padding:3px 10px;background:#fff;border:1px solid #d4c8b8;border-radius:3px;color:#57534e;cursor:pointer;">Copy all</button>
+        </div>
+        <ul style="margin:0;padding-left:18px;list-style:disc;max-height:400px;overflow:auto;">${rows}</ul>`;
+    }
+    result.style.display = 'block';
   } catch (e) {
     status.textContent = `Error: ${e.message}`;
   } finally {

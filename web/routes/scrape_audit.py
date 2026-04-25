@@ -321,6 +321,55 @@ async def suggest_patterns(request: Request, _: None = Depends(require_admin)):
     })
 
 
+@router.get("/api/admin/manual-exclusions")
+async def manual_exclusions(
+    request: Request,
+    days: int = 90,
+    _: None = Depends(require_admin),
+):
+    """Return all admin-marked-wrong titles from Recent Wins.
+
+    These are titles the admin clicked ✗ on — currently stored as
+    source='manual', category='__EXCLUDED__', matched_pattern='manual:marked-wrong'.
+
+    Useful for periodically converting these one-off marks into proper
+    `!pattern` lines in config/job_titles.txt — admin reviews this list,
+    spots common shapes, adds the right exclusion patterns, and the
+    individual cache rows become redundant (but harmless to leave).
+    """
+    app = _get_app()
+
+    def _query():
+        with app.db._cursor() as cur:
+            cur.execute(
+                """
+                SELECT title_lower, last_seen_at, category_decided_at, seen_count
+                  FROM title_categorizations
+                 WHERE source = 'manual'
+                   AND category = '__EXCLUDED__'
+                   AND COALESCE(category_decided_at, last_seen_at) > NOW() - INTERVAL '%s days'
+              ORDER BY COALESCE(category_decided_at, last_seen_at) DESC
+                """,
+                (int(days),),
+            )
+            return [
+                {
+                    "title": r[0],
+                    "last_seen_at": r[1].isoformat() if r[1] else None,
+                    "marked_at": r[2].isoformat() if r[2] else None,
+                    "seen_count": r[3],
+                }
+                for r in cur.fetchall()
+            ]
+
+    try:
+        rows = await run_in_threadpool(_query)
+        return JSONResponse({"total": len(rows), "days": days, "items": rows})
+    except Exception as exc:
+        logger.exception("manual_exclusions failed: %s", exc)
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+
 @router.post("/api/admin/recent-categorizations/mark-wrong")
 async def mark_recent_wrong(request: Request, _: None = Depends(require_admin)):
     """Mark a recently-included title as wrong — kicks it off the board.
