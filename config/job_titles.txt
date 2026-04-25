@@ -69,11 +69,14 @@ division head
 campus administrator
 student support administrator
 head of school
+special education team chair
+team chair, special education
 
 # Instructional Coach
 instructional coach
 instructional coaching
 instructional guide
+co-teaching
 instructional support staff-middle school
 english language learner coach
 ell coach
@@ -159,6 +162,7 @@ teacher - deaf
 deaf and hard of hearing
 homebound teacher
 teacher of the homebound
+lab cluster
 
 # Elementary
 elementary
@@ -466,6 +470,7 @@ behavior supports
 !maintenance
 !building engineer
 !technician
+!para
 !paraeducator
 !paraprofessional
 !custodian

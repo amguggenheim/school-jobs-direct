@@ -206,6 +206,23 @@ _ALLOWLIST = [
     "special education teacher/case manager",
     "vocational teacher",
     "speech-language pathologist",
+    # CTE teachers eaten by !construction (real teachers in CTE programs).
+    "architecture and construction",
+    "costume design and construction",
+    "construction technology",
+    "construction craft laborer",
+    # CTE teachers eaten by !technician (e.g. "CTE Aerospace Technician Teacher").
+    "technician teacher",
+    "pharmacy technician",
+    "aerospace technician",
+    # Cambridge "Teacher/Behavioral Specialist" eaten by !behavioral specialist.
+    "teacher/behavioral",
+    "teacher / behavioral",
+    # Boston "Turnaround: Specialist (BTU), LAB Cluster" — sped.
+    "lab cluster",
+    # Special Education Team Chair (Malden) eaten by !team chair — admin role.
+    "special education team chair",
+    "team chair, special education",
 ]
 
 
