@@ -590,6 +590,23 @@ def _configure_scheduler() -> None:
         id="llm_categorization_monitor",
     )
 
+    # Uncertainty cluster flagger — weekly identification of systematic
+    # confusion patterns (signatures that the system is repeatedly
+    # uncertain about). Tuesdays 06:00 UTC, complements the Monday LLM
+    # monitor by surfacing structural rather than per-row issues.
+    def _run_cluster_flagger():
+        try:
+            from scripts.uncertainty_cluster_flagger import run_flagger
+            summary = run_flagger(db)
+            logger.info("Uncertainty cluster flagger: %s", summary)
+        except Exception as exc:
+            logger.exception("Uncertainty cluster flagger failed: %s", exc)
+    scheduler.add_job(
+        _run_cluster_flagger, "cron",
+        day_of_week="tue", hour=6, minute=0,
+        id="uncertainty_cluster_flagger",
+    )
+
     # Baseline the heartbeat before the watcher thread starts so it doesn't
     # trip immediately on boot while APScheduler is warming up.
     _heartbeat_tick()

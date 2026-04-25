@@ -1442,18 +1442,17 @@ function _buildClaudePrompt(sections, data) {
 }
 
 // ── Recent Wins (collapsed by default, lazy-loaded on first open) ─────────
-let _recentWinsLoaded = false;
+let _recentWinsWindow = 7;
 async function loadRecentWins() {
-  // Flip the arrow indicator
   const arrow = document.getElementById('recent-wins-arrow');
   if (arrow) arrow.style.transform = 'rotate(90deg)';
 
-  if (_recentWinsLoaded || !adminKey) return;
+  if (!adminKey) return;
   const body = document.getElementById('recent-wins-body');
   if (!body) return;
   body.innerHTML = '<em style="color:#a8a29e;">Loading…</em>';
   try {
-    const resp = await fetch('/api/admin/recent-categorizations?days=7&limit=300', {
+    const resp = await fetch(`/api/admin/recent-categorizations?days=${_recentWinsWindow}&limit=500`, {
       headers: { 'X-Admin-Key': adminKey },
     });
     const data = await resp.json();
@@ -1464,16 +1463,31 @@ async function loadRecentWins() {
     const countEl = document.getElementById('recent-wins-count');
     if (countEl) countEl.textContent = `(${data.total} titles in last ${data.days}d)`;
 
+    const controls = `
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+        <label style="font-size:12px;color:#56493c;">Window:</label>
+        <select onchange="setRecentWinsWindow(this.value)"
+                style="padding:3px 8px;border:1px solid #d4c8b8;border-radius:4px;font-size:12px;background:#fff;color:#56493c;">
+          <option value="7"${_recentWinsWindow == 7 ? ' selected' : ''}>last 7 days</option>
+          <option value="14"${_recentWinsWindow == 14 ? ' selected' : ''}>last 14 days</option>
+          <option value="30"${_recentWinsWindow == 30 ? ' selected' : ''}>last 30 days</option>
+          <option value="90"${_recentWinsWindow == 90 ? ' selected' : ''}>last 90 days</option>
+        </select>
+        <span style="font-size:11px;color:#888;">Click ✗ on a row to kick it off the board (sets to manual __EXCLUDED__).</span>
+      </div>`;
+
     if (!data.total) {
-      body.innerHTML = '<em style="color:#a8a29e;">No recent categorizations.</em>';
-      _recentWinsLoaded = true;
+      body.innerHTML = controls + '<em style="color:#a8a29e;">No recent categorizations in this window.</em>';
       return;
     }
 
     const cards = data.categories.map(cat => {
       const color = _categoryColor(cat.category);
-      const titles = cat.titles.slice(0, 25).map(t => `
-        <li style="font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+      const titles = cat.titles.slice(0, 50).map(t => `
+        <li data-title="${esc(t.title)}" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <button onclick="markRecentWrong(this, '${esc(t.title).replace(/'/g, "\\'")}')"
+                  title="This shouldn't be on the board — kick it off (sets to manual __EXCLUDED__)"
+                  style="background:none;border:none;color:#c53030;cursor:pointer;font-size:14px;padding:0 4px;line-height:1;">✗</button>
           <span style="display:inline-block;padding:1px 6px;background:${color};color:#fff;border-radius:2px;font-size:10px;font-weight:600;text-transform:lowercase;letter-spacing:0.2px;">${esc(cat.category)}</span>
           <span style="color:#44403c;">${esc(t.title)}</span>
           ${t.matched_pattern
@@ -1483,22 +1497,136 @@ async function loadRecentWins() {
             ? `<span style="color:#a8a29e;">· ${esc(t.source)}</span>`
             : ''}
         </li>`).join('');
-      const more = cat.titles.length > 25
-        ? `<li style="color:#a8a29e;font-size:11px;font-style:italic;padding-top:4px;">… and ${cat.titles.length - 25} more</li>`
+      const more = cat.titles.length > 50
+        ? `<li style="color:#a8a29e;font-size:11px;font-style:italic;padding-top:4px;">… and ${cat.titles.length - 50} more</li>`
         : '';
       return `
         <div style="margin-bottom:12px;padding:10px;background:#fff;border:1px solid #e5dfd5;border-radius:6px;">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-            <span style="display:inline-block;padding:2px 8px;background:${_categoryColor(cat.category)};color:#fff;border-radius:3px;font-size:11px;font-weight:600;">${esc(cat.category)}</span>
+            <span style="display:inline-block;padding:2px 8px;background:${color};color:#fff;border-radius:3px;font-size:11px;font-weight:600;">${esc(cat.category)}</span>
             <span style="font-size:11px;color:#888;">${cat.count} title${cat.count === 1 ? '' : 's'}</span>
           </div>
-          <ul style="margin:0;padding-left:18px;list-style:disc;">${titles}${more}</ul>
+          <ul style="margin:0;padding:0;list-style:none;">${titles}${more}</ul>
         </div>`;
     }).join('');
-    body.innerHTML = cards;
-    _recentWinsLoaded = true;
+    body.innerHTML = controls + cards;
   } catch (e) {
     body.innerHTML = `<strong style="color:#c53030;">Error:</strong> ${esc(e.message)}`;
+  }
+}
+
+function setRecentWinsWindow(days) {
+  _recentWinsWindow = parseInt(days, 10) || 7;
+  loadRecentWins();
+}
+
+async function markRecentWrong(btn, title) {
+  if (!adminKey) return;
+  if (!confirm(`Kick "${title}" off the board?\n\nThis sets it to manual __EXCLUDED__ and deactivates any active job rows. Use this for false-includes you spot during the audit.`)) return;
+  btn.disabled = true; btn.style.opacity = '0.4';
+  try {
+    const resp = await fetch('/api/admin/recent-categorizations/mark-wrong', {
+      method: 'POST',
+      headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title_lower: title.toLowerCase() }),
+    });
+    const data = await resp.json();
+    if (data.error) {
+      alert(`Error: ${data.error}`);
+      btn.disabled = false; btn.style.opacity = '1';
+      return;
+    }
+    // Strike through the row to show it's been handled.
+    const li = btn.closest('li');
+    if (li) {
+      li.style.textDecoration = 'line-through';
+      li.style.opacity = '0.5';
+      btn.replaceWith(document.createTextNode('✓ '));
+    }
+  } catch (e) {
+    alert(`Error: ${e.message}`);
+    btn.disabled = false; btn.style.opacity = '1';
+  }
+}
+
+// ── On-demand quality checks ──────────────────────────────────────────────
+async function runLlmMonitor(btn) {
+  if (!adminKey) return;
+  const status = document.getElementById('quality-check-status');
+  const result = document.getElementById('quality-check-result');
+  btn.disabled = true; btn.style.opacity = '0.6';
+  status.textContent = 'Running… (~30s for the Gemini call)';
+  result.style.display = 'none';
+  try {
+    const resp = await fetch('/api/admin/run-llm-monitor', {
+      method: 'POST', headers: { 'X-Admin-Key': adminKey },
+    });
+    const data = await resp.json();
+    if (data.error) {
+      status.textContent = `Error: ${data.error}`;
+      btn.disabled = false; btn.style.opacity = '1';
+      return;
+    }
+    status.textContent = `Sampled ${data.sampled || 0}, ${data.mismatches || 0} mismatch${data.mismatches === 1 ? '' : 'es'}.`;
+    if (data.mismatches > 0 && data.examples) {
+      const rows = data.examples.map(m => `
+        <li style="padding:4px 0;font-family:ui-monospace,Menlo,monospace;font-size:11px;">
+          <span style="color:#44403c;">${esc(m.title_lower)}</span>
+          <br><span style="color:#a8a29e;">cached: <strong>${esc(m.cached_category)}</strong> via ${esc(m.cached_pattern || m.cached_source)}; gemini says: <strong>${esc(m.gemini_category)}</strong> @ ${(m.gemini_confidence || 0).toFixed(2)}</span>
+        </li>`).join('');
+      result.innerHTML = `<strong>Mismatches flagged in /admin/review-queue:</strong><ul style="margin:8px 0 0;padding-left:18px;">${rows}</ul>`;
+      result.style.display = 'block';
+    } else {
+      result.innerHTML = '<em style="color:#a8a29e;">No mismatches above 0.7 confidence threshold. Categorization looking healthy.</em>';
+      result.style.display = 'block';
+    }
+  } catch (e) {
+    status.textContent = `Error: ${e.message}`;
+  } finally {
+    btn.disabled = false; btn.style.opacity = '1';
+  }
+}
+
+async function runClusterFlagger(btn) {
+  if (!adminKey) return;
+  const status = document.getElementById('quality-check-status');
+  const result = document.getElementById('quality-check-result');
+  btn.disabled = true; btn.style.opacity = '0.6';
+  status.textContent = 'Aggregating signatures…';
+  result.style.display = 'none';
+  try {
+    const resp = await fetch('/api/admin/run-cluster-flagger', {
+      method: 'POST', headers: { 'X-Admin-Key': adminKey },
+    });
+    const data = await resp.json();
+    if (data.error) {
+      status.textContent = `Error: ${data.error}`;
+      btn.disabled = false; btn.style.opacity = '1';
+      return;
+    }
+    status.textContent = `${data.clusters_flagged || 0} cluster${data.clusters_flagged === 1 ? '' : 's'} flagged from ${data.signatures_examined || 0} signatures (${data.rows_examined || 0} cache rows, ${data.lookback_days || 30}d lookback).`;
+    const clusters = data.clusters || [];
+    if (!clusters.length) {
+      result.innerHTML = '<em style="color:#a8a29e;">No clusters above threshold. No systematic confusion patterns detected.</em>';
+    } else {
+      const rows = clusters.map(c => {
+        const examples = (c.uncertain_examples || []).slice(0, 3).map(ex => `
+          <li style="font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#57534e;">${esc(ex.title)} <span style="color:#a8a29e;">(${esc(ex.category)}${ex.source === 'gemini' ? ` @ ${(ex.confidence || 0).toFixed(2)}` : ''})</span></li>`).join('');
+        return `
+          <div style="margin-bottom:14px;padding:10px;background:#faf7f2;border:1px solid #e5dfd5;border-radius:4px;">
+            <div style="font-weight:600;color:#44403c;">${esc(c.signature)}</div>
+            <div style="color:#78716c;margin:4px 0;">${c.uncertain}/${c.count} uncertain (${(c.uncertainty_rate * 100).toFixed(0)}%)</div>
+            <div style="color:#57534e;font-size:12px;margin-bottom:6px;"><em>${esc(c.suggested_action)}</em></div>
+            <ul style="margin:0;padding-left:18px;">${examples}</ul>
+          </div>`;
+      }).join('');
+      result.innerHTML = `<strong>Flagged clusters:</strong><div style="margin-top:10px;">${rows}</div>`;
+    }
+    result.style.display = 'block';
+  } catch (e) {
+    status.textContent = `Error: ${e.message}`;
+  } finally {
+    btn.disabled = false; btn.style.opacity = '1';
   }
 }
 

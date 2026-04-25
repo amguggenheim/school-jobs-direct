@@ -321,6 +321,96 @@ async def suggest_patterns(request: Request, _: None = Depends(require_admin)):
     })
 
 
+@router.post("/api/admin/recent-categorizations/mark-wrong")
+async def mark_recent_wrong(request: Request, _: None = Depends(require_admin)):
+    """Mark a recently-included title as wrong — kicks it off the board.
+
+    Body: {"title_lower": "...", "note": "optional"}
+
+    Sets category to __EXCLUDED__ with source='manual' so the precedence
+    rules in upsert_categorization keep it that way across future scrapes.
+    Also flips reviewed=FALSE so it lands in /admin/review-queue for any
+    follow-up triage.
+
+    This is the audit surface for "did we accidentally include something?"
+    — admin scans Recent Wins, hits this on anything that shouldn't be on
+    the board, and the title vanishes on next scrape.
+    """
+    app = _get_app()
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    title_lower = (body.get("title_lower") or "").strip().lower()
+    if not title_lower:
+        return JSONResponse({"error": "title_lower required"}, status_code=400)
+
+    def _do():
+        with app.db._cursor() as cur:
+            cur.execute(
+                """
+                UPDATE title_categorizations
+                   SET category = '__EXCLUDED__',
+                       source = 'manual',
+                       confidence = 1.0,
+                       matched_pattern = 'manual:marked-wrong',
+                       category_decided_at = NOW(),
+                       reviewed = FALSE
+                 WHERE title_lower = %s
+                """,
+                (title_lower,),
+            )
+            # Also deactivate any existing job rows with this title so the
+            # board updates immediately without waiting for next scrape.
+            cur.execute(
+                "UPDATE jobs SET is_active = FALSE WHERE LOWER(title) = %s AND is_active = TRUE",
+                (title_lower,),
+            )
+            return cur.rowcount
+
+    try:
+        deactivated = await run_in_threadpool(_do)
+        return JSONResponse({"ok": True, "deactivated_jobs": deactivated})
+    except Exception as exc:
+        logger.exception("mark_recent_wrong failed: %s", exc)
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+
+@router.post("/api/admin/run-llm-monitor")
+async def run_llm_monitor(request: Request, _: None = Depends(require_admin)):
+    """Manually trigger the LLM categorization monitor.
+
+    Same code as the weekly cron — useful when you've just shipped a
+    pattern change and want immediate confirmation that Gemini agrees,
+    rather than waiting until next Monday 06:00 UTC.
+    """
+    app = _get_app()
+    try:
+        from scripts.llm_categorization_monitor import run_monitor
+        summary = await run_in_threadpool(run_monitor, app.db)
+        return JSONResponse(summary)
+    except Exception as exc:
+        logger.exception("Manual LLM monitor failed: %s", exc)
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+
+@router.post("/api/admin/run-cluster-flagger")
+async def run_cluster_flagger(request: Request, _: None = Depends(require_admin)):
+    """Manually trigger the uncertainty cluster flagger.
+
+    Returns the structured report directly so admin can review flagged
+    clusters in the response without waiting for the Slack alert.
+    """
+    app = _get_app()
+    try:
+        from scripts.uncertainty_cluster_flagger import run_flagger
+        summary = await run_in_threadpool(run_flagger, app.db)
+        return JSONResponse(summary)
+    except Exception as exc:
+        logger.exception("Manual cluster flagger failed: %s", exc)
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+
 @router.get("/api/admin/recent-categorizations")
 async def recent_categorizations(
     request: Request,
@@ -330,15 +420,20 @@ async def recent_categorizations(
 ):
     """Return titles *newly included* on the board in the last `days`.
 
-    "Newly included" = the cache row was created in the last `days` (first
-    time we made a real categorization decision for this title) OR the row
-    was re-decided by an admin override in that window. We deliberately
-    don't filter on last_seen_at — that gets bumped on every scrape and
-    would surface titles that have been around forever, defeating the
-    point of the panel.
+    "Newly included" = the row's *category* was decided/changed inside the
+    window. This catches:
+      - first-time-cached titles (category_decided_at = created_at = recent)
+      - titles previously cached as __UNKNOWN__ that just got promoted to
+        a real category via the regex retry on cache hit
+      - admin manual overrides that landed on a real category
+      - titles whose stale __EXCLUDED__ rows got flushed by section-hash
+        invalidation and then re-categorized fresh
 
-    Excludes __EXCLUDED__ and __UNKNOWN__ — admin already has the Excluded
-    Jobs panel for those.
+    We deliberately don't filter on last_seen_at — that gets bumped on
+    every scrape and would surface titles that have been around forever.
+
+    Falls back to created_at for legacy rows where category_decided_at
+    hasn't been populated yet.
     """
     app = _get_app()
 
@@ -347,17 +442,16 @@ async def recent_categorizations(
             cur.execute(
                 """
                 SELECT title_lower, category, source, matched_pattern,
-                       decided_by_section, created_at, seen_count
+                       decided_by_section,
+                       COALESCE(category_decided_at, created_at) AS decided_at,
+                       seen_count
                   FROM title_categorizations
                  WHERE category NOT IN ('__EXCLUDED__', '__UNKNOWN__')
-                   AND (
-                        created_at > NOW() - INTERVAL '%s days'
-                        OR (source = 'manual' AND last_seen_at > NOW() - INTERVAL '%s days')
-                   )
-              ORDER BY created_at DESC
+                   AND COALESCE(category_decided_at, created_at) > NOW() - INTERVAL '%s days'
+              ORDER BY decided_at DESC
                  LIMIT %s
                 """,
-                (int(days), int(days), int(limit)),
+                (int(days), int(limit)),
             )
             return [
                 {
@@ -366,7 +460,7 @@ async def recent_categorizations(
                     "source": r[2],
                     "matched_pattern": r[3],
                     "decided_by_section": r[4],
-                    "last_seen_at": r[5].isoformat() if r[5] else None,
+                    "decided_at": r[5].isoformat() if r[5] else None,
                     "seen_count": r[6],
                 }
                 for r in cur.fetchall()

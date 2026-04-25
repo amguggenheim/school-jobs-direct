@@ -217,7 +217,13 @@ CREATE TABLE IF NOT EXISTS title_categorizations (
     -- Hash of the section content at decision time. On startup, rows whose
     -- (decided_by_section, config_section_hash) doesn't match the current
     -- section hash get invalidated (except 'manual'-source rows).
-    config_section_hash TEXT
+    config_section_hash TEXT,
+    -- When the *category* (not just last_seen) changed. Drives the Recent
+    -- Wins panel: a title that sat as __UNKNOWN__ for months and finally
+    -- got categorized today shows up as a fresh win even though created_at
+    -- is old. Updated by upsert_categorization when category differs from
+    -- the existing row.
+    category_decided_at TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_title_cat_review
     ON title_categorizations (reviewed, confidence)
@@ -602,6 +608,10 @@ class PostgresDB:
             ("matched_pattern",     "TEXT"),
             ("decided_by_section",  "TEXT"),
             ("config_section_hash", "TEXT"),
+            # When the *category* (not just last_seen) changed. Lets the
+            # Recent Wins panel surface __UNKNOWN__ → real promotions
+            # without showing every refreshed cache hit.
+            ("category_decided_at", "TIMESTAMP"),
         ]:
             cur.execute(
                 f"ALTER TABLE title_categorizations "
@@ -3024,11 +3034,22 @@ class PostgresDB:
                 """
                 INSERT INTO title_categorizations
                     (title_lower, category, confidence, source, seen_count, last_seen_at,
-                     matched_pattern, decided_by_section, config_section_hash)
-                VALUES (%s, %s, %s, %s, 1, NOW(), %s, %s, %s)
+                     matched_pattern, decided_by_section, config_section_hash,
+                     category_decided_at)
+                VALUES (%s, %s, %s, %s, 1, NOW(), %s, %s, %s, NOW())
                 ON CONFLICT (title_lower) DO UPDATE SET
                     seen_count = title_categorizations.seen_count + 1,
                     last_seen_at = NOW(),
+                    -- Bump category_decided_at when the resolved category will actually
+                    -- differ from what's currently stored (and the precedence rules in
+                    -- the CASE blocks below would let the new value win).
+                    category_decided_at = CASE
+                        WHEN title_categorizations.source = 'manual' THEN title_categorizations.category_decided_at
+                        WHEN title_categorizations.source = 'gemini' AND EXCLUDED.source = 'regex'
+                            THEN title_categorizations.category_decided_at
+                        WHEN title_categorizations.category <> EXCLUDED.category THEN NOW()
+                        ELSE title_categorizations.category_decided_at
+                    END,
                     -- Only overwrite category/confidence if the existing source
                     -- is lower-priority than the incoming one.
                     category = CASE
