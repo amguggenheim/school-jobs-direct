@@ -496,6 +496,133 @@ def diff_against_cache(
 
 
 # ---------------------------------------------------------------------------
+# Self-audit — does the current matcher still agree with every cached verdict?
+# ---------------------------------------------------------------------------
+
+
+def self_audit(
+    after: dict[str, list[str]],
+    limit: int | None = None,
+    examples_per_bucket: int = 20,
+) -> dict:
+    """Audit every cached categorization against the current matcher.
+
+    For each row in title_categorizations (excluding source='manual' —
+    those are intentional admin overrides), re-run the current matcher
+    on the bare title (cache and Gemini bypassed) and compare to the
+    cached category. Bucket disagreements with the same (was, is) +
+    regression_class schema as the rest of the diff tool.
+
+    Locations aren't stored on cache rows, so the matcher runs with
+    empty-string location — matching how the row's title was originally
+    keyed (cache primary key is title_lower alone).
+
+    Answers: "does the current matcher still agree with everything we
+    have cached?" Useful after big rule changes to find rows that
+    section-hash invalidation didn't catch (e.g. legacy rows with
+    decided_by_section=NULL).
+    """
+    db_url = os.environ.get("DATABASE_URL")
+    if not db_url:
+        return {"summary": {"error": "DATABASE_URL not set"}, "buckets": []}
+
+    import psycopg2
+
+    cap = f"LIMIT {int(limit)}" if limit else ""
+    sql = f"""
+        SELECT title_lower, category, source
+          FROM title_categorizations
+         WHERE source <> 'manual'
+        {cap}
+    """
+    with psycopg2.connect(db_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(sql)
+            rows = cur.fetchall()
+
+    if not rows:
+        return {"summary": {"error": "no cache rows to audit"}, "buckets": []}
+
+    buckets: dict[tuple[str, str], Bucket] = {}
+    audited = 0
+    disagreements = 0
+
+    for title_lower, cached_cat, cached_source in rows:
+        if not title_lower:
+            continue
+        audited += 1
+        # Re-run matcher with empty location — cache key is title-only.
+        fresh = classify(title_lower, "", after)
+
+        # Treat cache labels and our classify() labels in the same shape:
+        # cache uses "__EXCLUDED__" / "__UNKNOWN__" / category-name; classify
+        # returns "no_match" / "excluded:<term>" / category-name.
+        # Normalize for comparison so we don't bucket trivial label noise:
+        cached_label = cached_cat
+        if cached_label == "__UNKNOWN__":
+            cached_label = "no_match"
+        elif cached_label == "__EXCLUDED__":
+            cached_label = "excluded:gemini"  # cache lost the specific reason for legacy rows
+
+        fresh_label = fresh.label
+
+        if cached_label == fresh_label:
+            continue
+        # Soft-match excluded-on-both-sides: if both are "excluded:..." we
+        # treat that as agreement on the outcome (still excluded), even if
+        # the specific exclusion term differs from a legacy gemini decision.
+        if cached_label.startswith("excluded:") and fresh_label.startswith("excluded:"):
+            continue
+
+        disagreements += 1
+        key = (cached_label, fresh_label)
+        bucket = buckets.setdefault(
+            key,
+            Bucket(
+                was=cached_label,
+                is_=fresh_label,
+                regression_class=_classify_regression(cached_label, fresh_label),
+            ),
+        )
+        bucket.count += 1
+        if fresh.matched:
+            bucket.matched_after[fresh.matched] += 1
+        if len(bucket.examples) < examples_per_bucket:
+            bucket.examples.append({
+                "title": title_lower,
+                "cached_source": cached_source,
+                "matched_after": fresh.matched,
+            })
+
+    sorted_buckets = sorted(buckets.values(), key=lambda b: b.count, reverse=True)
+    return {
+        "summary": {
+            "mode": "self-audit",
+            "rows_audited": audited,
+            "disagreements": disagreements,
+            "pct_disagreement": round(disagreements / audited * 100, 2) if audited else 0.0,
+            "bucket_count": len(sorted_buckets),
+        },
+        "buckets": [
+            {
+                "was": b.was,
+                "is": b.is_,
+                "regression_class": b.regression_class,
+                "count": b.count,
+                "pct": round(b.count / audited * 100, 2) if audited else 0.0,
+                "matched_after_top": dict(sorted(b.matched_after.items(), key=lambda x: -x[1])[:5]),
+                "examples": b.examples,
+            }
+            for b in sorted_buckets
+        ],
+        "regression_summary": {
+            cls: sum(b.count for b in sorted_buckets if b.regression_class == cls)
+            for cls in ("regression", "recategorization", "win", "informational")
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
 # Probe — per-pattern introspection
 # ---------------------------------------------------------------------------
 
@@ -754,6 +881,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--probe", help="Probe a single pattern instead of full diff.")
     parser.add_argument("--usage", action="store_true",
                         help="Per-pattern usage stats for the after-config (instead of diff).")
+    parser.add_argument("--self-audit", action="store_true",
+                        help="Audit every cache row against the current matcher. "
+                             "Answers 'does the current matcher still agree with every "
+                             "cached verdict?' Skips source='manual' rows.")
     parser.add_argument("--output", default=None, help="Write JSON to this file.")
     parser.add_argument("--csv", default=None, help="Write CSV bucket summary to this file.")
     parser.add_argument("--quiet", action="store_true",
@@ -767,6 +898,19 @@ def main(argv: list[str] | None = None) -> int:
         after = resolve_config(args.after_config)
         result = explain_classification(args.explain, args.location, after)
         _emit(result, args)
+        return 0
+
+    # Self-audit mode — every cache row against the current matcher
+    if getattr(args, "self_audit", False):
+        after = resolve_config(args.after_config)
+        result = self_audit(after, args.limit)
+        if args.regression_class and "buckets" in result:
+            result["buckets"] = [
+                b for b in result["buckets"]
+                if b.get("regression_class") == args.regression_class
+            ]
+            result["summary"]["filtered_by_regression_class"] = args.regression_class
+        _emit(result, args, csv_format="diff")
         return 0
 
     # Load titles for the bulk modes
@@ -852,10 +996,33 @@ def _print_explain(result: dict) -> None:
 
 def _print_diff_summary(result: dict) -> None:
     s = result["summary"]
+    if s.get("error"):
+        print(f"\nERROR: {s['error']}", file=sys.stderr)
+        return
     rs = result.get("regression_summary", {})
     print(f"\n=== Categorization diff ===")
     if "mode" in s:
         print(f"Mode:             {s['mode']}")
+    if s.get("mode") == "self-audit":
+        print(f"Rows audited:     {s.get('rows_audited', '?')}")
+        print(f"Disagreements:    {s.get('disagreements', '?')}  ({s.get('pct_disagreement', '?')}%)")
+        print(f"Buckets:          {s.get('bucket_count', '?')}")
+        if rs:
+            print(
+                f"Regression summary:  "
+                f"regression={rs.get('regression', 0)}  "
+                f"recategorization={rs.get('recategorization', 0)}  "
+                f"win={rs.get('win', 0)}  "
+                f"informational={rs.get('informational', 0)}"
+            )
+        print()
+        for b in result.get("buckets", [])[:30]:
+            rc = f"[{b.get('regression_class', '?')}]"
+            print(f"  {rc:<18} {b['was']:<32} → {b['is']:<25} {b['count']:>5}  ({b['pct']}%)")
+            for ex in b.get("examples", [])[:3]:
+                print(f"      • {ex['title']}  (cached_source={ex.get('cached_source', '?')})")
+            print()
+        return
     print(f"Titles compared:  {s.get('total_titles', '?')}")
     print(f"Outcome changed:  {s.get('changed', '?')}  ({s.get('pct_changed', '?')}%)")
     print(f"Buckets:          {s.get('bucket_count', '?')}")
