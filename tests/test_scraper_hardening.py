@@ -737,7 +737,9 @@ class TestCategorizeJobsThreadSafety:
             return None
 
         with patch("utils.text_match.get_exclusion_reason", side_effect=mock_exclusion), \
-             patch("utils.text_match.matches_any_title", return_value="elementary"):
+             patch("utils.text_match.matches_any_title", return_value="elementary"), \
+             patch("utils.text_match.matches_any_title_with_attribution",
+                   return_value=("elementary", "primary teacher", "elementary")):
             matched = orch._categorize_jobs(
                 "Denver", [excluded_listing, matched_listing], {}, result
             )

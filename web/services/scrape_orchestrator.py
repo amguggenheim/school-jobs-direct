@@ -16,7 +16,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from scrapers.base import BaseScraper, ScraperBlocked
 from storage.postgres_db import PostgresDB, _now
-from utils.config_loader import load_job_titles
+from utils.config_loader import (
+    find_pattern_section,
+    hash_categories_by_section,
+    load_job_titles,
+)
 from web.services.scrape_anomaly import check_anomalies, check_silent_exclusion, check_missing_locations
 from utils.scraper_config_loader import (
     DISTRICT_TIMEOUT,
@@ -883,11 +887,19 @@ class ScrapeOrchestrator:
         atomic insertion by the caller. Exclusions are collected locally
         and merged into result under the lock for thread safety.
         """
-        from utils.text_match import matches_any_title, get_exclusion_reason
+        from utils.text_match import (
+            matches_any_title,
+            matches_any_title_with_attribution,
+            get_exclusion_reason,
+        )
 
         matched: List[Any] = []
         local_excluded: List[Tuple[str, str, str]] = []
         pending_llm: List[Any] = []  # listings that need Gemini lookup
+
+        # Per-section hashes — used to populate cache rows so per-section
+        # invalidation can fire when a section changes.
+        section_hashes = hash_categories_by_section(title_patterns)
 
         # Pre-fetch cache in one query for all titles
         unique_titles_lower = list({l.title.lower() for l in listings if l.title})
@@ -911,6 +923,21 @@ class ScrapeOrchestrator:
             )
             if reason:
                 local_excluded.append((listing.title, district_name, reason))
+                # Record the exclusion in the cache so admin debug + per-section
+                # invalidation works for excluded titles too. Stored as the
+                # special category '__EXCLUDED__' with the matched pattern.
+                try:
+                    self.db.upsert_categorization(
+                        title_lower=title_lower,
+                        category="__EXCLUDED__",
+                        confidence=1.0,
+                        source="regex",
+                        matched_pattern=f"!{reason}",
+                        decided_by_section="_exclusions",
+                        config_section_hash=section_hashes.get("_exclusions"),
+                    )
+                except Exception:
+                    pass
                 continue
 
             # Cache lookup
@@ -930,15 +957,26 @@ class ScrapeOrchestrator:
                 # __UNKNOWN__ falls through to regex: patterns added since the
                 # cache entry was written may now classify this title.
 
-            # Regex match
-            cat = matches_any_title(
+            # Regex match (with attribution so we can record the deciding
+            # pattern + section in the cache)
+            cat, matched_pat, section = matches_any_title_with_attribution(
                 listing.title, title_patterns, listing.location or "",
             )
             if cat:
                 listing.category = cat
                 matched.append(listing)
                 try:
-                    self.db.upsert_categorization(title_lower, cat, 1.0, "regex")
+                    self.db.upsert_categorization(
+                        title_lower=title_lower,
+                        category=cat,
+                        confidence=1.0,
+                        source="regex",
+                        matched_pattern=matched_pat,
+                        decided_by_section=section,
+                        config_section_hash=(
+                            section_hashes.get(section) if section else None
+                        ),
+                    )
                 except Exception:
                     pass
                 continue
@@ -1024,7 +1062,15 @@ class ScrapeOrchestrator:
 
             # Cache regardless of confidence — review queue picks up low-confidence
             try:
-                self.db.upsert_categorization(tl, cat, conf, "gemini")
+                self.db.upsert_categorization(
+                    title_lower=tl,
+                    category=cat,
+                    confidence=conf,
+                    source="gemini",
+                    matched_pattern=f"gemini:{cat}@{conf:.2f}",
+                    decided_by_section="_gemini",
+                    config_section_hash=None,  # Gemini decisions invalidate via re-validation, not section hash
+                )
             except Exception:
                 pass
 

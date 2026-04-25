@@ -50,6 +50,22 @@ except Exception as exc:
 from web.services import gemini_budget
 gemini_budget.set_db(db)
 
+# Per-section cache invalidation: drop title_categorizations rows whose
+# section's content has changed since they were decided. Manual overrides
+# (source='manual') and Gemini decisions (no section hash) are preserved.
+try:
+    from utils.config_loader import hash_categories_by_section, load_job_titles
+    _job_titles_path = str(Path(_PROJECT_ROOT) / "config" / "job_titles.txt")
+    _section_hashes = hash_categories_by_section(load_job_titles(_job_titles_path))
+    _invalidated = db.invalidate_stale_categorizations(_section_hashes)
+    if _invalidated:
+        logger.info(
+            "Invalidated %d stale categorization cache rows (section content changed).",
+            _invalidated,
+        )
+except Exception as exc:
+    logger.warning("Cache invalidation skipped: %s", exc)
+
 from web.services.job_tracker import JobTracker
 job_tracker = JobTracker(db)
 

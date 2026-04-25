@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 from pathlib import Path
@@ -79,6 +80,41 @@ def load_job_titles(filepath: str) -> dict[str, list[str]]:
         categories["_exclusions"] = exclusions
 
     return categories
+
+
+def hash_categories_by_section(categories: dict[str, list[str]]) -> dict[str, str]:
+    """Compute a stable hash per section in a loaded job_titles config.
+
+    Used to drive per-section cache invalidation: a cached categorization
+    decision is stale if the section its deciding pattern came from has
+    changed since the decision was made.
+
+    Sorting normalizes against reordering — only the *set* of patterns in a
+    section changes the hash. Comments / blank lines don't appear here
+    because load_job_titles already strips them, so trivial documentation
+    cleanup won't blow away the cache.
+    """
+    out: dict[str, str] = {}
+    for section, terms in categories.items():
+        joined = "\n".join(sorted(t.strip().lower() for t in terms))
+        out[section] = hashlib.sha256(joined.encode("utf-8")).hexdigest()[:16]
+    return out
+
+
+def find_pattern_section(
+    pattern: str,
+    categories: dict[str, list[str]],
+) -> str | None:
+    """Return the section name that contains a given pattern, or None.
+
+    For exclusions, pass the bare term (without the '!' prefix) — they live
+    under '_exclusions'.
+    """
+    needle = pattern.strip().lower()
+    for section, terms in categories.items():
+        if needle in terms:
+            return section
+    return None
 
 
 def load_yaml(filepath: str) -> dict:

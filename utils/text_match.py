@@ -116,6 +116,63 @@ def matches_any_title(
     return None
 
 
+def matches_any_title_with_attribution(
+    job_title: str,
+    title_categories: dict[str, list[str]],
+    location: str = "",
+) -> tuple[str | None, str | None, str | None]:
+    """Like matches_any_title but also returns the deciding pattern + section.
+
+    Returns: (category_or_None, matched_pattern_or_None, section_name_or_None)
+
+    For Phase 0 overrides, section_name is "_overrides".
+    For other phases, section_name is the category name itself (since each
+    pattern lives in its category section in config/job_titles.txt).
+
+    Used by the orchestrator to populate the cache's matched_pattern /
+    decided_by_section columns so we can answer "which pattern caused this
+    row?" and drive per-section cache invalidation.
+    """
+    title_lower = job_title.lower()
+    title_alt = _normalize_for_match(title_lower)
+    title_search = title_lower if title_alt == title_lower else f"{title_lower} {title_alt}"
+    check_text = f"{title_search} {location.lower()}"
+
+    for pattern, forced_cat in _CATEGORY_OVERRIDES:
+        if pattern in title_search:
+            return forced_cat, pattern, "_overrides"
+
+    title_only_first = [
+        "executive", "senior_admin", "school_admin",
+        "instructional_coach", "summer_school", "student_support",
+    ]
+    for category in title_only_first:
+        for term in title_categories.get(category, []):
+            if term in title_search:
+                return category, term, category
+
+    priority = ["early_childhood", "sped/interventionist", "elementary", "secondary"]
+    for category in priority:
+        for term in title_categories.get(category, []):
+            if term in check_text:
+                return category, term, category
+
+    for category in title_only_first:
+        for term in title_categories.get(category, []):
+            if term in check_text:
+                return category, term, category
+
+    checked = set(title_only_first) | set(priority)
+    for category, terms in title_categories.items():
+        if category in checked or category == "_exclusions":
+            continue
+        for term in terms:
+            if term in check_text:
+                return category, term, category
+
+    return None, None, None
+
+
 # Patterns that always map to a specific category regardless of priority order.
 # Used when a title would otherwise be miscategorized due to competing patterns.
 # Phase 1 (admin/coach) still takes precedence — these only override phase 2+.

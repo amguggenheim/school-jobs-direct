@@ -205,7 +205,19 @@ CREATE TABLE IF NOT EXISTS title_categorizations (
     reviewed    BOOLEAN NOT NULL DEFAULT FALSE,
     seen_count  INTEGER NOT NULL DEFAULT 1,
     last_seen_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    created_at  TIMESTAMP NOT NULL DEFAULT NOW()
+    created_at  TIMESTAMP NOT NULL DEFAULT NOW(),
+    -- The specific config pattern (or 'gemini:<reason>' / 'manual:override')
+    -- that decided this row. Lets us answer "which pattern caused this?"
+    -- and "if I tighten X, which titles will re-categorize?".
+    matched_pattern TEXT,
+    -- Which # Section in config/job_titles.txt the deciding pattern came from
+    -- (e.g. 'student_support', '_exclusions', 'gemini', 'manual'). Drives
+    -- per-section cache invalidation when the corresponding section changes.
+    decided_by_section TEXT,
+    -- Hash of the section content at decision time. On startup, rows whose
+    -- (decided_by_section, config_section_hash) doesn't match the current
+    -- section hash get invalidated (except 'manual'-source rows).
+    config_section_hash TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_title_cat_review
     ON title_categorizations (reviewed, confidence)
@@ -581,6 +593,20 @@ class PostgresDB:
         # Clean up empty-string dates
         cur.execute("UPDATE jobs SET posted_date = NULL WHERE posted_date = '';")
         cur.execute("UPDATE jobs SET closing_date = NULL WHERE closing_date = '';")
+
+        # 2026-04-25: Add replayability columns to title_categorizations.
+        # Pre-existing rows get NULL for these — they're invalidated lazily as
+        # they're touched, or via the startup invalidation pass when section
+        # content changes.
+        for col, sql_type in [
+            ("matched_pattern",     "TEXT"),
+            ("decided_by_section",  "TEXT"),
+            ("config_section_hash", "TEXT"),
+        ]:
+            cur.execute(
+                f"ALTER TABLE title_categorizations "
+                f"ADD COLUMN IF NOT EXISTS {col} {sql_type}"
+            )
 
         # Backfill base_degree / lane_credits
         cur.execute(r"""
@@ -2980,18 +3006,26 @@ class PostgresDB:
         category: str,
         confidence: float,
         source: str,
+        matched_pattern: str | None = None,
+        decided_by_section: str | None = None,
+        config_section_hash: str | None = None,
     ) -> None:
         """Insert or update a categorization cache entry.
 
         On conflict, increments seen_count and updates last_seen_at. Preserves
         'manual' source over 'gemini' over 'regex' so user overrides stick.
+
+        The matched_pattern / decided_by_section / config_section_hash trio
+        is the replayability layer — see the table comment for what each
+        means and how they enable per-section invalidation.
         """
         with self._cursor() as cur:
             cur.execute(
                 """
                 INSERT INTO title_categorizations
-                    (title_lower, category, confidence, source, seen_count, last_seen_at)
-                VALUES (%s, %s, %s, %s, 1, NOW())
+                    (title_lower, category, confidence, source, seen_count, last_seen_at,
+                     matched_pattern, decided_by_section, config_section_hash)
+                VALUES (%s, %s, %s, %s, 1, NOW(), %s, %s, %s)
                 ON CONFLICT (title_lower) DO UPDATE SET
                     seen_count = title_categorizations.seen_count + 1,
                     last_seen_at = NOW(),
@@ -3014,10 +3048,64 @@ class PostgresDB:
                         WHEN title_categorizations.source = 'gemini' AND EXCLUDED.source = 'regex'
                             THEN title_categorizations.source
                         ELSE EXCLUDED.source
+                    END,
+                    matched_pattern = CASE
+                        WHEN title_categorizations.source = 'manual' THEN title_categorizations.matched_pattern
+                        WHEN title_categorizations.source = 'gemini' AND EXCLUDED.source = 'regex'
+                            THEN title_categorizations.matched_pattern
+                        ELSE EXCLUDED.matched_pattern
+                    END,
+                    decided_by_section = CASE
+                        WHEN title_categorizations.source = 'manual' THEN title_categorizations.decided_by_section
+                        WHEN title_categorizations.source = 'gemini' AND EXCLUDED.source = 'regex'
+                            THEN title_categorizations.decided_by_section
+                        ELSE EXCLUDED.decided_by_section
+                    END,
+                    config_section_hash = CASE
+                        WHEN title_categorizations.source = 'manual' THEN title_categorizations.config_section_hash
+                        WHEN title_categorizations.source = 'gemini' AND EXCLUDED.source = 'regex'
+                            THEN title_categorizations.config_section_hash
+                        ELSE EXCLUDED.config_section_hash
                     END
                 """,
-                (title_lower, category, confidence, source),
+                (title_lower, category, confidence, source,
+                 matched_pattern, decided_by_section, config_section_hash),
             )
+
+    def invalidate_stale_categorizations(
+        self,
+        current_section_hashes: dict[str, str],
+    ) -> int:
+        """Delete cache rows whose decided_by_section's hash has changed.
+
+        Skips rows with source='manual' (admin overrides are preserved across
+        config edits). Skips rows with no decided_by_section (legacy rows
+        from before the schema change — they get a free pass on first run,
+        will be re-populated with section info on next decision).
+
+        Returns count of rows invalidated.
+        """
+        if not current_section_hashes:
+            return 0
+        with self._cursor() as cur:
+            # Build a VALUES list of (section, hash) for the join.
+            values_sql = ",".join(["(%s, %s)"] * len(current_section_hashes))
+            params: list = []
+            for section, h in current_section_hashes.items():
+                params.extend([section, h])
+            cur.execute(
+                f"""
+                WITH current_hashes(section, hash) AS (VALUES {values_sql})
+                DELETE FROM title_categorizations tc
+                 USING current_hashes ch
+                 WHERE tc.decided_by_section = ch.section
+                   AND tc.config_section_hash IS NOT NULL
+                   AND tc.config_section_hash <> ch.hash
+                   AND tc.source <> 'manual'
+                """,
+                params,
+            )
+            return cur.rowcount or 0
 
     def get_review_queue(
         self,
