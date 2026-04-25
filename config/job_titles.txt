@@ -257,6 +257,7 @@ language arts teacher
 ela teacher
 math teacher
 science teacher
+science instructor
 english teacher
 social studies teacher
 biology teacher
@@ -389,6 +390,13 @@ band / orchestra
 band director
 concurrent enrollment
 freshman seminar
+reading teacher
+architecture and construction
+costume design and construction
+construction technology
+aerospace technician
+pharmacy technician
+technician teacher
 
 # Student Support
 psychologist
