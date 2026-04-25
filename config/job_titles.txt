@@ -49,6 +49,8 @@ equity and excellence
 leadership development coordinator
 instructional technology coordinator
 milestone experiences
+ml director
+coordinator of special education
 
 # School Admin
 principal
@@ -150,6 +152,13 @@ literacy specialist
 gifted teacher
 moderate needs teacher
 special educator
+severe needs teacher
+teacher of the deaf
+teacher, deaf
+teacher - deaf
+deaf and hard of hearing
+homebound teacher
+teacher of the homebound
 
 # Elementary
 elementary
@@ -373,6 +382,9 @@ teacher biology
 hospitality and tourism
 orchestra teacher
 band / orchestra
+band director
+concurrent enrollment
+freshman seminar
 
 # Student Support
 psychologist
@@ -456,9 +468,12 @@ behavior supports
 !technician
 !paraeducator
 !paraprofessional
-!custod
+!custodian
+!custodial
+!custody
 !sports
 !substitute
+!substitutes
 !bus driver
 !nutrition
 !food service
@@ -475,7 +490,10 @@ behavior supports
 !deanna
 !nadine
 !tutor
+!tutors
+!tutoring
 !monitor
+!monitors
 !warehouse
 !grounds
 !plumber
@@ -489,7 +507,6 @@ behavior supports
 !student teacher
 !guest teacher
 !roofing
-!bond
 !jrotc
 !security specialist
 !football
@@ -543,7 +560,6 @@ behavior supports
 !before & after school
 !sweeper
 !stadium
-!esy
 !ambassador
 !assistive technology
 !facility manager
@@ -623,7 +639,7 @@ behavior supports
 !educational assistant
 !student information system
 !cclc site leader
-!ns manager
+!ns manager,
 !base program site leader
 !network administrator
 !outdoor lab
@@ -764,7 +780,6 @@ behavior supports
 !junior counselor
 !senior counselor
 !after school program
-!extended school year
 !education support professional
 !team chair
 !auditorium
@@ -911,7 +926,6 @@ behavior supports
 !advisor-gt
 !student support assistant
 !school support assistant
-!charter
 !internal posting only
 \!assistant principal's assistant
 !network administrator
@@ -1076,7 +1090,7 @@ behavior supports
 !pavement
 !locker room
 !internal posting
-!ns manager
+!ns manager,
 !management systems
 !coordinator iv: talent
 !education para

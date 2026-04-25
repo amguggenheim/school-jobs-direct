@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 
 # "Teacher-Language Arts", "Teacher - Math", "Teacher–Science" → "language arts teacher".
@@ -130,6 +131,11 @@ _CATEGORY_OVERRIDES: list[tuple[str, str]] = [
     # TOSA is usually instructional coach, but engagement-focused TOSA is student support
     ("tosa-engagement", "student_support"),
     ("tosa engagement", "student_support"),
+    # MTSS / Title I TOSAs are interventionist roles, not subject-area coaching
+    ("tosa-multi tiered", "student_support"),
+    ("tosa-multi-tiered", "student_support"),
+    ("tosa-mtss", "student_support"),
+    ("tosa - mtss", "student_support"),
 ]
 
 
@@ -149,6 +155,57 @@ _ALLOWLIST = [
     # !pool matching "teacher pool". Teacher pool postings are legitimate
     # hiring-pipeline listings, not aquatics roles.
     "teacher pool",
+    # !deaf is a broad doorman match (interpreters, audiology) but kills
+    # legit Teacher-of-the-Deaf positions across multiple districts.
+    "teacher of the deaf",
+    "teacher, deaf",
+    "teacher - deaf",
+    "deaf and hard of hearing",
+    "deaf/hard of hearing",
+    "deaf/hard-of-hearing",
+    "itinerant teacher of",
+    # !severe needs catches Severe Needs Para Educator (correct) but also
+    # Severe Needs Teacher across Cherry Creek / Summit / Weld RE-5J.
+    "severe needs teacher",
+    # BPS prefixes turnaround-school teaching jobs with "Turnaround:". The
+    # !turnaround exclusion was meant for "Turnaround Initiative Coordinator"
+    # roles, not the prefix on every BPS turnaround-school teacher.
+    "turnaround: teacher",
+    "turnaround: school-based",
+    "turnaround: clinical",
+    "turnaround: specialist",
+    "turnaround: coordinator",
+    "turnaround: assistant head",
+    "turnaround: ml director",
+    "turnaround principal",
+    # !instructional support staff kills the Newton instructional-coach
+    # category that uses this exact phrase.
+    "instructional support staff-middle school",
+    "instructional support staff-elementary",
+    # !facilitator is broad; protect legit teacher-adjacent facilitators.
+    "gifted and talented education facilitator",
+    "co-teaching facilitator",
+    # !homebound is too broad — Homebound Teacher is a real itinerant sped role.
+    "homebound teacher",
+    "teacher of the homebound",
+    # !band director kills "Teacher- Band Director" which IS a secondary teacher.
+    "teacher- band director",
+    "teacher - band director",
+    "music teacher and band director",
+    "band director/teacher",
+    # !enrollment kills "Concurrent Enrollment Teacher" (Aurora freshman seminar).
+    "concurrent enrollment",
+    # !nce instructor (Newton's NCE program) was also catching "scieNCE Instructor".
+    "science instructor",
+    # !ets (Boston BE/ETS alt-cert program) catches Cambridge "ETS, X" titles
+    # which are legit teacher roles in a different program.
+    "ets, ",
+    "ets k-",
+    # !transition services kills Glenbrook Special Education Teacher /
+    # Vocational Teacher / SLP whose location includes "Transition Services".
+    "special education teacher/case manager",
+    "vocational teacher",
+    "speech-language pathologist",
 ]
 
 
@@ -163,6 +220,39 @@ def is_excluded(
     title matches an allowlisted phrase.
     """
     return get_exclusion_reason(job_title, title_categories, location) is not None
+
+
+@lru_cache(maxsize=4096)
+def _compile_exclusion(term: str) -> "re.Pattern[str]":
+    """Compile an exclusion term into a word-boundary regex.
+
+    Word boundaries are added at each end of the pattern only when that
+    end is alphanumeric. This way:
+
+    - `bond`        → `\\bbond\\b`        — won't match "Carbondale"
+    - `intern`      → `\\bintern\\b`      — won't match "International"
+    - `ets`         → `\\bets\\b`         — won't match "facets"
+    - `ns manager,` → `\\bns manager,`    — comma already anchors the right edge
+    - `aide-`       → `\\baide-`          — dash already anchors the right edge
+    - `apply directly with` → `\\bapply directly with\\b`
+
+    Without this, short exclusions match substrings inside unrelated words
+    (the original "Carbondale → !bond" / "Science → !nce instructor" /
+    "International → !intern" class of bugs).
+
+    NOTE: Full word boundaries mean "intern" no longer matches "interns" or
+    "internship". When the plural / suffix matters, add it as a separate
+    exclusion pattern (`!interns`, `!internship`, etc.).
+    """
+    if not term:
+        return re.compile("")
+    parts: list[str] = []
+    if term[0].isalnum():
+        parts.append(r"\b")
+    parts.append(re.escape(term))
+    if term[-1].isalnum():
+        parts.append(r"\b")
+    return re.compile("".join(parts))
 
 
 def get_exclusion_reason(
@@ -184,6 +274,6 @@ def get_exclusion_reason(
 
     check_text = f"{job_lower} {location.lower()}"
     for term in title_categories.get("_exclusions", []):
-        if term in check_text:
+        if _compile_exclusion(term).search(check_text):
             return term
     return None

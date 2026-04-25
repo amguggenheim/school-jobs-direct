@@ -674,6 +674,71 @@ class PostgresDB:
         if cur.rowcount:
             logger.info("Reactivated %d teacher pool job(s) over-excluded by !pool.", cur.rowcount)
 
+        # 2026-04-25: Reactivate jobs wrongly excluded by overly-broad doormen.
+        # Patterns now allowlisted in utils/text_match.py — flip recent rows back.
+        # Each pattern is a substring that identifies a legit teacher title that
+        # was being eaten by !deaf, !severe needs, !turnaround, !ets, !facilitator,
+        # !homebound, !band director, !nce instructor, !instructional support staff,
+        # !enrollment, or !transition services.
+        for desc, pat in [
+            ("teacher of the deaf",            "%teacher of the deaf%"),
+            ("teacher, deaf",                  "%teacher, deaf%"),
+            ("teacher - deaf",                 "%teacher - deaf%"),
+            ("deaf and hard of hearing",       "%deaf and hard of hearing%"),
+            ("deaf/hard of hearing",           "%deaf/hard of hearing%"),
+            ("deaf/hard-of-hearing",           "%deaf/hard-of-hearing%"),
+            ("severe needs teacher",           "%severe needs teacher%"),
+            ("turnaround: teacher",            "%turnaround: teacher%"),
+            ("turnaround: school-based",       "%turnaround: school-based%"),
+            ("turnaround: clinical",           "%turnaround: clinical%"),
+            ("turnaround: specialist",         "%turnaround: specialist%"),
+            ("turnaround: coordinator",        "%turnaround: coordinator%"),
+            ("turnaround: assistant head",     "%turnaround: assistant head%"),
+            ("turnaround: ml director",        "%turnaround: ml director%"),
+            ("turnaround principal",           "%turnaround principal%"),
+            ("instructional support staff-middle", "%instructional support staff-middle%"),
+            ("instructional support staff-elementary", "%instructional support staff-elementary%"),
+            ("gifted and talented education facilitator", "%gifted and talented education facilitator%"),
+            ("co-teaching facilitator",        "%co-teaching facilitator%"),
+            ("homebound teacher",              "%homebound teacher%"),
+            ("teacher of the homebound",       "%teacher of the homebound%"),
+            ("teacher- band director",         "%teacher- band director%"),
+            ("teacher - band director",        "%teacher - band director%"),
+            ("music teacher and band director","%music teacher and band director%"),
+            ("band director/teacher",          "%band director/teacher%"),
+            ("concurrent enrollment",          "%concurrent enrollment%"),
+            ("science instructor",             "%science instructor%"),
+            ("ets, teacher",                   "%ets, %teacher%"),
+            ("ets k-",                         "%ets k-%"),
+            ("special education teacher/case manager", "%special education teacher/case manager%"),
+        ]:
+            cur.execute(
+                "UPDATE jobs SET is_active = TRUE WHERE is_active = FALSE "
+                "AND LOWER(title) LIKE %s AND last_active > NOW() - INTERVAL '30 days'",
+                (pat,),
+            )
+            if cur.rowcount:
+                logger.info("Reactivated %d '%s' job(s) — over-excluded by broad doorman.", cur.rowcount, desc)
+
+        # Charter and ESY/ExtendedSchoolYear exclusions removed entirely on 2026-04-25.
+        # Reactivate recent rows previously deactivated by !charter, !esy,
+        # !extended school year, !bond. We don't filter by another exclusion
+        # match here — if a row was active when first scraped and only got
+        # deactivated by these specific patterns, it should come back. Other
+        # exclusions still apply on next scrape if relevant.
+        for desc, pat in [
+            ("charter (in title)",           "%charter%"),
+            ("esy",                          "%esy%"),
+            ("extended school year",         "%extended school year%"),
+        ]:
+            cur.execute(
+                "UPDATE jobs SET is_active = TRUE WHERE is_active = FALSE "
+                "AND LOWER(title) LIKE %s AND last_active > NOW() - INTERVAL '30 days'",
+                (pat,),
+            )
+            if cur.rowcount:
+                logger.info("Reactivated %d '%s' job(s) — exclusion removed.", cur.rowcount, desc)
+
         # Deactivate uncategorized jobs
         cur.execute("UPDATE jobs SET is_active = FALSE WHERE is_active = TRUE AND LOWER(category) = 'other'")
         if cur.rowcount:
