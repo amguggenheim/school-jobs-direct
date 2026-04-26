@@ -91,8 +91,9 @@ def _send_personal_slack_alerts() -> None:
         if not metro_districts:
             return
 
-        # Find jobs from the last 14 days
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=14)).isoformat()
+        # Find jobs from the last 5 days (shorter window keeps each Slack
+        # message scannable; longer histories produced wall-of-text alerts).
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=5)).isoformat()
 
         # Query 1: Secondary ELA jobs
         ela_jobs = db.get_all_jobs(
@@ -134,8 +135,8 @@ def _send_personal_slack_alerts() -> None:
         )
 
         logger.info(
-            "Personal Slack alert query: %d ELA, %d admin, %d coach jobs (14d, Denver Metro).",
-            len(ela_jobs), len(admin_jobs), len(coach_jobs),
+            "Personal Slack alert query: %d admin, %d coach, %d ELA jobs (5d, Denver Metro).",
+            len(admin_jobs), len(coach_jobs), len(ela_jobs),
         )
 
         if not ela_jobs and not admin_jobs and not coach_jobs:
@@ -174,15 +175,17 @@ def _send_personal_slack_alerts() -> None:
             for page_idx in range(pages):
                 chunk = jobs_sorted[page_idx * CHUNK:(page_idx + 1) * CHUNK]
                 if pages > 1:
-                    header = f"{emoji} *{label} ({total}) — Denver Metro 14d — pt {page_idx + 1}/{pages}*"
+                    header = f"{emoji} *{label} ({total}) — Denver Metro 5d — pt {page_idx + 1}/{pages}*"
                 else:
-                    header = f"{emoji} *{label} ({total}) — Denver Metro 14d*"
+                    header = f"{emoji} *{label} ({total}) — Denver Metro 5d*"
                 lines = [header] + [_fmt_job(j) for j in chunk]
                 _slack("\n".join(lines))
 
-        _send_section("ELA/English", ela_jobs, ":books:")
+        # Order: Admin first, then Instructional Coach, then ELA — most
+        # interesting roles surface earlier in the Slack thread.
         _send_section("Admin", admin_jobs, ":briefcase:")
         _send_section("Instructional Coach", coach_jobs, ":mortar_board:")
+        _send_section("ELA/English", ela_jobs, ":books:")
     except Exception as exc:
         # Alert on its own failure — a silent job alert is indistinguishable from
         # "no matching jobs today", which is exactly the signal loss we're
