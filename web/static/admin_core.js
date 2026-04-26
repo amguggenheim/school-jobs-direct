@@ -1218,60 +1218,88 @@ function renderExcludedJobs() {
     return;
   }
 
-  // Assign each job to a bucket and count
-  const bucketCounts = {};
+  // Group by the raw exclusion reason (the actual pattern that fired).
+  // The previous bucket-by-keyword approach mapped reasons to interpreted
+  // categories ("Athletics", "Aides") but the keyword overlap made it
+  // miscategorize a lot of borderline rows. Grouping by raw reason is
+  // unambiguous: if !tutor fires 30 times you see "tutor (30)" with the
+  // 30 jobs underneath. Most-fired reasons sort to the top so the
+  // patterns doing the most work are immediately visible.
+  const byReason = {};
   all.forEach(j => {
-    const b = _bucketForReason(j.reason);
-    bucketCounts[b] = (bucketCounts[b] || 0) + 1;
+    const k = j.reason || '(no reason)';
+    if (!byReason[k]) byReason[k] = [];
+    byReason[k].push(j);
   });
 
-  // Build ordered options list, only for buckets that have jobs this run
-  const activeBuckets = _EXCLUSION_BUCKETS.filter(b => bucketCounts[b.key] > 0);
+  // Special-case: 'no category match' is always interesting because it's
+  // the actionable bucket (titles that need a new pattern). Pin it to top
+  // regardless of count.
+  const reasons = Object.keys(byReason).sort((a, b) => {
+    if (a === 'no category match') return -1;
+    if (b === 'no category match') return 1;
+    return byReason[b].length - byReason[a].length;
+  });
 
-  // Fall back to first available bucket if the stored filter isn't active this run
-  if (!bucketCounts[_excludedFilter]) _excludedFilter = (activeBuckets[0] || {}).key || 'uncategorized';
-
-  const options = [
-    `<option value="__all__"${_excludedFilter === '__all__' ? ' selected' : ''}>All (${all.length})</option>`,
-    ...activeBuckets.map(b =>
-      `<option value="${esc(b.key)}"${_excludedFilter === b.key ? ' selected' : ''}>${esc(b.label)} (${bucketCounts[b.key]})</option>`
-    ),
-  ].join('');
-
-  const filtered = _excludedFilter === '__all__'
-    ? all
-    : all.filter(j => _bucketForReason(j.reason) === _excludedFilter);
-
-  const rows = filtered.map(j => `<tr>
-    <td>${esc(j.title)}</td>
-    <td>${esc(j.district)}</td>
-    <td><span class="badge badge-orange">${esc(j.reason)}</span></td>
-  </tr>`).join('');
-
-  // Reason value for the current filter's jobs (used by Clear button)
-  const clearLabel = _excludedFilter === '__all__'
-    ? `Clear all (${all.length})`
-    : `Clear shown (${filtered.length})`;
+  const totalCount = all.length;
+  const sections = reasons.map(reason => {
+    const jobs = byReason[reason];
+    const isUncategorized = reason === 'no category match';
+    const headerColor = isUncategorized ? '#c05621' : '#78716c';
+    const rows = jobs.map(j => `
+      <tr>
+        <td>${esc(j.title)}</td>
+        <td style="color:#888;">${esc(j.district)}</td>
+      </tr>`).join('');
+    return `
+      <details style="margin-bottom:6px;background:#fff;border:1px solid #e5dfd5;border-radius:6px;">
+        <summary style="cursor:pointer;padding:8px 12px;list-style:none;display:flex;align-items:center;gap:8px;">
+          <span style="font-family:ui-monospace,Menlo,monospace;font-size:12px;color:${headerColor};font-weight:600;">${esc(reason)}</span>
+          <span style="font-size:11px;color:#888;">(${jobs.length} job${jobs.length === 1 ? '' : 's'})</span>
+          ${isUncategorized ? '<span style="font-size:10px;color:#c05621;background:#fef3e8;padding:1px 6px;border-radius:3px;">action: add patterns or recategorize</span>' : ''}
+          <span style="margin-left:auto;font-size:11px;color:#a8a29e;">click to expand</span>
+        </summary>
+        <div style="overflow-x:auto;padding:0 12px 10px 12px;">
+          <table style="min-width:380px;font-size:13px;">
+            <thead><tr><th style="text-align:left;">Title</th><th style="text-align:left;">District</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </details>`;
+  }).join('');
 
   body.innerHTML = `
     <div style="margin-bottom:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-      <label for="excluded-filter" style="font-size:13px;color:#56493c;">Filter by reason:</label>
-      <select id="excluded-filter" onchange="setExcludedFilter(this.value)"
-        style="padding:4px 8px;border:1px solid #d4c8b8;border-radius:4px;font-size:13px;background:#fff;color:#56493c;">
-        ${options}
-      </select>
-      <span style="font-size:12px;color:#888;">Showing ${filtered.length} of ${all.length}</span>
-      <button onclick="clearExcludedFiltered(this)"
+      <span style="font-size:12px;color:#78716c;">${totalCount} excluded · ${reasons.length} distinct exclusion${reasons.length === 1 ? '' : 's'} fired</span>
+      <button onclick="clearAllExcluded(this)"
         style="margin-left:auto;font-size:12px;padding:4px 10px;background:#fff;border:1px solid #c05621;color:#c05621;border-radius:4px;cursor:pointer;"
-        title="Dismiss the currently-filtered excluded jobs. Does not edit job_titles.txt.">
-        ${clearLabel}
+        title="Dismiss all currently-listed excluded jobs from this run. Does not edit job_titles.txt.">
+        Clear all (${totalCount})
       </button>
     </div>
-    <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
-    <table style="min-width:420px;">
-      <thead><tr><th>Title</th><th>District</th><th>Exclusion Reason</th></tr></thead>
-      <tbody>${rows}</tbody>
-    </table></div>`;
+    ${sections}`;
+}
+
+async function clearAllExcluded(btn) {
+  if (!adminKey) return;
+  const all = window._excludedJobsData || [];
+  if (!all.length) return;
+  if (!confirm(`Dismiss all ${all.length} excluded jobs from this run? This does not modify exclusion rules.`)) return;
+  btn.disabled = true; btn.style.opacity = '0.6';
+  try {
+    const resp = await fetch('/api/admin/excluded-jobs/dismiss', {
+      method: 'POST',
+      headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scope: 'all' }),
+    });
+    const data = await resp.json();
+    if (data.error) { alert(`Error: ${data.error}`); btn.disabled = false; btn.style.opacity = '1'; return; }
+    window._excludedJobsData = [];
+    renderExcludedJobs();
+  } catch (e) {
+    alert(`Error: ${e.message}`);
+    btn.disabled = false; btn.style.opacity = '1';
+  }
 }
 
 async function clearExcludedFiltered(btn) {
