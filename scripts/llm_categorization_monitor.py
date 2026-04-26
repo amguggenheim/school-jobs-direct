@@ -212,11 +212,15 @@ def run_monitor(db: PostgresDB) -> dict:
 
     # Flag mismatches for human review — set reviewed=FALSE so they
     # surface in the existing /admin/review-queue endpoint.
+    # Skip source='manual' rows — those are admin-locked verdicts and
+    # re-flagging them would make the queue keep popping back titles
+    # the admin already triaged.
     if mismatches:
         with db._cursor() as cur:
             cur.execute(
                 "UPDATE title_categorizations SET reviewed = FALSE "
-                "WHERE title_lower = ANY(%s::text[])",
+                "WHERE title_lower = ANY(%s::text[]) "
+                "AND source <> 'manual'",
                 ([m["title_lower"] for m in mismatches],),
             )
 

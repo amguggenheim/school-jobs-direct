@@ -392,8 +392,20 @@ async def review_queue_mark_reviewed(request: Request, _: None = Depends(require
 
     def _do():
         with app.db._cursor() as cur:
+            # Promote to source='manual' so the verdict locks against future
+            # LLM monitor / sweeper re-flags. Otherwise "Looks right" only
+            # flips the reviewed bit and the next weekly Gemini pass that
+            # disagrees would un-flip it, making the queue feel like
+            # whack-a-mole. Manual is the highest-priority source in the
+            # upsert precedence rules, so the cached category sticks.
             cur.execute(
-                "UPDATE title_categorizations SET reviewed = TRUE WHERE title_lower = %s",
+                """
+                UPDATE title_categorizations
+                   SET reviewed = TRUE,
+                       source = 'manual',
+                       matched_pattern = COALESCE(matched_pattern, '') || ' (admin-confirmed)'
+                 WHERE title_lower = %s
+                """,
                 (title_lower,),
             )
             return cur.rowcount
