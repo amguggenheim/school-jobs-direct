@@ -1601,12 +1601,13 @@ async function markRecentWrong(btn, title) {
       btn.disabled = false; btn.style.opacity = '1';
       return;
     }
-    // Strike through the row to show it's been handled.
+    // Remove the row entirely — cleaner than striking through, makes the
+    // remaining audit list shrink so progress is visible at a glance.
     const li = btn.closest('li');
     if (li) {
-      li.style.textDecoration = 'line-through';
-      li.style.opacity = '0.5';
-      btn.replaceWith(document.createTextNode('✓ '));
+      li.style.transition = 'opacity 0.15s';
+      li.style.opacity = '0';
+      setTimeout(() => li.remove(), 150);
     }
   } catch (e) {
     alert(`Error: ${e.message}`);

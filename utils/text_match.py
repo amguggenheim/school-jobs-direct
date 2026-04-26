@@ -193,6 +193,10 @@ _CATEGORY_OVERRIDES: list[tuple[str, str]] = [
     ("tosa-multi-tiered", "student_support"),
     ("tosa-mtss", "student_support"),
     ("tosa - mtss", "student_support"),
+    # "Director of Orchestras" is a music teaching role; would otherwise hit
+    # senior_admin via the generic 'director of' pattern.
+    ("director of orchestras", "secondary"),
+    ("director of bands", "secondary"),
 ]
 
 
@@ -212,14 +216,19 @@ _ALLOWLIST = [
     # !pool matching "teacher pool". Teacher pool postings are legitimate
     # hiring-pipeline listings, not aquatics roles.
     "teacher pool",
+    "teachers pool",
+    "hiring pool",
+    "district hiring pool",
+    "principal pool",
     # !deaf is a broad doorman match (interpreters, audiology) but kills
-    # legit Teacher-of-the-Deaf positions across multiple districts.
+    # legit Teacher-of-the-Deaf positions across multiple districts. Use
+    # specific teacher phrases — bare 'deaf and hard of hearing' over-
+    # bypasses for "Educational Interpreter, Deaf and Hard of Hearing"
+    # which is an aide-style role and should stay excluded.
     "teacher of the deaf",
     "teacher, deaf",
     "teacher - deaf",
-    "deaf and hard of hearing",
-    "deaf/hard of hearing",
-    "deaf/hard-of-hearing",
+    "teacher of the deaf and hard of hearing",
     "itinerant teacher of",
     # !severe needs catches Severe Needs Para Educator (correct) but also
     # Severe Needs Teacher across Cherry Creek / Summit / Weld RE-5J.
@@ -271,9 +280,6 @@ _ALLOWLIST = [
     "technician teacher",
     "pharmacy technician",
     "aerospace technician",
-    # Cambridge "Teacher/Behavioral Specialist" eaten by !behavioral specialist.
-    "teacher/behavioral",
-    "teacher / behavioral",
     # Boston "Turnaround: Specialist (BTU), LAB Cluster" — sped.
     # Use the more specific phrase, not bare 'lab cluster' — bare phrase
     # over-bypasses for "Paraprofessional [sped sub/sep. aide, lab cluster]"

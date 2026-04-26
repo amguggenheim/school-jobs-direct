@@ -942,12 +942,22 @@ class ScrapeOrchestrator:
 
             # Cache lookup
             cached = cache.get(title_lower)
+            cached_source = (cached or {}).get("source", "")
             if cached:
                 cat = cached["category"]
                 if cat == "__EXCLUDED__":
-                    local_excluded.append((listing.title, district_name, "llm excluded"))
-                    continue
-                if cat != "__UNKNOWN__":
+                    # Manual exclusions stick forever — admin verdict.
+                    if cached_source == "manual":
+                        local_excluded.append((listing.title, district_name, "manual excluded"))
+                        continue
+                    # Gemini __EXCLUDED__ falls through to regex: patterns added
+                    # or tightened since the cache entry was written may now
+                    # match a real category. Same pattern as the __UNKNOWN__
+                    # retry below — Gemini's old verdict shouldn't shadow the
+                    # current rule set forever.
+                    # If regex doesn't match, the cached_source check at the
+                    # bottom keeps the title excluded without a re-Gemini call.
+                if cat != "__UNKNOWN__" and cat != "__EXCLUDED__":
                     # Cached confidence gate — low confidence gets passed to regex
                     # as a fallback, but we trust the cache once set (manual review
                     # loop will correct false positives)
@@ -982,9 +992,14 @@ class ScrapeOrchestrator:
                 continue
 
             if cached:
-                # Cache said __UNKNOWN__ and regex still misses — stay uncategorized.
-                # Don't re-ask Gemini; it already ruled on this title.
-                local_excluded.append((listing.title, district_name, "no category match"))
+                # Cache had a placeholder verdict (__UNKNOWN__ or gemini-decided
+                # __EXCLUDED__) and regex still misses. Honor the cached verdict
+                # and don't re-ask Gemini; it already ruled on this title and a
+                # weekly LLM monitor revalidates samples on its own schedule.
+                if cached.get("category") == "__EXCLUDED__":
+                    local_excluded.append((listing.title, district_name, "llm excluded"))
+                else:
+                    local_excluded.append((listing.title, district_name, "no category match"))
                 continue
 
             # Neither cache nor regex — queue for Gemini batch

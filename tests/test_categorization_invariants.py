@@ -100,6 +100,13 @@ _ALLOWLIST_WAIVED = {
     "turnaround: assistant head",
     "turnaround: ml director",
     "turnaround principal",
+    # Hiring-pool variants — protect titles like "Secondary Math Teachers
+    # (9-12) (District Hiring Pool)" from !pool. The actual classification
+    # comes from the subject/grade-level part of the title.
+    "teachers pool",
+    "hiring pool",
+    "district hiring pool",
+    "principal pool",
 }
 
 
@@ -149,9 +156,6 @@ _TEACHER_TITLES_THAT_SHOULD_EXCLUDE = [
     ("Teaching Assistant", "", "!teaching assistant"),
     ("Math Tutor", "", "!tutor+"),
     ("Reading Tutoring Coordinator", "", "!tutoring suffix variant"),
-    # Charter-school teachers (per product policy: charter excluded)
-    ("Math Teacher", "Summit Charter Academy", "location-side !charter"),
-    ("3rd Grade Teacher", "Some Charter School", "location-side !charter"),
     # Athletics/coaching (excluded by !coach / sport-specific)
     ("Athletic Coach", "", "!athletic + !coach"),
     ("Football Coach", "", "!football"),

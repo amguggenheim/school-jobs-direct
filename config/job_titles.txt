@@ -71,6 +71,7 @@ student support administrator
 head of school
 special education team chair
 team chair, special education
+instructional support administrator
 
 # Instructional Coach
 instructional coach
@@ -388,6 +389,7 @@ hospitality and tourism
 orchestra teacher
 band / orchestra
 band director
+director of orchestras
 concurrent enrollment
 freshman seminar
 reading teacher
@@ -477,10 +479,10 @@ behavior supports
 !athletics
 !maintenance
 !building engineer
-!technician
+!technician+
 !para
-!paraeducator
-!paraprofessional
+!paraeducator+
+!paraprofessional+
 !custodian
 !custodial
 !custody
@@ -552,7 +554,7 @@ behavior supports
 !pre-approved
 !security personnel
 !watchman
-!concession
+!concession+
 !bus assistant
 !apprentice
 !camp director
@@ -577,7 +579,7 @@ behavior supports
 !cashier
 !trainee
 !braille
-!interpreter
+!interpreter+
 !deaf
 !foundation
 !construction
@@ -938,7 +940,6 @@ behavior supports
 !advisor-gt
 !student support assistant
 !school support assistant
-!charter
 !internal posting only
 \!assistant principal's assistant
 !network administrator
@@ -1184,3 +1185,42 @@ behavior supports
 !oss esy principal
 !special services aide
 !special education teacher assistant
+# 2026-04-25 second pass via Recent Wins
+!building aide
+!summer worker
+!teacher sub
+!sub coordinator
+!esy - aba
+!extended school year services
+!ap/ad
+!earrs
+!internal applicants
+!internal only
+!intensive learning services
+!intensive learning center
+!assistant, restorative
+!office assistant
+!extended school year bcba
+!teacher assistant
+!elementary teacher assistant
+!esy instructor
+!early childhood esy
+!behavioral interventionist
+!copy of
+!recycling
+!recycling program
+# 2026-04-25 third pass
+!therapeutic service aide
+!attendant, medically
+!afs-after school
+!afs- after school
+!guided study hall
+!integrated services center-based
+!apply directly to
+!do not apply online
+!community schools program manager
+!eld aide
+!exec assistant
+!assistant to the superintendent
+!specialist, family engagement
+!family engagement specialist
