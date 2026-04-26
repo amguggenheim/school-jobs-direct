@@ -371,6 +371,50 @@ def run_scrape(heavyweight_only: bool = False, lightweight_only: bool = False) -
         except Exception as exc:
             logger.error("Failed to send exclusion audit email: %s", exc)
 
+        # Auto-retry districts that errored on this run, 30 minutes from now.
+        # Most "Re-scrape" button clicks succeed on the first retry — they're
+        # transient timeouts, brief ATS rate-limits, etc. Doing this in-process
+        # via APScheduler avoids the user having to manually clear the error
+        # board after every flaky run.
+        _schedule_auto_retry(result)
+
+
+def _schedule_auto_retry(result) -> None:
+    """Schedule a one-shot retry of any district that errored on this run."""
+    errored = list(getattr(result, "district_errors", {}).keys())
+    # The scrape_audit / reset endpoint stores synthetic 'error' rows for
+    # circuit-broken districts; those have their own self-heal pass and
+    # shouldn't be retried here.
+    errored = [d for d in errored if not d.startswith("__")]
+    if not errored:
+        return
+    if _scheduler is None:
+        return
+    retry_at = datetime.now(timezone.utc) + timedelta(minutes=30)
+
+    def _retry():
+        for district in errored:
+            try:
+                logger.info("auto_retry: re-scraping %s after 30m delay", district)
+                _scrape_orchestrator.scrape_single(district)
+            except Exception as exc:
+                logger.warning("auto_retry: %s failed on retry: %s", district, exc)
+
+    try:
+        _scheduler.add_job(
+            _retry,
+            "date",
+            run_date=retry_at,
+            id=f"auto_retry_{retry_at.timestamp():.0f}",
+            replace_existing=False,
+        )
+        logger.info(
+            "auto_retry: scheduled retry of %d errored district(s) at %s: %s",
+            len(errored), retry_at.isoformat(), ", ".join(errored[:5]) + ("…" if len(errored) > 5 else ""),
+        )
+    except Exception as exc:
+        logger.warning("auto_retry: failed to schedule retry: %s", exc)
+
 
 def auto_repair_probe() -> None:
     """Daily probe of NEEDS_REPAIR districts."""
