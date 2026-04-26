@@ -580,7 +580,7 @@ def _configure_scheduler() -> None:
     def _run_llm_monitor():
         try:
             from scripts.llm_categorization_monitor import run_monitor
-            summary = run_monitor(db)
+            summary = run_monitor(_db)
             logger.info("LLM categorization monitor: %s", summary)
         except Exception as exc:
             logger.exception("LLM categorization monitor failed: %s", exc)
@@ -597,7 +597,7 @@ def _configure_scheduler() -> None:
     def _run_cluster_flagger():
         try:
             from scripts.uncertainty_cluster_flagger import run_flagger
-            summary = run_flagger(db)
+            summary = run_flagger(_db)
             logger.info("Uncertainty cluster flagger: %s", summary)
         except Exception as exc:
             logger.exception("Uncertainty cluster flagger failed: %s", exc)
