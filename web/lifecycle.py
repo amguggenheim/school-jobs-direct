@@ -607,6 +607,22 @@ def _configure_scheduler() -> None:
         id="uncertainty_cluster_flagger",
     )
 
+    # Active board sweeper — weekly Gemini pass over every active job to
+    # spot anything currently on the public board that shouldn't be there
+    # (or is in the wrong category). Wednesdays 06:00 UTC, ~$1-2/year.
+    def _run_board_sweeper():
+        try:
+            from scripts.active_board_sweeper import run_sweeper
+            summary = run_sweeper(_db)
+            logger.info("Active board sweeper: %s", summary)
+        except Exception as exc:
+            logger.exception("Active board sweeper failed: %s", exc)
+    scheduler.add_job(
+        _run_board_sweeper, "cron",
+        day_of_week="wed", hour=6, minute=0,
+        id="active_board_sweeper",
+    )
+
     # Baseline the heartbeat before the watcher thread starts so it doesn't
     # trip immediately on boot while APScheduler is warming up.
     _heartbeat_tick()

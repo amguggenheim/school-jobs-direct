@@ -504,6 +504,25 @@ async def run_llm_monitor(request: Request, _: None = Depends(require_admin)):
         return JSONResponse({"error": str(exc)}, status_code=500)
 
 
+@router.post("/api/admin/run-board-sweeper")
+async def run_board_sweeper(request: Request, _: None = Depends(require_admin)):
+    """Manually trigger the active board sweeper.
+
+    Walks every active job on the public board and asks Gemini whether
+    it's correctly categorized. Mismatches flow to /admin/review-queue.
+    Same code as the weekly Wednesday cron — useful for a fresh audit
+    after big rule changes without waiting for the next run.
+    """
+    app = _get_app()
+    try:
+        from scripts.active_board_sweeper import run_sweeper
+        summary = await run_in_threadpool(run_sweeper, app.db)
+        return JSONResponse(summary)
+    except Exception as exc:
+        logger.exception("Manual board sweeper failed: %s", exc)
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+
 @router.post("/api/admin/run-cluster-flagger")
 async def run_cluster_flagger(request: Request, _: None = Depends(require_admin)):
     """Manually trigger the uncertainty cluster flagger.

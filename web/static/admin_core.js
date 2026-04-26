@@ -1917,6 +1917,44 @@ async function loadManualExclusions(btn) {
   }
 }
 
+async function runBoardSweeper(btn) {
+  if (!adminKey) return;
+  const status = document.getElementById('quality-check-status');
+  const result = document.getElementById('quality-check-result');
+  btn.disabled = true; btn.style.opacity = '0.6';
+  status.textContent = 'Sweeping active board… (~30-60s for the Gemini pass)';
+  result.style.display = 'none';
+  try {
+    const resp = await fetch('/api/admin/run-board-sweeper', {
+      method: 'POST', headers: { 'X-Admin-Key': adminKey },
+    });
+    const data = await resp.json();
+    if (data.error) {
+      status.textContent = `Error: ${data.error}`;
+      btn.disabled = false; btn.style.opacity = '1';
+      return;
+    }
+    status.textContent = `Examined ${data.unique_titles || 0} unique titles (${data.active_jobs_examined || 0} active jobs); ${data.mismatches || 0} flagged.`;
+    if (data.mismatches > 0 && data.examples) {
+      const rows = data.examples.map(m => `
+        <li style="padding:4px 0;font-family:ui-monospace,Menlo,monospace;font-size:11px;">
+          <span style="color:#44403c;">${esc(m.title_lower)}</span>
+          <span style="color:#a8a29e;font-size:11px;"> · ${m.active_count}× across districts</span>
+          <br><span style="color:#a8a29e;">on board as <strong>${esc(m.active_category)}</strong>; gemini says: <strong>${esc(m.gemini_category)}</strong> @ ${(m.gemini_confidence || 0).toFixed(2)}</span>
+        </li>`).join('');
+      result.innerHTML = `<strong>Mismatches flagged in Review Queue:</strong><ul style="margin:8px 0 0;padding-left:18px;">${rows}</ul>`;
+      result.style.display = 'block';
+    } else {
+      result.innerHTML = '<em style="color:#a8a29e;">No mismatches above 0.7 confidence threshold. Active board looks clean.</em>';
+      result.style.display = 'block';
+    }
+  } catch (e) {
+    status.textContent = `Error: ${e.message}`;
+  } finally {
+    btn.disabled = false; btn.style.opacity = '1';
+  }
+}
+
 async function runClusterFlagger(btn) {
   if (!adminKey) return;
   const status = document.getElementById('quality-check-status');
