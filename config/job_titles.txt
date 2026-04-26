@@ -1197,8 +1197,6 @@ behavior supports
 !earrs
 !internal applicants
 !internal only
-!intensive learning services
-!intensive learning center
 !assistant, restorative
 !office assistant
 !extended school year bcba

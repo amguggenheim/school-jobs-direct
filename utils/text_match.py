@@ -197,6 +197,11 @@ _CATEGORY_OVERRIDES: list[tuple[str, str]] = [
     # senior_admin via the generic 'director of' pattern.
     ("director of orchestras", "secondary"),
     ("director of bands", "secondary"),
+    # Intensive Learning programs are sped — beat elementary/secondary
+    # which would otherwise win via grade-level tokens in the title.
+    ("intensive learning services", "sped/interventionist"),
+    ("intensive learning center", "sped/interventionist"),
+    ("intensive learning program", "sped/interventionist"),
 ]
 
 
