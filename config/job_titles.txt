@@ -613,7 +613,9 @@ behavior supports
 !student council
 !sponsor
 !club sponsor
-!severe needs
+!severe needs para
+!severe needs aide
+!severe needs assistant
 !campus safety
 !student services internship
 !internship

@@ -405,13 +405,21 @@ def get_exclusion_reason(
     triggered the exclusion so it can be reported in audit emails.
     """
     job_lower = job_title.lower()
+    # Also check the swap-normalized form so allowlists like
+    # "severe needs teacher" hit "Teacher - Special Education Severe Needs"
+    # (which normalizes to "special education severe needs teacher").
+    # Without this, the categorization layer would see the swapped form
+    # but the exclusion layer wouldn't, and the allowlist-as-bypass story
+    # would silently skip prefix-style titles.
+    job_alt = _normalize_for_match(job_lower)
+    haystack = job_lower if job_alt == job_lower else f"{job_lower} {job_alt}"
 
     # Allowlisted titles are never excluded
     for phrase in _ALLOWLIST:
-        if phrase in job_lower:
+        if phrase in haystack:
             return None
 
-    check_text = f"{job_lower} {location.lower()}"
+    check_text = f"{haystack} {location.lower()}"
     for term in title_categories.get("_exclusions", []):
         if _compile_exclusion(term).search(check_text):
             return term
