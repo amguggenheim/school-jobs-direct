@@ -1615,13 +1615,42 @@ async function markRecentWrong(btn, title) {
   }
 }
 
+// ── Quality-check progress indicator (shared across Gemini buttons) ───────
+//
+// Gemini operations on the admin panel take 30-90 seconds and previously
+// showed a static "Running…" message that left the admin wondering if the
+// browser had hung. This shared helper replaces that with a spinner +
+// indeterminate progress bar + elapsed-seconds counter so it's always
+// obvious *something* is happening.
+let _qcInterval = null;
+function startQualityCheckProgress(label) {
+  const status = document.getElementById('quality-check-status');
+  if (!status) return;
+  const start = Date.now();
+  status.innerHTML =
+    '<span class="qc-spinner"></span>' +
+    '<span style="color:#44403c;">' + esc(label) + '</span>' +
+    '<span class="qc-progress-track"><span class="qc-progress-bar"></span></span>' +
+    '<span id="qc-elapsed" style="color:#a8a29e;font-variant-numeric:tabular-nums;">0s</span>';
+  if (_qcInterval) clearInterval(_qcInterval);
+  _qcInterval = setInterval(() => {
+    const elapsed = Math.floor((Date.now() - start) / 1000);
+    const el = document.getElementById('qc-elapsed');
+    if (el) el.textContent = elapsed + 's';
+  }, 500);
+}
+function stopQualityCheckProgress(finalText) {
+  if (_qcInterval) { clearInterval(_qcInterval); _qcInterval = null; }
+  const status = document.getElementById('quality-check-status');
+  if (status) status.textContent = finalText;
+}
+
 // ── On-demand quality checks ──────────────────────────────────────────────
 async function runLlmMonitor(btn) {
   if (!adminKey) return;
-  const status = document.getElementById('quality-check-status');
   const result = document.getElementById('quality-check-result');
   btn.disabled = true; btn.style.opacity = '0.6';
-  status.textContent = 'Running… (~30s for the Gemini call)';
+  startQualityCheckProgress('Running LLM monitor (Gemini sampling, ~30s)…');
   result.style.display = 'none';
   try {
     const resp = await fetch('/api/admin/run-llm-monitor', {
@@ -1629,11 +1658,11 @@ async function runLlmMonitor(btn) {
     });
     const data = await resp.json();
     if (data.error) {
-      status.textContent = `Error: ${data.error}`;
+      stopQualityCheckProgress(`Error: ${data.error}`);
       btn.disabled = false; btn.style.opacity = '1';
       return;
     }
-    status.textContent = `Sampled ${data.sampled || 0}, ${data.mismatches || 0} mismatch${data.mismatches === 1 ? '' : 'es'}.`;
+    stopQualityCheckProgress(`Sampled ${data.sampled || 0}, ${data.mismatches || 0} mismatch${data.mismatches === 1 ? '' : 'es'}.`);
     if (data.mismatches > 0 && data.examples) {
       const rows = data.examples.map(m => `
         <li style="padding:4px 0;font-family:ui-monospace,Menlo,monospace;font-size:11px;">
@@ -1811,10 +1840,10 @@ async function loadReviewQueue() {
           </li>`;
       }).join('');
       return `
-        <details style="margin-bottom:8px;background:#fff;border:1px solid #e5dfd5;border-radius:6px;">
+        <details data-rq-cat="${esc(cat)}" data-rq-count="${grouped[cat].length}" style="margin-bottom:8px;background:#fff;border:1px solid #e5dfd5;border-radius:6px;">
           <summary style="cursor:pointer;padding:8px 12px;list-style:none;display:flex;align-items:center;gap:8px;">
             <span style="display:inline-block;padding:2px 8px;background:${color};color:#fff;border-radius:3px;font-size:11px;font-weight:600;text-transform:lowercase;">${esc(cat)}</span>
-            <span style="font-size:11px;color:#888;">${grouped[cat].length} flagged</span>
+            <span class="rq-count-label" style="font-size:11px;color:#888;">${grouped[cat].length} flagged</span>
             <span style="margin-left:auto;font-size:11px;color:#a8a29e;">click to expand</span>
           </summary>
           <ul style="margin:0;padding:8px 14px 12px 14px;list-style:none;">${rows}</ul>
@@ -1824,6 +1853,39 @@ async function loadReviewQueue() {
   } catch (e) {
     body.innerHTML = `<strong style="color:#c53030;">Error:</strong> ${esc(e.message)}`;
   }
+}
+
+function _rqRemoveAndDecrement(el) {
+  const li = el && el.closest ? el.closest('li') : null;
+  if (!li) return;
+  // Find the enclosing per-category <details> and decrement its visible count.
+  const details = li.closest('details[data-rq-cat]');
+  if (details) {
+    const cur = parseInt(details.dataset.rqCount || '0', 10);
+    const next = Math.max(0, cur - 1);
+    details.dataset.rqCount = String(next);
+    const label = details.querySelector('.rq-count-label');
+    if (label) label.textContent = `${next} flagged`;
+  }
+  li.style.transition = 'opacity 0.15s';
+  li.style.opacity = '0';
+  setTimeout(() => {
+    li.remove();
+    // If this was the last row in the category, remove the whole category card.
+    if (details && details.dataset.rqCount === '0') {
+      details.style.transition = 'opacity 0.2s';
+      details.style.opacity = '0';
+      setTimeout(() => details.remove(), 200);
+    }
+    // Update the top-level count in the section header.
+    const countEl = document.getElementById('review-queue-count');
+    if (countEl) {
+      const remainingDetails = document.querySelectorAll('details[data-rq-cat]');
+      let total = 0;
+      remainingDetails.forEach(d => { total += parseInt(d.dataset.rqCount || '0', 10); });
+      countEl.textContent = `(${total} flagged)`;
+    }
+  }, 150);
 }
 
 async function reviewQueueResolve(title, newCategory, el) {
@@ -1848,12 +1910,7 @@ async function reviewQueueResolve(title, newCategory, el) {
       const data = await resp.json();
       if (data.error) { alert(`Error: ${data.error}`); return; }
     }
-    const li = el.closest('li');
-    if (li) {
-      li.style.transition = 'opacity 0.15s';
-      li.style.opacity = '0';
-      setTimeout(() => li.remove(), 150);
-    }
+    _rqRemoveAndDecrement(el);
   } catch (e) { alert(`Error: ${e.message}`); }
 }
 
@@ -1868,12 +1925,7 @@ async function reviewQueueExclude(title, btn) {
     });
     const data = await resp.json();
     if (data.error) { alert(`Error: ${data.error}`); return; }
-    const li = btn.closest('li');
-    if (li) {
-      li.style.transition = 'opacity 0.15s';
-      li.style.opacity = '0';
-      setTimeout(() => li.remove(), 150);
-    }
+    _rqRemoveAndDecrement(btn);
   } catch (e) { alert(`Error: ${e.message}`); }
 }
 
@@ -1919,10 +1971,9 @@ async function loadManualExclusions(btn) {
 
 async function runBoardSweeper(btn) {
   if (!adminKey) return;
-  const status = document.getElementById('quality-check-status');
   const result = document.getElementById('quality-check-result');
   btn.disabled = true; btn.style.opacity = '0.6';
-  status.textContent = 'Sweeping active board… (~30-60s for the Gemini pass)';
+  startQualityCheckProgress('Sweeping active board (Gemini pass, usually 30–90s)…');
   result.style.display = 'none';
   try {
     const resp = await fetch('/api/admin/run-board-sweeper', {
@@ -1930,11 +1981,11 @@ async function runBoardSweeper(btn) {
     });
     const data = await resp.json();
     if (data.error) {
-      status.textContent = `Error: ${data.error}`;
+      stopQualityCheckProgress(`Error: ${data.error}`);
       btn.disabled = false; btn.style.opacity = '1';
       return;
     }
-    status.textContent = `Examined ${data.unique_titles || 0} unique titles (${data.active_jobs_examined || 0} active jobs); ${data.mismatches || 0} flagged.`;
+    stopQualityCheckProgress(`Examined ${data.unique_titles || 0} unique titles (${data.active_jobs_examined || 0} active jobs); ${data.mismatches || 0} flagged.`);
     if (data.mismatches > 0 && data.examples) {
       const rows = data.examples.map(m => `
         <li style="padding:4px 0;font-family:ui-monospace,Menlo,monospace;font-size:11px;">
@@ -1949,7 +2000,7 @@ async function runBoardSweeper(btn) {
       result.style.display = 'block';
     }
   } catch (e) {
-    status.textContent = `Error: ${e.message}`;
+    stopQualityCheckProgress(`Error: ${e.message}`);
   } finally {
     btn.disabled = false; btn.style.opacity = '1';
   }
@@ -1957,10 +2008,9 @@ async function runBoardSweeper(btn) {
 
 async function runClusterFlagger(btn) {
   if (!adminKey) return;
-  const status = document.getElementById('quality-check-status');
   const result = document.getElementById('quality-check-result');
   btn.disabled = true; btn.style.opacity = '0.6';
-  status.textContent = 'Aggregating signatures…';
+  startQualityCheckProgress('Aggregating uncertainty signatures (no Gemini call, just SQL)…');
   result.style.display = 'none';
   try {
     const resp = await fetch('/api/admin/run-cluster-flagger', {
@@ -1968,11 +2018,11 @@ async function runClusterFlagger(btn) {
     });
     const data = await resp.json();
     if (data.error) {
-      status.textContent = `Error: ${data.error}`;
+      stopQualityCheckProgress(`Error: ${data.error}`);
       btn.disabled = false; btn.style.opacity = '1';
       return;
     }
-    status.textContent = `${data.clusters_flagged || 0} cluster${data.clusters_flagged === 1 ? '' : 's'} flagged from ${data.signatures_examined || 0} signatures (${data.rows_examined || 0} cache rows, ${data.lookback_days || 30}d lookback).`;
+    stopQualityCheckProgress(`${data.clusters_flagged || 0} cluster${data.clusters_flagged === 1 ? '' : 's'} flagged from ${data.signatures_examined || 0} signatures (${data.rows_examined || 0} cache rows, ${data.lookback_days || 30}d lookback).`);
     const clusters = data.clusters || [];
     if (!clusters.length) {
       result.innerHTML = '<em style="color:#a8a29e;">No clusters above threshold. No systematic confusion patterns detected.</em>';
@@ -1992,7 +2042,7 @@ async function runClusterFlagger(btn) {
     }
     result.style.display = 'block';
   } catch (e) {
-    status.textContent = `Error: ${e.message}`;
+    stopQualityCheckProgress(`Error: ${e.message}`);
   } finally {
     btn.disabled = false; btn.style.opacity = '1';
   }
