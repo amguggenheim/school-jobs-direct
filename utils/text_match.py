@@ -285,9 +285,15 @@ _ALLOWLIST = [
     "vocational teacher",
     "speech-language pathologist",
     # CTE teachers eaten by !construction (real teachers in CTE programs).
-    "architecture and construction",
+    # Narrow to teacher-prefix so "Paraprofessional, Vocational (CTE) -
+    # Construction Technology" stays excluded by !paraprofessional+.
+    "teacher-cte architecture",
+    "teacher - cte architecture",
+    "teacher-cte construction",
+    "teacher - cte construction",
+    "teacher-cte pharmacy",
+    "teacher - cte pharmacy",
     "costume design and construction",
-    "construction technology",
     "construction craft laborer",
     # CTE teachers eaten by !technician (e.g. "CTE Aerospace Technician Teacher").
     "technician teacher",
