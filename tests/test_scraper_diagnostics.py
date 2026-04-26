@@ -13,7 +13,7 @@ from web.services.scraper_diagnostics import (
     _fetch_html_sample,
     _get_recent_errors,
     _call_gemini,
-    _email_diagnosis,
+    _record_diagnosis,
 )
 
 
@@ -153,32 +153,32 @@ class TestCallGemini:
 
 
 # ---------------------------------------------------------------------------
-# _email_diagnosis
+# _record_diagnosis
 # ---------------------------------------------------------------------------
 
 class TestEmailDiagnosis:
     @patch.dict("os.environ", {"ADMIN_EMAIL": ""}, clear=False)
     def test_skips_when_no_admin_email(self):
         with patch("web.services.scraper_diagnostics.send_email", create=True) as mock_send:
-            _email_diagnosis("DPS", "https://dps.org", "applitrack", "Site changed")
+            _record_diagnosis("DPS", "https://dps.org", "applitrack", "Site changed")
             mock_send.assert_not_called()
 
     @patch.dict("os.environ", {"ADMIN_EMAIL": "admin@test.com"}, clear=False)
-    @patch("utils.sender.send_email")
-    def test_sends_email_with_diagnosis(self, mock_send):
-        _email_diagnosis("DPS", "https://dps.org", "applitrack", "Bot detection enabled")
-
-        mock_send.assert_called_once()
-        args = mock_send.call_args
-        assert args[0][0] == "admin@test.com"
-        assert "DPS" in args[0][1]  # subject
-        assert "Bot detection enabled" in args[0][2]  # body
+    def test_sends_email_with_diagnosis(self, caplog):
+        """Diagnoses no longer ping Slack/email in real-time — they're stored on
+        the district row and surfaced via the morning daily-pulse digest. The
+        helper just logs an INFO line for traceability."""
+        import logging
+        with caplog.at_level(logging.INFO, logger="school_jobs_direct"):
+            _record_diagnosis("DPS", "https://dps.org", "applitrack", "Bot detection enabled")
+        assert "AI diagnosis recorded for DPS" in caplog.text
+        assert "Bot detection enabled" in caplog.text
 
     @patch.dict("os.environ", {"ADMIN_EMAIL": "admin@test.com"}, clear=False)
     @patch("utils.sender.send_email", side_effect=Exception("SMTP error"))
     def test_handles_email_failure_gracefully(self, mock_send):
         # Should not raise
-        _email_diagnosis("DPS", "https://dps.org", "applitrack", "diagnosis text")
+        _record_diagnosis("DPS", "https://dps.org", "applitrack", "diagnosis text")
 
 
 # ---------------------------------------------------------------------------
@@ -186,7 +186,7 @@ class TestEmailDiagnosis:
 # ---------------------------------------------------------------------------
 
 class TestDiagnoseDistrict:
-    @patch("web.services.scraper_diagnostics._email_diagnosis")
+    @patch("web.services.scraper_diagnostics._record_diagnosis")
     @patch("web.services.scraper_diagnostics._call_gemini", return_value="Site migrated to Workday")
     @patch("web.services.scraper_diagnostics._get_recent_errors", return_value="timeout error")
     @patch("web.services.scraper_diagnostics._fetch_html_sample", return_value="HTTP 200\n<html>")
@@ -201,7 +201,7 @@ class TestDiagnoseDistrict:
         mock_db.set_district_diagnosis.assert_called_once_with("DPS", "Site migrated to Workday")
         mock_email.assert_called_once_with("DPS", "https://dps.org", "applitrack", "Site migrated to Workday")
 
-    @patch("web.services.scraper_diagnostics._email_diagnosis")
+    @patch("web.services.scraper_diagnostics._record_diagnosis")
     @patch("web.services.scraper_diagnostics._call_gemini", return_value="")
     @patch("web.services.scraper_diagnostics._get_recent_errors", return_value="")
     @patch("web.services.scraper_diagnostics._fetch_html_sample", return_value="HTTP 200")
@@ -213,7 +213,7 @@ class TestDiagnoseDistrict:
         mock_db.set_district_diagnosis.assert_not_called()
         mock_email.assert_not_called()
 
-    @patch("web.services.scraper_diagnostics._email_diagnosis")
+    @patch("web.services.scraper_diagnostics._record_diagnosis")
     @patch("web.services.scraper_diagnostics._call_gemini", return_value="diagnosis text")
     @patch("web.services.scraper_diagnostics._get_recent_errors", return_value="")
     @patch("web.services.scraper_diagnostics._fetch_html_sample", return_value="HTTP 200")

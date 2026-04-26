@@ -41,22 +41,27 @@ def check_anomalies(
     Returns the run status: 'success', 'anomaly', or 'degraded'.
     Fires webhook alerts for anomaly/degraded.
     """
-    alerts: List[str] = []
+    alerts: List[str] = []          # urgent — fire to webhook now
+    info_alerts: List[str] = []     # informational — recorded for daily digest only
 
-    # Check 1: Consecutive zero-job runs
+    # Check 1: Consecutive zero-job runs (URGENT — circuit breaker = outage)
     try:
         consecutive_zeros = db.get_consecutive_zero_runs(district)
         # +1 for current run if it's also zero
         total_zeros = consecutive_zeros + (1 if jobs_found == 0 else 0)
         if total_zeros >= CONSECUTIVE_ZERO_THRESHOLD:
-            alerts.append(
+            msg = (
                 f"**{district}**: {total_zeros} consecutive zero-job runs "
                 f"(silent failure)"
             )
+            alerts.append(msg)
+            _record_event(district, "urgent", msg)
             # Circuit breaker: mark for repair so orchestrator skips it
             try:
                 db.set_district_needs_repair(district, True)
-                alerts.append(f"**{district}**: marked NEEDS_REPAIR (circuit breaker)")
+                cb_msg = f"**{district}**: marked NEEDS_REPAIR (circuit breaker)"
+                alerts.append(cb_msg)
+                _record_event(district, "urgent", cb_msg)
                 # Launch AI diagnosis in background thread
                 _launch_diagnosis(db, district)
             except Exception as exc2:
@@ -64,16 +69,18 @@ def check_anomalies(
     except Exception as exc:
         logger.warning("Anomaly check (zeros) failed for %s: %s", district, exc)
 
-    # Check 2: Rolling average drop
+    # Check 2: Rolling average drop (INFORMATIONAL — drift, not outage)
     try:
         avg_7d = db.get_7day_rolling_avg(district)
         if avg_7d and avg_7d > 2 and jobs_found > 0:
             drop_pct = 1 - (jobs_found / avg_7d)
             if drop_pct > ROLLING_AVG_DROP_THRESHOLD:
-                alerts.append(
+                msg = (
                     f"**{district}**: {jobs_found} jobs found vs "
                     f"{avg_7d:.0f} 7-day avg ({drop_pct:.0%} drop)"
                 )
+                info_alerts.append(msg)
+                _record_event(district, "info", msg)
     except Exception as exc:
         logger.warning("Anomaly check (rolling avg) failed for %s: %s", district, exc)
 
@@ -83,10 +90,12 @@ def check_anomalies(
         malformed_count = validate_listings(raw_listings)
         malformed_pct = malformed_count / len(raw_listings) if raw_listings else 0
         if malformed_pct > MALFORMED_THRESHOLD:
-            alerts.append(
+            msg = (
                 f"**{district}**: {malformed_count}/{len(raw_listings)} results "
                 f"malformed ({malformed_pct:.0%}) — run marked as degraded"
             )
+            alerts.append(msg)
+            _record_event(district, "urgent", msg)
             _fire_webhook(alerts)
             return "degraded"
 
@@ -97,16 +106,23 @@ def check_anomalies(
         unique_ratio = unique_count / len(titles)
         if unique_ratio < 0.3:
             most_common = max(set(titles), key=titles.count)
-            alerts.append(
+            msg = (
                 f"**{district}**: {len(raw_listings)} listings but only "
                 f"{unique_count} unique titles ({unique_ratio:.0%}) — "
                 f"most common: '{most_common[:50]}'"
             )
+            alerts.append(msg)
+            _record_event(district, "urgent", msg)
             _fire_webhook(alerts)
             return "degraded"
 
     if alerts:
         _fire_webhook(alerts)
+        return "anomaly"
+    if info_alerts:
+        # Informational drift — recorded for the daily digest, not real-time.
+        for m in info_alerts:
+            logger.info("ANOMALY (digest-only): %s", m)
         return "anomaly"
 
     return "success"
@@ -132,7 +148,9 @@ def check_missing_locations(
             f"**{district}**: {missing_count}/{raw_count} listings missing location "
             f"({rate:.0%}) — scraper location extraction may be broken"
         )
-        _fire_webhook([alert])
+        # Informational drift — record for daily digest, not real-time.
+        logger.warning("ANOMALY (digest-only): %s", alert)
+        _record_event(district, "info", alert)
         return True
     return False
 
@@ -194,8 +212,11 @@ def check_silent_exclusion(
             del series[: len(series) - _UNCATEGORIZED_BASELINE_MAX]
 
     if fired and message:
-        from utils.tripwires import fire as tripwire_fire
-        return tripwire_fire(f"uncategorized_{district}", message, min_interval_s=3600)
+        _record_event(district, "info", message)
+        # Title-format drift — log it but do NOT fire real-time Slack;
+        # surfaced in the daily digest instead.
+        logger.warning("ANOMALY (digest-only): %s", message)
+        return True
     return False
 
 
@@ -216,6 +237,34 @@ def validate_listings(listings: list) -> int:
 _WEBHOOK_COOLDOWN_S = 300  # 5 min between webhook batches
 _last_webhook_time = 0.0
 _suppressed_count = 0
+
+# 24h ring buffer of anomaly events for the daily digest. Tuples of
+# (unix_ts, district, severity, message). Severity is "urgent" or "info".
+_recent_events: List[tuple] = []
+_recent_events_lock = threading.Lock()
+_RECENT_WINDOW_S = 24 * 3600
+
+
+def _record_event(district: str, severity: str, message: str) -> None:
+    """Append an anomaly event to the 24h ring buffer."""
+    now = time.time()
+    with _recent_events_lock:
+        _recent_events.append((now, district, severity, message))
+        cutoff = now - _RECENT_WINDOW_S
+        # Trim front
+        while _recent_events and _recent_events[0][0] < cutoff:
+            _recent_events.pop(0)
+
+
+def get_recent_events(window_s: int = _RECENT_WINDOW_S) -> List[Dict[str, Any]]:
+    """Return anomaly events from the last `window_s` seconds (default 24h)."""
+    cutoff = time.time() - window_s
+    with _recent_events_lock:
+        return [
+            {"ts": ts, "district": d, "severity": sev, "message": msg}
+            for (ts, d, sev, msg) in _recent_events
+            if ts >= cutoff
+        ]
 
 
 def _fire_webhook(alerts: List[str]) -> None:

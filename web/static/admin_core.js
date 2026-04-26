@@ -1172,10 +1172,6 @@ function renderScrape(data) {
     <span>DB Last Scrape: <strong>${db.last_scrape_time ? new Date(db.last_scrape_time).toLocaleString() : '–'}</strong></span>`;
 }
 
-// Persisted filter state for excluded-jobs dropdown.
-// Defaults to "uncategorized" — most actionable bucket (the patterns we should probably add).
-var _excludedFilter = 'uncategorized';
-
 // State-level region filter — applies to both Excluded Jobs and Newly Added.
 // Value is a state group label ('all', 'Colorado', 'Chicago', 'Boston', or
 // any region name passed through as its own state for unmapped regions).
@@ -1254,38 +1250,6 @@ function setRegionFilter(val) {
   }
 }
 window.setRegionFilter = setRegionFilter;
-
-// Bucket definitions: each bucket has a label and a list of substring keywords
-// that map an exclusion reason into that bucket. First match wins.
-// Order matters — specific buckets should come before catch-alls.
-var _EXCLUSION_BUCKETS = [
-  { key: 'uncategorized',   label: 'Uncategorized (no pattern match)', match: ['no category match'] },
-  { key: 'athletics',       label: 'Athletics & Coaching',             match: ['coach', 'athletic', 'sport', 'football', 'basketball', 'baseball', 'softball', 'soccer', 'volleyball', 'wrestling', 'track', 'cheer', 'gymnastics', 'lacrosse', 'tennis', 'swim', 'golf', 'aquatic', 'referee', 'frisbee', 'cross country', 'game', 'field hockey', 'color guard', 'marching band', 'dance', 'crew'] },
-  { key: 'aide_support',    label: 'Aides & Support Staff',            match: ['aide', 'paraprofessional', 'paraeducator', 'para educator', 'para professional', 'parapro', 'teaching assistant', 'instructional assistant', 'classroom assistant', 'library assistant', 'special education assistant', 'health aide', 'bus aide', 'bus attendant', 'bus assistant', 'childcare', 'child care', 'playground', 'lunch', 'cafeteria', 'recess', 'home visitor', 'game worker', 'gameworker'] },
-  { key: 'maintenance',     label: 'Maintenance & Facilities',         match: ['maintenance', 'custod', 'plumber', 'electrician', 'hvac', 'mechanic', 'painter', 'carpenter', 'locksmith', 'roofing', 'grounds', 'warehouse', 'facility', 'facilities', 'building engineer', 'building manager', 'cabinet', 'sweeper', 'stadium', 'pavement', 'physical plant', 'pool', 'caretaker', 'laundry'] },
-  { key: 'transportation',  label: 'Transportation',                   match: ['bus driver', 'bus operator', 'van driver', 'vehicle driver', 'route driver', 'non cdl', 'transportation', 'crossing guard'] },
-  { key: 'food_service',    label: 'Food Service',                     match: ['nutrition', 'food service', 'dishwasher', 'cook', 'cafeteria', 'catering', 'caterer', 'chef', 'banquet', 'kitchen', 'quest food'] },
-  { key: 'it_tech',         label: 'IT & Systems',                     match: ['network administrator', 'peoplesoft', 'erp', 'system integration', 'it security', 'it client', 'it college', 'it support', 'application specialist', 'user support specialist', 'technology support specialist', 'instructional data specialist', 'cybersecurity', 'network support', 'network administrrator', 'technology specialist', 'enterprise', 'data systems', 'client technologies', 'media support specialist', 'it college student', 'client technologies', 'system integration engineer'] },
-  { key: 'security',        label: 'Security & Safety',                match: ['security', 'safety', 'campus safety', 'watchman', 'investigator'] },
-  { key: 'finance_admin',   label: 'Finance, Legal & HR',              match: ['accountant', 'accounting', 'budget', 'procurement', 'senior buyer', 'accounts payable', 'payroll', 'hris', 'human resources', 'bookkeeper', 'benefits', 'attorney', 'legal', 'planner', 'risk manager', 'manager, accounting', 'manager, budget', 'manager, reporting', 'manager, facilities', 'manager of contract', 'supply chain', 'strategic sourcing', 'financial reporting', 'financial specialist', 'capital accounting', 'special revenue', 'budget director'] },
-  { key: 'clerical',        label: 'Clerical & Office',                match: ['secretary', 'secretaries', 'receptionist', 'office assistant', 'office manager', 'office support', 'office executive', 'executive assistant', 'clerk', 'attendance clerk', 'administrative assistant', 'registrar', 'scheduler', 'dispatcher', 'staff aide', 'division assistant', 'director\'s assistant', 'assistant principal\'s assistant', 'client technologies'] },
-  { key: 'substitute',      label: 'Substitutes & Temporary',          match: ['substitute', 'long-term sub', 'long term sub', 'temporary', 'seasonal', 'student teacher', 'student teaching', 'guest teacher', 'lts', 'call-in', 'retiree', 'licensed retiree', 'pre-approved'] },
-  { key: 'student_role',    label: 'Student & Intern Roles',           match: ['student worker', 'student employee', 'student employment', 'student union', 'student council', 'student intern', 'internship', 'intern', 'fellowship', 'apprentice', 'trainee', 'work study', 'volunteer', 'student management'] },
-  { key: 'events',          label: 'Events & One-Off',                 match: ['career fair', 'job fair', 'recruitment fair', 'recruitment event', 'career/job', 'mpde in-person', 'ckla revision', 'revision work', 'finalizing', 'generic job posting', 'preview program', 'implementation team'] },
-  { key: 'advisor_club',    label: 'Clubs, Advisors & Sponsors',       match: ['advisor', 'sponsor', 'club', 'mentor', 'chaperone', 'chaplain', 'ambassador', 'guest staff', 'guest artist', 'mock trial', 'musical', 'theater', 'theatrical', 'theatre', 'accompanist', 'pit musician', 'jazz', 'orchestra', 'choir', 'chamber music', 'drama', 'director of musical', 'music lesson', 'music director', 'pacesetters', 'partnerships coordinator', 'clinical coordinator', 'community field coordinator', 'project coordinator', 'site coordinator', 'costume', 'set designer', 'light designer', 'sound designer'] },
-  { key: 'nurse_therapy',   label: 'Nursing & Clinical Assistants',    match: ['nurse', 'nursing', 'health aide', 'health services', 'health office', 'health assistant', 'health liaison', 'therapy assistant', 'pathology assistant', 'psychology intern', 'counselor intern', 'social work intern', 'audiologist', 'phlebotomy', 'dietitian', 'pathologist assistant', 'physical therapist', 'occupational therapist', 'media specialist', 'braillist', 'braille', 'transcriber', 'audiology assistant', 'ot assessment specialist'] },
-  { key: 'other',           label: 'Other / Misc',                     match: [] },
-];
-
-function _bucketForReason(reason) {
-  const r = (reason || '').toLowerCase();
-  for (const b of _EXCLUSION_BUCKETS) {
-    for (const kw of b.match) {
-      if (r.includes(kw)) return b.key;
-    }
-  }
-  return 'other';
-}
 
 function renderExcludedJobs() {
   const body = document.getElementById('excluded-jobs-body');
@@ -1551,58 +1515,6 @@ async function clearAllExcluded(btn) {
     alert(`Error: ${e.message}`);
     btn.disabled = false; btn.style.opacity = '1';
   }
-}
-
-async function clearExcludedFiltered(btn) {
-  if (!adminKey) return;
-  const all = window._excludedJobsData || [];
-  const scope = _excludedFilter === '__all__'
-    ? 'all currently-listed'
-    : `the "${_excludedFilter}" bucket`;
-  const filtered = _excludedFilter === '__all__'
-    ? all
-    : all.filter(j => _bucketForReason(j.reason) === _excludedFilter);
-  if (!filtered.length) return;
-  if (!confirm(`Dismiss ${filtered.length} ${scope} excluded jobs from this run? This does not modify exclusion rules.`)) return;
-
-  btn.disabled = true;
-  btn.textContent = 'Clearing…';
-  try {
-    if (_excludedFilter === '__all__') {
-      const r = await fetch('/api/admin/dismiss-excluded', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
-        body: JSON.stringify({ all: true }),
-      });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      window._excludedJobsData = [];
-    } else {
-      // Group the filtered jobs by their exact stored reason so we dismiss
-      // by reason (one request per distinct reason string).
-      const reasons = [...new Set(filtered.map(j => j.reason))];
-      for (const reason of reasons) {
-        const r = await fetch('/api/admin/dismiss-excluded', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
-          body: JSON.stringify({ reason }),
-        });
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-      }
-      // Remove the filtered bucket from local cache
-      window._excludedJobsData = all.filter(
-        j => _bucketForReason(j.reason) !== _excludedFilter
-      );
-    }
-    renderExcludedJobs();
-  } catch (e) {
-    btn.disabled = false;
-    alert('Clear failed: ' + e.message);
-  }
-}
-
-function setExcludedFilter(val) {
-  _excludedFilter = val;
-  renderExcludedJobs();
 }
 
 function _parseGeminiSuggestions(text) {
@@ -2462,7 +2374,22 @@ function buildDistrictRow(d) {
   const toggleBtn = _buildToggleHtml(safeName, isOffline, toggleId);
 
   const regionShort = (d.region || '').replace(' Colorado', '').replace('Northern ', 'N. ');
-  return `<tr data-district="${safeName}" data-error="${esc(d.error || '')}">
+
+  // PDF auto-recovery audit: warm-amber row + badge + Clear button
+  const recoveries = Array.isArray(d.pdf_recoveries) ? d.pdf_recoveries : [];
+  const rowStyle = recoveries.length ? ' style="background:#fef3e8;"' : '';
+  let recoveryBadge = '';
+  if (recoveries.length) {
+    const tip = recoveries.map(r => {
+      const yr = r.school_year || '';
+      const kd = r.pdf_kind || '';
+      return [yr, kd].filter(Boolean).join(' ') || (r.pdf_key || '');
+    }).join(', ');
+    recoveryBadge = `<span class="badge badge-orange" title="Auto-recovered after vault drift: ${esc(tip)}">⚠ ${recoveries.length} auto-recovered PDF(s)</span> `
+      + `<button class="rescrape-btn" onclick="clearPdfRecoveries('${safeName}', this)" title="Mark as reviewed — clears yellow flag">Clear audit</button> `;
+  }
+
+  return `<tr data-district="${safeName}" data-error="${esc(d.error || '')}"${rowStyle}>
     <td>${safeName}</td>
     <td style="font-size:11px;color:#6b5c4d;">${esc(regionShort)}</td>
     <td>${d.jobs}</td>
@@ -2470,8 +2397,45 @@ function buildDistrictRow(d) {
     <td>${delta}</td>
     <td class="${uptimeCls}">${uptime}</td>
     <td>${toggleBtn}</td>
-    <td>${alerts}<button class="rescrape-btn" onclick="rescrapeDistrict('${safeName}')" title="Re-scrape this district">Re-scrape</button></td>
+    <td>${recoveryBadge}${alerts}<button class="rescrape-btn" onclick="rescrapeDistrict('${safeName}')" title="Re-scrape this district">Re-scrape</button></td>
   </tr>`;
+}
+
+async function clearPdfRecoveries(district, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Clearing…'; }
+  try {
+    const resp = await fetch(`/api/admin/districts/${encodeURIComponent(district)}/clear-pdf-recoveries`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+    });
+    if (!resp.ok) {
+      const { data } = await safeJson(resp);
+      showErrorModal(district, data?.detail || 'HTTP ' + resp.status);
+      if (btn) { btn.disabled = false; btn.textContent = 'Clear audit'; }
+      return;
+    }
+    // Re-render row in green (no recoveries) by clearing the field on the cached row
+    const tr = document.querySelector(`tr[data-district="${district.replace(/"/g, '\\"')}"]`);
+    if (tr) {
+      tr.style.background = '';
+      // Remove the badge + clear button by re-rendering with empty recoveries
+      const cells = tr.children;
+      // Last cell is the actions cell — strip the recovery badge prefix
+      if (cells.length) {
+        const actions = cells[cells.length - 1];
+        // Drop everything before the original alerts/Re-scrape — easiest: rebuild from row data
+        // Fallback: just hide the badge + clear button by removing them from the actions cell
+        actions.querySelectorAll('.badge.badge-orange, button').forEach(el => {
+          if (el.textContent && (el.textContent.includes('auto-recovered') || el.textContent.trim() === 'Clear audit')) {
+            el.remove();
+          }
+        });
+      }
+    }
+  } catch (err) {
+    showErrorModal(district, 'Request failed: ' + err);
+    if (btn) { btn.disabled = false; btn.textContent = 'Clear audit'; }
+  }
 }
 
 function _buildToggleHtml(safeName, offline, toggleId) {

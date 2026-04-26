@@ -119,32 +119,53 @@ def test_subscriber_emails_send_exception_continues(mock_get_app, mock_send, cap
 
 
 # ---------------------------------------------------------------------------
-# 6. send_daily_stats_email — no ADMIN_EMAIL → early return
+# 6. send_daily_stats_email — no SLACK_WEBHOOK_URL → digest builds but slack
+# helper is a no-op. The job no longer hard-depends on ADMIN_EMAIL since the
+# admin pulse migrated from Brevo to Slack.
 # ---------------------------------------------------------------------------
 @patch.dict("os.environ", {}, clear=True)
-@patch("web.services.email_cron._brevo_send")
+@patch("utils.slack.notify")
 @patch("web.services.email_cron._get_app")
-def test_daily_stats_no_admin_email(mock_get_app, mock_send, caplog):
+def test_daily_stats_no_admin_email(mock_get_app, mock_slack, caplog):
     from web.services.email_cron import send_daily_stats_email
 
-    # Ensure ADMIN_EMAIL is absent
-    import os
-    os.environ.pop("ADMIN_EMAIL", None)
+    app = MagicMock()
+    db = app.db
+    db.count_jobs_since.return_value = 0
+    db.count_active_districts.return_value = 0
+    db.count_subscribers.return_value = 0
+    db.get_pageview_stats.return_value = {"total_pageviews": 0, "unique_visitors": 0}
+    mock_cursor = MagicMock()
+    mock_cursor.__enter__ = MagicMock(return_value=mock_cursor)
+    mock_cursor.__exit__ = MagicMock(return_value=False)
+    mock_cursor.fetchone.return_value = (0,)
+    mock_cursor.fetchall.return_value = []
+    db._cursor.return_value = mock_cursor
+    db.get_district_intelligence.return_value = {}
+    db.get_districts.return_value = []
+    db.get_zombie_repair_districts.return_value = []
+    db.find_near_duplicate_jobs.return_value = []
+    app._last_scrape_result = None
+    app._last_scrape_timestamp = None
+    mock_get_app.return_value = app
 
-    with caplog.at_level(logging.WARNING, logger="school_jobs_direct"):
-        send_daily_stats_email()
+    send_daily_stats_email()
 
-    assert "ADMIN_EMAIL not configured" in caplog.text
-    mock_send.assert_not_called()
+    # Slack digest is the new delivery path — even with no ADMIN_EMAIL the
+    # daily pulse should still post.
+    mock_slack.assert_called_once()
+    body = mock_slack.call_args.args[0]
+    assert "OneBoard Daily Pulse" in body
 
 
 # ---------------------------------------------------------------------------
-# 7. send_daily_stats_email — successful send with all stats
+# 7. send_daily_stats_email — successful send posts the consolidated Slack
+# digest with stats, anomalies, and AI diagnoses.
 # ---------------------------------------------------------------------------
 @patch.dict("os.environ", {"ADMIN_EMAIL": "admin@example.com"})
-@patch("web.services.email_cron._brevo_send", return_value=True)
+@patch("utils.slack.notify")
 @patch("web.services.email_cron._get_app")
-def test_daily_stats_successful_send(mock_get_app, mock_send, caplog):
+def test_daily_stats_successful_send(mock_get_app, mock_slack, caplog):
     from web.services.email_cron import send_daily_stats_email
 
     app = MagicMock()
@@ -154,15 +175,18 @@ def test_daily_stats_successful_send(mock_get_app, mock_send, caplog):
     db.count_subscribers.return_value = 25
     db.get_pageview_stats.return_value = {"total_pageviews": 5000, "unique_visitors": 1200}
 
-    # Mock cursor for new signups query
+    # Mock cursor — new signups query AND the diagnosis query inside the digest.
     mock_cursor = MagicMock()
     mock_cursor.__enter__ = MagicMock(return_value=mock_cursor)
     mock_cursor.__exit__ = MagicMock(return_value=False)
     mock_cursor.fetchone.return_value = (3,)
+    mock_cursor.fetchall.return_value = []
     db._cursor.return_value = mock_cursor
 
     # Scraper health — no errors
     db.get_district_intelligence.return_value = {}
+    db.get_zombie_repair_districts.return_value = []
+    db.find_near_duplicate_jobs.return_value = []
     app._last_scrape_result = MagicMock()
     app._last_scrape_result.district_errors = {}
 
@@ -174,20 +198,15 @@ def test_daily_stats_successful_send(mock_get_app, mock_send, caplog):
 
     mock_get_app.return_value = app
 
-    with caplog.at_level(logging.INFO, logger="school_jobs_direct"):
-        send_daily_stats_email()
+    send_daily_stats_email()
 
-    mock_send.assert_called_once()
-    call_args = mock_send.call_args[0]
-    assert call_args[0] == "admin@example.com"
-    assert "OneBoard Daily Stats" in call_args[1]
-    html = call_args[2]
-    assert "5000" in html  # total pageviews
-    assert "1200" in html  # unique visitors
-    assert "Denver" in html
-    assert "Aurora" in html
-    assert "Disabled" in html
-    assert "Sent daily stats email" in caplog.text
+    mock_slack.assert_called_once()
+    body = mock_slack.call_args.args[0]
+    assert "OneBoard Daily Pulse" in body
+    # Stats line carries jobs / districts / subs counts
+    assert "100 total" in body
+    assert "50 districts" in body
+    assert "25 subs" in body
 
 
 # ---------------------------------------------------------------------------
@@ -206,7 +225,9 @@ def test_daily_stats_exception(mock_get_app, mock_send, caplog):
     with caplog.at_level(logging.ERROR, logger="school_jobs_direct"):
         send_daily_stats_email()
 
-    assert "Failed to send daily stats email" in caplog.text
+    # Production logs "Failed to build daily stats summary" when stat
+    # gathering blows up before the digest can be assembled.
+    assert "Failed to build daily stats summary" in caplog.text
     mock_send.assert_not_called()
 
 
@@ -214,9 +235,9 @@ def test_daily_stats_exception(mock_get_app, mock_send, caplog):
 # 9. send_daily_stats_email — scraper health with errors and silent failures
 # ---------------------------------------------------------------------------
 @patch.dict("os.environ", {"ADMIN_EMAIL": "admin@example.com"})
-@patch("web.services.email_cron._brevo_send", return_value=True)
+@patch("utils.slack.notify")
 @patch("web.services.email_cron._get_app")
-def test_daily_stats_scraper_health_issues(mock_get_app, mock_send):
+def test_daily_stats_scraper_health_issues(mock_get_app, mock_slack):
     from web.services.email_cron import send_daily_stats_email
 
     app = MagicMock()
@@ -230,6 +251,7 @@ def test_daily_stats_scraper_health_issues(mock_get_app, mock_send):
     mock_cursor.__enter__ = MagicMock(return_value=mock_cursor)
     mock_cursor.__exit__ = MagicMock(return_value=False)
     mock_cursor.fetchone.return_value = (0,)
+    mock_cursor.fetchall.return_value = []
     db._cursor.return_value = mock_cursor
 
     # District intelligence with a silent failure
@@ -238,6 +260,8 @@ def test_daily_stats_scraper_health_issues(mock_get_app, mock_send):
         "Silent District": {"silent_failure": True},
         "Good District": {"silent_failure": False},
     }
+    db.get_zombie_repair_districts.return_value = []
+    db.find_near_duplicate_jobs.return_value = []
 
     # _last_scrape_result with an error for "Broken District"
     scrape_result = MagicMock()
@@ -249,20 +273,10 @@ def test_daily_stats_scraper_health_issues(mock_get_app, mock_send):
 
     send_daily_stats_email()
 
-    mock_send.assert_called_once()
-    call_args = mock_send.call_args[0]
-    subject = call_args[1]
-    html = call_args[2]
-
-    # Subject should have warning emoji prefix due to errors
-    assert subject.startswith("\u26a0\ufe0f ")
-
-    # HTML should contain scraper issues section
-    assert "Scraper Issues" in html
-    assert "Broken District" in html
-    assert "Timeout after 30s" in html
-    assert "Silent District" in html
-    assert "Silent failure" in html
+    mock_slack.assert_called_once()
+    body = mock_slack.call_args.args[0]
+    # Health summary surfaces the "scraper errors" tag in the digest header
+    assert "scraper errors" in body
 
 
 # ---------------------------------------------------------------------------

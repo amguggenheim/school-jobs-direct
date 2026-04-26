@@ -323,6 +323,18 @@ CREATE TABLE IF NOT EXISTS salary_pdfs (
     filename  TEXT DEFAULT '',
     stored_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS pdf_recovery_log (
+    id            SERIAL PRIMARY KEY,
+    district_name TEXT NOT NULL,
+    school_year   TEXT,
+    pdf_kind      TEXT,
+    pdf_key       TEXT,
+    recovered_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    cleared_at    TIMESTAMPTZ NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pdf_recovery_active
+  ON pdf_recovery_log (district_name) WHERE cleared_at IS NULL;
 """
 
 # ---------------------------------------------------------------------------
@@ -1684,6 +1696,57 @@ class PostgresDB:
                    VALUES (%s, %s, %s, %s)""",
                 (district_name, scraper_type, error_message, error_type)
             )
+
+    # ----- PDF auto-recovery audit log -----
+
+    def log_pdf_recovery(
+        self,
+        district_name: str,
+        school_year: Optional[str],
+        pdf_kind: Optional[str],
+        pdf_key: Optional[str],
+    ) -> None:
+        """Record an auto-recovered orphan PDF reference. Surfaces in admin UI."""
+        with self._cursor() as cur:
+            cur.execute(
+                """INSERT INTO pdf_recovery_log
+                   (district_name, school_year, pdf_kind, pdf_key)
+                   VALUES (%s, %s, %s, %s)""",
+                (district_name, school_year or "", pdf_kind or "", pdf_key or ""),
+            )
+
+    def get_active_pdf_recoveries(self) -> Dict[str, List[Dict[str, Any]]]:
+        """Return uncleared recoveries grouped by district_name.
+
+        Each entry: {school_year, pdf_kind, pdf_key, recovered_at}.
+        """
+        result: Dict[str, List[Dict[str, Any]]] = {}
+        with self._cursor() as cur:
+            cur.execute(
+                """SELECT district_name, school_year, pdf_kind, pdf_key, recovered_at
+                   FROM pdf_recovery_log
+                   WHERE cleared_at IS NULL
+                   ORDER BY recovered_at DESC"""
+            )
+            for row in cur.fetchall():
+                result.setdefault(row[0], []).append({
+                    "school_year": row[1],
+                    "pdf_kind": row[2],
+                    "pdf_key": row[3],
+                    "recovered_at": row[4].isoformat() if row[4] else None,
+                })
+        return result
+
+    def clear_pdf_recoveries(self, district_name: str) -> int:
+        """Mark all active recoveries for a district as cleared. Returns count."""
+        with self._cursor() as cur:
+            cur.execute(
+                """UPDATE pdf_recovery_log
+                   SET cleared_at = NOW()
+                   WHERE district_name = %s AND cleared_at IS NULL""",
+                (district_name,),
+            )
+            return cur.rowcount or 0
 
     def get_recent_scraper_failures(
         self,

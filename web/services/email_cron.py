@@ -199,12 +199,12 @@ def _send_personal_slack_alerts() -> None:
 
 
 def send_daily_stats_email() -> None:
-    """Send a daily summary email to the admin with key metrics."""
+    """Post a daily summary to Slack with key metrics.
+
+    Name kept for scheduler compatibility — admin pulse now goes to Slack
+    instead of Brevo. Subscriber alerts still email via Brevo (separate path).
+    """
     app = _get_app()
-    admin_email = os.environ.get("ADMIN_EMAIL")
-    if not admin_email:
-        logger.warning("ADMIN_EMAIL not configured; skipping daily stats email.")
-        return
 
     try:
         db = app.db
@@ -424,51 +424,9 @@ def send_daily_stats_email() -> None:
             )
 
         today_str = datetime.now(timezone.utc).strftime("%B %d, %Y")
-        html_body = (
-            f"<html><body style='font-family:sans-serif;color:#333;'>"
-            f"<h2 style='color:#1e3a5f;'>OneBoard Daily Stats &mdash; {today_str}</h2>"
-            f"<h3 style='color:#2c5282;margin-top:20px;'>Site Analytics (30 days)</h3>"
-            f"<table style='border-collapse:collapse;margin-bottom:24px;'>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>Total Pageviews</td>"
-            f"<td style='padding:8px 16px;'>{total_pageviews}</td></tr>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>Unique Visitors</td>"
-            f"<td style='padding:8px 16px;'>{unique_visitors}</td></tr>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>New Signups Today</td>"
-            f"<td style='padding:8px 16px;'>{new_signups_today}</td></tr>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>Total Subscribers</td>"
-            f"<td style='padding:8px 16px;'>{total_subscribers}</td></tr>"
-            f"</table>"
-            f"<h3 style='color:#2c5282;margin-top:20px;'>Job Listings</h3>"
-            f"<table style='border-collapse:collapse;margin-bottom:24px;'>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>Total Jobs (90d)</td>"
-            f"<td style='padding:8px 16px;'>{total_jobs}</td></tr>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>New Today</td>"
-            f"<td style='padding:8px 16px;'>{new_today}</td></tr>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>New This Week</td>"
-            f"<td style='padding:8px 16px;'>{new_this_week}</td></tr>"
-            f"<tr><td style='padding:8px 16px;font-weight:600;'>Active Districts</td>"
-            f"<td style='padding:8px 16px;'>{total_districts}</td></tr>"
-            f"</table>"
-            f"{silent_issues_section}"
-            f"{audit_alerts_section}"
-            f"{scraper_health_section}"
-            f"<h3 style='color:#1e3a5f;'>Districts ({len(districts)})</h3>"
-            f"<table style='border-collapse:collapse;width:100%;'>"
-            f"<tr style='background:#f5f5f5;'>"
-            f"<th style='padding:6px 10px;text-align:left;'>District</th>"
-            f"<th style='padding:6px 10px;text-align:left;'>Platform</th>"
-            f"<th style='padding:6px 10px;text-align:left;'>Status</th>"
-            f"</tr>"
-            f"{district_rows}"
-            f"</table>"
-            f"</body></html>"
-        )
 
-        subject = f"{'⚠️ ' if error_rows or audit_alerts_section or silent_issues_section else ''}OneBoard Daily Stats - {today_str}"
-        if _brevo_send(admin_email, subject, html_body):
-            logger.info("Sent daily stats email to %s.", admin_email)
-
-        # Slack summary — one-line daily pulse
+        # Consolidated Slack digest — single morning pulse covering the past 24h.
+        # Folds in: stats, anomalies (24h ring buffer), AI diagnoses (24h).
         try:
             from utils.slack import notify as _slack
             from web.services.gemini_budget import get_status as _gem_status
@@ -478,15 +436,82 @@ def send_daily_stats_email() -> None:
                 issues.append("scraper errors")
             if silent_issues_rows:
                 issues.append("silent issues")
+            if audit_alerts_section:
+                issues.append("audit anomalies")
             health = " | ".join(issues) if issues else "all clear"
-            _slack(
-                f":bar_chart: *Daily* — {new_today} new jobs | "
+            base_url = getattr(app, "BASE_URL", "") or os.environ.get("BASE_URL", "")
+            admin_link = f"{base_url}/admin" if base_url else "/admin"
+
+            # ── Past-24h anomalies from scrape_anomaly ring buffer ──
+            try:
+                from web.services.scrape_anomaly import get_recent_events
+                recent_anoms = get_recent_events(window_s=24 * 3600)
+            except Exception as exc:
+                logger.warning("Could not load recent anomaly events: %s", exc)
+                recent_anoms = []
+
+            # Dedup per (district, severity) — show one line each, with count.
+            anom_lines = []
+            if recent_anoms:
+                seen: dict = {}
+                for ev in recent_anoms:
+                    key = (ev["district"], ev["severity"])
+                    seen.setdefault(key, []).append(ev["message"])
+                for (dist, sev), msgs in sorted(seen.items()):
+                    badge = "!" if sev == "urgent" else "·"
+                    sample = msgs[-1].replace("**", "")
+                    if len(sample) > 140:
+                        sample = sample[:140].rstrip() + "..."
+                    suffix = f" (x{len(msgs)})" if len(msgs) > 1 else ""
+                    anom_lines.append(f"  {badge} {dist}{suffix}: {sample}")
+
+            # ── Past-24h AI diagnoses from districts.diagnosis ──
+            diag_lines = []
+            try:
+                with db._cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT name, diagnosis, diagnosed_at
+                        FROM districts
+                        WHERE diagnosed_at IS NOT NULL
+                          AND diagnosed_at >= NOW() - INTERVAL '24 hours'
+                          AND diagnosis IS NOT NULL AND diagnosis != ''
+                        ORDER BY diagnosed_at DESC
+                        """
+                    )
+                    for row in cur.fetchall():
+                        name = row[0]
+                        diag = (row[1] or "").strip().replace("\n", " ")
+                        if len(diag) > 180:
+                            diag = diag[:180].rstrip() + "..."
+                        diag_lines.append(f"  · {name}: {diag}")
+            except Exception as exc:
+                logger.warning("Could not load recent diagnoses: %s", exc)
+
+            anom_block = (
+                "\n".join(anom_lines) if anom_lines else "  none"
+            )
+            diag_block = (
+                "\n".join(diag_lines) if diag_lines else "  none"
+            )
+
+            digest = (
+                f"*OneBoard Daily Pulse — {today_str}*\n"
+                f"\n"
+                f":bar_chart: *Stats:* {new_today} new jobs | "
                 f"{total_jobs} total (90d) | {total_districts} districts | "
                 f"{total_subscribers} subs | "
                 f"Gemini ${gem['usd']:.2f}/${gem['cap_usd']:.0f} | "
-                f"{health}"
+                f"{health}\n"
+                f"\n"
+                f":rotating_light: *Anomalies (24h):*\n{anom_block}\n"
+                f"\n"
+                f":wrench: *AI Diagnoses (24h):*\n{diag_block}\n"
+                f"\n"
+                f"Details: {admin_link}"
             )
+            _slack(digest)
         except Exception as exc:
             logger.warning("Slack daily summary failed: %s", exc)
     except Exception as exc:
-        logger.error("Failed to send daily stats email: %s", exc)
+        logger.error("Failed to build daily stats summary: %s", exc)

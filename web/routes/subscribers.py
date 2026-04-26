@@ -13,8 +13,6 @@ Endpoints:
 """
 from __future__ import annotations
 
-import html as _html
-
 import logging
 import os
 from urllib.parse import quote
@@ -187,37 +185,20 @@ def _send_welcome_email(subscriber: dict) -> None:
 
 
 def _send_district_request_email(name: str, url: str, region: str, platform: str) -> None:
-    """Send an email to the admin with a district addition request."""
-    admin_email = os.environ.get("ADMIN_EMAIL")
-    if not admin_email:
-        logger.warning("ADMIN_EMAIL not configured; cannot send district request email.")
-        return
+    """Notify admin via Slack of a district addition request.
 
-    # Escape user-supplied values to prevent HTML injection in admin emails
-    s_name = _html.escape(name)
-    s_url = _html.escape(url)
-    s_region = _html.escape(region)
-    s_platform = _html.escape(platform)
-
-    html_body = (
-        f"<html><body>"
-        f"<h2>New District Request</h2>"
-        f"<table style='border-collapse:collapse;'>"
-        f"<tr><td style='padding:8px;font-weight:bold;'>District Name:</td>"
-        f"<td style='padding:8px;'>{s_name}</td></tr>"
-        f"<tr><td style='padding:8px;font-weight:bold;'>URL:</td>"
-        f"<td style='padding:8px;'><a href='{s_url}'>{s_url}</a></td></tr>"
-        f"<tr><td style='padding:8px;font-weight:bold;'>Region:</td>"
-        f"<td style='padding:8px;'>{s_region}</td></tr>"
-        f"<tr><td style='padding:8px;font-weight:bold;'>Detected Platform:</td>"
-        f"<td style='padding:8px;'>{s_platform}</td></tr>"
-        f"</table>"
-        f"</body></html>"
-    )
-
-    subject = f"OneBoard - District Request: {name}"
-    if _brevo_send(admin_email, subject, html_body):
-        logger.info("Sent district request email for %s to %s.", name, admin_email)
+    Name kept for backwards compatibility — admin alerts moved off Brevo.
+    """
+    try:
+        from utils.slack import notify as _slack
+        _slack(
+            f":office: *District request*: {name or '(no name)'}\n"
+            f"URL: {url}\n"
+            f"Region: {region or '?'} | Platform: {platform or 'unknown'}"
+        )
+        logger.info("Sent district request Slack for %s.", name)
+    except Exception as exc:
+        logger.warning("Failed to Slack district request for %s: %s", name, exc)
 
 
 # ---------------------------------------------------------------------------
@@ -452,26 +433,19 @@ async def submit_contact(body: ContactMessage):
     if not body.message.strip():
         raise HTTPException(status_code=400, detail="Message is required.")
 
-    admin_email = os.environ.get("ADMIN_EMAIL")
-    from_label = body.email or "Anonymous"
+    from_label = body.email or "anon"
+    body_text = (body.message or "").strip()
+    if len(body_text) > 500:
+        body_text = body_text[:500].rstrip() + "..."
 
-    if not admin_email:
-        # Still accept the message — just log it
-        logger.info("Contact message from %s (ADMIN_EMAIL not set): %s", from_label, body.message)
-        return JSONResponse(content={"message": "Thanks for your feedback!"}, status_code=201)
-
-    from html import escape as _html_escape
-    html_body = (
-        f"<html><body>"
-        f"<h2>OneBoard Feedback</h2>"
-        f"<p><strong>From:</strong> {_html_escape(from_label)}</p>"
-        f"<p><strong>Message:</strong></p>"
-        f"<p style='white-space:pre-wrap;'>{_html_escape(body.message)}</p>"
-        f"</body></html>"
-    )
-
-    subject = f"OneBoard Feedback{' from ' + body.email if body.email else ''}"
-    _brevo_send(admin_email, subject, html_body)
-    logger.info("Sent contact email from %s.", from_label)
+    try:
+        from utils.slack import notify as _slack
+        _slack(
+            f":speech_balloon: *Contact form* from {from_label}:\n"
+            f"{body_text}"
+        )
+        logger.info("Sent contact Slack from %s.", from_label)
+    except Exception as exc:
+        logger.warning("Failed to Slack contact form from %s: %s", from_label, exc)
 
     return JSONResponse(content={"message": "Thanks for your feedback!"}, status_code=201)

@@ -874,3 +874,73 @@ class TestScraperHealth:
             assert data["job_volume"]["delta"] == 7
         finally:
             app_mod.db = orig_db
+
+
+# =============================================================================
+# POST /api/admin/districts/{name}/clear-pdf-recoveries
+# =============================================================================
+class TestClearPdfRecoveries:
+    """Admin endpoint to clear pdf_recovery_log entries after visual confirm."""
+
+    def test_rejects_no_admin_key(self, client):
+        r = client.post("/api/admin/districts/Adams%2012/clear-pdf-recoveries")
+        assert r.status_code == 403
+
+    def test_rejects_wrong_admin_key(self, client):
+        r = client.post(
+            "/api/admin/districts/Adams%2012/clear-pdf-recoveries",
+            headers={"x-admin-key": "wrong"},
+        )
+        assert r.status_code == 403
+
+    def test_clears_and_returns_count(self, client):
+        import web.app as app_mod
+        mock_db = MagicMock()
+        mock_db.clear_pdf_recoveries.return_value = 3
+        orig_db = app_mod.db
+        app_mod.db = mock_db
+        try:
+            r = client.post(
+                "/api/admin/districts/Adams%2012/clear-pdf-recoveries",
+                headers=_headers(),
+            )
+            assert r.status_code == 200
+            body = r.json()
+            assert body["success"] is True
+            assert body["district"] == "Adams 12"
+            assert body["cleared"] == 3
+            mock_db.clear_pdf_recoveries.assert_called_once_with("Adams 12")
+        finally:
+            app_mod.db = orig_db
+
+    def test_zero_cleared_is_still_success(self, client):
+        """No active recoveries to clear → cleared=0, success=True."""
+        import web.app as app_mod
+        mock_db = MagicMock()
+        mock_db.clear_pdf_recoveries.return_value = 0
+        orig_db = app_mod.db
+        app_mod.db = mock_db
+        try:
+            r = client.post(
+                "/api/admin/districts/Quiet%20SD/clear-pdf-recoveries",
+                headers=_headers(),
+            )
+            assert r.status_code == 200
+            assert r.json()["cleared"] == 0
+        finally:
+            app_mod.db = orig_db
+
+    def test_db_error_returns_500(self, client):
+        import web.app as app_mod
+        mock_db = MagicMock()
+        mock_db.clear_pdf_recoveries.side_effect = RuntimeError("db gone")
+        orig_db = app_mod.db
+        app_mod.db = mock_db
+        try:
+            r = client.post(
+                "/api/admin/districts/X/clear-pdf-recoveries",
+                headers=_headers(),
+            )
+            assert r.status_code == 500
+        finally:
+            app_mod.db = orig_db

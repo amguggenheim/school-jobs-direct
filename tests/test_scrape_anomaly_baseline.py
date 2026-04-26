@@ -68,12 +68,16 @@ def test_post_warmup_noise_does_not_fire():
     assert _call(district, 100, 22) is False
 
 
-def test_throttle_suppresses_second_fire_within_interval():
-    """Per-district tripwire throttling: two fires within min_interval_s for
-    the same district should return False on the second call."""
+def test_repeat_fires_append_to_digest_ring_buffer():
+    """Title-format-drift anomalies are now digest-only — no real-time Slack,
+    no throttle. Both calls return True (detection logic fires) and each one
+    appends a fresh entry to the 24h ring buffer so the morning digest can
+    show the count."""
+    before = len(scrape_anomaly.get_recent_events())
     district = "Throttle District"
-    # Trigger once on warm-up via absolute threshold.
     assert _call(district, 10, 5) is True
-    # Immediately call again with the same spike — still detection-worthy,
-    # but the tripwire helper throttles per-key within 1h.
-    assert _call(district, 10, 5) is False
+    assert _call(district, 10, 5) is True
+    after_events = scrape_anomaly.get_recent_events()
+    new = [e for e in after_events if e["district"] == district]
+    assert len(new) == 2
+    assert all(e["severity"] == "info" for e in new)

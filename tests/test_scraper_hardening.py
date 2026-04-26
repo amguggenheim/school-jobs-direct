@@ -160,8 +160,12 @@ class TestCheckAnomaliesRollingAvgDrop:
 
     def test_large_drop_returns_anomaly(self):
         """Protects against: a district going from 100 jobs to 10 without alerting
-        admins, indicating a likely ATS change or scraper breakage."""
-        from web.services.scrape_anomaly import check_anomalies
+        admins, indicating a likely ATS change or scraper breakage.
+
+        Rolling-avg drift is now digest-only — no real-time Slack webhook,
+        but the event is recorded to the 24h ring buffer for the morning
+        pulse and the run still returns 'anomaly'."""
+        from web.services.scrape_anomaly import check_anomalies, get_recent_events
 
         db = _make_db()
         db.get_consecutive_zero_runs.return_value = 0
@@ -173,7 +177,10 @@ class TestCheckAnomaliesRollingAvgDrop:
             result = check_anomalies(db, "Dropping", jobs_found=10, raw_listings=listings)
 
         assert result == "anomaly"
-        mock_wh.assert_called_once()
+        mock_wh.assert_not_called()
+        events = [e for e in get_recent_events() if e["district"] == "Dropping"]
+        assert events, "rolling-avg drop should be recorded for daily digest"
+        assert events[-1]["severity"] == "info"
 
     def test_small_drop_not_flagged(self):
         """Protects against: normal fluctuations (30% drop) triggering false alarms."""

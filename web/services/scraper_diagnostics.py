@@ -94,7 +94,7 @@ def diagnose_district(db: Any, district_name: str, district_url: str, scraper_ty
         logger.warning("Failed to store diagnosis for %s: %s", district_name, exc)
 
     # 5. Email admin
-    _email_diagnosis(district_name, district_url, scraper_type, diagnosis)
+    _record_diagnosis(district_name, district_url, scraper_type, diagnosis)
 
     logger.info("Diagnosis complete for %s: %s", district_name, diagnosis[:120])
 
@@ -245,37 +245,19 @@ say so — the issue may be in the scraper's parsing logic rather than the site.
         return ""
 
 
-def _email_diagnosis(district_name: str, district_url: str, scraper_type: str, diagnosis: str) -> None:
-    """Email the diagnosis to the admin."""
-    admin_email = os.environ.get("ADMIN_EMAIL")
-    if not admin_email:
-        return
+def _record_diagnosis(district_name: str, district_url: str, scraper_type: str, diagnosis: str) -> None:
+    """Record an AI diagnosis for the daily Slack digest.
 
-    from utils.sender import send_email
-
-    subject = f"Scraper Diagnosis: {district_name}"
-    html_body = f"""
-    <h2>Scraper Diagnosis: {district_name}</h2>
-    <p><b>Scraper type:</b> {scraper_type}</p>
-    <p><b>URL:</b> <a href="{district_url}">{district_url}</a></p>
-    <h3>AI Diagnosis</h3>
-    <p>{diagnosis}</p>
-    <p style="color:#888;font-size:12px">Circuit breaker tripped after 3 consecutive zero-job runs.
-    District will be auto-retried after 24h cooldown.</p>
+    Name kept for backwards compatibility. Diagnoses are stored in
+    `districts.diagnosis` with `diagnosed_at` already (see diagnose_district),
+    so the daily-pulse digest in email_cron picks them up by querying the DB.
+    No real-time Slack ping fires here — the circuit-breaker trip itself
+    already produced an urgent alert from scrape_anomaly.
     """
-
-    try:
-        send_email(admin_email, subject, html_body)
-    except Exception as exc:
-        logger.warning("Failed to email diagnosis for %s: %s", district_name, exc)
-
-    try:
-        from utils.slack import notify as _slack
-        _slack(
-            f":stethoscope: *Scraper Diagnosis: {district_name}*\n"
-            f"Type: {scraper_type} | URL: {district_url}\n"
-            f"```{diagnosis}```\n"
-            f"_Circuit breaker tripped — auto-retry in 24h._"
-        )
-    except Exception:
-        pass
+    short = (diagnosis or "").strip().replace("\n", " ")
+    if len(short) > 200:
+        short = short[:200].rstrip() + "..."
+    logger.info(
+        "AI diagnosis recorded for %s (%s): %s",
+        district_name, scraper_type, short,
+    )

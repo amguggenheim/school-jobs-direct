@@ -180,20 +180,19 @@ def _extract_tokens(resp: Any) -> tuple[int, int]:
 
 
 def _fire_alert_email(month: str, total: float) -> None:
-    admin_email = os.environ.get("ADMIN_EMAIL")
-    if not admin_email:
-        return
+    """Notify admin via Slack that the monthly Gemini cap was tripped.
+
+    Name kept for backwards compatibility — admin alerts moved off Brevo.
+    """
     try:
-        from utils.sender import send_email
-        html = (
-            f"<h3>Gemini monthly spend cap tripped</h3>"
-            f"<p>Month: <strong>{month}</strong></p>"
-            f"<p>Spend: <strong>${total:.2f}</strong> (cap ${MONTHLY_USD_CAP:.2f})</p>"
-            f"<p>All Gemini-powered features are now blocked until next month: "
-            f"salary extraction, CBA hunt scoring, job categorization, location "
-            f"inference, scraper diagnostics, analytics ask.</p>"
-            f"<p>Investigate the cause before raising <code>GEMINI_MONTHLY_USD_CAP</code>.</p>"
+        from utils.slack import notify as _slack
+        _slack(
+            f":money_with_wings: *Gemini monthly cap hit* "
+            f"(${total:.2f} / ${MONTHLY_USD_CAP:.2f}) for {month}.\n"
+            f"All Gemini calls suppressed until next month: salary extraction, "
+            f"CBA hunt scoring, job categorization, location inference, scraper "
+            f"diagnostics, analytics ask.\n"
+            f"Investigate before raising `GEMINI_MONTHLY_USD_CAP`."
         )
-        send_email(admin_email, f"[OneBoard] Gemini cap tripped — ${total:.2f}", html)
     except Exception as exc:
-        logger.error("Failed to send Gemini cap alert: %s", exc)
+        logger.error("Failed to send Gemini cap Slack alert: %s", exc)

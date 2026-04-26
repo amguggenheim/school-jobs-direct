@@ -114,6 +114,15 @@ async def admin_scrape_audit(
     except Exception:
         _region_map = {}
 
+    # PDF auto-recovery map (district → list of recovered PDFs awaiting clearance)
+    try:
+        _pdf_recovery_map = await run_in_threadpool(app.db.get_active_pdf_recoveries)
+        if not isinstance(_pdf_recovery_map, dict):
+            _pdf_recovery_map = {}
+    except Exception as exc:
+        logger.warning("Failed to load active pdf recoveries: %s", exc)
+        _pdf_recovery_map = {}
+
     district_errors = getattr(result, "district_errors", {})
     skipped = set(getattr(result, "skipped_districts", []))
     all_district_names = sorted(
@@ -172,6 +181,7 @@ async def admin_scrape_audit(
             "uptime_days": uptime_days,
             "diagnosis": intel.get("diagnosis", ""),
             "diagnosed_at": intel.get("diagnosed_at").isoformat() if intel.get("diagnosed_at") else None,
+            "pdf_recoveries": _pdf_recovery_map.get(name, []),
         })
 
     district_health.sort(key=_severity)
@@ -1211,6 +1221,27 @@ async def admin_toggle_district(
         logger.info("Admin %s district: %s", status, district)
         return JSONResponse({"success": True, "district": district, "active": active})
     except Exception as exc:
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
+@router.post("/api/admin/districts/{name}/clear-pdf-recoveries")
+async def admin_clear_pdf_recoveries(
+    name: str, request: Request, _: None = Depends(require_admin)
+):
+    """Clear (mark cleared_at) all active pdf_recovery_log rows for a district.
+
+    Called from the admin District Health row's "Clear audit" button after the
+    user has visually confirmed the auto-recovered PDFs render correctly.
+    """
+    app = _get_app()
+    district = (name or "").strip()
+    if not district:
+        raise HTTPException(status_code=422, detail="district is required")
+    try:
+        cleared = await run_in_threadpool(app.db.clear_pdf_recoveries, district)
+        return JSONResponse({"success": True, "district": district, "cleared": cleared})
+    except Exception:
+        logger.exception("clear_pdf_recoveries failed for %r", district)
         raise HTTPException(status_code=500, detail="Internal server error")
 
 

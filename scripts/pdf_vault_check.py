@@ -1,4 +1,4 @@
-"""Daily integrity check: PDF references vs. actual storage.
+"""Daily integrity check: PDF references vs. actual storage, with auto-recovery.
 
 Salary schedules and CBAs both reference PDF blobs. New PDFs live in
 Cloudflare R2 (bucket `oneboard`, prefixes `salary/` and `cba/`); legacy
@@ -10,12 +10,13 @@ Reference columns:
   * salary_history.pdf_key       -> salary PDFs (per-import history)
   * salary_rules.cba_pdf_key     -> CBA PDFs (current per-district CBA)
 
-For each non-empty pdf_key we check R2 first (HEAD via head_object), then
-the legacy BYTEA fallback (LENGTH(pdf_data) > 0). Any reference that
-resolves in neither location is reported.
+Flow:
+  1. HEAD/BYTEA check every reference.
+  2. For each district with orphans, try Artemis re-fetch (subprocess).
+  3. Re-check orphans. Recovered ones go to `pdf_recovery_log` for admin UI.
+  4. Slack: ✅ Auto-recovered list + ⚠️ Truly unrecoverable list.
 
-Slack alert fires when any drift is found (suppressed on STAGING via the
-shared `utils.slack.notify` helper).
+Slack alert is suppressed on STAGING via the shared `utils.slack.notify`.
 
 Standalone run:
     python -m scripts.pdf_vault_check
@@ -25,7 +26,9 @@ from __future__ import annotations
 
 import logging
 import os
+import subprocess
 import sys
+from collections import defaultdict
 from pathlib import Path
 from typing import Iterable
 
@@ -39,10 +42,8 @@ from utils.slack import notify as slack_notify  # noqa: E402
 logger = logging.getLogger(__name__)
 
 _BUCKET = "oneboard"
+_ARTEMIS_TIMEOUT_SECS = 180
 
-# Single SQL pulls every row that *claims* to have a PDF, tagged by type.
-# UNION ALL keeps duplicates (a salary_history row can share a key with
-# another import — we still want to verify each reference).
 _REFERENCED_PDFS_SQL = """
 SELECT 'salary' AS kind,
        district_name,
@@ -110,18 +111,67 @@ def _enumerate_references(db: PostgresDB) -> Iterable[tuple[str, str, str, str]]
             yield (row[0], row[1] or "", row[2] or "", row[3])
 
 
-def check_pdf_vault(db: PostgresDB) -> dict:
-    """Audit every PDF reference and return a summary.
+def _orphan_present_now(db: PostgresDB, client, orphan: dict) -> bool:
+    """Re-check single orphan after Artemis run."""
+    prefix = "salary" if orphan["kind"] == "salary" else "cba"
+    if _r2_exists(client, prefix, orphan["pdf_key"]):
+        return True
+    if _bytea_exists(db, orphan["kind"], orphan["pdf_key"]):
+        return True
+    return False
 
-    Summary shape:
+
+def _try_artemis_refetch(district: str) -> bool:
+    """Trigger a single-district Artemis run. Return True if it completed without error.
+
+    Artemis being uninvokable (FileNotFoundError, etc.) is non-fatal — we just
+    fall back to listing the orphan as unrecoverable.
+    """
+    try:
+        proc = subprocess.run(
+            ["python3", "-m", "artemis.main", "--district", district],
+            timeout=_ARTEMIS_TIMEOUT_SECS,
+            capture_output=True,
+            cwd=str(REPO_ROOT),
+        )
+        if proc.returncode != 0:
+            logger.warning(
+                "Artemis re-fetch for %r exited %d: %s",
+                district, proc.returncode, (proc.stderr or b"").decode("utf-8", "replace")[:500],
+            )
+            return False
+        return True
+    except subprocess.TimeoutExpired:
+        logger.warning("Artemis re-fetch for %r timed out after %ds", district, _ARTEMIS_TIMEOUT_SECS)
+        return False
+    except FileNotFoundError as exc:
+        logger.warning("Artemis not invokable (%s) — skipping auto-recovery", exc)
+        return False
+    except Exception as exc:
+        logger.warning("Artemis re-fetch for %r raised: %s", district, exc)
+        return False
+
+
+def _format_orphan_short(o: dict) -> str:
+    """Human-readable orphan label for Slack: 'Adams 12 (2026-27 salary)'."""
+    bits = []
+    if o.get("school_year"):
+        bits.append(o["school_year"])
+    if o.get("kind"):
+        bits.append(o["kind"])
+    suffix = f" ({' '.join(bits)})" if bits else ""
+    return f"{o['district']}{suffix}"
+
+
+def check_pdf_vault(db: PostgresDB) -> dict:
+    """Audit every PDF reference, attempt auto-recovery, then alert on what remains.
+
+    Returns:
       {
         "total": int,
-        "missing": int,
-        "orphans": [
-            {"kind": "salary"|"cba", "district": ..., "school_year": ...,
-             "pdf_key": ..., "expected_location": "r2://oneboard/<prefix>/<key>"},
-            ...
-        ],
+        "missing": int,                  # initial orphan count
+        "recovered": [orphan, ...],
+        "unrecoverable": [orphan, ...],
         "alerted": bool,
       }
     """
@@ -144,39 +194,86 @@ def check_pdf_vault(db: PostgresDB) -> dict:
             "expected_location": f"r2://{_BUCKET}/{prefix}/{pdf_key}",
         })
 
-    summary = {"total": total, "missing": len(orphans), "orphans": orphans, "alerted": False}
+    summary = {
+        "total": total,
+        "missing": len(orphans),
+        "recovered": [],
+        "unrecoverable": [],
+        "alerted": False,
+    }
 
-    if orphans:
-        # Log the full list (for Render logs) before truncating for Slack.
-        for o in orphans:
-            logger.warning(
-                "PDF vault orphan: kind=%s district=%r year=%r key=%s expected=%s",
-                o["kind"], o["district"], o["school_year"], o["pdf_key"], o["expected_location"],
-            )
-        preview = "\n".join(
-            f"- [{o['kind']}] {o['district']} {o['school_year']} -> {o['expected_location']}"
-            for o in orphans[:10]
-        )
-        more = "" if len(orphans) <= 10 else f"\n…and {len(orphans) - 10} more (full list in logs)."
-        # Group orphans by district for the recovery hint
-        by_district: dict[str, int] = {}
-        for o in orphans:
-            by_district[o["district"]] = by_district.get(o["district"], 0) + 1
-        top_districts = sorted(by_district.items(), key=lambda kv: -kv[1])[:5]
-        recovery_hint = (
-            "\n*Recovery:*\n"
-            "1. Check `~/Desktop/OneBoard_Vault/{district}/` for the missing PDFs and re-upload via the salary wizard.\n"
-            "2. Or re-fetch with Artemis: `python3 -m artemis.main --district \"<name>\"`.\n"
-            "Top affected districts: "
-            + ", ".join(f"{d} (×{n})" for d, n in top_districts)
-        )
-        slack_notify(
-            f":warning: PDF vault drift: {len(orphans)} orphan reference(s) "
-            f"out of {total} checked.\n{preview}{more}{recovery_hint}"
-        )
-        summary["alerted"] = True
-    else:
+    if not orphans:
         logger.info("pdf_vault_check OK — %d PDF references, 0 orphans", total)
+        return summary
+
+    # Log everything before recovery (full Render-log audit trail)
+    for o in orphans:
+        logger.warning(
+            "PDF vault orphan: kind=%s district=%r year=%r key=%s expected=%s",
+            o["kind"], o["district"], o["school_year"], o["pdf_key"], o["expected_location"],
+        )
+
+    # Group orphans by district for batched Artemis re-fetch
+    by_district: dict[str, list[dict]] = defaultdict(list)
+    for o in orphans:
+        by_district[o["district"]].append(o)
+
+    recovered: list[dict] = []
+    unrecoverable: list[dict] = []
+
+    for district, district_orphans in by_district.items():
+        logger.info(
+            "Auto-recovery: re-fetching %d orphan(s) for district=%r via Artemis",
+            len(district_orphans), district,
+        )
+        artemis_ok = _try_artemis_refetch(district)
+
+        if not artemis_ok:
+            # Artemis couldn't run (or errored) — everything stays unrecoverable
+            unrecoverable.extend(district_orphans)
+            continue
+
+        # Re-check each orphan after Artemis
+        for o in district_orphans:
+            if _orphan_present_now(db, client, o):
+                recovered.append(o)
+                try:
+                    db.log_pdf_recovery(
+                        o["district"], o["school_year"], o["kind"], o["pdf_key"],
+                    )
+                except Exception as exc:
+                    logger.warning("Failed to log pdf_recovery row: %s", exc)
+            else:
+                unrecoverable.append(o)
+
+    summary["recovered"] = recovered
+    summary["unrecoverable"] = unrecoverable
+
+    if not recovered and not unrecoverable:
+        # Defensive — shouldn't happen since orphans was non-empty, but be safe
+        return summary
+
+    # Build Slack message
+    lines: list[str] = []
+    if recovered:
+        rec_districts = sorted({r["district"] for r in recovered})
+        rec_preview = ", ".join(_format_orphan_short(r) for r in recovered[:10])
+        more = "" if len(recovered) <= 10 else f", …+{len(recovered) - 10} more"
+        lines.append(
+            f":white_check_mark: *Auto-recovered:* {len(recovered)} PDF(s) "
+            f"across {len(rec_districts)} district(s): {rec_preview}{more}"
+        )
+    if unrecoverable:
+        unr_preview = ", ".join(_format_orphan_short(u) for u in unrecoverable[:10])
+        more = "" if len(unrecoverable) <= 10 else f", …+{len(unrecoverable) - 10} more"
+        lines.append(
+            f":warning: *Unrecoverable — please check ~/Desktop/OneBoard_Vault/:* "
+            f"{len(unrecoverable)} PDF(s): {unr_preview}{more}"
+        )
+
+    if lines:
+        slack_notify("\n".join(lines))
+        summary["alerted"] = True
 
     return summary
 
