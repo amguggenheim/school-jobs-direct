@@ -201,7 +201,7 @@ async def admin_scrape_audit(
             "missing_location_alert_count": len(getattr(result, "missing_location_districts", [])),
         },
         "excluded_jobs": [
-            {"title": t, "district": d, "reason": r}
+            {"title": t, "district": d, "reason": r, "region": _region_map.get(d, "")}
             for t, d, r in result.excluded_jobs
         ],
         "missing_location_jobs": [
@@ -689,15 +689,27 @@ async def recent_categorizations(
 
     def _query():
         with app.db._cursor() as cur:
+            # JOIN with most-recent active job per title to attach a region
+            # (used for the admin region filter). Many titles match multiple
+            # districts; we pick one representative district via DISTINCT ON.
             cur.execute(
                 """
-                SELECT title_lower, category, source, matched_pattern,
-                       decided_by_section,
-                       COALESCE(category_decided_at, created_at) AS decided_at,
-                       seen_count
-                  FROM title_categorizations
-                 WHERE category NOT IN ('__EXCLUDED__', '__UNKNOWN__')
-                   AND COALESCE(category_decided_at, created_at) > NOW() - INTERVAL '%s days'
+                WITH rep AS (
+                  SELECT DISTINCT ON (LOWER(title)) LOWER(title) AS tl, district
+                    FROM jobs
+                   WHERE is_active = TRUE
+                ORDER BY LOWER(title), first_seen DESC
+                )
+                SELECT tc.title_lower, tc.category, tc.source, tc.matched_pattern,
+                       tc.decided_by_section,
+                       COALESCE(tc.category_decided_at, tc.created_at) AS decided_at,
+                       tc.seen_count,
+                       d.region AS region
+                  FROM title_categorizations tc
+                  LEFT JOIN rep ON rep.tl = tc.title_lower
+                  LEFT JOIN districts d ON d.name = rep.district
+                 WHERE tc.category NOT IN ('__EXCLUDED__', '__UNKNOWN__')
+                   AND COALESCE(tc.category_decided_at, tc.created_at) > NOW() - INTERVAL '%s days'
               ORDER BY decided_at DESC
                  LIMIT %s
                 """,
@@ -712,6 +724,7 @@ async def recent_categorizations(
                     "decided_by_section": r[4],
                     "decided_at": r[5].isoformat() if r[5] else None,
                     "seen_count": r[6],
+                    "region": r[7] or "",
                 }
                 for r in cur.fetchall()
             ]

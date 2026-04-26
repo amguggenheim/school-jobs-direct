@@ -1,0 +1,271 @@
+[
+  {
+    "label": "Athletics & Coaching",
+    "exact": [
+      "coach", "head coach", "assistant coach", "athletic", "athletics",
+      "football", "basketball", "baseball", "softball", "soccer",
+      "volleyball", "wrestling", "track", "track and field", "cheer",
+      "cheerleading", "gymnastics", "lacrosse", "tennis", "swim",
+      "swimming", "golf", "aquatic", "aquatics", "referee", "frisbee",
+      "cross country", "field hockey", "color guard", "marching band",
+      "dance", "crew", "rowing", "sport", "sports",
+      "spring girls crew", "ultimate frisbee", "fencing aide"
+    ],
+    "contains": ["coach", "athletic director", "athletic trainer"]
+  },
+  {
+    "label": "Lifeguards & Pool Staff",
+    "exact": ["lifeguard", "swimming instructor", "adult life guard"]
+  },
+  {
+    "label": "Music",
+    "exact": [
+      "accompanist", "jazz ensemble", "latin jazz band", "csus: jazz",
+      "all city - choir", "all city - band", "vlus: orchestra",
+      "crls: chorus", "falcon band", "chamber music",
+      "director of musical", "music director", "private music"
+    ]
+  },
+  {
+    "label": "Theater & Performing Arts",
+    "exact": [
+      "theater technical specialist", "theatre director", "theatrical",
+      "spring play", "choreographer", "eths dance", "costume coordinator"
+    ]
+  },
+  {
+    "label": "Clubs, Advisors & Sponsors",
+    "exact": [
+      "sponsor", "advisor", "club", "asst advisor", "advisor-gt",
+      "math olympiad advisor", "club coordinator", "student union",
+      "student council", "gender and sexuality alliance", "gsa",
+      "board games club", "flagways", "mock trial", "robotics club assistant",
+      "school club support"
+    ],
+    "contains": ["sponsor", "club sponsor", "club advisor", "school club"]
+  },
+  {
+    "label": "JROTC",
+    "exact": ["jrotc"]
+  },
+  {
+    "label": "Food Service & Nutrition",
+    "exact": [
+      "nutrition", "food service", "dishwasher", "cook", "cafeteria",
+      "catering", "caterer", "chef", "banquet", "kitchen", "quest food",
+      "cafeteria attendant", "cafeteria help", "cafeteria manager",
+      "sous chef", "banquet server", "lunch club", "lunchroom",
+      "breakfast supervision"
+    ],
+    "contains": ["kitchen", "food service", "nutrition", "cafeteria"]
+  },
+  {
+    "label": "Paraeducator / Aide",
+    "exact": [
+      "aide", "aide-",
+      "para", "paraeducator", "paraeducators",
+      "paraprofessional", "paraprofessionals", "parapro",
+      "para educator", "para professional",
+      "teaching assistant", "instructional assistant", "classroom assistant",
+      "teacher aide", "classroom aide", "instructional aide",
+      "special education assistant", "sped assistant",
+      "staff aide", "special education teacher assistant", "teacher assistant",
+      "education support professional", "educator support professional",
+      "education aide", "eld aide", "special needs assistant",
+      "supervisory aide", "bilingual aide", "special services aide",
+      "building aide", "attendant, medically", "therapeutic service aide",
+      "preschool assistant", "preschool assistant teacher",
+      "preschool or infant/toddler assistant", "home visitor aide",
+      "division assistant",
+      "esy instructor", "enrichment instructor", "preschool enrichment classroom",
+      "apprentice", "pt ell level", "pt spanish hs",
+      "k-8 technology/ media", "day 6 program", "team chair",
+      "surgical technology", "vocational electricity instructor",
+      "nce instructor", "wildkit academy", "chromezone",
+      "snowball coordinator", "gt coordinator and assessment support",
+      "assistant, restorative", "aspen project work",
+      "cps civics showcase", "exploratory arts program support",
+      "teacher special educator, elt", "teacher - chs level up",
+      "spring girls crew", "tlc senior", "tlc team",
+      "instructional materials", "high school office", "hourly itinerant",
+      "saturday school", "artist, guest", "campus supervisor"
+    ],
+    "contains": [
+      "support assistant", "support aide",
+      "educational assistant", "educational aide",
+      "classroom support", "instructional support"
+    ]
+  },
+  {
+    "label": "Applicant Pools",
+    "exact": ["pool"]
+  },
+  {
+    "label": "Tutors & Tutoring",
+    "exact": ["tutor", "tutors", "tutoring"]
+  },
+  {
+    "label": "Substitutes",
+    "exact": [
+      "substitute", "substitutes", "teacher sub",
+      "long term sub", "long-term sub", "sub coordinator",
+      "grade 1 long term"
+    ]
+  },
+  {
+    "label": "Stipends & One-Off Roles",
+    "exact": ["stipend", "esy - aba", "exam school"]
+  },
+  {
+    "label": "Temps, Student Workers & Interns",
+    "exact": [
+      "temporary",
+      "intern", "internship", "internships",
+      "student teacher", "student teaching-",
+      "student worker", "work study", "student employment", "pre-approved"
+    ]
+  },
+  {
+    "label": "Office & Clerical",
+    "exact": [
+      "secretary", "registrar", "clerk", "attendance clerk",
+      "administrative assistant", "administrative specialist",
+      "executive assistant", "office support", "office assistant",
+      "office assistant iv", "office executive assistant", "office manager",
+      "receptionist", "bookkeeper", "director's assistant",
+      "assistant to the superintendent"
+    ]
+  },
+  {
+    "label": "Facilities, Trades, Security & Transportation",
+    "exact": [
+      "maintenance", "custodial", "custodian", "custodians", "grounds", "groundskeeper",
+      "plumber", "hvac", "electrician", "locksmith", "cabinetmaker",
+      "painter", "carpenter", "roofing", "sweeper", "mechanic",
+      "construction", "warehouse",
+      "building manager", "building engineer", "building coordinator",
+      "facility operations", "facility manager", "facilities occupational",
+      "facilities director", "irrigation specialist", "physical plant",
+      "seasonal", "caretaker", "enterprise management",
+      "campus security", "campus safety", "school security",
+      "security officer", "security guard", "security personnel",
+      "security specialist", "safety and security", "watchman",
+      "investigator",
+      "transportation", "vehicle driver", "non cdl", "bus assistant",
+      "bus aide", "bus-", "bus driver",
+      "monitor", "monitors", "monitoring", "crossing guard", "recess",
+      "game help", "game duty", "game management", "gameworker",
+      "event assistant", "proctor", "detention supervision",
+      "generic job posting", "copy of", "concessions", "flagways"
+    ]
+  },
+  {
+    "label": "Interpreters & Translators",
+    "exact": ["interpreter", "interpreters", "real-time transcriber", "braillist"]
+  },
+  {
+    "label": "Student Support / Specialized Programs",
+    "exact": [
+      "deaf", "counseling support, title i", "birth to three",
+      "guided study hall"
+    ]
+  },
+  {
+    "label": "Health",
+    "exact": [
+      "nurse", "nursing",
+      "health aide", "health assistant", "health liaison",
+      "health services", "hearing and vision screeners",
+      "occupational therapist", "physical therapist", "audiologist",
+      "pathologist assistant", "pathology assistant", "therapy assistant",
+      "behavioral interventionist", "esy clinician", "esy bcba",
+      "extended school year bcba", "extended school year (esy) social worker",
+      "extended school year services"
+    ]
+  },
+  {
+    "label": "IT & Technology",
+    "exact": [
+      "peoplesoft developer", "network administrrator",
+      "technology support specialist", "user support specialist",
+      "it client services", "enterprise systems", "erp application",
+      "daktronics scoreboard", "daktronics", "icts support", "photographer",
+      "photography instructor", "production assistant",
+      "systems administrator"
+    ]
+  },
+  {
+    "label": "HR, Finance & Legal",
+    "exact": [
+      "human resources", "payroll", "accountant", "accounts payable",
+      "business official", "business services", "general counsel",
+      "legal counsel", "attorney, labor", "foundation",
+      "public information officer", "retiree", "licensed retiree",
+      "senior buyer", "manager, accounting", "manager, facilities",
+      "manager ii, facility", "manager i, facility", "manager, highly mobile",
+      "manager of contract", "ombudsperson", "benefits and leave",
+      "ns manager,", "director - office of basic", "director, security",
+      "director of operations", "director of facilities",
+      "leadership work-oracle", "performance management",
+      "operation/safety specialist", "operations and data",
+      "coordinator of operations", "recruitment and events",
+      "creative director", "college course-taking coordinator",
+      "research and assessment specialist", "regional rp/saws",
+      "lead satellite", "operations specialist", "school operations",
+      "risk manager", "team chair", "behavior specialist",
+      "advisor asst", "future medical professionals", "ap/ad",
+      "parent liaison", "enrollment", "first years chaplain",
+      "media specialist", "library assistant", "library media/tech assistant",
+      "beyond", "community education special interest", "career discovery",
+      "inventory and merchandising", "exchange manager",
+      "supervisor, extended", "supervisor iii",
+      "student management", "prefect", "behavioral specialist", "guest staff"
+    ]
+  },
+  {
+    "label": "Internal-Only / Pre-Approved",
+    "exact": ["internal only", "internal applicants", "district contractors"]
+  },
+  {
+    "label": "Before/After School & Camps",
+    "exact": [
+      "before and after school", "afterschool", "after-school",
+      "after school program", "after school assistant", "dvus after school",
+      "before school gym", "before school supervision", "early am arrival",
+      "k-5 child care", "school age child care", "s.p.a.c.e.",
+      "summer camp", "summer worker", "base49", "base program site leader",
+      "base program site director", "base special needs", "cclc site leader",
+      "care group leader", "camp patriot", "patriot recreation",
+      "guest teacher", "afs-after school"
+    ]
+  },
+  {
+    "label": "Coordinators & Facilitators",
+    "exact": [
+      "community field coordinator", "clinical coordinator",
+      "community liaison", "facilitator", "project manager",
+      "family advocate", "equity advocate", "ib coordinator",
+      "site coordinator", "integrated services center-based",
+      "transition services", "gt coordinator and assessment support",
+      "oss esy principal", "design your new trier", "certificate program",
+      "preview program", "pacesetters coordinator", "el sistema",
+      "community schools program manager", "community schools extra duty",
+      "crew lead", "tlc team", "tlc senior",
+      "mentor teacher", "s2c mentor", "leadership team member",
+      "paus leadership", "climate and connection team",
+      "program leader", "cohort", "rbt lead", "earrs"
+    ]
+  },
+  {
+    "label": "Volunteers & Chaperones",
+    "exact": ["volunteer", "chaperone", "ambassador"]
+  },
+  {
+    "label": "Adult & Continuing Education",
+    "exact": ["adult education", "adult instructor", "homebound", "homebound instructor"]
+  },
+  {
+    "label": "Driver Education",
+    "exact": ["driver education", "behind the wheel"]
+  }
+]

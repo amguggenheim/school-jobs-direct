@@ -634,6 +634,23 @@ def _configure_scheduler() -> None:
         id="llm_categorization_monitor",
     )
 
+    # Exclusion rollup coverage — weekly check that recently excluded
+    # jobs still map to named rollup buckets. Slacks an alert when
+    # coverage drops below 85% on a sample of >= 50 titles. Mondays
+    # 06:30 UTC, right after the LLM monitor.
+    def _run_exclusion_coverage():
+        try:
+            from scripts.exclusion_coverage_check import check_exclusion_coverage
+            summary = check_exclusion_coverage(_db)
+            logger.info("Exclusion rollup coverage: %s", summary)
+        except Exception as exc:
+            logger.exception("Exclusion rollup coverage check failed: %s", exc)
+    scheduler.add_job(
+        _run_exclusion_coverage, "cron",
+        day_of_week="mon", hour=6, minute=30,
+        id="exclusion_coverage_check",
+    )
+
     # Uncertainty cluster flagger — weekly identification of systematic
     # confusion patterns (signatures that the system is repeatedly
     # uncertain about). Tuesdays 06:00 UTC, complements the Monday LLM

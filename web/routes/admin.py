@@ -4,6 +4,7 @@ Extracted from web/app.py.
 """
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 
@@ -18,6 +19,20 @@ logger = logging.getLogger("school_jobs_direct")
 router = APIRouter()
 
 _PROJECT_ROOT = str(Path(__file__).resolve().parent.parent.parent)
+
+
+def _load_exclusion_rollups():
+    """Load rollup config once at import. Reloads on Python restart only."""
+    path = Path(_PROJECT_ROOT) / "config" / "exclusion_rollups.json"
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Failed to load exclusion_rollups.json: %s", e)
+        return []
+
+
+_EXCLUSION_ROLLUPS = _load_exclusion_rollups()
 
 
 def _get_db():
@@ -39,7 +54,11 @@ def _get_templates():
 @router.get("/admin", response_class=HTMLResponse)
 async def admin_dashboard(request: Request):
     """Serve the unified admin dashboard."""
-    return _get_templates().TemplateResponse(request, "admin_dashboard.html")
+    return _get_templates().TemplateResponse(
+        request,
+        "admin_dashboard.html",
+        {"exclusion_rollups": _EXCLUSION_ROLLUPS},
+    )
 
 
 @router.get("/api/admin/role")

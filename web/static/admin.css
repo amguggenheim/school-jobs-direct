@@ -1064,3 +1064,111 @@ td[data-tip]:hover::after {
   background: #f0f9ff;
   border-color: #90cdf4;
 }
+
+/* ─────────────────────────────────────────────────────────────────
+   Scrape Audit polish — OneBoard earth tones
+   Scoped to #tab-scrape so the rest of admin is untouched.
+   ───────────────────────────────────────────────────────────────── */
+
+/* Section h2 gets a navy-accented left bar to feel anchored */
+#tab-scrape .section h2 {
+  position: relative;
+  padding-left: 14px;
+  border-bottom: 1px solid #ede5db;
+}
+#tab-scrape .section h2::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 2px; bottom: 2px;
+  width: 3px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #3a5a78, #6b8aa8); /* default navy */
+}
+
+/* Per-section earth-tone accents (Scraper sub-tab) */
+#scrape-sub-scraper .section:nth-of-type(1) h2::before { background: linear-gradient(180deg, #3a5a78, #6b8aa8); } /* navy — Scraper Health */
+#scrape-sub-scraper .section:nth-of-type(2) h2::before { background: linear-gradient(180deg, #8b6f47, #b89968); } /* warm tan — District Health */
+#scrape-sub-scraper .section:nth-of-type(3) h2::before { background: linear-gradient(180deg, #9b6b3e, #c08a5a); } /* terracotta — Missing Locations */
+
+/* Per-section earth-tone accents (Categorization sub-tab) */
+#scrape-sub-categorization .section:nth-of-type(1) h2::before { background: linear-gradient(180deg, #6b5c4d, #8c7a64); } /* warm gray-brown — Excluded Jobs */
+#scrape-sub-categorization .section:nth-of-type(2) h2::before { background: linear-gradient(180deg, #6b8a3a, #8fab5e); } /* sage green — Newly Added */
+#scrape-sub-categorization .section:nth-of-type(3) h2::before { background: linear-gradient(180deg, #b8893a, #d6a85e); } /* honey amber — Quality Checks */
+#scrape-sub-categorization .section:nth-of-type(4) h2::before { background: linear-gradient(180deg, #3a5a78, #6b8aa8); } /* navy — All Active Jobs */
+#scrape-sub-categorization .section:nth-of-type(5) h2::before { background: linear-gradient(180deg, #9c4a2a, #c06a4a); } /* burnt sienna — Flagged for Review */
+
+/* Section spacing tightens slightly so the page reads as one document */
+#tab-scrape .section { box-shadow: 0 1px 2px rgba(36,31,28,0.04), 0 8px 24px rgba(36,31,28,0.04); }
+
+/* Disclosure summaries: warm chevron, hover background, breathing room */
+#tab-scrape details > summary {
+  padding: 4px 6px;
+  border-radius: 6px;
+  transition: background 0.15s;
+}
+#tab-scrape details > summary:hover { background: #faf6f0; }
+#tab-scrape details > summary h2 { border-bottom: none; padding-bottom: 0; margin-bottom: 0; }
+
+/* Explainer paragraphs (the small italic-feeling intro under each box) */
+#tab-scrape details > div > p:first-child,
+#tab-scrape #scrape-sub-categorization details > div > p:first-child {
+  background: #faf6f0;
+  border: 1px solid #ede5db;
+  border-left: 3px solid #b8a589;
+  padding: 10px 14px;
+  border-radius: 6px;
+  color: #6b5c4d !important;
+  font-size: 12.5px !important;
+  line-height: 1.55;
+  margin-bottom: 14px !important;
+}
+#tab-scrape details > div > p:first-child code {
+  background: #fff;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid #ede5db;
+  color: #3a5a78;
+  font-size: 11.5px;
+}
+#tab-scrape details > div > p:first-child strong { color: #3a5a78; }
+
+/* Inline action toolbar inside Quality Checks — wrap in a soft cream panel */
+#quality-checks-section > div > div:last-child {
+  background: #faf6f0;
+  border: 1px solid #ede5db;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+/* Re-scrape button — small, navy ghost (replaces 🔄 emoji) */
+#tab-scrape .rescrape-btn {
+  background: #fff;
+  border: 1px solid #d6cbbf;
+  color: #3a5a78;
+  border-radius: 4px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  letter-spacing: 0.2px;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+#tab-scrape .rescrape-btn:hover {
+  background: #3a5a78;
+  border-color: #3a5a78;
+  color: #fff;
+}
+
+/* Sub-tab pills */
+#tab-scrape .scrape-subtab:hover { color: #3a5a78 !important; }
+
+/* Excluded jobs reason rows — warmer card */
+#excluded-jobs-body details {
+  transition: border-color 0.15s, background 0.15s;
+}
+#excluded-jobs-body details[open] {
+  background: #faf6f0 !important;
+  border-color: #d6cbbf !important;
+}
+#excluded-jobs-body details > summary { padding-left: 14px !important; }
+#excluded-jobs-body details > summary:hover { background: #f5efe4; }

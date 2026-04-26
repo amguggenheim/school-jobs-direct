@@ -91,7 +91,7 @@
         <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span> Trends
       </a>
       <a class="nav-link" id="nav-scrape" onclick="switchTab('scrape'); return false;" href="#">
-        <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span> Scrape Audit
+        <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span> Job Pipeline
       </a>
       <a class="nav-link" id="nav-salary" onclick="switchTab('salary'); return false;" href="#">
         <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span> Salary Data
@@ -123,7 +123,7 @@
         <div id="scrape-running-badge" style="display:none;">
           <span class="scrape-running-indicator">⟳ Scraping...</span>
         </div>
-        <div id="health-badge" class="status-loading" onclick="switchTab('scrape')" title="Click to view Scrape Audit">
+        <div id="health-badge" class="status-loading" onclick="switchTab('scrape')" title="Click to view Job Pipeline">
           Loading...
         </div>
       </div>
@@ -585,6 +585,24 @@
           </div>
 
           <div id="scrape-audit-data">
+
+            <!-- Sub-tab navigation: Scraper vs Categorization -->
+            <div style="display:flex;gap:0;border-bottom:2px solid #d6cbbf;margin-bottom:20px;">
+              <button onclick="_switchScrapeTab('scraper')" class="scrape-subtab active" id="subtab-scraper" style="padding:10px 20px;font-size:13px;font-weight:600;color:#3a5a78;background:none;border:none;border-bottom:2px solid #3a5a78;margin-bottom:-2px;cursor:pointer;display:flex;align-items:center;gap:8px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                Scraper
+              </button>
+              <button onclick="_switchScrapeTab('categorization')" class="scrape-subtab" id="subtab-categorization" style="padding:10px 20px;font-size:13px;font-weight:600;color:#8c7a64;background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-2px;cursor:pointer;display:flex;align-items:center;gap:8px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 12h18M3 17h12"/></svg>
+                Job Categorization
+              </button>
+            </div>
+
+            <!-- ═══════════════════════════════════════════ -->
+            <!-- ║   SUB-TAB 1: SCRAPER                     ║ -->
+            <!-- ═══════════════════════════════════════════ -->
+            <div id="scrape-sub-scraper">
+
             <div class="stats-grid" id="summary-cards"></div>
             <div class="section">
               <h2>Scraper Health</h2>
@@ -598,15 +616,30 @@
             </div>
 
             <div class="section">
+              <h2>Missing Locations</h2>
+              <div id="missing-locations-body"></div>
+            </div>
+
+            <div class="footer" id="scrape-footer"></div>
+
+            </div><!-- end sub-tab scraper -->
+
+            <!-- ═══════════════════════════════════════════ -->
+            <!-- ║   SUB-TAB 2: JOB CATEGORIZATION          ║ -->
+            <!-- ═══════════════════════════════════════════ -->
+            <div id="scrape-sub-categorization" style="display:none;">
+
+            <div class="section">
               <details id="excluded-jobs-section" open ontoggle="document.getElementById('excluded-jobs-arrow').style.transform=this.open?'rotate(90deg)':'rotate(0deg)'">
-                <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-                  <span style="display:flex;align-items:center;gap:8px;">
-                    <span style="display:inline-block;transition:transform 0.15s;font-size:14px;transform:rotate(90deg);" id="excluded-jobs-arrow">▶</span>
-                    <h2 style="margin:0;">Excluded Jobs</h2>
-                  </span>
-                  <button onclick="event.preventDefault();event.stopPropagation();suggestPatterns()" class="btn" style="font-size:13px;padding:6px 12px;">Ask Gemini for patterns</button>
+                <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span style="display:inline-block;transition:transform 0.15s;font-size:14px;transform:rotate(90deg);" id="excluded-jobs-arrow">▶</span>
+                  <h2 style="margin:0;">Excluded Jobs</h2>
                 </summary>
                 <div style="margin-top:12px;">
+                  <p style="margin:0 0 10px 0;color:#78716c;font-size:12px;">Titles the categorizer kicked off the board this run, grouped by the rule that fired. Use <strong>Ask Gemini for patterns</strong> to draft new <code>!exclude</code> rules from the uncategorized bucket.</p>
+                  <div style="margin-bottom:12px;">
+                    <button onclick="suggestPatterns()" class="btn" style="font-size:13px;padding:6px 12px;">Ask Gemini for patterns</button>
+                  </div>
                   <div id="pattern-suggestions" style="display:none;margin-bottom:12px;padding:12px;background:#f5f0eb;border:1px solid #d4c8b8;border-radius:6px;"></div>
                   <div id="excluded-jobs-body"></div>
                 </div>
@@ -618,12 +651,12 @@
                 <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
                   <span style="display:flex;align-items:center;gap:8px;">
                     <span style="display:inline-block;transition:transform 0.15s;font-size:14px;" id="recent-wins-arrow">▶</span>
-                    <h2 style="margin:0;">Recent Wins</h2>
-                    <span style="font-size:13px;color:#78716c;font-weight:400;">— titles that just started passing the bouncer</span>
+                    <h2 style="margin:0;">Newly Added</h2>
                   </span>
                   <span id="recent-wins-count" style="font-size:12px;color:#888;font-weight:400;"></span>
                 </summary>
                 <div id="recent-wins-body" style="margin-top:12px;font-size:13px;color:#57534e;">
+                  <p style="margin:0 0 10px 0;color:#78716c;font-size:12px;">Titles that started passing categorization in the selected window. Click <strong>×</strong> to kick a title off the public board, or <strong>↻</strong> to move it to a different category.</p>
                   <em style="color:#a8a29e;">Click to load…</em>
                 </div>
               </details>
@@ -633,31 +666,33 @@
               <details id="quality-checks-section" ontoggle="document.getElementById('quality-checks-arrow').style.transform=this.open?'rotate(90deg)':'rotate(0deg)'">
                 <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <span style="display:inline-block;transition:transform 0.15s;font-size:14px;" id="quality-checks-arrow">▶</span>
-                  <h2 style="margin:0;">Quality Checks</h2>
-                  <span style="font-size:13px;color:#78716c;font-weight:400;">— LLM monitor, uncertainty clusters, ✗-flagged titles</span>
+                  <h2 style="margin:0;">Job Categorization Quality Check</h2>
                 </summary>
-                <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                  <button onclick="runLlmMonitor(this)" class="btn"
-                    style="font-size:12px;padding:5px 10px;"
-                    title="Sample ~75 cached decisions, ask Gemini if any are wrong. Same as the weekly cron, on demand.">
-                    Run LLM monitor
-                  </button>
-                  <button onclick="runClusterFlagger(this)" class="btn"
-                    style="font-size:12px;padding:5px 10px;"
-                    title="Find systematic confusion patterns — title structures the system is repeatedly uncertain about.">
-                    Find uncertainty clusters
-                  </button>
-                  <button onclick="runBoardSweeper(this)" class="btn"
-                    style="font-size:12px;padding:5px 10px;"
-                    title="Sweep every job currently on the public board past Gemini. Anyone who shouldn't be there shows up in the Review Queue.">
-                    Sweep active board
-                  </button>
-                  <button onclick="loadManualExclusions(this)" class="btn"
-                    style="font-size:12px;padding:5px 10px;"
-                    title="Show every title you've marked wrong via ✗ on Recent Wins. Use this list to add proper !pattern entries to config/job_titles.txt.">
-                    My ✗-flagged titles
-                  </button>
-                  <span id="quality-check-status" style="font-size:12px;color:#78716c;"></span>
+                <div style="margin-top:12px;">
+                  <p style="margin:0 0 10px 0;color:#78716c;font-size:12px;">On-demand audits of the categorizer. Each tool surfaces titles the system may have categorized incorrectly so you can fix patterns or kick rows off the board. Hover any button for details.</p>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <button onclick="runLlmMonitor(this)" class="btn"
+                      style="font-size:12px;padding:5px 10px;"
+                      title="Ask Gemini to review ~75 recently categorized titles and flag any that look wrong. Flagged rows land in the Review Queue. Same logic as the weekly cron, run on demand.">
+                      Audit recent categorizations (LLM)
+                    </button>
+                    <button onclick="runClusterFlagger(this)" class="btn"
+                      style="font-size:12px;padding:5px 10px;"
+                      title="Find title structures the system is repeatedly uncertain about — useful for spotting ambiguous patterns that need a new exclusion or override.">
+                      Find ambiguous title patterns
+                    </button>
+                    <button onclick="runBoardSweeper(this)" class="btn"
+                      style="font-size:12px;padding:5px 10px;"
+                      title="Send every job currently on the public board through Gemini. Any title Gemini disagrees with shows up in the Review Queue for triage.">
+                      Re-audit entire public board
+                    </button>
+                    <button onclick="loadManualExclusions(this)" class="btn"
+                      style="font-size:12px;padding:5px 10px;"
+                      title="List every title you've manually removed from the board using the × button on Newly Added or All Active Jobs. Use this list to draft permanent !pattern rules in config/job_titles.txt.">
+                      Titles I've manually removed
+                    </button>
+                    <span id="quality-check-status" style="font-size:12px;color:#78716c;"></span>
+                  </div>
                 </div>
                 <div id="quality-check-result" style="margin-top:10px;display:none;padding:12px;background:#fff;border:1px solid #e5dfd5;border-radius:6px;font-size:12px;"></div>
               </details>
@@ -668,12 +703,12 @@
                 <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
                   <span style="display:flex;align-items:center;gap:8px;">
                     <span style="display:inline-block;transition:transform 0.15s;font-size:14px;" id="active-board-arrow">▶</span>
-                    <h2 style="margin:0;">Audit Active Board</h2>
-                    <span style="font-size:13px;color:#78716c;font-weight:400;">— every job currently on the public site, grouped by category</span>
+                    <h2 style="margin:0;">All Active Jobs by Category</h2>
                   </span>
                   <span id="active-board-count" style="font-size:12px;color:#888;font-weight:400;"></span>
                 </summary>
                 <div id="active-board-body" style="margin-top:12px;font-size:13px;color:#57534e;">
+                  <p style="margin:0 0 10px 0;color:#78716c;font-size:12px;">Every job currently on the public site, grouped by category. Use this to spot mis-categorized roles. Click <strong>×</strong> to kick a title off the board, or <strong>↻</strong> to re-categorize.</p>
                   <em style="color:#a8a29e;">Click to load…</em>
                 </div>
               </details>
@@ -684,23 +719,19 @@
                 <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
                   <span style="display:flex;align-items:center;gap:8px;">
                     <span style="display:inline-block;transition:transform 0.15s;font-size:14px;" id="review-queue-arrow">▶</span>
-                    <h2 style="margin:0;">Review Queue</h2>
-                    <span style="font-size:13px;color:#78716c;font-weight:400;">— flagged categorizations awaiting triage</span>
+                    <h2 style="margin:0;">Flagged for Review</h2>
                   </span>
                   <span id="review-queue-count" style="font-size:12px;color:#888;font-weight:400;"></span>
                 </summary>
                 <div id="review-queue-body" style="margin-top:12px;font-size:13px;color:#57534e;">
+                  <p style="margin:0 0 10px 0;color:#78716c;font-size:12px;">Categorizations the LLM monitor or board sweeper flagged as likely wrong. Triage each row by accepting the suggestion, overriding it, or marking it correct.</p>
                   <em style="color:#a8a29e;">Click to load…</em>
                 </div>
               </details>
             </div>
 
-            <div class="section">
-              <h2>Missing Locations</h2>
-              <div id="missing-locations-body"></div>
-            </div>
+            </div><!-- end sub-tab categorization -->
 
-            <div class="footer" id="scrape-footer"></div>
           </div>
 
         </div>
@@ -785,7 +816,7 @@
               <!-- Extraction result -->
               <div id="extraction-result" style="display:none;margin-top:20px;">
                 <div style="display:flex;justify-content:flex-end;margin-bottom:6px;">
-                  <button onclick="document.getElementById('extraction-result').style.display='none';document.getElementById('pdf-upload').value='';document.getElementById('pdf-filename').textContent='Choose PDF(s)…';" style="background:none;border:1px solid #d6cbbf;border-radius:4px;padding:3px 10px;font-size:12px;color:#6b5c4d;cursor:pointer;" title="Clear extraction">✕ Clear</button>
+                  <button onclick="document.getElementById('extraction-result').style.display='none';document.getElementById('pdf-upload').value='';document.getElementById('pdf-filename').textContent='Choose PDF(s)…';" style="background:none;border:1px solid #d6cbbf;border-radius:4px;padding:3px 10px;font-size:12px;color:#6b5c4d;cursor:pointer;" title="Clear extraction">× Clear</button>
                 </div>
                 <div id="extraction-audit-box" style="margin-bottom:14px;"></div>
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
@@ -861,7 +892,7 @@
                   <span style="font-size:13px;font-weight:700;color:#553c9a;">📋 CBA Extraction Result</span>
                   <div style="display:flex;align-items:center;gap:10px;">
                     <span id="cba-result-district" style="font-size:12px;color:#6b21a8;"></span>
-                    <button onclick="document.getElementById('cba-extraction-result').style.display='none';document.getElementById('cba-upload').value='';document.getElementById('cba-filename').textContent='Choose PDF…';" style="background:none;border:1px solid #d6bcfa;border-radius:4px;padding:3px 10px;font-size:12px;color:#553c9a;cursor:pointer;" title="Clear result">✕ Clear</button>
+                    <button onclick="document.getElementById('cba-extraction-result').style.display='none';document.getElementById('cba-upload').value='';document.getElementById('cba-filename').textContent='Choose PDF…';" style="background:none;border:1px solid #d6bcfa;border-radius:4px;padding:3px 10px;font-size:12px;color:#553c9a;cursor:pointer;" title="Clear result">× Clear</button>
                   </div>
                 </div>
                 <div style="padding:14px;">
@@ -1038,7 +1069,7 @@
                 <span id="pdf-zoom-info" style="white-space:nowrap;min-width:36px;text-align:center;">100%</span>
                 <button onclick="_pdfZoom(+0.25)" style="background:none;border:1px solid #d6cbbf;border-radius:4px;padding:1px 8px;cursor:pointer;color:#56493c;">+</button>
               </div>
-              <button onclick="closePdfCompare()" style="background:none;border:1px solid #d6cbbf;border-radius:4px;padding:2px 10px;font-size:12px;color:#6b5c4d;cursor:pointer;margin-left:auto;">✕ Close</button>
+              <button onclick="closePdfCompare()" style="background:none;border:1px solid #d6cbbf;border-radius:4px;padding:2px 10px;font-size:12px;color:#6b5c4d;cursor:pointer;margin-left:auto;">× Close</button>
             </div>
             <div id="pdf-canvas-wrap" style="height:620px;overflow-y:auto;background:#525659;display:flex;justify-content:center;align-items:flex-start;padding:16px;--scale-factor:1;">
               <div id="pdf-page-container" style="position:relative;display:inline-block;line-height:0;">
@@ -1310,6 +1341,7 @@
   </div>
 
 
+  <script>window.EXCLUSION_ROLLUPS = {{ exclusion_rollups | tojson | safe }};</script>
   <script src="/static/admin_core.js?v={{ sv }}"></script>
   <script src="/static/admin_salary.js?v={{ sv }}"></script>
   <script src="/static/admin_artemis.js?v={{ sv }}"></script>

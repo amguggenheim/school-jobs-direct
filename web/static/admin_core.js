@@ -76,7 +76,7 @@ function showKeyForm(message) {
 }
 
 // ── Tab routing ───────────────────────────────────────────────────────────
-const TAB_TITLES = { analytics: 'Analytics', trends: 'Trends', scrape: 'Scrape Audit', salary: 'Salary Data', artemis: 'Artemis', chicago: 'Chicago', backups: 'Backups', guide: 'Data Guide' };
+const TAB_TITLES = { analytics: 'Analytics', trends: 'Trends', scrape: 'Job Pipeline', salary: 'Salary Data', artemis: 'Artemis', chicago: 'Chicago', backups: 'Backups', guide: 'Data Guide' };
 let activeTab = null;
 const tabLoaded = {};
 
@@ -1083,7 +1083,7 @@ function renderScrape(data) {
   if ((data.stale_districts || []).length > 0) {
     const list = data.stale_districts.map(sd => {
       const drop = sd.previous > 0 ? Math.round((1 - sd.current / sd.previous) * 100) : 100;
-      return `<span style="white-space:nowrap;"><strong>${esc(sd.name)}</strong>: ${sd.previous} &rarr; ${sd.current} (&#8722;${drop}%) <button onclick="dismissStaleAlert('${esc(sd.name)}',this)" style="font-size:11px;padding:1px 6px;border:1px solid #c05621;border-radius:4px;background:#fff;color:#c05621;cursor:pointer;margin-left:4px;">✕ dismiss</button></span>`;
+      return `<span style="white-space:nowrap;"><strong>${esc(sd.name)}</strong>: ${sd.previous} &rarr; ${sd.current} (&#8722;${drop}%) <button onclick="dismissStaleAlert('${esc(sd.name)}',this)" style="font-size:11px;padding:1px 6px;border:1px solid #c05621;border-radius:4px;background:#fff;color:#c05621;cursor:pointer;margin-left:4px;">× dismiss</button></span>`;
     }).join(' &nbsp; ');
     alertsHtml += `<div class="alert-box orange">
       <strong>Stale Districts (&gt;50% job count drop):</strong><br style="margin-bottom:4px;"> ${list}
@@ -1108,7 +1108,7 @@ function renderScrape(data) {
     const list = data.missing_location_alert_districts.map(md => {
       const pct = md.total > 0 ? Math.round(md.missing / md.total * 100) : 0;
       const name = esc(md.name);
-      return `<span style="white-space:nowrap;"><strong>${name}</strong>: ${md.missing}/${md.total} missing (${pct}%) <button onclick="dismissMissingLocationAlert('${name.replace(/'/g,"\\'")}',this)" style="font-size:11px;padding:1px 6px;border:1px solid #c53030;border-radius:4px;background:#fff;color:#c53030;cursor:pointer;margin-left:4px;">✕ dismiss</button></span>`;
+      return `<span style="white-space:nowrap;"><strong>${name}</strong>: ${md.missing}/${md.total} missing (${pct}%) <button onclick="dismissMissingLocationAlert('${name.replace(/'/g,"\\'")}',this)" style="font-size:11px;padding:1px 6px;border:1px solid #c53030;border-radius:4px;background:#fff;color:#c53030;cursor:pointer;margin-left:4px;">× dismiss</button></span>`;
     }).join(' &nbsp; ');
     alertsHtml += `<div class="alert-box red">
       <strong>Missing Location Anomaly (scraper location extraction may be broken):</strong><br style="margin-bottom:4px;"> ${list}
@@ -1150,7 +1150,7 @@ function renderScrape(data) {
     const rows = missing.map(j => `<tr id="mloc-${esc(j.district)}-${esc(j.title).replace(/[^a-zA-Z0-9]/g,'_')}">
       <td>${esc(j.title)}</td>
       <td>${esc(j.district)}</td>
-      <td><button class="rescrape-btn" style="font-size:11px;padding:2px 8px;" onclick="dismissMissingLocation('${esc(j.district).replace(/'/g,"\\'")}','${esc(j.title).replace(/'/g,"\\'")}', this)" title="Dismiss — stop counting this entry">✕</button></td>
+      <td><button class="rescrape-btn" style="font-size:11px;padding:2px 8px;" onclick="dismissMissingLocation('${esc(j.district).replace(/'/g,"\\'")}','${esc(j.title).replace(/'/g,"\\'")}', this)" title="Dismiss — stop counting this entry">×</button></td>
     </tr>`).join('');
     document.getElementById('missing-locations-body').innerHTML = `
       <div style="margin-bottom:12px;padding:10px;background:#fafafa;border:1px solid #ede5db;border-radius:6px;">
@@ -1175,6 +1175,85 @@ function renderScrape(data) {
 // Persisted filter state for excluded-jobs dropdown.
 // Defaults to "uncategorized" — most actionable bucket (the patterns we should probably add).
 var _excludedFilter = 'uncategorized';
+
+// State-level region filter — applies to both Excluded Jobs and Newly Added.
+// Value is a state group label ('all', 'Colorado', 'Chicago', 'Boston', or
+// any region name passed through as its own state for unmapped regions).
+var _regionFilter = 'all';
+
+// Region → state group name. Anything not listed falls through to itself
+// (so a new "NYC Metro" region just appears as an "NYC Metro" chip without
+// a code change).
+var _COLORADO_REGIONS = new Set([
+  'Denver Metro', 'Northern Colorado', 'Pikes Peak',
+  'Western Slope', 'Southern Colorado', 'Central Mountains', 'Southwest',
+]);
+var _CHICAGO_REGIONS = new Set(['Chicago Suburbs']);
+var _BOSTON_REGIONS = new Set(['Boston Metro']);
+
+function _stateForRegion(region) {
+  const r = region || '';
+  if (_COLORADO_REGIONS.has(r)) return 'Colorado';
+  if (_CHICAGO_REGIONS.has(r)) return 'Chicago';
+  if (_BOSTON_REGIONS.has(r)) return 'Boston';
+  return r;  // unmapped → its own state group
+}
+
+function _matchesRegionFilter(region) {
+  if (_regionFilter === 'all') return true;
+  return _stateForRegion(region) === _regionFilter;
+}
+
+function _activeStatesFromData() {
+  const states = new Set();
+  const collectFromExcluded = (window._excludedJobsData || []);
+  collectFromExcluded.forEach(j => {
+    const s = _stateForRegion(j.region);
+    if (s) states.add(s);
+  });
+  const wins = window._recentWinsData;
+  if (wins && Array.isArray(wins.categories)) {
+    wins.categories.forEach(cat => {
+      (cat.titles || []).forEach(t => {
+        const s = _stateForRegion(t.region);
+        if (s) states.add(s);
+      });
+    });
+  }
+  // Stable sort: known states first in order, then alphabetical for the rest.
+  const known = ['Colorado', 'Chicago', 'Boston'];
+  const result = known.filter(s => states.has(s));
+  const extras = [...states].filter(s => !known.includes(s)).sort();
+  return result.concat(extras);
+}
+
+function _renderRegionChips() {
+  const chip = (key, label) => `
+    <button onclick="setRegionFilter('${key.replace(/'/g, "\\'")}')"
+      style="padding:4px 12px;font-size:12px;font-weight:600;border-radius:14px;cursor:pointer;
+             border:1px solid ${_regionFilter === key ? '#3a5a78' : '#d4c8b8'};
+             background:${_regionFilter === key ? '#3a5a78' : '#fff'};
+             color:${_regionFilter === key ? '#fff' : '#56493c'};">
+      ${label}
+    </button>`;
+  const states = _activeStatesFromData();
+  const stateChips = states.map(s => chip(s, s)).join('');
+  return `
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+      <span style="font-size:11px;color:#78716c;font-weight:600;letter-spacing:0.4px;text-transform:uppercase;margin-right:4px;">State</span>
+      ${chip('all', 'All')}
+      ${stateChips}
+    </div>`;
+}
+
+function setRegionFilter(val) {
+  _regionFilter = val;
+  if (window._excludedJobsData) renderExcludedJobs();
+  if (typeof loadRecentWins === 'function' && document.getElementById('recent-wins-section')?.open) {
+    loadRecentWins();
+  }
+}
+window.setRegionFilter = setRegionFilter;
 
 // Bucket definitions: each bucket has a label and a list of substring keywords
 // that map an exclusion reason into that bucket. First match wins.
@@ -1211,66 +1290,238 @@ function _bucketForReason(reason) {
 function renderExcludedJobs() {
   const body = document.getElementById('excluded-jobs-body');
   if (!body) return;
-  const all = window._excludedJobsData || [];
+  const rawAll = window._excludedJobsData || [];
 
-  if (!all.length) {
+  if (!rawAll.length) {
     body.innerHTML = '<p class="section-empty">No excluded jobs this run.</p>';
     return;
   }
 
-  // Group by the raw exclusion reason (the actual pattern that fired).
-  // The previous bucket-by-keyword approach mapped reasons to interpreted
-  // categories ("Athletics", "Aides") but the keyword overlap made it
-  // miscategorize a lot of borderline rows. Grouping by raw reason is
-  // unambiguous: if !tutor fires 30 times you see "tutor (30)" with the
-  // 30 jobs underneath. Most-fired reasons sort to the top so the
-  // patterns doing the most work are immediately visible.
+  // Apply region filter (state chips at the top of the section)
+  const all = rawAll.filter(j => _matchesRegionFilter(j.region));
+  if (!all.length) {
+    body.innerHTML = `${_renderRegionChips()}<p class="section-empty">No excluded jobs in this state.</p>`;
+    return;
+  }
+
+  // Group by the raw exclusion reason (the actual pattern that fired),
+  // with a small set of cross-pattern rollups so closely-related rules
+  // collapse into one human-readable bucket. E.g. !para, !paraeducator,
+  // !paraprofessional, !parapro, !teaching assistant, !instructional
+  // assistant all roll up under "Paraeducator / Aide" instead of fanning
+  // out into 5+ near-duplicate sections.
+  //
+  // Each rollup keeps the original raw pattern in `_reason` so the
+  // expanded table can show it as a sub-column (same shape as the
+  // "Other patterns" tail bucket).
+  // Order matters — first-match wins, so put narrowly-scoped buckets
+  // (Music & Theater, Lifeguards) before broader ones (Coordinators, HR).
+  const ROLLUPS = window.EXCLUSION_ROLLUPS || [];
+  // 'technician' / 'technicians' is too ambiguous to route by reason alone:
+  // a "Behavior Technician" is health, an "HVAC Technician" is facilities,
+  // an "IT Support Technician" is IT. Look at the title to split.
+  function _technicianBucket(title) {
+    const t = (title || '').toLowerCase();
+    // Behavior / clinical / health technician → Health
+    if (/\b(behavior|behavioral|aba|registered behavior|rbt|deaf-?blind|intervener|therapy|therapist|health technician)\b/.test(t)) {
+      return 'Health';
+    }
+    // IT / computer / network / media / library technician → IT & Technology
+    if (/\b(computer|it support|it tech|network|broadcast|media|library|technology technician|av\b|audio.?visual)\b/.test(t)) {
+      return 'IT & Technology';
+    }
+    // HR / accounting technician → HR, Finance & Legal
+    if (/\b(human resources|hr |payroll|accounting|accounts payable)\b/.test(t)) {
+      return 'HR, Finance & Legal';
+    }
+    // Default: HVAC, refrigeration, plumbing, electrical, vehicle, custodial,
+    // pool, irrigation, drain, steam, sheet metal, appliance, low volt,
+    // facilities, performing-arts, building, etc. → Facilities
+    return 'Facilities, Trades, Security & Transportation';
+  }
+
+  // 'llm excluded' / 'manual excluded' are coarse meta-reasons (the rule was
+  // "Gemini said no" or "an admin clicked ×"); the actual title tells us
+  // where it really belongs. Route by title keyword.
+  function _llmManualBucket(title) {
+    const t = (title || '').toLowerCase();
+    // Athletics / swim
+    if (/\b(swimming|swim instructor|coach|athletic)\b/.test(t)) return 'Athletics & Coaching';
+    // JROTC / naval / military science
+    if (/\b(jrotc|naval science|military science)\b/.test(t)) return 'JROTC';
+    // Food
+    if (/\b(food service|nutrition|cafeteria|kitchen|chef|cook)\b/.test(t)) return 'Food Service & Nutrition';
+    // Facilities, grounds, custodial, transport (incl. bus drivers)
+    if (/\b(groundskeeper|grounds|facilities|maintenance|custodial|hvac|plumber|electrician|driver|bus driver|sub bus|route bus)\b/.test(t)) {
+      return 'Facilities, Trades, Security & Transportation';
+    }
+    // IT / tech
+    if (/\b(information technology|database administrator|network|systems administrator|multimedia|data analyst|peoplesoft|technology operations)\b/.test(t)) {
+      return 'IT & Technology';
+    }
+    // Health / clinical
+    if (/\b(bcba|speech and language|speech language|slp|occupational therapist|physical therapist|nurse|nursing|behavioral|behavior analyst)\b/.test(t)) {
+      return 'Health';
+    }
+    // HR / Finance / Legal / Recruiting
+    if (/\b(accounting|budget|payroll|human resources|hr |recruiting|recruiter|benefits|labor relations|alumni relations|communications|wellness|alternative licensure|staff belonging|council member|database administrator)\b/.test(t)) {
+      return 'HR, Finance & Legal';
+    }
+    // Substitute / pool → Substitutes
+    if (/\b(substitute|sub teacher|teacher pool)\b/.test(t)) {
+      return 'Substitutes';
+    }
+    // Student teacher / intern → Temps, Student Workers & Interns
+    if (/\b(student teacher|intern)\b/.test(t)) {
+      return 'Temps, Student Workers & Interns';
+    }
+    // Para-ish: intensive learning, math assistants, staff assistants
+    if (/\b(intensive learning|staff assistant|math assistant|student services coor)\b/.test(t)) {
+      return 'Paraeducator / Aide';
+    }
+    // Default catch-all for ambiguous LLM/Manual titles
+    return 'HR, Finance & Legal';
+  }
+
+  function _rollupFor(reason, title) {
+    const r = (reason || '').toLowerCase().trim();
+    if (r === 'technician' || r === 'technicians') {
+      return _technicianBucket(title);
+    }
+    if (r === 'llm excluded' || r === 'manual excluded') {
+      return _llmManualBucket(title);
+    }
+    for (const ru of ROLLUPS) {
+      if (ru.exact && ru.exact.includes(r)) return ru.label;
+      if (ru.contains && ru.contains.some(s => r.includes(s))) return ru.label;
+    }
+    return null;
+  }
+
   const byReason = {};
   all.forEach(j => {
-    const k = j.reason || '(no reason)';
+    const raw = j.reason || '(no reason)';
+    const rollup = _rollupFor(raw, j.title);
+    const k = rollup || raw;
     if (!byReason[k]) byReason[k] = [];
-    byReason[k].push(j);
+    // Tag the row with its underlying raw pattern so the expanded view can
+    // show it (only meaningful for rollups + "Other patterns" tail).
+    byReason[k].push(rollup ? { ...j, _reason: raw } : j);
   });
 
   // Special-case: 'no category match' is always interesting because it's
   // the actionable bucket (titles that need a new pattern). Pin it to top
   // regardless of count.
-  const reasons = Object.keys(byReason).sort((a, b) => {
+  const sortedReasons = Object.keys(byReason).sort((a, b) => {
     if (a === 'no category match') return -1;
     if (b === 'no category match') return 1;
     return byReason[b].length - byReason[a].length;
   });
+
+  // Cap to top N sections; lump the long tail into a single "Other patterns"
+  // bucket so the page stays scannable. With ~25 rollups defined we keep
+  // the cap generous so meaningful buckets (Health, Nursing, etc.) don't
+  // get dumped into the catch-all just because they're smaller this run.
+  const MAX_SECTIONS = 30;
+  let reasons = sortedReasons;
+  if (sortedReasons.length > MAX_SECTIONS) {
+    const top = sortedReasons.slice(0, MAX_SECTIONS - 1);
+    const tail = sortedReasons.slice(MAX_SECTIONS - 1);
+    const otherKey = `Other patterns (${tail.length})`;
+    byReason[otherKey] = tail.flatMap(r => byReason[r].map(j => (
+      // Preserve the original raw `_reason` if this row already came from
+      // a rollup; otherwise the parent key IS the raw pattern.
+      { ...j, _reason: j._reason || r }
+    )));
+    reasons = [...top, otherKey];
+  }
 
   const totalCount = all.length;
   const sections = reasons.map(reason => {
     const jobs = byReason[reason];
     const isUncategorized = reason === 'no category match';
     const headerColor = isUncategorized ? '#c05621' : '#78716c';
+    // Show the raw "Reason" column for rollup buckets and the long-tail
+    // "Other patterns" bucket — both contain rows from multiple raw rules.
+    const isRollup = ROLLUPS.some(ru => ru.label === reason);
+    const showReasonCol = isRollup || reason.startsWith('Other patterns');
+
+    // Pretty-print the section header. Raw exclusion reasons come in
+    // lowercase (`tutor`, `crossing guard`, `llm excluded`); rollup
+    // labels are already title-cased.
+    const displayReason = isRollup || reason === 'no category match'
+      ? reason
+      : reason.replace(/\b\w/g, c => c.toUpperCase());
     const rows = jobs.map(j => `
       <tr>
         <td>${esc(j.title)}</td>
         <td style="color:#888;">${esc(j.district)}</td>
+        ${showReasonCol ? `<td style="color:#888;">${esc(j._reason || '')}</td>` : ''}
       </tr>`).join('');
+    // For the "Other patterns" tail bucket: add a "what to bucket next"
+    // panel that surfaces the most-frequent raw reasons in the tail. These
+    // are the rules that already fire often but don't yet have a rollup
+    // home — prime candidates for the next ROLLUPS expansion.
+    let suggestionPanel = '';
+    if (reason.startsWith('Other patterns')) {
+      const counts = {};
+      jobs.forEach(j => {
+        const k = (j._reason || '').trim();
+        if (!k) return;
+        counts[k] = (counts[k] || 0) + 1;
+      });
+      const top = Object.entries(counts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10);
+      if (top.length) {
+        const items = top.map(([r, n]) => `
+          <li style="padding:2px 0;display:flex;align-items:center;gap:8px;">
+            <span style="font-weight:600;color:#241f1c;">${esc(r.replace(/\b\w/g, c => c.toUpperCase()))}</span>
+            <span style="color:#78716c;font-size:11px;">×${n}</span>
+            <code style="margin-left:auto;background:#fff;padding:1px 6px;border-radius:3px;border:1px solid #ede5db;font-size:11px;color:#3a5a78;">!${r}</code>
+          </li>`).join('');
+        suggestionPanel = `
+          <div style="margin:8px 12px 12px 12px;padding:10px 12px;background:#faf6f0;border:1px solid #ede5db;border-left:3px solid #b8893a;border-radius:6px;font-size:12px;">
+            <strong style="color:#241f1c;">Top untriaged exclusion reasons</strong>
+            <span style="color:#78716c;">— add these to a rollup in <code style="background:#fff;padding:1px 5px;border-radius:3px;border:1px solid #ede5db;">admin_core.js</code> ROLLUPS, or to <code style="background:#fff;padding:1px 5px;border-radius:3px;border:1px solid #ede5db;">config/job_titles.txt</code> if missing entirely.</span>
+            <ul style="margin:8px 0 0 0;padding-left:0;list-style:none;">${items}</ul>
+          </div>`;
+      }
+    }
     return `
       <details style="margin-bottom:6px;background:#fff;border:1px solid #e5dfd5;border-radius:6px;">
         <summary style="cursor:pointer;padding:8px 12px;list-style:none;display:flex;align-items:center;gap:8px;">
-          <span style="font-family:ui-monospace,Menlo,monospace;font-size:12px;color:${headerColor};font-weight:600;">${esc(reason)}</span>
+          <span style="font-size:13px;color:${headerColor};font-weight:600;">${esc(displayReason)}</span>
           <span style="font-size:11px;color:#888;">(${jobs.length} job${jobs.length === 1 ? '' : 's'})</span>
           ${isUncategorized ? '<span style="font-size:10px;color:#c05621;background:#fef3e8;padding:1px 6px;border-radius:3px;">action: add patterns or recategorize</span>' : ''}
           <span style="margin-left:auto;font-size:11px;color:#a8a29e;">click to expand</span>
         </summary>
+        ${suggestionPanel}
         <div style="overflow-x:auto;padding:0 12px 10px 12px;">
           <table style="min-width:380px;font-size:13px;">
-            <thead><tr><th style="text-align:left;">Title</th><th style="text-align:left;">District</th></tr></thead>
+            <thead><tr><th style="text-align:left;">Title</th><th style="text-align:left;">District</th>${showReasonCol ? '<th style="text-align:left;">Reason</th>' : ''}</tr></thead>
             <tbody>${rows}</tbody>
           </table>
         </div>
       </details>`;
   }).join('');
 
+  // Coverage telemetry: how many excluded rows landed in named rollups
+  // vs raw uncategorized buckets / Other patterns. Drops below ~85% means
+  // the long tail is growing and you have new pattern clusters to bucket.
+  const inRollup = all.filter(j => _rollupFor(j.reason || '', j.title)).length;
+  const coveragePct = totalCount ? Math.round((inRollup / totalCount) * 100) : 100;
+  const covColor = coveragePct >= 85 ? '#3f7d3f' : coveragePct >= 70 ? '#b8893a' : '#c05621';
+  const covBg    = coveragePct >= 85 ? '#eaf3ea' : coveragePct >= 70 ? '#fdf3e0' : '#fef0e8';
+
   body.innerHTML = `
+    ${_renderRegionChips()}
     <div style="margin-bottom:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
       <span style="font-size:12px;color:#78716c;">${totalCount} excluded · ${reasons.length} distinct exclusion${reasons.length === 1 ? '' : 's'} fired</span>
+      <span title="What share of excluded titles fell into a named rollup bucket. Drops below 85% → long tail is growing; consider adding a new rollup."
+        style="font-size:12px;font-weight:600;color:${covColor};background:${covBg};border:1px solid ${covColor};padding:2px 8px;border-radius:10px;">
+        ${coveragePct}% in named rollups (${inRollup}/${totalCount})
+      </span>
       <button onclick="clearAllExcluded(this)"
         style="margin-left:auto;font-size:12px;padding:4px 10px;background:#fff;border:1px solid #c05621;color:#c05621;border-radius:4px;cursor:pointer;"
         title="Dismiss all currently-listed excluded jobs from this run. Does not edit job_titles.txt.">
@@ -1375,19 +1626,23 @@ function _parseGeminiSuggestions(text) {
   return sections.filter(s => s.patterns.length);
 }
 
+// Synced with the public site's category palette in web/static/style.css
+// (the --cat-*-text values). Earth-toned, saturated enough for white-on-color
+// badges. Update both files together when adding categories.
 const _CATEGORY_COLORS = {
-  elementary: '#2b6cb0',
-  secondary: '#2f855a',
-  early_childhood: '#b7791f',
-  'sped/interventionist': '#805ad5',
-  sped: '#805ad5',
-  interventionist: '#805ad5',
-  student_support: '#0987a0',
-  instructional_coach: '#975a16',
-  school_admin: '#c05621',
-  senior_admin: '#9b2c2c',
-  executive: '#702459',
-  exclude: '#718096',
+  elementary:          '#8b6618',  // warm amber (was #c49020 border, deepened)
+  secondary:           '#1e3e5e',  // navy
+  early_childhood:     '#1c4a2c',  // forest green
+  'sped/interventionist': '#6a2e48',  // mauve
+  sped:                '#6a2e48',
+  interventionist:     '#6a2e48',
+  student_support:     '#282e68',  // navy purple
+  instructional_coach: '#3a5228',  // sage
+  school_admin:        '#3e2858',  // deep purple
+  senior_admin:        '#1e4848',  // teal
+  executive:           '#6a2a1e',  // terracotta
+  summer_school:       '#5e2400',  // burnt orange
+  exclude:             '#3e4a3e',  // muted olive-gray
 };
 
 function _categoryColor(name) {
@@ -1488,10 +1743,21 @@ async function loadRecentWins() {
       body.innerHTML = `<strong style="color:#c53030;">Error:</strong> ${esc(data.error)}`;
       return;
     }
+    // Apply state filter (chips at top of section). Filter titles inside
+    // each category card; drop empty cards entirely.
+    const filteredCategories = (data.categories || [])
+      .map(cat => ({
+        ...cat,
+        titles: (cat.titles || []).filter(t => _matchesRegionFilter(t.region)),
+      }))
+      .filter(cat => cat.titles.length > 0);
+    const filteredTotal = filteredCategories.reduce((n, c) => n + c.titles.length, 0);
+
     const countEl = document.getElementById('recent-wins-count');
-    if (countEl) countEl.textContent = `(${data.total} titles in last ${data.days}d)`;
+    if (countEl) countEl.textContent = `(${filteredTotal} titles in last ${data.days}d)`;
 
     const controls = `
+      ${_renderRegionChips()}
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
         <label style="font-size:12px;color:#56493c;">Window:</label>
         <select onchange="setRecentWinsWindow(this.value)"
@@ -1501,24 +1767,27 @@ async function loadRecentWins() {
           <option value="30"${_recentWinsWindow == 30 ? ' selected' : ''}>last 30 days</option>
           <option value="90"${_recentWinsWindow == 90 ? ' selected' : ''}>last 90 days</option>
         </select>
-        <span style="font-size:11px;color:#888;">Click ✗ on a row to kick it off the board (sets to manual __EXCLUDED__).</span>
+        <span style="font-size:11px;color:#888;">Click × on a row to kick it off the board (sets to manual __EXCLUDED__).</span>
       </div>`;
 
-    if (!data.total) {
-      body.innerHTML = controls + '<em style="color:#a8a29e;">No recent categorizations in this window.</em>';
+    // Stash for setRegionFilter() re-renders
+    window._recentWinsData = data;
+
+    if (!filteredTotal) {
+      body.innerHTML = controls + '<em style="color:#a8a29e;">No recent categorizations in this state for the selected window.</em>';
       return;
     }
 
-    const cards = data.categories.map(cat => {
+    const cards = filteredCategories.map(cat => {
       const color = _categoryColor(cat.category);
       const titles = cat.titles.map(t => {
         const escTitle = esc(t.title).replace(/'/g, "\\'");
         const tid = 'wt-' + Math.random().toString(36).slice(2, 9);
         return `
-        <li data-title="${esc(t.title)}" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <li data-title="${esc(t.title)}" style="font-size:13px;padding:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           <button onclick="markRecentWrong(this, '${escTitle}')"
                   title="This shouldn't be on the board — kick it off (sets to manual __EXCLUDED__)"
-                  style="background:none;border:none;color:#c53030;cursor:pointer;font-size:14px;padding:0 4px;line-height:1;">✗</button>
+                  style="background:none;border:none;color:#c53030;cursor:pointer;font-size:18px;padding:0 4px;line-height:1;font-weight:400;">×</button>
           <button onclick="toggleRecategorize('${tid}')"
                   title="Wrong category? Pick the correct one to move it."
                   style="background:none;border:none;color:#0369a1;cursor:pointer;font-size:13px;padding:0 4px;line-height:1;">↻</button>
@@ -1744,10 +2013,10 @@ async function loadActiveBoard() {
         const escTitle = esc(j.title).replace(/'/g, "\\'");
         const tid = 'ab-' + Math.random().toString(36).slice(2, 9);
         return `
-          <li style="font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <li style="font-size:13px;padding:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <button onclick="markRecentWrong(this, '${escTitle}')"
                     title="Kick off the board (manual __EXCLUDED__)"
-                    style="background:none;border:none;color:#c53030;cursor:pointer;font-size:14px;padding:0 4px;line-height:1;">✗</button>
+                    style="background:none;border:none;color:#c53030;cursor:pointer;font-size:18px;padding:0 4px;line-height:1;font-weight:400;">×</button>
             <button onclick="toggleRecategorize('${tid}')"
                     title="Wrong category? Pick the correct one."
                     style="background:none;border:none;color:#0369a1;cursor:pointer;font-size:13px;padding:0 4px;line-height:1;">↻</button>
@@ -1988,13 +2257,14 @@ async function loadManualExclusions(btn) {
       result.innerHTML = '<em style="color:#a8a29e;">Nothing manually flagged yet.</em>';
     } else {
       const rows = (data.items || []).map(t => `
-        <li style="font-family:ui-monospace,Menlo,monospace;font-size:11px;padding:2px 0;color:#44403c;">${esc(t.title)}</li>`).join('');
+        <li style="font-size:12px;padding:2px 0;color:#44403c;">${esc(t.title)}</li>`).join('');
       const titlesText = (data.items || []).map(t => t.title).join('\n');
       result.innerHTML = `
-        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
-          <strong>Manually-flagged titles (paste into a Claude prompt to draft <code>!pattern</code> additions):</strong>
+        <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
+          <strong style="color:#241f1c;">Titles I've manually removed</strong>
+          <span style="color:#78716c;font-size:11px;">— paste into a Claude prompt to draft <code style="background:#fff;padding:1px 5px;border-radius:3px;border:1px solid #ede5db;">!pattern</code> additions</span>
           <button data-text="${esc(titlesText)}" onclick="_copyToClipboard(this.dataset.text, this)"
-            style="margin-left:auto;font-size:11px;padding:3px 10px;background:#fff;border:1px solid #d4c8b8;border-radius:3px;color:#57534e;cursor:pointer;">Copy all</button>
+            style="margin-left:auto;font-size:11px;padding:5px 12px;background:#3a5a78;border:1px solid #3a5a78;border-radius:4px;color:#fff;cursor:pointer;font-weight:600;letter-spacing:0.2px;">Copy all titles</button>
         </div>
         <ul style="margin:0;padding-left:18px;list-style:disc;max-height:400px;overflow:auto;">${rows}</ul>`;
     }
@@ -2200,7 +2470,7 @@ function buildDistrictRow(d) {
     <td>${delta}</td>
     <td class="${uptimeCls}">${uptime}</td>
     <td>${toggleBtn}</td>
-    <td>${alerts}<button class="rescrape-btn" onclick="rescrapeDistrict('${safeName}')" title="Re-scrape this district">🔄</button></td>
+    <td>${alerts}<button class="rescrape-btn" onclick="rescrapeDistrict('${safeName}')" title="Re-scrape this district">Re-scrape</button></td>
   </tr>`;
 }
 
@@ -2336,7 +2606,7 @@ async function dismissMissingLocation(district, title, btn) {
       if (remaining === 0) badge.classList.remove('warn');
     }
   } catch (e) {
-    btn.textContent = '✕';
+    btn.textContent = '×';
     btn.disabled = false;
     alert('Dismiss failed: ' + e.message);
   }
@@ -2772,6 +3042,21 @@ function _switchTrendsTab(name) {
   });
 }
 window._switchTrendsTab = _switchTrendsTab;
+
+// ── Scrape Audit sub-tab switching (Scraper vs Job Categorization) ───────
+function _switchScrapeTab(name) {
+  const tabs = ['scraper', 'categorization'];
+  tabs.forEach(t => {
+    const panel = document.getElementById('scrape-sub-' + t);
+    const btn = document.getElementById('subtab-' + t);
+    if (panel) panel.style.display = t === name ? '' : 'none';
+    if (btn) {
+      btn.style.color = t === name ? '#3a5a78' : '#8c7a64';
+      btn.style.borderBottomColor = t === name ? '#3a5a78' : 'transparent';
+    }
+  });
+}
+window._switchScrapeTab = _switchScrapeTab;
 
 async function _loadTrendRegions() {
   try {

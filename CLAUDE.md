@@ -75,7 +75,11 @@ Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
 | `utils/text_match.py` | Job title categorization + exclusion logic (word-boundary regex compilation, attribution-aware matchers) |
 | `scripts/diff_categorization.py` | Diff tool: see "Diff tool" under Job Categorization |
 | `scripts/llm_categorization_monitor.py` | Weekly LLM correction loop (cron) |
+| `scripts/exclusion_coverage_check.py` | Weekly Slack alert when rollup coverage drops below 85% (cron) |
+| `config/exclusion_rollups.json` | Admin-page rollup definitions (label + exact + contains) — see "Exclusion rollups" |
 | `tests/test_categorization_invariants.py` | Allowlist coupling + must-classify/must-exclude invariants |
+| `tests/test_exclusion_rollups.py` | Every `!pattern` has a rollup home + title-aware router invariants |
+| `tests/exclusion_rollup_orphans.txt` | Snapshot of un-rolled exclusion patterns (ratchet for the test above) |
 | `utils/dates.py` | Canonical `posted_date` parser — single source of truth for all mixed-format date strings |
 | `utils/sender.py` | Brevo API wrapper for transactional email |
 | `utils/slack.py` | Slack webhook helper (suppressed when `STAGING=true`) |
@@ -267,7 +271,34 @@ When you tighten or loosen any pattern, the test suite tells you what broke.
 
 ### Recent Wins admin tab
 
-`/admin` → Excluded Jobs panel → "Recent Wins" collapsible. `GET /api/admin/recent-categorizations` returns the last 7 days of categorized titles, grouped by category, with `matched_pattern` attribution. Lets admin skim what just started passing through the bouncer without DB digs — the "did I accidentally include something?" check.
+`/admin` → Job Pipeline → Job Categorization sub-tab → "Newly Added" collapsible. `GET /api/admin/recent-categorizations` returns the last 7 days of categorized titles, grouped by category, with `matched_pattern` attribution. Lets admin skim what just started passing through the bouncer without DB digs — the "did I accidentally include something?" check. The endpoint also returns a representative `region` per title (joined from `jobs` → `districts`) so the state filter chips work.
+
+### Job Pipeline page (admin)
+
+The admin sidebar's **Job Pipeline** tab (formerly "Scrape Audit") splits into two sub-tabs:
+
+- **Scraper** — scraper health table, district health, missing locations.
+- **Job Categorization** — Excluded Jobs (with rollup buckets, coverage % telemetry, "Top untriaged" auto-suggester), Newly Added, Job Categorization Quality Check (LLM monitor / cluster flagger / board sweeper / titles I've manually removed), All Active Jobs by Category, Flagged for Review.
+
+Both sub-tabs surface a **state filter** ("All / Colorado / Chicago / Boston") that derives groups dynamically from `region` values present in the data — adding a new region just shows up as a new chip without code changes.
+
+### Exclusion rollups (`config/exclusion_rollups.json`)
+
+The Excluded Jobs panel groups raw exclusion reasons (`!pattern`s) into ~25 human-scannable buckets (Athletics, Health, Paraeducator/Aide, Facilities/Trades/Security/Transportation, etc.). Definitions live in `config/exclusion_rollups.json` so the rollup config is version-controlled separately from the rendering JS.
+
+- **Loaded once at module import** in `web/routes/admin.py` (`_EXCLUSION_ROLLUPS`), embedded into the page via Jinja `tojson` as `window.EXCLUSION_ROLLUPS`. No extra HTTP request, no admin-key gymnastics.
+- **Two title-aware routers** stay inline in `admin_core.js` (regex, can't easily JSON-serialize): `_technicianBucket` (Behavior → Health, HVAC → Facilities, IT → IT, HR → HR/Finance) and `_llmManualBucket` (routes generic `llm excluded` / `manual excluded` reasons to real buckets via title keyword).
+- **Coverage telemetry** at the top of Excluded Jobs shows "X% in named rollups" with a green/amber/red pill. Drops below 85% → long tail growing, time to add a rollup.
+- **Auto-suggester** inside the "Other patterns" tail bucket lists the top 10 unrolled raw reasons with `!pattern` chips, primed for copy-paste into `config/job_titles.txt` or `config/exclusion_rollups.json`.
+
+### Exclusion rollup invariants (`tests/test_exclusion_rollups.py`)
+
+- **`test_every_exclusion_has_rollup_home`** — parses every `!pattern` from `config/job_titles.txt`, checks each one matches a rollup's `exact` or `contains` clause (or is router-handled, or is in `tests/exclusion_rollup_orphans.txt`). The orphan file is a snapshot of patterns that don't yet have a rollup home; the test ratchets one direction (a NEW orphan added without an entry fails CI; reducing the orphan list never fails). To improve coverage: pick patterns from `tests/exclusion_rollup_orphans.txt`, add them to `config/exclusion_rollups.json`, then remove from the orphans file.
+- **`test_technician_router` + `test_llm_manual_router`** — parametrized cases that lock down the title-aware routing behavior (Python re-implementation of the JS regex, kept inline in the test).
+
+### Weekly exclusion coverage Slack alert
+
+`scripts/exclusion_coverage_check.py` runs weekly (Mondays 06:30 UTC via APScheduler, immediately after the LLM monitor at 06:00). Computes the same coverage % the admin page shows, but on the last 7 days of newly-excluded jobs. Fires a Slack alert if coverage drops below 85% AND sample ≥ 50, with the top 5 untriaged reasons. Auto-suppressed on STAGING. Standalone runnable via `python -m scripts.exclusion_coverage_check`.
 
 ---
 
