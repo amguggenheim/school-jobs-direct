@@ -83,7 +83,6 @@ _ALLOWLIST_WAIVED = {
     "instructional support staff-elementary",
     "construction craft laborer",
     # short generic phrases that need a real title around them
-    "deaf and hard of hearing",
     "deaf/hard of hearing",
     "deaf/hard-of-hearing",
     "itinerant teacher of",

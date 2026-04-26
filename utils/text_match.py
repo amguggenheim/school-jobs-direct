@@ -233,6 +233,12 @@ _ALLOWLIST = [
     "teacher, deaf",
     "teacher - deaf",
     "teacher of the deaf and hard of hearing",
+    # The slash-hyphenated form is a teacher-side spelling — interpreter
+    # aides write "Deaf and Hard of Hearing" (with 'and'), not the
+    # punctuation-condensed form. Narrow allowlist that protects the
+    # teacher titles without re-allowing aide variants.
+    "deaf/hard-of-hearing",
+    "deaf/hard of hearing",
     "itinerant teacher of",
     # !severe needs catches Severe Needs Para Educator (correct) but also
     # Severe Needs Teacher across Cherry Creek / Summit / Weld RE-5J.
