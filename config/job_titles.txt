@@ -870,7 +870,6 @@ behavior supports
 !grade 1 long term
 !stipend
 !twilight school
-!middle school acceleration academy
 !musical producer
 !musical director
 !music director
