@@ -561,12 +561,17 @@
             </div>
 
             <div class="section">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-                <h2 style="margin:0;">Excluded Jobs</h2>
-                <button onclick="suggestPatterns()" class="btn" style="font-size:13px;padding:6px 12px;">Ask Gemini for patterns</button>
-              </div>
-              <div id="pattern-suggestions" style="display:none;margin-top:12px;padding:12px;background:#f5f0eb;border:1px solid #d4c8b8;border-radius:6px;"></div>
-              <div id="excluded-jobs-body"></div>
+              <details id="excluded-jobs-section" open ontoggle="document.getElementById('excluded-jobs-arrow').style.transform=this.open?'rotate(90deg)':'rotate(0deg)'">
+                <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                  <span style="display:flex;align-items:center;gap:8px;">
+                    <span style="display:inline-block;transition:transform 0.15s;font-size:14px;transform:rotate(90deg);" id="excluded-jobs-arrow">▶</span>
+                    <h2 style="margin:0;">Excluded Jobs</h2>
+                  </span>
+                  <button onclick="event.preventDefault();event.stopPropagation();suggestPatterns()" class="btn" style="font-size:13px;padding:6px 12px;">Ask Gemini for patterns</button>
+                </summary>
+                <div style="margin-top:12px;">
+                  <div id="pattern-suggestions" style="display:none;margin-bottom:12px;padding:12px;background:#f5f0eb;border:1px solid #d4c8b8;border-radius:6px;"></div>
+                  <div id="excluded-jobs-body"></div>
 
               <details id="recent-wins-section" style="margin-top:18px;border-top:1px solid #e5dfd5;padding-top:14px;" ontoggle="if(this.open)loadRecentWins()">
                 <summary style="cursor:pointer;font-weight:600;color:#44403c;font-size:14px;list-style:none;display:flex;align-items:center;gap:8px;">
@@ -599,6 +604,19 @@
                 <span id="quality-check-status" style="font-size:12px;color:#78716c;"></span>
               </div>
               <div id="quality-check-result" style="margin-top:10px;display:none;padding:12px;background:#fff;border:1px solid #e5dfd5;border-radius:6px;font-size:12px;"></div>
+
+              <details id="review-queue-section" style="margin-top:14px;border-top:1px solid #e5dfd5;padding-top:14px;" ontoggle="if(this.open)loadReviewQueue()">
+                <summary style="cursor:pointer;font-weight:600;color:#44403c;font-size:14px;list-style:none;display:flex;align-items:center;gap:8px;">
+                  <span style="display:inline-block;transition:transform 0.15s;" id="review-queue-arrow">▶</span>
+                  Review queue — flagged categorizations awaiting triage
+                  <span id="review-queue-count" style="font-size:11px;color:#888;font-weight:400;"></span>
+                </summary>
+                <div id="review-queue-body" style="margin-top:12px;font-size:13px;color:#57534e;">
+                  <em style="color:#a8a29e;">Click to load…</em>
+                </div>
+              </details>
+                </div>
+              </details>
             </div>
 
             <div class="section">

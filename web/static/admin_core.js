@@ -1653,6 +1653,134 @@ async function runLlmMonitor(btn) {
   }
 }
 
+// ── Review queue (flagged categorizations awaiting triage) ────────────────
+async function loadReviewQueue() {
+  const arrow = document.getElementById('review-queue-arrow');
+  if (arrow) arrow.style.transform = 'rotate(90deg)';
+
+  if (!adminKey) return;
+  const body = document.getElementById('review-queue-body');
+  if (!body) return;
+  body.innerHTML = '<em style="color:#a8a29e;">Loading…</em>';
+  try {
+    const resp = await fetch('/api/admin/review-queue?max_confidence=0.95&limit=200', {
+      headers: { 'X-Admin-Key': adminKey },
+    });
+    const data = await resp.json();
+    if (data.error) {
+      body.innerHTML = `<strong style="color:#c53030;">Error:</strong> ${esc(data.error)}`;
+      return;
+    }
+    const items = data.items || [];
+    const countEl = document.getElementById('review-queue-count');
+    if (countEl) countEl.textContent = `(${items.length} flagged)`;
+
+    if (!items.length) {
+      body.innerHTML = '<em style="color:#a8a29e;">Nothing flagged for review. Run the LLM monitor to surface drift.</em>';
+      return;
+    }
+
+    const rows = items.map(t => {
+      const escTitle = esc(t.title_lower).replace(/'/g, "\\'");
+      const tid = 'rq-' + Math.random().toString(36).slice(2, 9);
+      const cat = t.category || '__UNKNOWN__';
+      const isExcluded = cat === '__EXCLUDED__';
+      const color = isExcluded ? '#c53030' : (_categoryColor ? _categoryColor(cat) : '#666');
+      return `
+        <li style="font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:6px 0;border-bottom:1px solid #f0ebe2;display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+          <span style="display:inline-block;padding:1px 6px;background:${color};color:#fff;border-radius:2px;font-size:10px;font-weight:600;text-transform:lowercase;">${esc(cat)}</span>
+          <span style="color:#44403c;">${esc(t.title_lower)}</span>
+          <span style="color:#a8a29e;font-size:11px;">· ${esc(t.source)}${typeof t.confidence === 'number' ? ` @ ${t.confidence.toFixed(2)}` : ''}${t.matched_pattern ? ` · ${esc(t.matched_pattern)}` : ''}${t.seen_count ? ` · seen ${t.seen_count}×` : ''}</span>
+          <span style="margin-left:auto;display:flex;gap:4px;">
+            <button onclick="reviewQueueResolve('${escTitle}', null, this)"
+                    style="font-size:11px;padding:2px 8px;background:#fff;border:1px solid #d4c8b8;border-radius:3px;color:#57534e;cursor:pointer;"
+                    title="Mark as reviewed without changing the category — the cache verdict was already correct.">
+              Looks right
+            </button>
+            <button onclick="toggleRecategorize('${tid}')"
+                    style="font-size:11px;padding:2px 8px;background:#fff;border:1px solid #0369a1;border-radius:3px;color:#0369a1;cursor:pointer;">
+              Move to…
+            </button>
+            <button onclick="reviewQueueExclude('${escTitle}', this)"
+                    style="font-size:11px;padding:2px 8px;background:#fff;border:1px solid #c53030;border-radius:3px;color:#c53030;cursor:pointer;">
+              Exclude
+            </button>
+          </span>
+          <span id="${tid}" style="display:none;flex-basis:100%;margin-top:4px;">
+            <select onchange="reviewQueueResolve('${escTitle}', this.value, this)"
+                    style="font-size:11px;padding:3px 6px;border:1px solid #d4c8b8;border-radius:3px;background:#fff;">
+              <option value="">→ pick category…</option>
+              <option value="executive">executive</option>
+              <option value="senior_admin">senior_admin</option>
+              <option value="school_admin">school_admin</option>
+              <option value="instructional_coach">instructional_coach</option>
+              <option value="summer_school">summer_school</option>
+              <option value="student_support">student_support</option>
+              <option value="early_childhood">early_childhood</option>
+              <option value="sped/interventionist">sped/interventionist</option>
+              <option value="elementary">elementary</option>
+              <option value="secondary">secondary</option>
+            </select>
+          </span>
+        </li>`;
+    }).join('');
+    body.innerHTML = `<ul style="margin:0;padding-left:0;list-style:none;">${rows}</ul>`;
+  } catch (e) {
+    body.innerHTML = `<strong style="color:#c53030;">Error:</strong> ${esc(e.message)}`;
+  }
+}
+
+async function reviewQueueResolve(title, newCategory, el) {
+  if (!adminKey) return;
+  try {
+    if (newCategory) {
+      // Recategorize via existing endpoint
+      const resp = await fetch('/api/admin/recent-categorizations/recategorize', {
+        method: 'POST',
+        headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title_lower: title.toLowerCase(), new_category: newCategory }),
+      });
+      const data = await resp.json();
+      if (data.error) { alert(`Error: ${data.error}`); return; }
+    } else {
+      // "Looks right" — mark reviewed=TRUE without changing category
+      const resp = await fetch(`/api/admin/review-queue/${encodeURIComponent(title.toLowerCase())}/set-category`, {
+        method: 'POST',
+        headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mark_reviewed_only: true }),
+      });
+      const data = await resp.json();
+      if (data.error) { alert(`Error: ${data.error}`); return; }
+    }
+    const li = el.closest('li');
+    if (li) {
+      li.style.transition = 'opacity 0.15s';
+      li.style.opacity = '0';
+      setTimeout(() => li.remove(), 150);
+    }
+  } catch (e) { alert(`Error: ${e.message}`); }
+}
+
+async function reviewQueueExclude(title, btn) {
+  if (!adminKey) return;
+  if (!confirm(`Mark "${title}" as __EXCLUDED__ (manual)?\n\nKicks it off the board and deactivates active job rows.`)) return;
+  try {
+    const resp = await fetch('/api/admin/recent-categorizations/mark-wrong', {
+      method: 'POST',
+      headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title_lower: title.toLowerCase() }),
+    });
+    const data = await resp.json();
+    if (data.error) { alert(`Error: ${data.error}`); return; }
+    const li = btn.closest('li');
+    if (li) {
+      li.style.transition = 'opacity 0.15s';
+      li.style.opacity = '0';
+      setTimeout(() => li.remove(), 150);
+    }
+  } catch (e) { alert(`Error: ${e.message}`); }
+}
+
 async function loadManualExclusions(btn) {
   if (!adminKey) return;
   const status = document.getElementById('quality-check-status');

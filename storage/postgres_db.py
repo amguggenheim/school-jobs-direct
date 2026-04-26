@@ -3148,15 +3148,27 @@ class PostgresDB:
         max_confidence: float = 0.80,
         limit: int = 100,
     ) -> List[Dict[str, Any]]:
-        """Return low-confidence Gemini categorizations that need human review."""
+        """Return categorization rows flagged for human review.
+
+        Includes:
+          - low-confidence Gemini decisions (the original use case)
+          - rows the weekly LLM monitor flagged as Gemini-disagrees
+          - rows the admin marked wrong via the Recent Wins ✗/↻ flow
+            (these get reviewed=FALSE so they show up here for follow-up)
+
+        Sorted by seen_count desc — most-seen flagged titles first.
+        """
         with self._cursor() as cur:
             cur.execute(
                 """
-                SELECT title_lower, category, confidence, source, seen_count, created_at
+                SELECT title_lower, category, confidence, source, seen_count,
+                       created_at, matched_pattern
                   FROM title_categorizations
                  WHERE reviewed = FALSE
-                   AND source = 'gemini'
-                   AND confidence < %s
+                   AND (
+                        source = 'gemini' AND confidence < %s
+                        OR source = 'manual'
+                   )
               ORDER BY seen_count DESC, confidence ASC
                  LIMIT %s
                 """,
@@ -3170,6 +3182,7 @@ class PostgresDB:
                     "source": row[3],
                     "seen_count": row[4],
                     "created_at": row[5].isoformat() if row[5] else None,
+                    "matched_pattern": row[6],
                 }
                 for row in cur.fetchall()
             ]

@@ -625,6 +625,9 @@ async def set_manual_category(
     """Admin override for a cached categorization.
 
     Body: {"category": "secondary"}  (or "__EXCLUDED__" to mark as exclusion)
+          {"mark_reviewed_only": true}  to clear the review flag without
+                                         changing the category — used by the
+                                         review queue's "Looks right" action.
     """
     import urllib.parse
     title_lower = urllib.parse.unquote(title).lower()
@@ -632,10 +635,26 @@ async def set_manual_category(
         body = await request.json()
     except Exception:
         body = {}
-    category = (body or {}).get("category", "").strip()
+    body = body or {}
+    app = _get_app()
+
+    if body.get("mark_reviewed_only"):
+        def _do():
+            with app.db._cursor() as cur:
+                cur.execute(
+                    "UPDATE title_categorizations SET reviewed = TRUE WHERE title_lower = %s",
+                    (title_lower,),
+                )
+        try:
+            await run_in_threadpool(_do)
+            return JSONResponse({"ok": True, "title": title_lower, "marked_reviewed": True})
+        except Exception as exc:
+            logger.error("Mark-reviewed update failed: %s", exc)
+            return JSONResponse({"error": str(exc)}, status_code=500)
+
+    category = body.get("category", "").strip()
     if not category:
         return JSONResponse({"error": "category required"}, status_code=400)
-    app = _get_app()
     try:
         await run_in_threadpool(
             app.db.set_manual_categorization, title_lower, category
