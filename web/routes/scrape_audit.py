@@ -370,6 +370,42 @@ async def manual_exclusions(
         return JSONResponse({"error": str(exc)}, status_code=500)
 
 
+@router.post("/api/admin/review-queue/mark-reviewed")
+async def review_queue_mark_reviewed(request: Request, _: None = Depends(require_admin)):
+    """Clear the reviewed=FALSE flag for a title without changing its
+    category — used by the Review Queue's "Looks right" button.
+
+    Body: {"title_lower": "..."}
+
+    POST-with-body avoids the URL-encoding fragility of the older
+    /api/admin/review-queue/{title}/set-category endpoint when the
+    title contains parens, slashes, or other reserved chars.
+    """
+    app = _get_app()
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    title_lower = (body.get("title_lower") or "").strip().lower()
+    if not title_lower:
+        return JSONResponse({"error": "title_lower required"}, status_code=400)
+
+    def _do():
+        with app.db._cursor() as cur:
+            cur.execute(
+                "UPDATE title_categorizations SET reviewed = TRUE WHERE title_lower = %s",
+                (title_lower,),
+            )
+            return cur.rowcount
+
+    try:
+        rows = await run_in_threadpool(_do)
+        return JSONResponse({"ok": True, "rows_updated": rows})
+    except Exception as exc:
+        logger.exception("review-queue mark-reviewed failed: %s", exc)
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+
 @router.post("/api/admin/recent-categorizations/recategorize")
 async def recategorize_title(request: Request, _: None = Depends(require_admin)):
     """Move a title from one category to another.

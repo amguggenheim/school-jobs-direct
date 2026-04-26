@@ -1901,13 +1901,22 @@ async function reviewQueueResolve(title, newCategory, el) {
       const data = await resp.json();
       if (data.error) { alert(`Error: ${data.error}`); return; }
     } else {
-      // "Looks right" — mark reviewed=TRUE without changing category
-      const resp = await fetch(`/api/admin/review-queue/${encodeURIComponent(title.toLowerCase())}/set-category`, {
+      // "Looks right" — mark reviewed=TRUE without changing category.
+      // Uses the POST-body endpoint to avoid URL-encoding fragility on
+      // titles with parens/special chars (the path-param version was
+      // returning HTML 404s for some titles).
+      const resp = await fetch('/api/admin/review-queue/mark-reviewed', {
         method: 'POST',
         headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mark_reviewed_only: true }),
+        body: JSON.stringify({ title_lower: title.toLowerCase() }),
       });
-      const data = await resp.json();
+      // Response might be HTML (deploy lag, 404, etc.) — guard the parse.
+      let data;
+      try { data = await resp.json(); }
+      catch (parseErr) {
+        alert(`Server returned a non-JSON response (status ${resp.status}). Try refreshing — the deploy may still be in progress.`);
+        return;
+      }
       if (data.error) { alert(`Error: ${data.error}`); return; }
     }
     _rqRemoveAndDecrement(el);
