@@ -3055,6 +3055,18 @@ class PostgresDB:
                 ON CONFLICT (title_lower) DO UPDATE SET
                     seen_count = title_categorizations.seen_count + 1,
                     last_seen_at = NOW(),
+                    -- Auto-clear reviewed flag when a regex retry promotes a
+                    -- placeholder verdict (__UNKNOWN__/__EXCLUDED__) to a real
+                    -- category. The human review was needed because nothing
+                    -- categorized the title; now it's categorized, so the
+                    -- review queue ghost drops out.
+                    reviewed = CASE
+                        WHEN title_categorizations.source = 'manual' THEN title_categorizations.reviewed
+                        WHEN title_categorizations.category IN ('__UNKNOWN__', '__EXCLUDED__')
+                             AND EXCLUDED.category NOT IN ('__UNKNOWN__', '__EXCLUDED__')
+                            THEN TRUE
+                        ELSE title_categorizations.reviewed
+                    END,
                     -- Bump category_decided_at when the resolved category will actually
                     -- differ from what's currently stored (and the precedence rules in
                     -- the CASE blocks below would let the new value win).
