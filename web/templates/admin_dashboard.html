@@ -572,60 +572,83 @@
                 <div style="margin-top:12px;">
                   <div id="pattern-suggestions" style="display:none;margin-bottom:12px;padding:12px;background:#f5f0eb;border:1px solid #d4c8b8;border-radius:6px;"></div>
                   <div id="excluded-jobs-body"></div>
+                </div>
+              </details>
+            </div>
 
-              <details id="recent-wins-section" style="margin-top:18px;border-top:1px solid #e5dfd5;padding-top:14px;" ontoggle="if(this.open)loadRecentWins()">
-                <summary style="cursor:pointer;font-weight:600;color:#44403c;font-size:14px;list-style:none;display:flex;align-items:center;gap:8px;">
-                  <span style="display:inline-block;transition:transform 0.15s;" id="recent-wins-arrow">▶</span>
-                  Recent Wins — titles that just started passing the bouncer
-                  <span id="recent-wins-count" style="font-size:11px;color:#888;font-weight:400;"></span>
+            <div class="section">
+              <details id="recent-wins-section" ontoggle="document.getElementById('recent-wins-arrow').style.transform=this.open?'rotate(90deg)':'rotate(0deg)';if(this.open)loadRecentWins()">
+                <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                  <span style="display:flex;align-items:center;gap:8px;">
+                    <span style="display:inline-block;transition:transform 0.15s;font-size:14px;" id="recent-wins-arrow">▶</span>
+                    <h2 style="margin:0;">Recent Wins</h2>
+                    <span style="font-size:13px;color:#78716c;font-weight:400;">— titles that just started passing the bouncer</span>
+                  </span>
+                  <span id="recent-wins-count" style="font-size:12px;color:#888;font-weight:400;"></span>
                 </summary>
                 <div id="recent-wins-body" style="margin-top:12px;font-size:13px;color:#57534e;">
                   <em style="color:#a8a29e;">Click to load…</em>
                 </div>
               </details>
+            </div>
 
-              <div style="margin-top:14px;border-top:1px solid #e5dfd5;padding-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <span style="font-size:12px;color:#78716c;">Quality checks:</span>
-                <button onclick="runLlmMonitor(this)" class="btn"
-                  style="font-size:12px;padding:5px 10px;"
-                  title="Sample ~75 cached decisions, ask Gemini if any are wrong. Same as the weekly cron, on demand.">
-                  Run LLM monitor
-                </button>
-                <button onclick="runClusterFlagger(this)" class="btn"
-                  style="font-size:12px;padding:5px 10px;"
-                  title="Find systematic confusion patterns — title structures the system is repeatedly uncertain about.">
-                  Find uncertainty clusters
-                </button>
-                <button onclick="loadManualExclusions(this)" class="btn"
-                  style="font-size:12px;padding:5px 10px;"
-                  title="Show every title you've marked wrong via ✗ on Recent Wins. Use this list to add proper !pattern entries to config/job_titles.txt.">
-                  My ✗-flagged titles
-                </button>
-                <span id="quality-check-status" style="font-size:12px;color:#78716c;"></span>
-              </div>
-              <div id="quality-check-result" style="margin-top:10px;display:none;padding:12px;background:#fff;border:1px solid #e5dfd5;border-radius:6px;font-size:12px;"></div>
+            <div class="section">
+              <details id="quality-checks-section" ontoggle="document.getElementById('quality-checks-arrow').style.transform=this.open?'rotate(90deg)':'rotate(0deg)'">
+                <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span style="display:inline-block;transition:transform 0.15s;font-size:14px;" id="quality-checks-arrow">▶</span>
+                  <h2 style="margin:0;">Quality Checks</h2>
+                  <span style="font-size:13px;color:#78716c;font-weight:400;">— LLM monitor, uncertainty clusters, ✗-flagged titles</span>
+                </summary>
+                <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <button onclick="runLlmMonitor(this)" class="btn"
+                    style="font-size:12px;padding:5px 10px;"
+                    title="Sample ~75 cached decisions, ask Gemini if any are wrong. Same as the weekly cron, on demand.">
+                    Run LLM monitor
+                  </button>
+                  <button onclick="runClusterFlagger(this)" class="btn"
+                    style="font-size:12px;padding:5px 10px;"
+                    title="Find systematic confusion patterns — title structures the system is repeatedly uncertain about.">
+                    Find uncertainty clusters
+                  </button>
+                  <button onclick="loadManualExclusions(this)" class="btn"
+                    style="font-size:12px;padding:5px 10px;"
+                    title="Show every title you've marked wrong via ✗ on Recent Wins. Use this list to add proper !pattern entries to config/job_titles.txt.">
+                    My ✗-flagged titles
+                  </button>
+                  <span id="quality-check-status" style="font-size:12px;color:#78716c;"></span>
+                </div>
+                <div id="quality-check-result" style="margin-top:10px;display:none;padding:12px;background:#fff;border:1px solid #e5dfd5;border-radius:6px;font-size:12px;"></div>
+              </details>
+            </div>
 
-              <details id="active-board-section" style="margin-top:14px;border-top:1px solid #e5dfd5;padding-top:14px;" ontoggle="if(this.open)loadActiveBoard()">
-                <summary style="cursor:pointer;font-weight:600;color:#44403c;font-size:14px;list-style:none;display:flex;align-items:center;gap:8px;">
-                  <span style="display:inline-block;transition:transform 0.15s;" id="active-board-arrow">▶</span>
-                  Audit Active Board — every job currently on the public site, grouped by category
-                  <span id="active-board-count" style="font-size:11px;color:#888;font-weight:400;"></span>
+            <div class="section">
+              <details id="active-board-section" ontoggle="document.getElementById('active-board-arrow').style.transform=this.open?'rotate(90deg)':'rotate(0deg)';if(this.open)loadActiveBoard()">
+                <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                  <span style="display:flex;align-items:center;gap:8px;">
+                    <span style="display:inline-block;transition:transform 0.15s;font-size:14px;" id="active-board-arrow">▶</span>
+                    <h2 style="margin:0;">Audit Active Board</h2>
+                    <span style="font-size:13px;color:#78716c;font-weight:400;">— every job currently on the public site, grouped by category</span>
+                  </span>
+                  <span id="active-board-count" style="font-size:12px;color:#888;font-weight:400;"></span>
                 </summary>
                 <div id="active-board-body" style="margin-top:12px;font-size:13px;color:#57534e;">
                   <em style="color:#a8a29e;">Click to load…</em>
                 </div>
               </details>
+            </div>
 
-              <details id="review-queue-section" style="margin-top:14px;border-top:1px solid #e5dfd5;padding-top:14px;" ontoggle="if(this.open)loadReviewQueue()">
-                <summary style="cursor:pointer;font-weight:600;color:#44403c;font-size:14px;list-style:none;display:flex;align-items:center;gap:8px;">
-                  <span style="display:inline-block;transition:transform 0.15s;" id="review-queue-arrow">▶</span>
-                  Review queue — flagged categorizations awaiting triage
-                  <span id="review-queue-count" style="font-size:11px;color:#888;font-weight:400;"></span>
+            <div class="section">
+              <details id="review-queue-section" ontoggle="document.getElementById('review-queue-arrow').style.transform=this.open?'rotate(90deg)':'rotate(0deg)';if(this.open)loadReviewQueue()">
+                <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                  <span style="display:flex;align-items:center;gap:8px;">
+                    <span style="display:inline-block;transition:transform 0.15s;font-size:14px;" id="review-queue-arrow">▶</span>
+                    <h2 style="margin:0;">Review Queue</h2>
+                    <span style="font-size:13px;color:#78716c;font-weight:400;">— flagged categorizations awaiting triage</span>
+                  </span>
+                  <span id="review-queue-count" style="font-size:12px;color:#888;font-weight:400;"></span>
                 </summary>
                 <div id="review-queue-body" style="margin-top:12px;font-size:13px;color:#57534e;">
                   <em style="color:#a8a29e;">Click to load…</em>
-                </div>
-              </details>
                 </div>
               </details>
             </div>

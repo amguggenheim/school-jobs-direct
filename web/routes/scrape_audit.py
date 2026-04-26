@@ -542,30 +542,28 @@ async def active_jobs_by_category(
     app = _get_app()
     cat_filter = category.strip()
 
+    # Audit view skips out-of-state regions (Boston Metro, Chicago Suburbs)
+    # — those districts are scraped but rarely audited from this dashboard
+    # because the focus is Colorado coverage. They still appear on the
+    # public board; this filter is admin-UX only.
+    _AUDIT_EXCLUDED_REGIONS = ("Boston Metro", "Chicago Suburbs")
+
     def _query():
         with app.db._cursor() as cur:
+            base_sql = """
+                SELECT j.title, j.district, j.category, j.first_seen
+                  FROM jobs j
+                  LEFT JOIN districts d ON d.name = j.district
+                 WHERE j.is_active = TRUE
+                   AND COALESCE(d.region, '') NOT IN %s
+            """
+            params: list = [tuple(_AUDIT_EXCLUDED_REGIONS)]
             if cat_filter:
-                cur.execute(
-                    """
-                    SELECT title, district, category, first_seen
-                      FROM jobs
-                     WHERE is_active = TRUE AND category = %s
-                  ORDER BY category, first_seen DESC
-                     LIMIT %s
-                    """,
-                    (cat_filter, int(limit)),
-                )
-            else:
-                cur.execute(
-                    """
-                    SELECT title, district, category, first_seen
-                      FROM jobs
-                     WHERE is_active = TRUE
-                  ORDER BY category, first_seen DESC
-                     LIMIT %s
-                    """,
-                    (int(limit),),
-                )
+                base_sql += " AND j.category = %s"
+                params.append(cat_filter)
+            base_sql += " ORDER BY j.category, j.first_seen DESC LIMIT %s"
+            params.append(int(limit))
+            cur.execute(base_sql, tuple(params))
             return [
                 {
                     "title": r[0],
