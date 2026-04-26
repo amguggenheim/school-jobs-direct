@@ -205,7 +205,6 @@ _ALLOWLIST = [
     "instructional coaching",
     "facilitator, preschool",
     "preschool facilitator",
-    "preschool enrichment",
     "social emotional learning specialist",
     # "School Psychologist - Long Term Substitute" would otherwise be killed
     # by !substitute / !long term sub. Narrow match (hyphen+space) so this

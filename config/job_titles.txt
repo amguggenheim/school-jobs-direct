@@ -531,8 +531,9 @@ behavior supports
 !attendance clerk
 !administrative assistant
 !bookkeeper
-!aquatics
-!swim
+!aquatics+
+!swim+
+!swimming instructor
 !catering
 !caterer
 !cook
@@ -1224,3 +1225,6 @@ behavior supports
 !assistant to the superintendent
 !specialist, family engagement
 !family engagement specialist
+!director, security
+!security operations
+!preschool enrichment classroom
