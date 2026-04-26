@@ -605,6 +605,17 @@
               </div>
               <div id="quality-check-result" style="margin-top:10px;display:none;padding:12px;background:#fff;border:1px solid #e5dfd5;border-radius:6px;font-size:12px;"></div>
 
+              <details id="active-board-section" style="margin-top:14px;border-top:1px solid #e5dfd5;padding-top:14px;" ontoggle="if(this.open)loadActiveBoard()">
+                <summary style="cursor:pointer;font-weight:600;color:#44403c;font-size:14px;list-style:none;display:flex;align-items:center;gap:8px;">
+                  <span style="display:inline-block;transition:transform 0.15s;" id="active-board-arrow">▶</span>
+                  Audit Active Board — every job currently on the public site, grouped by category
+                  <span id="active-board-count" style="font-size:11px;color:#888;font-weight:400;"></span>
+                </summary>
+                <div id="active-board-body" style="margin-top:12px;font-size:13px;color:#57534e;">
+                  <em style="color:#a8a29e;">Click to load…</em>
+                </div>
+              </details>
+
               <details id="review-queue-section" style="margin-top:14px;border-top:1px solid #e5dfd5;padding-top:14px;" ontoggle="if(this.open)loadReviewQueue()">
                 <summary style="cursor:pointer;font-weight:600;color:#44403c;font-size:14px;list-style:none;display:flex;align-items:center;gap:8px;">
                   <span style="display:inline-block;transition:transform 0.15s;" id="review-queue-arrow">▶</span>

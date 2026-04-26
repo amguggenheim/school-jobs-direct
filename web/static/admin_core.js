@@ -1653,6 +1653,83 @@ async function runLlmMonitor(btn) {
   }
 }
 
+// ── Audit Active Board (every active job grouped by category) ────────────
+async function loadActiveBoard() {
+  const arrow = document.getElementById('active-board-arrow');
+  if (arrow) arrow.style.transform = 'rotate(90deg)';
+
+  if (!adminKey) return;
+  const body = document.getElementById('active-board-body');
+  if (!body) return;
+  body.innerHTML = '<em style="color:#a8a29e;">Loading every active job (this can be a few seconds)…</em>';
+  try {
+    const resp = await fetch('/api/admin/active-jobs-by-category?limit=2000', {
+      headers: { 'X-Admin-Key': adminKey },
+    });
+    const data = await resp.json();
+    if (data.error) {
+      body.innerHTML = `<strong style="color:#c53030;">Error:</strong> ${esc(data.error)}`;
+      return;
+    }
+    const countEl = document.getElementById('active-board-count');
+    if (countEl) countEl.textContent = `(${data.total} active jobs)`;
+
+    if (!data.total) {
+      body.innerHTML = '<em style="color:#a8a29e;">No active jobs.</em>';
+      return;
+    }
+
+    // Each category becomes a collapsed sub-details so the panel doesn't
+    // dump 2000 rows at once. Click a category to expand its job list.
+    const sections = data.categories.map(cat => {
+      const color = _categoryColor(cat.category);
+      const rows = cat.jobs.map(j => {
+        const escTitle = esc(j.title).replace(/'/g, "\\'");
+        const tid = 'ab-' + Math.random().toString(36).slice(2, 9);
+        return `
+          <li style="font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <button onclick="markRecentWrong(this, '${escTitle}')"
+                    title="Kick off the board (manual __EXCLUDED__)"
+                    style="background:none;border:none;color:#c53030;cursor:pointer;font-size:14px;padding:0 4px;line-height:1;">✗</button>
+            <button onclick="toggleRecategorize('${tid}')"
+                    title="Wrong category? Pick the correct one."
+                    style="background:none;border:none;color:#0369a1;cursor:pointer;font-size:13px;padding:0 4px;line-height:1;">↻</button>
+            <span style="color:#44403c;">${esc(j.title)}</span>
+            <span style="color:#a8a29e;font-size:11px;">· ${esc(j.district)}</span>
+            <span id="${tid}" style="display:none;margin-left:8px;">
+              <select onchange="recategorizeTitle(this, '${escTitle}', '${tid}')"
+                style="font-size:11px;padding:2px 4px;border:1px solid #d4c8b8;border-radius:3px;background:#fff;">
+                <option value="">→ move to…</option>
+                <option value="executive">executive</option>
+                <option value="senior_admin">senior_admin</option>
+                <option value="school_admin">school_admin</option>
+                <option value="instructional_coach">instructional_coach</option>
+                <option value="summer_school">summer_school</option>
+                <option value="student_support">student_support</option>
+                <option value="early_childhood">early_childhood</option>
+                <option value="sped/interventionist">sped/interventionist</option>
+                <option value="elementary">elementary</option>
+                <option value="secondary">secondary</option>
+              </select>
+            </span>
+          </li>`;
+      }).join('');
+      return `
+        <details style="margin-bottom:8px;background:#fff;border:1px solid #e5dfd5;border-radius:6px;">
+          <summary style="cursor:pointer;padding:8px 12px;list-style:none;display:flex;align-items:center;gap:8px;">
+            <span style="display:inline-block;padding:2px 8px;background:${color};color:#fff;border-radius:3px;font-size:11px;font-weight:600;text-transform:lowercase;">${esc(cat.category)}</span>
+            <span style="font-size:11px;color:#888;">${cat.count} job${cat.count === 1 ? '' : 's'}</span>
+            <span style="margin-left:auto;font-size:11px;color:#a8a29e;">click to expand</span>
+          </summary>
+          <ul style="margin:0;padding:8px 14px 12px 14px;list-style:none;">${rows}</ul>
+        </details>`;
+    }).join('');
+    body.innerHTML = sections;
+  } catch (e) {
+    body.innerHTML = `<strong style="color:#c53030;">Error:</strong> ${esc(e.message)}`;
+  }
+}
+
 // ── Review queue (flagged categorizations awaiting triage) ────────────────
 async function loadReviewQueue() {
   const arrow = document.getElementById('review-queue-arrow');
@@ -1680,51 +1757,70 @@ async function loadReviewQueue() {
       return;
     }
 
-    const rows = items.map(t => {
-      const escTitle = esc(t.title_lower).replace(/'/g, "\\'");
-      const tid = 'rq-' + Math.random().toString(36).slice(2, 9);
-      const cat = t.category || '__UNKNOWN__';
-      const isExcluded = cat === '__EXCLUDED__';
-      const color = isExcluded ? '#c53030' : (_categoryColor ? _categoryColor(cat) : '#666');
+    // Group by cached category so the audit feels structured, not a flat
+    // dump of 130 mixed-category rows.
+    const grouped = {};
+    items.forEach(t => {
+      const k = t.category || '__UNKNOWN__';
+      if (!grouped[k]) grouped[k] = [];
+      grouped[k].push(t);
+    });
+    const orderedCats = Object.keys(grouped).sort((a, b) => grouped[b].length - grouped[a].length);
+
+    const sections = orderedCats.map(cat => {
+      const color = (cat === '__EXCLUDED__' || cat === '__UNKNOWN__') ? '#c53030'
+                  : (_categoryColor ? _categoryColor(cat) : '#666');
+      const rows = grouped[cat].map(t => {
+        const escTitle = esc(t.title_lower).replace(/'/g, "\\'");
+        const tid = 'rq-' + Math.random().toString(36).slice(2, 9);
+        return `
+          <li style="font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:5px 0;border-bottom:1px solid #f0ebe2;display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+            <span style="color:#44403c;">${esc(t.title_lower)}</span>
+            <span style="color:#a8a29e;font-size:11px;">· ${esc(t.source)}${typeof t.confidence === 'number' ? ` @ ${t.confidence.toFixed(2)}` : ''}${t.matched_pattern ? ` · ${esc(t.matched_pattern)}` : ''}${t.seen_count ? ` · seen ${t.seen_count}×` : ''}</span>
+            <span style="margin-left:auto;display:flex;gap:4px;">
+              <button onclick="reviewQueueResolve('${escTitle}', null, this)"
+                      style="font-size:11px;padding:2px 8px;background:#fff;border:1px solid #d4c8b8;border-radius:3px;color:#57534e;cursor:pointer;"
+                      title="Mark as reviewed without changing the category.">
+                Looks right
+              </button>
+              <button onclick="toggleRecategorize('${tid}')"
+                      style="font-size:11px;padding:2px 8px;background:#fff;border:1px solid #0369a1;border-radius:3px;color:#0369a1;cursor:pointer;">
+                Move to…
+              </button>
+              <button onclick="reviewQueueExclude('${escTitle}', this)"
+                      style="font-size:11px;padding:2px 8px;background:#fff;border:1px solid #c53030;border-radius:3px;color:#c53030;cursor:pointer;">
+                Exclude
+              </button>
+            </span>
+            <span id="${tid}" style="display:none;flex-basis:100%;margin-top:4px;">
+              <select onchange="reviewQueueResolve('${escTitle}', this.value, this)"
+                      style="font-size:11px;padding:3px 6px;border:1px solid #d4c8b8;border-radius:3px;background:#fff;">
+                <option value="">→ pick category…</option>
+                <option value="executive">executive</option>
+                <option value="senior_admin">senior_admin</option>
+                <option value="school_admin">school_admin</option>
+                <option value="instructional_coach">instructional_coach</option>
+                <option value="summer_school">summer_school</option>
+                <option value="student_support">student_support</option>
+                <option value="early_childhood">early_childhood</option>
+                <option value="sped/interventionist">sped/interventionist</option>
+                <option value="elementary">elementary</option>
+                <option value="secondary">secondary</option>
+              </select>
+            </span>
+          </li>`;
+      }).join('');
       return `
-        <li style="font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:6px 0;border-bottom:1px solid #f0ebe2;display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
-          <span style="display:inline-block;padding:1px 6px;background:${color};color:#fff;border-radius:2px;font-size:10px;font-weight:600;text-transform:lowercase;">${esc(cat)}</span>
-          <span style="color:#44403c;">${esc(t.title_lower)}</span>
-          <span style="color:#a8a29e;font-size:11px;">· ${esc(t.source)}${typeof t.confidence === 'number' ? ` @ ${t.confidence.toFixed(2)}` : ''}${t.matched_pattern ? ` · ${esc(t.matched_pattern)}` : ''}${t.seen_count ? ` · seen ${t.seen_count}×` : ''}</span>
-          <span style="margin-left:auto;display:flex;gap:4px;">
-            <button onclick="reviewQueueResolve('${escTitle}', null, this)"
-                    style="font-size:11px;padding:2px 8px;background:#fff;border:1px solid #d4c8b8;border-radius:3px;color:#57534e;cursor:pointer;"
-                    title="Mark as reviewed without changing the category — the cache verdict was already correct.">
-              Looks right
-            </button>
-            <button onclick="toggleRecategorize('${tid}')"
-                    style="font-size:11px;padding:2px 8px;background:#fff;border:1px solid #0369a1;border-radius:3px;color:#0369a1;cursor:pointer;">
-              Move to…
-            </button>
-            <button onclick="reviewQueueExclude('${escTitle}', this)"
-                    style="font-size:11px;padding:2px 8px;background:#fff;border:1px solid #c53030;border-radius:3px;color:#c53030;cursor:pointer;">
-              Exclude
-            </button>
-          </span>
-          <span id="${tid}" style="display:none;flex-basis:100%;margin-top:4px;">
-            <select onchange="reviewQueueResolve('${escTitle}', this.value, this)"
-                    style="font-size:11px;padding:3px 6px;border:1px solid #d4c8b8;border-radius:3px;background:#fff;">
-              <option value="">→ pick category…</option>
-              <option value="executive">executive</option>
-              <option value="senior_admin">senior_admin</option>
-              <option value="school_admin">school_admin</option>
-              <option value="instructional_coach">instructional_coach</option>
-              <option value="summer_school">summer_school</option>
-              <option value="student_support">student_support</option>
-              <option value="early_childhood">early_childhood</option>
-              <option value="sped/interventionist">sped/interventionist</option>
-              <option value="elementary">elementary</option>
-              <option value="secondary">secondary</option>
-            </select>
-          </span>
-        </li>`;
+        <details style="margin-bottom:8px;background:#fff;border:1px solid #e5dfd5;border-radius:6px;">
+          <summary style="cursor:pointer;padding:8px 12px;list-style:none;display:flex;align-items:center;gap:8px;">
+            <span style="display:inline-block;padding:2px 8px;background:${color};color:#fff;border-radius:3px;font-size:11px;font-weight:600;text-transform:lowercase;">${esc(cat)}</span>
+            <span style="font-size:11px;color:#888;">${grouped[cat].length} flagged</span>
+            <span style="margin-left:auto;font-size:11px;color:#a8a29e;">click to expand</span>
+          </summary>
+          <ul style="margin:0;padding:8px 14px 12px 14px;list-style:none;">${rows}</ul>
+        </details>`;
     }).join('');
-    body.innerHTML = `<ul style="margin:0;padding-left:0;list-style:none;">${rows}</ul>`;
+    body.innerHTML = sections;
   } catch (e) {
     body.innerHTML = `<strong style="color:#c53030;">Error:</strong> ${esc(e.message)}`;
   }

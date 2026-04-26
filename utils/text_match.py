@@ -202,6 +202,9 @@ _CATEGORY_OVERRIDES: list[tuple[str, str]] = [
     ("intensive learning services", "sped/interventionist"),
     ("intensive learning center", "sped/interventionist"),
     ("intensive learning program", "sped/interventionist"),
+    # Cambridge "Teacher/Behavioral Specialist" → student_support.
+    ("teacher/behavioral specialist", "student_support"),
+    ("teacher / behavioral specialist", "student_support"),
 ]
 
 
@@ -296,6 +299,11 @@ _ALLOWLIST = [
     # which is an aide role and should stay excluded by !paraprofessional.
     "specialist (btu), lab cluster",
     "specialist (btu) lab cluster",
+    # Cambridge "Teacher/Behavioral Specialist" — sped-adjacent teaching
+    # role. Without this, !behavioral specialist excludes it. Pairs with
+    # the Phase 0 override below so it lands in student_support.
+    "teacher/behavioral specialist",
+    "teacher / behavioral specialist",
     # Special Education Team Chair (Malden) eaten by !team chair — admin role.
     "special education team chair",
     "team chair, special education",

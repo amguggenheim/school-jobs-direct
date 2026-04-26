@@ -521,6 +521,81 @@ async def run_cluster_flagger(request: Request, _: None = Depends(require_admin)
         return JSONResponse({"error": str(exc)}, status_code=500)
 
 
+@router.get("/api/admin/active-jobs-by-category")
+async def active_jobs_by_category(
+    request: Request,
+    category: str = "",
+    limit: int = 1000,
+    _: None = Depends(require_admin),
+):
+    """Every active job currently on the board, grouped by category.
+
+    Used by the admin "Audit Active Board" panel — the full audit surface
+    for "is anything wrong-categorized that's been on the board for a
+    while?" Recent Wins only covers recent additions; this covers the
+    long tail of jobs that have been around but might be miscategorized.
+
+    Rows include title + district so you can disambiguate identically-
+    titled jobs across districts. Same ✗/↻ actions wired to the existing
+    mark-wrong / recategorize endpoints.
+    """
+    app = _get_app()
+    cat_filter = category.strip()
+
+    def _query():
+        with app.db._cursor() as cur:
+            if cat_filter:
+                cur.execute(
+                    """
+                    SELECT title, district, category, first_seen
+                      FROM jobs
+                     WHERE is_active = TRUE AND category = %s
+                  ORDER BY category, first_seen DESC
+                     LIMIT %s
+                    """,
+                    (cat_filter, int(limit)),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT title, district, category, first_seen
+                      FROM jobs
+                     WHERE is_active = TRUE
+                  ORDER BY category, first_seen DESC
+                     LIMIT %s
+                    """,
+                    (int(limit),),
+                )
+            return [
+                {
+                    "title": r[0],
+                    "district": r[1],
+                    "category": r[2],
+                    "first_seen": r[3].isoformat() if r[3] else None,
+                }
+                for r in cur.fetchall()
+            ]
+
+    try:
+        rows = await run_in_threadpool(_query)
+    except Exception as exc:
+        logger.exception("active-jobs-by-category failed: %s", exc)
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+    grouped: dict[str, list[dict]] = {}
+    for r in rows:
+        grouped.setdefault(r["category"] or "(none)", []).append(r)
+
+    return JSONResponse({
+        "total": len(rows),
+        "filter": cat_filter or None,
+        "categories": [
+            {"category": cat, "count": len(items), "jobs": items}
+            for cat, items in sorted(grouped.items(), key=lambda x: -len(x[1]))
+        ],
+    })
+
+
 @router.get("/api/admin/recent-categorizations")
 async def recent_categorizations(
     request: Request,
