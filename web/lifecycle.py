@@ -608,6 +608,20 @@ def _configure_scheduler() -> None:
         )
         logger.info("Scheduled heavyweight scrape at %02d:%02d UTC.", hw_hour, minute)
 
+    # Brevo suppression sync — daily at 04:30 UTC, before the 07:00
+    # admin stats email so reach numbers reflect any newly-suppressed
+    # bounces/unsubscribes/spam complaints. No-op if BREVO_API_KEY unset.
+    def _run_brevo_suppression_sync():
+        try:
+            from scripts.brevo_suppression_sync import sync_suppressions
+            sync_suppressions(_db)
+        except Exception as exc:
+            logger.error("brevo_suppression_sync failed: %s", exc)
+    scheduler.add_job(
+        _run_brevo_suppression_sync, "cron",
+        hour=4, minute=30, id="brevo_suppression_sync",
+    )
+
     scheduler.add_job(send_daily_stats_email, "cron", hour=7, minute=0, id="daily_stats")
     scheduler.add_job(send_subscriber_emails, "cron", hour=8, minute=30, id="daily_subscriber_emails")
     # Personal Slack job alerts: 8 AM + 4 PM Mountain = 14:00 + 22:00 UTC
@@ -615,6 +629,52 @@ def _configure_scheduler() -> None:
     scheduler.add_job(_send_personal_slack_alerts, "cron", hour=22, minute=0, id="slack_alerts_afternoon")
     scheduler.add_job(_job_tracker.purge_old, "interval", hours=6, args=[48], id="purge_job_tracking")
     scheduler.add_job(auto_repair_probe, "cron", hour=3, minute=0, id="auto_repair_probe")
+
+    # Zombie job sweep — daily at 03:30 UTC. Marks jobs is_active=FALSE
+    # when their effective posted date is older than 90 days, regardless
+    # of whether scrapers still see them. Without this, a posting a
+    # district forgot to take down (or one stuck behind a circuit-broken
+    # scraper) would stay on the public board forever as a "posted 18
+    # months ago" zombie. Slacks a warning if the sweep nukes >100 in a
+    # single run (catches a bug or a date-parsing regression).
+    def _run_zombie_sweep():
+        try:
+            count = _db.deactivate_zombie_jobs(days=90)
+            logger.info("Zombie sweep deactivated %d job(s)", count)
+            if count > 100:
+                from utils.slack import notify
+                notify(
+                    f":warning: Zombie sweep deactivated {count} jobs in one run "
+                    "(threshold: 100). Verify this isn't a date-parsing regression "
+                    "or a posted_date format change."
+                )
+        except Exception as exc:
+            logger.exception("Zombie sweep failed: %s", exc)
+    scheduler.add_job(
+        _run_zombie_sweep, "cron",
+        hour=3, minute=30,
+        id="zombie_job_sweep",
+    )
+
+    # PDF vault integrity check — daily at 05:00 UTC, after the overnight
+    # scrapes / zombie sweep and before the 07:00 daily stats email. Walks
+    # every salary_history.pdf_key and salary_rules.cba_pdf_key, confirms
+    # the blob still exists in R2 (or the legacy BYTEA fallback), and
+    # Slacks if any references are orphaned. Catches deleted R2 objects
+    # and corrupted/empty BYTEA rows before an admin clicks the link.
+    def _run_pdf_vault_check():
+        try:
+            from scripts.pdf_vault_check import check_pdf_vault
+            summary = check_pdf_vault(_db)
+            logger.info("PDF vault check: %s", {k: v for k, v in summary.items() if k != "orphans"})
+        except Exception as exc:
+            logger.exception("PDF vault check failed: %s", exc)
+    scheduler.add_job(
+        _run_pdf_vault_check, "cron",
+        hour=5, minute=0,
+        id="pdf_vault_check",
+    )
+
     scheduler.add_job(_heartbeat_tick, "interval", minutes=5, id="heartbeat")
     scheduler.add_job(_pool_monitor_tick, "interval", minutes=5, id="pool_monitor")
 

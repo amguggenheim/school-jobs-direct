@@ -308,7 +308,7 @@ class TestJobUpsertAndDeactivation:
 
         result = ScrapeResult()
         with patch("utils.text_match.get_exclusion_reason", return_value=None), \
-             patch("utils.text_match.matches_any_title", return_value="elementary"):
+             patch("utils.text_match.matches_any_title", return_value="elementary"), patch("utils.text_match.matches_any_title_with_attribution", return_value=("elementary", "elementary", "elementary")):
             orch._scrape_district(scraper, result)
 
         assert result.total_new_jobs == 1
@@ -325,7 +325,7 @@ class TestJobUpsertAndDeactivation:
 
         result = ScrapeResult()
         with patch("utils.text_match.get_exclusion_reason", return_value=None), \
-             patch("utils.text_match.matches_any_title", return_value="elementary"):
+             patch("utils.text_match.matches_any_title", return_value="elementary"), patch("utils.text_match.matches_any_title_with_attribution", return_value=("elementary", "elementary", "elementary")):
             orch._scrape_district(scraper, result)
 
         assert result.total_new_jobs == 0
@@ -342,7 +342,7 @@ class TestJobUpsertAndDeactivation:
 
         result = ScrapeResult()
         with patch("utils.text_match.get_exclusion_reason", return_value=None), \
-             patch("utils.text_match.matches_any_title", return_value="elementary"):
+             patch("utils.text_match.matches_any_title", return_value="elementary"), patch("utils.text_match.matches_any_title_with_attribution", return_value=("elementary", "elementary", "elementary")):
             orch._scrape_district(scraper, result)
 
         orch.db.deactivate_missing_jobs.assert_called_once()
@@ -372,7 +372,7 @@ class TestJobUpsertAndDeactivation:
 
         result = ScrapeResult()
         with patch("utils.text_match.get_exclusion_reason", return_value=None), \
-             patch("utils.text_match.matches_any_title", return_value="elementary"):
+             patch("utils.text_match.matches_any_title", return_value="elementary"), patch("utils.text_match.matches_any_title_with_attribution", return_value=("elementary", "elementary", "elementary")):
             orch._scrape_district(scraper, result)  # must not raise
 
         assert "Test District" not in result.district_errors
@@ -541,7 +541,7 @@ class TestCategorizeJobs:
         result = ScrapeResult()
 
         with patch("utils.text_match.get_exclusion_reason", return_value="!secretary"), \
-             patch("utils.text_match.matches_any_title", return_value=None):
+             patch("utils.text_match.matches_any_title", return_value=None), patch("utils.text_match.matches_any_title_with_attribution", return_value=(None, None, None)):
             matched = orch._categorize_jobs("Denver", [listing], {}, result)
 
         assert matched == []
@@ -558,7 +558,7 @@ class TestCategorizeJobs:
         result = ScrapeResult()
 
         with patch("utils.text_match.get_exclusion_reason", return_value=None), \
-             patch("utils.text_match.matches_any_title", return_value="elementary"):
+             patch("utils.text_match.matches_any_title", return_value="elementary"), patch("utils.text_match.matches_any_title_with_attribution", return_value=("elementary", "elementary", "elementary")):
             matched = orch._categorize_jobs("Denver", [listing], {}, result)
 
         assert len(matched) == 1
@@ -571,7 +571,7 @@ class TestCategorizeJobs:
         result = ScrapeResult()
 
         with patch("utils.text_match.get_exclusion_reason", return_value=None), \
-             patch("utils.text_match.matches_any_title", return_value=None):
+             patch("utils.text_match.matches_any_title", return_value=None), patch("utils.text_match.matches_any_title_with_attribution", return_value=(None, None, None)):
             matched = orch._categorize_jobs("Denver", [listing], {}, result)
 
         assert len(matched) == 0
@@ -599,7 +599,7 @@ class TestCategorizeJobs:
         result = ScrapeResult()
 
         with patch("utils.text_match.get_exclusion_reason", return_value=None), \
-             patch("utils.text_match.matches_any_title", return_value="secondary"):
+             patch("utils.text_match.matches_any_title", return_value="secondary"), patch("utils.text_match.matches_any_title_with_attribution", return_value=("secondary", "secondary", "secondary")):
             orch._categorize_jobs("Denver", [listing], {}, result)
 
         assert "  Math Teacher  " in cleaned_titles  # _clean_title was called with raw value

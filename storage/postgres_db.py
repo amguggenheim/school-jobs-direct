@@ -1376,6 +1376,35 @@ class PostgresDB:
             for r in rows
         ]
 
+    def deactivate_zombie_jobs(self, days: int = 90) -> int:
+        """Mark jobs as inactive when their effective posted date is older than
+        *days*, regardless of whether scrapers still see them.
+
+        Why: today the only thing that flips `is_active` to FALSE is a
+        successful scrape that DOESN'T return the job. So a posting the
+        district forgot to take down (but the ATS still serves) would stay
+        active indefinitely, and a posting under a circuit-broken scraper
+        also stays active because nothing dethrones it. Both lead to
+        "Math Teacher (posted 18 months ago)" zombies on the public board.
+
+        Effective date = posted_date when parseable, else first_seen.
+        Returns the number of rows deactivated this call.
+        """
+        cutoff = (_now() - timedelta(days=days)).strftime("%Y-%m-%d")
+        sql = f"""
+            UPDATE jobs
+            SET is_active = FALSE,
+                last_active = NOW()
+            WHERE is_active = TRUE
+              AND {_DATE_COALESCE_SQL} < %s::date
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (cutoff,))
+            count = cur.rowcount
+        if count:
+            logger.info("Deactivated %d zombie job(s) older than %d days", count, days)
+        return count
+
     def purge_old_records(self, days: int = 365) -> int:
         """Delete inactive job records older than *days* since they were last active.
 
