@@ -81,6 +81,7 @@ class SchoolSpringScraper(BaseScraper):
         page_num = 1
         page_size = 100  # request a large page to minimize round-trips
         total_records = None
+        clean_exit = False  # True only when we paginated to completion
 
         while page_num <= _MAX_PAGES:
             params = {
@@ -158,14 +159,27 @@ class SchoolSpringScraper(BaseScraper):
             total_records = value.get("totalRecords", None)
             fetched_so_far = (page_num - 1) * page_size + len(jobs_list)
             if total_records is not None and fetched_so_far >= total_records:
+                clean_exit = True
                 break
             if len(jobs_list) < page_size:
+                # Reached a short page = end of results.
+                clean_exit = True
                 break
             page_num += 1
 
-        if total_records is not None and len(listings) < total_records * 0.8:
+        # Silent-truncation guard: only when pagination *completed cleanly*.
+        # Mid-pagination errors break out non-cleanly and gracefully degrade.
+        # Skip the truncation check on tiny totals — a single dedup drop on
+        # small samples would false-positive at 50%. Threshold only fires
+        # when there are enough jobs for the percentage to be meaningful.
+        if clean_exit and total_records is not None and total_records >= 10 and len(listings) < total_records * 0.8:
+            raise ScraperBlocked(
+                f"SchoolSpring pagination incomplete: {len(listings)} of {total_records} reported",
+                status_code=503,
+            )
+        if not clean_exit and total_records is not None and len(listings) < total_records * 0.8:
             logger.warning(
-                "[%s] SchoolSpring pagination incomplete: got %d of %d reported jobs",
+                "[%s] SchoolSpring returned %d of %d reported jobs after mid-pagination error",
                 self.district_name, len(listings), total_records,
             )
         logger.info(f"[{self.district_name}] API found {len(listings)} listings")

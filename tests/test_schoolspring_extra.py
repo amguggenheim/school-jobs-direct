@@ -115,13 +115,32 @@ class TestSchoolSpringPagination:
             listings = scraper.fetch_listings()
         assert len(listings) == 101
 
-    def test_incomplete_pagination_warning(self):
+    def test_incomplete_pagination_raises_scraper_blocked(self):
+        """Reaching the end of pagination with <80% of reported total now
+        raises ScraperBlocked so anomaly detection picks it up — silent
+        partial returns let the orchestrator quietly deactivate good rows."""
+        import pytest
+        from scrapers.base import ScraperBlocked
         from scrapers.schoolspring import SchoolSpringScraper
         scraper = SchoolSpringScraper(_make_config("Test", "https://test.schoolspring.com/"), SCRAPING_SETTINGS)
 
-        # Report 100 total but only return 1
+        # 100 reported, 1 returned → clean exit (1 < page_size of 100), 99%
+        # gap, total >= 10 → trip the silent-truncation guard.
         resp = _mock_resp({"success": True, "value": {
             "totalRecords": 100,
+            "jobsList": [{"jobId": "1", "title": "Job 1", "location": "A"}],
+        }})
+        with patch.object(scraper, "_get", return_value=resp):
+            with pytest.raises(ScraperBlocked, match="incomplete"):
+                scraper.fetch_listings()
+
+    def test_small_total_does_not_raise(self):
+        """Tiny totals are below the floor — a 1-of-2 dedup drop must NOT
+        false-positive when total < 10."""
+        from scrapers.schoolspring import SchoolSpringScraper
+        scraper = SchoolSpringScraper(_make_config("Test", "https://test.schoolspring.com/"), SCRAPING_SETTINGS)
+        resp = _mock_resp({"success": True, "value": {
+            "totalRecords": 2,
             "jobsList": [{"jobId": "1", "title": "Job 1", "location": "A"}],
         }})
         with patch.object(scraper, "_get", return_value=resp):

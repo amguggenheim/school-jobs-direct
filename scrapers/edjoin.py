@@ -60,6 +60,7 @@ class EdJoinScraper(BaseScraper):
         page = 1
         rows_per_page = 50
         total_records = 0
+        clean_exit = False  # True only when we paginated to completion
 
         while page <= _MAX_PAGES:
             try:
@@ -141,6 +142,7 @@ class EdJoinScraper(BaseScraper):
             total_pages = data.get("totalPages", 1)
             total_records = data.get("total", 0) or data.get("totalRecords", 0)
             if page >= total_pages:
+                clean_exit = True
                 break
             page += 1
 
@@ -154,9 +156,19 @@ class EdJoinScraper(BaseScraper):
                 f"for {self.district_name} — likely schema change",
                 status_code=503,
             )
-        if total_records and len(listings) < total_records * 0.8:
+        # Silent-truncation guard: only when pagination *completed cleanly*.
+        # Mid-pagination errors break out non-cleanly and gracefully degrade.
+        # Skip the truncation check on tiny totals — a single dedup drop on
+        # small samples would false-positive at 50%. Threshold only fires
+        # when there are enough jobs for the percentage to be meaningful.
+        if clean_exit and total_records >= 10 and len(listings) < total_records * 0.8:
+            raise ScraperBlocked(
+                f"EdJoin pagination incomplete: {len(listings)} of {total_records} reported",
+                status_code=503,
+            )
+        if not clean_exit and total_records and len(listings) < total_records * 0.8:
             logger.warning(
-                "[%s] EdJoin pagination incomplete: got %d of %d reported jobs",
+                "[%s] EdJoin returned %d of %d reported jobs after mid-pagination error",
                 self.district_name, len(listings), total_records,
             )
         logger.info(f"[{self.district_name}] Found {len(listings)} total listings")

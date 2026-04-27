@@ -75,6 +75,7 @@ class WorkdayScraper(BaseScraper):
         limit = 20
         pages_fetched = 0
         total = 0
+        clean_exit = False  # True only when we paginated to completion
 
         while pages_fetched < _MAX_PAGES:
             try:
@@ -148,6 +149,7 @@ class WorkdayScraper(BaseScraper):
                 offset += limit
                 pages_fetched += 1
                 if offset >= total:
+                    clean_exit = True
                     break
 
             except ScraperBlocked:
@@ -157,9 +159,21 @@ class WorkdayScraper(BaseScraper):
                 logger.error(f"[{self.district_name}] Workday API error at offset {offset}: {e}")
                 break
 
-        if total and len(listings) < total * 0.8:
+        # Silent-truncation guard: only raise when pagination *completed
+        # cleanly* and we're still missing >20% of reported total. Mid-page
+        # API errors or 403/429 already break out non-cleanly and return
+        # partial results gracefully — those don't trip this.
+        # Skip the truncation check on tiny totals — a single dedup drop on
+        # `total=2` would false-positive at 50%. Threshold only fires when
+        # there are enough jobs for the percentage to be meaningful.
+        if clean_exit and total >= 10 and len(listings) < total * 0.8:
+            raise ScraperBlocked(
+                f"Workday pagination incomplete: {len(listings)} of {total} reported",
+                status_code=503,
+            )
+        if not clean_exit and total and len(listings) < total * 0.8:
             logger.warning(
-                "[%s] Workday pagination incomplete: got %d of %d reported jobs",
+                "[%s] Workday returned %d of %d reported jobs after mid-pagination error",
                 self.district_name, len(listings), total,
             )
         return listings
