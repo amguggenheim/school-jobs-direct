@@ -569,8 +569,8 @@ function _renderDigRows(districts, currentDistrict, summary, autoSubmit, allDone
       const total = counts.total || 0;
       icon = '✓'; iconColor = '#16a34a'; bg = '#f0fdf4';
       statusText = total > 0
-        ? `${total} PDF${total !== 1 ? 's' : ''}${autoSubmit ? ` · Q: ${counts.queued||0}` : ''}`
-        : 'No PDFs found';
+        ? `${total} new PDF${total !== 1 ? 's' : ''}${autoSubmit ? ` · Q: ${counts.queued||0}` : ''}`
+        : 'No new PDFs harvested';
     } else if (isCurrent) {
       icon = '◌'; iconColor = '#6b8fa8'; bg = '#f0f4f8';
       statusText = 'Scanning…';

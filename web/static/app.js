@@ -260,6 +260,8 @@ function getJobDate(job) {
 }
 
 function sortJobs(jobs, sort) {
+  // 'featured' preserves the server's round-robin order — no client-side resort.
+  if (!sort || sort === 'featured') return jobs.slice();
   var sorted = jobs.slice();
   if (sort === 'oldest') {
     sorted.sort(function(a, b) { return getJobDate(a) - getJobDate(b); });
@@ -268,7 +270,7 @@ function sortJobs(jobs, sort) {
   } else if (sort === 'district') {
     sorted.sort(function(a, b) { return (a.district || '').toLowerCase().localeCompare((b.district || '').toLowerCase()); });
   } else {
-    // newest first (default)
+    // newest first
     sorted.sort(function(a, b) { return getJobDate(b) - getJobDate(a); });
   }
   return sorted;
@@ -290,6 +292,13 @@ async function loadJobs() {
   if (district) params.set('district', district);
   if (region) params.set('region', region);
   if (selectedCats.length) params.set('category', selectedCats.join(','));
+
+  // The sort hint tells the API whether to apply the round-robin ranking
+  // (the default 'featured' view) or to return the full unranked list so the
+  // frontend can chronologically sort it without rank_jobs's 100-row cap.
+  var sortEl = document.getElementById('filter-sort');
+  var sortVal = sortEl ? sortEl.value : 'featured';
+  if (sortVal && sortVal !== 'featured') params.set('sort', sortVal);
 
   try {
     var url = '/api/jobs' + (params.toString() ? '?' + params.toString() : '');
@@ -503,20 +512,18 @@ function resetFilters() {
   document.getElementById('search-input').value = '';
   document.getElementById('filter-district').value = '';
   document.getElementById('filter-region').value = '';
-  document.getElementById('filter-sort').value = 'newest';
+  document.getElementById('filter-sort').value = 'featured';
   selectedCategories.clear();
   renderCategoryPills();
   loadJobs();
 }
 
-function applyFilters(sortOnly) {
-  if (sortOnly && allJobs && allJobs.length > 0) {
-    // Sort change only — no need to re-fetch from API
-    var sort = document.getElementById('filter-sort').value;
-    renderJobs(sortJobs(allJobs, sort));
-  } else {
-    loadJobs();
-  }
+function applyFilters() {
+  // Sort and filter changes both re-fetch — the server returns a different
+  // payload based on the sort hint (rank_jobs-truncated vs full unranked).
+  // The previous "sortOnly" client-only path produced wrong results when
+  // toggling between Featured (100 ranked rows) and Newest (full chronological).
+  loadJobs();
 }
 
 // ===== Category Pills =====

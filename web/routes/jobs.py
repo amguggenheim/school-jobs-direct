@@ -41,6 +41,7 @@ async def get_jobs(
     district: Optional[str] = Query(None, description="Filter by district name"),
     region: Optional[str] = Query(None, description="Filter by region"),
     category: Optional[str] = Query(None, description="Filter by category (comma-separated for multiple)"),
+    sort: Optional[str] = Query(None, description="Sort hint: 'featured' (default, applies round-robin) or 'newest'/'oldest'/'district' (skips ranking)"),
 ):
     """Return a JSON list of jobs with optional filtering (cached 5 min per query)."""
     db = _get_db()
@@ -72,10 +73,15 @@ async def get_jobs(
         for job in jobs:
             job["city_state"] = city_state_map.get(job.get("district", ""), "")
 
-        # Apply 70/30 ranking rule for front page (no filters)
-        # When filters are present, skip ranking to show all relevant results
+        # Apply 70/30 ranking rule for the default "Featured" view (no filters,
+        # no explicit sort). Any explicit sort selection on the frontend (newest /
+        # oldest / by district) skips ranking so the chronological frontend sort
+        # can operate on the full unranked dataset — otherwise rank_jobs's
+        # 100-row truncation hides genuinely-recent posts in low-priority districts.
         is_front_page = not any([q, district, region, category])
-        if is_front_page and jobs:
+        explicit_sort = (sort or "").strip().lower()
+        wants_ranking = is_front_page and explicit_sort in ("", "featured")
+        if wants_ranking and jobs:
             jobs = rank_jobs(jobs, target_count=100)
 
     except Exception as exc:

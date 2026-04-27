@@ -1050,6 +1050,7 @@ behavior supports
 !school bus operator
 !school club support
 !primary teacher aide
+!teacher aide
 !preschool assistant teacher
 !preschool or infant/toddler assistant
 !exploratory arts program support

@@ -16,6 +16,13 @@ _MAX_FRAMES = 5   # Cap iframe iteration to prevent resource exhaustion
 _NAV_TIMEOUT = 60000
 _IDLE_WAIT_MS = 4000  # replaced several hardcoded 5000/6000 waits
 
+# PeopleSoft Fluid (HRS_HRAM_FL.*) renders results 50/page. The classic
+# "Next" / ">" anchors don't exist — pagination is via a "Load More" button
+# at the bottom of the results list, OR an infinite-scroll trigger. If we
+# come back with exactly this number of jobs and no pagination control was
+# clicked, jobs 51+ are silently dropped (Jeffco regression caught 2026-04-27).
+_FLUID_PAGE_SIZE = 50
+
 # Markers that indicate a PeopleSoft career site rendered successfully —
 # used by the silent-zero guard so "scrape ran, parsed nothing" becomes
 # ScraperBlocked (caught by anomaly) instead of a quiet zero (3-run circuit).
@@ -296,7 +303,14 @@ class BrowserScraper(BaseScraper):
             if page_num >= _MAX_PAGES:
                 break
 
-            # Try to click "Next" or ">" for the next page (in both frame and page)
+            # PeopleSoft Fluid Recruiting (HRS_HRAM_FL.*) virtualizes the
+            # results grid: only ~50 rows render to text at a time, more load
+            # as the GRID CONTAINER scrolls (not the window). Verified live
+            # against Jeffco 2026-04-27: 50 → 100 → 113 jobs across 3 scrolls.
+            #
+            # We try Classic PeopleSoft Next/> anchors first for back-compat
+            # with older sites. If none match, we fall through to grid-scroll.
+            prev_count = len(batch)
             next_clicked = False
             for target in [frame, page]:
                 if next_clicked:
@@ -306,10 +320,13 @@ class BrowserScraper(BaseScraper):
                     'a:has-text(">")',
                     'a[title="Next"]',
                     'button:has-text("Next")',
+                    'button:has-text("Load More")',
+                    'a:has-text("Load More")',
                 ]:
                     try:
                         btn = target.locator(selector).first
                         if btn.is_visible(timeout=2000):
+                            btn.scroll_into_view_if_needed(timeout=2000)
                             btn.click()
                             page.wait_for_timeout(_IDLE_WAIT_MS)
                             next_clicked = True
@@ -317,7 +334,58 @@ class BrowserScraper(BaseScraper):
                     except Exception:
                         continue
 
+            # Fluid grid-scroll: scroll the results container to its end and
+            # see if more rows materialize. Repeat in this same outer loop —
+            # each iteration grows the dataset until it stabilizes.
+            if not next_clicked and prev_count >= _FLUID_PAGE_SIZE:
+                try:
+                    page.evaluate("""
+                    () => {
+                        const candidates = [
+                            'win0divHRS_AGNT_RSLT_I$0',
+                            'win0divHRS_AGNT_RSLT_Igridc$0',
+                            'win0divHRS_AGNT_RSLT_I$grid$0',
+                            'win0divHRS_AGNT_RSLT_Igridc-right$0',
+                        ];
+                        for (const id of candidates) {
+                            const el = document.getElementById(id);
+                            if (el) {
+                                el.scrollTop = el.scrollHeight;
+                                el.scrollIntoView({block: 'end'});
+                            }
+                        }
+                        window.scrollTo(0, document.body.scrollHeight);
+                    }
+                    """)
+                    page.wait_for_timeout(_IDLE_WAIT_MS)
+                    grown_text = self._get_full_text(page)
+                    grown_batch = self._parse_peoplesoft_jobs(grown_text, page.url)
+                    if len(grown_batch) > prev_count:
+                        logger.info(
+                            "[%s] Fluid grid-scroll: %d → %d jobs",
+                            self.district_name, prev_count, len(grown_batch),
+                        )
+                        # Replace last batch with the grown one — orchestrator
+                        # dedupes by URL so re-processing earlier rows is safe.
+                        all_listings = all_listings[: -len(batch)] + grown_batch
+                        next_clicked = True
+                except Exception as exc:
+                    logger.debug("[%s] Fluid grid-scroll failed: %s", self.district_name, exc)
+
             if not next_clicked:
+                # Silent-truncation guard: stable at exactly _FLUID_PAGE_SIZE
+                # with no pagination/scroll progress means the next chunk is
+                # unreachable — surface as ScraperBlocked so anomaly catches it.
+                if page_num == 1 and prev_count == _FLUID_PAGE_SIZE:
+                    logger.warning(
+                        "[%s] PeopleSoft stuck at exactly %d jobs with no pagination progress — "
+                        "marking as blocked so anomaly detection picks it up.",
+                        self.district_name, prev_count,
+                    )
+                    raise ScraperBlocked(
+                        f"PeopleSoft pagination unreachable at {prev_count} jobs",
+                        status_code=503,
+                    )
                 break
 
         # Deduplicate by URL

@@ -162,10 +162,16 @@ def _collect_attachment_titles(html: str) -> list[str]:
         )):
             _add(a.get_text(strip=True))
 
-    # Method 2: containers with "attachment" in class (original logic)
-    for container in soup.find_all(
-        class_=lambda c: c and "attachment" in " ".join(c).lower() if c else False
-    ):
+    # Method 2: containers with "attachment" in class. BS4 normalizes the
+    # class attribute differently across versions: sometimes a list of class
+    # tokens, sometimes the raw string. Coerce both into a single string.
+    def _class_has_attachment(c):
+        if not c:
+            return False
+        joined = " ".join(c) if isinstance(c, (list, tuple)) else str(c)
+        return "attachment" in joined.lower()
+
+    for container in soup.find_all(class_=_class_has_attachment):
         for a in container.find_all("a"):
             _add(a.get_text(strip=True))
 

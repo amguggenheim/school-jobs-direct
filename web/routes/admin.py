@@ -244,7 +244,16 @@ async def get_stats():
 
         total_jobs, new_this_week = await run_in_threadpool(_co_job_counts)
         last_scrape = await run_in_threadpool(db.get_last_scrape_time)
-        last_updated = last_scrape.isoformat() if last_scrape else None
+        # scrape_runs.run_time is TIMESTAMP (no tz) but stored as UTC. Tag the
+        # ISO string explicitly so the browser's `new Date()` parses it as UTC
+        # instead of falling back to local-time interpretation.
+        if last_scrape:
+            from datetime import timezone as _tz
+            if last_scrape.tzinfo is None:
+                last_scrape = last_scrape.replace(tzinfo=_tz.utc)
+            last_updated = last_scrape.isoformat()
+        else:
+            last_updated = None
     except Exception as exc:
         logger.error("Failed to compute stats: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail="Could not retrieve stats.")

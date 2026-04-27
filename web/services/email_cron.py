@@ -37,6 +37,18 @@ def send_subscriber_emails() -> None:
         logger.info("No active subscribers to notify.")
         return
 
+    # Suppress alerts for the admin's own email — they read everything via
+    # Slack already and don't want a duplicate inbox copy. Case-insensitive
+    # because Brevo and signup forms normalize differently.
+    admin_email = (os.environ.get("ADMIN_EMAIL") or "").strip().lower()
+    if admin_email:
+        before = len(subscribers)
+        subscribers = [s for s in subscribers
+                       if (s.get("email") or "").strip().lower() != admin_email]
+        suppressed = before - len(subscribers)
+        if suppressed:
+            logger.info("Suppressed %d ADMIN_EMAIL subscriber(s) from daily blast.", suppressed)
+
     # Pre-fetch CO district names so "All Districts" subscribers get CO-only jobs
     from web.routes.jobs import _CO_REGIONS
     all_districts = app.db.get_districts(active_only=True)
