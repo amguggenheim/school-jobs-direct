@@ -138,6 +138,17 @@ class AppliTrackScraper(BaseScraper):
             if ola2_listings:
                 return ola2_listings
 
+        # Ground-truth check: AppliTrack pages typically display a count
+        # ("X positions available", "Showing 1-50 of 100"). If the rendered
+        # text says more jobs exist than we parsed, raise so anomaly catches it.
+        try:
+            page_text = self._parse_html(html).get_text(" ", strip=True)
+            self._verify_against_displayed_total(len(listings), page_text)
+        except ScraperBlocked:
+            raise
+        except Exception:
+            pass  # text extraction failure shouldn't break the scrape
+
         logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
         return listings
 

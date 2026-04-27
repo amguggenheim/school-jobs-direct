@@ -178,6 +178,14 @@ class RedRoverScraper(BaseScraper):
         logger.info(
             f"[{self.district_name}] RSC extraction found {len(listings)} postings"
         )
+        # Ground-truth check: RSC payloads often include the "53 jobs" header
+        # text inline. Compare to parsed count.
+        try:
+            self._verify_against_displayed_total(len(listings), html)
+        except ScraperBlocked:
+            raise
+        except Exception:
+            pass
         return listings
 
     @staticmethod
@@ -318,6 +326,15 @@ class RedRoverScraper(BaseScraper):
                     location=location,
                     posted_date=job.get("postedDate", ""),
                 ))
+            # Ground-truth check: RedRover headers typically read "53 jobs"
+            # or similar. Cross-check against rendered page text.
+            try:
+                page_text = page.inner_text("body")
+                self._verify_against_displayed_total(len(listings), page_text)
+            except ScraperBlocked:
+                raise
+            except Exception:
+                pass
             return listings
         finally:
             self._safe_close_context(context)

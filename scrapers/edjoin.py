@@ -97,6 +97,9 @@ class EdJoinScraper(BaseScraper):
 
             jobs = data.get("data", [])
             if not jobs:
+                # Empty page = end of results. Clean exit so the truncation
+                # guard fires when total > what we got.
+                clean_exit = True
                 break
 
             for job in jobs:

@@ -388,6 +388,15 @@ class BrowserScraper(BaseScraper):
                     )
                 break
 
+        # Cross-check against the displayed total ("113 jobs found.") before
+        # dedup. This is the universal ground-truth check — catches the case
+        # where pagination "succeeds" but the parser missed rows even from
+        # what's actually rendered.
+        try:
+            self._verify_against_displayed_total(len(all_listings), self._get_full_text(page))
+        except ScraperBlocked:
+            raise
+
         # Deduplicate by URL
         seen: set[str] = set()
         unique: list[JobListing] = []

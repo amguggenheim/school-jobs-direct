@@ -222,6 +222,78 @@ class BaseScraper(ABC):
         from bs4 import BeautifulSoup
         return BeautifulSoup(html, "lxml")
 
+    # ── Ground-truth count from the rendered page ─────────────────────────
+    #
+    # Most ATSs display a job-count somewhere on the listings page ("X jobs
+    # found", "Y results", "Showing 1-50 of 113"). When present, this is the
+    # SOURCE OF TRUTH that doesn't require the scraper to ever have been
+    # working — it catches "always-broken" cases that pure peak-baseline
+    # tracking misses.
+
+    _DISPLAYED_TOTAL_PATTERNS = (
+        # "Showing 1-50 of 113" / "1 of 113" — most reliable, has both bounds
+        r"showing\s+\d+(?:\s*[-–to]+\s*\d+)?\s+of\s+(\d+)",
+        r"\d+\s*[-–]\s*\d+\s+of\s+(\d+)",
+        r"\bof\s+(\d+)\s+(?:job|opening|position|vacancy|listing|result)",
+        # "113 jobs found" / "53 jobs available" / "240 results"
+        r"(\d+)\s+(?:job|opening|position|vacancy|listing|result|posting)s?\s+(?:found|available|open|posted|listed)",
+        # "113 jobs" by itself — broader but useful as a fallback
+        r"(\d+)\s+(?:job|opening|position|vacancy|listing|result)s?\b",
+    )
+
+    def _extract_displayed_total(self, page_text: str) -> "int | None":
+        """Parse the page-rendered job count, or None if no pattern matches.
+
+        Returns the FIRST match — patterns are ordered most-specific first so
+        "Showing 1-50 of 113" beats a stray "113 jobs". The number returned
+        should approximate the universe of postings on the site, regardless
+        of whether the scraper successfully extracted them.
+        """
+        if not page_text:
+            return None
+        import re
+        # Search a bounded prefix — counts almost always appear in the first
+        # few hundred chars of the results panel. Scanning the whole body
+        # adds false-positive risk (job IDs, addresses, etc.).
+        haystack = page_text[:5000].lower()
+        for pat in self._DISPLAYED_TOTAL_PATTERNS:
+            m = re.search(pat, haystack)
+            if m:
+                try:
+                    n = int(m.group(1))
+                    # Sanity bound: K-12 districts top out around 1500 active
+                    # postings. Numbers outside [1, 5000] are almost certainly
+                    # job IDs or zip codes that snuck through the regex.
+                    if 1 <= n <= 5000:
+                        return n
+                except (ValueError, IndexError):
+                    continue
+        return None
+
+    def _verify_against_displayed_total(
+        self,
+        listings_count: int,
+        page_text: str,
+        threshold: float = 0.75,
+        min_displayed: int = 10,
+    ) -> None:
+        """Compare scraper count to the page-displayed total. Raise if drift.
+
+        Catches the "scraper always returned 50 of 113" case that peak-baseline
+        misses. Threshold is generous (75%) because some ATSs show a total that
+        includes drafts / closed / internal postings beyond what's parseable.
+        Skipped silently when no displayed total is findable.
+        """
+        displayed = self._extract_displayed_total(page_text)
+        if displayed is None or displayed < min_displayed:
+            return
+        if listings_count < int(displayed * threshold):
+            raise ScraperBlocked(
+                f"Page displays {displayed} jobs but parser extracted {listings_count} "
+                f"(threshold {int(threshold * 100)}%) — likely truncation or schema change",
+                status_code=503,
+            )
+
     @staticmethod
     def _safe_close_context(context) -> None:
         """Close a Playwright browser context with a timeout guard.

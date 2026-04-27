@@ -95,6 +95,7 @@ class InforParadoxScraper(BaseScraper):
         page = 1
         total_jobs = None
         cookie_retried = False
+        clean_exit = False  # True only when we paginated to completion
 
         while page <= _MAX_PAGES:
             api_url = f"{base_api_url}?page_number={page}"
@@ -123,6 +124,9 @@ class InforParadoxScraper(BaseScraper):
 
             jobs = data.get("jobs", [])
             if not jobs:
+                # Empty page = end of results. Clean exit so the truncation
+                # guard fires when total > what we got.
+                clean_exit = True
                 break
 
             for job in jobs:
@@ -131,8 +135,14 @@ class InforParadoxScraper(BaseScraper):
                     listings.append(listing)
 
             if len(listings) >= total_jobs:
+                clean_exit = True
                 break
             page += 1
+        else:
+            # Loop exited via _MAX_PAGES — treat as a clean (if defensive) exit
+            # for the truncation check. Paginating past 100 pages is itself
+            # an unusual state we'd want flagged.
+            clean_exit = True
 
         # Content-marker sniff: API reported jobs exist but nothing parsed.
         # Paradox has shifted its response shape before — surface as blocked
@@ -142,6 +152,19 @@ class InforParadoxScraper(BaseScraper):
                 f"Paradox API reported {total_jobs} jobs but parser extracted 0 "
                 f"for {self.district_name} — likely schema change",
                 status_code=503,
+            )
+
+        # Silent-truncation guard: same pattern as the other API scrapers.
+        # Only fires after a clean-exit pagination with total >= 10.
+        if clean_exit and total_jobs and total_jobs >= 10 and len(listings) < total_jobs * 0.8:
+            raise ScraperBlocked(
+                f"Paradox pagination incomplete: {len(listings)} of {total_jobs} reported",
+                status_code=503,
+            )
+        if not clean_exit and total_jobs and total_jobs >= 10 and len(listings) < total_jobs * 0.8:
+            logger.warning(
+                "[%s] Paradox returned %d of %d reported jobs after mid-pagination error",
+                self.district_name, len(listings), total_jobs,
             )
 
         logger.info(
@@ -445,6 +468,13 @@ class InforParadoxScraper(BaseScraper):
                 f"[{self.district_name}] Browser fallback found {len(listings)} "
                 f"links across {pages_scraped} page(s)"
             )
+            # Ground-truth check: Paradox pages display a count too.
+            try:
+                self._verify_against_displayed_total(len(listings), page.inner_text("body"))
+            except ScraperBlocked:
+                raise
+            except Exception:
+                pass
             return listings
         finally:
             self._safe_close_context(context)

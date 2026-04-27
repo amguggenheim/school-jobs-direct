@@ -90,6 +90,11 @@ class WorkdayScraper(BaseScraper):
 
                 job_postings = data.get("jobPostings", []) if isinstance(data, dict) else []
                 if not job_postings:
+                    # Empty page = end of results. Treat as a clean exit so
+                    # the silent-truncation guard fires when total > what we got.
+                    # (Workday Academy 20 was returning empty after page 2 even
+                    # though total=240, dropping 200 jobs silently before this.)
+                    clean_exit = True
                     break
 
                 for posting in job_postings:
@@ -143,9 +148,12 @@ class WorkdayScraper(BaseScraper):
                         description_snippet=description_snippet,
                     ))
 
-                total = data.get("total", 0) if isinstance(data, dict) else 0
-                if not isinstance(total, int):
-                    total = 0
+                # Workday returns `total: 240` on the first page but
+                # `total: 0` on subsequent pages — overwriting would zero out
+                # the truncation-guard threshold. Take the max-ever instead.
+                page_total = data.get("total", 0) if isinstance(data, dict) else 0
+                if isinstance(page_total, int) and page_total > total:
+                    total = page_total
                 offset += limit
                 pages_fetched += 1
                 if offset >= total:

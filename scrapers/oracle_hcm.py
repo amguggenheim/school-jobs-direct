@@ -152,6 +152,9 @@ class OracleHCMScraper(BaseScraper):
 
             items = data.get("items", []) if isinstance(data, dict) else []
             if not items:
+                # Empty page = end of results. Clean exit so the truncation
+                # guard fires when total > what we got.
+                clean_exit = True
                 break
 
             item = items[0]
@@ -159,6 +162,7 @@ class OracleHCMScraper(BaseScraper):
             req_list = item.get("requisitionList", [])
 
             if not req_list:
+                clean_exit = True
                 break
 
             for req in req_list:

@@ -125,6 +125,9 @@ class SchoolSpringScraper(BaseScraper):
             jobs_list = value.get("jobsList", [])
 
             if not jobs_list:
+                # Empty page = end of results. Clean exit so the truncation
+                # guard fires when total > what we got.
+                clean_exit = True
                 break
 
             for job in jobs_list:
