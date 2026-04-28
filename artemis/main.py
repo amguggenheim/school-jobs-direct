@@ -109,11 +109,14 @@ def _record_source_run(district_name: str, scraper: str, *,
                        district_name, scraper, exc)
 
 
-def _check_domain_reachable(district_name: str, website_url: str) -> None:
-    """HEAD the district's website with a short timeout. Logs a warning if
-    unreachable. Never aborts — Artemis runs anyway."""
+def _check_domain_reachable(district_name: str, website_url: str) -> bool:
+    """HEAD the district's website with a short timeout.
+
+    Returns True if reachable, False otherwise. Never raises.
+    Logs a warning on failure so operators can spot stale CSV rows.
+    """
     if not website_url:
-        return
+        return False
     try:
         import requests as _req
         url = website_url if website_url.startswith(("http://", "https://")) else f"https://{website_url}"
@@ -124,12 +127,63 @@ def _check_domain_reachable(district_name: str, website_url: str) -> None:
                 "return zero. Check CSV for stale domain.",
                 district_name, resp.status_code,
             )
+            return False
+        return True
     except Exception as exc:
         logger.warning(
             "[%s] website_url unreachable (%s) — Artemis run will likely "
             "return zero. Check CSV for stale domain.",
             district_name, type(exc).__name__,
         )
+        return False
+
+
+def _try_auto_correct_domain(district: dict) -> bool:
+    """When a district's CSV website_url is dead, run discover_district() to
+    find the real domain. If found, swap it into the district dict in place
+    (for THIS run only — admin reviews and decides whether to write to CSV).
+
+    Returns True if the swap happened, False otherwise. Never raises —
+    discovery failure leaves the original (dead) domain alone.
+    """
+    name = district.get("name") or district.get("district") or ""
+    old_website = district.get("website_url", "")
+    old_domain = district.get("domain", "")
+    try:
+        # Late import — discover_district is a heavy dependency we only want
+        # to load when a domain has actually died.
+        from scripts.discover_district import discover_district as _dd
+        result = _dd(name)
+    except Exception as exc:
+        logger.warning(
+            "[%s] auto-domain discovery failed (%s) — using stale CSV domain",
+            name, type(exc).__name__,
+        )
+        return False
+
+    new_website = (result or {}).get("website_url", "")
+    new_domain = (result or {}).get("domain", "")
+    if not new_website or new_website == old_website:
+        return False
+
+    # Verify the new domain is actually reachable before swapping. Otherwise
+    # we'd just be trading one dead URL for another.
+    if not _check_domain_reachable(f"{name}/auto-discover", new_website):
+        logger.warning(
+            "[%s] auto-domain discovered %s but it's also unreachable — keeping CSV",
+            name, new_website,
+        )
+        return False
+
+    logger.warning(
+        "[%s] CSV domain %s dead → auto-discovered %s for THIS run "
+        "(CSV not written; review in admin)",
+        name, old_domain or old_website, new_domain or new_website,
+    )
+    district["website_url"] = new_website
+    if new_domain:
+        district["domain"] = new_domain
+    return True
 
 
 def _run_scout(district_name: str, scraper: str, fn, *args, **kwargs):
@@ -372,9 +426,12 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
         logger.info("DRY RUN [%s] — would run scrapers: %s", name, ", ".join(scrapers))
         return {s: {"downloaded": 0, "errors": 0, "best_score": 0} for s in scrapers}
 
-    # Domain reachability sniff — non-blocking; just logs a warning if the
-    # district website itself is dead so operators can spot stale CSV rows.
-    _check_domain_reachable(name, d.get("website_url", ""))
+    # Domain reachability sniff. If the CSV website_url is dead, try to
+    # auto-correct via discover_district before scouting (so the run uses
+    # a working domain instead of returning zero). Swap is in-memory only —
+    # CSV is not auto-written.
+    if not _check_domain_reachable(name, d.get("website_url", "")):
+        _try_auto_correct_domain(d)
 
     # Filter out admin-disabled scrapers up front so the per-scraper blocks
     # don't have to repeat the check.

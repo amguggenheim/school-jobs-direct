@@ -552,13 +552,45 @@ def _edlio_pdf_links(page_html: str, session: requests.Session) -> list[dict]:
     return found
 
 
-def _collect_pdf_links(html: str, base_url: str) -> list[dict]:
-    """Return all absolute PDF link dicts from a page: {url, title}.
+def _extract_page_context(html: str, base_url: str) -> str:
+    """Extract a short text snippet describing what the parent page is about.
+
+    Pulls the <title> tag and the URL path slug. The result is fed into
+    candidate `snippet` fields so the scorer has signal for PDFs whose own
+    titles are opaque (e.g. Westminster's "Educational Support Personnel"
+    sitting at `/fs/resource-manager/view/{uuid}` on a /salary-schedules
+    page — the title alone fails the relevance gate, but the page context
+    "Salary Schedules" rescues it).
+    """
+    parts: list[str] = []
+    try:
+        soup = BeautifulSoup(html, "html.parser")
+        if soup.title and soup.title.string:
+            parts.append(soup.title.string.strip())
+    except Exception:
+        pass
+    # URL path slug — e.g. /departments/financialservices/salary-schedules → "salary schedules"
+    try:
+        path = urllib.parse.urlparse(base_url).path or ""
+        slug = path.replace("-", " ").replace("_", " ").replace("/", " ").strip()
+        if slug:
+            parts.append(slug)
+    except Exception:
+        pass
+    return " | ".join(p for p in parts if p)[:300]
+
+
+def _collect_pdf_links(html: str, base_url: str, parent_context: str = "") -> list[dict]:
+    """Return all absolute PDF link dicts from a page: {url, title, snippet}.
 
     No salary pre-filter here — the scorer in run() handles filtering.
     Returning the link text as 'title' lets the scorer pick up phrases like
     "Staff Pay Schedules" on a generic URL (/files/document.pdf) that would
     score zero on URL keywords alone.
+
+    `parent_context` is the page context (title + URL slug) — fed into each
+    candidate's `snippet` field so the scorer can rescue opaque-URL PDFs
+    whose own titles lack salary keywords but sit on an obviously-salary page.
     """
     soup = BeautifulSoup(html, "html.parser")
     found = []
@@ -566,7 +598,11 @@ def _collect_pdf_links(html: str, base_url: str) -> list[dict]:
         href = tag["href"].strip()
         abs_href = urllib.parse.urljoin(base_url, href)
         if _is_pdf_link(abs_href):
-            found.append({"url": abs_href, "title": tag.get_text(strip=True)})
+            found.append({
+                "url": abs_href,
+                "title": tag.get_text(strip=True),
+                "snippet": parent_context,
+            })
     return found
 
 
@@ -599,12 +635,17 @@ def discover(
         candidates = []
         hr_html = _fetch_html(hr_salary_url, session)
         if hr_html:
+            # Capture page title + URL slug as context — fed into each
+            # candidate's snippet so opaque-URL PDFs (Westminster-style
+            # `/fs/resource-manager/view/{uuid}`) inherit the salary-page
+            # signal and pass the scorer's relevance gate.
+            page_ctx = _extract_page_context(hr_html, hr_salary_url)
             # Collect PDFs from salary page
-            for item in _collect_pdf_links(hr_html, hr_salary_url):
+            for item in _collect_pdf_links(hr_html, hr_salary_url, parent_context=page_ctx):
                 candidates.append({
                     "url": item["url"],
                     "title": item["title"],
-                    "snippet": "",
+                    "snippet": item.get("snippet", ""),
                     "source": "direct",
                     "year": _extract_year(item["url"]),
                     "filename": item["title"],
@@ -614,11 +655,12 @@ def discover(
                 logger.info("[%s] HR/salary page is Finalsite, rendering with Playwright", district)
                 rendered = _render_with_playwright(hr_salary_url)
                 if rendered:
-                    for item in _collect_pdf_links(rendered, hr_salary_url):
+                    rendered_ctx = _extract_page_context(rendered, hr_salary_url) or page_ctx
+                    for item in _collect_pdf_links(rendered, hr_salary_url, parent_context=rendered_ctx):
                         candidates.append({
                             "url": item["url"],
                             "title": item["title"],
-                            "snippet": "",
+                            "snippet": item.get("snippet", ""),
                             "source": "direct",
                             "year": _extract_year(item["url"]),
                             "filename": item["title"],
@@ -672,12 +714,18 @@ def discover(
 
     logger.info("[%s] Direct discover: %d HR pages found", district, len(hr_links))
 
-    pdf_links: dict[str, str] = {}
+    # url -> {"title": str, "snippet": str (parent page context)}
+    # Carrying snippet through dedup lets opaque-URL PDFs inherit the
+    # signal of the page they were found on (e.g. PDFs found on a
+    # /salary-schedules page get "Salary Schedules" as snippet, which
+    # is enough to clear the scorer's relevance gate).
+    pdf_links: dict[str, dict] = {}
     html_candidates: list[dict] = []
     seen_html_urls: set[str] = set()
 
-    for item in _collect_pdf_links(html, effective_url):
-        pdf_links.setdefault(item["url"], item["title"])
+    home_ctx = _extract_page_context(html, effective_url)
+    for item in _collect_pdf_links(html, effective_url, parent_context=home_ctx):
+        pdf_links.setdefault(item["url"], {"title": item["title"], "snippet": item.get("snippet", "")})
 
     visited: set[str] = {effective_url, website_url}
     for hr_url in hr_links:
@@ -691,11 +739,12 @@ def discover(
             continue
         visited.add(hr_url)
         logger.info("[%s] >>> Crawling HR page: %s", district, hr_url[:80])
+        hr_ctx = _extract_page_context(hr_html, hr_url)
         # Snapshot pdf_links count BEFORE this page's processing so the Finalsite
         # fallback can tell whether *this* page (vs an earlier one) yielded zero.
         pdf_links_before = len(pdf_links)
-        for item in _collect_pdf_links(hr_html, hr_url):
-            pdf_links.setdefault(item["url"], item["title"])
+        for item in _collect_pdf_links(hr_html, hr_url, parent_context=hr_ctx):
+            pdf_links.setdefault(item["url"], {"title": item["title"], "snippet": item.get("snippet", "")})
 
         # If THIS page added no PDFs and appears JS-heavy (Finalsite), try Playwright
         if len(pdf_links) == pdf_links_before and (
@@ -705,8 +754,9 @@ def discover(
                         district, hr_url[:80])
             rendered = _render_with_playwright(hr_url)
             if rendered:
-                for item in _collect_pdf_links(rendered, hr_url):
-                    pdf_links.setdefault(item["url"], item["title"])
+                rendered_ctx = _extract_page_context(rendered, hr_url) or hr_ctx
+                for item in _collect_pdf_links(rendered, hr_url, parent_context=rendered_ctx):
+                    pdf_links.setdefault(item["url"], {"title": item["title"], "snippet": item.get("snippet", "")})
 
         hr_soup = BeautifulSoup(hr_html, "html.parser")
         for tag in hr_soup.find_all("a", href=True):
@@ -732,17 +782,19 @@ def discover(
 
                 time.sleep(DIRECT_DELAY_S)
                 sub_html = _fetch_html(sub_href, session)
-                collected = _collect_pdf_links(sub_html, sub_href) if sub_html else []
+                sub_ctx = _extract_page_context(sub_html, sub_href) if sub_html else ""
+                collected = _collect_pdf_links(sub_html, sub_href, parent_context=sub_ctx) if sub_html else []
                 if not collected:
                     # Try Playwright if standard fetch yields no PDFs
                     logger.debug("[%s] No PDFs on %s, trying Playwright...", district, sub_href[:80])
                     rendered = _render_with_playwright(sub_href)
                     if rendered:
                         sub_html = rendered
-                        collected = _collect_pdf_links(sub_html, sub_href)
+                        sub_ctx = _extract_page_context(sub_html, sub_href) or sub_ctx
+                        collected = _collect_pdf_links(sub_html, sub_href, parent_context=sub_ctx)
                         logger.info("[%s] Playwright found %d PDFs on: %s", district, len(collected), sub_href[:80])
                 for item in collected:
-                    pdf_links.setdefault(item["url"], item["title"])
+                    pdf_links.setdefault(item["url"], {"title": item["title"], "snippet": item.get("snippet", "")})
 
                 # Level 3: follow salary links one level deeper.
                 # Parse + iterate ONCE per sub-page (not once per PDF found).
@@ -771,41 +823,52 @@ def discover(
                             time.sleep(DIRECT_DELAY_S)
                             deep_html = _fetch_html(deep_href, session)
                             if deep_html:
-                                for deep_item in _collect_pdf_links(deep_html, deep_href):
-                                    pdf_links.setdefault(deep_item["url"], deep_item["title"])
+                                deep_ctx = _extract_page_context(deep_html, deep_href)
+                                for deep_item in _collect_pdf_links(deep_html, deep_href, parent_context=deep_ctx):
+                                    pdf_links.setdefault(
+                                        deep_item["url"],
+                                        {"title": deep_item["title"], "snippet": deep_item.get("snippet", "")},
+                                    )
                             visited.add(deep_href)
                 visited.add(sub_href)
 
     edlio_links = _edlio_pdf_links(html, session)
     for item in edlio_links:
-        pdf_links.setdefault(item["url"], item.get("title", ""))
+        pdf_links.setdefault(
+            item["url"],
+            {"title": item.get("title", ""), "snippet": item.get("snippet", "")},
+        )
 
     # Sitemap.xml — finds PDFs buried 4-5 levels deep that the crawl misses
     sitemap_links = _parse_sitemap(website_url, session, district)
     for item in sitemap_links:
         url = item["url"]
         if _is_pdf_link(url):
-            pdf_links.setdefault(url, item.get("title", ""))
+            pdf_links.setdefault(url, {"title": item.get("title", ""), "snippet": ""})
         elif url not in seen_html_urls:
             # HTML salary page from sitemap — crawl it for PDFs
             time.sleep(DIRECT_DELAY_S)
             page_html = _fetch_html(url, session)
             if page_html:
-                for pitem in _collect_pdf_links(page_html, url):
-                    pdf_links.setdefault(pitem["url"], pitem["title"])
+                page_ctx = _extract_page_context(page_html, url)
+                for pitem in _collect_pdf_links(page_html, url, parent_context=page_ctx):
+                    pdf_links.setdefault(
+                        pitem["url"],
+                        {"title": pitem["title"], "snippet": pitem.get("snippet", "")},
+                    )
             seen_html_urls.add(url)
 
     logger.info("[%s] Direct discover: %d PDF links + %d HTML pages found",
                 district, len(pdf_links), len(html_candidates))
     candidates = []
-    for url, title in pdf_links.items():
+    for url, info in pdf_links.items():
         year_str = _extract_year(url)
         path = urllib.parse.urlparse(url).path
         filename = path.split("/")[-1] if path else ""
         candidates.append({
             "url": url,
-            "title": title,
-            "snippet": "",
+            "title": info.get("title", ""),
+            "snippet": info.get("snippet", ""),
             "source": "direct",
             "year": year_str,
             "filename": filename,
