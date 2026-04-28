@@ -25,62 +25,95 @@ def _get_app():
 
 
 def send_subscriber_emails() -> None:
-    """Send email notifications to active subscribers with matching jobs."""
+    """Send email notifications to active subscribers with matching jobs.
+
+    Always records one row in `email_send_runs` per invocation — this is the
+    signal the dead-man's switch reads to detect a silently-broken cron.
+    """
     app = _get_app()
+    started_at = datetime.now(timezone.utc)
+    subscribers_total = 0
+    sent = 0
+    failed = 0
+    error_message = ""
+
     try:
-        subscribers = app.db.get_active_subscribers()
-    except Exception as exc:
-        logger.error("Could not load subscribers: %s", exc)
-        return
-
-    if not subscribers:
-        logger.info("No active subscribers to notify.")
-        return
-
-    # Suppress alerts for the admin's own email — they read everything via
-    # Slack already and don't want a duplicate inbox copy. Case-insensitive
-    # because Brevo and signup forms normalize differently.
-    admin_email = (os.environ.get("ADMIN_EMAIL") or "").strip().lower()
-    if admin_email:
-        before = len(subscribers)
-        subscribers = [s for s in subscribers
-                       if (s.get("email") or "").strip().lower() != admin_email]
-        suppressed = before - len(subscribers)
-        if suppressed:
-            logger.info("Suppressed %d ADMIN_EMAIL subscriber(s) from daily blast.", suppressed)
-
-    # Pre-fetch CO district names so "All Districts" subscribers get CO-only jobs
-    from web.routes.jobs import _CO_REGIONS
-    all_districts = app.db.get_districts(active_only=True)
-    co_names = [d["name"] for d in all_districts if d.get("region", "") in _CO_REGIONS]
-
-    for sub in subscribers:
         try:
-            # Scope to Colorado districts when subscriber selected "All Districts"
-            if not sub.get("districts"):
-                sub = dict(sub)
-                sub["districts"] = co_names
-            matching_jobs = app.db.get_jobs_for_subscriber(sub)
-
-            if not matching_jobs:
-                continue
-
-            email_addr = sub["email"]
-            token = sub.get("unsubscribe_token", "")
-            unsub_link = f"{app.BASE_URL}/api/unsubscribe?email={quote(email_addr)}&token={quote(token)}"
-
-            html_body = app._build_email_html(
-                title="Your Job Listings",
-                intro="Here are today's job listings matching your alert.",
-                jobs=matching_jobs,
-                unsub_link=unsub_link,
-            )
-
-            subject = f"OneBoard \u2014 {len(matching_jobs)} new job listings"
-            if _brevo_send(email_addr, subject, html_body):
-                logger.info("Sent notification email to %s (%d jobs).", email_addr, len(matching_jobs))
+            subscribers = app.db.get_active_subscribers()
         except Exception as exc:
-            logger.error("Failed to send email to %s: %s", sub.get("email"), exc)
+            error_message = f"get_active_subscribers failed: {exc}"
+            logger.error("Could not load subscribers: %s", exc)
+            return
+
+        if not subscribers:
+            logger.info("No active subscribers to notify.")
+            return
+
+        # Suppress alerts for the admin's own email — they read everything via
+        # Slack already and don't want a duplicate inbox copy. Case-insensitive
+        # because Brevo and signup forms normalize differently.
+        admin_email = (os.environ.get("ADMIN_EMAIL") or "").strip().lower()
+        if admin_email:
+            before = len(subscribers)
+            subscribers = [s for s in subscribers
+                           if (s.get("email") or "").strip().lower() != admin_email]
+            suppressed = before - len(subscribers)
+            if suppressed:
+                logger.info("Suppressed %d ADMIN_EMAIL subscriber(s) from daily blast.", suppressed)
+
+        subscribers_total = len(subscribers)
+
+        # Pre-fetch CO district names so "All Districts" subscribers get CO-only jobs
+        from web.routes.jobs import _CO_REGIONS
+        all_districts = app.db.get_districts(active_only=True)
+        co_names = [d["name"] for d in all_districts if d.get("region", "") in _CO_REGIONS]
+
+        for sub in subscribers:
+            try:
+                # Scope to Colorado districts when subscriber selected "All Districts"
+                if not sub.get("districts"):
+                    sub = dict(sub)
+                    sub["districts"] = co_names
+                matching_jobs = app.db.get_jobs_for_subscriber(sub)
+
+                if not matching_jobs:
+                    continue
+
+                email_addr = sub["email"]
+                token = sub.get("unsubscribe_token", "")
+                unsub_link = f"{app.BASE_URL}/api/unsubscribe?email={quote(email_addr)}&token={quote(token)}"
+
+                html_body = app._build_email_html(
+                    title="Your Job Listings",
+                    intro="Here are today's job listings matching your alert.",
+                    jobs=matching_jobs,
+                    unsub_link=unsub_link,
+                )
+
+                subject = f"OneBoard \u2014 {len(matching_jobs)} new job listings"
+                if _brevo_send(email_addr, subject, html_body):
+                    sent += 1
+                    logger.info("Sent notification email to %s (%d jobs).", email_addr, len(matching_jobs))
+                else:
+                    failed += 1
+            except Exception as exc:
+                failed += 1
+                logger.error("Failed to send email to %s: %s", sub.get("email"), exc)
+    finally:
+        try:
+            app.db.record_email_send_run(
+                job_name="subscriber_alerts",
+                run_started_at=started_at,
+                run_finished_at=datetime.now(timezone.utc),
+                subscribers_total=subscribers_total,
+                emails_sent=sent,
+                emails_failed=failed,
+                error_message=error_message,
+            )
+        except Exception as record_exc:
+            # Never let telemetry failure mask the actual job result.
+            logger.error("Failed to record email_send_run: %s", record_exc)
+
 
 
 def _send_personal_slack_alerts() -> None:

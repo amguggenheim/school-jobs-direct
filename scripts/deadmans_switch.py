@@ -6,8 +6,9 @@ so it still fires when the main app process has crashed. Checks:
 
   1. The public /health endpoint returns 200.
   2. The most recent scrape_runs.run_time is within the staleness window.
+  3. The most recent email_send_runs.run_finished_at is within window.
 
-If either check fails, posts to SLACK_WEBHOOK_URL. Silent on success —
+If any check fails, posts to SLACK_WEBHOOK_URL. Silent on success —
 no Slack spam when everything is healthy.
 
 Schedule on Render: Cron Jobs → New Cron Job → "0 * * * *" (hourly),
@@ -26,6 +27,9 @@ import requests
 # 04:00 + 20:00 UTC → longest healthy gap is 16h. 20h gives a 4h grace
 # for slow runs before we page.
 MAX_SCRAPE_STALENESS = timedelta(hours=20)
+# Subscriber email cron runs daily at 08:30 UTC. 25h gives a 30-min grace
+# for slow runs before we page.
+MAX_EMAIL_STALENESS = timedelta(hours=25)
 HEALTH_TIMEOUT = 10
 DB_TIMEOUT = 10
 
@@ -84,8 +88,93 @@ def check_scrape_freshness() -> str | None:
     return None
 
 
+def check_email_freshness() -> str | None:
+    """Alert if subscriber-alerts email cron hasn't run in MAX_EMAIL_STALENESS.
+
+    Tolerates the email_send_runs table not yet existing (first deploy after
+    this feature) — silent in that case rather than spamming false positives.
+    """
+    db_url = os.environ.get("DATABASE_URL")
+    if not db_url:
+        return None  # already alerted by check_scrape_freshness
+    try:
+        conn = psycopg2.connect(db_url, connect_timeout=DB_TIMEOUT)
+    except Exception:
+        return None  # already alerted by check_scrape_freshness
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT to_regclass('public.email_send_runs')
+            """)
+            exists = cur.fetchone()[0]
+            if not exists:
+                # Table not migrated yet — don't false-alert.
+                return None
+            cur.execute("""
+                SELECT MAX(run_finished_at)
+                FROM email_send_runs
+                WHERE job_name = 'subscriber_alerts'
+            """)
+            row = cur.fetchone()
+    finally:
+        conn.close()
+
+    if not row or not row[0]:
+        return ":rotating_light: email_send_runs has no subscriber_alerts row — cron never ran?"
+
+    last = row[0]
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=timezone.utc)
+    age = datetime.now(timezone.utc) - last
+    if age > MAX_EMAIL_STALENESS:
+        hours = age.total_seconds() / 3600
+        return (
+            f":rotating_light: No subscriber email cron in {hours:.1f}h "
+            f"(last: {last.isoformat()}). APScheduler may be dead."
+        )
+    return None
+
+
+def check_unsubscribe_tokens() -> str | None:
+    """Alert if any active subscriber has a missing unsubscribe_token.
+
+    A subscriber with no token can't unsubscribe — the link in their email
+    would 404. CAN-SPAM exposure if not caught.
+    """
+    db_url = os.environ.get("DATABASE_URL")
+    if not db_url:
+        return None
+    try:
+        conn = psycopg2.connect(db_url, connect_timeout=DB_TIMEOUT)
+    except Exception:
+        return None
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT COUNT(*) FROM subscribers
+                WHERE active = TRUE
+                  AND (unsubscribe_token IS NULL OR unsubscribe_token = '')
+            """)
+            row = cur.fetchone()
+    finally:
+        conn.close()
+
+    broken = (row[0] if row else 0) or 0
+    if broken > 0:
+        return (
+            f":rotating_light: {broken} active subscriber(s) have no "
+            f"unsubscribe_token — their unsubscribe links will 404."
+        )
+    return None
+
+
 def main() -> int:
-    alerts = [a for a in (check_health(), check_scrape_freshness()) if a]
+    alerts = [a for a in (
+        check_health(),
+        check_scrape_freshness(),
+        check_email_freshness(),
+        check_unsubscribe_tokens(),
+    ) if a]
     if alerts:
         slack("*OneBoard dead-man's switch tripped:*\n" + "\n".join(alerts))
         for a in alerts:

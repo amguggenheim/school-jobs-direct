@@ -407,3 +407,72 @@ def test_personal_slack_exception_fires_tripwire(mock_get_app):
 
     assert mock_fire.called
     assert mock_fire.call_args.args[0] == "personal_slack_alert_failed"
+
+
+# ---------------------------------------------------------------------------
+# Tripwire telemetry — record_email_send_run is called on every invocation
+# ---------------------------------------------------------------------------
+@patch("web.services.email_cron._brevo_send", return_value=True)
+@patch("web.services.email_cron._get_app")
+def test_subscriber_emails_records_telemetry_on_success(mock_get_app, mock_send):
+    from web.services.email_cron import send_subscriber_emails
+
+    app = MagicMock()
+    app.BASE_URL = "https://oneboardk12.com"
+    app._build_email_html.return_value = "<html>jobs</html>"
+    app.db.get_active_subscribers.return_value = [
+        {"email": "a@x.com", "unsubscribe_token": "t1"},
+        {"email": "b@x.com", "unsubscribe_token": "t2"},
+    ]
+    app.db.get_jobs_for_subscriber.return_value = [{"title": "T", "district": "D"}]
+    mock_get_app.return_value = app
+
+    send_subscriber_emails()
+
+    app.db.record_email_send_run.assert_called_once()
+    kwargs = app.db.record_email_send_run.call_args.kwargs
+    assert kwargs["job_name"] == "subscriber_alerts"
+    assert kwargs["subscribers_total"] == 2
+    assert kwargs["emails_sent"] == 2
+    assert kwargs["emails_failed"] == 0
+    assert kwargs["error_message"] == ""
+
+
+@patch("web.services.email_cron._brevo_send")
+@patch("web.services.email_cron._get_app")
+def test_subscriber_emails_records_telemetry_when_db_fails(mock_get_app, mock_send):
+    from web.services.email_cron import send_subscriber_emails
+
+    app = MagicMock()
+    app.db.get_active_subscribers.side_effect = RuntimeError("boom")
+    mock_get_app.return_value = app
+
+    send_subscriber_emails()
+
+    # The telemetry write must still fire even though subscribers couldn't load.
+    app.db.record_email_send_run.assert_called_once()
+    kwargs = app.db.record_email_send_run.call_args.kwargs
+    assert kwargs["emails_sent"] == 0
+    assert kwargs["subscribers_total"] == 0
+    assert "boom" in kwargs["error_message"]
+
+
+@patch("web.services.email_cron._brevo_send", return_value=False)
+@patch("web.services.email_cron._get_app")
+def test_subscriber_emails_records_failed_count(mock_get_app, mock_send):
+    from web.services.email_cron import send_subscriber_emails
+
+    app = MagicMock()
+    app.BASE_URL = "https://oneboardk12.com"
+    app._build_email_html.return_value = "<html>jobs</html>"
+    app.db.get_active_subscribers.return_value = [
+        {"email": "a@x.com", "unsubscribe_token": "t1"},
+    ]
+    app.db.get_jobs_for_subscriber.return_value = [{"title": "T", "district": "D"}]
+    mock_get_app.return_value = app
+
+    send_subscriber_emails()
+
+    kwargs = app.db.record_email_send_run.call_args.kwargs
+    assert kwargs["emails_sent"] == 0
+    assert kwargs["emails_failed"] == 1

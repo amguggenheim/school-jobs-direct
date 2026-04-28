@@ -335,6 +335,20 @@ CREATE TABLE IF NOT EXISTS pdf_recovery_log (
 );
 CREATE INDEX IF NOT EXISTS idx_pdf_recovery_active
   ON pdf_recovery_log (district_name) WHERE cleared_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS email_send_runs (
+    id                 SERIAL PRIMARY KEY,
+    job_name           TEXT NOT NULL,
+    run_started_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    run_finished_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    duration_ms        INT NOT NULL DEFAULT 0,
+    subscribers_total  INT NOT NULL DEFAULT 0,
+    emails_sent        INT NOT NULL DEFAULT 0,
+    emails_failed      INT NOT NULL DEFAULT 0,
+    error_message      TEXT DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_email_send_runs_job_finished
+  ON email_send_runs (job_name, run_finished_at DESC);
 """
 
 # ---------------------------------------------------------------------------
@@ -2269,6 +2283,52 @@ class PostgresDB:
         with self._cursor() as cur:
             cur.execute(sql)
             return self._fetchall_dicts(cur)
+
+    # ------------------------------------------------------------------
+    # Email send runs (dead-man's switch telemetry)
+    # ------------------------------------------------------------------
+
+    def record_email_send_run(
+        self,
+        job_name: str,
+        run_started_at: datetime,
+        run_finished_at: datetime,
+        subscribers_total: int,
+        emails_sent: int,
+        emails_failed: int,
+        error_message: str = "",
+    ) -> None:
+        """Insert one row per email cron invocation.
+
+        Read by scripts/deadmans_switch.py to detect when the cron silently stops.
+        """
+        duration_ms = max(0, int((run_finished_at - run_started_at).total_seconds() * 1000))
+        sql = """
+            INSERT INTO email_send_runs
+                (job_name, run_started_at, run_finished_at, duration_ms,
+                 subscribers_total, emails_sent, emails_failed, error_message)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (
+                job_name, run_started_at, run_finished_at, duration_ms,
+                subscribers_total, emails_sent, emails_failed, error_message or "",
+            ))
+
+    def get_last_email_send_run(self, job_name: str) -> Optional[Dict[str, Any]]:
+        """Return the most-recent run row for a given job_name, or None."""
+        sql = """
+            SELECT job_name, run_started_at, run_finished_at, duration_ms,
+                   subscribers_total, emails_sent, emails_failed, error_message
+            FROM email_send_runs
+            WHERE job_name = %s
+            ORDER BY run_finished_at DESC
+            LIMIT 1;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (job_name,))
+            rows = self._fetchall_dicts(cur)
+        return rows[0] if rows else None
 
     # ------------------------------------------------------------------
     # District requests
