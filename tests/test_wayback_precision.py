@@ -72,13 +72,18 @@ class TestScoreUrl:
         s = score_url("http://district.k12.co.us/hr/mental_health_18_19.pdf", "2019")
         assert s < MIN_DOWNLOAD_SCORE, f"mental-health URL must not reach download gate, got {s}"
 
-    def test_kill_switch_beats_certified(self):
-        """A URL that is both certified AND mental-health is still rejected.
+    def test_kill_switch_softened_by_compound_positive(self):
+        """A URL with kill word + positive signals: compound-kill rescue softens
+        the kill so the URL still loses, but to MIN_DOWNLOAD_SCORE not -1000.
 
-        -1000 for 'mental' > +200 for 'certified' + +100 for 'salary'.
+        Compound rescue exists so legitimate URLs like
+        bus_driver_salary_schedule.pdf score positive. The cost is that ambiguous
+        URLs like certified_mental_salary.pdf no longer hard-kill — they just
+        score below MIN_DOWNLOAD_SCORE and never get downloaded.
         """
+        from artemis.config import MIN_DOWNLOAD_SCORE
         s = score_url("http://district.k12.co.us/certified_mental_salary.pdf", "")
-        assert s < 0, f"kill switch must dominate, got {s}"
+        assert s < MIN_DOWNLOAD_SCORE, f"compound kill must stay below download gate, got {s}"
 
     def test_year_match_adds_300(self):
         """Full-year match adds +300 on top of keyword bonuses."""

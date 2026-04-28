@@ -38,6 +38,48 @@ from artemis.config import (
 # Hard cap on concurrent CDX requests — Wayback rate-limits per IP.
 # Jitter staggers entry; this semaphore is the hard ceiling.
 _CDX_SEMAPHORE = threading.Semaphore(WAYBACK_MAX_CONCURRENT)
+
+# Batch-level backoff: when Wayback returns persistent 503s or a 403 IP block,
+# every subsequent district scrape in this batch should short-circuit instead
+# of piling on more requests. Lock guards the timestamp because the orchestrator
+# fans out scrapers across threads.
+_BATCH_BACKOFF_LOCK = threading.Lock()
+_BATCH_BACKOFF_UNTIL: float = 0.0
+_BATCH_BACKOFF_DURATION_S = 1800  # 30 minutes
+
+
+def _set_batch_backoff(reason: str) -> None:
+    """Engage the batch-level Wayback cooldown."""
+    global _BATCH_BACKOFF_UNTIL
+    with _BATCH_BACKOFF_LOCK:
+        _BATCH_BACKOFF_UNTIL = time.time() + _BATCH_BACKOFF_DURATION_S
+    logger.warning(
+        "Wayback batch backoff engaged (%s) — suppressing CDX calls for %ds",
+        reason, _BATCH_BACKOFF_DURATION_S,
+    )
+
+
+def _batch_backoff_active() -> bool:
+    """True if the batch-level Wayback cooldown is still in effect."""
+    with _BATCH_BACKOFF_LOCK:
+        return time.time() < _BATCH_BACKOFF_UNTIL
+
+
+def _batch_backoff_until() -> float:
+    with _BATCH_BACKOFF_LOCK:
+        return _BATCH_BACKOFF_UNTIL
+
+
+def was_backed_off() -> bool:
+    """Public helper for the orchestrator/UI to detect cooldown state."""
+    return _batch_backoff_active()
+
+
+def _reset_batch_backoff_for_tests() -> None:
+    """Test-only helper to clear backoff state between tests."""
+    global _BATCH_BACKOFF_UNTIL
+    with _BATCH_BACKOFF_LOCK:
+        _BATCH_BACKOFF_UNTIL = 0.0
 from artemis.utils import safe_slug
 from artemis.utils.downloader import download_pdf
 from artemis.utils.manifest import Manifest
@@ -186,9 +228,12 @@ def _cdx_fetch(
 
             if resp.status_code == 403:
                 logger.warning(
-                    "Wayback CDX 403 — IP_BLOCKED: this IP may be rate-limited "
-                    "by web.archive.org; skipping district"
+                    "Wayback CDX 403 — IP %s appears blocked at %s for url=%s. "
+                    "Try again from a different IP or wait 4-6 hours.",
+                    "local", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    CDX_API,
                 )
+                _set_batch_backoff("403 IP block")
                 return []
 
             if resp.status_code == 429:
@@ -222,6 +267,7 @@ def _cdx_fetch(
                     "Wayback CDX 503 — server still overloaded after %d retries, skipping district",
                     _MAX_CDX_ATTEMPTS,
                 )
+                _set_batch_backoff("persistent 503")
                 return []
 
             resp.raise_for_status()
@@ -252,6 +298,14 @@ def discover(district: str, domain: str) -> list[dict]:
     if not domain:
         return []
 
+    if _batch_backoff_active():
+        logger.warning(
+            "[%s] Wayback in cooldown until %s — skipping discover()",
+            district,
+            time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_batch_backoff_until())),
+        )
+        return []
+
     # Check local CDX cache first
     cached = _load_cdx_cache(domain)
     if cached is not None:
@@ -261,7 +315,7 @@ def discover(district: str, domain: str) -> list[dict]:
         all_rows: list[list[str]] = []
         resume_key: Optional[str] = None
         _page = 0
-        _MAX_CDX_PAGES = 5  # safety cap — don't chase hundreds of pages
+        _MAX_CDX_PAGES = 10  # safety cap — don't chase hundreds of pages
 
         while _page < _MAX_CDX_PAGES:
             _page += 1
@@ -286,6 +340,13 @@ def discover(district: str, domain: str) -> list[dict]:
 
             if resume_key is None or len(data_rows) < _CDX_PAGE_SIZE:
                 break
+        else:
+            # Loop exited because the page cap was hit (not a natural break).
+            logger.warning(
+                "[%s] Wayback: hit page cap (%d pages, %d rows) — archive may be "
+                "larger; consider raising _MAX_CDX_PAGES",
+                district, _MAX_CDX_PAGES, len(all_rows),
+            )
 
         _save_cdx_cache(domain, all_rows)
         logger.info("[%s] Wayback discover: %d CDX rows (cached)", district, len(all_rows))
@@ -310,7 +371,11 @@ def discover(district: str, domain: str) -> list[dict]:
             "score":   s,
         })
 
-    candidates.sort(key=lambda c: c["score"], reverse=True)
+    # Sort by score DESC, then by year DESC so ties break in favor of recency.
+    # Without the secondary key, stable sort preserves CDX-API order which is
+    # chronological — meaning ties resolve to the OLDEST documents and we'd
+    # silently keep 2004-2018 schedules over 2020-2024 ones.
+    candidates.sort(key=lambda c: (c["score"], c.get("year", "0000")), reverse=True)
     return candidates[:_MAX_DOWNLOADS_PER_DISTRICT]
 
 
@@ -334,12 +399,21 @@ def run(
     Jitter at entry staggers simultaneous CDX hits from MAX_WORKERS threads
     so no two workers collide on the first request.
     """
+    counts = {"downloaded": 0, "errors": 0, "best_score": 0}
+
+    if _batch_backoff_active():
+        logger.warning(
+            "[%s] Wayback in cooldown until %s — skipping run()",
+            district,
+            time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_batch_backoff_until())),
+        )
+        return counts
+
     # Stagger concurrent workers: uniform 3-10s jitter prevents CDX 429 bursts
     jitter = random.uniform(3, 10)
     logger.debug("[%s] Wayback: jitter %.1fs before CDX", district, jitter)
     time.sleep(jitter)
 
-    counts = {"downloaded": 0, "errors": 0, "best_score": 0}
     best_score = 0
     dest_dir = VAULT_ROOT / safe_slug(district) / "wayback"
 
@@ -347,7 +421,7 @@ def run(
     all_rows: list[list[str]] = []
     resume_key: Optional[str] = None
     _page = 0
-    _MAX_CDX_PAGES = 5  # safety cap
+    _MAX_CDX_PAGES = 10  # safety cap
 
     # Paginate through CDX results
     while _page < _MAX_CDX_PAGES:
@@ -377,6 +451,12 @@ def run(
 
         if resume_key is None or len(data_rows) < _CDX_PAGE_SIZE:
             break  # no more pages
+    else:
+        logger.warning(
+            "[%s] Wayback: hit page cap (%d pages, %d rows) — archive may be "
+            "larger; consider raising _MAX_CDX_PAGES",
+            district, _MAX_CDX_PAGES, len(all_rows),
+        )
 
     logger.info("[%s] Wayback: %d CDX results", district, len(all_rows))
 
@@ -396,8 +476,9 @@ def run(
                 district, s, MIN_DOWNLOAD_SCORE, original_url[:80],
             )
 
-    # Sort descending and cap to the top N to be polite to the Archive.
-    scored.sort(key=lambda t: t[0], reverse=True)
+    # Sort by score DESC, then by CDX timestamp DESC so ties break recent-first.
+    # row[0] is the CDX timestamp ("YYYYMMDDHHMMSS"); lexically sortable as date.
+    scored.sort(key=lambda t: (t[0], t[1][0]), reverse=True)
     candidates = scored[:_MAX_DOWNLOADS_PER_DISTRICT]
 
     logger.info(
@@ -438,12 +519,18 @@ def run(
 
 
 def _safe_name(name: str) -> str:
-    import re
     return re.sub(r"[^\w \-]", "_", name).strip()
 
 
 # ---------------------------------------------------------------------------
-# Web app shim — matches scripts/wayback_harvester.harvest_district() API
+# Web app / start_dig.py shim — thin adapter over the unified discover() path.
+#
+# Until 2026-04-27 this function had its own parallel CDX/scoring/download
+# pipeline that drifted from discover()/run() — different pagination, no year
+# filter, dead ScraperBrain branch, separate batch-backoff coverage. Auditors
+# flagged it as the largest structural risk in Artemis. Now harvest_district()
+# delegates to discover() and only owns the per-district manifest.json write
+# + the legacy return shape that scripts/start_dig.py expects.
 # ---------------------------------------------------------------------------
 
 def harvest_district(
@@ -454,26 +541,17 @@ def harvest_district(
 ) -> list[dict]:
     """Harvest Wayback Machine PDFs for one district.
 
-    Drop-in replacement for scripts/wayback_harvester.harvest_district().
-    Writes per-district manifest.json for auto-submit compatibility.
-    Returns list of manifest entry dicts.
+    Returns the list of NEW manifest entry dicts produced this run (existing
+    entries on disk are preserved when re-writing manifest.json).
 
-    Fixes applied vs. the legacy script:
-      - Uses id_/ (raw bytes) not if_/ (archived view)          [bug 2]
-      - Kill-switch scoring filters classified/mental/bus PDFs    [bug 5]
-      - Failed downloads excluded from existing_digests — retried [bug 1]
+    Each entry has the legacy schema callers depend on:
+        district, source, url, original_url, timestamp, year_hint,
+        digest, filename, score, downloaded
     """
-    import json, time as _time
-    from pathlib import Path as _Path
-
-    root = (_Path(vault_root) if vault_root else
-            _Path.home() / "Desktop" / "OneBoard_Vault")
-    safe = _safe_name(district)
-    out_dir = root / safe / "wayback"
+    root = (Path(vault_root) if vault_root else
+            Path.home() / "Desktop" / "OneBoard_Vault")
+    out_dir = root / _safe_name(district) / "wayback"
     out_dir.mkdir(parents=True, exist_ok=True)
-
-    import requests as _req
-    session = _req.Session()
 
     manifest_path = out_dir / "manifest.json"
     existing_manifest: list[dict] = []
@@ -483,65 +561,42 @@ def harvest_district(
         except Exception:
             pass
 
-    # Only deduplicate against successfully downloaded entries (bug 1 fix).
+    # Skip files we've successfully downloaded before; transient failures
+    # (downloaded=False) are intentionally retried on next run.
     existing_digests = {
         e["digest"] for e in existing_manifest
-        if e.get("downloaded") is True and "digest" in e
+        if "digest" in e and e.get("downloaded") in (True, "verify_rejected")
     }
+    existing_urls = {e.get("original_url") or e.get("url") for e in existing_manifest}
 
-    brain = None
-    try:
-        from scripts.scraper_brain import ScraperBrain
-        brain = ScraperBrain()
-    except Exception:
-        pass
+    # Unified scout — same CDX pagination, year-aware scoring, batch backoff,
+    # CDX cache, and MIN_DOWNLOAD_SCORE gate as the CLI Artemis pipeline.
+    candidates = discover(district, domain)
+    if not candidates:
+        return []
 
-    _score_fn = None
-    try:
-        from artemis.utils import scorer as _unified_scorer
-        _score_fn = lambda url, title, snip, dist, yr, dt: _unified_scorer.score(
-            url, filename=url.rsplit("/", 1)[-1].split("?")[0],
-            title=title, snippet=snip, district=dist,
-            year=yr.split("-")[0] if "-" in yr else yr,
-        )
-    except ImportError:
-        pass
-
-    logger.info("[%s] Wayback: querying CDX for domain %s", district, domain)
-    rows = _cdx_fetch(domain)           # uses global DATE_FROM / DATE_TO
-    logger.info("[%s] Wayback: %d CDX rows before scoring", district, len(rows))
-
-    if not rows or len(rows) <= 1:
-        return existing_manifest
-
-    # Skip header row, score every candidate
-    yr_str = ""
-    scored: list[tuple[int, list[str]]] = []
-    for row in rows[1:]:
-        if len(row) < 3:
-            continue
-        original_url = row[1]
-        timestamp = row[0]
-        s = score_url(original_url, yr_str)
-        if s >= MIN_DOWNLOAD_SCORE:
-            scored.append((s, row))
-
-    scored.sort(key=lambda t: t[0], reverse=True)
-    logger.info("[%s] Wayback: %d URLs scored > 0", district, len(scored))
-
+    session = requests.Session()
     new_entries: list[dict] = []
-    _rate = 1.0
 
-    for _s, row in scored:
-        timestamp, original_url, digest = row[0], row[1], row[2]
+    for cand in candidates:
+        score = cand.get("score", 0)
+        if score < MIN_DOWNLOAD_SCORE:
+            continue
+
+        wayback_url = cand["url"]  # https://web.archive.org/web/{ts}id_/{orig}
+        # Recover (timestamp, original_url) from the wayback id_ URL discover() built.
+        m = re.match(r"https?://web\.archive\.org/web/(\d{14})id_/(.*)$", wayback_url)
+        if not m:
+            continue
+        timestamp, original_url = m.group(1), m.group(2)
+        # CDX digest isn't carried through discover(); synthesize a stable key
+        # from timestamp+url so dedup across runs still works.
+        digest = f"{timestamp}:{original_url}"
         year_hint = timestamp[:4]
 
-        if digest in existing_digests:
-            logger.debug("[%s] Already have digest %s — skipping", district, digest)
+        if digest in existing_digests or original_url in existing_urls:
+            logger.debug("[%s] Already have %s — skipping", district, original_url[:80])
             continue
-
-        score = (_score_fn(original_url, "", "", district, year_hint, "any")
-                 if _score_fn else _s)
 
         url_path = original_url.split("?")[0].rstrip("/")
         raw_filename = url_path.split("/")[-1] or "document.pdf"
@@ -553,13 +608,10 @@ def harvest_district(
         dest_filename = f"{timestamp}_{safe_filename}"
         dest = out_dir / dest_filename
 
-        # Build raw Wayback download URL using id_ (original bytes, no HTML wrapper)
-        dl_url = f"https://web.archive.org/web/{timestamp}id_/{original_url}"
-
         entry: dict = {
             "district": district,
             "source": "wayback",
-            "url": original_url,        # use "url" key (not "original_url") for app.py compat
+            "url": original_url,
             "original_url": original_url,
             "timestamp": timestamp,
             "year_hint": year_hint,
@@ -576,62 +628,52 @@ def harvest_district(
             new_entries.append(entry)
             continue
 
+        # Cached-file size + magic-byte integrity check.
         if dest.exists():
-            entry["downloaded"] = True
-            new_entries.append(entry)
-            existing_digests.add(digest)
-            continue
-
-        decision = brain.should_download(original_url, raw_filename) if brain else "YES"
-        if decision == "NO":
-            logger.debug("[%s] ScraperBrain skipped %s (NO)", district, original_url[:80])
-            continue
+            size = dest.stat().st_size
+            is_pdf = False
+            if size >= 2000:
+                try:
+                    with dest.open("rb") as fh:
+                        is_pdf = fh.read(4) == b"%PDF"
+                except OSError:
+                    pass
+            if is_pdf:
+                entry["downloaded"] = True
+                new_entries.append(entry)
+                existing_digests.add(digest)
+                continue
+            logger.warning(
+                "[wayback] Rejecting cached file (size=%d, is_pdf=%s): %s",
+                size, is_pdf, dest.name,
+            )
 
         logger.info("[%s] Downloading %s (score=%d)", district, original_url, score)
         try:
-            resp = session.get(dl_url, timeout=60, stream=True)
+            resp = session.get(wayback_url, timeout=60, stream=True)
             resp.raise_for_status()
             data = resp.content
             if len(data) < 10_000 or not data.startswith(b"%PDF"):
                 logger.debug("[%s] Skipping: not a valid PDF (%d bytes)", district, len(data))
-                # Do NOT add to existing_digests — retry on next run (bug 1 fix)
                 new_entries.append(entry)
-                _time.sleep(_rate)
+                time.sleep(1.0)
                 continue
             dest.write_bytes(data)
             entry["downloaded"] = True
         except Exception as exc:
             logger.warning("[%s] Wayback download failed %s: %s", district, original_url, exc)
-            # Do NOT add to existing_digests — retry on next run (bug 1 fix)
             new_entries.append(entry)
-            _time.sleep(_rate)
+            time.sleep(1.0)
             continue
-
-        if decision == "MAYBE" and brain:
-            pdf_bytes = dest.read_bytes()
-            if not brain.verify_maybe(pdf_bytes):
-                logger.debug("[%s] ScraperBrain verify_maybe rejected %s",
-                             district, dest_filename)
-                dest.unlink(missing_ok=True)
-                entry["downloaded"] = False
-                # Do NOT add to existing_digests — retry on next run (bug 1 fix)
-                new_entries.append(entry)
-                _time.sleep(_rate)
-                continue
-
-        if brain:
-            pdf_bytes = dest.read_bytes()
-            meta = brain.extract_metadata(pdf_bytes)
-            if meta:
-                entry.update(meta)
 
         new_entries.append(entry)
         existing_digests.add(digest)
-        _time.sleep(_rate)
+        time.sleep(1.0)
 
-    all_entries = existing_manifest + new_entries
     if not dry_run:
-        manifest_path.write_text(json.dumps(all_entries, indent=2))
+        manifest_path.write_text(
+            json.dumps(existing_manifest + new_entries, indent=2)
+        )
 
     downloaded = sum(1 for e in new_entries if e.get("downloaded") is True)
     logger.info("[%s] Wayback: %d new PDFs downloaded", district, downloaded)

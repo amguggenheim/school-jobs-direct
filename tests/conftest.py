@@ -32,6 +32,24 @@ def _reset_shared_playwright_browser():
     _close_shared(BaseScraper)
 
 
+@pytest.fixture(autouse=True)
+def _reset_wayback_batch_backoff():
+    """Clear the wayback module-level cooldown before every test.
+
+    `_BATCH_BACKOFF_UNTIL` is global state. A test that mocks a 403 trip
+    leaves the cooldown engaged, and every subsequent test that calls
+    `run()` short-circuits with "Wayback in cooldown — skipping run()".
+    """
+    try:
+        from artemis.scrapers import wayback as _wb
+    except ImportError:
+        yield
+        return
+    _wb._reset_batch_backoff_for_tests()
+    yield
+    _wb._reset_batch_backoff_for_tests()
+
+
 def _close_shared(base_cls) -> None:
     browser = getattr(base_cls, "_shared_browser", None)
     if browser is None:

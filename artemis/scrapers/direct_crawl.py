@@ -22,6 +22,7 @@ from __future__ import annotations
 import logging
 import random
 import re
+import threading
 import time
 import urllib.parse
 import urllib.robotparser
@@ -58,11 +59,17 @@ _HEADERS = {
 # Edlio / SharpSchool CMS detection
 # ---------------------------------------------------------------------------
 
-# Matches embedded CDN URLs that reveal the server ID, e.g.:
+# Matches embedded CDN URLs that reveal the server ID. Edlio has migrated
+# backends multiple times; current and historic patterns include:
 #   https://cdnsm5-ss20.sharpschool.com/UserFiles/Servers/Server_3217444/
+#   https://cdn-static.edliostatic.com/UserFiles/Servers/Server_NNNN/
+#   https://[district-slug].edliostatic.com/UserFiles/Servers/Server_NNNN/
+#   https://[district-slug]-ss[NN].schoolblocks.com/UserFiles/Servers/...
 _EDLIO_CDN_RE = re.compile(
-    r"https?://(cdn[a-z0-9\-]+\.(?:sharpschool|edlio)\.(?:com|net))"
-    r"/UserFiles/Servers/Server_(\d+)/",
+    r"https?://("
+    r"(?:cdn[a-z0-9\-]*\.|[a-z0-9\-]+\.)?"
+    r"(?:sharpschool|edlio|edliostatic|schoolblocks)\.(?:com|net)"
+    r")/UserFiles/Servers/Server_(\d+)/",
     re.IGNORECASE,
 )
 
@@ -124,8 +131,21 @@ def _is_pdf_link(href: str) -> bool:
     lower = href.lower()
     if lower.endswith(".pdf"):
         return True
-    if "pdf" in urllib.parse.urlparse(href).query.lower():
-        return True
+    # Match query-string PDF indicators precisely. The previous loose
+    # `"pdf" in query` flagged URLs like `?sort=pdf_view`, `?format=pdf` (which
+    # IS a PDF endpoint), and `?ref=pdfshare` (NOT a PDF). Restrict to:
+    #   - .pdf as the value of any param (file=foo.pdf, download=x.pdf)
+    #   - format/type/output=pdf (canonical PDF-export hints)
+    #   - filename=*.pdf
+    query = urllib.parse.urlparse(href).query.lower()
+    if query:
+        params = urllib.parse.parse_qs(query)
+        for k, vs in params.items():
+            for v in vs:
+                if v.endswith(".pdf"):
+                    return True
+                if k in ("format", "type", "output", "mimetype") and v == "pdf":
+                    return True
     # Streaming PDF endpoints (Mesa County SD51 and similar CMS portals)
     if re.search(r"displayfile\.aspx", lower):
         return True
@@ -164,53 +184,197 @@ def _same_domain(url: str, base_netloc: str) -> bool:
     return netloc == base or netloc.endswith("." + bare_base)
 
 
-def _fetch_html(url: str, session: requests.Session, retries: int = 2) -> Optional[str]:
+def _fetch_html_with_url(
+    url: str, session: requests.Session, retries: int = 2
+) -> tuple[Optional[str], Optional[str]]:
+    """Fetch HTML and return (text, final_url) tuple.
+
+    final_url reflects the post-redirect URL (resp.url). Returns (None, None) on
+    final failure. Logs a WARNING (not DEBUG) when the retry loop is exhausted
+    so silently broken HR pages are visible to admins.
+    """
+    last_status: Optional[int] = None
+    last_exc_class: str = ""
     for attempt in range(retries + 1):
         try:
             resp = session.get(url, headers=_HEADERS, timeout=15)
+            last_status = getattr(resp, "status_code", None)
             resp.raise_for_status()
-            return resp.text
+            raw_final = getattr(resp, "url", None)
+            final_url = raw_final if isinstance(raw_final, str) and raw_final else url
+            return resp.text, final_url
         except Exception as exc:
+            last_exc_class = type(exc).__name__
+            # Capture status code from HTTPError if present
+            inner_resp = getattr(exc, "response", None)
+            if inner_resp is not None:
+                last_status = getattr(inner_resp, "status_code", last_status)
             if attempt < retries:
                 wait = 2 ** attempt
                 logger.debug("Direct fetch retry %d/%d after %.0fs: %s (%s)",
                              attempt + 1, retries, wait, url[:80], exc)
                 time.sleep(wait)
             else:
-                logger.debug("Direct fetch failed after %d attempts: %s", retries + 1, url[:80])
-    return None
+                logger.warning(
+                    "Direct fetch failed after %d attempts: %s (status=%s, exc=%s)",
+                    retries + 1, url[:120], last_status, last_exc_class,
+                )
+    return None, None
 
 
-def _render_with_playwright(url: str, timeout_ms: int = 15000) -> Optional[str]:
+def _fetch_html(url: str, session: requests.Session, retries: int = 2) -> Optional[str]:
+    """Backwards-compatible wrapper that returns only the HTML body."""
+    html, _ = _fetch_html_with_url(url, session, retries=retries)
+    return html
+
+
+def _detect_finalsite(url: str, html: Optional[str]) -> bool:
+    """Return True if the URL or early HTML hints at a Finalsite-rendered page."""
+    if "/fs/" in url.lower() or "finalsite" in url.lower():
+        return True
+    if html and ("data-fs-" in html[:5000].lower() or "finalsite" in html[:5000].lower()):
+        return True
+    return False
+
+
+_PW_LOCK = threading.Lock()
+_PW_INSTANCE = None  # Playwright object from sync_playwright().start()
+_PW_BROWSER = None   # Chromium browser instance
+
+
+def _get_pw_browser():
+    """Return the shared module-level Chromium instance, creating it on demand.
+
+    Spinning up Chromium per page render OOM-kills Render workers (~256MB
+    each, dozens of districts × multiple pages per district). One instance
+    per Artemis process; new contexts per page (cheap). Closed via
+    `close_pw_browser()` at end of run.
+    """
+    global _PW_INSTANCE, _PW_BROWSER
+    with _PW_LOCK:
+        if _PW_BROWSER is None:
+            if not PLAYWRIGHT_AVAILABLE:
+                return None
+            try:
+                _PW_INSTANCE = sync_playwright().start()
+                _PW_BROWSER = _PW_INSTANCE.chromium.launch(args=PLAYWRIGHT_ARGS)
+                logger.info("Artemis: Playwright Chromium singleton started")
+            except Exception as exc:
+                logger.warning("Failed to start Playwright singleton: %s", exc)
+                _PW_INSTANCE = None
+                _PW_BROWSER = None
+                return None
+        return _PW_BROWSER
+
+
+def close_pw_browser() -> None:
+    """Tear down the shared Playwright singleton. Call at end of Artemis run."""
+    global _PW_INSTANCE, _PW_BROWSER
+    with _PW_LOCK:
+        try:
+            if _PW_BROWSER is not None:
+                _PW_BROWSER.close()
+        except Exception:
+            pass
+        try:
+            if _PW_INSTANCE is not None:
+                _PW_INSTANCE.stop()
+        except Exception:
+            pass
+        _PW_BROWSER = None
+        _PW_INSTANCE = None
+
+
+def _render_with_playwright(
+    url: str,
+    timeout_ms: Optional[int] = None,
+    html_hint: Optional[str] = None,
+) -> Optional[str]:
     """Render a page with Playwright to execute JavaScript.
 
     Used for sites like Finalsite where PDFs are dynamically loaded.
     Returns rendered HTML or None on failure.
+
+    Uses a process-level Chromium singleton (see `_get_pw_browser`); each
+    call gets its own browser context + page so cookies/state don't leak
+    across districts. The browser itself stays alive until `close_pw_browser`
+    is called by the orchestrator at end of run.
+
+    Timeout selection: explicit timeout_ms wins. Otherwise Finalsite-detected
+    URLs get 30s, others get 15s. On timeout we retry once with the longer
+    Finalsite timeout (30s) and log clearly which timeout fired.
     """
     if not PLAYWRIGHT_AVAILABLE:
         logger.debug("Playwright not available, skipping JS render for %s", url[:80])
         return None
 
-    try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch(args=PLAYWRIGHT_ARGS)
-            page = browser.new_page(user_agent=random.choice(USER_AGENTS))
-            page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
-            time.sleep(1)  # Let JS load PDFs
-            html = page.content()
-            browser.close()
-            logger.debug("Playwright rendered: %s", url[:80])
-            return html
-    except Exception as exc:
-        logger.debug("Playwright render failed for %s: %s", url[:80], exc)
+    browser = _get_pw_browser()
+    if browser is None:
         return None
 
+    is_finalsite = _detect_finalsite(url, html_hint)
+    if timeout_ms is None:
+        timeout_ms = 30000 if is_finalsite else 15000
 
-_SITEMAP_SALARY_KEYWORDS = frozenset({
-    "salary", "compensation", "cba", "negotiated", "agreement", "bargaining",
-    "certified", "licensed", "teacher", "pay", "wage", "stipend", "contract",
-    "master-agreement", "step-and-lane", "pay-scale",
-})
+    def _attempt(t_ms: int) -> tuple[Optional[str], bool]:
+        """Return (html, timed_out). html=None on non-timeout failure."""
+        context = None
+        try:
+            context = browser.new_context(user_agent=random.choice(USER_AGENTS))
+            page = context.new_page()
+            page.goto(url, wait_until="domcontentloaded", timeout=t_ms)
+            time.sleep(1)  # Let JS load PDFs
+            html = page.content()
+            logger.debug("Playwright rendered (timeout=%dms): %s", t_ms, url[:80])
+            return html, False
+        except Exception as exc:
+            msg = str(exc).lower()
+            timed_out = "timeout" in msg or "timed out" in msg
+            logger.debug(
+                "Playwright render failed (timeout=%dms, timed_out=%s) for %s: %s",
+                t_ms, timed_out, url[:80], exc,
+            )
+            return None, timed_out
+        finally:
+            # Always close the context — keeps the browser process alive but
+            # frees the page's tab/RAM. Without this we'd accumulate contexts
+            # across the run.
+            if context is not None:
+                try:
+                    context.close()
+                except Exception:
+                    pass
+
+    html, timed_out = _attempt(timeout_ms)
+    if html is not None:
+        return html
+
+    # Retry once with 30s timeout when first attempt timed out at <30s
+    if timed_out and timeout_ms < 30000:
+        logger.info(
+            "Playwright %dms timeout fired, retrying at 30000ms: %s",
+            timeout_ms, url[:80],
+        )
+        html, _ = _attempt(30000)
+        if html is not None:
+            return html
+    return None
+
+
+# Inherit the canonical relevance vocabulary from the scorer so the two
+# stay in lock-step. URL-form variants (hyphens instead of underscores)
+# are added for sitemap-specific matching since site URLs use kebab-case.
+def _build_sitemap_keywords() -> frozenset[str]:
+    from artemis.utils.scorer import _RELEVANCE_KEYWORDS
+    keywords = set(_RELEVANCE_KEYWORDS)
+    # Add hyphenated URL-form variants of any underscore-form term
+    for kw in list(keywords):
+        if "_" in kw:
+            keywords.add(kw.replace("_", "-"))
+    return frozenset(keywords)
+
+
+_SITEMAP_SALARY_KEYWORDS = _build_sitemap_keywords()
 
 
 def _parse_sitemap(website_url: str, session: requests.Session,
@@ -244,12 +408,20 @@ def _parse_sitemap(website_url: str, session: requests.Session,
         child_sitemaps = [u for u in loc_urls if u.endswith(".xml")]
         regular_urls = [u for u in loc_urls if not u.endswith(".xml")]
 
-        # Check child sitemaps for HR-related ones
+        # Check child sitemaps for HR-related ones. The previous bare "hr"
+        # match hit chronology/chronicle/hours; "file" hit profile/filed;
+        # "page" hit nearly every child sitemap. Use anchored variants so the
+        # filter actually narrows the search rather than letting almost
+        # everything through.
+        _SITEMAP_CHILD_KEYWORDS = (
+            "/hr.", "/hr-", "/hr/", "_hr.", "_hr-",
+            "human-resources", "humanresources",
+            "salary", "staff/", "/staff-", "_staff.",
+            "employ", "department",
+        )
         for child_url in child_sitemaps:
             child_lower = child_url.lower()
-            if any(kw in child_lower for kw in ("hr", "human", "salary", "staff",
-                                                  "employ", "department", "page",
-                                                  "post", "document", "file")):
+            if any(kw in child_lower for kw in _SITEMAP_CHILD_KEYWORDS):
                 child_xml = _fetch_html(child_url, session, retries=1)
                 if child_xml:
                     regular_urls.extend(
@@ -283,6 +455,58 @@ def _parse_sitemap(website_url: str, session: requests.Session,
     return found
 
 
+_EDLIO_SITEMAP_KEYWORDS = (
+    "salary", "cba", "compensation", "teacher", "certified", "licensed",
+    "negotiated", "agreement", "bargaining", "stipend", "wage", "pay",
+    "contract",
+)
+
+
+def _edlio_sitemap_probe_paths(
+    cdn_host: str, session: requests.Session, _cache: dict
+) -> Optional[list[str]]:
+    """Try the CDN's sitemap.xml first; return matching probe paths or None.
+
+    Returns a list of subpath strings (relative to base) if the sitemap is
+    available and contains salary-keyword URLs. Returns None if sitemap is
+    unavailable or yields nothing — caller should fall back to the hardcoded
+    list. Cached per-cdn_host in _cache for the duration of the run.
+    """
+    if cdn_host in _cache:
+        return _cache[cdn_host]
+
+    sitemap_url = f"https://{cdn_host}/sitemap.xml"
+    xml = _fetch_html(sitemap_url, session, retries=1)
+    if not xml:
+        _cache[cdn_host] = None
+        return None
+
+    locs = re.findall(r"<loc>\s*(.*?)\s*</loc>", xml, re.IGNORECASE)
+    matches: list[str] = []
+    for loc in locs:
+        loc_lower = loc.lower()
+        if not any(kw in loc_lower for kw in _EDLIO_SITEMAP_KEYWORDS):
+            continue
+        # Convert absolute URL on this CDN back into a probe subpath
+        parsed = urllib.parse.urlparse(loc)
+        if cdn_host.lower() not in parsed.netloc.lower():
+            continue
+        path = parsed.path
+        m = re.search(r"/UserFiles/Servers/Server_\d+/(.+)", path)
+        if m:
+            sub = m.group(1)
+            # Trim to a directory if it looks like a file
+            if "." in sub.rsplit("/", 1)[-1]:
+                sub = sub.rsplit("/", 1)[0] + "/"
+            elif not sub.endswith("/"):
+                sub = sub + "/"
+            if sub and sub not in matches:
+                matches.append(sub)
+
+    _cache[cdn_host] = matches if matches else None
+    return _cache[cdn_host]
+
+
 def _edlio_pdf_links(page_html: str, session: requests.Session) -> list[dict]:
     """Detect Edlio/SharpSchool CMS and crawl CDN UserFiles paths directly.
 
@@ -304,8 +528,18 @@ def _edlio_pdf_links(page_html: str, session: requests.Session) -> list[dict]:
     base = f"https://{cdn_host}/UserFiles/Servers/Server_{server_id}/"
     logger.info("Edlio CDN detected: %s  Server_%s", cdn_host, server_id)
 
+    # Try sitemap-derived probe paths first; fall back to hardcoded list
+    if not hasattr(_edlio_pdf_links, "_sitemap_cache"):
+        _edlio_pdf_links._sitemap_cache = {}  # type: ignore[attr-defined]
+    sitemap_subs = _edlio_sitemap_probe_paths(
+        cdn_host, session, _edlio_pdf_links._sitemap_cache,  # type: ignore[attr-defined]
+    )
+    probe_subs = sitemap_subs if sitemap_subs else _EDLIO_SALARY_DIRS
+    if sitemap_subs:
+        logger.info("Edlio CDN sitemap.xml: using %d derived paths", len(sitemap_subs))
+
     found: list[dict] = []
-    for subpath in _EDLIO_SALARY_DIRS:
+    for subpath in probe_subs:
         url = base + subpath
         html = _fetch_html(url, session)
         if not html:
@@ -399,26 +633,42 @@ def discover(
     else:
         website_url_to_crawl = website_url
 
-    html = _fetch_html(website_url_to_crawl, session)
+    html, final_url = _fetch_html_with_url(website_url_to_crawl, session)
     if not html:
         logger.debug("[%s] Direct discover: could not fetch home page", district)
         return []
 
+    # Honor cross-domain redirects (district migrated, e.g. westminsterpublicschools.org → wps.org)
+    effective_url = final_url or website_url_to_crawl
+    requested_netloc = urllib.parse.urlparse(website_url_to_crawl).netloc.lower()
+    final_netloc = urllib.parse.urlparse(effective_url).netloc.lower()
+    if final_netloc and requested_netloc and final_netloc != requested_netloc:
+        # Same registrable domain (just www. ↔ apex)?  Don't warn.
+        bare_req = requested_netloc[4:] if requested_netloc.startswith("www.") else requested_netloc
+        bare_fin = final_netloc[4:] if final_netloc.startswith("www.") else final_netloc
+        if bare_req != bare_fin:
+            logger.warning(
+                "[%s] Domain migration detected: %s → %s (CSV may be stale)",
+                district, requested_netloc, final_netloc,
+            )
+
     soup = BeautifulSoup(html, "html.parser")
-    parsed_base = urllib.parse.urlparse(website_url_to_crawl)
+    parsed_base = urllib.parse.urlparse(effective_url)
 
     hr_links: list[str] = []
     for tag in soup.find_all("a", href=True):
         href = tag["href"].strip()
         text = tag.get_text(strip=True)
-        abs_href = urllib.parse.urljoin(website_url, href)
+        abs_href = urllib.parse.urljoin(effective_url, href)
         if abs_href.startswith("http") and _is_hr_link(abs_href, text):
             hr_links.append(abs_href)
 
-    hr_links = list({
-        l for l in hr_links
-        if _same_domain(l, parsed_base.netloc)
-    })[:10]
+    # `dict.fromkeys` preserves first-seen order so the cap-at-10 is deterministic
+    # across runs. Set comprehension here loses iteration order, which made the
+    # same district dig different sub-trees on consecutive runs.
+    hr_links = list(dict.fromkeys(
+        l for l in hr_links if _same_domain(l, parsed_base.netloc)
+    ))[:10]
 
     logger.info("[%s] Direct discover: %d HR pages found", district, len(hr_links))
 
@@ -426,12 +676,12 @@ def discover(
     html_candidates: list[dict] = []
     seen_html_urls: set[str] = set()
 
-    for item in _collect_pdf_links(html, website_url):
+    for item in _collect_pdf_links(html, effective_url):
         pdf_links.setdefault(item["url"], item["title"])
 
-    visited: set[str] = {website_url}
+    visited: set[str] = {effective_url, website_url}
     for hr_url in hr_links:
-        if not _robots_allows(website_url, urllib.parse.urlparse(hr_url).path):
+        if not _robots_allows(effective_url, urllib.parse.urlparse(hr_url).path):
             logger.debug("[%s] robots.txt blocked: %s", district, hr_url)
             continue
         time.sleep(DIRECT_DELAY_S)
@@ -441,11 +691,16 @@ def discover(
             continue
         visited.add(hr_url)
         logger.info("[%s] >>> Crawling HR page: %s", district, hr_url[:80])
+        # Snapshot pdf_links count BEFORE this page's processing so the Finalsite
+        # fallback can tell whether *this* page (vs an earlier one) yielded zero.
+        pdf_links_before = len(pdf_links)
         for item in _collect_pdf_links(hr_html, hr_url):
             pdf_links.setdefault(item["url"], item["title"])
 
-        # If no PDFs found and page appears JS-heavy (Finalsite indicator), try Playwright
-        if not pdf_links and ("finalsite" in hr_html.lower() or "resources.finalsite.net" in hr_html.lower()):
+        # If THIS page added no PDFs and appears JS-heavy (Finalsite), try Playwright
+        if len(pdf_links) == pdf_links_before and (
+            "finalsite" in hr_html.lower() or "resources.finalsite.net" in hr_html.lower()
+        ):
             logger.info("[%s] Finalsite CMS detected in HR page, rendering with Playwright: %s",
                         district, hr_url[:80])
             rendered = _render_with_playwright(hr_url)
@@ -488,7 +743,10 @@ def discover(
                         logger.info("[%s] Playwright found %d PDFs on: %s", district, len(collected), sub_href[:80])
                 for item in collected:
                     pdf_links.setdefault(item["url"], item["title"])
-                    # Level 3: follow salary links one level deeper
+
+                # Level 3: follow salary links one level deeper.
+                # Parse + iterate ONCE per sub-page (not once per PDF found).
+                if sub_html:
                     sub_soup = BeautifulSoup(sub_html, "html.parser")
                     for deep_tag in sub_soup.find_all("a", href=True):
                         deep_href = urllib.parse.urljoin(sub_href, deep_tag["href"].strip())
@@ -513,8 +771,8 @@ def discover(
                             time.sleep(DIRECT_DELAY_S)
                             deep_html = _fetch_html(deep_href, session)
                             if deep_html:
-                                for item in _collect_pdf_links(deep_html, deep_href):
-                                    pdf_links.setdefault(item["url"], item["title"])
+                                for deep_item in _collect_pdf_links(deep_html, deep_href):
+                                    pdf_links.setdefault(deep_item["url"], deep_item["title"])
                             visited.add(deep_href)
                 visited.add(sub_href)
 

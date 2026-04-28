@@ -341,7 +341,7 @@ python3 -m artemis.main --dry-run
 
 Phases: scout (per scraper) → score (unified) → download (highest first).
 
-Scrapers (`artemis/scrapers/`): `direct_crawl` (3-tier crawl + Playwright + sitemap + Edlio CDN), `boarddocs`, `boardbook`, `ddg_search`, `bing_search`, `google_search`, `wayback`, `nctq`.
+Scrapers (`artemis/scrapers/`): `direct_crawl` (3-tier crawl + Playwright + sitemap + Edlio CDN), `boarddocs`, `boardbook`, `ddg_search`, `bing_search`, `wayback`, `nctq`. (Google Custom Search scraper was retired — produced 0 files in production.)
 
 Direct crawl CMS support: Finalsite (`/fs/resource-manager/view/{uuid}`, no `.pdf` ext, Playwright fallback), Edlio/SharpSchool (CDN at `cdnsm5-ss*.sharpschool.com`, probes 19 known salary subdirs), Schoolblocks (standard), custom (3-tier: homepage → HR → salary → deep).
 
@@ -371,3 +371,5 @@ OneBoard_Vault/
 `python3 reorg.py --dry-run` → preview, then `python3 reorg.py` to organize. Reads PDF content for opaque-UUID classification.
 
 District registry: `data/colorado_districts.csv`. `hr_salary_url` column lets direct scraper skip discovery — only set when verified.
+
+`scripts/discover_district.py` — auto-domain acquisition tool. Outputs domain, board portal URL, salary schedule URL, AND CBA URL — these are often separate pages on a district site (BVSD combines them; many districts have `/staff/master-agreement` for CBA and `/staff/salary-schedules` for salary on different pages). Confidence: `high` = domain + portal + salary + CBA all populated; `medium` = domain + at least one of {salary, CBA, portal}; `low` = domain only; `none` = no domain. Combined-page detection: if a single page contains both salary and CBA signals, both fields point to it. Run: `python -m scripts.discover_district "District Name"` or `--file inputs.txt`.

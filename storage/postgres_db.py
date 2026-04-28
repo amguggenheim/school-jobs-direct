@@ -528,6 +528,29 @@ class PostgresDB:
         cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS peak_jobs_count INT NOT NULL DEFAULT 0;")
         cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS peak_jobs_at TIMESTAMP NULL;")
         cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS peak_drift_alerted_at TIMESTAMP NULL;")
+        # Artemis admin controls — per-district scraper disable list (comma-separated)
+        # and freshness tracking (last successful Artemis run that downloaded ≥1 PDF).
+        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS disabled_scrapers TEXT DEFAULT '';")
+        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS last_artemis_success_at TIMESTAMPTZ NULL;")
+
+        # Artemis per-source telemetry — one row per (district, scraper) attempt.
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS artemis_source_runs (
+                id                   SERIAL PRIMARY KEY,
+                district_name        TEXT NOT NULL,
+                scraper              TEXT NOT NULL,
+                run_started_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                candidates_found     INT NOT NULL DEFAULT 0,
+                candidates_downloaded INT NOT NULL DEFAULT 0,
+                duration_ms          INT NOT NULL DEFAULT 0,
+                status               TEXT NOT NULL DEFAULT 'ok',
+                error_message        TEXT DEFAULT ''
+            );
+        """)
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_artemis_source_runs_district_time
+                ON artemis_source_runs (district_name, run_started_at DESC);
+        """)
 
         # Scrape runs
         cur.execute("ALTER TABLE scrape_runs ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'success';")
@@ -1995,7 +2018,9 @@ class PostgresDB:
         that have at least a domain set (i.e. have Artemis-relevant data).
         """
         sql = """SELECT name, domain, boarddocs_url, diligent_url,
-                        boardbook_url, website_url, portal_type
+                        boardbook_url, website_url, portal_type,
+                        COALESCE(disabled_scrapers, '') AS disabled_scrapers,
+                        last_artemis_success_at
                  FROM districts
                  WHERE domain != '' AND domain IS NOT NULL"""
         params: List[Any] = []
@@ -2006,6 +2031,107 @@ class PostgresDB:
         with self._cursor() as cur:
             cur.execute(sql, params)
             return self._fetchall_dicts(cur)
+
+    # ------------------------------------------------------------------
+    # Artemis admin controls + telemetry
+    # ------------------------------------------------------------------
+
+    def get_disabled_scrapers(self, district_name: str) -> List[str]:
+        """Return the list of scrapers an admin has disabled for a district."""
+        sql = "SELECT COALESCE(disabled_scrapers, '') FROM districts WHERE name = %s;"
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name,))
+            row = cur.fetchone()
+        if not row:
+            return []
+        raw = (row[0] or "").strip()
+        if not raw:
+            return []
+        return [s.strip() for s in raw.split(",") if s.strip()]
+
+    def set_disabled_scrapers(self, district_name: str, scrapers: List[str]) -> bool:
+        """Replace a district's disabled-scrapers list. Returns True on success."""
+        clean = ",".join(s.strip() for s in scrapers if s and s.strip())
+        sql = "UPDATE districts SET disabled_scrapers = %s WHERE name = %s;"
+        with self._cursor() as cur:
+            cur.execute(sql, (clean, district_name))
+            return cur.rowcount > 0
+
+    def record_artemis_source_run(
+        self,
+        district_name: str,
+        scraper: str,
+        candidates_found: int,
+        candidates_downloaded: int,
+        duration_ms: int,
+        status: str = "ok",
+        error_message: str = "",
+    ) -> None:
+        """Insert a row into artemis_source_runs telemetry."""
+        sql = """
+            INSERT INTO artemis_source_runs
+                (district_name, scraper, candidates_found, candidates_downloaded,
+                 duration_ms, status, error_message)
+            VALUES (%s, %s, %s, %s, %s, %s, %s);
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (
+                district_name, scraper, candidates_found, candidates_downloaded,
+                duration_ms, status, error_message or "",
+            ))
+
+    def get_artemis_source_stats(self, district_name: Optional[str] = None,
+                                  days: int = 30) -> List[Dict[str, Any]]:
+        """Aggregated per-(district, scraper) stats over the last N days."""
+        sql = """
+            SELECT district_name, scraper,
+                   COUNT(*) AS attempts,
+                   SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok_count,
+                   SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) AS error_count,
+                   SUM(candidates_found) AS total_candidates,
+                   SUM(candidates_downloaded) AS total_downloaded,
+                   AVG(duration_ms)::INT AS avg_duration_ms,
+                   MAX(run_started_at) AS last_run_at
+            FROM artemis_source_runs
+            WHERE run_started_at >= NOW() - (%s || ' days')::INTERVAL
+        """
+        params: List[Any] = [str(int(days))]
+        if district_name:
+            sql += " AND district_name = %s"
+            params.append(district_name)
+        sql += " GROUP BY district_name, scraper ORDER BY district_name, scraper;"
+        with self._cursor() as cur:
+            cur.execute(sql, params)
+            return self._fetchall_dicts(cur)
+
+    def get_latest_source_errors(self, district_name: str) -> List[Dict[str, Any]]:
+        """Return the most-recent run row per scraper for a district (for the
+        'why zero?' hover tooltip in the admin UI)."""
+        sql = """
+            SELECT DISTINCT ON (scraper)
+                   scraper, status, error_message, candidates_found,
+                   candidates_downloaded, run_started_at
+            FROM artemis_source_runs
+            WHERE district_name = %s
+            ORDER BY scraper, run_started_at DESC;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name,))
+            return self._fetchall_dicts(cur)
+
+    def mark_artemis_success(self, district_name: str) -> None:
+        """Stamp last_artemis_success_at = NOW() on a district."""
+        sql = "UPDATE districts SET last_artemis_success_at = NOW() WHERE name = %s;"
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name,))
+
+    def get_last_artemis_success(self, district_name: str):
+        """Return the last_artemis_success_at timestamp or None."""
+        sql = "SELECT last_artemis_success_at FROM districts WHERE name = %s;"
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name,))
+            row = cur.fetchone()
+        return row[0] if row else None
 
     def update_district_url(self, name: str, new_url: str) -> None:
         """Update a district's URL (e.g. after detecting a redirect)."""

@@ -191,8 +191,10 @@ _DOC_TYPE_PHRASES = (
 
 # Rich-tier kill words — document types that are NEVER salary schedules.
 # Narrower than _URL_KILL_WORDS: excludes "classified" (valid in
-# "Classified Staff Salary Schedule"), "mental" (valid in "mental health
-# stipend"), etc. Only includes unambiguous false-positive document types.
+# "Classified Staff Salary Schedule"). Symmetric with URL kill list for
+# the high-noise tokens (mental/bus/substitute/facility/rental) so a rich
+# title stack like "Certified Mental Salary Schedule 2024-2025" can't
+# bypass the URL-tier soft kill via +825 of rich-tier bonuses.
 _RICH_KILL_WORDS = (
     "calendar", "handbook", "newsletter", "brochure", "flyer",
     "yearbook", "textbook", "workday", "workdays",
@@ -201,6 +203,22 @@ _RICH_KILL_WORDS = (
     "invoice", "purchase order", "sales order",
     "superintendent search", "award letter",
     "job description", "position description",
+    # Symmetric with URL kill list — gated by _RICH_KILL_ALLOWLIST below
+    # so legitimate niche compounds (bus driver salary, substitute teacher
+    # salary, mental health stipend) survive.
+    "mental", "bus", "substitute", "facility", "rental",
+)
+
+# Phrases where a rich-tier kill word is part of a legitimate doc title.
+# When ANY of these appears in rich_text, the rich-tier kill is waived
+# entirely (similar to URL-tier compound rescue logic). Without an
+# allowlist match, the kill fires hard at -1000 per match.
+_RICH_KILL_ALLOWLIST = (
+    "bus driver salary", "bus driver pay",
+    "substitute teacher salary", "substitute teacher pay", "substitute salary schedule",
+    "facility manager salary",
+    "classified mental",  # "Classified Mental Health Counselor Salary" type docs
+    "mental health",      # mental health stipend / counselor / benefits compounds
 )
 
 _RICH_KILL_PATTERN = re.compile(
@@ -254,7 +272,10 @@ def _has_relevance(text: str) -> bool:
     Year matches and district name matches alone are not enough —
     every school PDF has a year and a district name in the URL.
     """
-    return any(kw in text for kw in _RELEVANCE_KEYWORDS)
+    # Normalize separators so underscored keywords (e.g. "employee_handbook")
+    # match real-world text using spaces or hyphens ("employee-handbook").
+    normalized = text.replace("-", "_").replace(" ", "_")
+    return any(kw in normalized for kw in _RELEVANCE_KEYWORDS)
 
 
 def _year_variants(year: str) -> tuple[str, ...]:
@@ -280,6 +301,7 @@ def _year_variants(year: str) -> tuple[str, ...]:
         str(end),                        # 2025 (end-year rollover)
         f"{short_a}-{short_b}",          # 24-25
         f"{short_a}_{short_b}",          # 24_25
+        f"{short_a}/{short_b}",          # 24/25
         f"{yr}-{short_b}",               # 2024-25
         f"{yr}_{short_b}",               # 2024_25
         f"{yr}/{short_b}",               # 2024/25
@@ -288,8 +310,11 @@ def _year_variants(year: str) -> tuple[str, ...]:
         f"{yr}/{end}",                   # 2024/2025
         f"sy{short_a}{short_b}",         # sy2425
         f"sy {yr}-{short_b}",            # sy 2024-25
+        f"sy {yr}-{end}",                # sy 2024-2025
         f"sy {short_a}-{short_b}",       # sy 24-25
         f"sy{yr}-{short_b}",             # sy2024-25
+        f"sy {short_a}/{short_b}",       # sy 24/25
+        f"sy{short_a}/{short_b}",        # sy24/25
     )
 
 
@@ -305,12 +330,20 @@ def _year_matches(text: str, year: str) -> bool:
 
 
 def _is_opaque_url(url: str) -> bool:
-    """Detect URLs that carry no keyword signal in the path.
+    """Detect URLs that carry no keyword signal in path OR query.
 
-    Examples: DisplayFile.aspx?itemId=12345, GetFile.ashx?key=ABC
-    These can only be scored by rich-tier context (title, snippet).
+    Examples (truly opaque): DisplayFile.aspx?itemId=12345, GetFile.ashx?key=ABC
+    Examples (NOT opaque despite opaque path): /files.aspx?path=/hr/teacher-salary.pdf —
+    the query string carries the actual keywords. URL-tier scoring should run.
+
+    Returns True only when neither path nor query contains a holy-grail or
+    strong-match URL keyword.
     """
-    path = urllib.parse.urlparse(url).path.lower()
+    parsed = urllib.parse.urlparse(url)
+    path = parsed.path.lower()
+    query = parsed.query.lower()
+    if any(kw in query for kw in _URL_HOLY_GRAIL + _URL_STRONG_MATCH):
+        return False  # query has signal — let URL-tier score it
     opaque_patterns = (
         "displayfile", "getfile", "download.aspx", "downloadfile",
         "filedownload", "viewfile", "openfile", "docviewer",
@@ -348,8 +381,10 @@ def score(
 
     # ---- KILL GATE: explicit kill phrases kill BEFORE relevance gate ----
     # "bell_schedule", "job_description" etc. are unambiguously NOT salary docs.
-    # Kill them immediately, even without salary keywords.
-    if _has_kill_phrase(u):
+    # Kill them immediately, even without salary keywords. Check ALL text — a
+    # title like "Bell Schedule for Teachers" sneaks past a URL-only check
+    # because the URL is opaque (e.g., DisplayFile.aspx?id=...).
+    if _has_kill_phrase(all_text):
         return -1000
 
     # ---- GATE: relevance check across ALL fields ----
@@ -367,13 +402,16 @@ def score(
 
     # Opaque URLs get no URL-tier score — rich tier must carry them
     if not _is_opaque_url(u):
+        positive_signal_hits = 0
         for kw in _URL_HOLY_GRAIL:
             if kw in u:
                 total += 200
+                positive_signal_hits += 1
 
         for kw in _URL_STRONG_MATCH:
             if kw in u:
                 total += 100
+                positive_signal_hits += 1
 
         # Year bonus — only fires if URL already has relevance signal.
         # Checks all school-year variants (24-25, 2024-25, SY2425, 2025, etc.)
@@ -381,9 +419,22 @@ def score(
         if _year_matches(u, year):
             total += 300
 
-        # Kill-switches — word-boundary, URL tier only
-        # These can override a positive score (e.g., "mental" in "mental_health_salary")
-        total -= _count_kill_words(u) * 1000
+        # Kill-switches — word-boundary, URL tier only.
+        # If a holy-grail or strong-match keyword ALSO matches in this URL,
+        # the URL is likely a compound name like "bus_driver_salary_schedule.pdf"
+        # where positive signal should be allowed to overcome the kill.
+        # Use a smaller penalty (-100) so genuine relevance can win;
+        # otherwise retain the full -1000 hard kill.
+        kill_count = _count_kill_words(u)
+        if kill_count:
+            # Downgrade to -80 (vs -1000) when a positive signal keyword also
+            # matches. Tuned so mixed-signal URLs (certified_mental_salary.pdf:
+            # 200 + 100 - 80 = 220) land BELOW MIN_DOWNLOAD_SCORE (250), while
+            # weak-but-positive compounds (bus_driver_salary_schedule.pdf w/o
+            # URL year match: 100 - 80 = 20) still clear the > 0 gate.
+            # Without positive signal, kill is hard (-1000).
+            penalty = 80 if positive_signal_hits >= 1 else 1000
+            total -= kill_count * penalty
 
     # ------------------------------------------------------------------
     # Rich tier — POSITIVE SIGNALS ONLY
@@ -419,21 +470,29 @@ def score(
             break
 
     # Recency bonus — newer school years are more valuable.
-    # 2024+ = +100, 2022-2023 = +50, older = +0.
+    # Recency bonus: relative to current year so the gate doesn't rot.
+    # Within 2 years = +100, within 4 years = +50, older = +0.
     if year:
         try:
             yr_int = int(str(year)[:4])
-            if yr_int >= 2024:
+            from datetime import datetime as _dt
+            current_year = _dt.now().year
+            if yr_int >= current_year - 2:
                 total += 100
-            elif yr_int >= 2022:
+            elif yr_int >= current_year - 4:
                 total += 50
         except ValueError:
             pass
 
     # Rich-tier kill — catches "Teacher Calendar", "Employee Workdays" etc.
     # that pass the relevance gate via "teacher"/"licensed" but aren't salary docs.
-    # Uses a narrower list than URL kills — words like "classified" and "mental"
-    # are valid in titles (e.g., "Classified Staff Salary Schedule").
-    total -= _count_rich_kill_words(rich_text) * 500
+    # Symmetric with URL kill for high-noise tokens (mental/bus/substitute/
+    # facility/rental); legitimate compounds in _RICH_KILL_ALLOWLIST waive
+    # the kill so docs like "Bus Driver Salary Schedule" or "Mental Health
+    # Stipend" still score positively.
+    rich_kill_count = _count_rich_kill_words(rich_text)
+    if rich_kill_count:
+        if not any(p in rich_text for p in _RICH_KILL_ALLOWLIST):
+            total -= rich_kill_count * 1000
 
     return total

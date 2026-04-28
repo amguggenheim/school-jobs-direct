@@ -294,7 +294,7 @@ function _artResultCard(r, district) {
   const sourceTag  = {
     nctq: '📚 NCTQ', boarddocs: '📋 BoardDocs', diligent: '📋 Diligent',
     boardbook: '📖 BoardBook', wayback: '📼 Wayback', ddg: '🦆 DDG',
-    direct: '🌐 Direct', google: '🔎 Google',
+    direct: '🌐 Direct',
   }[r.source] || esc(r.source);
   const pdfBadge = r.is_pdf ? '<span style="font-size:10px;background:#f0f4f8;border:1px solid #aac4d8;color:#4a7a9e;border-radius:3px;padding:1px 5px;font-weight:600;margin-left:4px;">PDF</span>' : '';
   const title = r.title || r.filename || r.url;
@@ -579,11 +579,94 @@ function _renderDigRows(districts, currentDistrict, summary, autoSubmit, allDone
       statusText = 'Pending';
     }
 
-    return `<div style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:${bg};border-radius:6px;font-size:12px;">
+    return `<div data-district="${esc(name)}" style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:${bg};border-radius:6px;font-size:12px;">
       <span style="color:${iconColor};font-size:15px;width:16px;text-align:center;flex-shrink:0;line-height:1;">${icon}</span>
       <span style="font-weight:600;color:#241f1c;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(name)}</span>
       <span style="color:#64748b;white-space:nowrap;font-size:11px;">${statusText}</span>
+      <span class="why-zero" title="View per-scraper status" style="cursor:help;color:#94a3b8;font-size:13px;flex-shrink:0;" onclick="showWhyZero('${esc(name)}', this)">?</span>
     </div>`;
   });
   container.innerHTML = rows.join('');
+}
+
+// ── Per-source success-rate UI ──────────────────────────────────────────
+// "Why zero?" — fetches the latest artemis_source_runs row per scraper
+// for a district and renders the error_message / status as a tooltip.
+
+async function showWhyZero(districtName, anchor) {
+  if (!adminKey) return;
+  try {
+    const resp = await fetch(
+      `/api/admin/artemis-source-stats?district=${encodeURIComponent(districtName)}&days=30`,
+      { headers: { 'X-Admin-Key': adminKey } }
+    );
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const errors = data.latest_errors || [];
+    if (!errors.length) {
+      alert(`${districtName}: no recent Artemis source-run telemetry.`);
+      return;
+    }
+    const lines = errors.map(e => {
+      const status = (e.status || 'ok').toUpperCase();
+      const msg = e.error_message || (e.candidates_found > 0 ? `${e.candidates_found} found` : 'returned 0');
+      return `${e.scraper.padEnd(10)} [${status}]  ${msg}`;
+    });
+    alert(`${districtName} — last per-scraper status:\n\n${lines.join('\n')}`);
+  } catch (_) { /* ignore */ }
+}
+
+// ── Per-district disabled-scrapers admin UI ────────────────────────────
+
+const ARTEMIS_ALL_SCRAPERS = [
+  'nctq', 'boarddocs', 'diligent', 'boardbook',
+  'wayback', 'ddg', 'bing', 'direct',
+];
+
+async function setDisabledScrapers(districtName, scrapers) {
+  if (!adminKey) return false;
+  try {
+    const resp = await fetch(
+      `/api/admin/districts/${encodeURIComponent(districtName)}/disabled-scrapers`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+        body: JSON.stringify({ scrapers }),
+      }
+    );
+    return resp.ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+// Render a multi-select for an admin to disable scrapers per district.
+// Caller passes a container DOM element + the district's current list.
+function renderDisabledScraperPicker(container, districtName, currentDisabled) {
+  const set = new Set((currentDisabled || []).map(s => s.toLowerCase()));
+  const checkboxes = ARTEMIS_ALL_SCRAPERS.map(name => {
+    const checked = set.has(name) ? 'checked' : '';
+    return `<label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;margin-right:10px;">
+      <input type="checkbox" data-scraper="${name}" ${checked}/> ${name}
+    </label>`;
+  }).join('');
+  container.innerHTML = `
+    <div style="font-size:12px;color:#475569;margin-bottom:6px;">Disable scrapers for <b>${esc(districtName)}</b>:</div>
+    <div>${checkboxes}</div>
+    <button onclick="_saveDisabledScrapers('${esc(districtName)}', this)"
+            style="margin-top:8px;padding:4px 12px;background:#241f1c;color:#fff;border:none;border-radius:4px;font-size:12px;cursor:pointer;">
+      Save
+    </button>
+  `;
+}
+
+async function _saveDisabledScrapers(districtName, btn) {
+  const container = btn.parentElement;
+  const boxes = container.querySelectorAll('input[type=checkbox][data-scraper]');
+  const disabled = [];
+  boxes.forEach(b => { if (b.checked) disabled.push(b.dataset.scraper); });
+  btn.disabled = true; btn.textContent = 'Saving…';
+  const ok = await setDisabledScrapers(districtName, disabled);
+  btn.disabled = false; btn.textContent = ok ? 'Saved ✓' : 'Save (failed)';
+  setTimeout(() => { btn.textContent = 'Save'; }, 2000);
 }

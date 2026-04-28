@@ -1,8 +1,8 @@
 """Artemis configuration — paths, keywords, delays, date ranges.
 
 Artemis is the bulk PDF acquisition tool for OneBoard.
-It grabs salary schedules and CBAs from four sources:
-  boarddocs | wayback | google | direct
+It grabs salary schedules and CBAs from sources:
+  boarddocs | diligent | boardbook | wayback | ddg | bing | direct | nctq
 
 Output vault: ~/Desktop/OneBoard_Vault/
 """
@@ -37,7 +37,7 @@ DISTRICTS_CSV = Path(__file__).resolve().parent.parent / "data" / "colorado_dist
 # ---------------------------------------------------------------------------
 # File naming convention
 # {source}_{date}_{sanitized_name}.pdf
-# source: boarddocs | wayback | google | direct
+# source: boarddocs | diligent | boardbook | wayback | ddg | bing | direct | nctq
 # date: YYYY-MM-DD or "unknown"
 # ---------------------------------------------------------------------------
 
@@ -128,8 +128,8 @@ URL_KEYWORDS = [
 ]
 
 # Search queries per district (site:{domain} filetype:pdf "{term}")
-# Used by both DDG and Google scrapers.
-GOOGLE_SEARCH_TERMS = [
+# Used by DDG and Bing scrapers.
+SEARCH_TERMS = [
     "salary schedule",
     "negotiated agreement",
     "collective bargaining agreement",
@@ -158,6 +158,23 @@ MAX_SESSION_MB      = 5000
 # Raise to 200 to require at least one holy-grail keyword before downloading.
 MIN_DOWNLOAD_SCORE  = 250   # big dig precision gate; keeps "Salary Schedules" (395) and CBA titles (390+)
 
+# ---------------------------------------------------------------------------
+# Score thresholds — CLI vs Web UI
+#
+# These are intentionally different:
+#   - MIN_DOWNLOAD_SCORE (250) is the CLI / batch-download precision gate.
+#     A bulk dig hits dozens of districts unattended; we want high precision
+#     so we don't fill the vault with noise.
+#   - WEB_DISCOVER_MIN_SCORE (100) is the web-UI review gate. The user is
+#     actively reviewing each candidate, so we surface more borderline hits
+#     and let the human decide. False positives are cheap when there's a
+#     human in the loop; false negatives ("why didn't this show up?") are
+#     expensive.
+# Both live here so there is one source of truth — do not redefine in
+# web/routes/artemis.py.
+# ---------------------------------------------------------------------------
+WEB_DISCOVER_MIN_SCORE = 100
+
 # If a scored result hits this threshold, treat it as a definitive match and
 # stop searching additional sources for that district.
 INSTANT_WIN_SCORE   = 1000
@@ -185,14 +202,14 @@ REQ_TIMEOUT         = 15
 BOARDDOCS_DELAY_S   = 2.0   # between meeting page loads
 WAYBACK_DELAY_S     = 1.0   # between CDX API requests
 WAYBACK_BACKOFF_S   = 30.0  # sleep on 429 (base for exponential; was 60)
-GOOGLE_DELAY_S      = 2.0   # between search API calls
+SEARCH_DELAY_S      = 2.0   # between search API calls (DDG, Bing)
 DIRECT_DELAY_S      = 1.0   # between page fetches
 
 DOWNLOAD_TIMEOUT_S  = 30    # PDF download timeout (full content read)
 DOWNLOAD_RETRIES    = 3
 NAV_TIMEOUT_MS      = 45_000   # Playwright navigation timeout
 
-GOOGLE_MAX_RESULTS  = 20    # per query
+SEARCH_MAX_RESULTS  = 20    # per query (DDG, Bing)
 
 WAYBACK_CDX_LIMIT   = 500   # initial CDX request limit; paginate if more
 

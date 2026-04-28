@@ -582,44 +582,73 @@ class TestBulkDiscoverPoll:
 
 
 # =============================================================================
-# _ArtemisLogHandler  (lines 43-55)
+# _RoutingArtemisHandler  (contextvar-based per-run log routing)
 # =============================================================================
 
-class TestArtemisLogHandler:
-    """Unit tests for the _ArtemisLogHandler class (lines 50-55)."""
+class TestRoutingArtemisHandler:
+    """Unit tests for the contextvar-based routing handler."""
 
-    def test_emit_appends_to_log_lines(self):
-        """Handler.emit() appends formatted message to job's log_lines deque."""
-        from web.routes.artemis import _ArtemisLogHandler
+    def test_emit_routes_to_current_run_deque(self):
+        """Handler.emit() appends to the deque for _current_run_id."""
+        from web.routes.artemis import (
+            _RoutingArtemisHandler, _current_run_id, _run_deques,
+        )
         import logging
 
-        job = {"log_lines": collections.deque(maxlen=100)}
-        handler = _ArtemisLogHandler(job)
-        handler.setFormatter(logging.Formatter("%(message)s"))
+        run_id = "test-run-A"
+        target = collections.deque(maxlen=100)
+        _run_deques[run_id] = target
+        token = _current_run_id.set(run_id)
+        try:
+            handler = _RoutingArtemisHandler()
+            handler.setFormatter(logging.Formatter("%(message)s"))
+            record = logging.LogRecord(
+                name="artemis", level=logging.INFO, pathname="", lineno=0,
+                msg="hello", args=(), exc_info=None,
+            )
+            handler.emit(record)
+            assert "hello" in list(target)
+        finally:
+            _current_run_id.reset(token)
+            _run_deques.pop(run_id, None)
 
+    def test_emit_noop_when_no_run_id(self):
+        """Handler.emit() drops record if contextvar isn't set."""
+        from web.routes.artemis import _RoutingArtemisHandler
+        import logging
+
+        # No _current_run_id.set() in this context — default is None.
+        handler = _RoutingArtemisHandler()
+        handler.setFormatter(logging.Formatter("%(message)s"))
         record = logging.LogRecord(
-            name="test", level=logging.INFO, pathname="", lineno=0,
-            msg="test message", args=(), exc_info=None,
+            name="artemis", level=logging.INFO, pathname="", lineno=0,
+            msg="dropped", args=(), exc_info=None,
         )
+        # Should not raise.
         handler.emit(record)
-        assert "test message" in list(job["log_lines"])
 
     def test_emit_handles_exception(self):
-        """Handler.emit() silently catches exceptions (line 54-55)."""
-        from web.routes.artemis import _ArtemisLogHandler
+        """Handler.emit() silently catches exceptions on append."""
+        from web.routes.artemis import (
+            _RoutingArtemisHandler, _current_run_id, _run_deques,
+        )
         import logging
 
-        # Job with a broken log_lines (not a deque)
-        job = {"log_lines": None}
-        handler = _ArtemisLogHandler(job)
-        handler.setFormatter(logging.Formatter("%(message)s"))
-
-        record = logging.LogRecord(
-            name="test", level=logging.INFO, pathname="", lineno=0,
-            msg="test message", args=(), exc_info=None,
-        )
-        # Should not raise
-        handler.emit(record)
+        run_id = "test-run-broken"
+        _run_deques[run_id] = None  # not a deque — append will raise
+        token = _current_run_id.set(run_id)
+        try:
+            handler = _RoutingArtemisHandler()
+            handler.setFormatter(logging.Formatter("%(message)s"))
+            record = logging.LogRecord(
+                name="artemis", level=logging.INFO, pathname="", lineno=0,
+                msg="test message", args=(), exc_info=None,
+            )
+            # Should not raise.
+            handler.emit(record)
+        finally:
+            _current_run_id.reset(token)
+            _run_deques.pop(run_id, None)
 
 
 # =============================================================================

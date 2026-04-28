@@ -1,10 +1,11 @@
 """Artemis — Bulk PDF Acquisition Tool for OneBoard K12.
 
-Runs four scrapers in sequence for every Colorado district:
-  1. BoardDocs   — board meeting agendas (Playwright)
+Runs scrapers in sequence for every Colorado district:
+  1. BoardDocs / Diligent / BoardBook — board meeting agendas
   2. Wayback     — Internet Archive snapshots (requests + CDX API)
-  3. Google      — Custom Search API PDF queries (requests)
+  3. DDG / Bing  — search-engine PDF queries
   4. Direct      — HR page crawl (requests + BeautifulSoup)
+  5. NCTQ        — curated salary/CBA database
 
 Philosophy:
   Grab everything, sort later. No LLM, no ranking, no content filtering
@@ -18,7 +19,6 @@ Output:
   ├── Denver_Public_Schools/
   │   ├── boarddocs/        — boarddocs_YYYY-MM-DD_<name>.pdf
   │   ├── wayback/          — wayback_YYYY-MM-DD_<name>.pdf
-  │   ├── google/           — google_unknown_<name>.pdf
   │   └── direct/           — direct_unknown_<name>.pdf
   └── Jeffco_Public_Schools/
       └── ...
@@ -60,8 +60,124 @@ logger = logging.getLogger("artemis")
 
 
 # ---------------------------------------------------------------------------
+# Admin / telemetry helpers — best-effort; never block scraping if DB is down
+# ---------------------------------------------------------------------------
+
+def _get_db():
+    """Return a PostgresDB instance or None (so we can run without DATABASE_URL)."""
+    try:
+        import os
+        db_url = os.environ.get("DATABASE_URL")
+        if not db_url:
+            return None
+        from storage.postgres_db import PostgresDB
+        return PostgresDB(db_url)
+    except Exception:
+        return None
+
+
+def _disabled_scrapers_for(district_name: str) -> set[str]:
+    """Look up admin-disabled scrapers for a district. Empty set on any failure."""
+    db = _get_db()
+    if not db:
+        return set()
+    try:
+        return {s.lower() for s in db.get_disabled_scrapers(district_name)}
+    except Exception as exc:
+        logger.warning("[%s] disabled_scrapers lookup failed: %s", district_name, exc)
+        return set()
+
+
+def _record_source_run(district_name: str, scraper: str, *,
+                       candidates_found: int = 0,
+                       candidates_downloaded: int = 0,
+                       duration_ms: int = 0,
+                       status: str = "ok",
+                       error_message: str = "") -> None:
+    """Best-effort write to artemis_source_runs. Never raises."""
+    db = _get_db()
+    if not db:
+        return
+    try:
+        db.record_artemis_source_run(
+            district_name, scraper,
+            candidates_found, candidates_downloaded,
+            duration_ms, status, error_message or "",
+        )
+    except Exception as exc:
+        logger.warning("[%s] artemis_source_runs insert failed (%s): %s",
+                       district_name, scraper, exc)
+
+
+def _check_domain_reachable(district_name: str, website_url: str) -> None:
+    """HEAD the district's website with a short timeout. Logs a warning if
+    unreachable. Never aborts — Artemis runs anyway."""
+    if not website_url:
+        return
+    try:
+        import requests as _req
+        url = website_url if website_url.startswith(("http://", "https://")) else f"https://{website_url}"
+        resp = _req.head(url, timeout=5, allow_redirects=True)
+        if resp.status_code >= 500:
+            logger.warning(
+                "[%s] website_url unreachable (HTTP %s) — Artemis run will likely "
+                "return zero. Check CSV for stale domain.",
+                district_name, resp.status_code,
+            )
+    except Exception as exc:
+        logger.warning(
+            "[%s] website_url unreachable (%s) — Artemis run will likely "
+            "return zero. Check CSV for stale domain.",
+            district_name, type(exc).__name__,
+        )
+
+
+def _run_scout(district_name: str, scraper: str, fn, *args, **kwargs):
+    """Invoke a scraper's discover() with timing + telemetry. Returns the
+    candidate list (possibly empty). Never raises — errors are logged and
+    written to artemis_source_runs."""
+    start = time.time()
+    try:
+        cands = fn(*args, **kwargs) or []
+        duration_ms = int((time.time() - start) * 1000)
+        _record_source_run(
+            district_name, scraper,
+            candidates_found=len(cands),
+            duration_ms=duration_ms,
+            status="ok",
+        )
+        return cands
+    except Exception as exc:
+        duration_ms = int((time.time() - start) * 1000)
+        logger.error("[%s] %s scout error: %s", district_name, scraper, exc)
+        _record_source_run(
+            district_name, scraper,
+            candidates_found=0,
+            duration_ms=duration_ms,
+            status="error",
+            error_message=str(exc)[:500],
+        )
+        return []
+
+
+# ---------------------------------------------------------------------------
 # District loader
 # ---------------------------------------------------------------------------
+
+_BLANK_RE = re.compile(
+    r"^[\s\-\.\?#]*$|"
+    r"^#?(?:n/?a|tbd|tba|none|null|pending|unknown|coming\s*soon|see\s+\w+|http://?|https://?)$",
+    re.I,
+)
+
+
+def _is_blank(v: str) -> bool:
+    if not v:
+        return True
+    # `.strip()` handles unicode whitespace including non-breaking space (U+00A0)
+    # that often slips in from Word/Excel copy-paste in CSV editors.
+    return bool(_BLANK_RE.match(v.strip()))
+
 
 def _dna_check(d: dict) -> dict:
     """DNA Check — validate portal URLs and infer portal_type.
@@ -79,6 +195,7 @@ def _dna_check(d: dict) -> dict:
       meetings.boardbook.org       → BoardBook
     """
     d = dict(d)  # don't mutate caller's dict
+
     bdu = (d.get("boarddocs_url") or "").lower()
     dlu = (d.get("diligent_url") or "").lower()
     bbu = (d.get("boardbook_url") or "").lower()
@@ -93,7 +210,8 @@ def _dna_check(d: dict) -> dict:
             "[%s] DNA check: Diligent URL found in boarddocs_url column — routing to diligent",
             d.get("name", "?"),
         )
-        d["diligent_url"] = d["diligent_url"] or d["boarddocs_url"]
+        if _is_blank(d["diligent_url"]):
+            d["diligent_url"] = "" if _is_blank(d["boarddocs_url"]) else d["boarddocs_url"]
         d["boarddocs_url"] = ""
 
     # Cross-contamination fix: BoardDocs URL sitting in diligent_url column
@@ -102,7 +220,8 @@ def _dna_check(d: dict) -> dict:
             "[%s] DNA check: BoardDocs URL found in diligent_url column — routing to boarddocs",
             d.get("name", "?"),
         )
-        d["boarddocs_url"] = d["boarddocs_url"] or d["diligent_url"]
+        if _is_blank(d["boarddocs_url"]):
+            d["boarddocs_url"] = "" if _is_blank(d["diligent_url"]) else d["diligent_url"]
         d["diligent_url"] = ""
 
     # Infer portal_type from validated URLs
@@ -253,6 +372,22 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
         logger.info("DRY RUN [%s] — would run scrapers: %s", name, ", ".join(scrapers))
         return {s: {"downloaded": 0, "errors": 0, "best_score": 0} for s in scrapers}
 
+    # Domain reachability sniff — non-blocking; just logs a warning if the
+    # district website itself is dead so operators can spot stale CSV rows.
+    _check_domain_reachable(name, d.get("website_url", ""))
+
+    # Filter out admin-disabled scrapers up front so the per-scraper blocks
+    # don't have to repeat the check.
+    _disabled = _disabled_scrapers_for(name)
+    if _disabled:
+        kept = [s for s in scrapers if s.lower() not in _disabled]
+        skipped = [s for s in scrapers if s.lower() in _disabled]
+        for s in skipped:
+            logger.info("Skipping %s for %s (admin-disabled)", s, name)
+            _record_source_run(name, s, status="skipped",
+                               error_message="admin-disabled")
+        scrapers = kept
+
     session = _req.Session()
 
     # ─────────────────────────────────────────────────────────────────────────
@@ -267,27 +402,18 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
 
     if "boarddocs" in scrapers and portal_type == "boarddocs" and d.get("boarddocs_url"):
         logger.info("[%s] ── Scout: BoardDocs [portal_type=boarddocs] ────", name)
-        try:
-            from artemis.scrapers.boarddocs import discover as _disc
-            all_candidates.extend(_disc(name, d["boarddocs_url"], session))
-        except Exception as exc:
-            logger.error("[%s] BoardDocs scout error: %s", name, exc)
+        from artemis.scrapers import boarddocs as _bd_mod
+        all_candidates.extend(_run_scout(name, "boarddocs", _bd_mod.discover, name, d["boarddocs_url"], session))
 
     if "diligent" in scrapers and portal_type == "diligent" and d.get("diligent_url"):
         logger.info("[%s] ── Scout: Diligent [portal_type=diligent] ──────", name)
-        try:
-            from artemis.scrapers.diligent import discover as _disc
-            all_candidates.extend(_disc(name, d["diligent_url"], session))
-        except Exception as exc:
-            logger.error("[%s] Diligent scout error: %s", name, exc)
+        from artemis.scrapers import diligent as _dl_mod
+        all_candidates.extend(_run_scout(name, "diligent", _dl_mod.discover, name, d["diligent_url"], session))
 
     if "boardbook" in scrapers and portal_type == "boardbook" and d.get("boardbook_url"):
         logger.info("[%s] ── Scout: BoardBook [portal_type=boardbook] ────", name)
-        try:
-            from artemis.scrapers.boardbook import discover as _disc
-            all_candidates.extend(_disc(name, d["boardbook_url"], session))
-        except Exception as exc:
-            logger.error("[%s] BoardBook scout error: %s", name, exc)
+        from artemis.scrapers import boardbook as _bb_mod
+        all_candidates.extend(_run_scout(name, "boardbook", _bb_mod.discover, name, d["boardbook_url"], session))
 
     if portal_type is None and any(
         d.get(k) for k in ("boarddocs_url", "diligent_url", "boardbook_url")
@@ -300,52 +426,29 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
 
     if "wayback" in scrapers and d.get("domain"):
         logger.info("[%s] ── Scout: Wayback ──────────────────────", name)
-        try:
-            from artemis.scrapers.wayback import discover as _disc
-            all_candidates.extend(_disc(name, d["domain"]))
-        except Exception as exc:
-            logger.error("[%s] Wayback scout error: %s", name, exc)
+        from artemis.scrapers import wayback as _wb_mod
+        all_candidates.extend(_run_scout(name, "wayback", _wb_mod.discover, name, d["domain"]))
 
     if "ddg" in scrapers and d.get("domain"):
         logger.info("[%s] ── Scout: DDG ───────────────────────────", name)
-        try:
-            from artemis.scrapers.ddg_search import discover as _disc
-            all_candidates.extend(_disc(name, d["domain"]))
-        except Exception as exc:
-            logger.error("[%s] DDG scout error: %s", name, exc)
+        from artemis.scrapers import ddg_search as _ddg_mod
+        all_candidates.extend(_run_scout(name, "ddg", _ddg_mod.discover, name, d["domain"]))
 
     if "bing" in scrapers and d.get("domain"):
         logger.info("[%s] ── Scout: Bing ──────────────────────────", name)
-        try:
-            from artemis.scrapers.bing_search import discover as _disc
-            all_candidates.extend(_disc(name, d["domain"]))
-        except Exception as exc:
-            logger.error("[%s] Bing scout error: %s", name, exc)
-
-    if "google" in scrapers and d.get("domain"):
-        logger.info("[%s] ── Scout: Google ────────────────────────", name)
-        try:
-            from artemis.scrapers.google_search import discover as _disc
-            all_candidates.extend(_disc(name, d["domain"], session))
-        except Exception as exc:
-            logger.error("[%s] Google scout error: %s", name, exc)
+        from artemis.scrapers import bing_search as _bing_mod
+        all_candidates.extend(_run_scout(name, "bing", _bing_mod.discover, name, d["domain"]))
 
     if "direct" in scrapers and d.get("website_url"):
         logger.info("[%s] ── Scout: Direct ───────────────────────", name)
-        try:
-            from artemis.scrapers.direct_crawl import discover as _disc
-            hr_url = d.get("hr_salary_url") or d["website_url"]
-            all_candidates.extend(_disc(name, d["website_url"], session, hr_url))
-        except Exception as exc:
-            logger.error("[%s] Direct scout error: %s", name, exc)
+        from artemis.scrapers import direct_crawl as _dc_mod
+        hr_url = d.get("hr_salary_url") or d["website_url"]
+        all_candidates.extend(_run_scout(name, "direct", _dc_mod.discover, name, d["website_url"], session, hr_url))
 
     if "nctq" in scrapers:
         logger.info("[%s] ── Scout: NCTQ ─────────────────────────", name)
-        try:
-            from artemis.scrapers.nctq import discover as _disc
-            all_candidates.extend(_disc(name, session))
-        except Exception as exc:
-            logger.error("[%s] NCTQ scout error: %s", name, exc)
+        from artemis.scrapers import nctq as _nctq_mod
+        all_candidates.extend(_run_scout(name, "nctq", _nctq_mod.discover, name, session))
 
     logger.info("[%s] Scout complete: %d total candidates", name, len(all_candidates))
 
@@ -461,6 +564,17 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
         if best_overall >= cfg.INSTANT_WIN_SCORE and counts[source]["downloaded"] == 1:
             logger.info("[%s] HIGH CONFIDENCE (score=%d) — continuing to find more options", name, best_overall)
 
+    # Freshness stamp — if we downloaded any PDFs, mark the district as
+    # successfully harvested so --skip-fresh can skip it on the next run.
+    total_downloaded = sum(c.get("downloaded", 0) for c in counts.values())
+    if total_downloaded > 0:
+        _db = _get_db()
+        if _db is not None:
+            try:
+                _db.mark_artemis_success(name)
+            except Exception as exc:
+                logger.warning("[%s] mark_artemis_success failed: %s", name, exc)
+
     return counts
 
 
@@ -494,14 +608,29 @@ def run_district_for_web(
     from artemis.utils import scorer
 
     name = d["name"]
+
+    # Domain reachability sniff (non-blocking).
+    _check_domain_reachable(name, d.get("website_url", ""))
+
+    # Filter out admin-disabled scrapers.
+    _disabled = _disabled_scrapers_for(name)
+    if _disabled:
+        kept = [s for s in scrapers if s.lower() not in _disabled]
+        for s in scrapers:
+            if s.lower() in _disabled:
+                logger.info("Skipping %s for %s (admin-disabled)", s, name)
+                _record_source_run(name, s, status="skipped",
+                                   error_message="admin-disabled")
+        scrapers = kept
+
     session = _req.Session()
     _progress = progress_cb or (lambda msg: None)
     _result = result_cb or (lambda c: None)
 
     # Web UI uses a lower threshold than CLI — the user is actively reviewing
     # results, so we surface more candidates rather than applying bulk-download
-    # precision. CLI gate = 250; web gate = 100.
-    _WEB_MIN_SCORE = 100
+    # precision. CLI gate = 250; web gate = 100. Both defined in artemis/config.py.
+    _WEB_MIN_SCORE = cfg.WEB_DISCOVER_MIN_SCORE
 
     # ── Phase 1: Scout — collect ALL candidates ──
     all_candidates: list[dict] = []
@@ -511,85 +640,52 @@ def run_district_for_web(
     if "nctq" in scrapers:
         _progress(f"[{name}] Scout: NCTQ")
         logger.info("[%s] ── Scout: NCTQ (priority) ─────────────────", name)
-        try:
-            from artemis.scrapers.nctq import discover as _disc
-            all_candidates.extend(_disc(name, session))
-        except Exception as exc:
-            logger.error("[%s] NCTQ scout error: %s", name, exc)
+        from artemis.scrapers import nctq as _nctq_mod
+        all_candidates.extend(_run_scout(name, "nctq", _nctq_mod.discover, name, session))
 
     # Board portal scrapers
     if "boarddocs" in scrapers and portal_type == "boarddocs" and d.get("boarddocs_url"):
         _progress(f"[{name}] Scout: BoardDocs")
         logger.info("[%s] ── Scout: BoardDocs ─────────────────────", name)
-        try:
-            from artemis.scrapers.boarddocs import discover as _disc
-            all_candidates.extend(_disc(name, d["boarddocs_url"], session))
-        except Exception as exc:
-            logger.error("[%s] BoardDocs scout error: %s", name, exc)
+        from artemis.scrapers import boarddocs as _bd_mod
+        all_candidates.extend(_run_scout(name, "boarddocs", _bd_mod.discover, name, d["boarddocs_url"], session))
 
     if "diligent" in scrapers and portal_type == "diligent" and d.get("diligent_url"):
         _progress(f"[{name}] Scout: Diligent")
         logger.info("[%s] ── Scout: Diligent ──────────────────────", name)
-        try:
-            from artemis.scrapers.diligent import discover as _disc
-            all_candidates.extend(_disc(name, d["diligent_url"], session))
-        except Exception as exc:
-            logger.error("[%s] Diligent scout error: %s", name, exc)
+        from artemis.scrapers import diligent as _dl_mod
+        all_candidates.extend(_run_scout(name, "diligent", _dl_mod.discover, name, d["diligent_url"], session))
 
     if "boardbook" in scrapers and portal_type == "boardbook" and d.get("boardbook_url"):
         _progress(f"[{name}] Scout: BoardBook")
         logger.info("[%s] ── Scout: BoardBook ─────────────────────", name)
-        try:
-            from artemis.scrapers.boardbook import discover as _disc
-            all_candidates.extend(_disc(name, d["boardbook_url"], session))
-        except Exception as exc:
-            logger.error("[%s] BoardBook scout error: %s", name, exc)
+        from artemis.scrapers import boardbook as _bb_mod
+        all_candidates.extend(_run_scout(name, "boardbook", _bb_mod.discover, name, d["boardbook_url"], session))
 
     if "wayback" in scrapers and d.get("domain"):
         _progress(f"[{name}] Scout: Wayback Machine")
         logger.info("[%s] ── Scout: Wayback ───────────────────────", name)
-        try:
-            from artemis.scrapers.wayback import discover as _disc
-            all_candidates.extend(_disc(name, d["domain"]))
-        except Exception as exc:
-            logger.error("[%s] Wayback scout error: %s", name, exc)
+        from artemis.scrapers import wayback as _wb_mod
+        all_candidates.extend(_run_scout(name, "wayback", _wb_mod.discover, name, d["domain"]))
 
     if "ddg" in scrapers and d.get("domain"):
         _progress(f"[{name}] Scout: DuckDuckGo")
         logger.info("[%s] ── Scout: DDG ────────────────────────────", name)
-        try:
-            from artemis.scrapers.ddg_search import discover as _disc
-            all_candidates.extend(_disc(name, d["domain"]))
-        except Exception as exc:
-            logger.error("[%s] DDG scout error: %s", name, exc)
+        from artemis.scrapers import ddg_search as _ddg_mod
+        all_candidates.extend(_run_scout(name, "ddg", _ddg_mod.discover, name, d["domain"]))
 
     if "bing" in scrapers and d.get("domain"):
         _progress(f"[{name}] Scout: Bing")
         logger.info("[%s] ── Scout: Bing ───────────────────────────", name)
-        try:
-            from artemis.scrapers.bing_search import discover as _disc
-            all_candidates.extend(_disc(name, d["domain"]))
-        except Exception as exc:
-            logger.error("[%s] Bing scout error: %s", name, exc)
-
-    if "google" in scrapers and d.get("domain"):
-        _progress(f"[{name}] Scout: Google")
-        logger.info("[%s] ── Scout: Google ─────────────────────────", name)
-        try:
-            from artemis.scrapers.google_search import discover as _disc
-            all_candidates.extend(_disc(name, d["domain"], session))
-        except Exception as exc:
-            logger.error("[%s] Google scout error: %s", name, exc)
+        from artemis.scrapers import bing_search as _bing_mod
+        all_candidates.extend(_run_scout(name, "bing", _bing_mod.discover, name, d["domain"]))
 
     if "direct" in scrapers and d.get("website_url"):
         _progress(f"[{name}] Scout: Direct Crawl")
         logger.info("[%s] ── Scout: Direct ────────────────────────", name)
-        try:
-            from artemis.scrapers.direct_crawl import discover as _disc
-            hr_url = d.get("hr_salary_url") or d["website_url"]
-            all_candidates.extend(_disc(name, d["website_url"], session, hr_url))
-        except Exception as exc:
-            logger.error("[%s] Direct scout error: %s", name, exc)
+        from artemis.scrapers import direct_crawl as _dc_mod
+        hr_url = d.get("hr_salary_url") or d["website_url"]
+        all_candidates.extend(_run_scout(name, "direct", _dc_mod.discover, name, d["website_url"], session, hr_url))
 
     logger.info("[%s] Scout complete: %d total candidates", name, len(all_candidates))
 
@@ -686,13 +782,19 @@ def main(argv=None):
     )
     parser.add_argument(
         "--scrapers", nargs="+",
-        choices=["boarddocs", "diligent", "boardbook", "wayback", "google", "ddg", "bing", "direct", "nctq"],
+        choices=["boarddocs", "diligent", "boardbook", "wayback", "ddg", "bing", "direct", "nctq"],
         default=["boarddocs", "diligent", "boardbook", "wayback", "ddg", "bing", "direct", "nctq"],
-        help="Which scrapers to run (default: all; google/bing gracefully skip if no API key)",
+        help="Which scrapers to run (default: all; bing gracefully skips if no API key)",
     )
     parser.add_argument(
         "--dry-run", action="store_true",
         help="Print what would be scraped without downloading",
+    )
+    parser.add_argument(
+        "--skip-fresh", action="store_true",
+        help="Skip districts whose last_artemis_success_at is within 60 days. "
+             "Districts rarely update salary schedules mid-year; this avoids "
+             "redundant crawls. Default: run everything.",
     )
     args = parser.parse_args(argv)
 
@@ -721,6 +823,28 @@ def main(argv=None):
     if not districts:
         log.error("No districts found. Check %s", cfg.DISTRICTS_CSV)
         sys.exit(1)
+
+    # Optional freshness filter — skip districts harvested in the last 60 days.
+    if args.skip_fresh:
+        from datetime import datetime, timedelta, timezone
+        cutoff = datetime.now(timezone.utc) - timedelta(days=60)
+        _db = _get_db()
+        if _db is not None:
+            kept: list[dict] = []
+            for d in districts:
+                try:
+                    last = _db.get_last_artemis_success(d["name"])
+                except Exception:
+                    last = None
+                if last is not None:
+                    # Coerce naive datetime to UTC-aware for comparison
+                    last_aware = last if last.tzinfo else last.replace(tzinfo=timezone.utc)
+                    if last_aware >= cutoff:
+                        log.info("[%s] Skipping (last success %s — within 60d)",
+                                 d["name"], last_aware.isoformat())
+                        continue
+                kept.append(d)
+            districts = kept
 
     log.info("Districts: %d", len(districts))
 
@@ -802,6 +926,14 @@ def main(argv=None):
         log.info("Download vault from Render:")
         log.info("  tar -czf /tmp/vault.tar.gz -C %s . && echo 'Download: /tmp/vault.tar.gz'",
                  cfg.VAULT_ROOT)
+
+    # Tear down the shared Playwright Chromium singleton. Without this the
+    # browser process lingers + leaks memory between runs (Render OOM).
+    try:
+        from artemis.scrapers.direct_crawl import close_pw_browser
+        close_pw_browser()
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":

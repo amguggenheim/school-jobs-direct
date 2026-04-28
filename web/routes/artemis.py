@@ -15,9 +15,11 @@ Endpoints:
 from __future__ import annotations
 
 import collections
+import contextvars
 import logging
 import time as _time
 import uuid as _uuid
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -28,7 +30,24 @@ from web.auth import require_admin
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
+from web.services import gemini_cache as _gemini_cache
+
 logger = logging.getLogger("school_jobs_direct")
+
+# Surface any extractions that were in flight when the prior process died.
+# Daemon threads are killed instantly on Render redeploy; the disk cache is
+# the only signal that work was ever in flight. Resume is a separate scope —
+# here we only log so an admin can manually retrigger or delete.
+try:
+    _incomplete = _gemini_cache.list_incomplete()
+    if _incomplete:
+        _ids = ", ".join(c.get("job_id", "?") for c in _incomplete)
+        logger.warning(
+            "[gemini_cache] Found %d incomplete extraction(s) from prior session: %s",
+            len(_incomplete), _ids,
+        )
+except Exception as _exc:  # never break import on a bad cache dir
+    logger.warning("[gemini_cache] startup scan failed: %s", _exc)
 
 router = APIRouter()
 
@@ -45,19 +64,57 @@ def _get_app():
 # and scored PDF results back to the frontend via polling.
 # ---------------------------------------------------------------------------
 
-class _ArtemisLogHandler(logging.Handler):
-    """Captures log records from the 'artemis' logger into a job's deque."""
+# ---------------------------------------------------------------------------
+# Per-run log routing.
+#
+# Library code emits records on `logging.getLogger("artemis")` and its
+# descendants (e.g. `artemis.scrapers.wayback`). Those records propagate
+# UPWARD to root, never DOWNWARD into per-run child loggers — so the prior
+# `artemis.run.{job_id}` child-logger pattern silently dropped all
+# `artemis.scrapers.*` output from the admin UI deque.
+#
+# Fix: attach a single shared handler to the `artemis` logger at module
+# import time. The handler reads a `contextvars.ContextVar` to decide which
+# job's deque to append to. Background tasks set the contextvar at entry,
+# so concurrent runs route cleanly without crosstalk (Python copies
+# contextvars per-task).
+# ---------------------------------------------------------------------------
 
-    def __init__(self, job: dict):
-        super().__init__(level=logging.DEBUG)
-        self._job = job
+_current_run_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "artemis_run_id", default=None
+)
+_run_deques: dict[str, deque] = {}  # run_id -> the job's log_lines deque
+
+
+class _RoutingArtemisHandler(logging.Handler):
+    """Route artemis log records to the deque belonging to the current run.
+
+    Uses a contextvar so concurrent admin runs don't cross-contaminate.
+    Attached once at module load to the 'artemis' logger; never removed.
+    """
 
     def emit(self, record):
+        run_id = _current_run_id.get()
+        if run_id is None:
+            return
+        target = _run_deques.get(run_id)
+        if target is None:
+            return
         try:
-            msg = self.format(record)
-            self._job["log_lines"].append(msg)
-        except Exception:
+            target.append(self.format(record))
+        except Exception:  # never raise from a logging handler
             pass
+
+
+# Attach once at module load.
+_routing_handler = _RoutingArtemisHandler()
+_routing_handler.setFormatter(
+    logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%H:%M:%S")
+)
+art_logger = logging.getLogger("artemis")
+art_logger.setLevel(logging.DEBUG)
+if not any(isinstance(h, _RoutingArtemisHandler) for h in art_logger.handlers):
+    art_logger.addHandler(_routing_handler)
 
 
 # =============================================================================
@@ -226,12 +283,12 @@ async def artemis_run_start(request: Request, background_tasks: BackgroundTasks,
 
         job = tracker.get_ref(job_id)
 
-        # Attach a custom log handler to capture artemis logger output
-        art_logger = logging.getLogger("artemis")
-        handler = _ArtemisLogHandler(job)
-        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S"))
-        art_logger.addHandler(handler)
-        art_logger.setLevel(logging.DEBUG)
+        # Register this run's deque with the routing handler. The shared
+        # handler on `artemis` reads `_current_run_id` (set below) per task
+        # and dispatches records to the correct deque. No per-run handler
+        # to add/remove — the routing handler stays attached forever.
+        _current_run_id.set(job_id)
+        _run_deques[job_id] = job["log_lines"]
 
         try:
             # Load district from unified DB table (SSoT)
@@ -333,7 +390,7 @@ async def artemis_run_start(request: Request, background_tasks: BackgroundTasks,
             job["error"] = str(exc)
             tracker.flush(job_id)
         finally:
-            art_logger.removeHandler(handler)
+            _run_deques.pop(job_id, None)
 
     background_tasks.add_task(_run)
     return JSONResponse({"job_id": job_id})
@@ -379,8 +436,72 @@ async def artemis_log_poll(job_id: str, request: Request, _: None = Depends(requ
 # Wires the CLI scripts into the admin UI as a background job.
 # ---------------------------------------------------------------------------
 
-from artemis.config import VAULT_ROOT as _DIG_VAULT_DIR
+from artemis.config import (
+    VAULT_ROOT as _DIG_VAULT_DIR,
+    MIN_DOWNLOAD_SCORE as _CLI_MIN_SCORE,
+    WEB_DISCOVER_MIN_SCORE as _WEB_MIN_SCORE,
+)
+# NOTE: thresholds intentionally diverge — see artemis/config.py for rationale.
+# CLI gate (250) optimizes for unattended precision; web gate (100) surfaces
+# more borderline candidates because a human is reviewing in real time. Both
+# values live in artemis.config so they're version-controlled in one place.
 _DIG_VAULT_DIR.mkdir(parents=True, exist_ok=True)
+
+
+# =============================================================================
+# POST /api/admin/districts/{name}/disabled-scrapers
+# =============================================================================
+
+@router.post("/api/admin/districts/{district_name}/disabled-scrapers")
+async def set_district_disabled_scrapers(
+    district_name: str, request: Request, _: None = Depends(require_admin)
+):
+    """Save the admin-selected list of scrapers to skip for this district."""
+    body = await request.json()
+    raw = body.get("scrapers", [])
+    if not isinstance(raw, list):
+        raise HTTPException(status_code=422, detail="scrapers must be a list")
+    cleaned = [str(s).strip().lower() for s in raw if str(s).strip()]
+    db = _get_app().db
+    ok = db.set_disabled_scrapers(district_name, cleaned)
+    if not ok:
+        raise HTTPException(status_code=404, detail=f"District '{district_name}' not found")
+    return JSONResponse({"district": district_name, "disabled_scrapers": cleaned})
+
+
+# =============================================================================
+# GET /api/admin/artemis-source-stats
+# =============================================================================
+
+@router.get("/api/admin/artemis-source-stats")
+async def artemis_source_stats(
+    request: Request,
+    district: str | None = None,
+    days: int = 30,
+    _: None = Depends(require_admin),
+):
+    """Per-(district, scraper) success-rate aggregates for the last N days."""
+    if days < 1 or days > 365:
+        days = 30
+    db = _get_app().db
+    try:
+        rows = db.get_artemis_source_stats(district_name=district, days=days)
+    except Exception as exc:
+        logger.error("artemis_source_stats query failed: %s", exc)
+        raise HTTPException(status_code=500, detail="stats query failed")
+    # Latest error per scraper for the "why zero?" tooltip when a district is given
+    latest_errors: list[dict] = []
+    if district:
+        try:
+            latest_errors = db.get_latest_source_errors(district)
+        except Exception as exc:
+            logger.warning("latest_source_errors query failed: %s", exc)
+    return JSONResponse({
+        "district": district,
+        "days": days,
+        "stats": rows,
+        "latest_errors": latest_errors,
+    })
 
 
 @router.post("/api/admin/bulk-dig")
@@ -419,7 +540,9 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks, _:
         from artemis.utils.manifest import Manifest as _ArtManifest
         from artemis.utils import safe_slug as _safe_slug
 
-        _ALL_SCRAPERS = ["boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"]
+        # NCTQ is your second-largest source by file count (285 lifetime); was
+        # missing from bulk_dig but present in single-district + bulk-discover.
+        _ALL_SCRAPERS = ["nctq", "boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"]
 
         dig_job = tracker.get_ref(job_id)
 
@@ -482,19 +605,44 @@ async def bulk_dig_start(request: Request, background_tasks: BackgroundTasks, _:
                                     "error": None,
                                 })
 
-                                def _extract(wjid=wiz_job_id, pb=pdf_bytes, fn=pdf_path.name):
+                                def _extract(wjid=wiz_job_id, pb=pdf_bytes, fn=pdf_path.name, dn=name):
                                     wiz_ref = tracker.get_ref(wjid)
                                     def _upd(msg):
                                         wiz_ref["progress"] = msg
+                                        # Mirror progress to disk cache so a redeploy
+                                        # leaves a breadcrumb. Each progress message
+                                        # represents a step the worker completed.
+                                        _gemini_cache.write_cache(
+                                            wjid, status="running", current_step=msg,
+                                        )
+                                        _gemini_cache.append_completed_step(wjid, msg)
+                                    _gemini_cache.write_cache(
+                                        wjid,
+                                        kind="extraction",
+                                        status="running",
+                                        current_step="started",
+                                        completed_steps=[],
+                                        result=None,
+                                        error=None,
+                                        metadata={"pdf_filename": fn, "district": dn},
+                                    )
                                     try:
                                         res = _app._run_salary_gemini(pb, fn, progress_cb=_upd)
                                         wiz_ref["status"] = "done"
                                         wiz_ref["result"] = res
                                         tracker.flush(wjid)
+                                        _gemini_cache.write_cache(
+                                            wjid, status="completed",
+                                            current_step="done", result=res,
+                                        )
                                     except Exception as exc:
                                         wiz_ref["status"] = "error"
                                         wiz_ref["error"] = str(exc)
                                         tracker.flush(wjid)
+                                        _gemini_cache.write_cache(
+                                            wjid, status="errored",
+                                            current_step="errored", error=str(exc),
+                                        )
 
                                 _threading.Thread(target=_extract, daemon=True).start()
                                 queued += 1
@@ -616,7 +764,9 @@ async def bulk_dig_resume(job_id: str, request: Request, background_tasks: Backg
         from artemis.utils.manifest import Manifest as _ArtManifest
         from artemis.utils import safe_slug as _safe_slug
 
-        _ALL_SCRAPERS = ["boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"]
+        # NCTQ is your second-largest source by file count (285 lifetime); was
+        # missing from bulk_dig but present in single-district + bulk-discover.
+        _ALL_SCRAPERS = ["nctq", "boarddocs", "diligent", "boardbook", "wayback", "ddg", "direct"]
 
         dig_job = tracker.get_ref(new_job_id)
 
@@ -680,19 +830,41 @@ async def bulk_dig_resume(job_id: str, request: Request, background_tasks: Backg
                                     "error": None,
                                 })
 
-                                def _extract(wjid=wiz_job_id, pb=pdf_bytes, fn=pdf_path.name):
+                                def _extract(wjid=wiz_job_id, pb=pdf_bytes, fn=pdf_path.name, dn=name):
                                     wiz_ref = tracker.get_ref(wjid)
                                     def _upd(msg):
                                         wiz_ref["progress"] = msg
+                                        _gemini_cache.write_cache(
+                                            wjid, status="running", current_step=msg,
+                                        )
+                                        _gemini_cache.append_completed_step(wjid, msg)
+                                    _gemini_cache.write_cache(
+                                        wjid,
+                                        kind="extraction",
+                                        status="running",
+                                        current_step="started",
+                                        completed_steps=[],
+                                        result=None,
+                                        error=None,
+                                        metadata={"pdf_filename": fn, "district": dn, "resumed": True},
+                                    )
                                     try:
                                         res = _app._run_salary_gemini(pb, fn, progress_cb=_upd)
                                         wiz_ref["status"] = "done"
                                         wiz_ref["result"] = res
                                         tracker.flush(wjid)
+                                        _gemini_cache.write_cache(
+                                            wjid, status="completed",
+                                            current_step="done", result=res,
+                                        )
                                     except Exception as exc:
                                         wiz_ref["status"] = "error"
                                         wiz_ref["error"] = str(exc)
                                         tracker.flush(wjid)
+                                        _gemini_cache.write_cache(
+                                            wjid, status="errored",
+                                            current_step="errored", error=str(exc),
+                                        )
 
                                 _threading.Thread(target=_extract, daemon=True).start()
                                 queued += 1
@@ -799,12 +971,10 @@ async def bulk_discover_start(request: Request, background_tasks: BackgroundTask
 
         job = tracker.get_ref(job_id)
 
-        # Attach log handler
-        art_logger = logging.getLogger("artemis")
-        handler = _ArtemisLogHandler(job)
-        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S"))
-        art_logger.addHandler(handler)
-        art_logger.setLevel(logging.DEBUG)
+        # Register this run's deque with the shared routing handler — see
+        # _RoutingArtemisHandler at module top for the full rationale.
+        _current_run_id.set(job_id)
+        _run_deques[job_id] = job["log_lines"]
 
         current_year = current_calendar_year()
         target_years = list(range(current_year - years_back, current_year + 1))
@@ -879,7 +1049,7 @@ async def bulk_discover_start(request: Request, background_tasks: BackgroundTask
             job["error"] = str(exc)
             tracker.flush(job_id)
         finally:
-            art_logger.removeHandler(handler)
+            _run_deques.pop(job_id, None)
 
     background_tasks.add_task(_run)
     return JSONResponse({"job_id": job_id})
@@ -962,3 +1132,17 @@ def _match_district_row(name: str) -> dict | None:
     return None
 
 
+
+
+# =============================================================================
+# GET /api/admin/gemini/incomplete  (list stuck Gemini extractions)
+# =============================================================================
+
+@router.get("/api/admin/gemini/incomplete")
+async def gemini_incomplete(_: None = Depends(require_admin)):
+    """Return Gemini extraction caches whose status is not terminal.
+
+    Surfaced so the admin UI can warn about jobs that were in flight when a
+    redeploy killed their daemon thread.
+    """
+    return JSONResponse({"incomplete": _gemini_cache.list_incomplete()})

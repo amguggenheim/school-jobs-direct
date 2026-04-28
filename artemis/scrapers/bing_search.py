@@ -4,7 +4,7 @@ Supplements DDG search when BING_API_KEY is available.
 Uses the Bing Web Search API v7.
 
 Search strategy per district:
-  For each GOOGLE_SEARCH_TERMS equivalent, builds:
+  For each SEARCH_TERMS equivalent, builds:
     site:{domain} "{term}" filetype:pdf
   and scores every result through the unified scorer.
 
@@ -22,7 +22,7 @@ from typing import Optional
 import requests
 
 from artemis.config import (
-    GOOGLE_SEARCH_TERMS, GOOGLE_MAX_RESULTS,
+    SEARCH_TERMS, SEARCH_MAX_RESULTS,
     VAULT_ROOT, MIN_DOWNLOAD_SCORE,
 )
 from artemis.utils import safe_slug, scorer
@@ -81,7 +81,7 @@ def discover(district: str, domain: str) -> list[dict]:
     consecutive_blocks = 0
     total_successes = 0
 
-    for term in GOOGLE_SEARCH_TERMS:
+    for term in SEARCH_TERMS:
         cb_threshold = 3 if total_successes == 0 else 5
         if consecutive_blocks >= cb_threshold:
             logger.warning("[%s] Bing circuit breaker: %d consecutive blocks",
@@ -90,7 +90,7 @@ def discover(district: str, domain: str) -> list[dict]:
 
         time.sleep(_BING_DELAY)
         query = f'site:{domain} "{term}" filetype:pdf'
-        results = _bing_search(query, api_key, max_results=GOOGLE_MAX_RESULTS)
+        results = _bing_search(query, api_key, max_results=SEARCH_MAX_RESULTS)
 
         if not results:
             consecutive_blocks += 1

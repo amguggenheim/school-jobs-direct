@@ -4,7 +4,7 @@ Replaces (or supplements) the Google Custom Search API when GOOGLE_API_KEY
 is unavailable. Uses the ddgs library — no API key required.
 
 Search strategy per district:
-  For each GOOGLE_SEARCH_TERMS equivalent, builds:
+  For each SEARCH_TERMS equivalent, builds:
     site:{domain} "{term}"
   and scores every result URL + title through the unified scorer.
 
@@ -27,7 +27,7 @@ from typing import Optional
 import requests
 
 from artemis.config import (
-    GOOGLE_SEARCH_TERMS, GOOGLE_MAX_RESULTS,
+    SEARCH_TERMS, SEARCH_MAX_RESULTS,
     VAULT_ROOT, MIN_DOWNLOAD_SCORE,
 )
 from artemis.utils import safe_slug, scorer
@@ -142,7 +142,7 @@ def discover(district: str, domain: str) -> list[dict]:
     consecutive_blocks = 0
     total_successes = 0
 
-    for term in GOOGLE_SEARCH_TERMS:
+    for term in SEARCH_TERMS:
         # Circuit breaker: 3 consecutive empty results, but only if we've
         # never had a success (total block). If we've had at least one success,
         # allow up to 5 consecutive blocks before giving up (DDG may just not
@@ -154,7 +154,7 @@ def discover(district: str, domain: str) -> list[dict]:
             break
 
         time.sleep(random.uniform(_DDG_DELAY_MIN, _DDG_DELAY_MAX))
-        results = _ddg_search(domain, term, max_results=GOOGLE_MAX_RESULTS)
+        results = _ddg_search(domain, term, max_results=SEARCH_MAX_RESULTS)
 
         if not results:
             consecutive_blocks += 1
@@ -205,7 +205,7 @@ def run(district: str, domain: str, manifest: Manifest) -> dict:
     consecutive_blocks = 0
     total_successes = 0
 
-    for term in GOOGLE_SEARCH_TERMS:
+    for term in SEARCH_TERMS:
         cb_threshold = 3 if total_successes == 0 else 5
         if consecutive_blocks >= cb_threshold:
             logger.warning("[%s] DDG circuit breaker: %d consecutive blocks (threshold=%d), aborting remaining terms",
@@ -213,7 +213,7 @@ def run(district: str, domain: str, manifest: Manifest) -> dict:
             break
 
         time.sleep(random.uniform(_DDG_DELAY_MIN, _DDG_DELAY_MAX))
-        results = _ddg_search(domain, term, max_results=GOOGLE_MAX_RESULTS)
+        results = _ddg_search(domain, term, max_results=SEARCH_MAX_RESULTS)
 
         if not results:
             consecutive_blocks += 1

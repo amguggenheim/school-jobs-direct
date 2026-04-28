@@ -208,7 +208,7 @@ _ALLOWED_CONTENT_TYPES = (
 )
 
 _MAX_FILE_BYTES = MAX_FILE_MB * 1_000_000
-_STREAM_CHUNK = 8192  # 8 KB chunks
+_STREAM_CHUNK = 65536  # 64 KB chunks — balance syscall overhead vs. abort latency
 
 
 def _preflight_content_type(resp: requests.Response, district: str, url: str) -> bool:
@@ -261,31 +261,46 @@ def _preflight_content_length(resp: requests.Response, district: str,
 def _stream_body(resp: requests.Response, district: str, url: str) -> Optional[bytes]:
     """Stream the response body in chunks, enforcing size cap and magic-byte check.
 
+    Streams via iter_content(65536) with a running byte counter — aborts BEFORE
+    OOM if a server lies about Content-Length (or omits it) and ships a huge
+    payload. Hashes on the fly so we never re-walk the buffer.
+
     Returns the complete bytes, or None if the response should be skipped.
     """
     buf = bytearray()
+    total = 0
     first_chunk = True
-    for chunk in resp.iter_content(chunk_size=_STREAM_CHUNK):
-        if not chunk:
-            continue
-        buf.extend(chunk)
+    try:
+        for chunk in resp.iter_content(chunk_size=_STREAM_CHUNK):
+            if not chunk:
+                continue
+            total += len(chunk)
 
-        # Fail fast on first chunk — check for HTML masquerading as octet-stream
-        if first_chunk:
-            first_chunk = False
-            header = bytes(buf[:200]).lower()
-            if b"<!doctype" in header or b"<html" in header:
-                logger.debug("[%s] HTML body in first chunk, skipping: %s",
-                             district, url[:80])
+            # Size cap — check BEFORE extending buf so a malicious 500MB stream
+            # can't OOM the worker between chunks.
+            if total > _MAX_FILE_BYTES:
+                logger.debug("[%s] File exceeded %d MB cap, aborting: %s",
+                             district, MAX_FILE_MB, url[:80])
                 resp.close()
                 return None
 
-        # Size cap
-        if len(buf) > _MAX_FILE_BYTES:
-            logger.debug("[%s] File exceeded %d MB cap, aborting: %s",
-                         district, MAX_FILE_MB, url[:80])
-            resp.close()
-            return None
+            buf.extend(chunk)
+
+            # Fail fast on first chunk — check for HTML masquerading as octet-stream
+            if first_chunk:
+                first_chunk = False
+                header = bytes(buf[:200]).lower()
+                if b"<!doctype" in header or b"<html" in header:
+                    logger.debug("[%s] HTML body in first chunk, skipping: %s",
+                                 district, url[:80])
+                    resp.close()
+                    return None
+    except (requests.exceptions.ChunkedEncodingError,
+            requests.exceptions.ConnectionError) as exc:
+        logger.debug("[%s] Stream interrupted (%s), skipping: %s",
+                     district, type(exc).__name__, url[:80])
+        resp.close()
+        return None
 
     return bytes(buf)
 
@@ -447,15 +462,48 @@ def download_pdf(
             if attempt < max_attempts:
                 time.sleep(2 ** attempt)
             else:
-                logger.warning("[%s] Download failed (attempt %d): %s — %s",
-                               district, attempt, url[:80], exc)
+                logger.warning(
+                    "[%s] Download SSLError (attempt %d): %s — %s",
+                    district, attempt, url[:80], exc,
+                )
                 return False
-        except Exception as exc:
+        except requests.exceptions.Timeout as exc:
             if attempt < max_attempts:
                 time.sleep(2 ** attempt)
             else:
-                logger.warning("[%s] Download failed (attempt %d): %s — %s",
-                               district, attempt, url[:80], exc)
+                logger.warning(
+                    "[%s] Download Timeout (attempt %d): %s — %s",
+                    district, attempt, url[:80], exc,
+                )
+                return False
+        except requests.exceptions.ConnectionError as exc:
+            if attempt < max_attempts:
+                time.sleep(2 ** attempt)
+            else:
+                logger.warning(
+                    "[%s] Download ConnectionError (attempt %d): %s — %s",
+                    district, attempt, url[:80], exc,
+                )
+                return False
+        except requests.exceptions.RequestException as exc:
+            if attempt < max_attempts:
+                time.sleep(2 ** attempt)
+            else:
+                logger.warning(
+                    "[%s] Download RequestException %s (attempt %d): %s — %s",
+                    district, type(exc).__name__, attempt, url[:80], exc,
+                )
+                return False
+        except Exception as exc:
+            # Last-resort catch-all: log full traceback so we can diagnose
+            # unexpected failures (e.g. socket errors not wrapped by requests).
+            if attempt < max_attempts:
+                time.sleep(2 ** attempt)
+            else:
+                logger.exception(
+                    "[%s] Download unexpected %s (attempt %d): %s — %s",
+                    district, type(exc).__name__, attempt, url[:80], exc,
+                )
                 return False
 
     if data is None:

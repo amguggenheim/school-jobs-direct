@@ -66,6 +66,22 @@ _TIMEOUT = 30
 _MIN_PDF_BYTES = 10_000
 _MAX_MEETINGS = 200  # safety cap — prevent runaway iteration
 
+# BoardDocs' BD-GetMeetingsList endpoint segments meetings into "category"
+# buckets — without a category param, the public portal defaults to the most
+# recent slice and older meetings (where multi-year-old CBAs were ratified)
+# never appear in the response.  CBAs renew every 2–4 years, so a default-only
+# fetch silently misses the historical agreements we most need.
+#
+# We walk categories 0..N below.  Conventional BoardDocs deployments use:
+#   0 = Recent / current school year (default)
+#   1 = Prior period
+#   2 = Archive
+# Some deployments expose more (3, 4); empty / HTML responses for an unknown
+# category short-circuit cleanly via the existing guards in _get_meetings.
+# Five years comfortably covers the longest CBA cycles we've observed.
+_MEETINGS_LOOKBACK_YEARS = 5
+_MEETINGS_CATEGORIES = (0, 1, 2, 3, 4)
+
 
 # ---------------------------------------------------------------------------
 # URL helpers
@@ -237,13 +253,20 @@ def _get_committees(base: str, session: requests.Session) -> list[dict]:
     return committees
 
 
-def _get_meetings(base: str, committee_id: str,
-                  session: requests.Session) -> list[dict]:
-    """POST BD-GetMeetingsList?open — returns JSON list of meeting dicts."""
+def _fetch_meetings_page(base: str, committee_id: str, category: Optional[int],
+                         session: requests.Session) -> list[dict]:
+    """POST BD-GetMeetingsList?open for a single (committee, category) pair.
+
+    `category` is the BoardDocs time-bucket selector (see _MEETINGS_CATEGORIES).
+    Pass None to fetch with no category param (legacy default behavior).
+    """
+    payload = {"current_committee_id": committee_id}
+    if category is not None:
+        payload["category"] = str(category)
     try:
         r = session.post(
             f"{base}/BD-GetMeetingsList?open",
-            data={"current_committee_id": committee_id},
+            data=payload,
             headers=_GENERIC_HEADERS,
             timeout=_TIMEOUT,
         )
@@ -252,12 +275,13 @@ def _get_meetings(base: str, committee_id: str,
             return []
         # Guard: if server returned HTML instead of JSON, bail out
         if r.text.lstrip().startswith("<"):
-            logger.debug("BoardDocs BD-GetMeetingsList returned HTML for %s (cid=%s)",
-                         base, committee_id)
+            logger.debug("BoardDocs BD-GetMeetingsList returned HTML for %s (cid=%s, cat=%s)",
+                         base, committee_id, category)
             return []
         ct = (r.headers.get("Content-Type") or "").lower()
         if "text/html" in ct:
-            logger.debug("BoardDocs BD-GetMeetingsList Content-Type is HTML for %s", base)
+            logger.debug("BoardDocs BD-GetMeetingsList Content-Type is HTML for %s (cat=%s)",
+                         base, category)
             return []
         data = r.json()
         if not isinstance(data, list):
@@ -265,9 +289,56 @@ def _get_meetings(base: str, committee_id: str,
         # Filter to valid meeting dicts only
         return [m for m in data if isinstance(m, dict) and (m.get("unique") or m.get("unid"))]
     except Exception as exc:
-        logger.debug("BoardDocs BD-GetMeetingsList failed for %s (cid=%s): %s",
-                     base, committee_id, exc)
+        logger.debug("BoardDocs BD-GetMeetingsList failed for %s (cid=%s, cat=%s): %s",
+                     base, committee_id, category, exc)
         return []
+
+
+def _get_meetings(base: str, committee_id: str,
+                  session: requests.Session) -> list[dict]:
+    """Return all meetings for a committee, walking every category bucket.
+
+    Default BoardDocs returns only the current-period bucket; CBAs renewed
+    multiple years ago live in archive categories (1/2/3/...).  We iterate
+    _MEETINGS_CATEGORIES, dedupe by `unique`, and also issue a no-category
+    request for deployments that ignore the param (additive — strictly grows
+    the set vs. the legacy single call).
+    """
+    collected: list[dict] = []
+    seen: set[str] = set()
+
+    # Legacy / no-category call first — preserves prior behavior for portals
+    # that don't honor `category` and lets us detect duplicates cheaply.
+    pages = [(None, _fetch_meetings_page(base, committee_id, None, session))]
+    for cat in _MEETINGS_CATEGORIES:
+        pages.append((cat, _fetch_meetings_page(base, committee_id, cat, session)))
+
+    consecutive_empty = 0
+    for cat, page in pages:
+        if not page:
+            # Stop early once we've seen a couple of consecutive empties beyond
+            # category 0 — it means this deployment only exposes a few buckets.
+            if cat is not None and cat >= 1:
+                consecutive_empty += 1
+                if consecutive_empty >= 2:
+                    continue
+            continue
+        consecutive_empty = 0
+        added = 0
+        for m in page:
+            key = m.get("unique") or m.get("unid") or ""
+            if key and key not in seen:
+                seen.add(key)
+                collected.append(m)
+                added += 1
+        logger.debug("BoardDocs BD-GetMeetingsList cid=%s cat=%s: %d returned, %d new",
+                     committee_id, cat, len(page), added)
+
+    logger.info(
+        "BoardDocs BD-GetMeetingsList cid=%s: %d meetings collected across %d category pages",
+        committee_id, len(collected), len(pages),
+    )
+    return collected
 
 
 def _get_agenda_items(base: str, meeting_unique: str, committee_id: str,

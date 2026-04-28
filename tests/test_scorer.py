@@ -110,11 +110,20 @@ class TestKillSwitchUrlOnly:
             f"classified in title alone should not kill a clean salary URL, got {s}"
         )
 
-    def test_mental_in_url_kills(self):
-        """'mental' as a word-boundary token in the URL kills the document."""
-        url = "http://district.edu/docs/mental_health_salary.pdf"
-        s = score(url=url)
-        assert s < 0, f"mental in URL must kill score, got {s}"
+    def test_mental_in_url_without_positive_signal_hard_kills(self):
+        """'mental' alone in URL — no positive signal to rescue — hard-kills.
+
+        Compound-kill rescue (see test_artemis_scorer_compound_kill.py) softens
+        kills when the URL also contains a holy-grail or strong-match keyword
+        (e.g., bus_driver_salary_schedule.pdf). Without that rescue signal,
+        the kill must remain hard so 'mental_health_resources.pdf' stays out.
+        """
+        # No salary/CBA keyword → relevance gate returns 0 (not negative).
+        # Add a relevance keyword in rich text but no positive signal in URL
+        # so the URL kill fires at full strength.
+        url = "http://district.edu/docs/mental_health_resources.pdf"
+        s = score(url=url, snippet="teacher information")
+        assert s < 0, f"mental in URL without positive rescue must hard-kill, got {s}"
 
     def test_mental_in_snippet_does_not_kill(self):
         """'mental' in snippet alone does NOT kill a salary URL.
