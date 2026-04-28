@@ -138,6 +138,88 @@ def _check_domain_reachable(district_name: str, website_url: str) -> bool:
         return False
 
 
+def _direct_scout_with_auto_url_retry(
+    name: str,
+    website_url: str,
+    session,
+    hr_url: str,
+) -> list[dict]:
+    """Run direct_crawl, and if zero candidates clear the score gate AND the
+    configured hr_salary_url isn't already the homepage, ask discover_district
+    to find a better salary URL on the same domain and retry once.
+
+    Auto-fixes the Aurora/Montrose-class failure mode where the CSV
+    `hr_salary_url` points at the wrong page on a live domain. The retry
+    URL is used for THIS run only — CSV is not auto-written.
+
+    Returns the final candidate list (initial or retry, whichever is better).
+    """
+    from artemis.scrapers import direct_crawl as _dc_mod
+    candidates = _run_scout(
+        name, "direct", _dc_mod.discover, name, website_url, session, hr_url,
+    )
+
+    # If we crawled the homepage (no specific hr_url override), there's no
+    # alternate URL to try — discover_district would just point us back here.
+    if not hr_url or hr_url == website_url:
+        return candidates
+
+    # Quick quality check: any candidate clear the gate? If yes, no retry needed.
+    from artemis.utils.scorer import score as _score
+    from artemis.config import MIN_DOWNLOAD_SCORE
+    has_passing = any(
+        _score(
+            url=c.get("url", ""),
+            title=c.get("title", ""),
+            snippet=c.get("snippet", ""),
+            year=c.get("year", ""),
+        ) >= MIN_DOWNLOAD_SCORE
+        for c in candidates
+    )
+    if has_passing:
+        return candidates
+
+    logger.warning(
+        "[%s] Configured hr_salary_url yielded no passing candidates "
+        "(%s) — calling discover_district to find a better URL",
+        name, hr_url[:80],
+    )
+    try:
+        from scripts.discover_district import (
+            find_salary_page as _find_salary,
+            _make_session as _dd_session,
+            _Cache as _dd_cache_cls,
+        )
+        better_url = _find_salary(website_url, _dd_session(), _dd_cache_cls())
+    except Exception as exc:
+        logger.warning("[%s] discover_district.find_salary_page failed: %s",
+                       name, type(exc).__name__)
+        return candidates
+
+    if not better_url or better_url == hr_url:
+        return candidates
+
+    logger.warning(
+        "[%s] CSV hr_salary_url %s → auto-discovered %s for THIS run "
+        "(CSV not written; review in admin)",
+        name, hr_url, better_url,
+    )
+    retry = _run_scout(
+        name, "direct", _dc_mod.discover, name, website_url, session, better_url,
+    )
+    # Only swap if the retry actually produced passing candidates.
+    retry_has_passing = any(
+        _score(
+            url=c.get("url", ""),
+            title=c.get("title", ""),
+            snippet=c.get("snippet", ""),
+            year=c.get("year", ""),
+        ) >= MIN_DOWNLOAD_SCORE
+        for c in retry
+    )
+    return retry if retry_has_passing else candidates
+
+
 def _try_auto_correct_domain(district: dict) -> bool:
     """When a district's CSV website_url is dead, run discover_district() to
     find the real domain. If found, swap it into the district dict in place
@@ -498,9 +580,10 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
 
     if "direct" in scrapers and d.get("website_url"):
         logger.info("[%s] ── Scout: Direct ───────────────────────", name)
-        from artemis.scrapers import direct_crawl as _dc_mod
         hr_url = d.get("hr_salary_url") or d["website_url"]
-        all_candidates.extend(_run_scout(name, "direct", _dc_mod.discover, name, d["website_url"], session, hr_url))
+        all_candidates.extend(
+            _direct_scout_with_auto_url_retry(name, d["website_url"], session, hr_url)
+        )
 
     if "nctq" in scrapers:
         logger.info("[%s] ── Scout: NCTQ ─────────────────────────", name)
