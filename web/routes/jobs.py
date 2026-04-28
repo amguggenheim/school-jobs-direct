@@ -30,7 +30,7 @@ _CO_REGIONS = frozenset({
 # Front-page default view caps to jobs posted (or first-seen) in the last
 # N days. Filtered/searched views are NOT capped — those should see the
 # full active corpus. Tunable here without touching the route logic.
-_FRONT_PAGE_RECENCY_DAYS = 2
+_FRONT_PAGE_RECENCY_DAYS = 4
 
 
 def _get_db():
