@@ -2349,6 +2349,9 @@ function buildDistrictRow(d) {
   if (d.diagnosis) {
     alerts += `<span class="badge badge-blue badge-clickable" onclick="showDiagnosisModal('${esc(d.name)}', '${esc(d.diagnosis).replace(/\n/g,'\\n')}', '${d.diagnosed_at || ''}')" title="AI diagnosis available">🔍 Dx</span> `;
   }
+  if (d.first_scrape) {
+    alerts += '<span class="badge badge-blue" title="Peak baseline not yet established — verify this count is plausible before it bakes in as normal">🆕 First scrape — verify count</span> ';
+  }
 
   // Last new job (relative time)
   const lastNewDays = d.last_new_job ? Math.floor((Date.now() - new Date(d.last_new_job)) / 86400000) : null;

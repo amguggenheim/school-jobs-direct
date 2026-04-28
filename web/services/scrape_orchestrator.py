@@ -22,6 +22,7 @@ from utils.config_loader import (
     load_job_titles,
 )
 from web.services.scrape_anomaly import check_anomalies, check_silent_exclusion, check_missing_locations
+from utils.slack import notify as slack_notify
 from utils.scraper_config_loader import (
     DISTRICT_TIMEOUT,
     MAX_RETRIES,
@@ -646,6 +647,14 @@ class ScrapeOrchestrator:
                 except Exception as exc:
                     logger.warning("[%s] Deactivation sweep failed: %s", name, exc)
 
+            # Layer 3 (soft): peak-baseline drift alert. Wraps in try/except
+            # so a tracker bug never blocks a successful scrape commit.
+            if raw_listings:
+                try:
+                    self._check_peak_drift(name, len(raw_listings))
+                except Exception as exc:
+                    logger.debug("Peak drift check failed for %s: %s", name, exc)
+
         except FuturesTimeoutError:
             duration = (_now() - district_start_time).total_seconds()
             error_msg = f"Timed out after {DISTRICT_TIMEOUT()}s"
@@ -688,6 +697,55 @@ class ScrapeOrchestrator:
                 scraper_type=scraper.scraper_type,
             )
             self._preserve_jobs_on_failure(name)
+
+    def _check_peak_drift(self, district_name: str, current_count: int) -> None:
+        """Layer 3 — soft drift alert.
+
+        Bumps the rolling 90-day peak when the current scrape is genuinely
+        higher, then checks whether ``current`` has dropped well below the
+        peak. If so (and we haven't Slacked about it in 24h), fires a
+        soft alert. Does NOT raise / circuit-break — the hard guards
+        already cover truth-source comparisons.
+        """
+        try:
+            self.db.update_peak_if_higher(district_name, current_count)
+        except Exception as exc:
+            logger.debug("update_peak_if_higher failed for %s: %s", district_name, exc)
+
+        drift = self.db.check_peak_drift(district_name, current_count)
+        if not drift:
+            return
+        if not self.db.should_alert_peak_drift(district_name, cooldown_hours=24):
+            return
+
+        # Relative time string for Slack message (best-effort).
+        rel = "recently"
+        try:
+            from datetime import datetime as _dt, timezone as _tz
+            peak_at_iso = drift.get("peak_at")
+            if peak_at_iso:
+                peak_at = _dt.fromisoformat(peak_at_iso)
+                if peak_at.tzinfo is None:
+                    peak_at = peak_at.replace(tzinfo=_tz.utc)
+                age_days = (_dt.now(_tz.utc) - peak_at).days
+                rel = f"{age_days}d ago" if age_days else "today"
+        except Exception:
+            pass
+
+        msg = (
+            f":chart_with_downwards_trend: *Peak drift*: {district_name} "
+            f"currently {drift['current']} jobs vs 90d peak of {drift['peak']} "
+            f"set {rel} — possible scraper degradation."
+        )
+        try:
+            slack_notify(msg)
+        except Exception as exc:
+            logger.warning("Slack peak-drift notify failed for %s: %s", district_name, exc)
+
+        try:
+            self.db.stamp_peak_drift_alerted(district_name)
+        except Exception as exc:
+            logger.warning("stamp_peak_drift_alerted failed for %s: %s", district_name, exc)
 
     def _preserve_jobs_on_failure(self, district_name: str) -> None:
         """Touch last_seen on active jobs so they don't get deactivated after a failed scrape."""

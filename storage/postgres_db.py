@@ -508,6 +508,12 @@ class PostgresDB:
         cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS last_base_delay REAL DEFAULT 1.0;")
         cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS county TEXT DEFAULT '';")
         cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS coli_index INTEGER DEFAULT 100;")
+        # Peak-baseline drift tracker (Layer 3 — soft signal for scrapers
+        # that don't have an API truth source). See update_peak_if_higher /
+        # check_peak_drift below.
+        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS peak_jobs_count INT NOT NULL DEFAULT 0;")
+        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS peak_jobs_at TIMESTAMP NULL;")
+        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS peak_drift_alerted_at TIMESTAMP NULL;")
 
         # Scrape runs
         cur.execute("ALTER TABLE scrape_runs ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'success';")
@@ -1659,6 +1665,16 @@ class PostgresDB:
                     result[name]["diagnosis"] = row[1]
                     result[name]["diagnosed_at"] = row[2]
 
+        # Merge peak-baseline tracker so callers can compute first_scrape
+        # status (peak_jobs_at IS NULL + has scrape runs).
+        peak_sql = "SELECT name, peak_jobs_at FROM districts;"
+        with self._cursor() as cur:
+            cur.execute(peak_sql)
+            for row in cur.fetchall():
+                name = row[0]
+                if name in result:
+                    result[name]["peak_jobs_at"] = row[1]
+
         return result
 
     def get_last_scrape_time(self) -> Optional[datetime]:
@@ -2002,6 +2018,111 @@ class PostgresDB:
         with self._cursor() as cur:
             cur.execute(sql)
             return [r[0] for r in cur.fetchall()]
+
+    # ------------------------------------------------------------------
+    # Peak-baseline drift tracker (Layer 3 — soft signal)
+    #
+    # For scrapers without a truth source (no API metadata, no rendered
+    # count), we keep a per-district rolling 90-day peak. If a current
+    # scrape comes in well below that peak, we Slack a soft alert. The
+    # peak decays after 90 days so districts can rotate seasonally.
+    # ------------------------------------------------------------------
+    PEAK_DECAY_DAYS = 90
+    PEAK_MIN_FOR_ALERT = 20
+    PEAK_DRIFT_THRESHOLD = 0.75  # current < 75% of peak → drift
+
+    def update_peak_if_higher(self, district_name: str, current_count: int) -> Dict[str, Any]:
+        """Bump the rolling peak when a scrape genuinely sees more jobs.
+
+        - If ``current_count`` exceeds the stored peak: set peak to current
+          and stamp ``peak_jobs_at = NOW()``.
+        - Else if ``peak_jobs_at`` is older than ``PEAK_DECAY_DAYS``: reset
+          the peak to current (decay window — districts rotate seasonally).
+        - Else: no-op.
+
+        Returns ``{"updated": bool, "new_peak": int}``.
+        """
+        select_sql = (
+            "SELECT peak_jobs_count, peak_jobs_at FROM districts WHERE name = %s;"
+        )
+        update_sql = (
+            "UPDATE districts SET peak_jobs_count = %s, peak_jobs_at = NOW() "
+            "WHERE name = %s;"
+        )
+        with self._cursor() as cur:
+            cur.execute(select_sql, (district_name,))
+            row = cur.fetchone()
+            if row is None:
+                return {"updated": False, "new_peak": 0}
+            peak_count = int(row[0] or 0)
+            peak_at = row[1]
+
+            if current_count > peak_count:
+                cur.execute(update_sql, (current_count, district_name))
+                return {"updated": True, "new_peak": current_count}
+
+            if peak_at is not None:
+                # Compare in UTC; tolerate naive timestamps from the DB.
+                now = datetime.now(timezone.utc)
+                peak_at_utc = peak_at if peak_at.tzinfo else peak_at.replace(tzinfo=timezone.utc)
+                age_days = (now - peak_at_utc).days
+                if age_days > self.PEAK_DECAY_DAYS:
+                    cur.execute(update_sql, (current_count, district_name))
+                    return {"updated": True, "new_peak": current_count}
+
+            return {"updated": False, "new_peak": peak_count}
+
+    def check_peak_drift(self, district_name: str, current_count: int) -> Optional[Dict[str, Any]]:
+        """Return drift info if current is well below the 90-day peak.
+
+        Returns ``None`` if the peak isn't large enough to be a useful
+        baseline (< ``PEAK_MIN_FOR_ALERT``), if we've never recorded a
+        peak, or if the current count is within ``PEAK_DRIFT_THRESHOLD``
+        of the peak.
+        """
+        sql = (
+            "SELECT peak_jobs_count, peak_jobs_at FROM districts WHERE name = %s;"
+        )
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name,))
+            row = cur.fetchone()
+        if row is None:
+            return None
+        peak_count = int(row[0] or 0)
+        peak_at = row[1]
+        if peak_count < self.PEAK_MIN_FOR_ALERT or peak_at is None:
+            return None
+        if current_count >= peak_count * self.PEAK_DRIFT_THRESHOLD:
+            return None
+        return {
+            "district": district_name,
+            "peak": peak_count,
+            "current": current_count,
+            "peak_at": peak_at.isoformat(),
+        }
+
+    def should_alert_peak_drift(self, district_name: str, cooldown_hours: int = 24) -> bool:
+        """True iff we haven't Slacked a drift alert for this district within
+        ``cooldown_hours``. Caller is responsible for stamping after sending.
+        """
+        sql = "SELECT peak_drift_alerted_at FROM districts WHERE name = %s;"
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name,))
+            row = cur.fetchone()
+        if row is None:
+            return False
+        alerted_at = row[0]
+        if alerted_at is None:
+            return True
+        now = datetime.now(timezone.utc)
+        alerted_utc = alerted_at if alerted_at.tzinfo else alerted_at.replace(tzinfo=timezone.utc)
+        return (now - alerted_utc).total_seconds() >= cooldown_hours * 3600
+
+    def stamp_peak_drift_alerted(self, district_name: str) -> None:
+        """Mark that a drift alert was just sent — feeds the dedupe cooldown."""
+        sql = "UPDATE districts SET peak_drift_alerted_at = NOW() WHERE name = %s;"
+        with self._cursor() as cur:
+            cur.execute(sql, (district_name,))
 
     def get_zombie_repair_districts(self, stuck_days: int = 30) -> List[Dict[str, Any]]:
         """Return districts stuck in needs_repair for more than *stuck_days*.

@@ -161,6 +161,14 @@ async def admin_scrape_audit(
         else:
             # Never had an error — uptime = days since first run
             uptime_days = _days_since(first_run_at)
+        # First-scrape sanity flag: peak tracker has never been stamped AND
+        # we've recorded at least one scrape run. Surfaces a "verify count"
+        # nudge in the admin UI before the first scrape result bakes in as
+        # the new normal.
+        first_scrape = bool(
+            intel.get("peak_jobs_at") is None
+            and intel.get("first_run_at") is not None
+        )
         district_health.append({
             "name": name,
             "region": _region_map.get(name, ""),
@@ -175,6 +183,7 @@ async def admin_scrape_audit(
             "error": district_errors.get(name, ""),
             "skipped": name in skipped,
             "silent_failure": bool(intel.get("silent_failure", False)),
+            "first_scrape": first_scrape,
             "last_new_job": last_new_job.isoformat() if last_new_job else None,
             "new_24h": int(intel.get("new_24h", 0)),
             "new_prev_24h": int(intel.get("new_prev_24h", 0)),
