@@ -1044,17 +1044,22 @@ class PostgresDB:
         search: Optional[str] = None,
         region_districts: Optional[List[str]] = None,
         since: Optional[str] = None,
+        recency_days: Optional[int] = None,
         limit: int = 5000,
     ) -> List[Dict[str, Any]]:
         """Return jobs with optional filters.
 
         Parameters
         ----------
-        district   : filter by exact district name (case-insensitive).
-        categories : filter by one or more categories (case-insensitive).
-        search     : case-insensitive substring match on title or
-                     description_snippet.
-        since      : ISO timestamp — only return jobs with first_seen >= this.
+        district     : filter by exact district name (case-insensitive).
+        categories   : filter by one or more categories (case-insensitive).
+        search       : case-insensitive substring match on title or
+                       description_snippet.
+        since        : ISO timestamp — only return jobs with first_seen >= this.
+        recency_days : when set, only return jobs whose effective date
+                       (posted_date if parseable, else first_seen) is within
+                       the last N days. Used by the public front page so the
+                       default view doesn't surface ancient jobs.
         """
         clauses: List[str] = []
         params: List[Any] = []
@@ -1104,6 +1109,14 @@ class PostgresDB:
         if since:
             clauses.append("first_seen >= %s")
             params.append(since)
+
+        if recency_days is not None and recency_days > 0:
+            # Effective date = posted_date when parseable, else first_seen.
+            # CURRENT_DATE - %s::int gives a date N days ago. Same coalesce
+            # pattern used by deactivate_zombie_jobs so both ends of the
+            # job lifecycle agree on what "old" means.
+            clauses.append(f"{_DATE_COALESCE_SQL} >= (CURRENT_DATE - %s::int)")
+            params.append(recency_days)
 
         # Only show currently active jobs (is_active = TRUE).
         # Historical queries bypass this by querying the table directly.

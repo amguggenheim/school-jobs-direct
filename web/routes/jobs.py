@@ -27,6 +27,11 @@ _CO_REGIONS = frozenset({
     "Western Slope", "Southern Colorado", "Central Mountains", "Southwest",
 })
 
+# Front-page default view caps to jobs posted (or first-seen) in the last
+# N days. Filtered/searched views are NOT capped — those should see the
+# full active corpus. Tunable here without touching the route logic.
+_FRONT_PAGE_RECENCY_DAYS = 2
+
 
 def _get_db():
     """Return the db instance from web.app. Late import avoids circular imports."""
@@ -67,7 +72,23 @@ async def get_jobs(
 
         # Support comma-separated categories for multi-select
         categories = [c.strip() for c in category.split(",") if c.strip()] if category else None
-        jobs = await run_in_threadpool(db.get_all_jobs, district=district, search=q, categories=categories, region_districts=region_districts)
+
+        # Front page (no filters, default sort) caps to recently-posted jobs.
+        # Otherwise users see jobs posted weeks ago at the top because the
+        # round-robin sort doesn't penalise old active rows.
+        is_front_page = not any([q, district, region, category])
+        explicit_sort = (sort or "").strip().lower()
+        wants_ranking = is_front_page and explicit_sort in ("", "featured")
+        recency_days = _FRONT_PAGE_RECENCY_DAYS if wants_ranking else None
+
+        jobs = await run_in_threadpool(
+            db.get_all_jobs,
+            district=district,
+            search=q,
+            categories=categories,
+            region_districts=region_districts,
+            recency_days=recency_days,
+        )
 
         # Enrich jobs with city_state from district lookup
         for job in jobs:
@@ -78,9 +99,6 @@ async def get_jobs(
         # oldest / by district) skips ranking so the chronological frontend sort
         # can operate on the full unranked dataset — otherwise rank_jobs's
         # 100-row truncation hides genuinely-recent posts in low-priority districts.
-        is_front_page = not any([q, district, region, category])
-        explicit_sort = (sort or "").strip().lower()
-        wants_ranking = is_front_page and explicit_sort in ("", "featured")
         if wants_ranking and jobs:
             jobs = rank_jobs(jobs, target_count=100)
 
