@@ -100,3 +100,76 @@ class TestJobListingNormalizes:
         from storage.models import JobListing
         j = JobListing(district="Test", title="T", url="https://x", posted_date=None)
         assert j.posted_date is None
+
+
+class TestRelativePostedDates:
+    """`normalize_posted_date` handles "Posted N Days Ago" relative formats
+    that Academy District 20 (and any other ATS using this pattern) emits.
+
+    Without this branch, these strings fell through to "", posted_date
+    became NULL in the DB, the SQL coalesce fell back to first_seen, and
+    the zombie sweep over-deactivated jobs based on when WE first saw them
+    rather than when they were actually posted.
+    """
+
+    def _today(self):
+        from datetime import datetime, timezone
+        return datetime.now(tz=timezone.utc).date()
+
+    def test_posted_today(self):
+        from utils.dates import normalize_posted_date
+        assert normalize_posted_date("Posted Today") == self._today().isoformat()
+
+    def test_posted_yesterday(self):
+        from datetime import timedelta
+        from utils.dates import normalize_posted_date
+        expected = (self._today() - timedelta(days=1)).isoformat()
+        assert normalize_posted_date("Posted Yesterday") == expected
+
+    def test_posted_n_days_ago(self):
+        from datetime import timedelta
+        from utils.dates import normalize_posted_date
+        for n in (1, 2, 7, 14, 23):
+            expected = (self._today() - timedelta(days=n)).isoformat()
+            assert normalize_posted_date(f"Posted {n} Days Ago") == expected
+
+    def test_posted_one_day_ago_singular(self):
+        """The regex tolerates 'Day' vs 'Days' (singular for n=1 sometimes)."""
+        from datetime import timedelta
+        from utils.dates import normalize_posted_date
+        expected = (self._today() - timedelta(days=1)).isoformat()
+        assert normalize_posted_date("Posted 1 Day Ago") == expected
+
+    def test_posted_30_plus_days_ago(self):
+        """'Posted 30+ Days Ago' treated as exactly 30 — sufficient for sweep."""
+        from datetime import timedelta
+        from utils.dates import normalize_posted_date
+        expected = (self._today() - timedelta(days=30)).isoformat()
+        assert normalize_posted_date("Posted 30+ Days Ago") == expected
+
+    def test_case_insensitive(self):
+        from datetime import timedelta
+        from utils.dates import normalize_posted_date
+        expected = (self._today() - timedelta(days=1)).isoformat()
+        assert normalize_posted_date("posted yesterday") == expected
+        assert normalize_posted_date("POSTED YESTERDAY") == expected
+
+    def test_whitespace_tolerant(self):
+        from datetime import timedelta
+        from utils.dates import normalize_posted_date
+        expected = (self._today() - timedelta(days=5)).isoformat()
+        assert normalize_posted_date("  Posted 5 Days Ago  ") == expected
+
+    def test_existing_formats_still_work(self):
+        """Sanity: the relative-format branch doesn't accidentally swallow
+        ISO/slash/long-month strings."""
+        from utils.dates import normalize_posted_date
+        assert normalize_posted_date("2026-04-28") == "2026-04-28"
+        assert normalize_posted_date("4/28/2026") == "2026-04-28"
+        assert normalize_posted_date("April 28, 2026") == "2026-04-28"
+
+    def test_garbage_still_returns_empty(self):
+        from utils.dates import normalize_posted_date
+        assert normalize_posted_date("garbage string") == ""
+        assert normalize_posted_date("Posted whenever") == ""
+        assert normalize_posted_date("Posted 7 hours ago") == ""  # hours, not days

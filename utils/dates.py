@@ -2,10 +2,10 @@
 
 Scrapers produce `posted_date` in several formats: ISO (`2026-04-15`), US
 slash (`4/15/2026`), long-form (`April 15, 2026`), .NET (`/Date(ms)/`),
-and sometimes raw datetime objects. Downstream consumers — Slack alerts,
-SQL, the daily email, admin dashboard — had to parse all of these
-inline, which is exactly where tonight's datetime-subscript crash came
-from.
+relative ("Posted 7 Days Ago"), and sometimes raw datetime objects.
+Downstream consumers — Slack alerts, SQL, the daily email, admin
+dashboard — had to parse all of these inline, which is exactly where
+tonight's datetime-subscript crash came from.
 
 This module normalizes everything to ISO `YYYY-MM-DD` at the `JobListing`
 boundary, and provides a single parser for consumers that need a
@@ -15,7 +15,8 @@ rather than propagating a silently-bad value.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+import re
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 _DATETIME_FORMATS = (
@@ -55,6 +56,16 @@ def normalize_posted_date(raw: Any) -> str:
     if not s:
         return ""
 
+    # Relative formats from Academy District 20 (and any other ATS that uses
+    # the same pattern): "Posted Today", "Posted Yesterday", "Posted N Days
+    # Ago", "Posted 30+ Days Ago". Without this branch, these strings fall
+    # through every parser, return "", and downstream the SQL coalesce falls
+    # back to first_seen — which is what triggered the zombie-sweep
+    # over-deactivation alert.
+    relative = _parse_relative_posted(s)
+    if relative:
+        return relative
+
     if s.startswith("/Date(") and s.endswith(")/"):
         try:
             payload = s[6:-2]
@@ -84,6 +95,38 @@ def normalize_posted_date(raw: Any) -> str:
         except ValueError:
             continue
 
+    return ""
+
+
+_RELATIVE_DAYS_RE = re.compile(
+    r"^posted\s+(\d+)\s*\+?\s*days?\s+ago$",
+    re.IGNORECASE,
+)
+
+
+def _parse_relative_posted(s: str) -> str:
+    """Parse 'Posted Today', 'Posted Yesterday', 'Posted N Days Ago',
+    'Posted 30+ Days Ago' to ISO YYYY-MM-DD using *today* as the anchor.
+
+    The "30+" form is treated as exactly 30 days for sweeping purposes —
+    we don't know the actual age but 30+ is sufficient. Returns "" on
+    no match.
+    """
+    low = s.strip().lower()
+    if not low.startswith("posted"):
+        return ""
+    today = datetime.now(tz=timezone.utc).date()
+    if low in ("posted today", "posted just now"):
+        return today.isoformat()
+    if low == "posted yesterday":
+        return (today - timedelta(days=1)).isoformat()
+    m = _RELATIVE_DAYS_RE.match(low)
+    if m:
+        try:
+            days = int(m.group(1))
+            return (today - timedelta(days=days)).isoformat()
+        except ValueError:
+            return ""
     return ""
 
 
