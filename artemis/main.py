@@ -231,6 +231,10 @@ def _try_auto_correct_domain(district: dict) -> bool:
     name = district.get("name") or district.get("district") or ""
     old_website = district.get("website_url", "")
     old_domain = district.get("domain", "")
+    logger.info(
+        "[%s] Attempting auto-domain discovery (CSV domain unreachable)…",
+        name,
+    )
     try:
         # Late import — discover_district is a heavy dependency we only want
         # to load when a domain has actually died.
@@ -245,7 +249,21 @@ def _try_auto_correct_domain(district: dict) -> bool:
 
     new_website = (result or {}).get("website_url", "")
     new_domain = (result or {}).get("domain", "")
-    if not new_website or new_website == old_website:
+    if not new_website:
+        # discover_district returned an empty row. Almost always means the
+        # search backend (DDG) is blocked. Worth saying out loud so an
+        # operator looking at logs knows why no swap happened.
+        logger.warning(
+            "[%s] auto-domain discovery returned no replacement domain "
+            "(search backend may be blocked) — using stale CSV domain",
+            name,
+        )
+        return False
+    if new_website == old_website:
+        logger.info(
+            "[%s] auto-domain discovery returned the same URL we already have "
+            "(%s) — using stale CSV domain", name, old_website,
+        )
         return False
 
     # Verify the new domain is actually reachable before swapping. Otherwise
