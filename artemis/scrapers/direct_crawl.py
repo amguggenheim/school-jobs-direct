@@ -197,6 +197,8 @@ def _fetch_html_with_url(
     last_exc_class: str = ""
     for attempt in range(retries + 1):
         try:
+            from artemis.utils.rate_limiter import politely
+            politely(url)
             resp = session.get(url, headers=_HEADERS, timeout=15)
             last_status = getattr(resp, "status_code", None)
             resp.raise_for_status()

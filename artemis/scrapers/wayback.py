@@ -224,6 +224,8 @@ def _cdx_fetch(
     for attempt in range(_MAX_CDX_ATTEMPTS):
         try:
             with _CDX_SEMAPHORE:
+                from artemis.utils.rate_limiter import politely
+                politely(CDX_API)
                 resp = requests.get(CDX_API, params=params, headers=CDX_HEADERS, timeout=30)
 
             if resp.status_code == 403:

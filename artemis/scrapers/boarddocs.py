@@ -216,6 +216,8 @@ def _get_committees(base: str, session: requests.Session) -> list[dict]:
     r = None
     for url in candidates:
         try:
+            from artemis.utils.rate_limiter import politely
+            politely(url)
             resp = session.get(url, headers=_page_headers, timeout=_TIMEOUT)
             if resp.status_code == 404 and url.endswith("/Public"):
                 logger.debug("BoardDocs /Public 404 at %s — retrying base URL", url)
@@ -264,8 +266,11 @@ def _fetch_meetings_page(base: str, committee_id: str, category: Optional[int],
     if category is not None:
         payload["category"] = str(category)
     try:
+        from artemis.utils.rate_limiter import politely
+        meetings_url = f"{base}/BD-GetMeetingsList?open"
+        politely(meetings_url)
         r = session.post(
-            f"{base}/BD-GetMeetingsList?open",
+            meetings_url,
             data=payload,
             headers=_GENERIC_HEADERS,
             timeout=_TIMEOUT,
@@ -348,8 +353,11 @@ def _get_agenda_items(base: str, meeting_unique: str, committee_id: str,
     Returns list of {"unique": ..., "unid": ..., "title": ...}.
     """
     try:
+        from artemis.utils.rate_limiter import politely
+        agenda_url = f"{base}/BD-GetAgenda?open"
+        politely(agenda_url)
         r = session.post(
-            f"{base}/BD-GetAgenda?open",
+            agenda_url,
             data={"id": meeting_unique, "current_committee_id": committee_id},
             headers=_GENERIC_HEADERS,
             timeout=_TIMEOUT,
@@ -381,8 +389,11 @@ def _get_item_files(base: str, item_unique: str,
     Returns list of {"url": ..., "filename": ..., "unid": ...}.
     """
     try:
+        from artemis.utils.rate_limiter import politely
+        files_url = f"{base}/BD-GetPublicFiles?open"
+        politely(files_url)
         r = session.post(
-            f"{base}/BD-GetPublicFiles?open",
+            files_url,
             data={"id": item_unique},
             headers=_GENERIC_HEADERS,
             timeout=_TIMEOUT,
@@ -712,6 +723,8 @@ def mine_district(
 
                 logger.info("[%s] Downloading %s → %s", district, f["filename"], dest_filename)
                 try:
+                    from artemis.utils.rate_limiter import politely
+                    politely(f["url"])
                     resp = session.get(f["url"], headers=_GENERIC_HEADERS,
                                        timeout=_TIMEOUT * 2, stream=True)
                     resp.raise_for_status()

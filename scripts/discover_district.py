@@ -215,6 +215,37 @@ def _parse_ddg_results(html: str) -> list[str]:
     return results
 
 
+def bing_search(query: str, session: requests.Session, cache: _Cache) -> list[str]:
+    """Return a list of result URLs from Bing's HTML search page.
+
+    Used as a fallback when DDG is blocked. Bing's HTML endpoint is more
+    forgiving of automated traffic than DDG's, so the two together rarely
+    fail at the same time.
+    """
+    url = f"https://www.bing.com/search?q={requests.utils.quote(query)}"
+    status, _final, text = cache.get(url, session)
+    if status != 200 or not text:
+        return []
+    return _parse_bing_results(text)
+
+
+def _parse_bing_results(html: str) -> list[str]:
+    """Extract result URLs from a Bing HTML response.
+
+    Bing wraps result links in <h2><a href="..."> inside <li class="b_algo">.
+    The href is sometimes a direct URL, sometimes a Bing redirect
+    (`bing.com/ck/a?...&u=<base64>`). We grab the direct ones and skip the
+    redirect-wrapped ones since decoding Bing's u= param is fragile.
+    """
+    results: list[str] = []
+    # Match h2-anchored result links — these are the actual result rows.
+    for m in re.finditer(r'<h2><a [^>]*href="([^"]+)"', html):
+        href = m.group(1)
+        if href.startswith("http") and "bing.com/ck/" not in href and href not in results:
+            results.append(href)
+    return results
+
+
 def filter_district_candidates(urls: Iterable[str]) -> list[str]:
     """Drop wiki/aggregator junk; prefer school-district-style hostnames."""
     keep: list[str] = []
@@ -245,7 +276,12 @@ def filter_district_candidates(urls: Iterable[str]) -> list[str]:
 
 
 def find_website(district: str, session: requests.Session, cache: _Cache) -> tuple[str, str]:
-    """Returns (domain, website_url) or ('', '') if nothing plausible."""
+    """Returns (domain, website_url) or ('', '') if nothing plausible.
+
+    Tries DDG first; falls back to Bing if DDG returns nothing (DDG is
+    intermittently blocked). Both backends rarely fail simultaneously,
+    which is the whole point of the fallback.
+    """
     queries = [
         f'"{district}" official website',
         f'"{district}" salary schedule',
@@ -254,6 +290,12 @@ def find_website(district: str, session: requests.Session, cache: _Cache) -> tup
     candidates: list[str] = []
     for q in queries:
         candidates.extend(ddg_search(q, session, cache))
+
+    # DDG is being blocked frequently. If we got nothing back, try Bing.
+    if not candidates:
+        for q in queries:
+            candidates.extend(bing_search(q, session, cache))
+
     candidates = filter_district_candidates(candidates)
     for url in candidates:
         status, final, _text = cache.get(url, session)

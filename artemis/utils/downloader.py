@@ -419,6 +419,10 @@ def download_pdf(
             if "web.archive.org" in url:
                 read_timeout = max(read_timeout, 45)
             read_timeout += (attempt - 1) * 15  # escalate on retries
+            # Per-domain rate limit — keeps multiple scrapers from hammering
+            # the same host within seconds of each other.
+            from artemis.utils.rate_limiter import politely
+            politely(url)
             resp = sess.get(
                 url, headers=req_headers,
                 timeout=(REQ_TIMEOUT, read_timeout),
