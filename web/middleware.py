@@ -71,6 +71,13 @@ _RATE_LIMITS = {
 _rate_buckets: dict[str, dict[str, collections.deque]] = {}
 _rate_request_count = 0
 
+# 5xx alerting — sliding-window counts per route template + per-route cooldown.
+_FIVEXX_WINDOW_SECS = 300        # count 5xx within last 5 minutes
+_FIVEXX_THRESHOLD = 3            # alert at 3+ in window
+_FIVEXX_COOLDOWN_SECS = 3600     # at most one alert per route per hour
+_fivexx_events: dict[str, collections.deque] = {}
+_fivexx_last_alert: dict[str, float] = {}
+
 
 def _get_rate_limit_tier(path: str) -> tuple[int, str] | None:
     """Return (limit, tier_name) for a given path, or None if not rate-limited."""
@@ -214,6 +221,39 @@ def register_middleware(app: FastAPI, db) -> None:
             url = str(request.url).replace("://www.", "://", 1)
             return RedirectResponse(url=url, status_code=301)
         return await call_next(request)
+
+    @app.middleware("http")
+    async def fivexx_alerter(request: Request, call_next):
+        """Slack-alert when a route returns 5xx repeatedly within a short window.
+
+        Uses the route template (e.g. "/api/admin/cba/pdf/{cba_pdf_key}") so
+        many distinct keys hitting the same broken handler aggregate. Cooldown
+        prevents alert spam.
+        """
+        response = await call_next(request)
+        if response.status_code < 500:
+            return response
+        route = request.scope.get("route")
+        route_key = getattr(route, "path", None) or request.url.path
+        now = _time.monotonic()
+        events = _fivexx_events.setdefault(route_key, collections.deque(maxlen=64))
+        events.append(now)
+        while events and events[0] < now - _FIVEXX_WINDOW_SECS:
+            events.popleft()
+        if len(events) >= _FIVEXX_THRESHOLD:
+            last = _fivexx_last_alert.get(route_key, 0.0)
+            if now - last >= _FIVEXX_COOLDOWN_SECS:
+                _fivexx_last_alert[route_key] = now
+                try:
+                    from utils.slack import notify as _slack
+                    _slack(
+                        f":rotating_light: *5xx burst:* `{route_key}` returned "
+                        f"{len(events)} server errors in the last "
+                        f"{_FIVEXX_WINDOW_SECS // 60} min."
+                    )
+                except Exception as exc:
+                    logger.warning("5xx Slack alert failed: %s", exc)
+        return response
 
     @app.exception_handler(Exception)
     async def global_exception_handler(request: Request, exc: Exception):
