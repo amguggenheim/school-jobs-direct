@@ -278,16 +278,24 @@ async def salary_wizard_serve_pdf(
     if not all(c in "0123456789abcdef" for c in pdf_key.lower()) or len(pdf_key) != 32:
         raise HTTPException(status_code=400, detail="Invalid PDF key.")
 
+    import io
     pdf_path = _get_app()._WIZARD_PDF_DIR / f"{pdf_key}.pdf"
-    if not pdf_path.exists():
+    pdf_bytes: bytes | None = None
+    if pdf_path.exists():
+        try:
+            pdf_bytes = pdf_path.read_bytes()
+        except OSError as exc:
+            logger.warning("Disk read failed for %s, falling back to DB: %s", pdf_path, exc)
+    if pdf_bytes is None:
         row = await run_in_threadpool(_get_app().db.get_salary_pdf, pdf_key)
         if not row:
             raise HTTPException(status_code=404, detail="PDF not found. Re-upload the file.")
-        pdf_bytes, _fn = row
-        pdf_path.write_bytes(pdf_bytes)
+        pdf_bytes = row[0]
+        try:
+            pdf_path.write_bytes(pdf_bytes)
+        except OSError as exc:
+            logger.warning("Disk cache write failed for %s, serving from memory: %s", pdf_path, exc)
 
-    import io
-    pdf_bytes = pdf_path.read_bytes()
     return StreamingResponse(
         io.BytesIO(pdf_bytes),
         media_type="application/pdf",
@@ -316,16 +324,24 @@ async def cba_serve_pdf(
         raise HTTPException(status_code=403, detail="Invalid admin key.")
     if not all(c in "0123456789abcdef" for c in cba_pdf_key.lower()) or len(cba_pdf_key) != 32:
         raise HTTPException(status_code=400, detail="Invalid PDF key.")
+    import io
     pdf_path = _get_app()._WIZARD_PDF_DIR / f"cba_{cba_pdf_key}.pdf"
-    if not pdf_path.exists():
+    pdf_bytes: bytes | None = None
+    if pdf_path.exists():
+        try:
+            pdf_bytes = pdf_path.read_bytes()
+        except OSError as exc:
+            logger.warning("Disk read failed for %s, falling back to DB: %s", pdf_path, exc)
+    if pdf_bytes is None:
         row = await run_in_threadpool(_get_app().db.get_cba_pdf, cba_pdf_key)
         if not row:
             raise HTTPException(status_code=404, detail="CBA PDF not found. Re-upload the file.")
-        pdf_bytes, filename = row
-        pdf_path.write_bytes(pdf_bytes)
+        pdf_bytes = row[0]
+        try:
+            pdf_path.write_bytes(pdf_bytes)
+        except OSError as exc:
+            logger.warning("Disk cache write failed for %s, serving from memory: %s", pdf_path, exc)
 
-    import io
-    pdf_bytes = pdf_path.read_bytes()
     return StreamingResponse(
         io.BytesIO(pdf_bytes),
         media_type="application/pdf",
