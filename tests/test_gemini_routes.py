@@ -218,6 +218,24 @@ class TestSalaryWizardServePdf:
         assert resp.status_code == 200
         assert resp.headers["content-type"] == "application/pdf"
 
+    def test_pdf_served_when_disk_unwritable(self, client):
+        """Render's ephemeral filesystem can fail write_bytes. The route must
+        still stream bytes from the DB blob instead of 500ing."""
+        import web.app as _app
+        _app._WIZARD_PDF_DIR = Path("/tmp/test_wizard_pdfs_gemini_unwritable")
+        _app._WIZARD_PDF_DIR.mkdir(parents=True, exist_ok=True)
+        fake_key = "c1" + "0" * 30
+        with patch(
+            "storage.postgres_db.PostgresDB.get_salary_pdf",
+            return_value=(_TINY_PDF, "x.pdf"),
+        ), patch.object(Path, "write_bytes", side_effect=OSError("read-only fs")):
+            resp = client.get(
+                f"/api/admin/salary-wizard/pdf/{fake_key}",
+                headers={"X-Admin-Key": _ADMIN_KEY},
+            )
+        assert resp.status_code == 200
+        assert resp.content == _TINY_PDF
+
 
 # ===================================================================
 # GET /api/admin/cba/pdf/{cba_pdf_key}
@@ -260,6 +278,23 @@ class TestCbaServePdf:
         )
         assert resp.status_code == 200
         assert resp.headers["content-type"] == "application/pdf"
+
+    def test_served_when_disk_unwritable(self, client):
+        """Disk-cache write failure must not surface as 500 — fall back to DB stream."""
+        import web.app as _app
+        _app._WIZARD_PDF_DIR = Path("/tmp/test_wizard_pdfs_gemini_cba_unwritable")
+        _app._WIZARD_PDF_DIR.mkdir(parents=True, exist_ok=True)
+        fake_key = "e1" + "0" * 30
+        with patch(
+            "storage.postgres_db.PostgresDB.get_cba_pdf",
+            return_value=(_TINY_PDF, "x.pdf"),
+        ), patch.object(Path, "write_bytes", side_effect=OSError("read-only fs")):
+            resp = client.get(
+                f"/api/admin/cba/pdf/{fake_key}",
+                headers={"X-Admin-Key": _ADMIN_KEY},
+            )
+        assert resp.status_code == 200
+        assert resp.content == _TINY_PDF
 
 
 # ===================================================================
