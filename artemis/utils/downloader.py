@@ -551,6 +551,70 @@ def download_pdf(
     # Budget check BEFORE writing to avoid orphaned files on budget breach
     _check_budget(len(data))
     dest.write_bytes(data)
+
+    # Content verification — pdftotext (+ OCR fallback) confirms the PDF
+    # actually contains the kind of content the URL/title implied. A REJECT
+    # verdict deletes the file outright (false positive — wrong-content PDF
+    # like Mapleton's range_job_title schedule). UNCERTAIN keeps the file
+    # but writes a `.uncertain.txt` sidecar so a human can review later.
+    # CONFIRMED proceeds normally. See artemis/utils/content_verify.py.
+    try:
+        from artemis.utils.content_verify import verify_pdf_content as _verify
+    except Exception:
+        _verify = None  # type: ignore[assignment]
+
+    if _verify is not None:
+        kind = "cba" if _infer_doc_type(title, url) == "CBA" else "salary"
+        school_year = _extract_school_year(date_str, url, title)
+        try:
+            verdict, reason = _verify(dest, district, school_year, kind)
+        except Exception as exc:
+            # Never let a verification crash drop a download we already have
+            # in hand — log and treat as UNCERTAIN.
+            logger.warning(
+                "[%s] content_verify crashed for %s: %s — treating as UNCERTAIN",
+                district, dest.name, exc,
+            )
+            verdict, reason = "UNCERTAIN", f"verifier crash: {exc}"
+
+        if verdict == "REJECT":
+            logger.info(
+                "[%s] [VERIFY_REJECT] kind=%s reason=%s file=%s",
+                district, kind, reason, dest.name,
+            )
+            try:
+                dest.unlink()
+            except OSError as exc:
+                logger.warning(
+                    "[%s] failed to delete rejected PDF %s: %s",
+                    district, dest, exc,
+                )
+            # Don't manifest a deleted file. Return False so the caller treats
+            # this URL as "not downloaded".
+            return False
+
+        if verdict == "UNCERTAIN":
+            logger.info(
+                "[%s] [VERIFY_UNCERTAIN] kind=%s reason=%s file=%s",
+                district, kind, reason, dest.name,
+            )
+            try:
+                sidecar = dest.with_suffix(dest.suffix + ".uncertain.txt")
+                sidecar.write_text(
+                    f"district: {district}\n"
+                    f"kind: {kind}\n"
+                    f"school_year: {school_year}\n"
+                    f"source_url: {url}\n"
+                    f"reason: {reason}\n",
+                    encoding="utf-8",
+                )
+            except OSError as exc:
+                logger.warning(
+                    "[%s] failed to write .uncertain.txt sidecar for %s: %s",
+                    district, dest, exc,
+                )
+            # Fall through — keep the PDF, manifest it, but flagged for review.
+
     manifest.record(district, source, url, filename, len(data), sha256)
     logger.info("[%s] %s  ✓  %s  (%d KB)", district, source, filename[:60], len(data) // 1024)
     return True
