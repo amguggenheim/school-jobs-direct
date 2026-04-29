@@ -676,10 +676,13 @@ def _run_salary_gemini(pdf_bytes: bytes, filename: str, sidecar_path: "Path | No
                             continue
 
                         def _sched_max(sched):
-                            return max(
-                                (r[0] if isinstance(r, list) else r.get("experience_years", 0))
-                                for r in sched
-                            )
+                            def _step(r):
+                                v = r[0] if isinstance(r, list) else r.get("experience_years", 0)
+                                try:
+                                    return int(v)
+                                except (TypeError, ValueError):
+                                    return 0
+                            return max((_step(r) for r in sched), default=0)
 
                         extracted_max = _sched_max(schedule)
                         if extracted_max >= expected_max:
