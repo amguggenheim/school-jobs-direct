@@ -44,10 +44,18 @@ def store_pdf(prefix: str, pdf_key: str, pdf_data: bytes, filename: str) -> None
 
 
 def get_pdf(prefix: str, pdf_key: str) -> tuple[bytes, str] | None:
-    """Download a PDF from R2. Returns (pdf_data, filename) or None."""
+    """Download a PDF from R2. Returns (pdf_data, filename) or None on any failure.
+
+    Catches all errors — including boto3 client construction failures when R2
+    env vars are missing — so callers can fall back to legacy storage cleanly.
+    """
     key = f"{prefix}/{pdf_key}"
     try:
         client = _get_client()
+    except Exception as exc:
+        logger.warning("R2 client unavailable for %s: %s", key, exc)
+        return None
+    try:
         resp = client.get_object(Bucket=_BUCKET, Key=key)
         pdf_data = resp["Body"].read()
         filename = resp.get("Metadata", {}).get("filename", pdf_key)
@@ -55,7 +63,6 @@ def get_pdf(prefix: str, pdf_key: str) -> tuple[bytes, str] | None:
     except client.exceptions.NoSuchKey:
         return None
     except Exception as exc:
-        # Fall back to None on any R2 error — caller handles missing PDFs
         logger.error("R2 download failed for %s: %s", key, exc)
         return None
 
