@@ -4733,9 +4733,19 @@ class PostgresDB:
     # ------------------------------------------------------------------
 
     def store_cba_pdf(self, pdf_key: str, pdf_data: bytes, filename: str) -> None:
-        """Store a CBA PDF in R2 object storage."""
-        from storage.r2_storage import store_pdf
-        store_pdf("cba", pdf_key, pdf_data, filename)
+        """Dual-write CBA PDF to legacy BYTEA + R2. BYTEA is authoritative; R2
+        failures (network, missing creds) are logged but don't fail the upload."""
+        with self._cursor() as cur:
+            cur.execute(
+                "INSERT INTO cba_pdfs (pdf_key, pdf_data, filename) VALUES (%s, %s, %s) "
+                "ON CONFLICT (pdf_key) DO NOTHING",
+                (pdf_key, psycopg2.Binary(pdf_data), filename),
+            )
+        try:
+            from storage.r2_storage import store_pdf
+            store_pdf("cba", pdf_key, pdf_data, filename)
+        except Exception as exc:
+            logging.getLogger(__name__).warning("R2 cba upload failed (BYTEA fallback active): %s", exc)
 
     def get_cba_pdf(self, pdf_key: str):
         """Return (pdf_data: bytes, filename: str) or None if not found.
@@ -4756,9 +4766,19 @@ class PostgresDB:
             return None
 
     def store_salary_pdf(self, pdf_key: str, pdf_data: bytes, filename: str) -> None:
-        """Store a salary schedule PDF in R2 object storage."""
-        from storage.r2_storage import store_pdf
-        store_pdf("salary", pdf_key, pdf_data, filename)
+        """Dual-write salary PDF to legacy BYTEA + R2. BYTEA is authoritative; R2
+        failures (network, missing creds) are logged but don't fail the upload."""
+        with self._cursor() as cur:
+            cur.execute(
+                "INSERT INTO salary_pdfs (pdf_key, pdf_data, filename) VALUES (%s, %s, %s) "
+                "ON CONFLICT (pdf_key) DO NOTHING",
+                (pdf_key, psycopg2.Binary(pdf_data), filename),
+            )
+        try:
+            from storage.r2_storage import store_pdf
+            store_pdf("salary", pdf_key, pdf_data, filename)
+        except Exception as exc:
+            logging.getLogger(__name__).warning("R2 salary upload failed (BYTEA fallback active): %s", exc)
 
     def get_salary_pdf(self, pdf_key: str):
         """Return (pdf_data: bytes, filename: str) or None if not found.
