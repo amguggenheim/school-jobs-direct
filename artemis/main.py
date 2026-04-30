@@ -936,7 +936,20 @@ def run_district_for_web(
         _progress(f"[{name}] Scout: Wayback Machine")
         logger.info("[%s] ── Scout: Wayback ───────────────────────", name)
         from artemis.scrapers import wayback as _wb_mod
-        all_candidates.extend(_run_scout(name, "wayback", _wb_mod.discover, name, d["domain"]))
+        if target_years:
+            # Per-year CDX iteration — fans out one narrow query per target
+            # year so historical snapshots aren't crowded out by recency-biased
+            # scoring in a single multi-year query. Codified from the manual
+            # `curl?from=…&to=…` pattern (Artemis v2 #2).
+            all_candidates.extend(
+                _run_scout(
+                    name, "wayback",
+                    _wb_mod.discover_per_year,
+                    name, d["domain"], list(target_years),
+                )
+            )
+        else:
+            all_candidates.extend(_run_scout(name, "wayback", _wb_mod.discover, name, d["domain"]))
 
     if "ddg" in scrapers and d.get("domain"):
         _progress(f"[{name}] Scout: DuckDuckGo")

@@ -119,16 +119,24 @@ _MAX_DOWNLOADS_PER_DISTRICT = 15
 _CDX_CACHE_TTL_S = 3600
 
 
-def _cdx_cache_path(domain: str) -> Path:
+def _cdx_cache_path(domain: str, target_year: Optional[int] = None) -> Path:
+    """Cache file path for a (domain, target_year) pair.
+
+    Full-range queries (target_year=None) use `{safe}.json`. Per-year queries
+    use `{safe}__{year}.json`. The double underscore guards against collisions
+    with domains that legitimately contain a year in their name.
+    """
     cache_dir = VAULT_ROOT / "cdx_cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
     safe = re.sub(r"[^\w.-]", "_", domain)
+    if target_year is not None:
+        return cache_dir / f"{safe}__{target_year}.json"
     return cache_dir / f"{safe}.json"
 
 
-def _load_cdx_cache(domain: str) -> list | None:
+def _load_cdx_cache(domain: str, target_year: Optional[int] = None) -> list | None:
     """Return cached CDX rows if the cache file is younger than TTL."""
-    p = _cdx_cache_path(domain)
+    p = _cdx_cache_path(domain, target_year)
     if not p.exists():
         return None
     age = time.time() - p.stat().st_mtime
@@ -136,15 +144,18 @@ def _load_cdx_cache(domain: str) -> list | None:
         return None
     try:
         rows = json.loads(p.read_text(encoding="utf-8"))
-        logger.debug("Wayback CDX cache hit for %s (age=%.0fs)", domain, age)
+        logger.debug("Wayback CDX cache hit for %s yr=%s (age=%.0fs)",
+                     domain, target_year, age)
         return rows
     except Exception:
         return None
 
 
-def _save_cdx_cache(domain: str, rows: list) -> None:
+def _save_cdx_cache(domain: str, rows: list, target_year: Optional[int] = None) -> None:
     try:
-        _cdx_cache_path(domain).write_text(json.dumps(rows), encoding="utf-8")
+        _cdx_cache_path(domain, target_year).write_text(
+            json.dumps(rows), encoding="utf-8",
+        )
     except Exception:
         pass
 
@@ -288,11 +299,16 @@ def _cdx_fetch(
 # Discovery — returns scored candidates without downloading
 # ---------------------------------------------------------------------------
 
-def discover(district: str, domain: str) -> list[dict]:
+def discover(district: str, domain: str, target_year: Optional[int] = None) -> list[dict]:
     """Return scored CDX candidates for a district domain without downloading.
 
-    Returns list of {url, title, snippet, source, year, score} dicts sorted
-    by score descending.  Used by main.py's unified pipeline.
+    Returns list of {url, title, snippet, source, year, score, target_year}
+    dicts sorted by score descending.  Used by main.py's unified pipeline.
+
+    target_year (int, optional): when set (e.g. 2020 for school year 2020-21),
+    the CDX window is narrowed to {year}-01-01 → {year+1}-12-31 and the score
+    function gets the target year as context. Per-year results live in their
+    own cache file so multi-year scouts don't clobber the full-range cache.
 
     CDX results are cached in VAULT_ROOT/cdx_cache/ for _CDX_CACHE_TTL_S seconds
     to avoid hammering Wayback when the same district is queried multiple times.
@@ -308,10 +324,13 @@ def discover(district: str, domain: str) -> list[dict]:
         )
         return []
 
-    # Check local CDX cache first
-    cached = _load_cdx_cache(domain)
+    # Check local CDX cache first (per-year-keyed when target_year is set)
+    cached = _load_cdx_cache(domain, target_year)
     if cached is not None:
-        logger.info("[%s] Wayback discover: using CDX cache (%d rows)", district, len(cached))
+        logger.info(
+            "[%s] Wayback discover: using CDX cache (%d rows, year=%s)",
+            district, len(cached), target_year,
+        )
         all_rows = cached
     else:
         all_rows: list[list[str]] = []
@@ -321,10 +340,15 @@ def discover(district: str, domain: str) -> list[dict]:
 
         while _page < _MAX_CDX_PAGES:
             _page += 1
-            logger.info("[%s] Wayback discover: CDX page %d…", district, _page)
+            logger.info(
+                "[%s] Wayback discover: CDX page %d (year=%s)…",
+                district, _page, target_year,
+            )
             try:
                 time.sleep(WAYBACK_DELAY_S)
-                rows = _cdx_fetch(domain, resume_key=resume_key)
+                rows = _cdx_fetch(
+                    domain, resume_key=resume_key, target_year=target_year,
+                )
             except Exception as exc:
                 logger.warning("[%s] Wayback discover: CDX error: %s", district, exc)
                 break
@@ -350,28 +374,39 @@ def discover(district: str, domain: str) -> list[dict]:
                 district, _MAX_CDX_PAGES, len(all_rows),
             )
 
-        _save_cdx_cache(domain, all_rows)
-        logger.info("[%s] Wayback discover: %d CDX rows (cached)", district, len(all_rows))
+        _save_cdx_cache(domain, all_rows, target_year)
+        logger.info(
+            "[%s] Wayback discover: %d CDX rows (cached, year=%s)",
+            district, len(all_rows), target_year,
+        )
+
+    # When target_year is set, score against that year (so a 2020-21 query
+    # doesn't penalize a 2020-snapshot URL just because its CDX timestamp
+    # year happened to be 2020).
+    score_year_str = str(target_year) if target_year is not None else ""
 
     candidates: list[dict] = []
     for row in all_rows:
         if len(row) < 3:
             continue
         timestamp, original_url = row[0], row[1]
-        year = timestamp[:4]
-        s = score_url(original_url, year)
+        snapshot_year = timestamp[:4]
+        s = score_url(original_url, score_year_str or snapshot_year)
         filename = original_url.rstrip("/").split("/")[-1] or "document.pdf"
         # Use the Wayback archive URL so BigDig downloads from the archive,
         # not the dead live URL (id_ = original bytes, no Wayback HTML wrapper)
         wayback_url = f"https://web.archive.org/web/{timestamp}id_/{original_url}"
-        candidates.append({
+        cand: dict = {
             "url":     wayback_url,
             "title":   filename,
-            "snippet": f"Wayback Machine archive from {year}",
+            "snippet": f"Wayback Machine archive from {snapshot_year}",
             "source":  "wayback",
-            "year":    year,
+            "year":    snapshot_year,
             "score":   s,
-        })
+        }
+        if target_year is not None:
+            cand["target_year"] = target_year
+        candidates.append(cand)
 
     # Sort by score DESC, then by year DESC so ties break in favor of recency.
     # Without the secondary key, stable sort preserves CDX-API order which is
@@ -379,6 +414,73 @@ def discover(district: str, domain: str) -> list[dict]:
     # silently keep 2004-2018 schedules over 2020-2024 ones.
     candidates.sort(key=lambda c: (c["score"], c.get("year", "0000")), reverse=True)
     return candidates[:_MAX_DOWNLOADS_PER_DISTRICT]
+
+
+def discover_per_year(
+    district: str,
+    domain: str,
+    target_years: list[int],
+) -> list[dict]:
+    """Per-year CDX scouting — replicates the manual ``curl?from=…&to=…`` pattern.
+
+    For each target year, runs a separate narrow CDX query (year-1 ⇢ year+1
+    snapshots) so historical year-versioned PDFs get their own ranked top-N
+    instead of being crowded out by recency bias in a single multi-year query.
+
+    Use case: "find 2020-21 + 2021-22 + 2022-23 contracts for psdschools.org"
+    where the same URL was archived multiple times and each snapshot serves
+    a different document. The single-query path returns the latest snapshot;
+    this returns one candidate per (target_year, digest).
+
+    Args:
+        district: district name for logging
+        domain: bare domain (no scheme)
+        target_years: list of school-year start years, e.g. [2020, 2021, 2022]
+                      for school years 2020-21, 2021-22, 2022-23
+
+    Returns:
+        Merged candidate list, deduped by (target_year, original_url), sorted
+        by score descending. Each candidate carries a ``target_year`` field
+        identifying which year's query produced it. Empty list if domain is
+        falsy or all queries failed.
+    """
+    if not domain or not target_years:
+        return []
+
+    seen: set[tuple[int, str]] = set()
+    merged: list[dict] = []
+
+    for year in target_years:
+        try:
+            year_int = int(year)
+        except (TypeError, ValueError):
+            logger.warning("[%s] Wayback per-year: skipping invalid year %r",
+                           district, year)
+            continue
+
+        cands = discover(district, domain, target_year=year_int)
+        for c in cands:
+            # Strip the wayback-archive prefix to dedupe on the underlying
+            # original URL (snapshots from different timestamps that point to
+            # the same document should still appear once per year).
+            wayback_url = c.get("url", "")
+            m = re.match(
+                r"^https?://web\.archive\.org/web/\d+id_/(.+)$",
+                wayback_url,
+            )
+            original_url = m.group(1) if m else wayback_url
+            key = (year_int, original_url)
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(c)
+
+    merged.sort(key=lambda c: (c["score"], c.get("year", "0000")), reverse=True)
+    logger.info(
+        "[%s] Wayback per-year: %d unique candidates across %d years",
+        district, len(merged), len(target_years),
+    )
+    return merged
 
 
 # ---------------------------------------------------------------------------

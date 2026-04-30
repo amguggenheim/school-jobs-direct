@@ -212,3 +212,144 @@ def test_discover_sorts_by_score_descending(tmp_path, monkeypatch):
     candidates = wb.discover("DistA", "x.com")
     scores = [c["score"] for c in candidates]
     assert scores == sorted(scores, reverse=True)
+
+
+# ── Per-year cache key isolation ──────────────────────────────────────────
+# Per-year and full-range caches must not clobber each other; multi-year
+# scouts must not see a stale full-range result.
+
+def test_cdx_cache_path_year_isolated(tmp_path, monkeypatch):
+    monkeypatch.setattr(wb, "VAULT_ROOT", tmp_path)
+    full = wb._cdx_cache_path("x.com")
+    yr20 = wb._cdx_cache_path("x.com", target_year=2020)
+    yr21 = wb._cdx_cache_path("x.com", target_year=2021)
+    assert full != yr20 != yr21
+    assert "2020" in yr20.name
+    assert "2021" in yr21.name
+
+
+def test_save_load_cdx_cache_per_year_roundtrip(tmp_path, monkeypatch):
+    monkeypatch.setattr(wb, "VAULT_ROOT", tmp_path)
+    wb._save_cdx_cache("x.com", [["full"]], target_year=None)
+    wb._save_cdx_cache("x.com", [["yr2020"]], target_year=2020)
+    wb._save_cdx_cache("x.com", [["yr2021"]], target_year=2021)
+    assert wb._load_cdx_cache("x.com") == [["full"]]
+    assert wb._load_cdx_cache("x.com", target_year=2020) == [["yr2020"]]
+    assert wb._load_cdx_cache("x.com", target_year=2021) == [["yr2021"]]
+
+
+# ── discover() target_year ────────────────────────────────────────────────
+
+def test_discover_target_year_uses_year_cache(tmp_path, monkeypatch):
+    """discover(target_year=2020) reads from the 2020 cache, not the full-range one."""
+    monkeypatch.setattr(wb, "VAULT_ROOT", tmp_path)
+    wb._save_cdx_cache("x.com", [
+        ["20240101", "https://x.com/full_range_only.pdf", "df"],
+    ], target_year=None)
+    wb._save_cdx_cache("x.com", [
+        ["20200801", "https://x.com/teacher_salary_2020.pdf", "d20"],
+    ], target_year=2020)
+
+    with patch("artemis.scrapers.wayback.requests.get") as mock_get:
+        cands = wb.discover("DistA", "x.com", target_year=2020)
+    mock_get.assert_not_called()
+    assert len(cands) == 1
+    assert cands[0]["target_year"] == 2020
+    assert "teacher_salary_2020" in cands[0]["url"]
+
+
+def test_discover_target_year_param_passed_to_cdx_fetch(tmp_path, monkeypatch):
+    """When cache miss, _cdx_fetch must receive target_year so the CDX window
+    narrows to that school year."""
+    monkeypatch.setattr(wb, "VAULT_ROOT", tmp_path)
+    captured: dict = {}
+
+    def _fake_fetch(domain, resume_key=None, target_year=None):
+        captured["target_year"] = target_year
+        return []  # empty body → loop breaks
+
+    with patch("artemis.scrapers.wayback._cdx_fetch", side_effect=_fake_fetch):
+        wb.discover("DistA", "x.com", target_year=2020)
+    assert captured["target_year"] == 2020
+
+
+def test_discover_no_target_year_omits_target_year_field(tmp_path, monkeypatch):
+    """Backwards compat: full-range scouts don't tag candidates with target_year."""
+    monkeypatch.setattr(wb, "VAULT_ROOT", tmp_path)
+    wb._save_cdx_cache("x.com", [
+        ["20240101", "https://x.com/teacher_salary.pdf", "d1"],
+    ])
+    cands = wb.discover("DistA", "x.com")
+    assert "target_year" not in cands[0]
+
+
+# ── discover_per_year() ───────────────────────────────────────────────────
+
+def test_discover_per_year_returns_empty_for_blank_domain():
+    assert wb.discover_per_year("DistA", "", [2020, 2021]) == []
+
+
+def test_discover_per_year_returns_empty_for_no_years():
+    assert wb.discover_per_year("DistA", "x.com", []) == []
+
+
+def test_discover_per_year_iterates_each_year(tmp_path, monkeypatch):
+    """Each year gets its own CDX cache lookup; merged result is per-year-tagged."""
+    monkeypatch.setattr(wb, "VAULT_ROOT", tmp_path)
+    wb._save_cdx_cache("x.com", [
+        ["20200801", "https://x.com/teacher_salary_2020.pdf", "a"],
+    ], target_year=2020)
+    wb._save_cdx_cache("x.com", [
+        ["20210801", "https://x.com/teacher_salary_2021.pdf", "b"],
+    ], target_year=2021)
+
+    cands = wb.discover_per_year("DistA", "x.com", [2020, 2021])
+    by_year = {c["target_year"]: c for c in cands}
+    assert set(by_year) == {2020, 2021}
+    assert "2020" in by_year[2020]["url"]
+    assert "2021" in by_year[2021]["url"]
+
+
+def test_discover_per_year_dedupes_across_years_per_url(tmp_path, monkeypatch):
+    """Same original URL appearing in two years' results yields two candidates
+    (one tagged per year), not one — the per-year search is the whole point.
+    Only intra-year duplicate URLs are collapsed."""
+    monkeypatch.setattr(wb, "VAULT_ROOT", tmp_path)
+    # Same archived URL pulled from both year buckets (Wayback can return the
+    # same canonical URL in adjacent years' windows)
+    wb._save_cdx_cache("x.com", [
+        ["20200801", "https://x.com/master_agreement.pdf", "h1"],
+    ], target_year=2020)
+    wb._save_cdx_cache("x.com", [
+        ["20210801", "https://x.com/master_agreement.pdf", "h2"],
+    ], target_year=2021)
+
+    cands = wb.discover_per_year("DistA", "x.com", [2020, 2021])
+    target_years = sorted(c["target_year"] for c in cands)
+    assert target_years == [2020, 2021]
+
+
+def test_discover_per_year_collapses_intra_year_duplicates(tmp_path, monkeypatch):
+    """If two snapshots within the same year point to the same original URL
+    (different timestamps but same path), only one is kept."""
+    monkeypatch.setattr(wb, "VAULT_ROOT", tmp_path)
+    wb._save_cdx_cache("x.com", [
+        ["20200801", "https://x.com/teacher_salary.pdf", "h1"],
+        ["20201215", "https://x.com/teacher_salary.pdf", "h2"],  # same URL, later snapshot
+    ], target_year=2020)
+
+    cands = wb.discover_per_year("DistA", "x.com", [2020])
+    assert len(cands) == 1
+
+
+def test_discover_per_year_skips_invalid_years(tmp_path, monkeypatch):
+    """Non-int years log + skip rather than crash the whole call."""
+    monkeypatch.setattr(wb, "VAULT_ROOT", tmp_path)
+    wb._save_cdx_cache("x.com", [
+        ["20200801", "https://x.com/teacher_salary.pdf", "d"],
+    ], target_year=2020)
+
+    cands = wb.discover_per_year("DistA", "x.com", [2020, "garbage", None])
+    # Only the valid 2020 query produced anything
+    assert len(cands) == 1
+    assert cands[0]["target_year"] == 2020
