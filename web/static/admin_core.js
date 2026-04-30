@@ -1150,7 +1150,7 @@ function renderScrape(data) {
     const rows = missing.map(j => `<tr id="mloc-${esc(j.district)}-${esc(j.title).replace(/[^a-zA-Z0-9]/g,'_')}">
       <td>${esc(j.title)}</td>
       <td>${esc(j.district)}</td>
-      <td><button class="rescrape-btn" style="font-size:11px;padding:2px 8px;" onclick="dismissMissingLocation('${esc(j.district).replace(/'/g,"\\'")}','${esc(j.title).replace(/'/g,"\\'")}', this)" title="Dismiss — stop counting this entry">×</button></td>
+      <td><button class="rescrape-btn" style="font-size:11px;padding:2px 8px;" onclick="dismissMissingLocation('${escAttrJs(j.district)}','${escAttrJs(j.title)}', this)" title="Dismiss — stop counting this entry">×</button></td>
     </tr>`).join('');
     document.getElementById('missing-locations-body').innerHTML = `
       <div style="margin-bottom:12px;padding:10px;background:#fafafa;border:1px solid #ede5db;border-radius:6px;">
@@ -1693,7 +1693,7 @@ async function loadRecentWins() {
     const cards = filteredCategories.map(cat => {
       const color = _categoryColor(cat.category);
       const titles = cat.titles.map(t => {
-        const escTitle = esc(t.title).replace(/'/g, "\\'");
+        const escTitle = escAttrJs(t.title);
         const tid = 'wt-' + Math.random().toString(36).slice(2, 9);
         return `
         <li data-title="${esc(t.title)}" style="font-size:13px;padding:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -1922,7 +1922,7 @@ async function loadActiveBoard() {
     const sections = data.categories.map(cat => {
       const color = _categoryColor(cat.category);
       const rows = cat.jobs.map(j => {
-        const escTitle = esc(j.title).replace(/'/g, "\\'");
+        const escTitle = escAttrJs(j.title);
         const tid = 'ab-' + Math.random().toString(36).slice(2, 9);
         return `
           <li style="font-size:13px;padding:3px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -2009,7 +2009,7 @@ async function loadReviewQueue() {
       const color = (cat === '__EXCLUDED__' || cat === '__UNKNOWN__') ? '#c53030'
                   : (_categoryColor ? _categoryColor(cat) : '#666');
       const rows = grouped[cat].map(t => {
-        const escTitle = esc(t.title_lower).replace(/'/g, "\\'");
+        const escTitle = escAttrJs(t.title_lower);
         const tid = 'rq-' + Math.random().toString(36).slice(2, 9);
         return `
           <li style="font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:5px 0;border-bottom:1px solid #f0ebe2;display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
@@ -3713,4 +3713,22 @@ function esc(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+// JS-string-inside-HTML-attribute escape. Use this when a value is embedded
+// into a single-quoted JS string inside an `onclick="..."` (or similar) so
+// the browser HTML-decodes the attribute, *then* the JS engine parses the
+// string. esc() alone fails here: it converts ' to &#39;, the browser
+// decodes back to ', and the JS string terminates early — handlers receive
+// an empty value (e.g. `markRecentWrong(this, '')` for "Peter's School"
+// titles, which surfaced as the prod alert "title_lower required").
+function escAttrJs(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/\\/g, '\\\\')   // 1. backslash first — subsequent escapes mustn't be double-handled
+    .replace(/'/g, "\\'")      // 2. escape ' for the single-quoted JS string
+    .replace(/&/g, '&amp;')    // 3. HTML-attribute-safe entities (no ' here — that's already handled)
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
