@@ -1,9 +1,15 @@
 FROM python:3.11-slim
 
-# Install system dependencies for Playwright
+# Install system dependencies:
+#   wget, gnupg          — Playwright
+#   poppler-utils        — pdftotext / pdftoppm for Artemis content-verify gate
+#   tesseract-ocr        — OCR fallback when pdftotext returns no text layer
+#                          (scanned PDFs from Xerox copiers, older CBAs, etc.)
 RUN apt-get update && apt-get install -y \
     wget \
     gnupg \
+    poppler-utils \
+    tesseract-ocr \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
