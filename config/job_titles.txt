@@ -72,6 +72,7 @@ head of school
 special education team chair
 team chair, special education
 instructional support administrator
+pre-k director
 
 # Instructional Coach
 instructional coach
@@ -247,6 +248,7 @@ business education teacher
 business education
 teacher, career and technical
 teacher - career and technical
+career and technical education
 vocational teacher
 teacher, art
 teacher - art
@@ -449,6 +451,7 @@ k-5 social emotional learning
 5-8 social emotional learning
 student success
 student engagement liaison
+student engagement
 speech language specialist
 communication specialist
 migrant
