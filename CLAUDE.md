@@ -374,3 +374,5 @@ OneBoard_Vault/
 District registry: `data/colorado_districts.csv`. `hr_salary_url` column lets direct scraper skip discovery — only set when verified.
 
 `scripts/discover_district.py` — auto-domain acquisition tool. Outputs domain, board portal URL, salary schedule URL, AND CBA URL — these are often separate pages on a district site (BVSD combines them; many districts have `/staff/master-agreement` for CBA and `/staff/salary-schedules` for salary on different pages). Confidence: `high` = domain + portal + salary + CBA all populated; `medium` = domain + at least one of {salary, CBA, portal}; `low` = domain only; `none` = no domain. Combined-page detection: if a single page contains both salary and CBA signals, both fields point to it. Run: `python -m scripts.discover_district "District Name"` or `--file inputs.txt`.
+
+`--auto-discover`: if the named district isn't in the registry, run `scripts/discover_district` to find its URLs and add a row before proceeding (high/medium confidence only — low/none aborts with exit 1).

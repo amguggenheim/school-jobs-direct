@@ -449,6 +449,118 @@ def _load_districts_from_db(only: str | None = None) -> list[dict] | None:
         return None
 
 
+def _csv_district_names() -> list[str]:
+    """Return all district names currently in the registry CSV."""
+    names: list[str] = []
+    try:
+        with open(cfg.DISTRICTS_CSV, newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                name = (row.get("district") or row.get("district_name") or "").strip()
+                if name:
+                    names.append(name)
+    except FileNotFoundError:
+        return []
+    return names
+
+
+def _csv_has_district(query: str) -> bool:
+    """Case-insensitive check: does the CSV already list this district?
+
+    Uses the same fuzzy matcher (`exact` / `substring` / `word-prefix`) as
+    the regular load path so auto-discover doesn't append duplicates with
+    a slightly different spelling.
+    """
+    if not query:
+        return False
+    matched, _tier = _fuzzy_match_district(query, _csv_district_names())
+    return matched is not None
+
+
+def _append_district_to_csv(discovered: dict) -> dict:
+    """Append a discovered row to data/colorado_districts.csv.
+
+    Returns the row dict written. Maps the discover_district output schema
+    (which includes extra `cba_url` + `confidence` columns) to the CSV's
+    10-column layout.
+    """
+    csv_path = cfg.DISTRICTS_CSV
+    csv_row = {
+        "district":      discovered.get("district", ""),
+        "domain":        discovered.get("domain", ""),
+        "boarddocs_url": discovered.get("boarddocs_url", ""),
+        "diligent_url":  discovered.get("diligent_url", ""),
+        "boardbook_url": discovered.get("boardbook_url", ""),
+        "website_url":   discovered.get("website_url", ""),
+        "portal_type":   discovered.get("portal_type", ""),
+        "county":        discovered.get("county", ""),
+        "coli_index":    discovered.get("coli_index", "100"),
+        "hr_salary_url": discovered.get("hr_salary_url", ""),
+    }
+
+    # Read header from existing file so we never desync if columns get added
+    with open(csv_path, "r", newline="", encoding="utf-8") as f:
+        reader = csv.reader(f)
+        header = next(reader, None)
+    if not header:
+        header = list(csv_row.keys())
+
+    with open(csv_path, "a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=header, quoting=csv.QUOTE_MINIMAL)
+        # Only write keys present in the actual header — extras get dropped silently
+        writer.writerow({k: csv_row.get(k, "") for k in header})
+
+    return csv_row
+
+
+def _auto_discover_district(name: str) -> dict | None:
+    """Run scripts/discover_district for `name` and, if confidence is high
+    or medium, append to colorado_districts.csv. Returns the appended row
+    on success; returns None (and prints to stderr) on low/none confidence
+    or any failure.
+
+    Intended for `--auto-discover`. Side effects: a single CSV row append
+    on success. Logs the action to the artemis logger.
+    """
+    try:
+        from scripts.discover_district import discover_district as _dd
+        result = _dd(name) or {}
+    except Exception as exc:  # noqa: BLE001
+        # Network failure / import error: treat as confidence=none.
+        print(
+            f"[auto-discover] {name}: discovery failed ({type(exc).__name__}: {exc}) "
+            f"— aborting. Run `python -m scripts.discover_district \"{name}\"` to debug.",
+            file=sys.stderr,
+        )
+        return None
+
+    confidence = (result.get("confidence") or "none").lower()
+    if confidence not in ("high", "medium"):
+        domain = result.get("domain") or "(none)"
+        salary = result.get("hr_salary_url") or "(none)"
+        cba = result.get("cba_url") or "(none)"
+        print(
+            f"[auto-discover] {name}: confidence={confidence!r} — refusing to "
+            f"add to registry. Partial findings: domain={domain}  "
+            f"salary={salary}  cba={cba}. Run `python -m scripts.discover_district "
+            f"\"{name}\"` and add the row manually if the result is usable.",
+            file=sys.stderr,
+        )
+        return None
+
+    # Confidence is "high" or "medium" — write the row.
+    result["district"] = name  # belt + suspenders; discover_district already sets this
+    row = _append_district_to_csv(result)
+    logger.info(
+        "[auto-discover] %s: confidence=%s — appended to %s "
+        "(domain=%s, salary=%s, cba=%s)",
+        name, confidence, cfg.DISTRICTS_CSV,
+        row.get("domain") or "(none)",
+        row.get("hr_salary_url") or "(none)",
+        result.get("cba_url") or "(none)",
+    )
+    return row
+
+
 def _load_districts_from_csv(only: str | None = None) -> list[dict]:
     """Load districts from CSV file (fallback)."""
     all_rows = []
@@ -961,12 +1073,39 @@ def main(argv=None):
              "Requires BASE_URL + ADMIN_API_KEY env vars. Refuses to overwrite "
              "any (district, year) where status is already active or archived.",
     )
+    parser.add_argument(
+        "--auto-discover", action="store_true",
+        help="If --district names a district NOT in colorado_districts.csv, "
+             "run scripts/discover_district to find its URLs and append a "
+             "registry row before scouting. Aborts with exit 1 if discovery "
+             "returns confidence in (low, none). Requires --district.",
+    )
     args = parser.parse_args(argv)
+
+    if args.auto_discover and not args.district:
+        parser.error("--auto-discover requires --district NAME")
 
     # Setup output directories and logger
     cfg.VAULT_ROOT.mkdir(parents=True, exist_ok=True)
     log = setup_logger(cfg.ERROR_LOG_PATH)
     manifest = Manifest(cfg.MANIFEST_PATH)
+
+    # ─── --auto-discover: unknown-district acquisition ────────────────────
+    # Must happen BEFORE load_districts() so the new row exists when we read.
+    if args.auto_discover:
+        if _csv_has_district(args.district):
+            # Already in the registry — silent no-op so this flag is safe to
+            # always pass in scripts. Normal load path takes over below.
+            pass
+        else:
+            row = _auto_discover_district(args.district)
+            if row is None:
+                # _auto_discover_district already wrote a clear message to
+                # stderr — no need to log twice.
+                sys.exit(1)
+            # Use the canonical name we just wrote so the loader matches
+            # exact-tier instead of fuzzy. Discovery normalizes spelling.
+            args.district = row.get("district") or args.district
 
     # Initialize persistent URL blacklist — skips URLs that have permanently
     # failed (404/403) on previous runs instead of retrying them every time
