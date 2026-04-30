@@ -452,6 +452,8 @@ class TestImportEdgeCases:
             patch.object(app_mod.db, "get_salary_schedule", return_value=[]),
             patch.object(app_mod.db, "get_salary_rules", return_value=None),
             patch.object(app_mod.db, "prune_audit_overrides", return_value=0),
+            patch.object(app_mod, "_normalize_district_name_with_method",
+                         return_value=("Normalized SD", "substring")),
             patch.object(app_mod, "_normalize_district_name", return_value="Normalized SD"),
             patch.object(app_mod, "_normalize_lane_name", side_effect=lambda x: x),
         ):
