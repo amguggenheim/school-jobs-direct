@@ -112,22 +112,32 @@ async def salary_wizard_extract(
             all_years = [e.get("school_year", "") for e in year_entries if e.get("school_year")]
 
             fn_district, fn_year = _parse_filename_hint(filename)
+            fn_match_method = "none"
             if fn_district:
-                normalized = _get_app()._normalize_district_name(fn_district)
+                normalized, fn_match_method = _get_app()._normalize_district_name_with_method(fn_district)
                 district_name = normalized or fn_district
-                logger.info("Filename hint: district=%r → normalized=%r, year=%r", fn_district, district_name, fn_year)
+                logger.info(
+                    "Filename hint: district=%r → normalized=%r (method=%s), year=%r",
+                    fn_district, district_name, fn_match_method, fn_year,
+                )
 
-            # Auto-alias: if Gemini extracted a different name than what we resolved,
-            # create an alias so future PDFs with that name auto-resolve
+            # Auto-alias: only for high-confidence matches. Fuzzy matches have
+            # caused alias pollution (e.g. "Adams County School District 14"
+            # fuzzy-matching "Douglas County School District" via shared
+            # stop-words). Admin can hand-curate via /api/admin/salary-aliases.
             gemini_name = raw.get("district_name", "").strip()
-            if gemini_name and district_name and gemini_name.lower() != district_name.lower():
+            if (gemini_name and district_name and gemini_name.lower() != district_name.lower()
+                    and fn_match_method in ("alias", "salary_db_exact", "districts_db_exact", "substring")):
                 from web.utils.salary_names import _SALARY_NAME_ALIASES
                 alias_key = gemini_name.strip().lower()
                 if alias_key not in _SALARY_NAME_ALIASES:
                     from web.routes.salary_wizard import _persist_alias_to_file
                     _SALARY_NAME_ALIASES[alias_key] = district_name
                     _persist_alias_to_file(alias_key, district_name)
-                    logger.info("Auto-created alias from Gemini extraction: %r → %r", alias_key, district_name)
+                    logger.info(
+                        "Auto-created alias from Gemini extraction: %r → %r (method=%s)",
+                        alias_key, district_name, fn_match_method,
+                    )
 
             region = ""
             try:

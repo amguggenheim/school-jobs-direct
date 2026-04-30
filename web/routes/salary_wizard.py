@@ -232,15 +232,26 @@ async def salary_wizard_import(
     # Reject placeholder names that aren't real districts
     if not raw_name or raw_name.upper() in ("N/A", "NA", "UNKNOWN", "TBD"):
         raise HTTPException(status_code=400, detail=f"Invalid district name: '{raw_name}'. Please set the district name before importing.")
-    district_name = app._normalize_district_name(raw_name) or raw_name
+    district_name, match_method = app._normalize_district_name_with_method(raw_name)
+    district_name = district_name or raw_name
     if district_name != raw_name:
-        logger.info("District name normalized: %r → %r", raw_name, district_name)
-        # Auto-create alias so this variant is recognized in all future imports
+        logger.info("District name normalized: %r → %r (method=%s)", raw_name, district_name, match_method)
+        # Auto-create alias ONLY for high-confidence matches (exact / substring).
+        # Fuzzy matches have produced bad aliases like
+        # "adams county school district 14" → "Douglas County School District".
+        # Admin can still hand-curate aliases via /api/admin/salary-aliases.
         alias_key = raw_name.strip().lower()
-        if alias_key not in _SALARY_NAME_ALIASES and len(alias_key) >= 8 and alias_key != district_name.lower():
+        is_high_confidence = match_method in ("alias", "salary_db_exact", "districts_db_exact", "substring")
+        if (is_high_confidence and alias_key not in _SALARY_NAME_ALIASES
+                and len(alias_key) >= 8 and alias_key != district_name.lower()):
             _SALARY_NAME_ALIASES[alias_key] = district_name
             _persist_alias_to_file(alias_key, district_name)
-            logger.info("Auto-created alias: %r → %r", alias_key, district_name)
+            logger.info("Auto-created alias: %r → %r (method=%s)", alias_key, district_name, match_method)
+        elif not is_high_confidence:
+            logger.info(
+                "Skipping auto-alias for low-confidence match (method=%s): %r → %r",
+                match_method, alias_key, district_name,
+            )
     school_year = body.get("school_year", "").strip()
     schedule = body.get("schedule", [])
     rules = body.get("rules") or {}

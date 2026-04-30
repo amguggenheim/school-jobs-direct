@@ -107,69 +107,94 @@ from web.utils.salary_names import _SALARY_NAME_ALIASES, _LANE_ALIASES, _normali
 # =============================================================================
 
 
-def _normalize_district_name(district_name: str) -> str:
-    """Match an extracted district name against the canonical districts table.
+# Stop-words that appear in many CO district names — fuzzy matches that share
+# only these words are not real matches (e.g. "Adams County School District 14"
+# fuzzy-matching "Douglas County School District" because both have "County
+# School District"). Counted in `_distinctive_token_overlap` below.
+_DISTRICT_STOP_WORDS = frozenset({
+    "school", "schools", "district", "districts", "county", "public",
+    "education", "association", "the", "of", "and", "for", "in", "no", "re",
+    "consolidated", "valley", "joint", "city", "town", "area",
+})
 
-    Tries (in order):
-      1. Hard-coded alias dict (_SALARY_NAME_ALIASES)
-      2. Exact case-insensitive DB match
-      3. Canonical name contains the extracted name (substring)
-      4. Extracted name contains the canonical name (substring)
-      5. Fuzzy difflib match against all district names (cutoff 0.6)
 
-    Returns the canonical name if exactly one match is found, otherwise the
-    original extracted name unchanged.
+def _distinctive_token_overlap(a: str, b: str) -> int:
+    """Number of distinctive (non-stop-word, length-3+) tokens shared between two names."""
+    import re as _re
+    def _toks(s):
+        return {t for t in _re.findall(r"\w+", s.lower())
+                if t not in _DISTRICT_STOP_WORDS and len(t) >= 3 and not t.isdigit()}
+    return len(_toks(a) & _toks(b))
+
+
+def _normalize_district_name_with_method(district_name: str) -> tuple[str, str]:
+    """Same as _normalize_district_name but returns (resolved, method).
+
+    method ∈ {"alias", "salary_db_exact", "districts_db_exact", "substring",
+              "fuzzy", "none"}. Callers that auto-persist aliases should ONLY
+      do so for high-confidence methods (alias / exact / substring) — never
+      "fuzzy", which has produced bad aliases like
+      "adams county school district 14" → "Douglas County School District".
     """
     import difflib as _difflib
 
     if not district_name:
-        return district_name
+        return district_name, "none"
     name_lower = district_name.strip().lower()
 
-    # 1. Alias lookup (for legal names that don't substring-match canonical names)
     if name_lower in _SALARY_NAME_ALIASES:
-        return _SALARY_NAME_ALIASES[name_lower]
+        return _SALARY_NAME_ALIASES[name_lower], "alias"
 
     try:
         with db._cursor() as cur:
-            # 1b. Already exists in salary data — it's canonical, don't mangle it
             cur.execute(
                 "SELECT DISTINCT district_name FROM salary_rules WHERE LOWER(district_name) = %s LIMIT 1",
                 (name_lower,),
             )
             row = cur.fetchone()
             if row:
-                return row[0]
+                return row[0], "salary_db_exact"
 
-            # 2. Exact case-insensitive match in districts (job scraper) table
             cur.execute("SELECT name FROM districts WHERE LOWER(name) = %s", (name_lower,))
             row = cur.fetchone()
             if row:
-                return row[0]
-            # 3 & 4. Substring in either direction
+                return row[0], "districts_db_exact"
+
             cur.execute(
                 "SELECT name FROM districts WHERE LOWER(name) ILIKE %s OR %s ILIKE CONCAT('%%', LOWER(name), '%%')",
                 (f"%{name_lower}%", name_lower),
             )
             rows = cur.fetchall()
             if len(rows) == 1:
-                return rows[0][0]
-            # 5. Fuzzy match — handles typos and near-misses like
-            #    "St. Vrain Public Schools" → "St Vrain Valley Schools"
+                return rows[0][0], "substring"
+
+            # Fuzzy match — tightened cutoff (was 0.6 → 0.85) and stop-word guard.
             cur.execute("SELECT name FROM districts")
             all_names = [r[0] for r in cur.fetchall()]
         matches = _difflib.get_close_matches(
-            district_name.strip(), all_names, n=1, cutoff=0.6
+            district_name.strip(), all_names, n=1, cutoff=0.85
         )
         if matches:
+            candidate = matches[0]
+            # Reject if the match shares ONLY stop-words (e.g. "Adams County School
+            # District 14" vs "Douglas County School District" — both share "County
+            # School District" but no distinctive token).
+            if _distinctive_token_overlap(district_name, candidate) >= 1:
+                logger.info("District fuzzy match: %r → %r", district_name.strip(), candidate)
+                return candidate, "fuzzy"
             logger.info(
-                "District fuzzy match: %r → %r", district_name.strip(), matches[0]
+                "District fuzzy match REJECTED (stop-words only): %r → %r",
+                district_name.strip(), candidate,
             )
-            return matches[0]
     except Exception as exc:
-        # Falls back to the original name — log so we know matching is broken
         logger.warning("Fuzzy district name match failed for %r: %s", district_name, exc)
-    return district_name
+    return district_name, "none"
+
+
+def _normalize_district_name(district_name: str) -> str:
+    """Backwards-compatible wrapper. See _normalize_district_name_with_method."""
+    resolved, _method = _normalize_district_name_with_method(district_name)
+    return resolved
 
 
 # _district_to_slug, _slug_to_district — moved to web/routes/public.py
