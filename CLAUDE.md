@@ -337,9 +337,10 @@ python3 scripts/tag_districts.py && python3 -m artemis.main
 python3 -m artemis.main --scrapers direct
 python3 -m artemis.main --district "Douglas County SD"
 python3 -m artemis.main --dry-run
+python3 -m artemis.main --stage  # after download, push confirmed PDFs to wizard as status='staged'
 ```
 
-Phases: scout (per scraper) → score (unified) → download (highest first).
+Phases: scout (per scraper) → score (unified) → download (highest first). With `--stage`, Artemis additionally posts today's downloaded salary/CBA pairs to `/api/admin/salary-wizard/import` so they land as `salary_rules.status='staged'` for human review (refuses to overwrite any combo already `active` or `archived`). See `artemis/stager.py`.
 
 Scrapers (`artemis/scrapers/`): `direct_crawl` (3-tier crawl + Playwright + sitemap + Edlio CDN), `boarddocs`, `boardbook`, `ddg_search`, `bing_search`, `wayback`, `nctq`. (Google Custom Search scraper was retired — produced 0 files in production.)
 

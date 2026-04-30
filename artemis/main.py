@@ -954,6 +954,13 @@ def main(argv=None):
              "Districts rarely update salary schedules mid-year; this avoids "
              "redundant crawls. Default: run everything.",
     )
+    parser.add_argument(
+        "--stage", action="store_true",
+        help="After download phase, push CONFIRMED PDFs to the OneBoard wizard "
+             "import endpoints so they land as status='staged' for human review. "
+             "Requires BASE_URL + ADMIN_API_KEY env vars. Refuses to overwrite "
+             "any (district, year) where status is already active or archived.",
+    )
     args = parser.parse_args(argv)
 
     # Setup output directories and logger
@@ -1084,6 +1091,42 @@ def main(argv=None):
         log.info("Download vault from Render:")
         log.info("  tar -czf /tmp/vault.tar.gz -C %s . && echo 'Download: /tmp/vault.tar.gz'",
                  cfg.VAULT_ROOT)
+
+    # ─── Optional --stage phase ──────────────────────────────────────────
+    # Push today's confirmed downloads to the wizard so they land as
+    # status='staged' for human review. Refuses to overwrite live data.
+    if args.stage:
+        try:
+            import os
+            from artemis.stager import stage_downloads
+            base_url = os.environ.get("BASE_URL", "").rstrip("/") or "https://oneboardk12.com"
+            admin_key = os.environ.get("ADMIN_API_KEY", "")
+            db_url = os.environ.get("DATABASE_URL", "")
+            if not admin_key:
+                log.warning("--stage skipped: ADMIN_API_KEY not set")
+            else:
+                log.info("")
+                log.info("=" * 60)
+                log.info("STAGE PHASE — pushing downloads to %s", base_url)
+                log.info("=" * 60)
+                district_filter = args.district or None
+                verdicts = stage_downloads(
+                    cfg.MANIFEST_PATH, cfg.VAULT_ROOT,
+                    base_url=base_url, admin_key=admin_key, db_url=db_url,
+                    district_filter=district_filter,
+                )
+                # Summary
+                staged = sum(1 for v in verdicts if v["status"] == "staged")
+                skipped = sum(1 for v in verdicts if v["status"] == "skipped")
+                failed = sum(1 for v in verdicts if v["status"] == "failed")
+                log.info("Stage phase complete: %d staged, %d skipped, %d failed",
+                         staged, skipped, failed)
+                for v in verdicts:
+                    log.info("  %s %s  %s — %s",
+                             v["district"][:40].ljust(40), v["school_year"],
+                             v["status"], v["reason"])
+        except Exception as exc:
+            log.error("Stage phase error: %s", exc, exc_info=True)
 
     # Tear down the shared Playwright Chromium singleton. Without this the
     # browser process lingers + leaks memory between runs (Render OOM).
