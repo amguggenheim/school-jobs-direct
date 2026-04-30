@@ -1444,7 +1444,7 @@ class PostgresDB:
             for r in rows
         ]
 
-    def deactivate_zombie_jobs(self, days: int = 90) -> int:
+    def deactivate_zombie_jobs(self, days: int = 90) -> dict:
         """Mark jobs as inactive when their effective posted date is older than
         *days*, regardless of whether scrapers still see them.
 
@@ -1456,22 +1456,45 @@ class PostgresDB:
         "Math Teacher (posted 18 months ago)" zombies on the public board.
 
         Effective date = posted_date when parseable, else first_seen.
-        Returns the number of rows deactivated this call.
+
+        Returns dict with:
+          total:  rows deactivated this call
+          recent: subset of `total` whose first_seen was within the last
+                  14 days. A high `recent` value is the regression signal —
+                  it means we just scraped a job and the sweep killed it,
+                  which usually points at a posted_date parser change rather
+                  than legitimate aging-out.
         """
         cutoff = (_now() - timedelta(days=days)).strftime("%Y-%m-%d")
+        # CTE so we get aggregate counts in one round-trip and avoid a second
+        # query that could race with concurrent scrape inserts.
         sql = f"""
-            UPDATE jobs
-            SET is_active = FALSE,
-                last_active = NOW()
-            WHERE is_active = TRUE
-              AND {_DATE_COALESCE_SQL} < %s::date
+            WITH killed AS (
+                UPDATE jobs
+                SET is_active = FALSE,
+                    last_active = NOW()
+                WHERE is_active = TRUE
+                  AND {_DATE_COALESCE_SQL} < %s::date
+                RETURNING first_seen
+            )
+            SELECT
+                COUNT(*) AS total,
+                COUNT(*) FILTER (
+                    WHERE first_seen > NOW() - INTERVAL '14 days'
+                ) AS recent
+            FROM killed;
         """
         with self._cursor() as cur:
             cur.execute(sql, (cutoff,))
-            count = cur.rowcount
-        if count:
-            logger.info("Deactivated %d zombie job(s) older than %d days", count, days)
-        return count
+            row = cur.fetchone()
+        total = int(row[0]) if row else 0
+        recent = int(row[1]) if row else 0
+        if total:
+            logger.info(
+                "Deactivated %d zombie job(s) older than %d days (recent: %d)",
+                total, days, recent,
+            )
+        return {"total": total, "recent": recent}
 
     def purge_old_records(self, days: int = 365) -> int:
         """Delete inactive job records older than *days* since they were last active.

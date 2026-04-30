@@ -28,28 +28,38 @@ def _make_db() -> PostgresDB:
 
 
 class TestDeactivateZombieJobs:
-    def test_returns_rowcount(self):
+    def test_returns_total_and_recent(self):
         db = _make_db()
         cur = MagicMock()
-        cur.rowcount = 7
+        cur.fetchone.return_value = (7, 2)
         with patch.object(db, "_cursor", return_value=_cursor_ctx(cur)):
-            n = db.deactivate_zombie_jobs(days=90)
-        assert n == 7
+            result = db.deactivate_zombie_jobs(days=90)
+        assert result == {"total": 7, "recent": 2}
 
     def test_zero_when_nothing_to_deactivate(self):
         db = _make_db()
         cur = MagicMock()
-        cur.rowcount = 0
+        cur.fetchone.return_value = (0, 0)
         with patch.object(db, "_cursor", return_value=_cursor_ctx(cur)):
-            n = db.deactivate_zombie_jobs(days=90)
-        assert n == 0
+            result = db.deactivate_zombie_jobs(days=90)
+        assert result == {"total": 0, "recent": 0}
+
+    def test_handles_none_fetchone(self):
+        """Defensive: if fetchone returns None for any reason, return zeroes
+        rather than blowing up."""
+        db = _make_db()
+        cur = MagicMock()
+        cur.fetchone.return_value = None
+        with patch.object(db, "_cursor", return_value=_cursor_ctx(cur)):
+            result = db.deactivate_zombie_jobs(days=90)
+        assert result == {"total": 0, "recent": 0}
 
     def test_only_touches_active_rows(self):
         """The UPDATE must filter `is_active = TRUE` so already-inactive
         rows aren't re-touched (which would corrupt last_active)."""
         db = _make_db()
         cur = MagicMock()
-        cur.rowcount = 0
+        cur.fetchone.return_value = (0, 0)
         with patch.object(db, "_cursor", return_value=_cursor_ctx(cur)):
             db.deactivate_zombie_jobs(days=90)
         sql = cur.execute.call_args[0][0]
@@ -58,7 +68,7 @@ class TestDeactivateZombieJobs:
     def test_stamps_last_active_on_deactivation(self):
         db = _make_db()
         cur = MagicMock()
-        cur.rowcount = 1
+        cur.fetchone.return_value = (1, 0)
         with patch.object(db, "_cursor", return_value=_cursor_ctx(cur)):
             db.deactivate_zombie_jobs(days=90)
         sql = cur.execute.call_args[0][0]
@@ -70,7 +80,7 @@ class TestDeactivateZombieJobs:
         posted_date use first_seen instead."""
         db = _make_db()
         cur = MagicMock()
-        cur.rowcount = 0
+        cur.fetchone.return_value = (0, 0)
         with patch.object(db, "_cursor", return_value=_cursor_ctx(cur)):
             db.deactivate_zombie_jobs(days=90)
         sql = cur.execute.call_args[0][0]
@@ -78,12 +88,24 @@ class TestDeactivateZombieJobs:
         assert "first_seen" in sql
         assert "COALESCE" in sql.upper() or "first_seen" in _DATE_COALESCE_SQL
 
+    def test_recent_window_in_sql(self):
+        """The CTE must compute a `recent` count using a 14-day first_seen
+        window — that's the regression-detection signal the alert relies on."""
+        db = _make_db()
+        cur = MagicMock()
+        cur.fetchone.return_value = (0, 0)
+        with patch.object(db, "_cursor", return_value=_cursor_ctx(cur)):
+            db.deactivate_zombie_jobs(days=90)
+        sql = cur.execute.call_args[0][0]
+        assert "INTERVAL '14 days'" in sql
+        assert "FILTER" in sql.upper()
+
     def test_cutoff_passed_as_param(self):
         """The cutoff date is the only bound param — never interpolated
         into the SQL string (SQL-injection guard)."""
         db = _make_db()
         cur = MagicMock()
-        cur.rowcount = 0
+        cur.fetchone.return_value = (0, 0)
         with patch.object(db, "_cursor", return_value=_cursor_ctx(cur)):
             db.deactivate_zombie_jobs(days=30)
         args = cur.execute.call_args
@@ -100,7 +122,7 @@ class TestDeactivateZombieJobs:
         """Larger `days` produces an earlier cutoff date."""
         db = _make_db()
         cur = MagicMock()
-        cur.rowcount = 0
+        cur.fetchone.return_value = (0, 0)
         with patch.object(db, "_cursor", return_value=_cursor_ctx(cur)):
             db.deactivate_zombie_jobs(days=10)
             cutoff_10 = cur.execute.call_args[0][1][0]
@@ -112,7 +134,7 @@ class TestDeactivateZombieJobs:
         """Cutoff must go through %s, never f-string interpolation."""
         db = _make_db()
         cur = MagicMock()
-        cur.rowcount = 0
+        cur.fetchone.return_value = (0, 0)
         with patch.object(db, "_cursor", return_value=_cursor_ctx(cur)):
             db.deactivate_zombie_jobs(days=90)
         sql = cur.execute.call_args[0][0]

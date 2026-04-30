@@ -635,18 +635,38 @@ def _configure_scheduler() -> None:
     # of whether scrapers still see them. Without this, a posting a
     # district forgot to take down (or one stuck behind a circuit-broken
     # scraper) would stay on the public board forever as a "posted 18
-    # months ago" zombie. Slacks a warning if the sweep nukes >100 in a
-    # single run (catches a bug or a date-parsing regression).
+    # months ago" zombie.
+    #
+    # Two-tier alert:
+    #   recent ≥ 25  → likely posted_date parser regression (we scraped a
+    #                  job within 14 days and the sweep killed it). Page
+    #                  loudly because this points at a code bug.
+    #   total ≥ 250  → unusually large legitimate cleanup. Quieter alert,
+    #                  for visibility only. The 121-deactivation event on
+    #                  2026-04-29 was a one-time consequence of the
+    #                  relative-date parser fix landing — once those
+    #                  newly-parseable old strings flushed out the steady
+    #                  state should be far below 250/day.
     def _run_zombie_sweep():
         try:
-            count = _db.deactivate_zombie_jobs(days=90)
-            logger.info("Zombie sweep deactivated %d job(s)", count)
-            if count > 100:
-                from utils.slack import notify
+            result = _db.deactivate_zombie_jobs(days=90)
+            total = result.get("total", 0)
+            recent = result.get("recent", 0)
+            logger.info("Zombie sweep deactivated %d job(s) (recent=%d)", total, recent)
+            from utils.slack import notify
+            if recent >= 25:
                 notify(
-                    f":warning: Zombie sweep deactivated {count} jobs in one run "
-                    "(threshold: 100). Verify this isn't a date-parsing regression "
-                    "or a posted_date format change."
+                    f":rotating_light: Zombie sweep killed {recent} job(s) "
+                    f"that were first seen in the last 14 days "
+                    f"(of {total} total). This usually means a posted_date "
+                    f"parser regression — check utils/dates.py and the recent "
+                    f"posted_date format diversity in jobs."
+                )
+            elif total >= 250:
+                notify(
+                    f":warning: Zombie sweep deactivated {total} jobs in one run "
+                    f"(threshold: 250). Recent-job kills: {recent}. "
+                    f"Likely legitimate cleanup but worth a glance."
                 )
         except Exception as exc:
             logger.exception("Zombie sweep failed: %s", exc)
