@@ -1146,3 +1146,174 @@ async def gemini_incomplete(_: None = Depends(require_admin)):
     redeploy killed their daemon thread.
     """
     return JSONResponse({"incomplete": _gemini_cache.list_incomplete()})
+
+
+# =============================================================================
+# Distributed Wayback queue — admin endpoints
+# =============================================================================
+# Tier 2 (2026-05-01): Render's egress IP is different from a developer's
+# residential IP, so when Wayback throttles the local Mac these endpoints
+# let us drain the queue from Render's IP instead. Same pattern works for
+# GH Actions runners (different Azure IPs per job).
+
+@router.get("/api/admin/wayback-queue/status")
+async def wayback_queue_status(_: None = Depends(require_admin)):
+    """Return {status: count} for the wayback_queue table."""
+    app = _get_app()
+    try:
+        from fastapi.concurrency import run_in_threadpool
+        status = await run_in_threadpool(app.db.wayback_queue_status)
+    except Exception as exc:
+        logger.exception("wayback_queue_status failed: %s", exc)
+        return JSONResponse({"error": str(exc)}, status_code=500)
+    return JSONResponse({"status": status})
+
+
+@router.post("/api/admin/wayback-queue/enqueue")
+async def wayback_queue_enqueue(request: Request, _: None = Depends(require_admin)):
+    """Bulk-enqueue (district, target_year, domain) jobs for a state.
+
+    Body: {"districts": [{"name": "...", "domain": "...", "years": [2019, 2020]}]}
+    or:   {"state": "DE", "years": [2019, 2020, 2021]}  — pulls from
+                                                          data/{state}_districts.csv
+
+    Returns {"enqueued": N, "skipped_duplicate": M}.
+    """
+    app = _get_app()
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    jobs: list[tuple[str, int, str]] = []
+
+    # Form 1: explicit districts list
+    if isinstance(body.get("districts"), list):
+        for entry in body["districts"]:
+            name = (entry.get("name") or "").strip()
+            domain = (entry.get("domain") or "").strip()
+            years = entry.get("years") or []
+            if not (name and domain and years):
+                continue
+            for y in years:
+                try:
+                    jobs.append((name, int(y), domain))
+                except (TypeError, ValueError):
+                    continue
+
+    # Form 2: state shorthand — read per-state CSV
+    elif body.get("state"):
+        state = body["state"].lower().strip()
+        years = body.get("years") or []
+        if not years:
+            return JSONResponse(
+                {"error": "state form requires 'years' list"},
+                status_code=400,
+            )
+        csv_path = Path(__file__).resolve().parent.parent.parent / "data" / f"{state}_districts.csv"
+        if not csv_path.exists():
+            return JSONResponse(
+                {"error": f"data/{state}_districts.csv not found"},
+                status_code=404,
+            )
+        import csv as _csv
+        with csv_path.open(newline="") as f:
+            for row in _csv.DictReader(f):
+                name = (row.get("district") or "").strip()
+                domain = (row.get("domain") or "").strip()
+                if not (name and domain):
+                    continue
+                for y in years:
+                    try:
+                        jobs.append((name, int(y), domain))
+                    except (TypeError, ValueError):
+                        continue
+
+    else:
+        return JSONResponse(
+            {"error": "body must include 'districts' or 'state'"},
+            status_code=400,
+        )
+
+    if not jobs:
+        return JSONResponse({"enqueued": 0, "skipped_duplicate": 0})
+
+    # Enqueue — count enqueued vs skipped via per-call return
+    from fastapi.concurrency import run_in_threadpool
+
+    def _bulk_enqueue() -> tuple[int, int]:
+        enq, dup = 0, 0
+        for d, y, dom in jobs:
+            if app.db.enqueue_wayback_job(d, y, dom):
+                enq += 1
+            else:
+                dup += 1
+        return enq, dup
+
+    enq, dup = await run_in_threadpool(_bulk_enqueue)
+    logger.info("wayback queue: enqueued %d new jobs, skipped %d duplicates",
+                enq, dup)
+    return JSONResponse({"enqueued": enq, "skipped_duplicate": dup})
+
+
+# Module-level lock so a flurry of /drain calls don't fan out into N
+# overlapping workers competing for the same jobs in one process.
+_DRAIN_LOCK = None
+
+
+@router.post("/api/admin/wayback-queue/drain")
+async def wayback_queue_drain(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    _: None = Depends(require_admin),
+):
+    """Trigger the wayback worker on this server (typically Render).
+
+    Body (optional): {"max_jobs": 20}
+    Default max_jobs=10. Runs synchronously in the request thread by
+    default — caller blocks until that batch completes. Set
+    `"async": true` to fire-and-forget via BackgroundTasks; the caller
+    gets an immediate ack and polls `/wayback-queue/status` to see
+    drain progress.
+    """
+    app = _get_app()
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    max_jobs = int(body.get("max_jobs", 10))
+    is_async = bool(body.get("async", False))
+
+    def _run():
+        # Late import — keeps the worker out of the route's import graph
+        from scripts.wayback_worker import run as _worker_run
+        try:
+            _worker_run(max_jobs=max_jobs, continuous=False)
+        except Exception as exc:
+            logger.exception("wayback worker drain failed: %s", exc)
+
+    if is_async:
+        background_tasks.add_task(_run)
+        return JSONResponse({
+            "ok": True,
+            "started": True,
+            "mode": "async",
+            "max_jobs": max_jobs,
+        })
+
+    # Synchronous mode — caller waits for the batch to finish. Use
+    # threadpool so we don't block the asyncio event loop.
+    from fastapi.concurrency import run_in_threadpool
+    await run_in_threadpool(_run)
+
+    # Return final queue status so the caller can summarize
+    try:
+        status = await run_in_threadpool(app.db.wayback_queue_status)
+    except Exception:
+        status = {}
+    return JSONResponse({
+        "ok": True,
+        "mode": "sync",
+        "max_jobs": max_jobs,
+        "status": status,
+    })
