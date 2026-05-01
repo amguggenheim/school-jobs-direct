@@ -342,7 +342,24 @@ python3 -m artemis.main --stage  # after download, push confirmed PDFs to wizard
 
 Phases: scout (per scraper) → score (unified) → download (highest first). With `--stage`, Artemis additionally posts today's downloaded salary/CBA pairs to `/api/admin/salary-wizard/import` so they land as `salary_rules.status='staged'` for human review (refuses to overwrite any combo already `active` or `archived`). See `artemis/stager.py`.
 
-Scrapers (`artemis/scrapers/`): `direct_crawl` (3-tier crawl + Playwright + sitemap + Edlio CDN), `boarddocs`, `boardbook`, `ddg_search`, `bing_search`, `wayback`, `nctq`. (Google Custom Search scraper was retired — produced 0 files in production.)
+Scrapers (`artemis/scrapers/`):
+
+| Scraper | Purpose |
+|---------|---------|
+| `direct_crawl` | 3-tier crawl + Playwright + sitemap + Edlio CDN |
+| `boarddocs` / `boardbook` / `diligent` | Board meeting portals (one fires per district based on `portal_type`) |
+| `ddg_search` / `bing_search` | Site-restricted search engines |
+| `wayback` | Internet Archive CDX with per-year iteration (v2 #2). Persistent IP-throttle backoff (4h on 403, 30min on 429-burst); state in `{vault}/wayback_backoff.json` survives process restarts |
+| `nctq` | National Council on Teacher Quality contract DB |
+| `union_associations` | Local teachers'-union sites (AEA, DCTA, PEA, CSEA, ECEA, JCEA, BVEA, CCEA) (v2 #3) |
+| `html_render` | Tier-3 fallback: when a page has year+role+table-shape but no PDF, render via Playwright `page.pdf()` (Brighton 27J class) (v2 #5) |
+| `google_drive_public` | Public Drive folder enumeration via data-id sniff + anchor-regex; supports Sheets→PDF export. Fires only when registry has `drive_url` (v2 #6) |
+| `news_search` | DDG site-restricted across CO news outlets (Chalkbeat, Denver Post, Gazette, Durango Herald, etc.) for "[district] negotiated agreement filetype:pdf" |
+| `casb_wayback` | Wayback CDX of statewide associations (CASB, Colorado EA) filtered by district-distinctive tokens |
+| `propublica_990` | ProPublica Nonprofit Explorer API → recent Form 990 PDFs for the local teachers' association (some carry CBA as Schedule O exhibit) |
+| `cde_transparency` | CDE Financial Transparency portal scrape (best-effort; rarely yields step-and-lane schedules but cheap to run) |
+
+Google Custom Search scraper was retired — produced 0 files in production.
 
 Direct crawl CMS support: Finalsite (`/fs/resource-manager/view/{uuid}`, no `.pdf` ext, Playwright fallback), Edlio/SharpSchool (CDN at `cdnsm5-ss*.sharpschool.com`, probes 19 known salary subdirs), Schoolblocks (standard), custom (3-tier: homepage → HR → salary → deep).
 
@@ -376,3 +393,11 @@ District registry: `data/colorado_districts.csv`. `hr_salary_url` column lets di
 `scripts/discover_district.py` — auto-domain acquisition tool. Outputs domain, board portal URL, salary schedule URL, AND CBA URL — these are often separate pages on a district site (BVSD combines them; many districts have `/staff/master-agreement` for CBA and `/staff/salary-schedules` for salary on different pages). Confidence: `high` = domain + portal + salary + CBA all populated; `medium` = domain + at least one of {salary, CBA, portal}; `low` = domain only; `none` = no domain. Combined-page detection: if a single page contains both salary and CBA signals, both fields point to it. Run: `python -m scripts.discover_district "District Name"` or `--file inputs.txt`.
 
 `--auto-discover`: if the named district isn't in the registry, run `scripts/discover_district` to find its URLs and add a row before proceeding (high/medium confidence only — low/none aborts with exit 1).
+
+### Salary calculator drift validator (`web/services/salary_tripwire.py`)
+
+Independent validator that compares the calculator's output against the salary ranges *required* in posted job descriptions (CO Equal Pay for Equal Work Act). For each district, parses `$XX,XXX - $YY,YYY` patterns out of active classroom-teacher job descriptions, looks up the calc's value at a sample (experience, lane), flags drift if calc sits outside the posted range.
+
+Use cases: catches stale CBA imports, detects when a district renegotiated mid-year and the wizard upload fell behind, surfaces step-and-lane gaps before a candidate notices.
+
+Not a gap-filler. Read-only. Returns `list[TripwireEvent]`; integrate into the admin Trends → Salary Reports panel or a weekly Slack alert.
