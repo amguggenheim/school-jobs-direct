@@ -210,6 +210,14 @@ _ALLOWED_CONTENT_TYPES = (
 _MAX_FILE_BYTES = MAX_FILE_MB * 1_000_000
 _STREAM_CHUNK = 65536  # 64 KB chunks — balance syscall overhead vs. abort latency
 
+# Poison-pill protection (LLM-review consensus, 2026-05-01):
+# A 25 MB cap rejects bloated scanned board packets that would crush OCR
+# compute, while still letting legitimate 30-50 MB scanned CBAs through
+# under the existing _MAX_FILE_BYTES (50 MB) ceiling. We log oversize-
+# but-allowed downloads at WARNING so operators can spot poison-pill
+# patterns even without rejecting them outright.
+_POISON_PILL_WARN_BYTES = 25 * 1_000_000
+
 
 def _preflight_content_type(resp: requests.Response, district: str, url: str) -> bool:
     """Return False if Content-Type indicates this is not a PDF."""
@@ -245,16 +253,30 @@ def _preflight_auth_wall(resp: requests.Response, original_url: str,
 
 def _preflight_content_length(resp: requests.Response, district: str,
                               url: str) -> bool:
-    """Return False if Content-Length exceeds the per-file cap."""
+    """Return False if Content-Length exceeds the per-file cap.
+
+    Two thresholds:
+      - _MAX_FILE_BYTES (50 MB hard reject) — original ceiling, unchanged
+      - _POISON_PILL_WARN_BYTES (25 MB soft warning) — logs at WARNING so
+        operators can spot poison-pill patterns (bloated scanned board
+        packets that would crush OCR) without rejecting legitimately
+        large CBAs (30-50 MB scanned multi-year contracts are real).
+    """
     cl = resp.headers.get("Content-Length")
     if cl:
         try:
-            if int(cl) > _MAX_FILE_BYTES:
-                logger.debug("[%s] Skipping oversized file (%s bytes): %s",
-                             district, cl, url[:80])
-                return False
+            cl_int = int(cl)
         except ValueError:
-            pass
+            return True
+        if cl_int > _MAX_FILE_BYTES:
+            logger.debug("[%s] Skipping oversized file (%s bytes): %s",
+                         district, cl, url[:80])
+            return False
+        if cl_int > _POISON_PILL_WARN_BYTES:
+            logger.warning(
+                "[%s] Large file (%.1f MB) — possible scanned board packet: %s",
+                district, cl_int / 1_000_000, url[:120],
+            )
     return True
 
 

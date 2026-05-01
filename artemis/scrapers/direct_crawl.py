@@ -20,6 +20,7 @@ CMS shortcuts:
 from __future__ import annotations
 
 import logging
+import os
 import random
 import re
 import threading
@@ -117,6 +118,37 @@ _CONTENT_KEYWORDS = [
 ]
 
 
+# Per-domain request budget tracker — reset by discover() at start.
+# Tracks {netloc: count} for the current run. Tunable via env var so
+# operators can dial in based on observed throttle behavior.
+_REQUEST_BUDGET_DEFAULT = int(os.environ.get("ARTEMIS_DIRECT_BUDGET", "60"))
+_request_count_by_domain: dict[str, int] = {}
+
+
+def _reset_request_budget() -> None:
+    """Clear the per-domain request counter. Called by discover() at start."""
+    _request_count_by_domain.clear()
+
+
+def _consume_request_budget(url: str) -> bool:
+    """Return True if the request is within the per-domain budget; False
+    if budget is exhausted (caller should suppress the request).
+
+    Counts EVERY successful or failed fetch attempt per netloc. Once a
+    domain hits its budget, further fetches in the same discover() call
+    are suppressed at the warning log level.
+    """
+    try:
+        netloc = urllib.parse.urlparse(url).netloc.lower()
+    except Exception:
+        return True
+    if not netloc:
+        return True
+    n = _request_count_by_domain.get(netloc, 0) + 1
+    _request_count_by_domain[netloc] = n
+    return n <= _REQUEST_BUDGET_DEFAULT
+
+
 def _robots_allows(base_url: str, path: str) -> bool:
     try:
         rp = urllib.robotparser.RobotFileParser()
@@ -193,6 +225,18 @@ def _fetch_html_with_url(
     final failure. Logs a WARNING (not DEBUG) when the retry loop is exhausted
     so silently broken HR pages are visible to admins.
     """
+    # Per-domain request budget — at 50-state scale, an unmetered crawl
+    # looks like a DDoS to a small district's webmaster, and we have no
+    # admin email to apologize when an individual district IP-bans us.
+    # The cap fires only when a single discover() call hammers one domain
+    # past the budget. Configurable via ARTEMIS_DIRECT_BUDGET env var
+    # (default 60); reset to 0 at the start of each discover() run.
+    if not _consume_request_budget(url):
+        logger.warning(
+            "Direct fetch suppressed (per-domain budget exhausted): %s",
+            url[:120],
+        )
+        return None, None
     last_status: Optional[int] = None
     last_exc_class: str = ""
     for attempt in range(retries + 1):
@@ -629,6 +673,12 @@ def discover(
 
     if session is None:
         session = requests.Session()
+
+    # Reset per-domain request budget at the start of every discover() call.
+    # The budget is process-global so paranoid; resetting per-call ensures
+    # the next district gets a fresh budget regardless of what the previous
+    # one consumed. Set ARTEMIS_DIRECT_BUDGET=200 to relax for big districts.
+    _reset_request_budget()
 
     # If hr_salary_url is provided, start directly from there for faster discovery
     if hr_salary_url and hr_salary_url != website_url:

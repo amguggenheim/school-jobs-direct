@@ -71,6 +71,11 @@ def parse_salary_range(text: str) -> Optional[PostedRange]:
 
     Handles K-suffix ("$50K to $80K") and the various dash glyphs CO
     districts mix into postings.
+
+    Use ``parse_salary_range_with_fallback()`` if you want Gemini to
+    handle edge cases (footnoted ranges, "starting at $X", lane refs)
+    that regex misses — costs ~$0.0001/posting and only fires when
+    regex returns None.
     """
     if not text:
         return None
@@ -97,6 +102,106 @@ def parse_salary_range(text: str) -> Optional[PostedRange]:
         return PostedRange(low=int(low), high=int(high), raw=m.group(0))
 
     return None
+
+
+# Gemini fallback cache — keyed by SHA-256 of the input text. In-memory
+# only (rebuilt per process); each tripwire run already iterates active
+# jobs in one pass so the cache catches duplicate descriptions across
+# multiple postings within a run.
+_GEMINI_CACHE: dict[str, Optional[PostedRange]] = {}
+
+
+def _gemini_fallback(text: str) -> Optional[PostedRange]:
+    """Last-resort Gemini extraction when regex returns None.
+
+    Returns None when:
+      - GOOGLE_API_KEY (or GEMINI_API_KEY) is unset
+      - text is too short to bother (< 50 chars)
+      - Gemini call fails or returns unparseable output
+      - Gemini's extracted range is outside the teacher-salary band
+
+    Caller should treat None the same as regex None (no range parsed).
+    """
+    import hashlib
+    import os
+
+    if not text or len(text) < 50:
+        return None
+
+    text_hash = hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()
+    if text_hash in _GEMINI_CACHE:
+        return _GEMINI_CACHE[text_hash]
+
+    api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY", "")
+    if not api_key:
+        _GEMINI_CACHE[text_hash] = None
+        return None
+
+    # Late import — keeps the module loadable in environments without
+    # google-genai (e.g., the CLI scout path).
+    try:
+        from google import genai
+    except Exception as exc:
+        logger.debug("salary_tripwire: google-genai unavailable: %s", exc)
+        _GEMINI_CACHE[text_hash] = None
+        return None
+
+    prompt = (
+        "Extract the annual base teacher salary range (in USD) from the "
+        "following job posting description. Respond with EXACTLY one line "
+        "in the form `LOW-HIGH` (integers, no commas, no $). Examples: "
+        "`50000-80000`. If no plausible teacher-salary range is present, "
+        "respond with `none`. Do NOT include any other text.\n\n"
+        f"Posting:\n{text[:3000]}"
+    )
+
+    try:
+        client = genai.Client(api_key=api_key)
+        resp = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+        )
+        out = (resp.text or "").strip().lower()
+    except Exception as exc:
+        logger.debug("salary_tripwire: Gemini call failed: %s", exc)
+        _GEMINI_CACHE[text_hash] = None
+        return None
+
+    if not out or out == "none":
+        _GEMINI_CACHE[text_hash] = None
+        return None
+
+    m = re.match(r"^(\d{4,7})\s*-\s*(\d{4,7})$", out)
+    if not m:
+        logger.debug("salary_tripwire: Gemini returned unparseable: %r", out[:80])
+        _GEMINI_CACHE[text_hash] = None
+        return None
+
+    low, high = int(m.group(1)), int(m.group(2))
+    if low < _MIN_TEACHER_SALARY or high > _MAX_TEACHER_SALARY or high < low:
+        _GEMINI_CACHE[text_hash] = None
+        return None
+
+    rng = PostedRange(low=low, high=high, raw=f"gemini:{low}-{high}")
+    _GEMINI_CACHE[text_hash] = rng
+    return rng
+
+
+def parse_salary_range_with_fallback(text: str) -> Optional[PostedRange]:
+    """Regex first; Gemini fallback when regex returns None.
+
+    The waterfall pattern recommended by the LLM review pass: free +
+    deterministic regex catches ~95% of standard CO Equal Pay disclosures;
+    Gemini handles the long tail (footnoted ranges, "starting at $X",
+    lane-and-step references, hourly→annual conversions).
+
+    Caller pays roughly $0.0001 per Gemini call; the in-process cache
+    collapses duplicate descriptions to one paid call per run.
+    """
+    rng = parse_salary_range(text)
+    if rng is not None:
+        return rng
+    return _gemini_fallback(text)
 
 
 def evaluate_drift(posted: PostedRange, calc_value: int) -> tuple[str, float]:

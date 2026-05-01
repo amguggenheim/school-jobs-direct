@@ -532,6 +532,39 @@ class PostgresDB:
         # and freshness tracking (last successful Artemis run that downloaded ≥1 PDF).
         cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS disabled_scrapers TEXT DEFAULT '';")
         cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS last_artemis_success_at TIMESTAMPTZ NULL;")
+        # Distributed Wayback job queue (Tier 2, 2026-05-01).
+        # One worker (local laptop + Render cron + GH Actions runners) can
+        # claim a job, run the CDX query, store the result row count, and
+        # release. Single-IP throttle on one worker doesn't block the
+        # others — that's the whole point.
+        # status values:
+        #   pending     — ready to claim
+        #   in_progress — a worker has it, claimed_at < NOW() - 1h means abandoned
+        #   done        — completed successfully
+        #   failed      — non-throttle error
+        #   throttled   — Wayback rate-limited this worker; retry on a different IP
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS wayback_queue (
+                id              SERIAL PRIMARY KEY,
+                district        TEXT NOT NULL,
+                target_year     INT  NOT NULL,
+                domain          TEXT NOT NULL,
+                status          TEXT NOT NULL DEFAULT 'pending',
+                claimed_at      TIMESTAMPTZ NULL,
+                claimed_by      TEXT NULL,
+                completed_at    TIMESTAMPTZ NULL,
+                candidate_count INT  NOT NULL DEFAULT 0,
+                error_msg       TEXT NOT NULL DEFAULT '',
+                retry_count     INT  NOT NULL DEFAULT 0,
+                enqueued_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                UNIQUE (district, target_year, domain, status)
+            );
+        """)
+        cur.execute(
+            "CREATE INDEX IF NOT EXISTS idx_wayback_queue_status_enqueued "
+            "ON wayback_queue (status, enqueued_at);"
+        )
+
         # bargaining_unit_type: forward-compat for charters + non-union districts.
         # Values:
         #   ''           — unset / unknown (default for current districts)
@@ -3790,6 +3823,145 @@ class PostgresDB:
         with self._cursor() as cur:
             cur.execute("SELECT district, title_lower FROM dismissed_missing_locations")
             return {(row[0], row[1]) for row in cur.fetchall()}
+
+    # ──────────────────────────────────────────────────────────────────────
+    # Distributed Wayback queue (Tier 2, 2026-05-01)
+    # ──────────────────────────────────────────────────────────────────────
+
+    def enqueue_wayback_job(
+        self,
+        district: str,
+        target_year: int,
+        domain: str,
+    ) -> bool:
+        """Add a (district, target_year, domain) job to the queue.
+
+        Skips silently if an identical job is already pending/in_progress
+        — the UNIQUE constraint enforces this. Returns True if a row was
+        inserted, False if a duplicate was skipped.
+        """
+        sql = """
+            INSERT INTO wayback_queue (district, target_year, domain, status)
+            VALUES (%s, %s, %s, 'pending')
+            ON CONFLICT (district, target_year, domain, status) DO NOTHING;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district, int(target_year), domain))
+            return cur.rowcount > 0
+
+    def claim_wayback_job(self, worker_id: str) -> Optional[Dict[str, Any]]:
+        """Claim the oldest pending job atomically. Returns None when the
+        queue is empty.
+
+        Uses SELECT FOR UPDATE SKIP LOCKED so concurrent workers don't
+        collide on the same row — Postgres assigns each worker a different
+        pending job in one round-trip.
+        """
+        sql = """
+            WITH claimed AS (
+                SELECT id FROM wayback_queue
+                 WHERE status = 'pending'
+                 ORDER BY enqueued_at
+                 LIMIT 1
+                 FOR UPDATE SKIP LOCKED
+            )
+            UPDATE wayback_queue q
+               SET status = 'in_progress',
+                   claimed_at = NOW(),
+                   claimed_by = %s
+              FROM claimed
+             WHERE q.id = claimed.id
+            RETURNING q.id, q.district, q.target_year, q.domain, q.retry_count;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (worker_id,))
+            row = cur.fetchone()
+        if not row:
+            return None
+        return {
+            "id":          row[0],
+            "district":    row[1],
+            "target_year": row[2],
+            "domain":      row[3],
+            "retry_count": row[4],
+        }
+
+    def complete_wayback_job(self, job_id: int, candidate_count: int) -> None:
+        """Mark a job 'done'. Call after the worker successfully ran the
+        CDX query and stored the candidate rows."""
+        sql = """
+            UPDATE wayback_queue
+               SET status = 'done',
+                   completed_at = NOW(),
+                   candidate_count = %s
+             WHERE id = %s;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (int(candidate_count), int(job_id)))
+
+    def fail_wayback_job(
+        self,
+        job_id: int,
+        error_msg: str,
+        *,
+        throttled: bool = False,
+    ) -> None:
+        """Mark a job failed. If `throttled=True`, status is 'throttled'
+        which `requeue_throttled_jobs` will return to 'pending' after a
+        cooldown — let a different worker (different IP) retry."""
+        new_status = "throttled" if throttled else "failed"
+        sql = """
+            UPDATE wayback_queue
+               SET status = %s,
+                   completed_at = NOW(),
+                   error_msg = %s,
+                   retry_count = retry_count + 1
+             WHERE id = %s;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (new_status, (error_msg or "")[:500], int(job_id)))
+
+    def requeue_throttled_jobs(self, cooldown_minutes: int = 240) -> int:
+        """Move 'throttled' jobs back to 'pending' after a cooldown so a
+        different worker (presumably a different IP) can retry. Skip jobs
+        that have already failed too many times. Returns the count."""
+        sql = """
+            UPDATE wayback_queue
+               SET status = 'pending',
+                   claimed_at = NULL,
+                   claimed_by = NULL,
+                   error_msg = ''
+             WHERE status = 'throttled'
+               AND retry_count < 5
+               AND completed_at < NOW() - (%s || ' minutes')::INTERVAL;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (str(int(cooldown_minutes)),))
+            return cur.rowcount
+
+    def reclaim_abandoned_wayback_jobs(self, stale_hours: int = 1) -> int:
+        """Reset jobs stuck in 'in_progress' for more than `stale_hours`
+        back to 'pending'. A worker that crashed mid-job leaves an
+        in_progress row; this releases it for re-claim."""
+        sql = """
+            UPDATE wayback_queue
+               SET status = 'pending',
+                   claimed_at = NULL,
+                   claimed_by = NULL
+             WHERE status = 'in_progress'
+               AND claimed_at < NOW() - (%s || ' hours')::INTERVAL;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (str(int(stale_hours)),))
+            return cur.rowcount
+
+    def wayback_queue_status(self) -> Dict[str, int]:
+        """Return {status: count} for the queue. Used by admin UI + worker
+        startup banner."""
+        sql = "SELECT status, COUNT(*) FROM wayback_queue GROUP BY status;"
+        with self._cursor() as cur:
+            cur.execute(sql)
+            return {row[0]: int(row[1]) for row in cur.fetchall()}
 
     def recent_active_titles_by_district(self, since_iso: str) -> Dict[str, set]:
         """Return {district: {title_lower, ...}} for active jobs first seen

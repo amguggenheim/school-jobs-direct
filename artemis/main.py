@@ -138,6 +138,60 @@ def _check_domain_reachable(district_name: str, website_url: str) -> bool:
         return False
 
 
+def _canonicalize_url(url: str) -> str:
+    """Normalize a URL for cross-channel dedup.
+
+    Strips fragments (never sent on the wire) and tracking query params
+    (utm_*, fbclid, gclid, _ga). Lower-cases scheme + netloc. Strips
+    trailing slash on the path.
+
+    Wayback's /web/<ts>id_/<orig> URLs preserve the timestamp so two
+    different snapshots of the same PDF stay distinct (we want both —
+    they may serve different document versions). For non-Wayback URLs,
+    the goal is to collapse `foo.pdf` and `foo.pdf?utm_source=email`
+    to one entry.
+    """
+    if not url:
+        return ""
+    try:
+        import urllib.parse as _up
+        parsed = _up.urlparse(url)
+    except Exception:
+        return url
+
+    # Wayback URLs — keep as-is so per-snapshot uniqueness is preserved
+    if "web.archive.org/web/" in url:
+        return url.split("#", 1)[0].rstrip("/")
+
+    # Strip tracking-only query params; keep everything else (e.g.
+    # `?path=/hr/teacher.pdf` from files.aspx is meaningful)
+    drop_params = {
+        "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
+        "fbclid", "gclid", "_ga", "mc_cid", "mc_eid",
+    }
+    if parsed.query:
+        try:
+            kept = [
+                (k, v) for k, v in _up.parse_qsl(parsed.query, keep_blank_values=True)
+                if k.lower() not in drop_params
+            ]
+            new_query = _up.urlencode(kept)
+        except Exception:
+            new_query = parsed.query
+    else:
+        new_query = ""
+
+    canon = _up.urlunparse((
+        (parsed.scheme or "").lower(),
+        (parsed.netloc or "").lower(),
+        (parsed.path or "").rstrip("/"),
+        parsed.params,
+        new_query,
+        "",  # drop fragment
+    ))
+    return canon
+
+
 def _direct_scout_with_auto_url_retry(
     name: str,
     website_url: str,
@@ -696,7 +750,23 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
     if "wayback" in scrapers and d.get("domain"):
         logger.info("[%s] ── Scout: Wayback ──────────────────────", name)
         from artemis.scrapers import wayback as _wb_mod
-        all_candidates.extend(_run_scout(name, "wayback", _wb_mod.discover, name, d["domain"]))
+        # Gap-aware mode (Tier 2): if the orchestrator stamped target
+        # years on the district dict (via --gap-aware in main()), route
+        # through discover_per_year so we get year-specific deep scouts
+        # instead of the single multi-year query.
+        gap_years = d.get("_gap_target_years") or []
+        if gap_years:
+            logger.info("[%s] gap-aware wayback targeting years: %s",
+                        name, gap_years)
+            all_candidates.extend(
+                _run_scout(name, "wayback",
+                           _wb_mod.discover_per_year,
+                           name, d["domain"], list(gap_years)),
+            )
+        else:
+            all_candidates.extend(
+                _run_scout(name, "wayback", _wb_mod.discover, name, d["domain"]),
+            )
 
     if "ddg" in scrapers and d.get("domain"):
         logger.info("[%s] ── Scout: DDG ───────────────────────────", name)
@@ -777,9 +847,16 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
 
     for cand in all_candidates:
         url = cand.get("url", "")
-        if not url or url in seen_urls:
+        if not url:
             continue
-        seen_urls.add(url)
+        # Cross-channel dedup (Tier 2): canonicalize before adding to
+        # seen_urls so the same PDF returned by direct_crawl + wayback
+        # + DDG with different query-string variants isn't downloaded
+        # three times. Drop fragments + tracking query params.
+        canonical = _canonicalize_url(url)
+        if canonical in seen_urls:
+            continue
+        seen_urls.add(canonical)
 
         source = cand.get("source", "unknown")
         if source not in counts:
@@ -935,8 +1012,13 @@ def run_district_for_web(
 
     name = d["name"]
 
-    # Domain reachability sniff (non-blocking).
-    _check_domain_reachable(name, d.get("website_url", ""))
+    # Domain reachability sniff with NCES+discover_district fallback.
+    # NCES Common Core of Data seeds the registry but website data has a
+    # 12-18 month lag — district mergers, domain migrations, etc. drift
+    # the static record from reality. The CLI path does this at line 645;
+    # mirror here so the web UI gets the same correction.
+    if not _check_domain_reachable(name, d.get("website_url", "")):
+        _try_auto_correct_domain(d)
 
     # Filter out admin-disabled scrapers.
     _disabled = _disabled_scrapers_for(name)
@@ -1078,9 +1160,12 @@ def run_district_for_web(
         url = cand.get("url", "")
         source = cand.get("source", "unknown")
 
-        if not url or url in seen_urls:
+        if not url:
             continue
-        seen_urls.add(url)
+        canonical = _canonicalize_url(url)
+        if canonical in seen_urls:
+            continue
+        seen_urls.add(canonical)
 
         # Cheap pre-filter (Tier 1.5) — drop obvious noise before scoring.
         gv = is_garbage(
@@ -1201,6 +1286,15 @@ def main(argv=None):
              "registry row before scouting. Aborts with exit 1 if discovery "
              "returns confidence in (low, none). Requires --district.",
     )
+    parser.add_argument(
+        "--gap-aware", action="store_true",
+        help="Detect missing-year gaps in salary_rules for the targeted "
+             "district(s) and pass them to wayback.discover_per_year as "
+             "target_years. Turns Artemis from passive collector into "
+             "active gap hunter — if a district has 2019/2021/2022 but "
+             "missing 2020, this triggers a year-targeted deep search "
+             "for that 2020 gap. Requires DATABASE_URL.",
+    )
     args = parser.parse_args(argv)
 
     if args.auto_discover and not args.district:
@@ -1248,6 +1342,27 @@ def main(argv=None):
     if not districts:
         log.error("No districts found. Check %s", cfg.DISTRICTS_CSV)
         sys.exit(1)
+
+    # ── Gap-aware target years (Tier 2 active gap-hunter) ────────────────
+    # When --gap-aware is set, query DB per district for missing-year gaps
+    # in salary_rules and stamp them onto the district dict. The wayback
+    # scout reads d["_gap_target_years"] and routes through per-year
+    # discovery for those gaps.
+    if args.gap_aware:
+        _db = _get_db()
+        if _db is None:
+            log.warning("--gap-aware requires DATABASE_URL — skipping gap detection")
+        else:
+            from artemis.utils.gap_hunter import gap_aware_target_years
+            for d in districts:
+                try:
+                    years = gap_aware_target_years(_db, d["name"])
+                except Exception as exc:
+                    log.warning("[%s] gap detection failed: %s", d["name"], exc)
+                    years = []
+                if years:
+                    d["_gap_target_years"] = years
+                    log.info("[%s] gap years queued: %s", d["name"], years)
 
     # Optional freshness filter — skip districts harvested in the last 60 days.
     if args.skip_fresh:

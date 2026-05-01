@@ -237,3 +237,103 @@ def test_check_district_flags_drift_when_calc_below_posted():
     assert events[0].drift_kind == "below_range"
     assert events[0].calc_value == 45_000
     assert events[0].posted_low == 60_000
+
+
+# ── Gemini waterfall fallback ──────────────────────────────────────────────
+
+class TestGeminiFallback:
+    def setup_method(self):
+        # Reset the in-process cache so tests don't bleed
+        st._GEMINI_CACHE.clear()
+
+    def test_fallback_returns_none_for_short_text(self, monkeypatch):
+        monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+        # 49 chars — under the 50-char minimum
+        assert st._gemini_fallback("$50,000 to $80,000") is None
+
+    def test_fallback_returns_none_when_no_api_key(self, monkeypatch):
+        monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+        text = "x" * 100  # long enough to pass the length gate
+        assert st._gemini_fallback(text) is None
+
+    def test_fallback_caches_results(self, monkeypatch):
+        """Second call with the same text shouldn't re-invoke Gemini."""
+        monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+        text = (
+            "Position: 3rd Grade Teacher. Salary information is available upon "
+            "request from HR — please contact the district directly. " * 3
+        )
+        # Force an explicit None into the cache and verify Gemini isn't
+        # called on the second invocation.
+        from unittest.mock import patch
+        with patch("google.genai.Client") as mock_cls:
+            mock_cls.return_value.models.generate_content.return_value.text = "none"
+            st._gemini_fallback(text)
+            st._gemini_fallback(text)  # cached
+        assert mock_cls.call_count <= 1
+
+    def test_fallback_parses_gemini_output(self, monkeypatch):
+        monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+        text = "Compensation details available — see HR for placement on schedule. " * 3
+        from unittest.mock import patch, MagicMock
+        with patch("google.genai.Client") as mock_cls:
+            resp = MagicMock()
+            resp.text = "55000-95000"
+            mock_cls.return_value.models.generate_content.return_value = resp
+            rng = st._gemini_fallback(text)
+        assert rng is not None
+        assert rng.low == 55_000
+        assert rng.high == 95_000
+        assert "gemini" in rng.raw
+
+    def test_fallback_returns_none_on_unparseable(self, monkeypatch):
+        monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+        text = "x" * 100
+        from unittest.mock import patch, MagicMock
+        with patch("google.genai.Client") as mock_cls:
+            resp = MagicMock()
+            resp.text = "I think the range is somewhere between fifty and eighty thousand dollars"
+            mock_cls.return_value.models.generate_content.return_value = resp
+            rng = st._gemini_fallback(text)
+        assert rng is None
+
+    def test_fallback_rejects_out_of_band_range(self, monkeypatch):
+        """Gemini might return a non-teacher-salary range; reject it."""
+        monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+        text = "x" * 100
+        from unittest.mock import patch, MagicMock
+        with patch("google.genai.Client") as mock_cls:
+            resp = MagicMock()
+            resp.text = "5000-15000"  # below teacher-salary minimum
+            mock_cls.return_value.models.generate_content.return_value = resp
+            rng = st._gemini_fallback(text)
+        assert rng is None
+
+    def test_waterfall_uses_regex_first(self, monkeypatch):
+        """When regex matches cleanly, Gemini should NOT be invoked."""
+        from unittest.mock import patch
+        with patch("google.genai.Client") as mock_cls:
+            rng = st.parse_salary_range_with_fallback(
+                "Salary: $50,000 to $80,000 annually"
+            )
+        assert rng is not None
+        assert rng.low == 50_000
+        # google.genai.Client should not have been instantiated
+        assert mock_cls.call_count == 0
+
+    def test_waterfall_falls_through_to_gemini(self, monkeypatch):
+        """When regex returns None, Gemini is invoked."""
+        monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+        from unittest.mock import patch, MagicMock
+        with patch("google.genai.Client") as mock_cls:
+            resp = MagicMock()
+            resp.text = "60000-100000"
+            mock_cls.return_value.models.generate_content.return_value = resp
+            text = (
+                "Compensation details: starting at competitive rates, "
+                "see CBA for placement on lane and step. " * 3
+            )
+            rng = st.parse_salary_range_with_fallback(text)
+        assert rng is not None
+        assert rng.low == 60_000
