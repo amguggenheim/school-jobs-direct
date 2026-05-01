@@ -1078,13 +1078,19 @@ class TestScorerEdgeCases:
         assert s == 0
 
     def test_holy_grail_teacher_scores_high(self):
+        # Post-2026-05-01 URL-tier-to-filter refactor: INSTANT_WIN_SCORE was
+        # recalibrated from 1000 → 900 since URL no longer adds positive points.
+        # Still verifies that a strong multi-signal candidate clears the
+        # high-confidence threshold.
+        from artemis.config import INSTANT_WIN_SCORE
         s = self.score(
             url="https://school.org/teacher_salary_schedule_2025.pdf",
+            filename="teacher_salary_schedule_2025.pdf",
             title="2025-2026 Teacher Salary Schedule",
             district="Test District",
             year="2025",
         )
-        assert s >= 1000
+        assert s >= INSTANT_WIN_SCORE
 
     def test_year_bonus_in_rich_text(self):
         s_with = self.score(

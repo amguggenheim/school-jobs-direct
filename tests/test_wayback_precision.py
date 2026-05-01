@@ -85,19 +85,36 @@ class TestScoreUrl:
         s = score_url("http://district.k12.co.us/certified_mental_salary.pdf", "")
         assert s < MIN_DOWNLOAD_SCORE, f"compound kill must stay below download gate, got {s}"
 
-    def test_year_match_adds_300(self):
-        """Full-year match adds +300 on top of keyword bonuses."""
+    def test_year_match_adds_bonus(self):
+        """Full-year match in URL/filename adds a year bonus.
+
+        Post-2026-05-01 URL-tier-to-filter refactor: year bonus is now
+        rich-tier (+200) rather than URL-tier (+300). The test asserts
+        the relative ordering is preserved, not the exact magnitude.
+        """
         s_year    = score_url("http://district.k12.co.us/teacher_salary_2019.pdf", "2019")
         s_no_year = score_url("http://district.k12.co.us/teacher_salary_2018.pdf", "2019")
-        assert s_year - s_no_year == 300, (
-            f"year-match bonus should be exactly +300: year={s_year} no_year={s_no_year}"
+        assert s_year > s_no_year, (
+            f"year match should boost score: year={s_year} no_year={s_no_year}"
         )
+        # Year bonus is now +200 (rich-tier); was +300 (URL-tier) pre-refactor
+        assert s_year - s_no_year == 200
 
     def test_short_year_format_also_matches(self):
-        """URLs with '19-20' or '19_20' get the +300 year bonus for target_year=2019."""
+        """URLs with '19-20' or '19_20' get the year bonus for target_year=2019.
+
+        Compared against another filename WITHOUT a doc-type phrase so the
+        doc-type bonus doesn't mask the year-match comparison. Pre-refactor
+        this was easier because URL-tier added +300 for year regardless of
+        rich-tier doc-type firing; post-refactor we have to be careful that
+        the baseline doesn't accidentally pick up a +300 doc-type bonus.
+        """
+        # All three have only "salary" — no doc-type phrase, no holy-grail
+        # holy-grail keyword. The dash/underscore cases add the year bonus on
+        # top; the baseline does not.
         s_dash  = score_url("http://school.edu/salary_19-20.pdf", "2019")
         s_under = score_url("http://school.edu/salary_19_20.pdf", "2019")
-        s_none  = score_url("http://school.edu/salary_schedule.pdf", "2019")
+        s_none  = score_url("http://school.edu/salary.pdf",       "2019")
         assert s_dash  > s_none, f"dash short-year should get bonus: {s_dash} vs {s_none}"
         assert s_under > s_none, f"underscore short-year should get bonus: {s_under} vs {s_none}"
 

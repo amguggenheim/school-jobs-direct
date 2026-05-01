@@ -259,23 +259,25 @@ def _save_cdx_cache(domain: str, rows: list, target_year: Optional[int] = None) 
 def score_url(url: str, target_year: str = "") -> int:
     """Score a URL for salary/CBA relevance.  Positive scores are downloaded.
 
-    Thin wrapper around the unified scorer — URL-tier only, same weights.
+    Wrapper around the unified scorer. Post-2026-05-01 (URL-tier-to-filter
+    refactor), URL alone is no longer the primary signal source — the
+    filename derived from the URL flows into rich-tier scoring. We extract
+    the basename here so callers that pass only a URL still get the same
+    rich-tier signal that production callers (wayback.discover) get when
+    they explicitly pass filename + title + snippet.
 
-    Weights (evaluated against the lowercased URL string):
-      +200  per holy-grail keyword: "certified", "teacher", "cba", "negotiated"
-      +100  per strong-match keyword: "salary", "schedule"
-      +300  if target_year (e.g. "2019", "19-20", "19_20") appears in the URL
-     -1000  per kill-switch keyword (word-boundary matched): "classified",
-            "mental", "bus", "substitute", "facility", "rental", "assessment"
-            NOTE: "admin" and "minutes" intentionally excluded — they appear
-            in legitimate hosting paths and board minutes may carry schedules.
-
-    Kill-switch words disqualify the URL regardless of positive signals.
-    Word-boundary matching means "bus" kills "bus_driver.pdf" but not
-    "business_services.pdf".
+    Kill-switch words still disqualify URLs containing them. Year tokens
+    in the URL/filename trigger the rich-tier year bonus via _year_matches.
     """
     from artemis.utils.scorer import score as _unified_score
-    return _unified_score(url=url, year=target_year)
+    # Extract a filename so rich-tier sees the same tokens that the URL
+    # path carries. Strip query string and trailing slashes; default to
+    # the basename of the URL path.
+    filename = ""
+    if url:
+        path = url.split("?", 1)[0].rstrip("/")
+        filename = path.rsplit("/", 1)[-1] if "/" in path else path
+    return _unified_score(url=url, filename=filename, year=target_year)
 
 
 # ---------------------------------------------------------------------------

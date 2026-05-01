@@ -1,12 +1,26 @@
 """Compound kill-word rescue: holy-grail / strong-match keywords in the
 same URL as a kill word should soften the kill from -1000 to -100 so that
 genuine relevance can win.
+
+Post-2026-05-01 (URL-tier-to-filter refactor): URL alone no longer adds
+positive points. The compound-rescue still works — it softens the URL kill
+from -1000 to -80 — but rich-tier (filename + title + snippet) needs to
+contribute the positive signal that overcomes the softened kill. In every
+real call site, filename is derived from the URL basename; we mirror that
+here by passing filename explicitly.
 """
 from __future__ import annotations
 
 import pytest
 
 from artemis.utils.scorer import score
+
+
+def _basename(url: str) -> str:
+    """Mirror score_url's filename extraction so tests use the same
+    rich-tier signal that production callers do."""
+    path = url.split("?", 1)[0].rstrip("/")
+    return path.rsplit("/", 1)[-1] if "/" in path else path
 
 
 @pytest.mark.parametrize(
@@ -22,7 +36,7 @@ from artemis.utils.scorer import score
     ],
 )
 def test_compound_kill_rescue(url, expect_positive):
-    s = score(url=url, year="2024")
+    s = score(url=url, filename=_basename(url), year="2024")
     if expect_positive:
         assert s > 0, f"expected positive, got {s} for {url}"
     else:
@@ -31,7 +45,8 @@ def test_compound_kill_rescue(url, expect_positive):
 
 def test_personnel_report_scores_zero_not_negative():
     """No kill, no relevance — gate should return exactly 0."""
-    s = score(url="https://example.com/files/personnel_report.pdf", year="2024")
+    url = "https://example.com/files/personnel_report.pdf"
+    s = score(url=url, filename=_basename(url), year="2024")
     assert s == 0
 
 
@@ -41,8 +56,10 @@ def test_bus_route_with_relevance_still_killed_hard():
     retain the full -1000 URL kill."""
     # 'teacher' in rich snippet passes relevance gate; URL kill is "bus".
     # URL has no holy-grail or strong-match → full hard kill applies.
+    url = "https://example.com/files/bus_route_2024.pdf"
     s = score(
-        url="https://example.com/files/bus_route_2024.pdf",
+        url=url,
+        filename=_basename(url),
         snippet="teacher transportation notice",
         year="2024",
     )
@@ -51,8 +68,10 @@ def test_bus_route_with_relevance_still_killed_hard():
 
 def test_bus_driver_salary_compound_strong_positive():
     """Concrete sanity check on the rescue case."""
+    url = "https://example.com/files/bus_driver_salary_schedule.pdf"
     s = score(
-        url="https://example.com/files/bus_driver_salary_schedule.pdf",
+        url=url,
+        filename=_basename(url),
         year="2024",
     )
     assert s > 0
@@ -77,7 +96,7 @@ def test_bus_driver_salary_compound_strong_positive():
 def test_compound_kill_full_scorer_parametrized(url, title, year, expect):
     from artemis.config import MIN_DOWNLOAD_SCORE
     from artemis.utils.scorer import score
-    s = score(url=url, title=title, year=year)
+    s = score(url=url, filename=_basename(url), title=title, year=year)
     if expect == "below_gate":
         assert s < MIN_DOWNLOAD_SCORE, f"{url!r} title={title!r}: expected <{MIN_DOWNLOAD_SCORE}, got {s}"
     elif expect == "positive":

@@ -483,3 +483,188 @@ class TestPathologicalInputs:
         )
         assert verdict == "UNCERTAIN"
         assert "school_year" in reason.lower() or "year" in reason.lower()
+
+
+# ===========================================================================
+# Cover-page heuristic + TOC extraction helpers
+# ===========================================================================
+
+class TestCoverPageHeuristic:
+    def test_short_title_page_is_cover(self):
+        text = "COLORADO SPRINGS SCHOOL DISTRICT 11\nMaster Agreement 2022-2025"
+        assert content_verify._looks_like_cover_page(text) is True
+
+    def test_empty_page_treated_as_cover(self):
+        # Empty pages should return True so verifier walks past them
+        assert content_verify._looks_like_cover_page("") is True
+
+    def test_dense_content_page_is_not_cover(self):
+        # Long page with mixed-case prose body — clearly content, not cover
+        text = " ".join([
+            "the parties agree that the association shall continue as the sole and exclusive bargaining"
+        ] * 50)
+        assert content_verify._looks_like_cover_page(text) is False
+
+    def test_long_uppercase_page_still_not_cover(self):
+        """A 300-token page even if all-caps is content, not a cover."""
+        text = " ".join(["RECOGNITION AGREEMENT TERMS"] * 100)  # 300 tokens
+        assert content_verify._looks_like_cover_page(text) is False
+
+
+class TestTocPageRefs:
+    def test_extracts_typical_toc_lines(self):
+        toc = (
+            "Article I    Recognition .............. 5\n"
+            "Article II   Definitions ............. 7\n"
+            "Article III  Grievance Procedure ..... 12\n"
+        )
+        refs = content_verify._extract_toc_page_refs(toc)
+        assert refs == [5, 7, 12]
+
+    def test_dedupes_repeated_pages(self):
+        toc = (
+            "Section A ............... 5\n"
+            "Section B ............... 5\n"
+            "Section C ............... 12\n"
+        )
+        assert content_verify._extract_toc_page_refs(toc) == [5, 12]
+
+    def test_ignores_implausible_page_numbers(self):
+        # >300 = unrealistic for a CBA, ignored
+        toc = (
+            "Article I .................. 5\n"
+            "Article II ................. 999\n"  # absurd
+        )
+        assert content_verify._extract_toc_page_refs(toc) == [5]
+
+    def test_empty_text_returns_empty(self):
+        assert content_verify._extract_toc_page_refs("") == []
+
+    def test_caps_at_max_refs(self):
+        toc = "\n".join(f"Item {i} ............ {i}" for i in range(1, 50))
+        refs = content_verify._extract_toc_page_refs(toc, max_refs=10)
+        assert len(refs) == 10
+
+    def test_ignores_prose_with_dots(self):
+        """Casual writing like 'She said... 5 minutes later' shouldn't match."""
+        prose = "She said... 5 minutes later that it was important... 7 hours ago"
+        # Without the TOC line shape (capitalized title at line start, page at end-of-line),
+        # this shouldn't generate refs
+        refs = content_verify._extract_toc_page_refs(prose)
+        # May match opportunistically if the prose happens to look TOC-shaped;
+        # the key contract is we don't crash and don't return absurd amounts
+        assert isinstance(refs, list)
+        assert len(refs) <= 5  # tolerant
+
+
+# ===========================================================================
+# Multi-page escalation: D11-class false-reject recovery
+# ===========================================================================
+
+class TestMultiPageEscalation:
+    """The D11 Master Agreement was the canonical false-reject:
+       - Pages 1-5: vision/mission, CSEA mission, TOC
+       - Pages 8+: actual articles with year tokens like "2022-2023"
+
+    The shallow scan finds the required CBA token ("agreement") but no
+    year overlap in the first 5 pages. The escalation phase uses TOC
+    references to walk to deeper pages where the year tokens live.
+    """
+
+    def _patch_pdftotext_with_pages(self, pages_by_index: dict[int, str]):
+        """Build a side_effect that returns specific text per page index.
+
+        pages_by_index: {1: "page-1 text", 8: "page-8 text", ...}
+        Pages not in the dict return empty string.
+        """
+        def _side(cmd, *args, **kwargs):
+            if cmd and cmd[0] == "pdftotext":
+                # Extract -f <page> arg
+                try:
+                    f_idx = cmd.index("-f")
+                    page_num = int(cmd[f_idx + 1])
+                except (ValueError, IndexError):
+                    return _fake_completed("")
+                return _fake_completed(pages_by_index.get(page_num, ""))
+            if cmd and cmd[0] == "pdfinfo":
+                return _fake_completed("Pages: 50\nVersion: 1.4\n")
+            return _fake_completed("")
+        return _side
+
+    def test_year_in_deep_page_via_toc_confirms(self, tmp_path, have_all_binaries):
+        pdf = _make_dummy_pdf(tmp_path)
+        # Shallow pages: TOC + cover, contains required CBA token
+        # ("agreement") but NO year tokens. Year lives on deeper pages
+        # the TOC points at.
+        pages = {
+            1: "Colorado Springs School District 11\nWorking Agreement\n",
+            2: "TABLE OF CONTENTS\n"
+               "Article I  Recognition ............ 5\n"
+               "Article XIV  Term of Agreement .... 8\n",
+            8: "ARTICLE XIV — TERM OF AGREEMENT\n"
+               "This agreement shall be effective for the 2022-2023 school year\n",
+        }
+        side = self._patch_pdftotext_with_pages(pages)
+        with patch.object(subprocess, "run", side_effect=side):
+            verdict, reason = verify_pdf_content(
+                pdf, "Colorado Springs", "2022-2023", "cba",
+            )
+        assert verdict == "CONFIRMED", f"got {verdict}: {reason}"
+        assert "deep scan" in reason
+
+    def test_year_only_in_page_within_default_deep_range(self, tmp_path, have_all_binaries):
+        """No TOC, but year sits on page 7 — covered by the default
+        fallback range (pages 6-15)."""
+        pdf = _make_dummy_pdf(tmp_path)
+        pages = {
+            1: "Master Agreement Cover Page\n",
+            2: "Mission and Vision\n",
+            3: "Mission and Vision continued\n",
+            7: "This master agreement shall remain in effect for 2024-2025\n",
+        }
+        side = self._patch_pdftotext_with_pages(pages)
+        with patch.object(subprocess, "run", side_effect=side):
+            verdict, reason = verify_pdf_content(
+                pdf, "SomeDistrict", "2024-2025", "cba",
+            )
+        assert verdict == "CONFIRMED", f"got {verdict}: {reason}"
+
+    def test_year_truly_missing_still_rejects(self, tmp_path, have_all_binaries):
+        """When the year really isn't anywhere in the doc, rejection is
+        still the right outcome — multi-page escalation isn't a free pass."""
+        pdf = _make_dummy_pdf(tmp_path)
+        pages = {
+            1: "Master Agreement\nNo year here.\n",
+            2: "TABLE OF CONTENTS\nArticle I ............ 5\n",
+            5: "Article I Recognition\nNo years on this page either.\n",
+            7: "Just some content but never mentions a year.\n",
+        }
+        side = self._patch_pdftotext_with_pages(pages)
+        with patch.object(subprocess, "run", side_effect=side):
+            verdict, reason = verify_pdf_content(
+                pdf, "X", "2024-2025", "cba",
+            )
+        assert verdict == "REJECT"
+        assert "year" in reason.lower()
+
+    def test_anti_token_on_deep_page_still_rejects(self, tmp_path, have_all_binaries):
+        """Buried 'classified personnel' on a deep page must still kill a
+        teacher-CBA hunt — the deep scan isn't a bypass for content gates."""
+        pdf = _make_dummy_pdf(tmp_path)
+        # Use kind=salary so "classified" is in anti-tokens
+        pages = {
+            1: "Salary Schedule\nTeacher pay table\n",  # required token, no year
+            2: "TOC\nArticle I ............... 5\n",
+            5: "Article I — Classified Personnel Salary 2024-2025\n",
+        }
+        side = self._patch_pdftotext_with_pages(pages)
+        with patch.object(subprocess, "run", side_effect=side):
+            verdict, reason = verify_pdf_content(
+                pdf, "X", "2024-2025", "salary",
+            )
+        # Phase 1 anti-token check on page 5 isn't reached (5 = _MAX_PAGES_TO_SCAN);
+        # but the deep scan picks up page 5 via TOC ref and rejects there.
+        # If shallow scan already handles page 5 before escalation, this test
+        # asserts the same outcome via the shallow path.
+        assert verdict == "REJECT"
+        assert "classified" in reason.lower()

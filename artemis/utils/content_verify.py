@@ -143,6 +143,96 @@ _KNOWN_CO_DISTRICTS: tuple[str, ...] = (
 
 # How many pages to scan for token detection if page 1 fails.
 _MAX_PAGES_TO_SCAN = 5
+# Adaptive deep-scan ceiling — reached only when the shallow scan returned
+# required tokens but year overlap was missing. Most CBAs have year tokens
+# either in a TOC (page 2-3) or near the term-of-agreement article (page
+# 80-100 in a long doc). 15 covers the typical cover+TOC+early-content
+# range; deeper than that usually means we're chasing footers in a 200-page
+# bundled doc and the cost-benefit flips.
+_DEEP_MAX_PAGES_TO_SCAN = 15
+
+# TOC-line pattern: word-shape phrase followed by 2+ dots then a page number.
+# Matches "RECOGNITION ............ 5" or "Article I    Recognition ........... 5"
+# but not casual prose like "She said... 5 minutes later."
+_TOC_LINE_RE = re.compile(
+    r"^(?P<title>[A-Z][A-Za-z0-9 &/'.,\-]{3,80}?)"
+    r"\s*\.{2,}\s*"
+    r"(?P<page>\d{1,3})\s*$",
+    re.MULTILINE,
+)
+
+# Cover-page detection: a page is a "cover" when it has very few tokens
+# AND looks title-shaped. Tunable; 25-200 tokens is the empirical band for
+# CO/MA/IL CBAs we've seen so far.
+_COVER_PAGE_MAX_TOKENS = 200
+_COVER_PAGE_MIN_TOKENS = 5
+
+
+def _looks_like_cover_page(text: str) -> bool:
+    """Heuristic: does this page look like a CBA/salary cover page?
+
+    Cover pages are short (title + maybe a date + a logo caption). They
+    rarely contain the year tokens or the actual contract terms a content
+    verifier needs. When the first page is a cover, the verifier must
+    walk forward rather than rejecting on missing year/token signal.
+
+    Returns True for short, title-shaped pages OR empty pages. False for
+    content pages.
+    """
+    if not text or not text.strip():
+        # Empty / whitespace-only — treat as cover so verifier walks past it
+        return True
+    tokens = text.split()
+    if len(tokens) < _COVER_PAGE_MIN_TOKENS:
+        return True
+    if len(tokens) > _COVER_PAGE_MAX_TOKENS:
+        return False
+    # If most of the words are uppercase or title-cased, it's title-shaped
+    upper_count = sum(1 for t in tokens if t.isupper() or t.istitle())
+    return (upper_count / len(tokens)) >= 0.4
+
+
+def _extract_toc_page_refs(text: str, *, max_refs: int = 20) -> list[int]:
+    """Pull page numbers referenced in TOC-shaped lines.
+
+    Useful for the multi-page verify escalation: if the first few pages
+    look like a TOC, the referenced pages are where the actual content
+    (and year tokens) live. Returns up to `max_refs` distinct page numbers,
+    sorted ascending, capped to plausible CBA depths (1-300).
+    """
+    if not text:
+        return []
+    refs = []
+    for m in _TOC_LINE_RE.finditer(text):
+        try:
+            p = int(m.group("page"))
+        except ValueError:
+            continue
+        if 1 <= p <= 300:
+            refs.append(p)
+    # Dedupe + sort
+    return sorted(set(refs))[:max_refs]
+
+
+def _pdf_page_count(pdf_path: pathlib.Path) -> Optional[int]:
+    """Return the total number of pages in `pdf_path`, or None on failure.
+
+    Uses ``pdfinfo`` which ships with poppler-utils alongside ``pdftotext``.
+    Falls back to None if pdfinfo is absent — the caller treats None as
+    "scan up to the configured cap".
+    """
+    if not _have("pdfinfo"):
+        return None
+    rc, out, _err = _run(["pdfinfo", str(pdf_path)], timeout=10.0)
+    if rc != 0:
+        return None
+    for line in out.splitlines():
+        if line.lower().startswith("pages:"):
+            try:
+                return int(line.split(":", 1)[1].strip())
+            except ValueError:
+                return None
+    return None
 
 
 def _have(binary: str) -> bool:
@@ -528,16 +618,109 @@ def verify_pdf_content(
         return "REJECT", f"missing required {kind} token (looked for {list(required_tokens)})"
 
     # Year check — uses overlap so a multi-year CBA spanning the target year
-    # confirms.
-    if not _year_overlap_in_text(full_lower, target_start, target_end):
+    # confirms. If the shallow scan (pages 1-_MAX_PAGES_TO_SCAN) doesn't
+    # show the year, escalate to a TOC-aware deeper scan before rejecting.
+    if _year_overlap_in_text(full_lower, target_start, target_end):
+        src_label = "pdftotext" if saw_pdftotext else "ocr"
+        return "CONFIRMED", f"{kind}: token={role!r}, year overlap, source={src_label}"
+
+    # ── Multi-page escalation ──────────────────────────────────────────
+    # D11's Master Agreement was the canonical false-reject case: page 1
+    # is a vision/mission statement, page 2-5 are CSEA's mission statement
+    # and TOC. Year tokens like "2022-2023" sit on pages 8+ in the actual
+    # articles. Walk further, prioritizing TOC-referenced pages so we
+    # don't blow up cost on long bundled docs.
+    deep_pages = _select_deep_pages(pdf_path, "\n".join(aggregated_text))
+    if not deep_pages:
         return (
             "REJECT",
-            f"target year {school_year!r} not present (looked for overlap with {target_start}-{target_end})",
+            f"target year {school_year!r} not present "
+            f"(looked for overlap with {target_start}-{target_end}; "
+            f"no further pages to scan)",
         )
 
-    # All gates passed.
-    src_label = "pdftotext" if saw_pdftotext else "ocr"
-    return "CONFIRMED", f"{kind}: token={role!r}, year overlap, source={src_label}"
+    deep_text: list[str] = []
+    deep_pdftotext = False
+    deep_ocr = False
+    for page in deep_pages:
+        text, source = _page_text(pdf_path, page)
+        if not text.strip():
+            continue
+        if source == "pdftotext":
+            deep_pdftotext = True
+        elif source == "ocr":
+            deep_ocr = True
+        # Anti-token + district-mismatch gates apply on deeper pages too —
+        # otherwise a buried "classified salary schedule" reference could
+        # slip past on a teacher-CBA hunt.
+        page_lower = text.lower()
+        anti = _has_anti_token(page_lower, anti_tokens, rescues)
+        if anti:
+            return "REJECT", f"anti-token on deep page {page}: {anti!r}"
+        mismatch = _find_district_mismatch(page_lower, district)
+        if mismatch:
+            return (
+                "REJECT",
+                f"district mismatch: deep page {page} mentions {mismatch!r} "
+                f"but target is {district!r}",
+            )
+        deep_text.append(text)
+
+    if not deep_text:
+        return (
+            "REJECT",
+            f"target year {school_year!r} not present "
+            f"(shallow + deep scan, no extractable text on pages "
+            f"{deep_pages[0]}-{deep_pages[-1]})",
+        )
+
+    combined_lower = full_lower + "\n" + "\n".join(deep_text).lower()
+    if _year_overlap_in_text(combined_lower, target_start, target_end):
+        # Re-confirm role token in combined text (defense in depth)
+        role = _has_any_token(combined_lower, required_tokens)
+        if not role:
+            return (
+                "REJECT",
+                f"missing required {kind} token in combined shallow + deep scan",
+            )
+        src_label = "pdftotext" if (saw_pdftotext or deep_pdftotext) else "ocr"
+        return (
+            "CONFIRMED",
+            f"{kind}: token={role!r}, year overlap (deep scan), source={src_label}",
+        )
+
+    return (
+        "REJECT",
+        f"target year {school_year!r} not present "
+        f"(shallow + deep scan up to page {deep_pages[-1]})",
+    )
+
+
+def _select_deep_pages(pdf_path: pathlib.Path, shallow_text: str) -> list[int]:
+    """Pick which pages to scan in the multi-page escalation phase.
+
+    Strategy:
+      1. Pull TOC-referenced page numbers from the shallow text. These
+         point at the actual articles where year tokens live.
+      2. Add a small range of pages between _MAX_PAGES_TO_SCAN and
+         _DEEP_MAX_PAGES_TO_SCAN as a fallback.
+      3. Cap by the actual PDF page count (when ``pdfinfo`` is available).
+      4. Drop pages already scanned in the shallow pass.
+      5. Return a deduped, sorted, length-capped list.
+    """
+    toc_refs = _extract_toc_page_refs(shallow_text)
+    fallback = list(range(_MAX_PAGES_TO_SCAN + 1, _DEEP_MAX_PAGES_TO_SCAN + 1))
+    candidates = sorted(set(toc_refs) | set(fallback))
+
+    page_count = _pdf_page_count(pdf_path)
+    if page_count is not None:
+        candidates = [p for p in candidates if 1 <= p <= page_count]
+
+    # Drop pages already covered by the shallow pass
+    candidates = [p for p in candidates if p > _MAX_PAGES_TO_SCAN]
+
+    # Cap total — escalation shouldn't read 30 pages
+    return candidates[:10]
 
 
 __all__ = ["verify_pdf_content"]

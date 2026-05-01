@@ -94,6 +94,14 @@ class TestExcludedJobsRegion:
         ]
         mock_db.get_active_pdf_recoveries.return_value = {}
         mock_db.get_dismissed_missing_locations.return_value = set()
+        # 30-day excluded-jobs recency filter: pretend every title in the
+        # test fixture is recent so the filter doesn't drop anything before
+        # the region-payload assertions can run.
+        mock_db.recent_active_titles_by_district.return_value = {
+            "Denver Public Schools": {"sub teacher"},
+            "Boston PS": {"custodian"},
+            "UnknownSD": {"janitor"},
+        }
 
         orig_result, orig_ts, orig_db = (
             app_mod._last_scrape_result,

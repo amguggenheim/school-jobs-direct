@@ -26,8 +26,13 @@ Scoring philosophy:
 """
 from __future__ import annotations
 
+import os
 import re
 import urllib.parse
+
+# 2026-05-01: URL-tier is filter-only by default. Set ARTEMIS_URL_TIER_LEGACY=1
+# to restore additive URL-tier scoring for diagnostic A/B testing.
+_URL_TIER_LEGACY = bool(os.environ.get("ARTEMIS_URL_TIER_LEGACY"))
 
 # ---------------------------------------------------------------------------
 # URL-tier constants
@@ -399,42 +404,57 @@ def score(
     # ------------------------------------------------------------------
     # URL tier
     # ------------------------------------------------------------------
+    # 2026-05-01 architectural refactor (post-LLM review):
+    # URL-tier is now FILTER-ONLY, not a scorer.
+    #
+    # Why: URL-tier scoring was overfit to one state's URL conventions
+    # (CO districts that use Edlio/Finalsite with semantic paths like
+    # /staff/salary/teacher-pay-2024.pdf). For states like DE where every
+    # district uses SharpSchool CDN paths (/UserFiles/Servers/Server_58809/
+    # File/foo.pdf), URL-tier saw nothing in the path and scored 0 — every
+    # candidate fell below MIN_DOWNLOAD_SCORE despite being a real CBA.
+    #
+    # The cleaner architecture: URL-tier drops obvious negatives (kill
+    # words/phrases, opaque viewers); rich-tier (title + filename + snippet
+    # + year) does the actual ranking; content-verify gates downloaded files.
+    # Rich-tier already provides the signals URL-tier was duplicating,
+    # just slightly lower-weighted.
+    #
+    # Set _URL_TIER_LEGACY=True to restore previous behavior (additive
+    # URL-tier points). Useful only for diagnostic comparison.
 
-    # Opaque URLs get no URL-tier score — rich tier must carry them
     if not _is_opaque_url(u):
-        positive_signal_hits = 0
-        for kw in _URL_HOLY_GRAIL:
-            if kw in u:
-                total += 200
-                positive_signal_hits += 1
-
-        for kw in _URL_STRONG_MATCH:
-            if kw in u:
-                total += 100
-                positive_signal_hits += 1
-
-        # Year bonus — only fires if URL already has relevance signal.
-        # Checks all school-year variants (24-25, 2024-25, SY2425, 2025, etc.)
-        # so we don't miss docs labeled with non-standard year forms.
-        if _year_matches(u, year):
-            total += 300
-
-        # Kill-switches — word-boundary, URL tier only.
-        # If a holy-grail or strong-match keyword ALSO matches in this URL,
-        # the URL is likely a compound name like "bus_driver_salary_schedule.pdf"
-        # where positive signal should be allowed to overcome the kill.
-        # Use a smaller penalty (-100) so genuine relevance can win;
-        # otherwise retain the full -1000 hard kill.
+        # Kill-switches — word-boundary, URL tier only. These run in
+        # filter mode too, since dropping obvious negatives is the whole
+        # point of keeping URL-tier in the pipeline at all.
         kill_count = _count_kill_words(u)
-        if kill_count:
-            # Downgrade to -80 (vs -1000) when a positive signal keyword also
-            # matches. Tuned so mixed-signal URLs (certified_mental_salary.pdf:
-            # 200 + 100 - 80 = 220) land BELOW MIN_DOWNLOAD_SCORE (250), while
-            # weak-but-positive compounds (bus_driver_salary_schedule.pdf w/o
-            # URL year match: 100 - 80 = 20) still clear the > 0 gate.
-            # Without positive signal, kill is hard (-1000).
-            penalty = 80 if positive_signal_hits >= 1 else 1000
-            total -= kill_count * penalty
+        if _URL_TIER_LEGACY:
+            # Legacy positive scoring (preserved for diagnostic A/B)
+            positive_signal_hits = 0
+            for kw in _URL_HOLY_GRAIL:
+                if kw in u:
+                    total += 200
+                    positive_signal_hits += 1
+            for kw in _URL_STRONG_MATCH:
+                if kw in u:
+                    total += 100
+                    positive_signal_hits += 1
+            if _year_matches(u, year):
+                total += 300
+            if kill_count:
+                penalty = 80 if positive_signal_hits >= 1 else 1000
+                total -= kill_count * penalty
+        else:
+            # Filter mode (default): kill-only, no positive points.
+            # If a kill word fires AND no positive signal exists in the
+            # URL, hard-kill (-1000). If a positive signal would have
+            # fired in legacy mode, downgrade to a soft penalty (-80) so
+            # genuine compound names like "bus_driver_salary_schedule"
+            # can still pass via rich-tier.
+            if kill_count:
+                has_positive = any(kw in u for kw in _URL_HOLY_GRAIL + _URL_STRONG_MATCH)
+                penalty = 80 if has_positive else 1000
+                total -= kill_count * penalty
 
     # ------------------------------------------------------------------
     # Rich tier — POSITIVE SIGNALS ONLY
@@ -464,8 +484,14 @@ def score(
     # Doc-type phrase bonus (checks both URL and rich text)
     # +300: these are the highest-confidence signals — "salary schedule",
     # "master agreement", etc. Must be enough to carry yearless DDG results.
+    # Normalize underscores/hyphens to spaces so "salary_schedule.pdf" hits
+    # the same way "salary schedule.pdf" does. Without this normalization,
+    # post-2026-05-01 (URL-tier-to-filter), candidates whose only signal was
+    # an underscore-separated filename like bus_driver_salary_schedule.pdf
+    # silently lost the doc-type bonus and fell below the score gate.
+    all_text_normalized = re.sub(r"[_\-]+", " ", all_text)
     for phrase in _DOC_TYPE_PHRASES:
-        if phrase in all_text:
+        if phrase in all_text or phrase in all_text_normalized:
             total += 300
             break
 
@@ -492,7 +518,18 @@ def score(
     # Stipend" still score positively.
     rich_kill_count = _count_rich_kill_words(rich_text)
     if rich_kill_count:
-        if not any(p in rich_text for p in _RICH_KILL_ALLOWLIST):
+        # Normalize underscores/hyphens to spaces before the allowlist match —
+        # filenames like "bus_driver_salary_schedule.pdf" are functionally the
+        # same as "bus driver salary schedule" and should hit the allowlist.
+        # Pre-2026-05-01 this didn't matter because URL-tier carried enough
+        # positive signal for compound URLs to clear MIN_DOWNLOAD_SCORE; now
+        # rich-tier is the primary signal and the allowlist must work on
+        # filename-shaped strings.
+        rich_normalized = re.sub(r"[_\-]+", " ", rich_text)
+        if not any(
+            p in rich_text or p in rich_normalized
+            for p in _RICH_KILL_ALLOWLIST
+        ):
             total -= rich_kill_count * 1000
 
     return total

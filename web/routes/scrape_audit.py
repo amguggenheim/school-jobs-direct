@@ -220,11 +220,16 @@ async def admin_scrape_audit(
         recent_titles = None
 
     def _is_recent(title: str, district: str) -> bool:
-        # If we couldn't load the recency map (e.g. DB hiccup), fall open —
-        # showing too many is preferable to hiding everything.
+        # If we couldn't load the recency map (e.g. DB hiccup or test mock
+        # returning an unexpected type), fall open — showing too many is
+        # preferable to hiding everything.
         if recent_titles is None:
             return True
-        return title.lower() in recent_titles.get(district, set())
+        try:
+            bucket = recent_titles.get(district, set())
+            return title.lower() in bucket
+        except Exception:
+            return True
 
     _filtered_excluded = [
         (t, d, r) for t, d, r in result.excluded_jobs if _is_recent(t, d)

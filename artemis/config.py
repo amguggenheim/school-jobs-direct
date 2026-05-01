@@ -175,9 +175,12 @@ MIN_DOWNLOAD_SCORE  = 250   # big dig precision gate; keeps "Salary Schedules" (
 # ---------------------------------------------------------------------------
 WEB_DISCOVER_MIN_SCORE = 100
 
-# If a scored result hits this threshold, treat it as a definitive match and
-# stop searching additional sources for that district.
-INSTANT_WIN_SCORE   = 1000
+# If a scored result hits this threshold, treat it as a definitive match.
+# Post-2026-05-01 URL-tier-to-filter refactor: scores recalibrated since
+# URL-tier no longer adds positive points. Strong rich-tier-only candidates
+# now top out around 800-1100 (was 1200-1500 under legacy URL-tier scoring).
+# Threshold dropped accordingly so confident candidates still hit instant-win.
+INSTANT_WIN_SCORE   = 800
 
 # Minimum score for a downloaded PDF to be sent to Gemini for extraction.
 # Higher than MIN_DOWNLOAD_SCORE — only high-confidence files go to the Surgeon.
