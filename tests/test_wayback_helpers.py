@@ -128,7 +128,10 @@ def test_cdx_fetch_returns_empty_on_403():
 
 
 def test_cdx_fetch_target_year_narrows_window():
-    """When target_year=2019, params['from'] should be 20190101 and 'to' 20201231."""
+    """When target_year=2019, the CDX window covers ratification-lag-aware
+    overlapping academic years: from=2018-07-01, to=2021-06-30. (Per 2026-05-01
+    LLM review: a 2019-20 contract often archived in mid-to-late 2019 or
+    January 2020; the earlier calendar-year window missed those.)"""
     captured = {}
 
     def _fake_get(url, params=None, **kwargs):
@@ -137,8 +140,8 @@ def test_cdx_fetch_target_year_narrows_window():
 
     with patch("artemis.scrapers.wayback.requests.get", side_effect=_fake_get):
         wb._cdx_fetch("x.com", target_year=2019)
-    assert captured["from"] == "20190101"
-    assert captured["to"] == "20201231"
+    assert captured["from"] == "20180701"
+    assert captured["to"] == "20210630"
 
 
 def test_cdx_fetch_503_returns_empty_after_retries():

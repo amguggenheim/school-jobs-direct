@@ -153,22 +153,23 @@ class TestCdxDateBoundaries:
     """
 
     def test_target_year_2019_sets_correct_from_to(self):
-        """target_year=2019 → from=20190101, to=20201231 (school-year window)."""
+        """target_year=2019 → from=20180701, to=20210630 (overlapping
+        academic-year window per 2026-05-01 LLM review)."""
         with req_mock.Mocker() as m:
             m.get(CDX_API, json=[_HEADER])  # empty results — we only care about params
             _cdx_fetch("school.k12.co.us", target_year=2019)
             qs = m.last_request.qs
-        assert qs.get("from") == ["20190101"], f"unexpected 'from': {qs.get('from')}"
-        assert qs.get("to")   == ["20201231"], f"unexpected 'to': {qs.get('to')}"
+        assert qs.get("from") == ["20180701"], f"unexpected 'from': {qs.get('from')}"
+        assert qs.get("to")   == ["20210630"], f"unexpected 'to': {qs.get('to')}"
 
     def test_target_year_2022_sets_correct_from_to(self):
-        """Boundary check: target_year=2022 → from=20220101, to=20231231."""
+        """Boundary check: target_year=2022 → from=20210701, to=20240630."""
         with req_mock.Mocker() as m:
             m.get(CDX_API, json=[_HEADER])
             _cdx_fetch("school.k12.co.us", target_year=2022)
             qs = m.last_request.qs
-        assert qs.get("from") == ["20220101"]
-        assert qs.get("to")   == ["20231231"]
+        assert qs.get("from") == ["20210701"]
+        assert qs.get("to")   == ["20240630"]
 
     def test_no_target_year_uses_global_constants(self):
         """Without target_year, the global DATE_FROM / DATE_TO constants are used."""
@@ -248,8 +249,8 @@ class TestRunPrecisionFilter:
                     target_year=2019)
             qs = m.last_request.qs
 
-        assert qs.get("from") == ["20190101"]
-        assert qs.get("to")   == ["20201231"]
+        assert qs.get("from") == ["20180701"]
+        assert qs.get("to")   == ["20210630"]
 
     def test_download_cap_respected(self):
         """At most _MAX_DOWNLOADS_PER_DISTRICT PDFs are downloaded per run().

@@ -532,6 +532,20 @@ class PostgresDB:
         # and freshness tracking (last successful Artemis run that downloaded ≥1 PDF).
         cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS disabled_scrapers TEXT DEFAULT '';")
         cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS last_artemis_success_at TIMESTAMPTZ NULL;")
+        # bargaining_unit_type: forward-compat for charters + non-union districts.
+        # Values:
+        #   ''           — unset / unknown (default for current districts)
+        #   'union'      — has a teacher CBA via local NEA/AFT affiliate
+        #   'authorizer' — charter that shares bargaining structure with its
+        #                  authorizing district
+        #   'employer'   — non-union district setting comp via board policy /
+        #                  employee handbook only
+        # Added 2026-05-01 ahead of charter expansion (LLM review consensus:
+        # add the column now even though we defer charter integration, so
+        # we don't have to retrofit later across hundreds of rows).
+        cur.execute(
+            "ALTER TABLE districts ADD COLUMN IF NOT EXISTS bargaining_unit_type TEXT DEFAULT '';"
+        )
 
         # Artemis per-source telemetry — one row per (district, scraper) attempt.
         cur.execute("""

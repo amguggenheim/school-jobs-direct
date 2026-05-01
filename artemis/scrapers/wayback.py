@@ -301,8 +301,14 @@ def _cdx_fetch(
       - 503: server-side overload; skip this district immediately (do not retry)
     """
     if target_year is not None:
-        date_from = f"{target_year}0101"
-        date_to   = f"{target_year + 1}1231"
+        # Overlapping academic-year window: from July of the prior year to
+        # June of the year-after-next. Ratification lag is real — a 2020-21
+        # contract is often archived in mid-to-late 2020 (after summer
+        # ratification) or even January 2021 (district website refresh).
+        # The earlier (YYYY)0101 → (YYYY+1)1231 calendar window missed
+        # those late captures. (LLM review consensus, 2026-05-01.)
+        date_from = f"{target_year - 1}0701"
+        date_to   = f"{target_year + 2}0630"
     else:
         date_from = DATE_FROM
         date_to   = DATE_TO
