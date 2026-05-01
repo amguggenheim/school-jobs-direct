@@ -771,6 +771,9 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
     borderline: list[tuple[int, dict]] = []  # gray zone for LLM review
 
     from artemis.utils.llm_scorer import LLM_FLOOR
+    from artemis.utils.garbage_filter import is_garbage
+
+    garbage_dropped = 0
 
     for cand in all_candidates:
         url = cand.get("url", "")
@@ -781,6 +784,24 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
         source = cand.get("source", "unknown")
         if source not in counts:
             counts[source] = {"downloaded": 0, "errors": 0, "best_score": 0}
+
+        # Cheap pre-filter (Tier 1.5) — drop obvious noise before invoking
+        # the full scorer + content-verify pipeline. Saves the per-PDF
+        # download + pdftotext + maybe-OCR cost on candidates whose only
+        # signal is a generic agenda/minutes/policy/handbook keyword.
+        gv = is_garbage(
+            url=url,
+            filename=cand.get("filename", ""),
+            title=cand.get("title", ""),
+            snippet=cand.get("snippet", ""),
+        )
+        if not gv.keep:
+            garbage_dropped += 1
+            logger.debug(
+                "[%s] [GARBAGE_DROP] %s — %s",
+                name, (cand.get("title") or url)[:80], gv.reason,
+            )
+            continue
 
         s = scorer.score(
             url,
@@ -1049,6 +1070,7 @@ def run_district_for_web(
     scored_count = 0
 
     from artemis.utils.llm_scorer import LLM_FLOOR
+    from artemis.utils.garbage_filter import is_garbage
     scored_list: list[tuple[int, dict]] = []
     borderline: list[tuple[int, dict]] = []
 
@@ -1059,6 +1081,18 @@ def run_district_for_web(
         if not url or url in seen_urls:
             continue
         seen_urls.add(url)
+
+        # Cheap pre-filter (Tier 1.5) — drop obvious noise before scoring.
+        gv = is_garbage(
+            url=url,
+            filename=cand.get("filename", ""),
+            title=cand.get("title", ""),
+            snippet=cand.get("snippet", ""),
+        )
+        if not gv.keep:
+            logger.debug("[%s] [GARBAGE_DROP] %s — %s",
+                         name, (cand.get("title") or url)[:80], gv.reason)
+            continue
 
         s = scorer.score(
             url,
@@ -1303,6 +1337,46 @@ def main(argv=None):
             for t in titles:
                 log.info("    • %s", t)
         log.info("")
+
+    # ── Channel canary check ─────────────────────────────────────────────
+    # Compare each channel's most recent canary-district yields. A channel
+    # whose canary districts all returned 0 candidates is broken regardless
+    # of run-wide totals — log loudly so operators don't miss it.
+    _db = _get_db()
+    if _db is not None:
+        try:
+            from artemis.utils import canary as _canary
+            verdicts = _canary.check_all_channels(_db)
+            broken = [v for v in verdicts if v.status == "broken"]
+            degraded = [v for v in verdicts if v.status == "degraded"]
+            if broken or degraded:
+                log.info("")
+                log.info("─" * 60)
+                log.info("CHANNEL CANARY CHECK — silent-failure detection")
+                log.info("─" * 60)
+                for v in broken:
+                    log.warning(
+                        "  [BROKEN]   %-22s — %s", v.channel, v.reason,
+                    )
+                for v in degraded:
+                    log.warning(
+                        "  [DEGRADED] %-22s — %s", v.channel, v.reason,
+                    )
+                # Best-effort Slack alert on broken channels (suppressed
+                # in staging via STAGING=true).
+                try:
+                    from utils.slack import notify
+                    if broken:
+                        names = ", ".join(v.channel for v in broken)
+                        notify(
+                            f":rotating_light: Artemis canary: {len(broken)} "
+                            f"channel(s) broken — {names}. Each channel's "
+                            f"canary districts all returned 0 candidates."
+                        )
+                except Exception as exc:
+                    log.debug("canary Slack alert skipped: %s", exc)
+        except Exception as exc:
+            log.warning("canary check skipped: %s", exc)
 
     log.info("")
     log.info("Vault location: %s", cfg.VAULT_ROOT)
