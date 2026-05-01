@@ -3777,6 +3777,25 @@ class PostgresDB:
             cur.execute("SELECT district, title_lower FROM dismissed_missing_locations")
             return {(row[0], row[1]) for row in cur.fetchall()}
 
+    def recent_active_titles_by_district(self, since_iso: str) -> Dict[str, set]:
+        """Return {district: {title_lower, ...}} for active jobs first seen
+        on or after `since_iso`. Used by the admin Excluded Jobs panel to
+        suppress stale entries that have been sitting on a district's site
+        for years (charter-school referrals, etc.) — they crowd out recent
+        false-positives that admin actually wants to triage."""
+        out: Dict[str, set] = {}
+        with self._cursor() as cur:
+            cur.execute(
+                """SELECT district, LOWER(title) AS title_lower
+                     FROM jobs
+                    WHERE is_active = TRUE
+                      AND first_seen >= %s::timestamptz""",
+                (since_iso,),
+            )
+            for d, t in cur.fetchall():
+                out.setdefault(d, set()).add(t)
+        return out
+
     def save_scrape_summary(self, data: dict) -> None:
         """Persist the latest scrape result summary as JSON, replacing any previous."""
         with self._cursor() as cur:

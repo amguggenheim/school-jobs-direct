@@ -205,6 +205,31 @@ async def admin_scrape_audit(
         if (d, t.lower()) not in dismissed
     ]
 
+    # Filter excluded_jobs to those first-seen within the last 30 days. The
+    # orchestrator returns every active match against an exclusion pattern,
+    # which means stale postings (charter-school referrals that have been
+    # on a district's site for years) accumulate in the panel and crowd
+    # out the recent ones an admin actually wants to triage.
+    try:
+        recent_cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+        recent_titles = await run_in_threadpool(
+            app.db.recent_active_titles_by_district, recent_cutoff,
+        )
+    except Exception as exc:
+        logger.warning("excluded_jobs recency filter unavailable: %s", exc)
+        recent_titles = None
+
+    def _is_recent(title: str, district: str) -> bool:
+        # If we couldn't load the recency map (e.g. DB hiccup), fall open —
+        # showing too many is preferable to hiding everything.
+        if recent_titles is None:
+            return True
+        return title.lower() in recent_titles.get(district, set())
+
+    _filtered_excluded = [
+        (t, d, r) for t, d, r in result.excluded_jobs if _is_recent(t, d)
+    ]
+
     return JSONResponse({
         "status": "ok",
         "timestamp": app._last_scrape_timestamp,
@@ -221,7 +246,7 @@ async def admin_scrape_audit(
         },
         "excluded_jobs": [
             {"title": t, "district": d, "reason": r, "region": _region_map.get(d, "")}
-            for t, d, r in result.excluded_jobs
+            for t, d, r in _filtered_excluded
         ],
         "missing_location_jobs": [
             {"title": t, "district": d}
