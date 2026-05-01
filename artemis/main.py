@@ -720,6 +720,21 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
         from artemis.scrapers import nctq as _nctq_mod
         all_candidates.extend(_run_scout(name, "nctq", _nctq_mod.discover, name, session))
 
+    if "union_associations" in scrapers:
+        logger.info("[%s] ── Scout: Union Associations ──────────", name)
+        from artemis.scrapers import union_associations as _ua_mod
+        all_candidates.extend(_run_scout(name, "union_associations", _ua_mod.discover, name, session))
+
+    if "google_drive" in scrapers and (d.get("drive_url") or d.get("drive_folder_url")):
+        # Optional channel — only fires when the registry has a Drive URL
+        # for this district. Most don't; Weld RE-4 is the canonical case.
+        drive_url = d.get("drive_url") or d.get("drive_folder_url")
+        logger.info("[%s] ── Scout: Google Drive ────────────────", name)
+        from artemis.scrapers import google_drive_public as _gd_mod
+        all_candidates.extend(
+            _run_scout(name, "google_drive", _gd_mod.discover, name, drive_url, session),
+        )
+
     logger.info("[%s] Scout complete: %d total candidates", name, len(all_candidates))
 
     # ─────────────────────────────────────────────────────────────────────────
@@ -970,6 +985,21 @@ def run_district_for_web(
         hr_url = d.get("hr_salary_url") or d["website_url"]
         all_candidates.extend(_run_scout(name, "direct", _dc_mod.discover, name, d["website_url"], session, hr_url))
 
+    if "union_associations" in scrapers:
+        _progress(f"[{name}] Scout: Union Associations")
+        logger.info("[%s] ── Scout: Union Associations ──────────", name)
+        from artemis.scrapers import union_associations as _ua_mod
+        all_candidates.extend(_run_scout(name, "union_associations", _ua_mod.discover, name, session))
+
+    if "google_drive" in scrapers and (d.get("drive_url") or d.get("drive_folder_url")):
+        drive_url = d.get("drive_url") or d.get("drive_folder_url")
+        _progress(f"[{name}] Scout: Google Drive")
+        logger.info("[%s] ── Scout: Google Drive ────────────────", name)
+        from artemis.scrapers import google_drive_public as _gd_mod
+        all_candidates.extend(
+            _run_scout(name, "google_drive", _gd_mod.discover, name, drive_url, session),
+        )
+
     logger.info("[%s] Scout complete: %d total candidates", name, len(all_candidates))
 
     # ── Phase 2: Score — no downloads, just score and emit results ──
@@ -1065,8 +1095,10 @@ def main(argv=None):
     )
     parser.add_argument(
         "--scrapers", nargs="+",
-        choices=["boarddocs", "diligent", "boardbook", "wayback", "ddg", "bing", "direct", "nctq"],
-        default=["boarddocs", "diligent", "boardbook", "wayback", "ddg", "bing", "direct", "nctq"],
+        choices=["boarddocs", "diligent", "boardbook", "wayback", "ddg", "bing",
+                 "direct", "nctq", "union_associations", "html_render", "google_drive"],
+        default=["boarddocs", "diligent", "boardbook", "wayback", "ddg", "bing",
+                 "direct", "nctq", "union_associations", "html_render", "google_drive"],
         help="Which scrapers to run (default: all; bing gracefully skips if no API key)",
     )
     parser.add_argument(

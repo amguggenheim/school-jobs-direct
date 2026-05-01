@@ -33,6 +33,20 @@ def test_backoff_can_be_engaged_and_reset():
     assert wayback.was_backed_off() is False
 
 
-def test_backoff_duration_is_30_minutes():
-    """Lock down the 30-minute window — operator-facing contract."""
-    assert wayback._BATCH_BACKOFF_DURATION_S == 1800
+def test_backoff_default_duration_is_30_minutes():
+    """Lock down the default cooldown for unknown reasons — operator-facing
+    contract. Specific reasons (403 IP block, 429 burst, etc.) have their
+    own durations in _COOLDOWN_BY_REASON; this is the fallback."""
+    assert wayback._COOLDOWN_DEFAULT_S == 1800
+
+
+def test_403_ip_block_cooldown_is_4_hours():
+    """403 means Wayback's edge has flagged the IP — a long cooldown is
+    correct, since pestering during that window only deepens the block."""
+    assert wayback._COOLDOWN_BY_REASON["403 IP block"] == 4 * 3600
+
+
+def test_429_burst_and_503_use_short_cooldown():
+    """Soft signals — 30 min is plenty before a retry."""
+    assert wayback._COOLDOWN_BY_REASON["429 burst"] == 1800
+    assert wayback._COOLDOWN_BY_REASON["persistent 503"] == 1800

@@ -353,3 +353,108 @@ def test_discover_per_year_skips_invalid_years(tmp_path, monkeypatch):
     # Only the valid 2020 query produced anything
     assert len(cands) == 1
     assert cands[0]["target_year"] == 2020
+
+
+# ── Backoff persistence + cooldown tiers ──────────────────────────────────
+# Wayback throttling protection: 403 IP-block engages a 4h cooldown, the
+# state persists to disk so a process restart honors it, and 3+ 429s in a
+# 5-min sliding window also engages the batch cooldown.
+
+def test_set_batch_backoff_uses_403_cooldown_duration(tmp_path, monkeypatch):
+    """403 IP-block must engage a longer (4-hour) cooldown — pestering
+    during that window only deepens the block."""
+    import artemis.config as _cfg
+    monkeypatch.setattr(_cfg, "VAULT_ROOT", tmp_path)
+    wb._reset_batch_backoff_for_tests()
+    t0 = time.time()
+    wb._set_batch_backoff("403 IP block")
+    until = wb._batch_backoff_until()
+    # 4 hours = 14400s; allow generous slop on each side
+    assert until - t0 > 4 * 3600 - 60
+    assert until - t0 < 4 * 3600 + 60
+
+
+def test_set_batch_backoff_uses_default_for_unknown_reason(tmp_path, monkeypatch):
+    import artemis.config as _cfg
+    monkeypatch.setattr(_cfg, "VAULT_ROOT", tmp_path)
+    wb._reset_batch_backoff_for_tests()
+    t0 = time.time()
+    wb._set_batch_backoff("something we didn't classify")
+    until = wb._batch_backoff_until()
+    # Default 30 min ± slop
+    assert 1740 < (until - t0) < 1860
+
+
+def test_backoff_persists_across_module_state(tmp_path, monkeypatch):
+    """When backoff is engaged, the state must round-trip via disk so a
+    subsequent process / fresh in-memory state still honors the cooldown."""
+    import artemis.config as _cfg
+    monkeypatch.setattr(_cfg, "VAULT_ROOT", tmp_path)
+    wb._reset_batch_backoff_for_tests()
+    wb._set_batch_backoff("403 IP block")
+    persisted_until, persisted_reason = wb._load_persisted_backoff()
+    assert persisted_reason == "403 IP block"
+    assert persisted_until > time.time() + 3 * 3600  # at least 3h in the future
+
+    # Wipe in-memory state — simulates a process restart
+    with wb._BATCH_BACKOFF_LOCK:
+        wb._BATCH_BACKOFF_UNTIL = 0.0
+    # _batch_backoff_active() must read disk and refuse to lift the cooldown
+    assert wb._batch_backoff_active() is True
+
+
+def test_backoff_active_picks_max_of_memory_and_disk(tmp_path, monkeypatch):
+    """If disk says we're under a longer cooldown than memory, disk wins.
+    Protects against a peer process flagging the IP after we started."""
+    import artemis.config as _cfg
+    monkeypatch.setattr(_cfg, "VAULT_ROOT", tmp_path)
+    wb._reset_batch_backoff_for_tests()
+    # Memory: short cooldown; disk: much longer
+    with wb._BATCH_BACKOFF_LOCK:
+        wb._BATCH_BACKOFF_UNTIL = time.time() + 60
+    long_future = time.time() + 4 * 3600
+    wb._persist_backoff(long_future, "403 IP block")
+    assert wb._batch_backoff_active() is True
+    # The in-memory value should now reflect the disk value
+    assert wb._batch_backoff_until() >= long_future - 5
+
+
+def test_429_burst_detection_threshold(tmp_path, monkeypatch):
+    """Three 429s within the burst window should trip the threshold."""
+    import artemis.config as _cfg
+    monkeypatch.setattr(_cfg, "VAULT_ROOT", tmp_path)
+    wb._reset_batch_backoff_for_tests()
+    assert wb._record_429_for_burst_detection() is False  # 1st
+    assert wb._record_429_for_burst_detection() is False  # 2nd
+    assert wb._record_429_for_burst_detection() is True   # 3rd → trip
+
+
+def test_429_burst_window_drops_old_entries(tmp_path, monkeypatch):
+    """Entries older than the window shouldn't count toward the threshold."""
+    import artemis.config as _cfg
+    monkeypatch.setattr(_cfg, "VAULT_ROOT", tmp_path)
+    wb._reset_batch_backoff_for_tests()
+    # Seed with 2 stale entries (well outside the 5-min window)
+    stale = time.time() - 600
+    with wb._BURST_LOCK:
+        wb._BURST_RECENT_429S.extend([stale, stale])
+    # Two fresh records — the stale ones should drop, leaving us at 2
+    # (below threshold of 3)
+    assert wb._record_429_for_burst_detection() is False
+    assert wb._record_429_for_burst_detection() is False
+
+
+def test_cdx_fetch_429_burst_engages_batch_backoff(tmp_path, monkeypatch):
+    """Three consecutive 429 responses must engage batch backoff and the
+    fetch must short-circuit to []."""
+    import artemis.config as _cfg
+    monkeypatch.setattr(_cfg, "VAULT_ROOT", tmp_path)
+    wb._reset_batch_backoff_for_tests()
+    with (
+        patch("artemis.scrapers.wayback.requests.get",
+              return_value=_mock_cdx_resp(429)),
+        patch("artemis.scrapers.wayback.time.sleep"),
+    ):
+        result = wb._cdx_fetch("burst.com")
+    assert result == []
+    assert wb._batch_backoff_active() is True

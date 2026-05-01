@@ -39,35 +39,119 @@ from artemis.config import (
 # Jitter staggers entry; this semaphore is the hard ceiling.
 _CDX_SEMAPHORE = threading.Semaphore(WAYBACK_MAX_CONCURRENT)
 
-# Batch-level backoff: when Wayback returns persistent 503s or a 403 IP block,
-# every subsequent district scrape in this batch should short-circuit instead
-# of piling on more requests. Lock guards the timestamp because the orchestrator
-# fans out scrapers across threads.
+# Batch-level backoff: when Wayback returns persistent 503s, a 403 IP block,
+# or repeated 429s, every subsequent district scrape in this batch should
+# short-circuit instead of piling on more requests. State is persisted to
+# {VAULT_ROOT}/wayback_backoff.json so a process restart still honors the
+# cooldown — without this, hitting Ctrl-C and re-running would just re-flag
+# the IP. Lock guards both the in-memory timestamp and disk write.
 _BATCH_BACKOFF_LOCK = threading.Lock()
 _BATCH_BACKOFF_UNTIL: float = 0.0
-_BATCH_BACKOFF_DURATION_S = 1800  # 30 minutes
+
+# Cooldown duration by trigger reason. 403 means the IP is flagged at
+# Wayback's edge — they typically clear in 4-6 hours, so a longer cooldown
+# is correct; pestering during that window only deepens the block. 503 and
+# 429 are softer signals (overload / rate-limit) and 30 min is plenty.
+_COOLDOWN_BY_REASON: dict[str, int] = {
+    "403 IP block":   4 * 3600,   # 4 hours — IP flagged
+    "persistent 503": 1800,       # 30 minutes — server overloaded
+    "429 burst":      1800,       # 30 minutes — rate-limit tripped
+}
+_COOLDOWN_DEFAULT_S = 1800
+
+# Sliding-window 429 tracker: if we see >= _BURST_THRESHOLD 429s within
+# _BURST_WINDOW_S, engage the batch cooldown so the rest of the run doesn't
+# pile on. Without this each per-request retry just sleeps and tries again,
+# which keeps the IP under load.
+_BURST_LOCK = threading.Lock()
+_BURST_RECENT_429S: list[float] = []
+_BURST_WINDOW_S = 300            # 5 minutes
+_BURST_THRESHOLD = 3
+
+
+def _backoff_state_file():
+    """Return the path to the persisted-backoff JSON file. Late-bound so
+    test monkey-patches of VAULT_ROOT take effect."""
+    from artemis.config import VAULT_ROOT as _VR
+    return _VR / "wayback_backoff.json"
+
+
+def _persist_backoff(until_ts: float, reason: str) -> None:
+    """Write the cooldown deadline to disk so a process restart honors it."""
+    p = _backoff_state_file()
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({
+            "until":  until_ts,
+            "reason": reason,
+            "set_at": time.time(),
+        }))
+    except Exception as exc:
+        logger.debug("wayback backoff persist failed: %s", exc)
+
+
+def _load_persisted_backoff() -> tuple[float, str]:
+    """Return (until_ts, reason) from disk, or (0.0, '') if no/invalid file."""
+    p = _backoff_state_file()
+    try:
+        if p.exists():
+            data = json.loads(p.read_text())
+            return float(data.get("until", 0)), str(data.get("reason", ""))
+    except Exception as exc:
+        logger.debug("wayback backoff load failed: %s", exc)
+    return 0.0, ""
 
 
 def _set_batch_backoff(reason: str) -> None:
-    """Engage the batch-level Wayback cooldown."""
+    """Engage the batch-level Wayback cooldown for the duration mapped to
+    `reason` (defaulting to 30 min). Persists to disk so restarts honor it."""
     global _BATCH_BACKOFF_UNTIL
+    duration = _COOLDOWN_BY_REASON.get(reason, _COOLDOWN_DEFAULT_S)
+    until = time.time() + duration
     with _BATCH_BACKOFF_LOCK:
-        _BATCH_BACKOFF_UNTIL = time.time() + _BATCH_BACKOFF_DURATION_S
+        _BATCH_BACKOFF_UNTIL = until
+    _persist_backoff(until, reason)
     logger.warning(
-        "Wayback batch backoff engaged (%s) — suppressing CDX calls for %ds",
-        reason, _BATCH_BACKOFF_DURATION_S,
+        "Wayback batch backoff engaged (%s) — suppressing CDX calls for %ds (~%dh)",
+        reason, duration, duration // 3600,
     )
 
 
 def _batch_backoff_active() -> bool:
-    """True if the batch-level Wayback cooldown is still in effect."""
+    """True if the batch-level Wayback cooldown is still in effect.
+
+    Reads from disk on each call (cheap stat + cached fs) so a sibling
+    process or earlier run can flag the IP and we'll honor it. The
+    in-memory value is the upper bound; if disk says we're under a
+    longer cooldown, that wins.
+    """
+    global _BATCH_BACKOFF_UNTIL
+    now = time.time()
+    persisted, _reason = _load_persisted_backoff()
     with _BATCH_BACKOFF_LOCK:
-        return time.time() < _BATCH_BACKOFF_UNTIL
+        # Take the later of in-memory and persisted — protects against a
+        # peer process having engaged a longer cooldown that we haven't seen.
+        if persisted > _BATCH_BACKOFF_UNTIL:
+            _BATCH_BACKOFF_UNTIL = persisted
+        return now < _BATCH_BACKOFF_UNTIL
 
 
 def _batch_backoff_until() -> float:
+    """Return the wall-clock timestamp at which the cooldown lifts."""
+    _batch_backoff_active()  # refresh from disk
     with _BATCH_BACKOFF_LOCK:
         return _BATCH_BACKOFF_UNTIL
+
+
+def _record_429_for_burst_detection() -> bool:
+    """Record a 429 observation, return True if we just crossed the burst
+    threshold (caller should engage batch backoff in that case)."""
+    now = time.time()
+    with _BURST_LOCK:
+        # Drop entries outside the sliding window
+        _BURST_RECENT_429S[:] = [t for t in _BURST_RECENT_429S if now - t <= _BURST_WINDOW_S]
+        _BURST_RECENT_429S.append(now)
+        return len(_BURST_RECENT_429S) >= _BURST_THRESHOLD
 
 
 def was_backed_off() -> bool:
@@ -80,6 +164,14 @@ def _reset_batch_backoff_for_tests() -> None:
     global _BATCH_BACKOFF_UNTIL
     with _BATCH_BACKOFF_LOCK:
         _BATCH_BACKOFF_UNTIL = 0.0
+    with _BURST_LOCK:
+        _BURST_RECENT_429S.clear()
+    p = _backoff_state_file()
+    try:
+        if p.exists():
+            p.unlink()
+    except Exception:
+        pass
 from artemis.utils import safe_slug
 from artemis.utils.downloader import download_pdf
 from artemis.utils.manifest import Manifest
@@ -264,6 +356,11 @@ def _cdx_fetch(
                     "Wayback CDX 429 — backing off %.0fs (attempt %d/%d)",
                     wait, attempt + 1, _MAX_CDX_ATTEMPTS,
                 )
+                # Track for burst detection: 3+ 429s in 5 min → engage batch
+                # cooldown so the rest of the run stops piling on.
+                if _record_429_for_burst_detection():
+                    _set_batch_backoff("429 burst")
+                    return []
                 time.sleep(wait)
                 continue
 
