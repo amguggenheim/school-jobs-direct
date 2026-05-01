@@ -735,6 +735,26 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
             _run_scout(name, "google_drive", _gd_mod.discover, name, drive_url, session),
         )
 
+    if "news_search" in scrapers:
+        logger.info("[%s] ── Scout: News Search ─────────────────", name)
+        from artemis.scrapers import news_search as _ns_mod
+        all_candidates.extend(_run_scout(name, "news_search", _ns_mod.discover, name, session))
+
+    if "casb_wayback" in scrapers:
+        logger.info("[%s] ── Scout: CASB Wayback ────────────────", name)
+        from artemis.scrapers import casb_wayback as _cw_mod
+        all_candidates.extend(_run_scout(name, "casb_wayback", _cw_mod.discover, name, session))
+
+    if "propublica_990" in scrapers:
+        logger.info("[%s] ── Scout: ProPublica 990 ──────────────", name)
+        from artemis.scrapers import propublica_990 as _pp_mod
+        all_candidates.extend(_run_scout(name, "propublica_990", _pp_mod.discover, name, session))
+
+    if "cde_transparency" in scrapers:
+        logger.info("[%s] ── Scout: CDE Transparency ────────────", name)
+        from artemis.scrapers import cde_transparency as _cde_mod
+        all_candidates.extend(_run_scout(name, "cde_transparency", _cde_mod.discover, name, session))
+
     logger.info("[%s] Scout complete: %d total candidates", name, len(all_candidates))
 
     # ─────────────────────────────────────────────────────────────────────────
@@ -1000,6 +1020,26 @@ def run_district_for_web(
             _run_scout(name, "google_drive", _gd_mod.discover, name, drive_url, session),
         )
 
+    if "news_search" in scrapers:
+        _progress(f"[{name}] Scout: News Search")
+        from artemis.scrapers import news_search as _ns_mod
+        all_candidates.extend(_run_scout(name, "news_search", _ns_mod.discover, name, session))
+
+    if "casb_wayback" in scrapers:
+        _progress(f"[{name}] Scout: CASB Wayback")
+        from artemis.scrapers import casb_wayback as _cw_mod
+        all_candidates.extend(_run_scout(name, "casb_wayback", _cw_mod.discover, name, session))
+
+    if "propublica_990" in scrapers:
+        _progress(f"[{name}] Scout: ProPublica 990")
+        from artemis.scrapers import propublica_990 as _pp_mod
+        all_candidates.extend(_run_scout(name, "propublica_990", _pp_mod.discover, name, session))
+
+    if "cde_transparency" in scrapers:
+        _progress(f"[{name}] Scout: CDE Transparency")
+        from artemis.scrapers import cde_transparency as _cde_mod
+        all_candidates.extend(_run_scout(name, "cde_transparency", _cde_mod.discover, name, session))
+
     logger.info("[%s] Scout complete: %d total candidates", name, len(all_candidates))
 
     # ── Phase 2: Score — no downloads, just score and emit results ──
@@ -1096,9 +1136,11 @@ def main(argv=None):
     parser.add_argument(
         "--scrapers", nargs="+",
         choices=["boarddocs", "diligent", "boardbook", "wayback", "ddg", "bing",
-                 "direct", "nctq", "union_associations", "html_render", "google_drive"],
+                 "direct", "nctq", "union_associations", "html_render", "google_drive",
+                 "news_search", "casb_wayback", "propublica_990", "cde_transparency"],
         default=["boarddocs", "diligent", "boardbook", "wayback", "ddg", "bing",
-                 "direct", "nctq", "union_associations", "html_render", "google_drive"],
+                 "direct", "nctq", "union_associations", "html_render", "google_drive",
+                 "news_search", "casb_wayback", "propublica_990", "cde_transparency"],
         help="Which scrapers to run (default: all; bing gracefully skips if no API key)",
     )
     parser.add_argument(
