@@ -11,9 +11,15 @@
   'use strict';
 
   function _getKey() {
-    // Reuse the dashboard's shared admin-key reader if present
+    // admin_core.js stores the admin key in sessionStorage under 'adminKey'
+    // and strips it from the URL after first load — check session first.
+    try {
+      const k = sessionStorage.getItem('adminKey');
+      if (k) return k;
+    } catch (_e) {}
     if (typeof getApiKey === 'function') return getApiKey();
     if (typeof window.getApiKey === 'function') return window.getApiKey();
+    if (typeof window.adminKey === 'string' && window.adminKey) return window.adminKey;
     const m = window.location.search.match(/[?&]key=([^&]+)/);
     return m ? decodeURIComponent(m[1]) : '';
   }
