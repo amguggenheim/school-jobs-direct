@@ -71,55 +71,59 @@
 
   function _buildSkeleton(container) {
     container.innerHTML = `
-      <div style="max-width:900px;">
-        <div style="background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:18px 20px;margin-bottom:20px;">
-          <h3 style="margin:0 0 4px;font-size:15px;color:#44403c;">Comp Lab</h3>
-          <p style="margin:0 0 14px;font-size:12px;color:#8c7a64;">
-            Pick an analysis, district, and peer set. Output is a 1-page memo with
-            HR/comp framing or union framing — same numbers, different framing.
-          </p>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:10px;">
-            <div>
-              <label style="display:block;font-size:11px;font-weight:600;color:#44403c;margin-bottom:4px;">Analysis</label>
-              <select id="cl-analysis" style="width:100%;padding:6px;font-size:12px;border:1px solid #d6cbbf;border-radius:4px;background:#fff;"></select>
-              <p id="cl-analysis-desc" style="margin:4px 0 0;font-size:11px;color:#a89880;line-height:1.4;"></p>
+      <div style="max-width:1000px;">
+        <style>
+          .cl-form { background:#faf8f5; border:1px solid #d6cbbf; border-radius:10px; padding:20px 22px; margin-bottom:20px; }
+          .cl-form h3 { margin:0 0 4px; font-size:15px; color:#44403c; }
+          .cl-form .sub { margin:0 0 16px; font-size:12px; color:#8c7a64; line-height:1.5; }
+          .cl-section { margin-bottom:14px; }
+          .cl-section .label { display:block; font-size:11px; font-weight:600; color:#44403c; margin-bottom:6px; text-transform:uppercase; letter-spacing:0.6px; }
+          .cl-pills { display:flex; flex-wrap:wrap; gap:6px; }
+          .cl-pill { display:inline-flex; align-items:center; padding:6px 12px; font-size:12px; background:#fff; border:1px solid #d6cbbf; border-radius:14px; cursor:pointer; user-select:none; transition:all 0.12s; color:#44403c; }
+          .cl-pill:hover { border-color:#3a5a78; background:#f0e9df; }
+          .cl-pill.active { background:#3a5a78; border-color:#3a5a78; color:#fff; }
+          .cl-pill.active.gold { background:#c19a3a; border-color:#c19a3a; color:#2a241e; }
+          .cl-pill .count { opacity:0.7; margin-left:6px; font-size:10px; }
+          .cl-input { width:100%; padding:7px 10px; font-size:12px; border:1px solid #d6cbbf; border-radius:6px; background:#fff; }
+          .cl-row { display:grid; grid-template-columns:2fr 1fr; gap:14px; margin-bottom:14px; }
+          @media (max-width:720px) { .cl-row { grid-template-columns:1fr; } }
+        </style>
+        <div class="cl-form">
+          <h3>Comp Lab</h3>
+          <p class="sub">Click pills to choose. Output is a 1-page memo with HR/comp or union framing — same numbers, different framing.</p>
+
+          <div class="cl-section">
+            <span class="label">Analysis</span>
+            <div id="cl-analysis-pills" class="cl-pills"></div>
+            <p id="cl-analysis-desc" style="margin:6px 0 0;font-size:11px;color:#a89880;line-height:1.4;font-style:italic;"></p>
+          </div>
+
+          <div class="cl-row">
+            <div class="cl-section" style="margin-bottom:0;">
+              <span class="label">District</span>
+              <input type="text" id="cl-district-input" class="cl-input" placeholder="Type to search districts…" autocomplete="off">
+              <div id="cl-district-suggest" style="position:absolute;background:#fff;border:1px solid #d6cbbf;border-radius:4px;max-height:240px;overflow-y:auto;font-size:12px;z-index:20;display:none;box-shadow:0 4px 12px rgba(0,0,0,0.08);"></div>
+              <div id="cl-district-chip" style="margin-top:6px;display:none;"></div>
             </div>
-            <div>
-              <label style="display:block;font-size:11px;font-weight:600;color:#44403c;margin-bottom:4px;">District</label>
-              <select id="cl-district" style="width:100%;padding:6px;font-size:12px;border:1px solid #d6cbbf;border-radius:4px;background:#fff;"></select>
+            <div class="cl-section" style="margin-bottom:0;">
+              <span class="label">Sample experience (years)</span>
+              <input type="number" id="cl-exp" value="5" min="0" max="40" class="cl-input">
             </div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:10px;">
-            <div>
-              <label style="display:block;font-size:11px;font-weight:600;color:#44403c;margin-bottom:4px;">Peer set</label>
-              <select id="cl-peer-set" style="width:100%;padding:6px;font-size:12px;border:1px solid #d6cbbf;border-radius:4px;background:#fff;"></select>
-              <div id="cl-custom-wrap" style="display:none;margin-top:8px;padding:8px;background:#fff;border:1px solid #d6cbbf;border-radius:4px;">
-                <div id="cl-chips" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;min-height:0;"></div>
-                <input type="text" id="cl-chip-input" placeholder="Type a district name…" autocomplete="off" style="width:100%;padding:5px;font-size:12px;border:1px solid #d6cbbf;border-radius:3px;">
-                <div id="cl-chip-suggest" style="position:absolute;background:#fff;border:1px solid #d6cbbf;border-radius:3px;max-height:200px;overflow-y:auto;font-size:12px;z-index:10;display:none;box-shadow:0 2px 8px rgba(0,0,0,0.08);"></div>
-              </div>
+
+          <div class="cl-section">
+            <span class="label">Peer set</span>
+            <div id="cl-peer-pills" class="cl-pills"></div>
+            <div id="cl-custom-wrap" style="display:none;margin-top:10px;padding:10px;background:#fff;border:1px solid #d6cbbf;border-radius:6px;position:relative;">
+              <div id="cl-chips" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;min-height:24px;"></div>
+              <input type="text" id="cl-chip-input" placeholder="Type a district name to add…" autocomplete="off" class="cl-input">
+              <div id="cl-chip-suggest" style="position:absolute;background:#fff;border:1px solid #d6cbbf;border-radius:4px;max-height:200px;overflow-y:auto;font-size:12px;z-index:15;display:none;box-shadow:0 4px 12px rgba(0,0,0,0.08);"></div>
             </div>
-            <div>
-              <label style="display:block;font-size:11px;font-weight:600;color:#44403c;margin-bottom:4px;">Sample experience (years)</label>
-              <input type="number" id="cl-exp" value="5" min="0" max="40" style="width:100%;padding:6px;font-size:12px;border:1px solid #d6cbbf;border-radius:4px;">
-            </div>
-            <div>
-              <label style="display:block;font-size:11px;font-weight:600;color:#44403c;margin-bottom:4px;">Sample lane</label>
-              <select id="cl-lane" style="width:100%;padding:6px;font-size:12px;border:1px solid #d6cbbf;border-radius:4px;background:#fff;">
-                <option value="BA">BA</option>
-                <option value="BA+15">BA+15</option>
-                <option value="BA+30">BA+30</option>
-                <option value="BA+45">BA+45</option>
-                <option value="BA+60">BA+60</option>
-                <option value="MA" selected>MA</option>
-                <option value="MA+15">MA+15</option>
-                <option value="MA+30">MA+30</option>
-                <option value="MA+45">MA+45</option>
-                <option value="MA+60">MA+60</option>
-                <option value="MA+90">MA+90</option>
-                <option value="PhD">PhD</option>
-              </select>
-            </div>
+          </div>
+
+          <div class="cl-section">
+            <span class="label">Lane (click to multi-select)</span>
+            <div id="cl-lane-pills" class="cl-pills"></div>
           </div>
           <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;">
             <div>
@@ -144,32 +148,75 @@
     `;
   }
 
+  // Pill state: track current selection on dataset attributes
+  // for analysis/peer-set (single-select) and lane (multi-select).
   function _populateAnalyses(container, analyses) {
-    const sel = container.querySelector('#cl-analysis');
+    const wrap = container.querySelector('#cl-analysis-pills');
     const desc = container.querySelector('#cl-analysis-desc');
-    sel.innerHTML = analyses.map(a =>
-      `<option value="${_esc(a.id)}">${_esc(a.label)}</option>`
+    wrap.innerHTML = analyses.map((a, i) =>
+      `<span class="cl-pill${i === 0 ? ' active' : ''}" data-id="${_esc(a.id)}">${_esc(a.label)}</span>`
     ).join('');
-    const updateDesc = () => {
-      const cur = analyses.find(a => a.id === sel.value);
+    wrap.dataset.value = analyses[0] ? analyses[0].id : '';
+    function _updateDesc() {
+      const cur = analyses.find(a => a.id === wrap.dataset.value);
       desc.textContent = cur ? cur.description : '';
-    };
-    sel.addEventListener('change', updateDesc);
-    updateDesc();
+    }
+    wrap.querySelectorAll('.cl-pill').forEach(el => {
+      el.addEventListener('click', () => {
+        wrap.querySelectorAll('.cl-pill').forEach(p => p.classList.remove('active'));
+        el.classList.add('active');
+        wrap.dataset.value = el.dataset.id;
+        _updateDesc();
+      });
+    });
+    _updateDesc();
   }
 
   function _populatePeerSets(container, peerGroups) {
-    const sel = container.querySelector('#cl-peer-set');
-    const opts = peerGroups.map(p =>
-      `<option value="${_esc(p.id)}">${_esc(p.label)} (${p.districts.length})</option>`
+    const wrap = container.querySelector('#cl-peer-pills');
+    const cwrap = container.querySelector('#cl-custom-wrap');
+    const items = peerGroups.map(p =>
+      `<span class="cl-pill" data-id="${_esc(p.id)}">${_esc(p.label)}<span class="count">${p.districts.length}</span></span>`
     );
-    opts.push(`<option value="custom">Custom — pick specific districts</option>`);
-    sel.innerHTML = opts.join('');
+    items.push(`<span class="cl-pill gold" data-id="custom">Custom — pick districts</span>`);
+    // Default-active first named group.
+    wrap.innerHTML = items.join('');
+    const first = wrap.querySelector('.cl-pill');
+    if (first) {
+      first.classList.add('active');
+      wrap.dataset.value = first.dataset.id;
+    }
+    wrap.querySelectorAll('.cl-pill').forEach(el => {
+      el.addEventListener('click', () => {
+        wrap.querySelectorAll('.cl-pill').forEach(p => p.classList.remove('active'));
+        el.classList.add('active');
+        wrap.dataset.value = el.dataset.id;
+        cwrap.style.display = el.dataset.id === 'custom' ? 'block' : 'none';
+      });
+    });
+  }
 
-    // Chip picker visibility toggles with peer-set selection
-    const wrap = container.querySelector('#cl-custom-wrap');
-    sel.addEventListener('change', () => {
-      wrap.style.display = sel.value === 'custom' ? 'block' : 'none';
+  function _populateLanes(container) {
+    const wrap = container.querySelector('#cl-lane-pills');
+    const lanes = ['BA', 'BA+15', 'BA+30', 'BA+45', 'BA+60', 'MA', 'MA+15', 'MA+30', 'MA+45', 'MA+60', 'MA+90', 'PhD'];
+    wrap.innerHTML = lanes.map(l =>
+      `<span class="cl-pill${l === 'MA' ? ' active' : ''}" data-id="${_esc(l)}">${_esc(l)}</span>`
+    ).join('');
+    wrap.dataset.values = JSON.stringify(['MA']);
+    wrap.querySelectorAll('.cl-pill').forEach(el => {
+      el.addEventListener('click', () => {
+        const cur = JSON.parse(wrap.dataset.values || '[]');
+        const id = el.dataset.id;
+        const idx = cur.indexOf(id);
+        if (idx >= 0) {
+          // Don't allow removing the last lane.
+          if (cur.length > 1) { cur.splice(idx, 1); el.classList.remove('active'); }
+        } else {
+          cur.push(id);
+          el.classList.add('active');
+        }
+        wrap.dataset.values = JSON.stringify(cur);
+      });
     });
   }
 
@@ -235,31 +282,77 @@
   }
 
   function _populateDistricts(container, names) {
-    const sel = container.querySelector('#cl-district');
+    const input = container.querySelector('#cl-district-input');
+    const suggest = container.querySelector('#cl-district-suggest');
+    const chipWrap = container.querySelector('#cl-district-chip');
     if (!names.length) {
-      sel.innerHTML = '<option value="">(no districts loaded)</option>';
+      input.placeholder = '(no districts loaded)';
+      input.disabled = true;
       return;
     }
-    sel.innerHTML = names.map(n =>
-      `<option value="${_esc(n)}">${_esc(n)}</option>`
-    ).join('');
-    // Default to Cherry Creek if available — common comp benchmark
-    const preferred = ['Cherry Creek Schools', 'Cherry Creek School District',
+    // Default to a sensible benchmark.
+    const preferred = ['Cherry Creek School District', 'Cherry Creek Schools',
                        'Denver Public Schools', 'Boulder Valley SD'];
-    for (const p of preferred) {
-      if (names.includes(p)) { sel.value = p; break; }
+    let defaultPick = '';
+    for (const p of preferred) { if (names.includes(p)) { defaultPick = p; break; } }
+    if (!defaultPick) defaultPick = names[0];
+
+    function _selectDistrict(name) {
+      chipWrap.innerHTML = `<span class="cl-pill active" style="cursor:pointer;">${_esc(name)} <span style="margin-left:6px;">×</span></span>`;
+      chipWrap.style.display = 'block';
+      chipWrap.dataset.value = name;
+      input.value = '';
+      input.style.display = 'none';
+      suggest.style.display = 'none';
+      chipWrap.querySelector('.cl-pill').addEventListener('click', () => {
+        chipWrap.style.display = 'none';
+        chipWrap.dataset.value = '';
+        input.style.display = '';
+        input.value = '';
+        input.focus();
+      });
     }
+
+    function _showSuggestions(q) {
+      const lower = q.toLowerCase().trim();
+      const matches = (lower
+        ? names.filter(n => n.toLowerCase().includes(lower))
+        : names).slice(0, 12);
+      if (!matches.length) { suggest.style.display = 'none'; return; }
+      suggest.innerHTML = matches.map(m =>
+        `<div data-d="${_esc(m)}" style="padding:7px 12px;cursor:pointer;border-bottom:1px solid #f0eae2;">${_esc(m)}</div>`
+      ).join('');
+      const r = input.getBoundingClientRect();
+      const cwrap = input.closest('.cl-section').getBoundingClientRect();
+      suggest.style.left = (r.left - cwrap.left) + 'px';
+      suggest.style.top = (r.bottom - cwrap.top + 2) + 'px';
+      suggest.style.width = r.width + 'px';
+      suggest.style.display = 'block';
+      suggest.querySelectorAll('[data-d]').forEach(el => {
+        el.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          _selectDistrict(el.dataset.d);
+        });
+      });
+    }
+
+    input.addEventListener('input', () => _showSuggestions(input.value));
+    input.addEventListener('focus', () => _showSuggestions(input.value));
+    input.addEventListener('blur', () => setTimeout(() => { suggest.style.display = 'none'; }, 150));
+
+    _selectDistrict(defaultPick);
   }
 
   async function _runAnalysis(container) {
     const status = container.querySelector('#cl-status');
     const out = container.querySelector('#cl-output');
     const btn = container.querySelector('#cl-run');
-    const analysisId = container.querySelector('#cl-analysis').value;
-    const district = container.querySelector('#cl-district').value;
-    const peerSet = container.querySelector('#cl-peer-set').value;
+    const analysisId = container.querySelector('#cl-analysis-pills').dataset.value || '';
+    const district = container.querySelector('#cl-district-chip').dataset.value || '';
+    const peerSet = container.querySelector('#cl-peer-pills').dataset.value || '';
     const exp = parseInt(container.querySelector('#cl-exp').value, 10) || 0;
-    const lane = container.querySelector('#cl-lane').value;
+    const lanesArr = JSON.parse(container.querySelector('#cl-lane-pills').dataset.values || '["MA"]');
+    const lane = lanesArr.length === 1 ? lanesArr[0] : lanesArr;
     const year = container.querySelector('#cl-year').value.trim();
     const view = (container.querySelector('input[name="cl-view"]:checked') || { value: 'district' }).value;
 
@@ -332,6 +425,8 @@
       container.querySelector('#cl-status').textContent = 'Failed to load analyses: ' + err.message;
       return;
     }
+
+    _populateLanes(container);
 
     const districts = await _loadDistricts();
     _populateDistricts(container, districts);
