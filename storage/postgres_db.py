@@ -2013,6 +2013,13 @@ class PostgresDB:
         Per-minute flap shouldn't fire urgent alerts. If a district had
         nonzero jobs within the last 4 hours, return 0 — not a real
         outage, just a transient blip.
+
+        2026-05-02 hardening: require ≥1 nonzero run in the past 30 days
+        before treating a zero-streak as a silent failure. Pueblo D60/D70
+        legitimately post 0 teacher jobs for stretches; without this, the
+        circuit breaker fires on districts that have never produced
+        results, drowning real outages in noise. If there's no nonzero
+        run within 30d, it's not a regression — there's no baseline.
         """
         sql = """
             SELECT jobs_found, run_time
@@ -2049,6 +2056,49 @@ class PostgresDB:
                 # the alert.
                 if abs(gap) < 4 * 3600:
                     return 0
+
+        # No-baseline guard: require a nonzero run within the past 30 days
+        # before flagging a zero-streak as silent failure. This catches
+        # the Pueblo class of false positive — districts that legitimately
+        # have no postings for weeks at a time.
+        if count >= 3:
+            baseline_sql = """
+                SELECT 1 FROM scrape_runs
+                WHERE district = %s
+                  AND jobs_found > 0
+                  AND run_time > NOW() - INTERVAL '30 days'
+                LIMIT 1
+            """
+            with self._cursor() as cur2:
+                cur2.execute(baseline_sql, (district,))
+                if cur2.fetchone() is None:
+                    return 0
+        return count
+
+    def get_consecutive_failed_runs(self, district: str) -> int:
+        """Count consecutive most-recent runs that failed (errors set).
+
+        Walks back from the latest run; stops at the first success.
+        Used by anomaly detection to trigger AI diagnosis when a scraper
+        repeatedly raises (e.g. Jeffco PeopleSoft ScraperBlocked) — the
+        zero-streak path won't catch this because failed runs DO log errors.
+        """
+        sql = """
+            SELECT errors
+            FROM scrape_runs
+            WHERE district = %s
+            ORDER BY run_time DESC
+            LIMIT 10;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district,))
+            rows = cur.fetchall()
+        count = 0
+        for (errors,) in rows:
+            if errors and str(errors).strip():
+                count += 1
+            else:
+                break
         return count
 
     def purge_old_scrape_runs(self, keep_days: int = 90) -> int:

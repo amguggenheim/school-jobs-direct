@@ -344,35 +344,21 @@ class BrowserScraper(BaseScraper):
                         continue
 
             # Fluid grid-scroll: scroll the results container to its end and
-            # see if more rows materialize. Repeat in this same outer loop —
-            # each iteration grows the dataset until it stabilizes.
+            # see if more rows materialize. PeopleSoft Fluid 9.2+ uses
+            # CLASS-based selectors and an internally-virtualized grid —
+            # scrolling the document or hardcoded element IDs doesn't trigger
+            # lazy-load. _grow_fluid_grid finds the actual scrollable
+            # container by class + heuristic, then scrolls it until the row
+            # count stabilizes.
             if not next_clicked and prev_count >= _FLUID_PAGE_SIZE:
                 try:
-                    page.evaluate("""
-                    () => {
-                        const candidates = [
-                            'win0divHRS_AGNT_RSLT_I$0',
-                            'win0divHRS_AGNT_RSLT_Igridc$0',
-                            'win0divHRS_AGNT_RSLT_I$grid$0',
-                            'win0divHRS_AGNT_RSLT_Igridc-right$0',
-                        ];
-                        for (const id of candidates) {
-                            const el = document.getElementById(id);
-                            if (el) {
-                                el.scrollTop = el.scrollHeight;
-                                el.scrollIntoView({block: 'end'});
-                            }
-                        }
-                        window.scrollTo(0, document.body.scrollHeight);
-                    }
-                    """)
-                    page.wait_for_timeout(_IDLE_WAIT_MS)
+                    final_rows = self._grow_fluid_grid(page, frame)
                     grown_text = self._get_full_text(page)
                     grown_batch = self._parse_peoplesoft_jobs(grown_text, page.url)
                     if len(grown_batch) > prev_count:
                         logger.info(
-                            "[%s] Fluid grid-scroll: %d → %d jobs",
-                            self.district_name, prev_count, len(grown_batch),
+                            "[%s] Fluid grid-scroll: %d → %d jobs (rows=%d)",
+                            self.district_name, prev_count, len(grown_batch), final_rows,
                         )
                         # Replace last batch with the grown one — orchestrator
                         # dedupes by URL so re-processing earlier rows is safe.
@@ -415,6 +401,124 @@ class BrowserScraper(BaseScraper):
                 unique.append(listing)
 
         return unique
+
+    # JS that finds the real scrollable Fluid grid container, scrolls it to
+    # the bottom repeatedly until row count stabilizes, and returns final
+    # state. Must be a single async expression — we wrap it in (() => {...})()
+    # at evaluate() time. Selectors prioritized:
+    #   1. Class-fragment matches for ps_grid-body / ps_grid_body (Fluid 9.2+)
+    #   2. ARIA role=grid / rowgroup
+    #   3. Legacy ID-prefix ACE_HRS_AGNT_RSLT_I*
+    #   4. Heuristic: any scrollable element whose subtree contains "Job Title"
+    _GROW_GRID_JS = r"""
+    async ({rowSelector, scrollAttempts, stabilityChecks, scrollDelayMs}) => {
+        const findScrollable = () => {
+            const selectors = [
+                '[class*="ps_grid-body"]',
+                '[class*="ps_grid_body"]',
+                '[role="grid"]',
+                '[role="rowgroup"]',
+                '[id^="ACE_HRS_AGNT_RSLT_I"]',
+            ];
+            for (const sel of selectors) {
+                const el = document.querySelector(sel);
+                if (el && el.scrollHeight > el.clientHeight + 50) {
+                    return {element: el, selector: sel};
+                }
+            }
+            for (const el of Array.from(document.querySelectorAll('*'))) {
+                try {
+                    const style = window.getComputedStyle(el);
+                    if ((style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+                        el.scrollHeight > el.clientHeight + 200) {
+                        const txt = (el.innerText || '').slice(0, 5000);
+                        if (/job title/i.test(txt) || /\b\d{4,6}\b/.test(txt)) {
+                            return {element: el, selector: 'heuristic:overflowY'};
+                        }
+                    }
+                } catch (e) {}
+            }
+            return {element: null, selector: null};
+        };
+
+        const found = findScrollable();
+        const initial = document.querySelectorAll(rowSelector).length;
+        if (!found.element) {
+            return {scrolled_to: 0, row_count: initial, container_selector: null, status: 'no_container'};
+        }
+
+        let prev = -1;
+        let stable = 0;
+        for (let i = 0; i < scrollAttempts; i++) {
+            const cur = document.querySelectorAll(rowSelector).length;
+            if (cur === prev) {
+                stable++;
+                if (stable >= stabilityChecks) break;
+            } else {
+                stable = 0;
+            }
+            prev = cur;
+            found.element.scrollTop = found.element.scrollHeight;
+            await new Promise(r => setTimeout(r, scrollDelayMs));
+        }
+
+        return {
+            scrolled_to: found.element.scrollTop,
+            row_count: document.querySelectorAll(rowSelector).length,
+            container_selector: found.selector,
+            status: 'scrolled',
+        };
+    }
+    """
+
+    # Row selectors covering both modern role-based and legacy table-based
+    # Fluid grids. Counted client-side; not used as a parser entry point.
+    _GROW_GRID_ROW_SELECTOR = (
+        'div[role="row"], '
+        '[class*="ps_grid-row"], '
+        '[id^="HRS_AGNT_RSLT_I"], '
+        'tr[id*="DESCR$"]'
+    )
+
+    def _grow_fluid_grid(self, page, frame) -> int:
+        """Expand a virtualized Fluid 9.2+ grid by scrolling the container.
+
+        Returns final row count (0 if no scrollable container found). On
+        exception, logs and returns 0 — caller treats as no-growth and
+        falls through to the silent-truncation guard.
+
+        Tries the iframe context first (Fluid renders inside #ptifrmtgtframe),
+        falls back to the main page if that fails.
+        """
+        params = {
+            "rowSelector": self._GROW_GRID_ROW_SELECTOR,
+            "scrollAttempts": 10,
+            "stabilityChecks": 2,
+            "scrollDelayMs": 1200,
+        }
+
+        for target_name, target in (("iframe", frame), ("page", page)):
+            try:
+                evaluator = getattr(target, "evaluate", None)
+                if evaluator is None:
+                    continue
+                result = evaluator(self._GROW_GRID_JS, params)
+                container = (result or {}).get("container_selector")
+                count = int((result or {}).get("row_count", 0) or 0)
+                status = (result or {}).get("status")
+                if container:
+                    logger.info(
+                        "[%s] Fluid grid expanded via %s on %s — final rows=%d",
+                        self.district_name, container, target_name, count,
+                    )
+                    return count
+                logger.debug(
+                    "[%s] Fluid grid grow on %s found no scrollable container (status=%s)",
+                    self.district_name, target_name, status,
+                )
+            except Exception as exc:
+                logger.debug("[%s] Fluid grid grow on %s raised: %s", self.district_name, target_name, exc)
+        return 0
 
     @staticmethod
     def _text_has_job_data(text: str) -> bool:

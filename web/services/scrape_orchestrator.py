@@ -683,6 +683,7 @@ class ScrapeOrchestrator:
                 scraper_type=scraper.scraper_type,
             )
             self._preserve_jobs_on_failure(name)
+            self._maybe_diagnose_on_failure_streak(name, scraper.scraper_type)
 
         except Exception as exc:
             duration = (_now() - district_start_time).total_seconds()
@@ -697,6 +698,7 @@ class ScrapeOrchestrator:
                 scraper_type=scraper.scraper_type,
             )
             self._preserve_jobs_on_failure(name)
+            self._maybe_diagnose_on_failure_streak(name, scraper.scraper_type)
 
     def _check_peak_drift(self, district_name: str, current_count: int) -> None:
         """Layer 3 — soft drift alert.
@@ -715,6 +717,23 @@ class ScrapeOrchestrator:
         drift = self.db.check_peak_drift(district_name, current_count)
         if not drift:
             return
+
+        # Seasonal suppression: May–July is the natural end-of-school-year
+        # ramp-down. Districts shed transient summer-school + interim
+        # postings; a 25-30% drop from peak is normal, not scraper drift.
+        # Only fire mid-summer alerts when the drop is severe (>50%).
+        from datetime import datetime as _dt, timezone as _tz
+        month = _dt.now(_tz.utc).month
+        if month in (5, 6, 7):
+            peak = drift.get("peak", 0)
+            cur = drift.get("current", 0)
+            if peak and cur / peak > 0.50:
+                logger.info(
+                    "[%s] Peak drift suppressed (May-July seasonal): %d / %d = %.0f%%",
+                    district_name, cur, peak, (cur / peak) * 100,
+                )
+                return
+
         if not self.db.should_alert_peak_drift(district_name, cooldown_hours=24):
             return
 
@@ -746,6 +765,58 @@ class ScrapeOrchestrator:
             self.db.stamp_peak_drift_alerted(district_name)
         except Exception as exc:
             logger.warning("stamp_peak_drift_alerted failed for %s: %s", district_name, exc)
+
+    def _maybe_diagnose_on_failure_streak(self, district_name: str, scraper_type: str) -> None:
+        """Trigger circuit-breaker + AI diagnosis after 3 consecutive failed runs.
+
+        Mirrors the zero-streak path in scrape_anomaly.py for the case where
+        the scraper raises (ScraperBlocked, timeout, generic exception) on
+        every run — those count as failures, not zero results, so the
+        consecutive-zero check never fires. Without this, scrapers like
+        Jeffco PeopleSoft can sit broken for days with no AI diagnosis.
+
+        +1 because the current failed run hasn't been counted yet at this point.
+        """
+        try:
+            raw = self.db.get_consecutive_failed_runs(district_name)
+            streak = int(raw) + 1
+        except Exception as exc:
+            logger.warning("[%s] Failure streak check failed: %s", district_name, exc)
+            return
+
+        if streak < 3:
+            return
+
+        try:
+            self.db.set_district_needs_repair(district_name, True)
+            logger.warning(
+                "[%s] Marked NEEDS_REPAIR after %d consecutive failed runs", district_name, streak
+            )
+        except Exception as exc:
+            logger.warning("[%s] set_district_needs_repair failed: %s", district_name, exc)
+
+        try:
+            districts = self.db.get_districts(active_only=False)
+            info = next((d for d in districts if d["name"] == district_name), None)
+            if not info:
+                return
+            from web.services.scraper_diagnostics import diagnose_district
+            import threading
+            threading.Thread(
+                target=diagnose_district,
+                args=(self.db, district_name, info["url"], scraper_type or info.get("scraper", "")),
+                daemon=True,
+            ).start()
+        except Exception as exc:
+            logger.warning("[%s] Failed to launch diagnosis: %s", district_name, exc)
+
+        try:
+            slack_notify(
+                f":warning: *Scraper failure streak*: {district_name} — "
+                f"{streak} consecutive failed runs. Marked NEEDS_REPAIR; AI diagnosis launched."
+            )
+        except Exception as exc:
+            logger.debug("[%s] Slack failure-streak notify failed: %s", district_name, exc)
 
     def _preserve_jobs_on_failure(self, district_name: str) -> None:
         """Touch last_seen on active jobs so they don't get deactivated after a failed scrape."""
