@@ -88,10 +88,19 @@ def _process_one_job(db, job: dict) -> str:
         return "failed"
 
     candidate_count = len(candidates or [])
-    db.complete_wayback_job(job["id"], candidate_count)
+    db.complete_wayback_job(job["id"], candidate_count, candidates=candidates)
+    # Log the top candidate's score for at-a-glance signal in the worker
+    # output — districts where wayback found something actually worth
+    # downloading should be visible without separate inspection.
+    top_score = 0
+    if candidates:
+        try:
+            top_score = max(int(c.get("score", 0) or 0) for c in candidates if isinstance(c, dict))
+        except ValueError:
+            pass
     logger.info(
-        "[%s/%d] done — %d candidates",
-        job["district"], job["target_year"], candidate_count,
+        "[%s/%d] done — %d candidates (top score %d)",
+        job["district"], job["target_year"], candidate_count, top_score,
     )
     return "done"
 

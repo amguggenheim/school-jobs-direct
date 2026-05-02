@@ -3886,18 +3886,116 @@ class PostgresDB:
             "retry_count": row[4],
         }
 
-    def complete_wayback_job(self, job_id: int, candidate_count: int) -> None:
+    def complete_wayback_job(
+        self,
+        job_id: int,
+        candidate_count: int,
+        candidates: Optional[list] = None,
+    ) -> None:
         """Mark a job 'done'. Call after the worker successfully ran the
-        CDX query and stored the candidate rows."""
-        sql = """
-            UPDATE wayback_queue
-               SET status = 'done',
-                   completed_at = NOW(),
-                   candidate_count = %s
-             WHERE id = %s;
+        CDX query.
+
+        candidates: optional list of {url, score, title, snippet, year}
+            dicts. When set, stores the top 5 in candidates_json so
+            downstream tools can read the actual URLs instead of just
+            the count. Pre-2026-05-01 worker only stored the count;
+            new column is JSONB so old rows stay NULL.
         """
+        # Truncate to top 5 by score to keep row size sane (a 5-cand list
+        # is ~1-2 KB; a 50-cand list could be 20+ KB and overrun heap
+        # if all 397 jobs return 50 each).
+        top = None
+        if candidates:
+            top = sorted(
+                candidates,
+                key=lambda c: c.get("score", 0) if isinstance(c, dict) else 0,
+                reverse=True,
+            )[:5]
+            # Strip any heavy fields; keep just the essentials
+            top = [
+                {
+                    "url":     c.get("url", ""),
+                    "score":   int(c.get("score", 0) or 0),
+                    "title":   (c.get("title") or "")[:200],
+                    "snippet": (c.get("snippet") or "")[:200],
+                    "year":    str(c.get("year", ""))[:8],
+                    "source":  c.get("source", ""),
+                }
+                for c in top if isinstance(c, dict)
+            ]
+
+        if top is not None:
+            sql = """
+                UPDATE wayback_queue
+                   SET status = 'done',
+                       completed_at = NOW(),
+                       candidate_count = %s,
+                       candidates_json = %s::jsonb
+                 WHERE id = %s;
+            """
+            with self._cursor() as cur:
+                cur.execute(
+                    sql,
+                    (int(candidate_count), json.dumps(top), int(job_id)),
+                )
+        else:
+            sql = """
+                UPDATE wayback_queue
+                   SET status = 'done',
+                       completed_at = NOW(),
+                       candidate_count = %s
+                 WHERE id = %s;
+            """
+            with self._cursor() as cur:
+                cur.execute(sql, (int(candidate_count), int(job_id)))
+
+    def get_wayback_candidates(
+        self,
+        *,
+        min_score: int = 250,
+        limit: int = 200,
+        district: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Return rows whose stored candidates include at least one PDF
+        scoring >= min_score. Used by the admin UI / a follow-up
+        download script to surface actually-actionable hits.
+
+        Each returned row: {district, target_year, candidate_count,
+                            candidates: [{url, score, ...}, ...]}.
+        """
+        params: List[Any] = []
+        sql = """
+            SELECT district, target_year, candidate_count, candidates_json
+              FROM wayback_queue
+             WHERE status = 'done'
+               AND candidate_count > 0
+               AND candidates_json IS NOT NULL
+        """
+        if district:
+            sql += " AND district = %s"
+            params.append(district)
+        sql += " ORDER BY candidate_count DESC LIMIT %s"
+        params.append(int(limit))
+        out: List[Dict[str, Any]] = []
         with self._cursor() as cur:
-            cur.execute(sql, (int(candidate_count), int(job_id)))
+            cur.execute(sql, params)
+            for r in cur.fetchall():
+                cands = r[3] or []
+                # Filter cands by min_score
+                if isinstance(cands, list):
+                    keep = [c for c in cands if isinstance(c, dict)
+                                 and int(c.get("score", 0) or 0) >= min_score]
+                    if not keep:
+                        continue
+                else:
+                    keep = []
+                out.append({
+                    "district":        r[0],
+                    "target_year":     r[1],
+                    "candidate_count": r[2],
+                    "candidates":      keep,
+                })
+        return out
 
     def fail_wayback_job(
         self,

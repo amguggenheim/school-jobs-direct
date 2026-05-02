@@ -1305,6 +1305,38 @@ async def wayback_queue_enqueue(request: Request, _: None = Depends(require_admi
 _DRAIN_LOCK = None
 
 
+@router.get("/api/admin/wayback-queue/candidates")
+async def wayback_queue_candidates(
+    request: Request,
+    min_score: int = 250,
+    limit: int = 200,
+    district: str = "",
+    _: None = Depends(require_admin),
+):
+    """Return wayback queue rows with their stored candidate URLs.
+
+    Filters: min_score (default 250 = MIN_DOWNLOAD_SCORE), limit (200),
+    optional district filter. Returns rows where candidates_json contains
+    at least one PDF scoring ≥ min_score.
+
+    Use this after a queue drain to see which districts actually got
+    high-confidence hits — feeds into a download/verify/stage pipeline.
+    """
+    app = _get_app()
+    try:
+        from fastapi.concurrency import run_in_threadpool
+        rows = await run_in_threadpool(
+            app.db.get_wayback_candidates,
+            min_score=int(min_score),
+            limit=int(limit),
+            district=district or None,
+        )
+    except Exception as exc:
+        logger.exception("wayback_queue_candidates failed: %s", exc)
+        return JSONResponse({"error": str(exc)}, status_code=500)
+    return JSONResponse({"min_score": int(min_score), "rows": rows})
+
+
 @router.post("/api/admin/wayback-queue/drain")
 async def wayback_queue_drain(
     request: Request,
