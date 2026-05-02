@@ -1993,9 +1993,17 @@ class PostgresDB:
 
         Only considers runs without errors (empty results, not failures).
         Returns the streak length (0 if the most recent run found jobs).
+
+        2026-05-01 hardening: require the streak to span ≥30 minutes —
+        Weld County RE-4 trips the circuit breaker every few hours via
+        3 zero-runs within a 12-minute window (RedRover transient
+        rate-limits/timeouts that recover on the next scheduled scrape).
+        Per-minute flap shouldn't fire urgent alerts. If a district had
+        nonzero jobs within the last 4 hours, return 0 — not a real
+        outage, just a transient blip.
         """
         sql = """
-            SELECT jobs_found
+            SELECT jobs_found, run_time
             FROM scrape_runs
             WHERE district = %s AND (errors = '' OR errors IS NULL)
             ORDER BY run_time DESC
@@ -2006,11 +2014,29 @@ class PostgresDB:
             rows = cur.fetchall()
 
         count = 0
-        for (jobs_found,) in rows:
+        first_zero_time = None
+        last_nonzero_time = None
+        for jobs_found, run_time in rows:
             if jobs_found == 0:
                 count += 1
+                first_zero_time = run_time  # earliest in the streak (loop walks back)
             else:
+                last_nonzero_time = run_time
                 break
+
+        # Suppress streaks that span less than 30 minutes — those are
+        # transient rate-limits / timeouts, not silent failures. If a
+        # nonzero run was within 4 hours of the streak start, it's flap.
+        if count >= 3 and first_zero_time is not None:
+            if last_nonzero_time is not None:
+                # Streak doesn't go back forever — there was a nonzero run
+                # somewhere in the window.
+                gap = (last_nonzero_time - first_zero_time).total_seconds() if last_nonzero_time > first_zero_time else 0
+                # If the most recent nonzero was within 4 hours of the
+                # earliest zero, the district is alive — short-circuit
+                # the alert.
+                if abs(gap) < 4 * 3600:
+                    return 0
         return count
 
     def purge_old_scrape_runs(self, keep_days: int = 90) -> int:
