@@ -7,7 +7,7 @@ Two endpoints:
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from typing import Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
@@ -15,9 +15,10 @@ from starlette.concurrency import run_in_threadpool
 
 from web.auth import require_admin
 from web.services.comp_lab import (
-    ANALYSIS_CATALOG, PEER_GROUPS, PEER_GROUP_LABELS, run_analysis,
+    ANALYSIS_CATALOG, ANALYSIS_RUNNERS, PEER_GROUPS, PEER_GROUP_LABELS, run_analysis,
 )
 from web.services.comp_memo import render_memo
+from web.services.comp_summary_llm import generate_exec_summary
 
 logger = logging.getLogger("school_jobs_direct")
 router = APIRouter()
@@ -27,6 +28,12 @@ def _get_app():
     """Late import to avoid circular deps."""
     import web.app as _app
     return _app
+
+
+# Aliases that map a deprecated analysis_id to a current one.
+_ANALYSIS_ID_ALIASES = {
+    "cagr_vs_peers": "salary_growth_vs_peers",
+}
 
 
 # ---------------------------------------------------------------------------
@@ -40,13 +47,19 @@ class CompLabRunRequest(BaseModel):
     peer_districts: Optional[list[str]] = None
     view: str = Field("district", min_length=1, max_length=16)
     sample_exp: int = Field(5, ge=0, le=50)
-    sample_lane: str = Field("MA", min_length=1, max_length=16)
+    # Multi-lane: accept str OR list of str.
+    sample_lane: Union[str, list[str]] = Field("MA")
     year: Optional[str] = Field(None, max_length=20)
+    real_wage: bool = Field(False)
+    # When set, the route runs each analysis_id and produces a single combined memo.
+    extra_analysis_ids: Optional[list[str]] = None
 
     @field_validator("analysis_id")
     @classmethod
     def _valid_id(cls, v: str) -> str:
-        valid = {a["id"] for a in ANALYSIS_CATALOG}
+        valid = set(ANALYSIS_RUNNERS.keys())
+        # Resolve alias up-front
+        v = _ANALYSIS_ID_ALIASES.get(v, v)
         if v not in valid:
             raise ValueError(f"unknown analysis_id; must be one of {sorted(valid)}")
         return v
@@ -77,6 +90,31 @@ class CompLabRunRequest(BaseModel):
             raise ValueError("peer_districts max length is 25")
         return [str(x)[:200] for x in v if x]
 
+    @field_validator("sample_lane")
+    @classmethod
+    def _bound_lanes(cls, v):
+        if isinstance(v, list):
+            cleaned = [str(x).strip()[:24] for x in v if str(x).strip()]
+            if len(cleaned) > 6:
+                raise ValueError("sample_lane list max length is 6")
+            return cleaned or "MA"
+        return str(v).strip() or "MA"
+
+    @field_validator("extra_analysis_ids")
+    @classmethod
+    def _bound_extras(cls, v):
+        if v is None:
+            return v
+        if len(v) > 6:
+            raise ValueError("extra_analysis_ids max length is 6")
+        valid = set(ANALYSIS_RUNNERS.keys())
+        out = []
+        for x in v:
+            x2 = _ANALYSIS_ID_ALIASES.get(x, x)
+            if x2 in valid:
+                out.append(x2)
+        return out
+
 
 # ---------------------------------------------------------------------------
 # GET /api/admin/comp-lab/analyses
@@ -106,30 +144,55 @@ async def run_comp_lab(
     """Run a named comp analysis and return the memo HTML + structured data."""
     db = _get_app().db
 
-    def _do() -> dict:
+    # Resolve analysis_id alias
+    analysis_id = _ANALYSIS_ID_ALIASES.get(body.analysis_id, body.analysis_id)
+
+    # Build the list of analyses to run (primary + any extras)
+    ids_to_run = [analysis_id]
+    for extra in body.extra_analysis_ids or []:
+        if extra and extra not in ids_to_run:
+            ids_to_run.append(extra)
+
+    def _do_one(aid: str) -> dict:
         return run_analysis(
             db,
-            analysis_id=body.analysis_id,
+            analysis_id=aid,
             district=body.district,
             peer_set=body.peer_set,
             peer_districts=body.peer_districts,
             sample_exp=body.sample_exp,
             sample_lane=body.sample_lane,
             year=body.year,
+            real_wage=body.real_wage,
         )
 
+    results: list[dict] = []
     try:
-        payload = await run_in_threadpool(_do)
+        for aid in ids_to_run:
+            payload = await run_in_threadpool(_do_one, aid)
+            results.append(payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         logger.error("comp_lab.run failed (%s): %s", body.analysis_id, exc, exc_info=True)
         raise HTTPException(status_code=500, detail="Comp Lab analysis failed.")
 
-    memo_html = render_memo(payload, view=body.view)
+    # Generate exec summary (Gemini, optional — falls back silently to None)
+    try:
+        exec_md = await run_in_threadpool(generate_exec_summary, results, body.view)
+    except Exception as exc:
+        logger.warning("comp_lab: exec-summary failed: %s", exc)
+        exec_md = None
+
+    # Render primary memo with exec summary at top
+    primary = results[0]
+    memo_html = render_memo(primary, view=body.view, exec_summary_md=exec_md, district=body.district)
+
     return {
-        "analysis_id": body.analysis_id,
+        "analysis_id": analysis_id,
         "view": body.view,
-        "data": payload,
+        "data": primary,
+        "data_all": results,
         "html": memo_html,
+        "exec_summary": exec_md or "",
     }
