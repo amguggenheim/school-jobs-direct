@@ -1149,6 +1149,50 @@ async def gemini_incomplete(_: None = Depends(require_admin)):
 
 
 # =============================================================================
+# Coverage metric — L0-L5 tiers per district + per-state summary
+# =============================================================================
+
+@router.get("/api/admin/coverage-metric")
+async def coverage_metric(
+    request: Request,
+    state: str = "",
+    _: None = Depends(require_admin),
+):
+    """Return L0-L5 coverage breakdown.
+
+    Query params:
+      state — optional filter (Colorado / Massachusetts / Illinois / Delaware
+              etc.). Empty returns all active districts.
+
+    Response shape:
+      {
+        "state": str,
+        "districts": [{name, region, state, tier, blockers, ...}],
+        "summary": {
+          "total": int,
+          "median_tier": str,
+          "pct_calc_works": float,    # share that hit L3+
+          "pct_historical": float,    # share that hit L4+
+          "count_L0_registry": int, ..., "count_L5_multi_unit": int,
+          "at_or_above_L0_registry": int, ..., "at_or_above_L5_multi_unit": int,
+        }
+      }
+
+    Doc'd in the LLM-review-synthesis-v2 (2026-05-01): L3 is the headline
+    metric ("calculator works"), L4 is the moat ("3+ years historical").
+    """
+    app = _get_app()
+    try:
+        from fastapi.concurrency import run_in_threadpool
+        from web.services.coverage_metric import compute_state_coverage
+        result = await run_in_threadpool(compute_state_coverage, app.db, state=state)
+    except Exception as exc:
+        logger.exception("coverage_metric failed: %s", exc)
+        return JSONResponse({"error": str(exc)}, status_code=500)
+    return JSONResponse(result)
+
+
+# =============================================================================
 # Distributed Wayback queue — admin endpoints
 # =============================================================================
 # Tier 2 (2026-05-01): Render's egress IP is different from a developer's

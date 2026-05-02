@@ -615,29 +615,85 @@ def _auto_discover_district(name: str) -> dict | None:
     return row
 
 
-def _load_districts_from_csv(only: str | None = None) -> list[dict]:
-    """Load districts from CSV file (fallback)."""
-    all_rows = []
-    with open(cfg.DISTRICTS_CSV, newline="", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            name = (row.get("district") or row.get("district_name") or "").strip()
-            if not name:
-                continue
-            all_rows.append((name, row))
+def _csv_paths_for_state(state: str | None) -> list[Path]:
+    """Return the per-state CSV path(s) to read.
+
+    `state=None` (default) returns the canonical CO CSV only — preserves
+    backward compatibility with every existing caller.
+
+    `state="DE"` returns just data/de_districts.csv (must exist).
+
+    `state="all"` returns every data/*_districts.csv found, with CO first
+    so its rows take precedence on name collisions.
+
+    Multi-state was added 2026-05-01 once NCES import landed; without
+    this, NCES per-state CSVs sat unused outside the wayback queue.
+    """
+    # Existing tests monkey-patch cfg.DISTRICTS_CSV with a string. Coerce
+    # to Path so callers work with either form.
+    csv_path = Path(cfg.DISTRICTS_CSV) if not isinstance(cfg.DISTRICTS_CSV, Path) else cfg.DISTRICTS_CSV
+    data_dir = csv_path.parent
+    if not state:
+        return [csv_path]
+    if state.lower() == "all":
+        # Glob then sort with colorado first
+        all_csvs = sorted(data_dir.glob("*_districts.csv"))
+        co = [p for p in all_csvs if p.name.startswith("colorado_")]
+        rest = [p for p in all_csvs if not p.name.startswith("colorado_")]
+        return (co + rest) or [csv_path]
+    candidate = data_dir / f"{state.lower()}_districts.csv"
+    if not candidate.exists():
+        logger.warning("--state %s: %s not found, falling back to CO", state, candidate)
+        return [csv_path]
+    return [candidate]
+
+
+def _load_districts_from_csv(
+    only: str | None = None,
+    *,
+    state: str | None = None,
+) -> list[dict]:
+    """Load districts from CSV file(s) (fallback when DB unavailable).
+
+    `state` selects which per-state CSV(s) to read. None (default) means
+    Colorado only; "all" means every data/*_districts.csv merged; a
+    specific 2-letter code reads that state's CSV.
+    """
+    all_rows: list[tuple[str, dict, str]] = []  # (name, row, source_state)
+    seen_names: set[str] = set()
+    for csv_path in _csv_paths_for_state(state):
+        # Derive state code from filename (colorado_districts.csv → CO,
+        # de_districts.csv → DE, etc.). 2-letter codes get uppercased.
+        state_code = csv_path.stem.replace("_districts", "")
+        if len(state_code) == 2:
+            state_code = state_code.upper()
+        elif state_code == "colorado":
+            state_code = "CO"
+        try:
+            with open(csv_path, newline="", encoding="utf-8") as f:
+                for row in csv.DictReader(f):
+                    name = (row.get("district") or row.get("district_name") or "").strip()
+                    if not name or name in seen_names:
+                        continue
+                    seen_names.add(name)
+                    all_rows.append((name, row, state_code))
+        except FileNotFoundError:
+            logger.warning("CSV not found: %s", csv_path)
+            continue
 
     if only:
-        all_names = [name for name, _ in all_rows]
+        all_names = [name for name, _r, _s in all_rows]
         matched_name, tier = _fuzzy_match_district(only, all_names)
         if matched_name:
             if tier != "exact":
                 logger.info("--district fuzzy match (%s): '%s' → '%s'", tier, only, matched_name)
-            all_rows = [(n, r) for n, r in all_rows if n == matched_name]
+            all_rows = [(n, r, s) for n, r, s in all_rows if n == matched_name]
         else:
             logger.warning("--district: no match for '%s' in %d districts", only, len(all_names))
             return []
 
     districts = []
-    for name, row in all_rows:
+    for name, row, state_code in all_rows:
         d = {
             "name": name,
             "domain": row.get("domain", "").strip(),
@@ -646,23 +702,40 @@ def _load_districts_from_csv(only: str | None = None) -> list[dict]:
             "boardbook_url": row.get("boardbook_url", "").strip(),
             "website_url": row.get("website_url", "").strip(),
             "hr_salary_url": row.get("hr_salary_url", "").strip(),
+            "state": state_code,
         }
         districts.append(_dna_check(d))
     return districts
 
 
-def load_districts(only: str | None = None) -> list[dict]:
-    """Load districts from DB (preferred) with CSV fallback."""
+def load_districts(
+    only: str | None = None,
+    *,
+    state: str | None = None,
+) -> list[dict]:
+    """Load districts from DB (preferred) with CSV fallback.
+
+    `state` (added 2026-05-01) selects per-state CSV when DB lookup
+    misses — None reads the canonical Colorado CSV (backward compat),
+    "all" merges every data/*_districts.csv, "DE"/"RI"/etc. reads that
+    state's CSV. Has no effect on the DB path (DB is single-state for
+    now); when multi-state DB support lands we'll thread state through
+    `get_districts_for_artemis()`.
+    """
     # Try DB first — unified source of truth
     districts = _load_districts_from_db(only)
     if districts is not None:
         # DB returned results (or empty list for no-match) — apply fuzzy match
         if only and not districts:
             # DB had no exact match; try fuzzy on CSV
-            return _load_districts_from_csv(only)
+            return _load_districts_from_csv(only, state=state)
+        # If state was explicitly set and DB came back empty for that
+        # filter (DB is CO-only currently), fall back to per-state CSV.
+        if state and not districts:
+            return _load_districts_from_csv(only, state=state)
         return districts
     # DB unavailable — fall back to CSV
-    return _load_districts_from_csv(only)
+    return _load_districts_from_csv(only, state=state)
 
 
 # ---------------------------------------------------------------------------
@@ -1295,6 +1368,14 @@ def main(argv=None):
              "missing 2020, this triggers a year-targeted deep search "
              "for that 2020 gap. Requires DATABASE_URL.",
     )
+    parser.add_argument(
+        "--state", default=None,
+        help="Per-state district CSV selector. Default (omitted) reads "
+             "data/colorado_districts.csv. 'DE' / 'RI' / etc. reads "
+             "data/{state}_districts.csv. 'all' merges every "
+             "data/*_districts.csv (CO first, dedup by name). Required "
+             "for non-CO state runs after the NCES import landed.",
+    )
     args = parser.parse_args(argv)
 
     if args.auto_discover and not args.district:
@@ -1338,7 +1419,7 @@ def main(argv=None):
     log.info("Gate:     MIN_DOWNLOAD_SCORE=%d", cfg.MIN_DOWNLOAD_SCORE)
     log.info("=" * 60)
 
-    districts = load_districts(only=args.district)
+    districts = load_districts(only=args.district, state=args.state)
     if not districts:
         log.error("No districts found. Check %s", cfg.DISTRICTS_CSV)
         sys.exit(1)
