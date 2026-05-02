@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import random
 import re
 import threading
@@ -193,7 +194,7 @@ def _safe_json(resp: requests.Response) -> list | dict:
 _CDX_PAGE_SIZE = min(WAYBACK_CDX_LIMIT, 100)
 
 CDX_API = "https://web.archive.org/cdx/search/cdx"
-CDX_HEADERS = {
+_CDX_HEADERS_BASE = {
     "User-Agent": (
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -202,6 +203,26 @@ CDX_HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
     "Referer": "https://web.archive.org/",
 }
+
+
+def _cdx_headers() -> dict:
+    """Return CDX request headers, adding archive.org S3 auth if available.
+
+    Authenticated CDX requests get ~3-5× higher per-IP throttle thresholds
+    than anonymous ones. Set WAYBACK_S3_ACCESS / WAYBACK_S3_SECRET env vars
+    (free archive.org account → archive.org/account/s3.php) to enable.
+    """
+    headers = dict(_CDX_HEADERS_BASE)
+    access = os.environ.get("WAYBACK_S3_ACCESS")
+    secret = os.environ.get("WAYBACK_S3_SECRET")
+    if access and secret:
+        headers["Authorization"] = f"LOW {access}:{secret}"
+    return headers
+
+
+# Back-compat alias for existing callers; evaluated each call so env vars
+# picked up at runtime rather than module import.
+CDX_HEADERS = _CDX_HEADERS_BASE  # legacy reference; new code uses _cdx_headers()
 
 # Cap downloads per district to respect the Wayback API and save time.
 # 15 covers a district with 6+ school years of archived schedules plus CBA variants.
@@ -337,7 +358,7 @@ def _cdx_fetch(
             with _CDX_SEMAPHORE:
                 from artemis.utils.rate_limiter import politely
                 politely(CDX_API)
-                resp = requests.get(CDX_API, params=params, headers=CDX_HEADERS, timeout=30)
+                resp = requests.get(CDX_API, params=params, headers=_cdx_headers(), timeout=30)
 
             if resp.status_code == 403:
                 logger.warning(

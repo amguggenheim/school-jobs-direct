@@ -59,6 +59,8 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           ARTEMIS_WORKER_ID: gha-${{ github.run_id }}-${{ github.run_attempt }}
+          WAYBACK_S3_ACCESS: ${{ secrets.WAYBACK_S3_ACCESS }}
+          WAYBACK_S3_SECRET: ${{ secrets.WAYBACK_S3_SECRET }}
         run: |
           # Sanity check secret is set
           if [ -z "$DATABASE_URL" ]; then
