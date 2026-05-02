@@ -1231,6 +1231,32 @@ def analysis_top_of_scale(
                     v = lane_d_to_val[ln].get(d)
                     row.append(_fmt_money(v) if v is not None else "—")
                 table.append(row)
+        else:
+            # Single-lane via the multi-lane path (lanes=["MA"]). Build
+            # ranked table + bar chart for that one lane. Without this
+            # block the return below references unbound `table`/`chart`
+            # → NameError → 500.
+            valid_single = [(d, v) for d, v in lane_d_to_val[primary_lane].items() if v is not None]
+            valid_single_sorted = sorted(valid_single, key=lambda r: -r[1])
+            table = [["Rank", "District", f"Max salary on {primary_lane}"]]
+            labels, values, highlight_idx = [], [], None
+            for i, (d, v) in enumerate(valid_single_sorted):
+                marker = " ★" if d == district else ""
+                table.append([str(i + 1), d + marker, _fmt_money(v)])
+                labels.append(d)
+                values.append(float(v))
+                if d == district:
+                    highlight_idx = i
+            for d, v in lane_d_to_val[primary_lane].items():
+                if v is None:
+                    table.append(["—", d, "no data"])
+            chart = {
+                "type": "bar",
+                "labels": labels,
+                "values": values,
+                "highlight_index": highlight_idx,
+                "y_label": f"Max salary on {primary_lane} ($)",
+            }
 
         valid = [(d, v) for d, v in lane_d_to_val[primary_lane].items() if v is not None]
         valid_sorted = sorted(valid, key=lambda r: -r[1])
