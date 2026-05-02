@@ -229,6 +229,7 @@
             <button onclick="_switchTrendsTab('salary-reports')" class="trends-subtab" id="subtab-salary-reports" style="padding:10px 20px;font-size:13px;font-weight:600;color:#8c7a64;background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-2px;cursor:pointer;">Salary Reports</button>
             <button onclick="_switchTrendsTab('job-market')" class="trends-subtab" id="subtab-job-market" style="padding:10px 20px;font-size:13px;font-weight:600;color:#8c7a64;background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-2px;cursor:pointer;">Job Market</button>
             <button onclick="_switchTrendsTab('job-reports')" class="trends-subtab" id="subtab-job-reports" style="padding:10px 20px;font-size:13px;font-weight:600;color:#8c7a64;background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-2px;cursor:pointer;">Job Reports</button>
+            <button onclick="_switchTrendsTab('comp-lab')" class="trends-subtab" id="subtab-comp-lab" style="padding:10px 20px;font-size:13px;font-weight:600;color:#8c7a64;background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-2px;cursor:pointer;">Comp Lab</button>
           </div>
 
           <!-- ═══════════════════════════════════════════ -->
@@ -559,6 +560,13 @@
           <div id="custom-jobs-results" style="display:none;background:#faf8f5;border:1px solid #d6cbbf;border-radius:10px;padding:20px;margin-bottom:20px;margin-top:12px;"></div>
 
           </div><!-- end sub-tab job-reports -->
+
+          <!-- ═══════════════════════════════════════════ -->
+          <!-- SUB-TAB 5: COMP LAB                        -->
+          <!-- ═══════════════════════════════════════════ -->
+          <div id="trends-sub-comp-lab" style="display:none;">
+            <div id="comp-lab-container"></div>
+          </div><!-- end sub-tab comp-lab -->
 
         </div>
       </div>
@@ -1345,5 +1353,6 @@
   <script src="/static/admin_core.js?v={{ sv }}"></script>
   <script src="/static/admin_salary.js?v={{ sv }}"></script>
   <script src="/static/admin_artemis.js?v={{ sv }}"></script>
+  <script src="/static/admin_comp_lab.js?v={{ sv }}"></script>
 </body>
 </html>

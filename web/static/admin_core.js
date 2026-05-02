@@ -2997,7 +2997,7 @@ function _renderCalibReport(r) {
 
 // ── Trends sub-tab switching ──────────────────────────────────────────────
 function _switchTrendsTab(name) {
-  const tabs = ['salary-trends', 'salary-reports', 'job-market', 'job-reports'];
+  const tabs = ['salary-trends', 'salary-reports', 'job-market', 'job-reports', 'comp-lab'];
   tabs.forEach(t => {
     const panel = document.getElementById('trends-sub-' + t);
     const btn = document.getElementById('subtab-' + t);
@@ -3007,6 +3007,11 @@ function _switchTrendsTab(name) {
       btn.style.borderBottomColor = t === name ? '#3a5a78' : 'transparent';
     }
   });
+  // Lazy-init Comp Lab on first visit
+  if (name === 'comp-lab' && typeof window.renderCompLab === 'function') {
+    const el = document.getElementById('comp-lab-container');
+    if (el) window.renderCompLab(el);
+  }
 }
 window._switchTrendsTab = _switchTrendsTab;
 
