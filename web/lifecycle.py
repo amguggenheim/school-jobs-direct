@@ -630,6 +630,32 @@ def _configure_scheduler() -> None:
     scheduler.add_job(_job_tracker.purge_old, "interval", hours=6, args=[48], id="purge_job_tracking")
     scheduler.add_job(auto_repair_probe, "cron", hour=3, minute=0, id="auto_repair_probe")
 
+    # Wayback queue drain (Tier 2, 2026-05-01) — every 5 min, claim up
+    # to 8 jobs from the wayback_queue and run their CDX fetches. Self-
+    # perpetuating so the user doesn't need to keep their laptop open
+    # to poll the /drain endpoint. 8-jobs-per-tick keeps each invocation
+    # under ~10 min so we don't starve other APScheduler jobs.
+    def _run_wayback_queue_drain():
+        try:
+            # Light sweep first: release abandoned in-progress + cooldown
+            try:
+                _db.reclaim_abandoned_wayback_jobs(stale_hours=1)
+                _db.requeue_throttled_jobs(cooldown_minutes=240)
+            except Exception:
+                pass
+            # Then process up to 8 jobs in this tick
+            from scripts.wayback_worker import run as _worker_run
+            _worker_run(max_jobs=8, continuous=False)
+        except Exception as exc:
+            logger.exception("wayback_queue_drain tick failed: %s", exc)
+    scheduler.add_job(
+        _run_wayback_queue_drain, "interval",
+        minutes=5,
+        id="wayback_queue_drain",
+        max_instances=1,  # never two ticks running concurrently
+        coalesce=True,    # if a tick is missed, only run one
+    )
+
     # Zombie job sweep — daily at 03:30 UTC. Marks jobs is_active=FALSE
     # when their effective posted date is older than 90 days, regardless
     # of whether scrapers still see them. Without this, a posting a
