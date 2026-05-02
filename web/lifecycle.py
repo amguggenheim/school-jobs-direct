@@ -637,23 +637,29 @@ def _configure_scheduler() -> None:
     # under ~10 min so we don't starve other APScheduler jobs.
     def _run_wayback_queue_drain():
         try:
-            # Light sweep first: release abandoned in-progress + cooldown
+            # Light sweep first: release abandoned in-progress + cooldown.
+            # 60-min throttle cooldown — empirically Wayback clears
+            # residential IPs in ~30-60 min, not the conservative 4 hr.
             try:
                 _db.reclaim_abandoned_wayback_jobs(stale_hours=1)
-                _db.requeue_throttled_jobs(cooldown_minutes=240)
+                _db.requeue_throttled_jobs(cooldown_minutes=60)
             except Exception:
                 pass
-            # Then process up to 8 jobs in this tick
+            # Process up to 3 jobs per tick. Lowered from 8 after the
+            # 2026-05-01 incident: Render IP got 403'd in batch when
+            # we ran 8 jobs / 5 min × 12 = 96/hr. Wayback's threshold
+            # for anon CDX is closer to 15-20/hr per IP. 3 jobs / 10 min
+            # = 18/hr stays under that.
             from scripts.wayback_worker import run as _worker_run
-            _worker_run(max_jobs=8, continuous=False)
+            _worker_run(max_jobs=3, continuous=False)
         except Exception as exc:
             logger.exception("wayback_queue_drain tick failed: %s", exc)
     scheduler.add_job(
         _run_wayback_queue_drain, "interval",
-        minutes=5,
+        minutes=10,        # was 5 — politer cadence
         id="wayback_queue_drain",
-        max_instances=1,  # never two ticks running concurrently
-        coalesce=True,    # if a tick is missed, only run one
+        max_instances=1,   # never two ticks running concurrently
+        coalesce=True,     # if a tick is missed, only run one
     )
 
     # Wayback → wizard staging (Tier 2, 2026-05-01) — runs every 15 min,
