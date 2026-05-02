@@ -90,6 +90,38 @@ def _is_present(v) -> bool:
     return bool(v) and str(v).strip() != ""
 
 
+def _name_variants(name: str) -> list[str]:
+    """Return likely name variants used across districts/salary_rules tables.
+
+    Drift happens because the districts table tends to use full formal
+    names ("Boulder Valley School District") while salary_rules tends to
+    use short forms ("Boulder Valley SD"). Try a curated set of
+    transformations so the coverage metric finds the same district under
+    either spelling.
+    """
+    if not name:
+        return []
+    variants = {name}
+    # School District ↔ SD ↔ Schools
+    swaps = [
+        (" School District", " SD"),
+        (" School District", " Schools"),
+        (" Schools", " School District"),
+        (" Schools", ""),
+        (" SD", " School District"),
+        (" SD", " Schools"),
+        (" SD", ""),
+    ]
+    for a, b in swaps:
+        if a in name:
+            variants.add(name.replace(a, b))
+    # Trim common trailing tokens
+    for tail in (" District", " Public Schools"):
+        if name.endswith(tail):
+            variants.add(name[: -len(tail)])
+    return [v.strip() for v in variants if v.strip()]
+
+
 def compute_district_coverage(db, district_row: dict) -> DistrictCoverage:
     """Compute the tier achieved by one district + diagnostic flags.
 
@@ -117,17 +149,29 @@ def compute_district_coverage(db, district_row: dict) -> DistrictCoverage:
         cov.blockers.append("L0: missing website_url or inactive")
         return cov
 
-    # ── Pull salary state ──────────────────────────────────────────────
+    # ── Pull salary state — try every likely name variant ──────────────
+    # The districts table and salary_rules table drift in naming
+    # convention ("Boulder Valley School District" vs "Boulder Valley SD"),
+    # so a literal join misses ~10 CO districts that actually have data.
+    # Until district_aliases is fully reconciled, try variants in-memory.
+    variants = _name_variants(name)
+    salary_match_name = name
+    rules_rows: list = []
     try:
         with db._cursor() as cur:
-            cur.execute(
-                """SELECT school_year, status, source_url, cba_pdf_key,
-                          COALESCE(extra_rules->>'cba_pdf_key', '') AS extra_cba
-                     FROM salary_rules
-                    WHERE district_name = %s""",
-                (name,),
-            )
-            rules_rows = cur.fetchall()
+            for variant in variants:
+                cur.execute(
+                    """SELECT school_year, status, source_url, cba_pdf_key,
+                              COALESCE(extra_rules->>'cba_pdf_key', '') AS extra_cba
+                         FROM salary_rules
+                        WHERE district_name = %s""",
+                    (variant,),
+                )
+                fetched = cur.fetchall()
+                if fetched:
+                    rules_rows = fetched
+                    salary_match_name = variant
+                    break
     except Exception as exc:
         logger.warning("coverage_metric: salary_rules query failed for %s: %s",
                        name, exc)
@@ -164,12 +208,14 @@ def compute_district_coverage(db, district_row: dict) -> DistrictCoverage:
         # Don't early-return — L3 is independent of L2
 
     # ── L3: calculator works (schedule rows present) ───────────────────
+    # Use the same matched name found in salary_rules — keeps district→
+    # salary lookup consistent across name-drift cases.
     try:
         with db._cursor() as cur:
             cur.execute(
                 """SELECT COUNT(DISTINCT school_year) FROM salary_schedules
                     WHERE district_name = %s""",
-                (name,),
+                (salary_match_name,),
             )
             row = cur.fetchone()
             historical_count = int(row[0] if row else 0)
