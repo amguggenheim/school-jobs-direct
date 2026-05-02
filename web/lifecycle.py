@@ -656,6 +656,102 @@ def _configure_scheduler() -> None:
         coalesce=True,    # if a tick is missed, only run one
     )
 
+    # Wayback → wizard staging (Tier 2, 2026-05-01) — runs every 15 min,
+    # picks up to 2 high-confidence CO candidates from wayback_queue and
+    # auto-stages them: download → content-verify → Gemini extract →
+    # wizard import (status='staged', not active). Closes the loop so
+    # the drain isn't just data sitting in candidates_json — it lands
+    # in the admin's review queue. 2-per-tick keeps Gemini cost bounded
+    # and doesn't starve other APScheduler jobs.
+    def _run_wayback_stager():
+        try:
+            from scripts.wayback_stager import stage_next
+            results = stage_next(_db, max_pdfs=2)
+            if results:
+                logger.info("wayback_stager tick: %s", results)
+        except Exception as exc:
+            logger.exception("wayback_stager tick failed: %s", exc)
+    scheduler.add_job(
+        _run_wayback_stager, "interval",
+        minutes=15,
+        id="wayback_stager",
+        max_instances=1,
+        coalesce=True,
+    )
+
+    # Hourly progress report → Slack (Tier 2, 2026-05-01).
+    # While the queue is grinding overnight, post a single summary every
+    # hour with: queue state, top hits in the last hour, staged this hour,
+    # cumulative staged. Sized to fit one Slack message and not produce
+    # noise when there's no progress.
+    def _run_wayback_progress_report():
+        try:
+            from utils.slack import notify
+            with _db._cursor() as cur:
+                # Queue status snapshot
+                cur.execute(
+                    "SELECT status, COUNT(*) FROM wayback_queue GROUP BY status"
+                )
+                status_counts = {r[0]: int(r[1]) for r in cur.fetchall()}
+                # Hits in last 60 min — district + year + count
+                cur.execute(
+                    """SELECT district, target_year, candidate_count
+                         FROM wayback_queue
+                        WHERE status='done' AND completed_at > NOW() - INTERVAL '60 minutes'
+                          AND candidate_count > 0
+                        ORDER BY candidate_count DESC LIMIT 5"""
+                )
+                top_recent = cur.fetchall()
+                # Staged in last 60 min
+                cur.execute(
+                    """SELECT district, target_year, staging_result
+                         FROM wayback_queue
+                        WHERE staged_at > NOW() - INTERVAL '60 minutes'
+                          AND staging_result LIKE 'staged:%'
+                        ORDER BY staged_at DESC"""
+                )
+                staged_recent = cur.fetchall()
+                # Cumulative staged
+                cur.execute(
+                    "SELECT COUNT(*) FROM wayback_queue WHERE staging_result LIKE 'staged:%'"
+                )
+                staged_total = int(cur.fetchone()[0])
+
+            lines = [":hourglass: *Wayback drain progress*"]
+            queue_str = "  ".join(
+                f"{k}={v}"
+                for k, v in sorted(status_counts.items())
+            ) or "(empty)"
+            lines.append(f"Queue: {queue_str}")
+            if top_recent:
+                lines.append("Top hits last hr:")
+                for d, y, c in top_recent:
+                    lines.append(f"  • {d} {y} — {c} cands")
+            if staged_recent:
+                lines.append(f"Staged this hr: {len(staged_recent)}")
+                for d, y, _r in staged_recent[:5]:
+                    lines.append(f"  ✓ {d} {y}")
+            else:
+                lines.append("Staged this hr: 0")
+            lines.append(f"Total staged so far: {staged_total}")
+
+            # Skip the report when the queue is fully drained AND no recent
+            # activity — avoids hourly empty pings forever.
+            pending = status_counts.get("pending", 0) + status_counts.get("in_progress", 0)
+            if pending == 0 and not top_recent and not staged_recent:
+                return  # quiet idle
+
+            notify("\n".join(lines))
+        except Exception as exc:
+            logger.exception("wayback progress report failed: %s", exc)
+    scheduler.add_job(
+        _run_wayback_progress_report, "interval",
+        minutes=60,
+        id="wayback_progress_report",
+        max_instances=1,
+        coalesce=True,
+    )
+
     # Zombie job sweep — daily at 03:30 UTC. Marks jobs is_active=FALSE
     # when their effective posted date is older than 90 days, regardless
     # of whether scrapers still see them. Without this, a posting a
