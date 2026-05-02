@@ -1,0 +1,87 @@
+name: Wayback queue drain
+
+# Distributed Wayback worker — runs from GitHub Actions' Azure IP pool,
+# parallel to Render's drain. Together they roughly 2-3× the effective
+# drain rate by spreading load across different IP ranges (Wayback
+# throttles by IP/subnet, so two non-overlapping IPs is real diversity).
+#
+# Note: GH Actions runners run on Azure CIDR ranges that are heavily
+# scrutinized by Wayback. Expect ~30-50% throttle rate per run, but
+# the worker handles that gracefully (marks throttled, requeues later).
+#
+# Required secrets (one-time setup):
+#   DATABASE_URL  — same Postgres URL the Render service uses
+#
+# Add via:  gh secret set DATABASE_URL --body "<your DATABASE_URL>"
+
+on:
+  schedule:
+    # Every 20 min; runs ~3 times per hour. Each invocation processes
+    # up to 5 jobs (~5-10 min wall time) so we stay well under GitHub
+    # Actions' 6-hour-per-job limit and the 2,000 free minutes/month
+    # quota (private repos).
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+    # Manual trigger for ad-hoc backlog drain
+    inputs:
+      max_jobs:
+        description: 'Max jobs to claim this run'
+        required: false
+        default: '5'
+
+concurrency:
+  # Don't pile up parallel runs — one worker on this runner type is enough.
+  # Cancel queued runs if a new schedule fires before the old one finishes.
+  group: wayback-drain
+  cancel-in-progress: false
+
+jobs:
+  drain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install minimal deps
+        run: |
+          # Just enough to run the worker — skip Playwright/poppler/tesseract
+          # since wayback_worker only needs requests + psycopg2 + the wayback
+          # scraper module (which uses urllib + requests).
+          pip install --no-cache-dir psycopg2-binary requests beautifulsoup4
+
+      - name: Drain queue
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ARTEMIS_WORKER_ID: gha-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          # Sanity check secret is set
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::DATABASE_URL secret not set. Run 'gh secret set DATABASE_URL'."
+            exit 1
+          fi
+          MAX_JOBS="${{ github.event.inputs.max_jobs || '5' }}"
+          echo "Worker ID: $ARTEMIS_WORKER_ID"
+          echo "Draining up to $MAX_JOBS jobs..."
+          python -m scripts.wayback_worker --max-jobs "$MAX_JOBS"
+
+      - name: Report final queue status
+        if: always()
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          python -c "
+          import os, psycopg2
+          conn = psycopg2.connect(os.environ['DATABASE_URL'])
+          cur = conn.cursor()
+          cur.execute('SELECT status, COUNT(*) FROM wayback_queue GROUP BY status ORDER BY 1')
+          print('Queue status:')
+          for s, c in cur.fetchall():
+              print(f'  {s:<14} {c}')
+          conn.close()
+          "
