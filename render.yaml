@@ -5,7 +5,11 @@ databases:
     user: schooljobs
 
 services:
-  # ── Production ──────────────────────────────────────────────
+  # ── Production (web) ─────────────────────────────────────────
+  # HTTP-only. SCHEDULER_ROLE=web disables the in-process APScheduler
+  # so a slow scrape can't cause user-facing 502s on this single small
+  # instance. All cron / queue work runs on the `school-jobs-worker`
+  # service below.
   - type: web
     name: school-jobs-direct
     runtime: docker
@@ -33,13 +37,56 @@ services:
         sync: false
       - key: KOFI_PAGE_ID
         sync: false
+      # Web stays HTTP-only — no scheduler jobs. Worker service runs them.
+      - key: SCHEDULER_ROLE
+        value: "web"
+      # RUN_SCRAPER kept for backwards-compat. With SCHEDULER_ROLE=web,
+      # the web process never starts the scheduler regardless of this flag.
+      - key: RUN_SCRAPER
+        value: "false"
+
+  # ── Production (worker) ──────────────────────────────────────
+  # Background-only Render worker. Runs APScheduler with all cron jobs:
+  # scrape (lightweight + heavyweight), Wayback queue drain, Wayback
+  # stager, email cron, weekly LLM monitors, zombie sweep, etc.
+  # Crashes here do NOT take down the web service.
+  - type: worker
+    name: school-jobs-worker
+    runtime: docker
+    plan: starter
+    dockerCommand: python -m scripts.run_scheduler
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: schooljobs-db
+          property: connectionString
+      - key: BASE_URL
+        value: "https://oneboardk12.com"
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_API_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: GMAIL_ADDRESS
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false
+      - key: SCHEDULER_ROLE
+        value: "worker"
       - key: RUN_SCRAPER
         value: "true"
       - key: SCRAPE_TIMES
         value: "04:00,20:00"
+      # Set WAYBACK_DISABLED=true here (not on web) to pause Wayback
+      # queue work without touching the web service config.
 
-  # ── Staging ─────────────────────────────────────────────────
-  # DATABASE_URL set manually in Render dashboard (create a separate free DB first)
+  # ── Staging ──────────────────────────────────────────────────
+  # DATABASE_URL set manually in Render dashboard (create a separate free DB first).
+  # Staging keeps the legacy single-process layout — SCHEDULER_ROLE=both — so
+  # one deploy runs the whole stack for QA. No separate worker needed.
   - type: web
     name: school-jobs-staging
     runtime: docker
@@ -61,5 +108,7 @@ services:
         sync: false
       - key: GOOGLE_API_KEY
         sync: false
+      - key: SCHEDULER_ROLE
+        value: "both"
       - key: RUN_SCRAPER
         value: "false"

@@ -569,363 +569,42 @@ def _start_heartbeat_watcher() -> None:
 
 
 def _configure_scheduler() -> None:
-    """Set up APScheduler with scrape cron, email cron, and maintenance jobs."""
+    """Set up APScheduler with scrape cron, email cron, and maintenance jobs.
+
+    Job-registration logic now lives in `web.services.scheduler_jobs.register_jobs`
+    so the standalone worker entrypoint (scripts/run_scheduler.py) can reuse it.
+    `SCHEDULER_ROLE=web` makes this a no-op (no scheduler, no jobs) — the
+    web service stays HTTP-only in that mode.
+    """
     from apscheduler.schedulers.background import BackgroundScheduler
+    from web.services.scheduler_jobs import (
+        get_role as _get_role,
+        register_jobs as _register_jobs,
+    )
 
     global _scheduler
-    scrape_times_raw = os.environ.get("SCRAPE_TIMES", "") or os.environ.get("SCRAPE_TIME", "08:00")
-    scrape_entries = [t.strip() for t in scrape_times_raw.split(",") if t.strip()]
-    if not scrape_entries:
-        scrape_entries = ["08:00"]
+
+    role = _get_role()
+    if role == "web":
+        # HTTP-only mode — leave _scheduler = None and don't even spin up
+        # a BackgroundScheduler. Saves memory + thread.
+        logger.info("SCHEDULER_ROLE=web — web process is HTTP-only; no scheduler.")
+        return
 
     _scheduler = BackgroundScheduler()
-    scheduler = _scheduler
-    # Schedule lightweight (HTTP) scrapers at configured times
-    for idx, entry in enumerate(scrape_entries):
-        try:
-            hour, minute = (int(part) for part in entry.split(":"))
-        except ValueError:
-            logger.warning("Invalid scrape time '%s'; skipping.", entry)
-            continue
-        scheduler.add_job(
-            run_scrape, "cron", hour=hour, minute=minute,
-            kwargs={"lightweight_only": True},
-            id=f"scrape_light_{idx}",
-        )
-        logger.info("Scheduled lightweight scrape at %02d:%02d UTC.", hour, minute)
-
-    # Schedule heavyweight (Playwright) scrapers offset by 2 hours
-    for idx, entry in enumerate(scrape_entries):
-        try:
-            hour, minute = (int(part) for part in entry.split(":"))
-        except ValueError:
-            continue
-        hw_hour = (hour + 2) % 24
-        scheduler.add_job(
-            run_scrape, "cron", hour=hw_hour, minute=minute,
-            kwargs={"heavyweight_only": True},
-            id=f"scrape_heavy_{idx}",
-        )
-        logger.info("Scheduled heavyweight scrape at %02d:%02d UTC.", hw_hour, minute)
-
-    # Brevo suppression sync — daily at 04:30 UTC, before the 07:00
-    # admin stats email so reach numbers reflect any newly-suppressed
-    # bounces/unsubscribes/spam complaints. No-op if BREVO_API_KEY unset.
-    def _run_brevo_suppression_sync():
-        try:
-            from scripts.brevo_suppression_sync import sync_suppressions
-            sync_suppressions(_db)
-        except Exception as exc:
-            logger.error("brevo_suppression_sync failed: %s", exc)
-    scheduler.add_job(
-        _run_brevo_suppression_sync, "cron",
-        hour=4, minute=30, id="brevo_suppression_sync",
+    _register_jobs(
+        db=_db,
+        scheduler=_scheduler,
+        run_scrape=run_scrape,
+        job_tracker=_job_tracker,
+        heartbeat_tick=_heartbeat_tick,
+        pool_monitor_tick=_pool_monitor_tick,
+        auto_repair_probe=auto_repair_probe,
+        role=role,
     )
-
-    scheduler.add_job(send_daily_stats_email, "cron", hour=7, minute=0, id="daily_stats")
-    scheduler.add_job(send_subscriber_emails, "cron", hour=8, minute=30, id="daily_subscriber_emails")
-    # Personal Slack job alerts: 8 AM + 4 PM Mountain = 14:00 + 22:00 UTC
-    scheduler.add_job(_send_personal_slack_alerts, "cron", hour=14, minute=0, id="slack_alerts_morning")
-    scheduler.add_job(_send_personal_slack_alerts, "cron", hour=22, minute=0, id="slack_alerts_afternoon")
-    scheduler.add_job(_job_tracker.purge_old, "interval", hours=6, args=[48], id="purge_job_tracking")
-    scheduler.add_job(auto_repair_probe, "cron", hour=3, minute=0, id="auto_repair_probe")
-
-    # Wayback work can be paused entirely with WAYBACK_DISABLED=true on
-    # Render — useful when the single-worker instance is OOM-cycling and
-    # the wayback drain + stager + progress report are pulling memory
-    # away from web requests. Skipping all three add_job calls keeps the
-    # scheduler clean (no job to disable later).
-    _wayback_disabled = os.environ.get("WAYBACK_DISABLED", "").lower() in ("true", "1", "yes")
-    if _wayback_disabled:
-        logger.warning(
-            "WAYBACK_DISABLED env var set — skipping wayback_queue_drain, "
-            "wayback_stager, and wayback_progress_report APScheduler jobs."
-        )
-
-    # Wayback queue drain (Tier 2, 2026-05-01) — every 5 min, claim up
-    # to 8 jobs from the wayback_queue and run their CDX fetches. Self-
-    # perpetuating so the user doesn't need to keep their laptop open
-    # to poll the /drain endpoint. 8-jobs-per-tick keeps each invocation
-    # under ~10 min so we don't starve other APScheduler jobs.
-    def _run_wayback_queue_drain():
-        try:
-            # Light sweep first: release abandoned in-progress + cooldown.
-            # 60-min throttle cooldown — empirically Wayback clears
-            # residential IPs in ~30-60 min, not the conservative 4 hr.
-            try:
-                _db.reclaim_abandoned_wayback_jobs(stale_hours=1)
-                _db.requeue_throttled_jobs(cooldown_minutes=60)
-            except Exception:
-                pass
-            # Process up to 3 jobs per tick. Lowered from 8 after the
-            # 2026-05-01 incident: Render IP got 403'd in batch when
-            # we ran 8 jobs / 5 min × 12 = 96/hr. Wayback's threshold
-            # for anon CDX is closer to 15-20/hr per IP. 3 jobs / 10 min
-            # = 18/hr stays under that.
-            from scripts.wayback_worker import run as _worker_run
-            _worker_run(max_jobs=3, continuous=False)
-        except Exception as exc:
-            logger.exception("wayback_queue_drain tick failed: %s", exc)
-    if not _wayback_disabled:
-        scheduler.add_job(
-            _run_wayback_queue_drain, "interval",
-            minutes=10,        # was 5 — politer cadence
-            id="wayback_queue_drain",
-            max_instances=1,   # never two ticks running concurrently
-            coalesce=True,     # if a tick is missed, only run one
-        )
-
-    # Wayback → wizard staging (Tier 2, 2026-05-01) — runs every 15 min,
-    # picks up to 2 high-confidence CO candidates from wayback_queue and
-    # auto-stages them: download → content-verify → Gemini extract →
-    # wizard import (status='staged', not active). Closes the loop so
-    # the drain isn't just data sitting in candidates_json — it lands
-    # in the admin's review queue. 2-per-tick keeps Gemini cost bounded
-    # and doesn't starve other APScheduler jobs.
-    def _run_wayback_stager():
-        try:
-            from scripts.wayback_stager import stage_next
-            results = stage_next(_db, max_pdfs=2)
-            if results:
-                logger.info("wayback_stager tick: %s", results)
-        except Exception as exc:
-            logger.exception("wayback_stager tick failed: %s", exc)
-    if not _wayback_disabled:
-        scheduler.add_job(
-            _run_wayback_stager, "interval",
-            minutes=15,
-            id="wayback_stager",
-            max_instances=1,
-            coalesce=True,
-        )
-
-    # Hourly progress report → Slack (Tier 2, 2026-05-01).
-    # While the queue is grinding overnight, post a single summary every
-    # hour with: queue state, top hits in the last hour, staged this hour,
-    # cumulative staged. Sized to fit one Slack message and not produce
-    # noise when there's no progress.
-    def _run_wayback_progress_report():
-        try:
-            from utils.slack import notify
-            with _db._cursor() as cur:
-                # Queue status snapshot
-                cur.execute(
-                    "SELECT status, COUNT(*) FROM wayback_queue GROUP BY status"
-                )
-                status_counts = {r[0]: int(r[1]) for r in cur.fetchall()}
-                # Hits in last 60 min — district + year + count
-                cur.execute(
-                    """SELECT district, target_year, candidate_count
-                         FROM wayback_queue
-                        WHERE status='done' AND completed_at > NOW() - INTERVAL '60 minutes'
-                          AND candidate_count > 0
-                        ORDER BY candidate_count DESC LIMIT 5"""
-                )
-                top_recent = cur.fetchall()
-                # Staged in last 60 min
-                cur.execute(
-                    """SELECT district, target_year, staging_result
-                         FROM wayback_queue
-                        WHERE staged_at > NOW() - INTERVAL '60 minutes'
-                          AND staging_result LIKE 'staged:%'
-                        ORDER BY staged_at DESC"""
-                )
-                staged_recent = cur.fetchall()
-                # Cumulative staged
-                cur.execute(
-                    "SELECT COUNT(*) FROM wayback_queue WHERE staging_result LIKE 'staged:%'"
-                )
-                staged_total = int(cur.fetchone()[0])
-
-            lines = [":hourglass: *Wayback drain progress*"]
-            queue_str = "  ".join(
-                f"{k}={v}"
-                for k, v in sorted(status_counts.items())
-            ) or "(empty)"
-            lines.append(f"Queue: {queue_str}")
-            if top_recent:
-                lines.append("Top hits last hr:")
-                for d, y, c in top_recent:
-                    lines.append(f"  • {d} {y} — {c} cands")
-            if staged_recent:
-                lines.append(f"Staged this hr: {len(staged_recent)}")
-                for d, y, _r in staged_recent[:5]:
-                    lines.append(f"  ✓ {d} {y}")
-            else:
-                lines.append("Staged this hr: 0")
-            lines.append(f"Total staged so far: {staged_total}")
-
-            # Skip the report when the queue is fully drained AND no recent
-            # activity — avoids hourly empty pings forever.
-            pending = status_counts.get("pending", 0) + status_counts.get("in_progress", 0)
-            if pending == 0 and not top_recent and not staged_recent:
-                return  # quiet idle
-
-            notify("\n".join(lines))
-        except Exception as exc:
-            logger.exception("wayback progress report failed: %s", exc)
-    if not _wayback_disabled:
-        scheduler.add_job(
-            _run_wayback_progress_report, "interval",
-            minutes=60,
-            id="wayback_progress_report",
-            max_instances=1,
-            coalesce=True,
-        )
-
-    # Zombie job sweep — daily at 03:30 UTC. Marks jobs is_active=FALSE
-    # when their effective posted date is older than 90 days, regardless
-    # of whether scrapers still see them. Without this, a posting a
-    # district forgot to take down (or one stuck behind a circuit-broken
-    # scraper) would stay on the public board forever as a "posted 18
-    # months ago" zombie.
-    #
-    # Two-tier alert:
-    #   recent ≥ 25  → likely posted_date parser regression (we scraped a
-    #                  job within 14 days and the sweep killed it). Page
-    #                  loudly because this points at a code bug.
-    #   total ≥ 250  → unusually large legitimate cleanup. Quieter alert,
-    #                  for visibility only. The 121-deactivation event on
-    #                  2026-04-29 was a one-time consequence of the
-    #                  relative-date parser fix landing — once those
-    #                  newly-parseable old strings flushed out the steady
-    #                  state should be far below 250/day.
-    def _run_zombie_sweep():
-        try:
-            result = _db.deactivate_zombie_jobs(days=90)
-            total = result.get("total", 0)
-            recent = result.get("recent", 0)
-            logger.info("Zombie sweep deactivated %d job(s) (recent=%d)", total, recent)
-            from utils.slack import notify
-            if recent >= 25:
-                notify(
-                    f":rotating_light: Zombie sweep killed {recent} job(s) "
-                    f"that were first seen in the last 14 days "
-                    f"(of {total} total). This usually means a posted_date "
-                    f"parser regression — check utils/dates.py and the recent "
-                    f"posted_date format diversity in jobs."
-                )
-            elif total >= 250:
-                notify(
-                    f":warning: Zombie sweep deactivated {total} jobs in one run "
-                    f"(threshold: 250). Recent-job kills: {recent}. "
-                    f"Likely legitimate cleanup but worth a glance."
-                )
-        except Exception as exc:
-            logger.exception("Zombie sweep failed: %s", exc)
-    scheduler.add_job(
-        _run_zombie_sweep, "cron",
-        hour=3, minute=30,
-        id="zombie_job_sweep",
-    )
-
-    # PDF vault integrity check — daily at 05:00 UTC, after the overnight
-    # scrapes / zombie sweep and before the 07:00 daily stats email. Walks
-    # every salary_history.pdf_key and salary_rules.cba_pdf_key, confirms
-    # the blob still exists in R2 (or the legacy BYTEA fallback), and
-    # Slacks if any references are orphaned. Catches deleted R2 objects
-    # and corrupted/empty BYTEA rows before an admin clicks the link.
-    def _run_pdf_vault_check():
-        try:
-            from scripts.pdf_vault_check import check_pdf_vault
-            summary = check_pdf_vault(_db)
-            logger.info("PDF vault check: %s", {k: v for k, v in summary.items() if k != "orphans"})
-        except Exception as exc:
-            logger.exception("PDF vault check failed: %s", exc)
-    scheduler.add_job(
-        _run_pdf_vault_check, "cron",
-        hour=5, minute=0,
-        id="pdf_vault_check",
-    )
-
-    scheduler.add_job(_heartbeat_tick, "interval", minutes=5, id="heartbeat")
-    scheduler.add_job(_pool_monitor_tick, "interval", minutes=5, id="pool_monitor")
-
-    # LLM categorization monitor — weekly QA pass on cached decisions.
-    # Mondays 06:00 UTC (Sunday 23:00 / 00:00 Mountain). One Gemini call,
-    # ~75 sampled titles, mismatches surface in /admin/review-queue.
-    def _run_llm_monitor():
-        try:
-            from scripts.llm_categorization_monitor import run_monitor
-            summary = run_monitor(_db)
-            logger.info("LLM categorization monitor: %s", summary)
-        except Exception as exc:
-            logger.exception("LLM categorization monitor failed: %s", exc)
-    scheduler.add_job(
-        _run_llm_monitor, "cron",
-        day_of_week="mon", hour=6, minute=0,
-        id="llm_categorization_monitor",
-    )
-
-    # Exclusion rollup coverage — weekly check that recently excluded
-    # jobs still map to named rollup buckets. Slacks an alert when
-    # coverage drops below 85% on a sample of >= 50 titles. Mondays
-    # 06:30 UTC, right after the LLM monitor.
-    def _run_exclusion_coverage():
-        try:
-            from scripts.exclusion_coverage_check import check_exclusion_coverage
-            summary = check_exclusion_coverage(_db)
-            logger.info("Exclusion rollup coverage: %s", summary)
-        except Exception as exc:
-            logger.exception("Exclusion rollup coverage check failed: %s", exc)
-    scheduler.add_job(
-        _run_exclusion_coverage, "cron",
-        day_of_week="mon", hour=6, minute=30,
-        id="exclusion_coverage_check",
-    )
-
-    # Uncertainty cluster flagger — weekly identification of systematic
-    # confusion patterns (signatures that the system is repeatedly
-    # uncertain about). Tuesdays 06:00 UTC, complements the Monday LLM
-    # monitor by surfacing structural rather than per-row issues.
-    def _run_cluster_flagger():
-        try:
-            from scripts.uncertainty_cluster_flagger import run_flagger
-            summary = run_flagger(_db)
-            logger.info("Uncertainty cluster flagger: %s", summary)
-        except Exception as exc:
-            logger.exception("Uncertainty cluster flagger failed: %s", exc)
-    scheduler.add_job(
-        _run_cluster_flagger, "cron",
-        day_of_week="tue", hour=6, minute=0,
-        id="uncertainty_cluster_flagger",
-    )
-
-    # Active board sweeper — weekly Gemini pass over every active job to
-    # spot anything currently on the public board that shouldn't be there
-    # (or is in the wrong category). Wednesdays 06:00 UTC, ~$1-2/year.
-    def _run_board_sweeper():
-        try:
-            from scripts.active_board_sweeper import run_sweeper
-            summary = run_sweeper(_db)
-            logger.info("Active board sweeper: %s", summary)
-        except Exception as exc:
-            logger.exception("Active board sweeper failed: %s", exc)
-    scheduler.add_job(
-        _run_board_sweeper, "cron",
-        day_of_week="wed", hour=6, minute=0,
-        id="active_board_sweeper",
-    )
-
-    # Baseline the heartbeat before the watcher thread starts so it doesn't
-    # trip immediately on boot while APScheduler is warming up.
-    _heartbeat_tick()
-
-    # Startup scrape — lightweight only (quick, no Chromium)
-    scheduler.add_job(
-        run_scrape,
-        "date",
-        run_date=datetime.now(timezone.utc) + timedelta(seconds=30),
-        kwargs={"lightweight_only": True},
-        id="startup_scrape",
-    )
-    scheduler.start()
+    _scheduler.start()
     _start_heartbeat_watcher()
-    logger.info(
-        "Background scraper scheduled: %d daily lightweight + %d daily heavyweight runs.",
-        len(scrape_entries), len(scrape_entries),
-        len(scrape_entries),
-    )
+    logger.info("Background scheduler started (role=%s).", role)
 
 
 async def startup_event() -> None:

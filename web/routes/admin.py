@@ -88,6 +88,55 @@ async def admin_scrape_page(request: Request):
 # Admin API endpoints
 # ---------------------------------------------------------------------------
 
+@router.get("/api/admin/worker-status")
+async def admin_worker_status(
+    request: Request,
+    _: None = Depends(require_admin),
+):
+    """Return scheduler-worker liveness from the scheduler_heartbeat table.
+
+    Healthy = last_seen within 3 minutes (worker writes every 60s, so
+    this gives 3 missed ticks of slack).
+    """
+    from datetime import datetime, timezone, timedelta
+
+    db = _get_db()
+
+    def _read():
+        last_worker = db.scheduler_heartbeat_get("worker")
+        last_both = db.scheduler_heartbeat_get("both")
+        # Prefer 'worker' role; fall back to 'both' for legacy/local-dev.
+        role = "worker" if last_worker is not None else ("both" if last_both is not None else None)
+        last_seen = last_worker or last_both
+        return role, last_seen
+
+    try:
+        role, last_seen = await run_in_threadpool(_read)
+    except Exception as exc:
+        logger.warning("worker-status read failed: %s", exc)
+        return JSONResponse(
+            {"worker": {"role": None, "last_seen": None, "healthy": False, "error": "db_read_failed"}},
+            status_code=200,
+        )
+
+    if last_seen is None:
+        return {"worker": {"role": None, "last_seen": None, "healthy": False}}
+
+    if last_seen.tzinfo is None:
+        last_seen = last_seen.replace(tzinfo=timezone.utc)
+
+    age = datetime.now(timezone.utc) - last_seen
+    healthy = age <= timedelta(minutes=3)
+    return {
+        "worker": {
+            "role": role,
+            "last_seen": last_seen.isoformat(),
+            "age_seconds": int(age.total_seconds()),
+            "healthy": healthy,
+        }
+    }
+
+
 @router.post("/api/admin/send-stats-email")
 async def admin_send_stats_email(
     request: Request,

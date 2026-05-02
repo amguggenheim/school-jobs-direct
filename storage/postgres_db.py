@@ -565,6 +565,18 @@ class PostgresDB:
             "ON wayback_queue (status, enqueued_at);"
         )
 
+        # Scheduler heartbeat — one row per scheduler role
+        # ('worker' / 'web' / 'both'). The worker process upserts last_seen
+        # every minute; the web admin dashboard reads it via
+        # /api/admin/worker-status to confirm the worker is alive.
+        # Added 2026-05-01 alongside the web/worker process split.
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS scheduler_heartbeat (
+                role      TEXT PRIMARY KEY,
+                last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+        """)
+
         # bargaining_unit_type: forward-compat for charters + non-union districts.
         # Values:
         #   ''           — unset / unknown (default for current districts)
@@ -2234,6 +2246,27 @@ class PostgresDB:
         sql = "UPDATE districts SET url = %s WHERE name = %s;"
         with self._cursor() as cur:
             cur.execute(sql, (new_url, name))
+
+    # ------------------------------------------------------------------
+    # Scheduler heartbeat — see scheduler_heartbeat table.
+    # ------------------------------------------------------------------
+    def scheduler_heartbeat_update(self, role: str) -> None:
+        """Upsert NOW() into scheduler_heartbeat for the given role."""
+        sql = """
+            INSERT INTO scheduler_heartbeat (role, last_seen)
+            VALUES (%s, NOW())
+            ON CONFLICT (role) DO UPDATE SET last_seen = NOW();
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (role,))
+
+    def scheduler_heartbeat_get(self, role: str):
+        """Return the last_seen timestamp for the given role, or None."""
+        sql = "SELECT last_seen FROM scheduler_heartbeat WHERE role = %s;"
+        with self._cursor() as cur:
+            cur.execute(sql, (role,))
+            row = cur.fetchone()
+        return row[0] if row else None
 
     def set_district_active(self, name: str, active: bool) -> None:
         """Set a district's active status."""
