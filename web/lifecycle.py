@@ -630,6 +630,18 @@ def _configure_scheduler() -> None:
     scheduler.add_job(_job_tracker.purge_old, "interval", hours=6, args=[48], id="purge_job_tracking")
     scheduler.add_job(auto_repair_probe, "cron", hour=3, minute=0, id="auto_repair_probe")
 
+    # Wayback work can be paused entirely with WAYBACK_DISABLED=true on
+    # Render — useful when the single-worker instance is OOM-cycling and
+    # the wayback drain + stager + progress report are pulling memory
+    # away from web requests. Skipping all three add_job calls keeps the
+    # scheduler clean (no job to disable later).
+    _wayback_disabled = os.environ.get("WAYBACK_DISABLED", "").lower() in ("true", "1", "yes")
+    if _wayback_disabled:
+        logger.warning(
+            "WAYBACK_DISABLED env var set — skipping wayback_queue_drain, "
+            "wayback_stager, and wayback_progress_report APScheduler jobs."
+        )
+
     # Wayback queue drain (Tier 2, 2026-05-01) — every 5 min, claim up
     # to 8 jobs from the wayback_queue and run their CDX fetches. Self-
     # perpetuating so the user doesn't need to keep their laptop open
@@ -654,13 +666,14 @@ def _configure_scheduler() -> None:
             _worker_run(max_jobs=3, continuous=False)
         except Exception as exc:
             logger.exception("wayback_queue_drain tick failed: %s", exc)
-    scheduler.add_job(
-        _run_wayback_queue_drain, "interval",
-        minutes=10,        # was 5 — politer cadence
-        id="wayback_queue_drain",
-        max_instances=1,   # never two ticks running concurrently
-        coalesce=True,     # if a tick is missed, only run one
-    )
+    if not _wayback_disabled:
+        scheduler.add_job(
+            _run_wayback_queue_drain, "interval",
+            minutes=10,        # was 5 — politer cadence
+            id="wayback_queue_drain",
+            max_instances=1,   # never two ticks running concurrently
+            coalesce=True,     # if a tick is missed, only run one
+        )
 
     # Wayback → wizard staging (Tier 2, 2026-05-01) — runs every 15 min,
     # picks up to 2 high-confidence CO candidates from wayback_queue and
@@ -677,13 +690,14 @@ def _configure_scheduler() -> None:
                 logger.info("wayback_stager tick: %s", results)
         except Exception as exc:
             logger.exception("wayback_stager tick failed: %s", exc)
-    scheduler.add_job(
-        _run_wayback_stager, "interval",
-        minutes=15,
-        id="wayback_stager",
-        max_instances=1,
-        coalesce=True,
-    )
+    if not _wayback_disabled:
+        scheduler.add_job(
+            _run_wayback_stager, "interval",
+            minutes=15,
+            id="wayback_stager",
+            max_instances=1,
+            coalesce=True,
+        )
 
     # Hourly progress report → Slack (Tier 2, 2026-05-01).
     # While the queue is grinding overnight, post a single summary every
@@ -750,13 +764,14 @@ def _configure_scheduler() -> None:
             notify("\n".join(lines))
         except Exception as exc:
             logger.exception("wayback progress report failed: %s", exc)
-    scheduler.add_job(
-        _run_wayback_progress_report, "interval",
-        minutes=60,
-        id="wayback_progress_report",
-        max_instances=1,
-        coalesce=True,
-    )
+    if not _wayback_disabled:
+        scheduler.add_job(
+            _run_wayback_progress_report, "interval",
+            minutes=60,
+            id="wayback_progress_report",
+            max_instances=1,
+            coalesce=True,
+        )
 
     # Zombie job sweep — daily at 03:30 UTC. Marks jobs is_active=FALSE
     # when their effective posted date is older than 90 days, regardless

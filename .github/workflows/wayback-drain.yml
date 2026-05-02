@@ -15,19 +15,18 @@ name: Wayback queue drain
 # Add via:  gh secret set DATABASE_URL --body "<your DATABASE_URL>"
 
 on:
-  schedule:
-    # Every 20 min; runs ~3 times per hour. Each invocation processes
-    # up to 5 jobs (~5-10 min wall time) so we stay well under GitHub
-    # Actions' 6-hour-per-job limit and the 2,000 free minutes/month
-    # quota (private repos).
-    - cron: '*/20 * * * *'
+  # Cron disabled 2026-05-02 — the parallel GH Actions worker was
+  # failing every cycle (15-min timeout exceeded on heavy CDX queries
+  # even with auth keys + 12-month window). Manual trigger preserved
+  # so we can resume on-demand once the queue is healthier.
+  # schedule:
+  #   - cron: '*/20 * * * *'
   workflow_dispatch:
-    # Manual trigger for ad-hoc backlog drain
     inputs:
       max_jobs:
         description: 'Max jobs to claim this run'
         required: false
-        default: '5'
+        default: '2'
 
 concurrency:
   # Don't pile up parallel runs — one worker on this runner type is enough.
