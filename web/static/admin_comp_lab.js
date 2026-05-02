@@ -39,11 +39,14 @@
     const resp = await fetch(url, Object.assign({}, opts, { headers }));
     if (!resp.ok) {
       let detail = resp.statusText;
+      let raw = '';
       try {
-        const j = await resp.json();
-        detail = j.detail || detail;
+        raw = await resp.text();
+        try { detail = JSON.parse(raw).detail || detail; } catch (_e) {}
       } catch (_e) {}
-      throw new Error(`${resp.status}: ${detail}`);
+      const e = new Error(`${resp.status}: ${detail}`);
+      e.responseBody = raw && raw !== detail ? raw.slice(0, 400) : '';
+      throw e;
     }
     return resp.json();
   }
@@ -90,6 +93,11 @@
             <div>
               <label style="display:block;font-size:11px;font-weight:600;color:#44403c;margin-bottom:4px;">Peer set</label>
               <select id="cl-peer-set" style="width:100%;padding:6px;font-size:12px;border:1px solid #d6cbbf;border-radius:4px;background:#fff;"></select>
+              <div id="cl-custom-wrap" style="display:none;margin-top:8px;padding:8px;background:#fff;border:1px solid #d6cbbf;border-radius:4px;">
+                <div id="cl-chips" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;min-height:0;"></div>
+                <input type="text" id="cl-chip-input" placeholder="Type a district name…" autocomplete="off" style="width:100%;padding:5px;font-size:12px;border:1px solid #d6cbbf;border-radius:3px;">
+                <div id="cl-chip-suggest" style="position:absolute;background:#fff;border:1px solid #d6cbbf;border-radius:3px;max-height:200px;overflow-y:auto;font-size:12px;z-index:10;display:none;box-shadow:0 2px 8px rgba(0,0,0,0.08);"></div>
+              </div>
             </div>
             <div>
               <label style="display:block;font-size:11px;font-weight:600;color:#44403c;margin-bottom:4px;">Sample experience (years)</label>
@@ -155,8 +163,75 @@
     const opts = peerGroups.map(p =>
       `<option value="${_esc(p.id)}">${_esc(p.label)} (${p.districts.length})</option>`
     );
-    opts.push(`<option value="custom">Custom (none — use this district only)</option>`);
+    opts.push(`<option value="custom">Custom — pick specific districts</option>`);
     sel.innerHTML = opts.join('');
+
+    // Chip picker visibility toggles with peer-set selection
+    const wrap = container.querySelector('#cl-custom-wrap');
+    sel.addEventListener('change', () => {
+      wrap.style.display = sel.value === 'custom' ? 'block' : 'none';
+    });
+  }
+
+  // Custom-peer chip picker. Stores selected districts on the wrap element's
+  // dataset.chips as JSON array. Backend accepts up to 25 districts.
+  function _wireChipPicker(container) {
+    const wrap = container.querySelector('#cl-custom-wrap');
+    const chipsEl = container.querySelector('#cl-chips');
+    const input = container.querySelector('#cl-chip-input');
+    const suggest = container.querySelector('#cl-chip-suggest');
+    if (!wrap) return;
+
+    let chips = [];
+
+    function _renderChips() {
+      chipsEl.innerHTML = chips.map((d, i) =>
+        `<span class="cl-chip" data-i="${i}" style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;background:#3a5a78;color:#fff;border-radius:12px;font-size:11px;">
+           ${_esc(d)}
+           <span data-x="${i}" style="cursor:pointer;font-weight:bold;">×</span>
+         </span>`
+      ).join('');
+      chipsEl.querySelectorAll('[data-x]').forEach(el => {
+        el.addEventListener('click', () => {
+          chips.splice(parseInt(el.dataset.x, 10), 1);
+          _renderChips();
+        });
+      });
+      wrap.dataset.chips = JSON.stringify(chips);
+    }
+
+    function _showSuggestions(q) {
+      const lower = q.toLowerCase().trim();
+      if (!lower) { suggest.style.display = 'none'; return; }
+      const matches = (_districtCache || [])
+        .filter(d => d.toLowerCase().includes(lower) && !chips.includes(d))
+        .slice(0, 8);
+      if (!matches.length) { suggest.style.display = 'none'; return; }
+      suggest.innerHTML = matches.map(m =>
+        `<div data-d="${_esc(m)}" style="padding:6px 10px;cursor:pointer;border-bottom:1px solid #f0eae2;">${_esc(m)}</div>`
+      ).join('');
+      // Position suggestions under the input
+      const r = input.getBoundingClientRect();
+      const wr = wrap.getBoundingClientRect();
+      suggest.style.left = (r.left - wr.left) + 'px';
+      suggest.style.top = (r.bottom - wr.top + 2) + 'px';
+      suggest.style.width = r.width + 'px';
+      suggest.style.display = 'block';
+      suggest.querySelectorAll('[data-d]').forEach(el => {
+        el.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          if (chips.length >= 25) return;
+          chips.push(el.dataset.d);
+          input.value = '';
+          suggest.style.display = 'none';
+          _renderChips();
+        });
+      });
+    }
+
+    input.addEventListener('input', () => _showSuggestions(input.value));
+    input.addEventListener('blur', () => setTimeout(() => { suggest.style.display = 'none'; }, 150));
+    input.addEventListener('focus', () => _showSuggestions(input.value));
   }
 
   function _populateDistricts(container, names) {
@@ -208,6 +283,18 @@
         sample_lane: lane,
       };
       if (year) body.year = year;
+      // If custom peer mode, attach the chip-picked districts.
+      if (peerSet === 'custom') {
+        const wrap = container.querySelector('#cl-custom-wrap');
+        let chips = [];
+        try { chips = JSON.parse(wrap.dataset.chips || '[]'); } catch (_e) {}
+        if (!chips.length) {
+          status.textContent = 'Custom peer set requires at least one district. Type and click below to add chips.';
+          btn.disabled = false; btn.textContent = 'Run Analysis';
+          return;
+        }
+        body.peer_districts = chips;
+      }
 
       const resp = await _fetchJSON('/api/admin/comp-lab/run', {
         method: 'POST', body: JSON.stringify(body),
@@ -218,7 +305,12 @@
         status.textContent = 'Analysis returned with insufficient-data note (see memo below).';
       }
     } catch (err) {
-      status.textContent = 'Error: ' + err.message;
+      // Surface the actual backend error detail rather than a generic message.
+      // err.message is shaped like "500: Comp Lab analysis failed" — augment
+      // with the raw response text if we can.
+      let detail = err.message || 'Unknown error';
+      if (err.responseBody) detail += ' — ' + err.responseBody;
+      status.innerHTML = `<span style="color:#a83737;font-weight:600;">Error:</span> ${_esc(detail)}<br><small style="color:#8c7a64;">Try refreshing the page or check the analysis params (district + peer set + lane). If this keeps happening, screenshot + log the analysis_id you picked.</small>`;
     } finally {
       btn.disabled = false;
       btn.textContent = 'Run Analysis';
@@ -244,6 +336,7 @@
     const districts = await _loadDistricts();
     _populateDistricts(container, districts);
 
+    _wireChipPicker(container);
     container.querySelector('#cl-run').addEventListener('click', () => _runAnalysis(container));
   }
 
