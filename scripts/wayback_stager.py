@@ -191,6 +191,16 @@ def _post_to_import(
     if not schedule:
         return False, "no schedule in extraction result"
 
+    # Inject pdf_key + source_url into rules so the import endpoint
+    # persists them — pdf_key only at top-level was getting dropped on the
+    # floor, leaving the wizard UI with no PDF to show. (Backfill 2026-05-02)
+    rules = dict(rules or {})
+    if pdf_key and not rules.get("cba_pdf_key"):
+        rules["cba_pdf_key"] = pdf_key
+    src_url = extraction_result.get("source_url") or ""
+    if src_url and not rules.get("source_url"):
+        rules["source_url"] = src_url
+
     body = {
         "district_name": district,
         "district_name_override": district,
@@ -375,6 +385,11 @@ def stage_one(
         result = f"wizard extraction failed for {kind}"
         _mark_done(db, row["id"], result)
         return result
+
+    # Stash the Wayback URL on the extraction so _post_to_import can
+    # forward it as rules.source_url. The wizard upload doesn't know
+    # where the PDF came from on its own.
+    extraction["source_url"] = url
 
     # Import as staged
     ok, imp_reason = _post_to_import(
