@@ -29,9 +29,18 @@ _FLUID_PAGE_SIZE = 50
 _CONTENT_MARKERS = ("HRS_APP_SCHJOB", "psc_label_search", "Search Jobs", "View All Jobs")
 
 # PeopleSoft career site URLs
+#
+# IMPORTANT: PeopleSoft Fluid components are multi-page. The bare component
+# URL drops you on the default page (HRS_CE_HM_LANDING_FL — a tile menu).
+# Append `Page=HRS_APP_SCHJOB_FL&Action=U` to deep-link directly to the
+# Search Jobs results page. This is delivered Oracle code (not a custom
+# parameter) and works on any PeopleSoft Fluid 9.2+ careers site.
+# Without this, the scraper stalls on the landing page reading 0 jobs and
+# raises the misleading "pagination unreachable at 50 jobs" error — the
+# 50-jobs threshold is the parser's stuck-state guard, not the real cause.
 PEOPLESOFT_CONFIGS = {
     "Jefferson County Public Schools": {
-        "jobs_url": "https://careers.jeffco.k12.co.us/psc/careers/EMPLOYEE/APPLICANT/c/HRS_HRAM_FL.HRS_CG_SEARCH_FL.GBL?FOCUS=Applicant&SiteId=3",
+        "jobs_url": "https://careers.jeffco.k12.co.us/psc/careers/EMPLOYEE/APPLICANT/c/HRS_HRAM_FL.HRS_CG_SEARCH_FL.GBL?Page=HRS_APP_SCHJOB_FL&Action=U&FOCUS=Applicant&SiteId=3",
     },
 }
 
