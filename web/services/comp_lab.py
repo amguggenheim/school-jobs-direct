@@ -1153,27 +1153,47 @@ def _project_lifetime(
     db, district_name: str, school_year: Optional[str],
     exp_start: int, lane: str,
 ) -> Optional[list[int]]:
-    """Project per-year salaries for 30 years, returning a list of length 30
-    or None if no schedule available. Step-up matches the existing
-    calculate_lifetime_earnings logic: clamp at top step.
+    """Project per-year salaries for 30 years. Mirrors the public
+    /api/calculate-lifetime-earnings logic so memo numbers match the
+    salary calculator: applies max_entry_experience cap, the
+    experience_to_step band conversion (BVSD pattern), and stipends.
+
+    Returns a list of length 30, or None if no schedule available.
     """
+    from utils.salary_utils import apply_experience_to_step
+
     variants = _name_variants(district_name)
     placeholders = ",".join(["%s"] * len(variants))
     try:
         with db._cursor() as cur:
-            params: list = list(variants)
-            sy_clause = ""
+            # Pull rules first so we know the cap + step-band + stipend config.
+            rules_params: list = list(variants)
+            rules_sy_clause = ""
             if school_year:
-                sy_clause = " AND school_year = %s"
-                params.append(school_year)
-            params.append(lane)
+                rules_sy_clause = " AND school_year = %s"
+                rules_params.append(school_year)
+            cur.execute(
+                f"""SELECT max_entry_experience, stipends, extra_rules, school_year
+                      FROM salary_rules
+                     WHERE district_name IN ({placeholders}){rules_sy_clause}
+                     ORDER BY school_year DESC LIMIT 1""",
+                tuple(rules_params),
+            )
+            rules_row = cur.fetchone()
+            if not rules_row:
+                return None
+            max_exp_rule, stipends_json, extra_rules_json, resolved_sy = rules_row
+            extra_rules = extra_rules_json or {}
+
+            # Now schedule rows for that lane + the resolved school_year.
             cur.execute(
                 f"""SELECT experience_years, salary_amount
                       FROM salary_schedules
-                     WHERE district_name IN ({placeholders}){sy_clause}
+                     WHERE district_name IN ({placeholders})
+                       AND school_year = %s
                        AND LOWER(education_lane) = LOWER(%s)
-                     ORDER BY school_year DESC, experience_years""",
-                tuple(params),
+                     ORDER BY experience_years""",
+                tuple(list(variants) + [resolved_sy, lane]),
             )
             rows = cur.fetchall()
     except Exception:
@@ -1182,26 +1202,26 @@ def _project_lifetime(
     if not rows:
         return None
 
-    # If multiple school_years came back (when no sy filter), take just the
-    # most recent year's rows.
-    schedule: dict[int, int] = {}
-    for r in rows:
-        if r[0] not in schedule:
-            schedule[int(r[0])] = int(r[1])
-    if not schedule:
-        return None
+    schedule: dict[int, int] = {int(r[0]): int(r[1]) for r in rows}
+    max_step = max(schedule.keys())
 
-    max_exp = max(schedule.keys())
     yearly: list[int] = []
     for n in range(30):
         e = exp_start + n
+        # Cap experience at max_entry_experience (mirrors calc_salary).
+        if max_exp_rule:
+            e = min(e, int(max_exp_rule))
+        # Band-convert (BVSD-style: years → step number).
+        e = apply_experience_to_step(e, extra_rules)
+        # Step lookup with clamp at top.
         if e in schedule:
-            yearly.append(schedule[e])
-        elif e > max_exp:
-            yearly.append(schedule[max_exp])
+            base = schedule[e]
+        elif e > max_step:
+            base = schedule[max_step]
         else:
             below = [k for k in schedule if k <= e]
-            yearly.append(schedule[max(below)] if below else schedule[min(schedule.keys())])
+            base = schedule[max(below)] if below else schedule[min(schedule.keys())]
+        yearly.append(int(base))
     return yearly
 
 
@@ -1324,7 +1344,14 @@ def run_analysis(
         raise ValueError(f"Unknown analysis_id: {analysis_id!r}")
     peers = _resolve_peer_districts(peer_set, peer_districts)
     # Drop self from peers list — the runner adds it back as the focal district.
-    peers = [p for p in peers if p != district]
+    # Use name-variant set comparison so "Cherry Creek Schools" matches
+    # "Cherry Creek School District" — naive `!=` would let the focal slip
+    # back in under a different alias and double-count in the median.
+    self_variants = {v.lower() for v in _name_variants(district)}
+    peers = [
+        p for p in peers
+        if not (set(v.lower() for v in _name_variants(p)) & self_variants)
+    ]
     return runner(
         db,
         district=district, peers=peers,

@@ -322,14 +322,15 @@ def _cdx_fetch(
       - 503: server-side overload; skip this district immediately (do not retry)
     """
     if target_year is not None:
-        # Overlapping academic-year window: from July of the prior year to
-        # June of the year-after-next. Ratification lag is real — a 2020-21
-        # contract is often archived in mid-to-late 2020 (after summer
-        # ratification) or even January 2021 (district website refresh).
-        # The earlier (YYYY)0101 → (YYYY+1)1231 calendar window missed
-        # those late captures. (LLM review consensus, 2026-05-01.)
-        date_from = f"{target_year - 1}0701"
-        date_to   = f"{target_year + 2}0630"
+        # Narrowed academic-year window (post 2026-05-01): 12 months — Jan of
+        # the prior year to Dec of the target year. The earlier 24-month
+        # July-prior → June-after window pulled 700–900 rows for heavily
+        # archived domains (dpsk12, jeffco, bvsd, adams12) and tripped CDX
+        # 503 timeouts. A 1-year-before / 1-year-after band still catches
+        # the typical mid-summer ratification archive and the late-fall
+        # district-website refresh, without the deep historical tail.
+        date_from = f"{target_year - 1}0101"
+        date_to   = f"{target_year + 1}1231"
     else:
         date_from = DATE_FROM
         date_to   = DATE_TO
@@ -341,7 +342,17 @@ def _cdx_fetch(
     params = {
         "url": f"{domain}/*",
         "output": "json",
-        "filter": ["mimetype:application/pdf", "statuscode:200"],
+        # urlkey regex pre-filters CDX server-side to paths likely to be
+        # salary/CBA documents. On heavily archived domains this cuts the
+        # result set ~80% (e.g. dpsk12 from ~900 rows → ~150) and prevents
+        # the 503 timeouts that flooded the throttled queue overnight.
+        # Kept loose intentionally — Wayback's filename-portion of urlkey
+        # is the lowercased original path, so substrings work without anchors.
+        "filter": [
+            "mimetype:application/pdf",
+            "statuscode:200",
+            "urlkey:.*(salary|agreement|contract|cba|teacher|certified|negotiated).*",
+        ],
         "collapse": "digest",
         "from": date_from,
         "to": date_to,
