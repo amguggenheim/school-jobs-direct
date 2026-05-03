@@ -627,23 +627,64 @@ def analysis_peer_comp_at_point(
     )
 
     lane_label = "/".join(lanes) if multi else primary_lane
+    n_peers = len(primary_peer_values)
+
+    # Small-peer-set hedge — under 3 peers, "median" is statistically thin.
+    small_peer_caveat = ""
+    if 0 < n_peers < 3:
+        small_peer_caveat = (
+            f" Note: peer set has only {n_peers} district(s) with data at this point — "
+            f"median is sensitive to outliers and should be read as comparative reference, "
+            f"not a statistical benchmark."
+        )
+    elif n_peers == 0:
+        small_peer_caveat = (
+            f" Note: no peer districts have data at exp={sample_exp}/{primary_lane}; "
+            f"head-to-head comparison is not possible."
+        )
+
     nar_district = (
         f"At {sample_exp} years of experience on the {lane_label} lane, "
         f"{district} pays {_fmt_money(own_salary)} on the {primary_lane} lane — "
         f"{_fmt_pct(pct)} percentile of "
-        f"the {len(primary_peer_values)} peer district(s) with data. The peer median is "
+        f"the {n_peers} peer district(s) with data. The peer median is "
         f"{_fmt_money(med)}, putting {district} {_fmt_money(abs(gap)) if gap is not None else '—'} "
         f"{direction_hr} median. For recruiting at this experience point, the comp position is "
-        f"{'competitive' if pct >= 60 else 'soft' if pct >= 40 else 'a clear gap'}."
+        f"{'competitive' if pct >= 60 else 'soft' if pct >= 40 else 'a clear gap'}.{small_peer_caveat}"
     )
-    nar_union = (
-        f"Members at {sample_exp} years and {primary_lane} earn {_fmt_money(own_salary)} in "
-        f"{district}. Among the {len(primary_peer_values)} peer district(s) we could compare, "
-        f"the median is {_fmt_money(med)} — {district} sits at the {_fmt_pct(pct)} percentile, "
-        f"a {_fmt_money(abs(gap)) if gap is not None else '—'} {direction_hr}-median position. "
-        f"Closing this gap to median would cost roughly {_fmt_money(abs(gap)) if (gap and gap < 0) else '$0'} "
-        f"per teacher per year at this point on the schedule."
-    )
+
+    # Union narrative: flip framing based on whether focal is above, below, or
+    # at peer median. Don't say "closing this gap costs $0" when there's no gap.
+    if gap is None:
+        nar_union = (
+            f"Members at {sample_exp} years and {primary_lane} earn {_fmt_money(own_salary)} in "
+            f"{district}. We don't yet have peer data at this exact (experience, lane) point — "
+            f"this is a single-district view, not a comparative one.{small_peer_caveat}"
+        )
+    elif gap > 0:
+        nar_union = (
+            f"Members at {sample_exp} years and {primary_lane} earn {_fmt_money(own_salary)} in "
+            f"{district}. Among the {n_peers} peer district(s) we could compare, "
+            f"the median is {_fmt_money(med)} — {district} sits {_fmt_money(abs(gap))} above "
+            f"peer median ({_fmt_pct(pct)} percentile). At this point on the schedule, the "
+            f"bargaining lens is defending the current position rather than closing a gap."
+            f"{small_peer_caveat}"
+        )
+    elif gap < 0:
+        nar_union = (
+            f"Members at {sample_exp} years and {primary_lane} earn {_fmt_money(own_salary)} in "
+            f"{district}. Among the {n_peers} peer district(s) we could compare, "
+            f"the median is {_fmt_money(med)} — {district} sits {_fmt_money(abs(gap))} below "
+            f"peer median ({_fmt_pct(pct)} percentile). Closing this gap to peer median would "
+            f"cost roughly {_fmt_money(abs(gap))} per teacher per year at this point on the "
+            f"schedule.{small_peer_caveat}"
+        )
+    else:
+        nar_union = (
+            f"Members at {sample_exp} years and {primary_lane} earn {_fmt_money(own_salary)} in "
+            f"{district}. This sits exactly at the peer median across the {n_peers} peer "
+            f"district(s) we could compare.{small_peer_caveat}"
+        )
 
     n_below = sum(1 for v in primary_peer_values if v < float(own_salary))
     n_total = len(primary_peer_values)
@@ -653,13 +694,10 @@ def analysis_peer_comp_at_point(
     }
     if med is not None:
         audit[_fmt_money(med)] = f"Median of {n_total} peer salaries at exp={sample_exp}/{primary_lane}"
-    if gap is not None:
+    if gap is not None and gap != 0:
         audit[_fmt_money(abs(gap))] = (
             f"{district} {_fmt_money(own_salary)} − peer median {_fmt_money(med)}"
         )
-    # "$0" appears in the union narrative when the district is at-or-above median
-    if not (gap is not None and gap < 0):
-        audit["$0"] = "District at or above peer median — no closing cost at this point"
 
     return {
         "title": "Peer Comp at Sample Point",
@@ -717,10 +755,17 @@ def analysis_salary_growth_vs_peers(
     db, *, district: str, peers: list[str],
     sample_exp: int = 10, sample_lane: Union[str, list[str]] = "MA",
     year: Optional[str] = None,
+    year_start: Optional[str] = None,
+    year_end: Optional[str] = None,
     real_wage: bool = False,
     **_,
 ) -> dict:
-    """N-year compound salary growth at fixed (exp, lane). 5-year if available, else 3.
+    """N-year compound salary growth at fixed (exp, lane).
+
+    When `year_start` and `year_end` are both provided, the analysis window
+    matches them exactly. Otherwise auto-pick: 5-year if data allows, else 3.
+    Bug fixed 2026-05-02: previously ignored user-supplied year range and
+    always used the latest 5y window from available data.
 
     When real_wage=True, subtract CPI-U over the same window from the nominal
     growth rate.
@@ -734,16 +779,31 @@ def analysis_salary_growth_vs_peers(
             f"insufficient history — only {len(own_years)} year(s) of salary data for {district}.",
         )
 
-    target_window = 5 if len(own_years) >= 6 else 3 if len(own_years) >= 4 else 0
-    if target_window == 0:
-        return _insufficient(
-            "Multi-year salary growth vs peers",
-            f"{district} at exp={sample_exp}, {primary_lane}",
-            f"insufficient history — need ≥3 years, got {len(own_years)}.",
-        )
+    # Honor user-supplied year range when both endpoints are given AND both
+    # exist in this district's data. Otherwise fall through to auto-pick.
+    user_window = None
+    if year_start and year_end and year_start != year_end:
+        if year_start in own_years and year_end in own_years:
+            s_idx = own_years.index(year_start)
+            e_idx = own_years.index(year_end)
+            if e_idx > s_idx:
+                user_window = (
+                    year_start, year_end,
+                    _school_year_endpoint(year_end) - _school_year_endpoint(year_start),
+                )
 
-    end_year = own_years[-1]
-    start_year = own_years[-(target_window + 1)]
+    if user_window:
+        start_year, end_year, target_window = user_window
+    else:
+        target_window = 5 if len(own_years) >= 6 else 3 if len(own_years) >= 4 else 0
+        if target_window == 0:
+            return _insufficient(
+                "Multi-year salary growth vs peers",
+                f"{district} at exp={sample_exp}, {primary_lane}",
+                f"insufficient history — need ≥3 years, got {len(own_years)}.",
+            )
+        end_year = own_years[-1]
+        start_year = own_years[-(target_window + 1)]
 
     # CPI baseline over window
     cpi_rate: Optional[float] = None
@@ -3145,6 +3205,8 @@ def run_analysis(
     peer_districts: Optional[list[str]] = None,
     sample_exp: int = 5, sample_lane: Union[str, list[str]] = "MA",
     year: Optional[str] = None,
+    year_start: Optional[str] = None,
+    year_end: Optional[str] = None,
     real_wage: bool = False,
     stipend_category: str = "sped",
 ) -> dict:
@@ -3163,7 +3225,7 @@ def run_analysis(
         db,
         district=district, peers=peers,
         sample_exp=sample_exp, sample_lane=sample_lane,
-        year=year,
+        year=year, year_start=year_start, year_end=year_end,
         real_wage=real_wage,
         stipend_category=stipend_category,
     )
@@ -3374,7 +3436,9 @@ def run_multi_analysis(
                 analysis_id=aid, district=district,
                 peer_set=peer_set, peer_districts=peer_districts,
                 sample_exp=sample_exp, sample_lane=sample_lane,
-                year=effective_year, real_wage=real_wage,
+                year=effective_year,
+                year_start=year_start, year_end=year_end,
+                real_wage=real_wage,
                 stipend_category=stipend_category,
             )
             if school_years:

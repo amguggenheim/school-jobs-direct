@@ -165,3 +165,127 @@ def test_audit_values_are_nonempty_strings(patched):
             assert isinstance(val, str), \
                 f"{aid}: audit[{key!r}] is {type(val).__name__}, expected str"
             assert val.strip(), f"{aid}: audit[{key!r}] is empty"
+
+
+# ---------------------------------------------------------------------------
+# Regression: peer_comp framing + math when focal is above/at/below median
+# ---------------------------------------------------------------------------
+
+class TestPeerCompFraming:
+    """When focal is above peer median, the union narrative must NOT say
+    'Closing this gap to median would cost $0' — that's nonsense (no gap to
+    close). And small peer sets (n<3) must show a hedge."""
+
+    def _run(self, monkeypatch, focal_salary: int, peer_salaries: list[int]):
+        """Run peer_comp_at_point with synthetic salaries by district."""
+        from web.services import comp_lab as cl
+
+        peer_names = [f"Peer{i}" for i in range(len(peer_salaries))]
+        salary_map = {"Focal District": focal_salary}
+        for n, s in zip(peer_names, peer_salaries):
+            salary_map[n] = s
+
+        monkeypatch.setattr(cl, "_find_school_year",
+                            lambda db, name, hint=None: "2024-2025")
+        monkeypatch.setattr(cl, "_get_salary_at",
+                            lambda db, name, sy, exp, lane: (
+                                salary_map.get(name, 0), name, sy, lane,
+                            ) if name in salary_map else None)
+        monkeypatch.setattr(cl, "_get_source_url",
+                            lambda db, name, sy: None)
+        monkeypatch.setattr(cl, "_get_district_meta",
+                            lambda db, name: {"name": name, "coli_index": 100,
+                                              "county": "", "region": ""})
+        monkeypatch.setattr(cl, "_name_variants",
+                            lambda name: [name])
+
+        return cl.analysis_peer_comp_at_point(
+            db=MagicMock(),
+            district="Focal District",
+            peers=peer_names,
+            sample_exp=5,
+            sample_lane="MA",
+            year="2024-2025",
+        )
+
+    def test_above_median_does_not_say_closing_gap_costs_zero(self, monkeypatch):
+        """Focal $74k vs peers $69k/$71k → above median. Must NOT use the
+        'closing the gap costs $0' phrasing — that's the bug the user flagged."""
+        result = self._run(monkeypatch, focal_salary=74_000,
+                           peer_salaries=[69_000, 71_000])
+        narrative = result["narrative_union"]
+        assert "Closing this gap to median would cost" not in narrative
+        assert "Closing this gap to peer median would cost" not in narrative
+        # Should describe defending position instead
+        assert "defending" in narrative.lower() or "above" in narrative.lower()
+
+    def test_below_median_does_say_closing_gap(self, monkeypatch):
+        """Below-median path SHOULD include the closing-cost language —
+        that's the right framing when there IS a gap."""
+        result = self._run(monkeypatch, focal_salary=65_000,
+                           peer_salaries=[71_000, 75_000])
+        narrative = result["narrative_union"]
+        assert "Closing this gap to peer median" in narrative
+        assert "below" in narrative.lower()
+
+    def test_at_median_says_exactly_at_median(self, monkeypatch):
+        """When focal equals peer median exactly, narrative reflects that."""
+        result = self._run(monkeypatch, focal_salary=70_000,
+                           peer_salaries=[68_000, 72_000])
+        narrative = result["narrative_union"]
+        assert "exactly at the peer median" in narrative
+
+    def test_small_peer_set_warning_under_3(self, monkeypatch):
+        """n<3 peers triggers the 'sensitive to outliers' hedge."""
+        result = self._run(monkeypatch, focal_salary=74_000,
+                           peer_salaries=[71_000, 73_000])  # n=2
+        narrative = result["narrative_union"]
+        assert "only 2 district(s) with data" in narrative
+        assert "sensitive to outliers" in narrative
+
+    def test_no_warning_with_3_or_more_peers(self, monkeypatch):
+        result = self._run(monkeypatch, focal_salary=74_000,
+                           peer_salaries=[68_000, 71_000, 75_000])  # n=3
+        narrative = result["narrative_union"]
+        assert "sensitive to outliers" not in narrative
+
+
+class TestSalaryGrowthHonorsYearRange:
+    """Bug fixed 2026-05-02: salary_growth_vs_peers ignored user year_start /
+    year_end and always picked the latest 5y window. With explicit endpoints,
+    the analysis must use them."""
+
+    def _run(self, monkeypatch, **kwargs):
+        from web.services import comp_lab as cl
+        years = ["2019-2020", "2020-2021", "2021-2022",
+                 "2022-2023", "2023-2024", "2024-2025", "2025-2026"]
+        monkeypatch.setattr(cl, "_all_school_years_for", lambda db, name: years)
+        monkeypatch.setattr(cl, "_find_school_year",
+                            lambda db, name, hint=None: "2025-2026")
+        monkeypatch.setattr(cl, "_get_salary_at",
+                            lambda db, name, sy, exp, lane: (
+                                60_000 + 2_000 * int(sy.split("-")[0]) % 100,
+                                name, sy, lane,
+                            ))
+        monkeypatch.setattr(cl, "_get_source_url",
+                            lambda db, name, sy: None)
+        monkeypatch.setattr(cl, "_name_variants", lambda name: [name])
+        return cl.analysis_salary_growth_vs_peers(
+            db=MagicMock(),
+            district="Focal", peers=["Peer1", "Peer2"],
+            sample_exp=5, sample_lane="MA",
+            **kwargs,
+        )
+
+    def test_explicit_year_range_used_in_title(self, monkeypatch):
+        """User picks 2023-2024 → 2025-2026 (2 yr window). Title must be
+        '2-Year', not '5-Year'."""
+        result = self._run(monkeypatch,
+                           year_start="2023-2024", year_end="2025-2026")
+        assert "2-Year" in result["title"]
+        assert "5-Year" not in result["title"]
+
+    def test_default_window_when_no_range(self, monkeypatch):
+        """No year_start/year_end → auto-pick 5y from data."""
+        result = self._run(monkeypatch)
+        assert "5-Year" in result["title"]
