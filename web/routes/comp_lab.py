@@ -55,6 +55,10 @@ class CompLabRunRequest(BaseModel):
     # Total-comp-snapshot stipend selector. Defaults to "sped" — the modal role
     # comparison. Other valid keys: bilingual, nbct, hard_to_fill.
     stipend_category: str = Field("sped", max_length=32)
+    # Specialist Comparison Table role selector. Independent of stipend_category
+    # because the picker covers a different set (sped/bilingual/nbct/esl/math/science).
+    # Falls back to stipend_category when not set (backend tolerates either).
+    specialist_category: Optional[str] = Field(None, max_length=32)
     # When set, the route runs each analysis_id and produces a single combined memo.
     extra_analysis_ids: Optional[list[str]] = None
 
@@ -220,6 +224,7 @@ async def run_comp_lab(
             year=body.year,
             real_wage=body.real_wage,
             stipend_category=body.stipend_category,
+            specialist_category=body.specialist_category,
         )
 
     results: list[dict] = []
@@ -272,6 +277,7 @@ class CompLabRunMultiRequest(BaseModel):
     year_end: Optional[str] = Field(None, max_length=20)
     real_wage: bool = Field(False)
     stipend_category: str = Field("sped", max_length=32)
+    specialist_category: Optional[str] = Field(None, max_length=32)
 
     @field_validator("analysis_ids")
     @classmethod
@@ -362,6 +368,7 @@ async def run_comp_lab_multi(
             year_end=body.year_end,
             real_wage=body.real_wage,
             stipend_category=body.stipend_category,
+            specialist_category=body.specialist_category,
             view=body.view,
         )
     except ValueError as exc:

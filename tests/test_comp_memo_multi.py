@@ -342,3 +342,52 @@ def test_derive_status_unknown_returns_em_dash():
 def test_empty_list_does_not_crash():
     out = render_memo([], view="district", district="X")
     assert "<svg" in out or "No analyses" in out
+
+
+# ---------------------------------------------------------------------------
+# Honest-memo positioning header
+# ---------------------------------------------------------------------------
+
+# A short stable phrase from the disclaimer — sturdy against minor wording
+# tweaks but tight enough to confirm the actual paragraph rendered.
+_DISCLAIMER_FRAGMENT = "We make causal claims only where the data supports them"
+
+
+def test_memo_includes_honest_positioning_header_single_payload():
+    out = render_memo(_peer_comp_payload(), view="district", district="Cherry Creek SD")
+    assert _DISCLAIMER_FRAGMENT in out, (
+        "Single-payload memo must include the honest-memo positioning disclaimer"
+    )
+    # And the methodology-note styling: italic + muted color, NOT a banner.
+    assert "memo-disclaimer" in out
+    assert "font-style:italic" in out
+
+
+def test_memo_includes_honest_positioning_header_multi_payload():
+    payloads = [_peer_comp_payload(), _growth_payload()]
+    out = render_memo(payloads, view="district", district="Cherry Creek SD")
+    assert _DISCLAIMER_FRAGMENT in out
+
+
+def test_honest_positioning_header_appears_once_not_per_analysis():
+    # Five analyses → still one disclaimer. The disclaimer is a memo-level
+    # methodology note, not a per-section banner.
+    payloads = [
+        _peer_comp_payload(),
+        _growth_payload(),
+        _peer_comp_payload(headline_metric="other 1"),
+        _growth_payload(headline_metric="other 2"),
+        _peer_comp_payload(headline_metric="other 3"),
+    ]
+    out = render_memo(payloads, view="district", district="Cherry Creek SD")
+    assert out.count(_DISCLAIMER_FRAGMENT) == 1, (
+        f"Expected disclaimer once per memo, got {out.count(_DISCLAIMER_FRAGMENT)}"
+    )
+
+
+def test_honest_positioning_header_present_in_union_view():
+    out = render_memo(
+        _peer_comp_payload(), view="union",
+        district="Cherry Creek School District",
+    )
+    assert _DISCLAIMER_FRAGMENT in out

@@ -1828,19 +1828,27 @@ async function markRecentWrong(btn, title) {
 //
 // Gemini operations on the admin panel take 30-90 seconds and previously
 // showed a static "Running…" message that left the admin wondering if the
-// browser had hung. This shared helper replaces that with a spinner +
-// indeterminate progress bar + elapsed-seconds counter so it's always
-// obvious *something* is happening.
+// browser had hung. This helper renders the shared ProgressBar (slow-fill
+// 0%→70% over 30s, then a pulse at 70%) plus a label and elapsed-seconds
+// counter. On stop, the bar fast-forwards to 100% (or turns red on error)
+// before fading out.
 let _qcInterval = null;
+let _qcProgressBar = null;
+let _qcBarHost = null;
 function startQualityCheckProgress(label) {
   const status = document.getElementById('quality-check-status');
   if (!status) return;
   const start = Date.now();
   status.innerHTML =
-    '<span class="qc-spinner"></span>' +
-    '<span style="color:#44403c;">' + esc(label) + '</span>' +
-    '<span class="qc-progress-track"><span class="qc-progress-bar"></span></span>' +
-    '<span id="qc-elapsed" style="color:#a8a29e;font-variant-numeric:tabular-nums;">0s</span>';
+    '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">' +
+      '<span style="color:#44403c;">' + esc(label) + '</span>' +
+      '<span id="qc-elapsed" style="color:#a8a29e;font-variant-numeric:tabular-nums;font-size:12px;">0s</span>' +
+    '</div>' +
+    '<div id="qc-progress-host" style="max-width:420px;"></div>';
+  _qcBarHost = document.getElementById('qc-progress-host');
+  _qcProgressBar = (typeof ProgressBar !== 'undefined' && _qcBarHost)
+    ? ProgressBar.attach(_qcBarHost)
+    : null;
   if (_qcInterval) clearInterval(_qcInterval);
   _qcInterval = setInterval(() => {
     const elapsed = Math.floor((Date.now() - start) / 1000);
@@ -1848,10 +1856,24 @@ function startQualityCheckProgress(label) {
     if (el) el.textContent = elapsed + 's';
   }, 500);
 }
-function stopQualityCheckProgress(finalText) {
+function stopQualityCheckProgress(finalText, opts) {
   if (_qcInterval) { clearInterval(_qcInterval); _qcInterval = null; }
+  const isError = opts && opts.error;
+  if (_qcProgressBar) {
+    if (isError) _qcProgressBar.error();
+    else _qcProgressBar.complete();
+    _qcProgressBar = null;
+  }
+  // Replace the label after the bar has had a moment to play its closing
+  // animation; for the simple "no bar" fallback path, swap immediately.
   const status = document.getElementById('quality-check-status');
-  if (status) status.textContent = finalText;
+  if (!status) return;
+  if (_qcBarHost) {
+    // Leave the bar visible while it fades, then drop the label too.
+    setTimeout(() => { status.textContent = finalText; _qcBarHost = null; }, isError ? 800 : 600);
+  } else {
+    status.textContent = finalText;
+  }
 }
 
 // ── On-demand quality checks ──────────────────────────────────────────────
@@ -1867,7 +1889,7 @@ async function runLlmMonitor(btn) {
     });
     const data = await resp.json();
     if (data.error) {
-      stopQualityCheckProgress(`Error: ${data.error}`);
+      stopQualityCheckProgress(`Error: ${data.error}`, { error: true });
       btn.disabled = false; btn.style.opacity = '1';
       return;
     }
@@ -2200,7 +2222,7 @@ async function runBoardSweeper(btn) {
     });
     const data = await resp.json();
     if (data.error) {
-      stopQualityCheckProgress(`Error: ${data.error}`);
+      stopQualityCheckProgress(`Error: ${data.error}`, { error: true });
       btn.disabled = false; btn.style.opacity = '1';
       return;
     }
@@ -2219,7 +2241,7 @@ async function runBoardSweeper(btn) {
       result.style.display = 'block';
     }
   } catch (e) {
-    stopQualityCheckProgress(`Error: ${e.message}`);
+    stopQualityCheckProgress(`Error: ${e.message}`, { error: true });
   } finally {
     btn.disabled = false; btn.style.opacity = '1';
   }
@@ -2237,7 +2259,7 @@ async function runClusterFlagger(btn) {
     });
     const data = await resp.json();
     if (data.error) {
-      stopQualityCheckProgress(`Error: ${data.error}`);
+      stopQualityCheckProgress(`Error: ${data.error}`, { error: true });
       btn.disabled = false; btn.style.opacity = '1';
       return;
     }
@@ -2261,7 +2283,7 @@ async function runClusterFlagger(btn) {
     }
     result.style.display = 'block';
   } catch (e) {
-    stopQualityCheckProgress(`Error: ${e.message}`);
+    stopQualityCheckProgress(`Error: ${e.message}`, { error: true });
   } finally {
     btn.disabled = false; btn.style.opacity = '1';
   }

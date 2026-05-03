@@ -127,6 +127,39 @@ def _scraper_requires_browser(scraper_type: str) -> bool:
     except (ImportError, AttributeError):
         return False
 
+def _is_silent_zero(
+    *,
+    district: str,
+    current_jobs: int,
+    current_dur: float,
+    current_errors: str,
+    prev_jobs: int,
+) -> bool:
+    """Return True if this scrape run looks like an ATS burst-throttle
+    (200 OK + 0 results, sub-5s) rather than a legitimate empty result.
+
+    Conditions (all must be true):
+      - current run returned 0 jobs
+      - duration < 5s (real scrapes that find 0 take longer; burst-throttle
+        replies arrive immediately)
+      - no error logged (ScraperBlocked / timeout would have set one)
+      - previous successful run had > 5 jobs (rules out districts that
+        legitimately post nothing for stretches — Pueblo class)
+
+    Kept as a free function so it's trivially unit-testable without
+    spinning up an orchestrator + db.
+    """
+    if current_jobs != 0:
+        return False
+    if current_dur >= 5.0:
+        return False
+    if (current_errors or "").strip():
+        return False
+    if prev_jobs <= 5:
+        return False
+    return True
+
+
 def _check_fingerprint_regression(
     district: str, prev: dict, current: dict,
 ) -> None:
@@ -588,6 +621,33 @@ class ScrapeOrchestrator:
                     scraper_type=scraper.scraper_type,
                     fingerprint=fingerprint,
                 )
+
+            # Silent-zero detection: ATS burst-throttle (esp. AppliTrack /
+            # Frontline) returns 200 OK + 0 results in <1s when too many
+            # of our parallel scrapes hit them at once. Looks identical to
+            # a real "no jobs posted" run on the surface; the tells are
+            # (a) prior run had real jobs, (b) duration ~0s, (c) no error.
+            # Flag for a separate sequential rescue pass — DON'T retry inline,
+            # that just recreates the burst. See web/services/silent_zero_rescue.py.
+            prev_jobs_for_district = result.prev_counts.get(name, 0) or 0
+            if _is_silent_zero(
+                district=name,
+                current_jobs=len(raw_listings),
+                current_dur=duration,
+                current_errors="",
+                prev_jobs=prev_jobs_for_district,
+            ):
+                try:
+                    self.db.flag_silent_zero(name)
+                    logger.warning(
+                        "[%s] SILENT ZERO suspected (prev=%d, dur=%.1fs) — "
+                        "queued for rescue pass",
+                        name, prev_jobs_for_district, duration,
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        "[%s] flag_silent_zero failed: %s", name, exc,
+                    )
 
             # Stale content detection: warn if page content unchanged for 30+ days
             if content_hash:

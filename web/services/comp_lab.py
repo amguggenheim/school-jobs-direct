@@ -146,6 +146,8 @@ ANALYSIS_CATALOG: list[dict] = [
         "params": ["district", "peer_set", "sample_exp", "sample_lane", "year"],
         "supports_multi_lane": True,
         "needs": ["focal district", "peer set", "experience point", "single lane"],
+        "category": "Position vs peers",
+        "why_matters": "Where you sit on the salary curve at a specific career point.",
     },
     {
         "id": "salary_growth_vs_peers",
@@ -157,6 +159,8 @@ ANALYSIS_CATALOG: list[dict] = [
             "focal district", "peer set", "experience point",
             "single lane", "year range",
         ],
+        "category": "Career trajectory",
+        "why_matters": "Whether your pay has kept pace with peers over time.",
     },
     {
         "id": "stipend_gap_matrix",
@@ -165,6 +169,8 @@ ANALYSIS_CATALOG: list[dict] = [
         "params": ["district", "peer_set", "year"],
         "supports_multi_lane": False,
         "needs": ["focal district", "peer set"],
+        "category": "Specific gaps",
+        "why_matters": "Where peers offer more in specific stipend categories.",
     },
     {
         "id": "recruiting_curve_ba0",
@@ -173,6 +179,8 @@ ANALYSIS_CATALOG: list[dict] = [
         "params": ["district", "peer_set", "year"],
         "supports_multi_lane": True,
         "needs": ["focal district", "peer set"],
+        "category": "Position vs peers",
+        "why_matters": "Whether starting pay is competitive enough to attract new teachers.",
     },
     {
         "id": "top_of_scale",
@@ -181,6 +189,8 @@ ANALYSIS_CATALOG: list[dict] = [
         "params": ["district", "peer_set", "year"],
         "supports_multi_lane": True,
         "needs": ["focal district", "peer set", "single lane"],
+        "category": "Position vs peers",
+        "why_matters": "How far an experienced teacher can climb.",
     },
     {
         "id": "lane_premium",
@@ -189,6 +199,8 @@ ANALYSIS_CATALOG: list[dict] = [
         "params": ["district", "peer_set", "year"],
         "supports_multi_lane": True,
         "needs": ["focal district", "peer set", "single lane"],
+        "category": "Specific gaps",
+        "why_matters": "Reward for advanced degrees vs peers.",
     },
     {
         "id": "cola_adjusted",
@@ -201,6 +213,8 @@ ANALYSIS_CATALOG: list[dict] = [
         "params": ["district", "peer_set", "sample_exp", "sample_lane", "year"],
         "supports_multi_lane": False,
         "needs": ["focal district", "peer set", "experience point", "single lane"],
+        "category": "Position vs peers",
+        "why_matters": "What the salary actually buys after local cost-of-living differences.",
     },
     {
         "id": "lifetime_ladder",
@@ -209,6 +223,8 @@ ANALYSIS_CATALOG: list[dict] = [
         "params": ["district", "peer_set", "sample_exp", "sample_lane", "real_wage"],
         "supports_multi_lane": True,
         "needs": ["focal district", "peer set", "experience point", "single lane"],
+        "category": "Career trajectory",
+        "why_matters": "Career-earnings outlook + pension base vs peers.",
     },
     {
         "id": "total_comp_snapshot",
@@ -224,6 +240,8 @@ ANALYSIS_CATALOG: list[dict] = [
             "focal district", "peer set", "experience point",
             "single lane", "stipend role",
         ],
+        "category": "Specific gaps",
+        "why_matters": "Base + stipend together — fixes the artificial separation.",
     },
     {
         "id": "time_to_top",
@@ -236,6 +254,8 @@ ANALYSIS_CATALOG: list[dict] = [
         "params": ["district", "peer_set", "sample_lane"],
         "supports_multi_lane": False,
         "needs": ["focal district", "peer set", "single lane"],
+        "category": "Career trajectory",
+        "why_matters": "How long it takes to reach the top of the schedule.",
     },
     {
         "id": "step_value_stagnation",
@@ -247,6 +267,8 @@ ANALYSIS_CATALOG: list[dict] = [
         "params": ["district", "peer_set", "sample_lane"],
         "supports_multi_lane": False,
         "needs": ["focal district", "peer set", "single lane"],
+        "category": "Career trajectory",
+        "why_matters": "Whether mid-career step increases are flattening.",
     },
     {
         "id": "cost_of_parity",
@@ -260,6 +282,24 @@ ANALYSIS_CATALOG: list[dict] = [
         "supports_multi_lane": True,
         "hr_only": True,
         "needs": ["focal district", "peer set"],
+        "category": "Specific gaps",
+        "why_matters": "% lift required to bring your schedule to peer median.",
+    },
+    {
+        "id": "specialist_comparison_table",
+        "label": "Specialist Comparison Table",
+        "description": (
+            "Side-by-side total comp + posting volume + 4Q trend across peer "
+            "districts for a specialist role (SpEd, Bilingual, NBCT, etc). "
+            "Size-normalized (postings per 1k students). Confounders inline. "
+            "Citations to research literature. Comparative reference, NOT a "
+            "causal claim."
+        ),
+        "params": ["district", "peer_set", "specialist_category"],
+        "supports_multi_lane": False,
+        "needs": ["focal district", "peer set", "specialist category"],
+        "category": "Comparative reference",
+        "why_matters": "Comparative data on what peers offer + what they're hiring, with explicit confounders.",
     },
 ]
 
@@ -3165,6 +3205,493 @@ def analysis_cost_of_parity(
 
 
 # ---------------------------------------------------------------------------
+# Specialist Comparison Table (NEW)
+# ---------------------------------------------------------------------------
+
+# Per-role canonical sample point. The "title_pattern" is a SQL ILIKE pattern
+# used to count active postings for the role within each district.
+SPECIALIST_SAMPLE_POINTS: dict[str, dict] = {
+    "sped":       {"exp": 10, "lane": "MA", "title_pattern": "%special ed%"},
+    "bilingual":  {"exp": 5,  "lane": "MA", "title_pattern": "%bilingual%"},
+    "nbct":       {"exp": 10, "lane": "MA", "title_pattern": "%national board%"},
+    "esl":        {"exp": 5,  "lane": "MA", "title_pattern": "%esl%"},
+    "math":       {"exp": 5,  "lane": "MA", "title_pattern": "%math%"},
+    "science":    {"exp": 5,  "lane": "MA", "title_pattern": "%science%"},
+}
+
+_SPECIALIST_LABELS: dict[str, str] = {
+    "sped":      "Special Education",
+    "bilingual": "Bilingual",
+    "nbct":      "National Board",
+    "esl":       "ESL",
+    "math":      "Math",
+    "science":   "Science",
+}
+
+# Research-literature footnote citations. Inlined verbatim so the memo is
+# self-contained — these are the canonical works on teacher labor markets and
+# specialist comp. Not exhaustive; intentionally scoped to the four most
+# relevant studies for the comp-vs-postings question.
+_SPECIALIST_RESEARCH_CITATIONS: list[str] = [
+    "Hanushek, E.A., Kain, J.F., & Rivkin, S.G. (2004). Why public schools "
+    "lose teachers. Journal of Human Resources, 39(2), 326-354. — Teacher "
+    "mobility responds to salary differentials, with stronger effects in "
+    "high-need fields.",
+    "Clotfelter, C.T., Glennie, E., Ladd, H.F., & Vigdor, J.L. (2008). "
+    "Would higher salaries keep teachers in high-poverty schools? Evidence "
+    "from a policy intervention in North Carolina. Journal of Public "
+    "Economics, 92(5-6), 1352-1370. — $1,800 annual bonuses reduced "
+    "turnover ~17% for math/science/SpEd teachers.",
+    "Cowan, J., & Goldhaber, D. (2018). Do bonuses affect teacher staffing "
+    "and student achievement in high-poverty schools? Evidence from an "
+    "incentive for National Board certified teachers in Washington State. "
+    "Education Finance and Policy, 13(2), 189-218. — Specialist-shortage "
+    "research is context-dependent with significant working-conditions "
+    "confounding.",
+    "Ingersoll, R.M., & Strong, M. (2011). The impact of induction and "
+    "mentoring programs for beginning teachers: A critical review of the "
+    "research. Review of Educational Research, 81(2), 201-233. — "
+    "Working-conditions factors (principal quality, induction, mentoring) "
+    "rival comp as drivers of retention.",
+]
+
+
+def _get_district_enrollment(db, district_name: str) -> Optional[int]:
+    """Return student enrollment for a district, or None if unknown.
+
+    The schema does not currently include a ``student_enrollment`` column on
+    ``districts``; this helper attempts the SELECT and tolerates the missing
+    column gracefully. When the column is added (or backfilled via a
+    different table), this function is the single point to update.
+    """
+    variants = _name_variants(district_name)
+    placeholders = ",".join(["%s"] * len(variants))
+    try:
+        with db._cursor() as cur:
+            cur.execute(
+                f"""SELECT student_enrollment FROM districts
+                      WHERE name IN ({placeholders})
+                        AND student_enrollment IS NOT NULL
+                      ORDER BY student_enrollment DESC LIMIT 1""",
+                tuple(variants),
+            )
+            row = cur.fetchone()
+            if row and row[0] is not None:
+                try:
+                    return int(row[0])
+                except (TypeError, ValueError):
+                    return None
+    except Exception:
+        # Column may not exist; treat as missing data, not an error.
+        return None
+    return None
+
+
+def _posting_trend_quarterly(
+    db, district: str, title_pattern: str, quarters: int = 4,
+) -> list[int]:
+    """Return per-quarter active-posting counts for the given role.
+
+    Uses ``jobs.first_seen`` (TIMESTAMP) grouped by calendar quarter ending
+    today. ``quarters=4`` returns a list ``[Qn-3, Qn-2, Qn-1, Qn]`` where
+    ``Qn`` is the current quarter. Counts include all jobs (active or not)
+    first seen in the window — the trend reflects posting volume, not
+    current-board state.
+    """
+    if quarters <= 0:
+        return []
+    variants = _name_variants(district)
+    placeholders = ",".join(["%s"] * len(variants))
+    counts: list[int] = []
+    try:
+        with db._cursor() as cur:
+            for q_back in range(quarters - 1, -1, -1):
+                # window: [start, end) — quarters anchored relative to NOW().
+                cur.execute(
+                    f"""SELECT COUNT(*) FROM jobs
+                          WHERE district IN ({placeholders})
+                            AND LOWER(title) ILIKE %s
+                            AND first_seen >= date_trunc('quarter', NOW()) - INTERVAL '%s months'
+                            AND first_seen <  date_trunc('quarter', NOW()) - INTERVAL '%s months'""",
+                    tuple(list(variants) + [title_pattern, q_back * 3, (q_back - 1) * 3]),
+                )
+                row = cur.fetchone()
+                counts.append(int(row[0]) if row and row[0] is not None else 0)
+    except Exception as exc:
+        logger.warning("comp_lab._posting_trend_quarterly failed for %s/%s: %s",
+                       district, title_pattern, exc)
+        return [0] * quarters
+    return counts
+
+
+def _count_active_postings(
+    db, district: str, title_pattern: str,
+) -> int:
+    """Active-posting count for one district + role pattern."""
+    variants = _name_variants(district)
+    placeholders = ",".join(["%s"] * len(variants))
+    try:
+        with db._cursor() as cur:
+            cur.execute(
+                f"""SELECT COUNT(*) FROM jobs
+                      WHERE district IN ({placeholders})
+                        AND is_active = TRUE
+                        AND LOWER(title) ILIKE %s""",
+                tuple(list(variants) + [title_pattern]),
+            )
+            row = cur.fetchone()
+            return int(row[0]) if row and row[0] is not None else 0
+    except Exception as exc:
+        logger.warning("comp_lab._count_active_postings failed for %s/%s: %s",
+                       district, title_pattern, exc)
+        return 0
+
+
+def _fmt_trend_pct(quarterly: list[int]) -> tuple[Optional[float], str]:
+    """Compute Q4-vs-Q1 % change as the headline trend metric.
+
+    Returns ``(pct_change, display_str)``. When Q1=0, returns (None, "—") —
+    division by zero is not a meaningful percent.
+    """
+    if not quarterly or len(quarterly) < 2:
+        return None, "—"
+    first, last = quarterly[0], quarterly[-1]
+    if first == 0:
+        if last == 0:
+            return 0.0, "0%"
+        return None, f"+{last} (from 0)"
+    pct = ((last - first) / first) * 100.0
+    sign = "+" if pct > 0 else ""
+    return pct, f"{sign}{pct:.0f}%"
+
+
+def analysis_specialist_comparison_table(
+    db, *, district: str, peers: list[str],
+    year: Optional[str] = None,
+    specialist_category: Optional[str] = None,
+    stipend_category: Optional[str] = None,
+    **_,
+) -> dict:
+    """Side-by-side specialist comp + posting volume + 4Q trend across peers.
+
+    Comparative reference, NOT a causal claim. The narrative explicitly frames
+    correlated signals (comp, postings/1k, trend) as suggestive — confounders
+    are surfaced inline (program growth, working conditions, statewide
+    shortage, retirements, building factors) and the methodology footnote
+    cites the relevant teacher-labor-market literature.
+
+    The frontend may send ``specialist_category`` (preferred for this
+    analysis) or fall through to ``stipend_category`` (the existing route
+    param). Either resolves to a key in ``SPECIALIST_SAMPLE_POINTS``.
+    """
+    # Frontend may send "SpEd" / "sped" / "Bilingual"; normalize to the canonical key.
+    raw_cat = (specialist_category or stipend_category or "sped")
+    cat_key = str(raw_cat).lower().strip().replace("-", "_")
+    if cat_key not in SPECIALIST_SAMPLE_POINTS:
+        # Unknown category → default to sped rather than 500.
+        cat_key = "sped"
+    sp = SPECIALIST_SAMPLE_POINTS[cat_key]
+    cat_label = _SPECIALIST_LABELS.get(cat_key, cat_key.upper())
+    sample_exp = int(sp["exp"])
+    sample_lane = str(sp["lane"])
+    title_pattern = str(sp["title_pattern"])
+
+    school_year = year or _find_school_year(db, district)
+    all_d = _all_districts(district, peers)
+
+    # Per-district: enrollment, base, stipend, total comp, active postings,
+    # postings per 1k students, 4Q trend, gap to focal.
+    rows: list[dict] = []
+    footnotes: list[str] = []
+    for d in all_d:
+        sy = school_year if d == district else (
+            _find_school_year(db, d, school_year) or _find_school_year(db, d)
+        )
+        hit = _get_salary_at(db, d, sy, sample_exp, sample_lane)
+        _record_lane_fallback(footnotes, d, sample_lane, hit)
+        base = hit[0] if hit else None
+        stipends = _get_stipends(db, d, sy)
+        stipend_dollars = (
+            _stipend_max_dollars(stipends, cat_key, float(base))
+            if base is not None else None
+        )
+        total = (float(base) + (stipend_dollars or 0.0)) if base is not None else None
+        enrollment = _get_district_enrollment(db, d)
+        active_postings = _count_active_postings(db, d, title_pattern)
+        per_1k = (
+            (active_postings / enrollment) * 1000.0
+            if (enrollment and enrollment > 0) else None
+        )
+        trend_quarterly = _posting_trend_quarterly(db, d, title_pattern, quarters=4)
+        trend_pct, trend_display = _fmt_trend_pct(trend_quarterly)
+        rows.append({
+            "district": d,
+            "school_year": sy,
+            "enrollment": enrollment,
+            "base": base,
+            "stipend": stipend_dollars,
+            "total": total,
+            "active_postings": active_postings,
+            "per_1k": per_1k,
+            "trend_quarterly": trend_quarterly,
+            "trend_pct": trend_pct,
+            "trend_display": trend_display,
+        })
+        if base is not None:
+            url = _get_source_url(db, d, sy)
+            if url and not any(url in f for f in footnotes):
+                footnotes.append(f"{d}: {url}")
+
+    own = next((r for r in rows if r["district"] == district), None)
+    if not own or own["total"] is None:
+        return _insufficient(
+            "Specialist Comparison Table",
+            f"{district} {cat_label} role at {sample_lane}/{sample_exp}y",
+            f"{district} has no base salary at exp={sample_exp}/{sample_lane} for {school_year}.",
+        )
+
+    # Peer median total (excluding focal); gap is focal − peer median.
+    peer_totals = [
+        r["total"] for r in rows
+        if r["district"] != district and r["total"] is not None
+    ]
+    peer_med = _median(peer_totals)
+    own_total = own["total"]
+    gap = (own_total - peer_med) if (own_total is not None and peer_med is not None) else None
+
+    # Peer postings/1k average — used for "1.7× peer rate" framing. We average
+    # across peers WITH enrollment data; districts without enrollment drop out
+    # of the per-1k calc but stay in the table with a "—" marker.
+    peer_per_1k_values = [
+        r["per_1k"] for r in rows
+        if r["district"] != district and r["per_1k"] is not None
+    ]
+    peer_avg_per_1k = (
+        sum(peer_per_1k_values) / len(peer_per_1k_values)
+        if peer_per_1k_values else None
+    )
+    own_per_1k_ratio = (
+        (own["per_1k"] / peer_avg_per_1k)
+        if (own["per_1k"] is not None and peer_avg_per_1k and peer_avg_per_1k > 0)
+        else None
+    )
+
+    # Peer trend average — arithmetic mean of peer trend_pct values that exist.
+    peer_trends = [
+        r["trend_pct"] for r in rows
+        if r["district"] != district and r["trend_pct"] is not None
+    ]
+    peer_avg_trend = (sum(peer_trends) / len(peer_trends)) if peer_trends else None
+
+    # ---- Build table (focal first, then peers sorted by total comp desc) ----
+    header = [
+        "District", "Enrollment", f"Total Comp ({cat_label} {sample_lane}/{sample_exp}y)",
+        "Stipend", "Active Postings", "Per 1k students", "4Q Trend", "Comp gap",
+    ]
+    table: list[list] = [header]
+
+    def _row_cells(r: dict, *, is_focal: bool) -> list:
+        marker = " ★" if is_focal else ""
+        gap_to_focal = "—"
+        if not is_focal:
+            if r["total"] is not None and own_total is not None:
+                gap_to_focal = _fmt_money(r["total"] - own_total)
+        return [
+            r["district"] + marker,
+            f"{r['enrollment']:,}" if r["enrollment"] is not None else "—",
+            _fmt_money(r["total"]) if r["total"] is not None else "—",
+            _fmt_money(r["stipend"]) if r["stipend"] is not None else "$0",
+            str(r["active_postings"]),
+            f"{r['per_1k']:.2f}" if r["per_1k"] is not None else "—",
+            r["trend_display"],
+            gap_to_focal,
+        ]
+
+    table.append(_row_cells(own, is_focal=True))
+    peer_rows_sorted = sorted(
+        [r for r in rows if r["district"] != district],
+        key=lambda r: -(r["total"] or 0.0),
+    )
+    for r in peer_rows_sorted:
+        table.append(_row_cells(r, is_focal=False))
+
+    # ---- Chart: total cash comp per district ----
+    chart_rows = [r for r in rows if r["total"] is not None]
+    chart_rows.sort(key=lambda r: -r["total"])
+    labels = [r["district"] for r in chart_rows]
+    values = [float(r["total"]) for r in chart_rows]
+    highlight_idx = next(
+        (i for i, r in enumerate(chart_rows) if r["district"] == district),
+        None,
+    )
+
+    # ---- Narrative — explicitly correlative, not causal ----
+    n_with_data = len(peer_totals)
+    direction = "below" if (gap is not None and gap < 0) else "above" if (gap is not None and gap > 0) else "at"
+    if gap is not None and abs(gap) >= 1:
+        comp_phrase = f"{_fmt_money(abs(gap))} {direction} the peer median ({_fmt_money(peer_med)})"
+    else:
+        comp_phrase = f"approximately at the peer median ({_fmt_money(peer_med) if peer_med is not None else '—'})"
+
+    if own["per_1k"] is not None and own_per_1k_ratio is not None:
+        per_1k_phrase = (
+            f"{own['per_1k']:.2f} {cat_label} postings per 1,000 students — "
+            f"{own_per_1k_ratio:.1f}× the peer average ({peer_avg_per_1k:.2f}/1k)"
+        )
+    elif own["per_1k"] is not None:
+        per_1k_phrase = (
+            f"{own['per_1k']:.2f} {cat_label} postings per 1,000 students"
+        )
+    else:
+        per_1k_phrase = (
+            f"{own['active_postings']} active {cat_label} posting(s) "
+            f"(enrollment unavailable, can't normalize per 1k)"
+        )
+
+    if own["trend_pct"] is not None and peer_avg_trend is not None:
+        trend_phrase = (
+            f"posting volume trended {own['trend_display']} over the last four "
+            f"quarters while peer postings averaged {peer_avg_trend:+.0f}%"
+        )
+    elif own["trend_pct"] is not None:
+        trend_phrase = f"posting volume trended {own['trend_display']} over the last four quarters"
+    else:
+        trend_phrase = "4Q posting trend is not computable from current data"
+
+    nar_district = (
+        f"At {sample_lane}/{sample_exp}y, {district}'s {cat_label} total compensation is "
+        f"{_fmt_money(own_total)} — {comp_phrase}. Normalized for district size, "
+        f"{district} has {per_1k_phrase}, and {trend_phrase}. "
+        f"Three observations together — comp position, posting rate, and trend — "
+        f"are correlated signals that appear here side-by-side. "
+        f"This is a comparative reference, not a causal claim: comp may drive posting "
+        f"pressure, but program growth, working conditions, statewide shortage, "
+        f"retirement waves, and building-level factors can each independently "
+        f"explain elevated postings. Treat as evidence for further investigation, "
+        f"not as a conclusion about why peers are hiring more or fewer "
+        f"{cat_label} teachers."
+    )
+
+    nar_union = (
+        f"For a {cat_label} member at {sample_lane}/{sample_exp}y, total cash compensation "
+        f"in {district} is {_fmt_money(own_total)} — {comp_phrase}. "
+        f"Normalized for district size, {district} has {per_1k_phrase}, and "
+        f"{trend_phrase}. The bargaining lens reads these as three correlated "
+        f"signals (comp position, posting rate, posting trend) that often appear "
+        f"together where comp is driving pressure — but they do not establish "
+        f"causation. Confounders that could equally drive posting volume are "
+        f"listed below; pair with member exit interviews and CDE staffing data "
+        f"before concluding what comp alone is doing."
+    )
+
+    # ---- Confounder list (inline, not a footnote) ----
+    confounders = [
+        "Program / caseload growth — more identified students yields more "
+        f"{cat_label} lines regardless of comp.",
+        "Working conditions — paperwork load, behavioral support, "
+        "FTE ratios, classroom support.",
+        "Statewide shortage — every CO district has open lines in "
+        "high-need specialist fields.",
+        "Cohort retirements — concentrated in long-tenured districts, "
+        "produces a posting surge unrelated to comp competitiveness.",
+        "Building-level factors — administrator quality, mentorship, "
+        "scheduling, induction support.",
+    ]
+    footnotes.append("Confounders that could equally drive posting volume:")
+    for c in confounders:
+        footnotes.append(f"  • {c}")
+
+    # ---- Inline methodology + research citations footnote ----
+    footnotes.append(
+        f"Methodology: Total comp = base @ {sample_lane}/{sample_exp}y + max "
+        f"applicable {cat_label} stipend in salary_rules. Postings/1k normalizes "
+        f"for district size — raw counts mislead. 4Q trend computed from "
+        f"jobs.first_seen grouped by quarter; peer trend = arithmetic mean of "
+        f"peer-set quarterly counts. Confounder list is non-exhaustive."
+    )
+    footnotes.append("What we know about teacher labor markets responding to comp:")
+    for c in _SPECIALIST_RESEARCH_CITATIONS:
+        footnotes.append(f"  • {c}")
+
+    # ---- Audit dict — every entry must match a verbatim string in the
+    # narrative (audit invariant in tests/test_comp_lab_audit.py). Don't add
+    # entries here unless the formatted value is actually cited.
+    audit: dict[str, str] = {
+        _fmt_money(own_total): (
+            f"{district} base {_fmt_money(own['base'])} + {cat_label} stipend "
+            f"{_fmt_money(own['stipend']) if own['stipend'] is not None else '$0'} "
+            f"at exp={sample_exp}/{sample_lane}"
+        ),
+    }
+    if peer_med is not None:
+        audit[_fmt_money(peer_med)] = (
+            f"Median total cash comp across {n_with_data} peer(s) at exp={sample_exp}/{sample_lane} "
+            f"with {cat_label} stipend"
+        )
+    if gap is not None and abs(gap) >= 1:
+        audit[_fmt_money(abs(gap))] = (
+            f"{district} total cash comp {_fmt_money(own_total)} − peer median {_fmt_money(peer_med)}"
+        )
+    if own["per_1k"] is not None:
+        audit[f"{own['per_1k']:.2f}"] = (
+            f"{own['active_postings']} active {cat_label} postings ÷ "
+            f"{own['enrollment']:,} students × 1000"
+        )
+    if own["trend_pct"] is not None:
+        q = own["trend_quarterly"]
+        audit[own["trend_display"]] = (
+            f"Q1: {q[0]}, Q2: {q[1]}, Q3: {q[2]}, Q4: {q[3]} — "
+            f"4Q change = ({q[-1]} − {q[0]}) / {q[0] if q[0] != 0 else 1} × 100"
+        )
+
+    # ---- Scorecard fields ----
+    if gap is None:
+        status = "—"
+        headline_metric = (
+            f"{_fmt_money(own_total)} {cat_label} total comp; peer median unavailable"
+        )
+    else:
+        status = (
+            "Below peer median" if gap < -100 else
+            "Above peer median" if gap > 100 else
+            "At peer median"
+        )
+        sign = "below" if gap < 0 else "above"
+        headline_metric = (
+            f"{_fmt_money(own_total)} {cat_label} total comp — "
+            f"{_fmt_money(abs(gap))} {sign} peer median; "
+            f"{own['active_postings']} active postings"
+        )
+
+    return {
+        "title": "Specialist Comparison Table",
+        "subtitle": (
+            f"{district} {cat_label} — side-by-side comp + posting volume "
+            f"({school_year or 'most recent'})"
+        ),
+        "headline_number": own_total or 0,
+        "headline_unit": f"$ total cash comp ({cat_label})",
+        "headline_metric": headline_metric,
+        "status": status,
+        "table": table,
+        "chart": {
+            "type": "bar",
+            "labels": labels,
+            "values": values,
+            "highlight_index": highlight_idx,
+            "y_label": f"{cat_label} total cash comp at {sample_lane}/{sample_exp}y ($)",
+        },
+        "narrative_district": nar_district,
+        "narrative_union": nar_union,
+        "footnotes": footnotes or ["No source URLs available for cited districts."],
+        "audit": audit,
+        "data_sufficient": True,
+        "insufficient_reason": None,
+        "coverage": _coverage(len(peers), len(peer_totals)),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Dispatch
 # ---------------------------------------------------------------------------
 
@@ -3184,6 +3711,8 @@ ANALYSIS_RUNNERS = {
     "time_to_top": analysis_time_to_top,
     "step_value_stagnation": analysis_step_value_stagnation,
     "cost_of_parity": analysis_cost_of_parity,
+    # Comparative reference: side-by-side total comp + posting signals.
+    "specialist_comparison_table": analysis_specialist_comparison_table,
 }
 
 
@@ -3209,8 +3738,14 @@ def run_analysis(
     year_end: Optional[str] = None,
     real_wage: bool = False,
     stipend_category: str = "sped",
+    specialist_category: Optional[str] = None,
 ) -> dict:
-    """Resolve peers, dispatch to the right analysis function."""
+    """Resolve peers, dispatch to the right analysis function.
+
+    ``specialist_category`` is the explicit param for ``specialist_comparison_table``;
+    when not supplied, the analysis falls back to ``stipend_category`` for
+    payload compatibility with the existing run/run-multi route bodies.
+    """
     runner = ANALYSIS_RUNNERS.get(analysis_id)
     if not runner:
         raise ValueError(f"Unknown analysis_id: {analysis_id!r}")
@@ -3228,6 +3763,7 @@ def run_analysis(
         year=year, year_start=year_start, year_end=year_end,
         real_wage=real_wage,
         stipend_category=stipend_category,
+        specialist_category=specialist_category,
     )
 
 
@@ -3377,6 +3913,7 @@ def run_multi_analysis(
     year_end: Optional[str] = None,
     real_wage: bool = False,
     stipend_category: str = "sped",
+    specialist_category: Optional[str] = None,
     view: str = "district",
 ) -> list[dict]:
     """Run up to 5 analyses and return one result per id (in input order).
@@ -3440,6 +3977,7 @@ def run_multi_analysis(
                 year_start=year_start, year_end=year_end,
                 real_wage=real_wage,
                 stipend_category=stipend_category,
+                specialist_category=specialist_category,
             )
             if school_years:
                 _attach_time_series(

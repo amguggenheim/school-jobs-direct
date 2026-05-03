@@ -22,42 +22,8 @@
     #pdf-text-layer .pdf-highlight { background:rgba(255,210,0,0.45); border-radius:2px;
       box-shadow:0 0 0 2px rgba(255,180,0,0.3); }
 
-    /* Inline spinner for in-progress Gemini operations */
-    .qc-spinner {
-      display: inline-block;
-      width: 12px;
-      height: 12px;
-      border: 2px solid #d4c8b8;
-      border-top-color: #44403c;
-      border-radius: 50%;
-      animation: qc-spin 0.8s linear infinite;
-      vertical-align: -2px;
-      margin-right: 6px;
-    }
-    @keyframes qc-spin { to { transform: rotate(360deg); } }
-    /* Indeterminate progress bar with smooth left-right sweep */
-    .qc-progress-track {
-      display: inline-block;
-      width: 140px;
-      height: 4px;
-      background: #e5dfd5;
-      border-radius: 2px;
-      overflow: hidden;
-      vertical-align: middle;
-      margin: 0 8px;
-    }
-    .qc-progress-bar {
-      display: block;
-      width: 40%;
-      height: 100%;
-      background: linear-gradient(90deg, #57534e, #44403c);
-      border-radius: 2px;
-      animation: qc-progress 1.2s ease-in-out infinite;
-    }
-    @keyframes qc-progress {
-      0% { transform: translateX(-100%); }
-      100% { transform: translateX(350%); }
-    }
+    /* qc-spinner / qc-progress-bar removed — replaced by ProgressBar
+       (see admin_progress.js + .pbar-* in admin.css) */
   </style>
 </head>
 <body>
@@ -1350,6 +1316,7 @@
 
 
   <script>window.EXCLUSION_ROLLUPS = {{ exclusion_rollups | tojson | safe }};</script>
+  <script src="/static/admin_progress.js?v={{ sv }}"></script>
   <script src="/static/admin_core.js?v={{ sv }}"></script>
   <script src="/static/admin_salary.js?v={{ sv }}"></script>
   <script src="/static/admin_artemis.js?v={{ sv }}"></script>

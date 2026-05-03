@@ -349,6 +349,25 @@ CREATE TABLE IF NOT EXISTS email_send_runs (
 );
 CREATE INDEX IF NOT EXISTS idx_email_send_runs_job_finished
   ON email_send_runs (job_name, run_finished_at DESC);
+
+-- Silent-zero rescue queue. When the main parallel scrape returns 0 jobs
+-- for a district that had >5 last run AND the run completed in <5s with no
+-- errors, we suspect ATS burst-throttling (200 OK + 0 results, mostly
+-- AppliTrack/Frontline). Rather than retry inline (recreates the burst),
+-- the orchestrator inserts a row here and a separate APScheduler tick
+-- (15 min after each main scrape) drains the queue sequentially with a
+-- 45s delay between districts. See web/services/silent_zero_rescue.py.
+CREATE TABLE IF NOT EXISTS silent_zero_queue (
+    district         TEXT PRIMARY KEY,
+    flagged_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    attempts         INTEGER NOT NULL DEFAULT 0,
+    last_attempt_at  TIMESTAMPTZ,
+    last_result      TEXT DEFAULT '',
+    resolved_at      TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_silent_zero_queue_pending
+    ON silent_zero_queue (flagged_at)
+    WHERE resolved_at IS NULL;
 """
 
 # ---------------------------------------------------------------------------
@@ -2112,6 +2131,90 @@ class PostgresDB:
         """
         with self._cursor() as cur:
             cur.execute(sql, (keep_days,))
+            return cur.rowcount
+
+    # ------------------------------------------------------------------
+    # Silent-zero rescue queue
+    # ------------------------------------------------------------------
+
+    def flag_silent_zero(self, district: str) -> None:
+        """Flag a district as a suspected silent-zero (burst-throttled)
+        scrape result. UPSERTs into silent_zero_queue:
+          - new row → attempts=0, fresh flagged_at
+          - existing unresolved row → reset flagged_at, leave attempts intact
+            so we don't lose the "we already tried 2 times this cycle" state
+          - resolved row → reopen by clearing resolved_at, reset attempts
+        """
+        sql = """
+            INSERT INTO silent_zero_queue (district, flagged_at, attempts)
+            VALUES (%s, NOW(), 0)
+            ON CONFLICT (district) DO UPDATE
+              SET flagged_at  = NOW(),
+                  attempts    = CASE
+                      WHEN silent_zero_queue.resolved_at IS NOT NULL THEN 0
+                      ELSE silent_zero_queue.attempts
+                  END,
+                  resolved_at = NULL;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (district,))
+
+    def get_pending_rescues(
+        self, max_attempts: int = 3, stale_hours: int = 6,
+    ) -> List[Dict[str, Any]]:
+        """Return districts queued for rescue. Excludes resolved rows,
+        rows already over max_attempts, and stale flags (older than
+        stale_hours — point of a rescue is to retry in the next 10–15
+        min, not days later)."""
+        sql = """
+            SELECT district, flagged_at, attempts, last_attempt_at, last_result
+              FROM silent_zero_queue
+             WHERE resolved_at IS NULL
+               AND attempts < %s
+               AND flagged_at > NOW() - INTERVAL '1 hour' * %s
+             ORDER BY flagged_at ASC;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (max_attempts, stale_hours))
+            return self._fetchall_dicts(cur)
+
+    def mark_rescue_attempt(
+        self, district: str, result: str, succeeded: bool,
+    ) -> None:
+        """Record the outcome of a rescue attempt.
+
+        succeeded=True → mark resolved (resolved_at=NOW).
+        succeeded=False → increment attempts, store last_result.
+        """
+        if succeeded:
+            sql = """
+                UPDATE silent_zero_queue
+                   SET attempts        = attempts + 1,
+                       last_attempt_at = NOW(),
+                       last_result     = %s,
+                       resolved_at     = NOW()
+                 WHERE district = %s;
+            """
+        else:
+            sql = """
+                UPDATE silent_zero_queue
+                   SET attempts        = attempts + 1,
+                       last_attempt_at = NOW(),
+                       last_result     = %s
+                 WHERE district = %s;
+            """
+        with self._cursor() as cur:
+            cur.execute(sql, (result, district))
+
+    def purge_resolved_rescues(self, hours: int = 24) -> int:
+        """Delete resolved rescue rows older than *hours*. Returns row count."""
+        sql = """
+            DELETE FROM silent_zero_queue
+             WHERE resolved_at IS NOT NULL
+               AND resolved_at < NOW() - INTERVAL '1 hour' * %s;
+        """
+        with self._cursor() as cur:
+            cur.execute(sql, (hours,))
             return cur.rowcount
 
     # ------------------------------------------------------------------

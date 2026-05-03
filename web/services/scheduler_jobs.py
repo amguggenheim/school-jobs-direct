@@ -99,6 +99,55 @@ def register_jobs(
         n += 1
         logger.info("Scheduled lightweight scrape at %02d:%02d UTC.", hour, minute)
 
+    # Silent-zero rescue pass — fires 15 min after each lightweight scrape.
+    # Drains silent_zero_queue sequentially with 45s gaps so we don't
+    # re-create the burst that caused the silent-zero in the first place.
+    # Kill switch: SILENT_ZERO_RESCUE_DISABLED=1 (default: enabled).
+    _silent_zero_disabled = os.environ.get(
+        "SILENT_ZERO_RESCUE_DISABLED", "",
+    ).lower() in ("true", "1", "yes")
+
+    def _run_silent_zero_rescue():
+        try:
+            from web.services import silent_zero_rescue
+            from web import lifecycle
+            orch = getattr(lifecycle, "_scrape_orchestrator", None)
+            if orch is None:
+                logger.warning(
+                    "silent_zero_rescue tick: orchestrator not initialized; skipping."
+                )
+                return
+            summary = silent_zero_rescue.run_rescue_pass(db, orch)
+            silent_zero_rescue.purge_resolved(db, older_than_hours=24)
+            logger.info("silent_zero_rescue tick: %s", summary)
+        except Exception as exc:
+            logger.exception("silent_zero_rescue tick failed: %s", exc)
+
+    if not _silent_zero_disabled:
+        for idx, entry in enumerate(scrape_entries):
+            try:
+                hour, minute = (int(part) for part in entry.split(":"))
+            except ValueError:
+                continue
+            r_minute = (minute + 15) % 60
+            r_hour = (hour + ((minute + 15) // 60)) % 24
+            scheduler.add_job(
+                _run_silent_zero_rescue, "cron",
+                hour=r_hour, minute=r_minute,
+                id=f"silent_zero_rescue_{idx}",
+                max_instances=1,
+                coalesce=True,
+            )
+            n += 1
+            logger.info(
+                "Scheduled silent-zero rescue at %02d:%02d UTC (15m after light scrape).",
+                r_hour, r_minute,
+            )
+    else:
+        logger.warning(
+            "SILENT_ZERO_RESCUE_DISABLED env var set — skipping silent-zero rescue ticks."
+        )
+
     # Heavyweight (Playwright) scrapers offset by 2 hours.
     for idx, entry in enumerate(scrape_entries):
         try:

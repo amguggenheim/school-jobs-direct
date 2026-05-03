@@ -31,7 +31,21 @@
     time_to_top: ['focal district', 'peer set', 'single lane'],
     step_value_stagnation: ['focal district', 'peer set', 'single lane'],
     cost_of_parity: ['focal district', 'peer set'],
+    specialist_comparison_table: ['focal district', 'peer set', 'specialist category'],
   };
+
+  // Display order for the category bands. Anything not listed lands at the
+  // end under "Other". Mirror of comp_lab.ANALYSIS_CATALOG[i].category.
+  const CATEGORY_ORDER = [
+    'Position vs peers',
+    'Career trajectory',
+    'Specific gaps',
+    'Comparative reference',
+  ];
+
+  // Categories that pull from the jobs table (not just salary_schedules) get
+  // a small badge so it's clear to the operator which inputs they need.
+  const CATEGORIES_USING_JOB_DATA = new Set(['Comparative reference']);
 
   // Friendly bullet lines for each `needs` token. Order = display order.
   const NEED_BULLETS = [
@@ -44,6 +58,7 @@
     ['year', '<strong>Year</strong> &mdash; set Year start (default = latest year)'],
     ['year range', '<strong>Year range</strong> &mdash; set Year start and Year end'],
     ['stipend role', '<strong>Stipend role</strong> &mdash; pick a category below (SpEd / Bilingual / NBCT / Hard-to-fill)'],
+    ['specialist category', '<strong>Specialist category</strong> &mdash; pick a role below (SpEd / Bilingual / NBCT / ESL / Math / Science)'],
   ];
 
   function _needsForAnalysis(a) {
@@ -245,7 +260,22 @@
           .cl-checklist label.disabled { opacity:0.45; cursor:not-allowed; }
           .cl-checklist .cl-cb-text { flex:1; }
           .cl-checklist .cl-cb-desc { display:block; font-size:11px; color:#8c7a64; font-style:italic; margin-top:1px; line-height:1.35; }
+          .cl-checklist .cl-cb-why { display:block; font-size:11px; color:#6b5e4f; font-style:italic; margin-top:1px; line-height:1.35; }
           .cl-checklist input[type=checkbox] { margin-top:2px; flex-shrink:0; }
+
+          /* Category-grouped analysis accordion. Each category is its own
+             collapsible band so the picker reads as 4 buckets, not 13 items. */
+          .cl-cat-group { border-top:1px solid #ece4d4; }
+          .cl-cat-group:first-child { border-top:none; }
+          .cl-cat-head { display:flex; align-items:center; justify-content:space-between; padding:8px 10px; cursor:pointer; user-select:none; background:#fbf7ee; font-size:11px; font-weight:600; color:#3a5a78; text-transform:uppercase; letter-spacing:0.6px; transition:background 0.12s; }
+          .cl-cat-head:hover { background:#f5eedd; }
+          .cl-cat-caret { font-size:9px; opacity:0.6; transition:transform 0.15s; margin-right:6px; }
+          .cl-cat-group.open .cl-cat-caret { transform:rotate(90deg); }
+          .cl-cat-body { display:none; padding:4px 8px 8px; }
+          .cl-cat-group.open .cl-cat-body { display:block; }
+          .cl-cat-meta { display:flex; align-items:center; gap:8px; font-weight:400; text-transform:none; letter-spacing:0; }
+          .cl-cat-count { font-size:10px; color:#8c7a64; }
+          .cl-cat-badge { font-size:9px; font-weight:600; color:#c19a3a; background:#fffaeb; border:1px solid #e6cf92; border-radius:9px; padding:1px 7px; letter-spacing:0.4px; }
 
           /* Region accordion specifics. */
           .cl-region-list { display:flex; flex-direction:column; gap:6px; }
@@ -386,27 +416,76 @@
     let initial = preserveSelected.filter(id => visibleIds.has(id));
     if (!initial.length) initial = [visible[0].id];
 
+    // Bucket visible analyses by category (with stable order). Backend
+    // populates `category` on every entry; if missing for some reason,
+    // group under "Other" to preserve the picker.
+    const byCategory = new Map();
+    for (const cat of CATEGORY_ORDER) byCategory.set(cat, []);
+    for (const a of visible) {
+      const cat = a.category || 'Other';
+      if (!byCategory.has(cat)) byCategory.set(cat, []);
+      byCategory.get(cat).push(a);
+    }
+
+    function _renderCategoryBand(catName, items) {
+      if (!items.length) return '';
+      const badge = CATEGORIES_USING_JOB_DATA.has(catName)
+        ? '<span class="cl-cat-badge">uses job posting data</span>'
+        : '';
+      const itemsHtml = items.map((a) => {
+        const why = a.why_matters
+          ? `<span class="cl-cb-why">${_esc(a.why_matters)}</span>`
+          : '';
+        return `
+          <li>
+            <label data-id="${_esc(a.id)}">
+              <input type="checkbox" value="${_esc(a.id)}"${initial.includes(a.id) ? ' checked' : ''}>
+              <span class="cl-cb-text">
+                <strong>${_esc(a.label)}</strong>
+                ${why}
+                ${a.description ? `<span class="cl-cb-desc">${_esc(a.description)}</span>` : ''}
+              </span>
+            </label>
+          </li>`;
+      }).join('');
+      // Categories start open so users see the full picker on first open;
+      // power users can collapse a band they don't care about.
+      return `
+        <div class="cl-cat-group open" data-cat="${_esc(catName)}">
+          <div class="cl-cat-head">
+            <span><span class="cl-cat-caret">▶</span>${_esc(catName)}</span>
+            <span class="cl-cat-meta">
+              ${badge}
+              <span class="cl-cat-count">${items.length}</span>
+            </span>
+          </div>
+          <div class="cl-cat-body">
+            <ul class="cl-checklist">${itemsHtml}</ul>
+          </div>
+        </div>`;
+    }
+
+    const bandsHtml = Array.from(byCategory.entries())
+      .map(([cat, items]) => _renderCategoryBand(cat, items))
+      .join('');
+
     acc.innerHTML = `
       <div class="cl-acc-head">
         <span id="cl-analysis-head-label">Analyses (${initial.length} selected)</span>
         <span class="cl-acc-caret">▶</span>
       </div>
       <div class="cl-acc-body">
-        <ul class="cl-checklist">
-          ${visible.map((a) => `
-            <li>
-              <label data-id="${_esc(a.id)}">
-                <input type="checkbox" value="${_esc(a.id)}"${initial.includes(a.id) ? ' checked' : ''}>
-                <span class="cl-cb-text">
-                  <strong>${_esc(a.label)}</strong>
-                  ${a.description ? `<span class="cl-cb-desc">${_esc(a.description)}</span>` : ''}
-                </span>
-              </label>
-            </li>
-          `).join('')}
-        </ul>
+        ${bandsHtml}
       </div>
     `;
+
+    // Per-category collapse toggles (independent of the outer accordion).
+    acc.querySelectorAll('.cl-cat-head').forEach(h => {
+      h.addEventListener('click', (e) => {
+        e.stopPropagation();
+        h.parentElement.classList.toggle('open');
+      });
+    });
 
     acc.dataset.value = JSON.stringify(initial);
 
@@ -566,7 +645,19 @@
     const section = container.querySelector('#cl-stipend');
     if (!section) return;
     const needs = _unionNeeds(selectedIds || [], analyses || []);
-    section.classList.toggle('show', needs.has('stipend role'));
+    // Same picker serves both "stipend role" (total_comp_snapshot) and
+    // "specialist category" (specialist_comparison_table). The chip values
+    // overlap (SpEd/Bilingual/NBCT) and the backend normalizes either into
+    // a canonical key, so one picker is enough.
+    const showPicker = needs.has('stipend role') || needs.has('specialist category');
+    section.classList.toggle('show', showPicker);
+    // Update the label so the user sees the right framing.
+    const labelEl = section.querySelector('.label');
+    if (labelEl) {
+      labelEl.textContent = needs.has('specialist category')
+        ? 'Specialist category'
+        : 'Stipend role';
+    }
   }
 
   // -------- HR-only auto-deselect note --------
@@ -856,6 +947,20 @@
     btn.textContent = 'Running…';
     status.textContent = `Running ${analysisIds.length} analysis(es)…`;
     out.innerHTML = '';
+    // Slot a progress bar between status and output. Slow-fills 0→70% over
+    // 30s, pulses, then snaps to 100% on success or red on error.
+    let pb = null;
+    let pbHost = container.querySelector('#cl-pbar-host');
+    if (!pbHost) {
+      pbHost = document.createElement('div');
+      pbHost.id = 'cl-pbar-host';
+      pbHost.style.cssText = 'max-width:520px;margin:6px 0 12px;';
+      status.parentNode.insertBefore(pbHost, status.nextSibling);
+    }
+    pbHost.innerHTML = '';
+    if (typeof ProgressBar !== 'undefined') {
+      pb = ProgressBar.attach(pbHost);
+    }
 
     const body = {
       analysis_ids: analysisIds,
@@ -871,12 +976,15 @@
     if (yearEnd) body.year_end = yearEnd;
     if (realWage) body.real_wage = true;
 
-    // If any selected analysis needs a stipend role, include the picker value.
+    // If any selected analysis needs a stipend role or specialist category,
+    // include the picker value. The picker is shared between the two needs;
+    // backend normalizes either field into a canonical key.
     const needsUnion = _unionNeeds(analysisIds, analysesMeta || []);
-    if (needsUnion.has('stipend role')) {
+    if (needsUnion.has('stipend role') || needsUnion.has('specialist category')) {
       const stipendWrap = container.querySelector('#cl-stipend-pills');
       const stipendVal = (stipendWrap && stipendWrap.dataset.value) || 'SpEd';
-      body.stipend_category = stipendVal;
+      if (needsUnion.has('stipend role')) body.stipend_category = stipendVal;
+      if (needsUnion.has('specialist category')) body.specialist_category = stipendVal;
     }
 
     try {
@@ -886,6 +994,7 @@
       const results = (resp && Array.isArray(resp.results)) ? resp.results : [];
       if (!results.length) {
         status.textContent = 'No results returned.';
+        if (pb) pb.complete();
       } else {
         _renderResults(out, results, analysesMeta);
         const okCount = results.filter(r => !r.error).length;
@@ -893,11 +1002,16 @@
         status.textContent = errCount
           ? `${okCount} succeeded, ${errCount} failed (see inline messages).`
           : '';
+        if (pb) {
+          if (errCount && !okCount) pb.error();
+          else pb.complete();
+        }
       }
     } catch (err) {
       let detail = err.message || 'Unknown error';
       if (err.responseBody) detail += ' — ' + err.responseBody;
       status.innerHTML = `<span style="color:#a83737;font-weight:600;">Error:</span> ${_esc(detail)}<br><small style="color:#8c7a64;">Try refreshing the page or check the analysis params (district + peers + lane). If this keeps happening, screenshot + log the analysis_ids you picked.</small>`;
+      if (pb) pb.error();
     } finally {
       btn.disabled = false;
       btn.textContent = 'Run Analysis';

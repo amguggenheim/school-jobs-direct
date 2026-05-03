@@ -1179,6 +1179,20 @@ def _render_memo_multi(
         '</div>'
     )
 
+    # Honest-memo positioning: a single methodology note (not a banner) telling
+    # the reader these are observed gaps, mostly correlational. Rendered once
+    # per memo regardless of how many analyses are stacked. See the wireframe
+    # at data/specialist_signal_wireframe.html for the canonical voice.
+    memo_disclaimer = (
+        '<p class="memo-disclaimer" style="font-size:11px;font-style:italic;'
+        f'color:{MUTED};margin:12px 0;">'
+        'This memo presents observed compensation gaps and recruiting signals. '
+        'We make causal claims only where the data supports them — most '
+        'findings here are correlational. Use as evidence for further '
+        'investigation, not as conclusions.'
+        '</p>'
+    )
+
     badge_class = "" if view == "district" else "union"
     badge_text = "HR / Comp" if view == "district" else "Union / Member"
 
@@ -1216,6 +1230,7 @@ def _render_memo_multi(
         f'<style>{_MEMO_CSS}</style>'
         f'<div class="comp-memo">'
         f'  {memo_head}'
+        f'  {memo_disclaimer}'
         f'  <div class="gold-rule"></div>'
         f'  <div style="display:flex;align-items:flex-start;gap:12px;">'
         f'    <h1>{html.escape(memo_title)}</h1>'

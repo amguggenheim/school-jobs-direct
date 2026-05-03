@@ -414,3 +414,214 @@ class TestAnalysesMetaEndpoint:
         data = r.json()
         cop = next(a for a in data["analyses"] if a["id"] == "cost_of_parity")
         assert cop.get("hr_only") is True
+
+
+# ---------------------------------------------------------------------------
+# Specialist comparison table — new analysis
+# ---------------------------------------------------------------------------
+
+class TestSpecialistComparisonTable:
+    """The new comparative-reference analysis (specialist_comparison_table)."""
+
+    def test_in_catalog_and_dispatch(self):
+        ids = {a["id"] for a in comp_lab.ANALYSIS_CATALOG}
+        assert "specialist_comparison_table" in ids
+        assert "specialist_comparison_table" in comp_lab.ANALYSIS_RUNNERS
+
+    def test_category_is_comparative_reference(self):
+        cat = next(
+            c for c in comp_lab.ANALYSIS_CATALOG
+            if c["id"] == "specialist_comparison_table"
+        )
+        assert cat.get("category") == "Comparative reference"
+
+    def test_why_matters_is_set(self):
+        cat = next(
+            c for c in comp_lab.ANALYSIS_CATALOG
+            if c["id"] == "specialist_comparison_table"
+        )
+        wm = cat.get("why_matters")
+        assert isinstance(wm, str) and wm.strip(), (
+            "specialist_comparison_table must declare a non-empty why_matters string"
+        )
+
+    def test_specialist_sample_points_table_present(self):
+        # Hardcoded role-canonical sample points used by the analysis.
+        assert "sped" in comp_lab.SPECIALIST_SAMPLE_POINTS
+        assert "bilingual" in comp_lab.SPECIALIST_SAMPLE_POINTS
+        assert "nbct" in comp_lab.SPECIALIST_SAMPLE_POINTS
+        for k, v in comp_lab.SPECIALIST_SAMPLE_POINTS.items():
+            assert "exp" in v and "lane" in v and "title_pattern" in v, (
+                f"SPECIALIST_SAMPLE_POINTS[{k!r}] missing required keys"
+            )
+
+    def test_runs_against_synthetic_db_and_returns_required_keys(
+        self, monkeypatch,
+    ):
+        # Stub salary + stipend lookups; jobs-table helpers (_count_active_postings,
+        # _posting_trend_quarterly, _get_district_enrollment) tolerate the
+        # MagicMock cursor and return zero / None gracefully.
+        monkeypatch.setattr(
+            comp_lab, "_find_school_year",
+            lambda db, name, hint=None: "2024-2025",
+        )
+        monkeypatch.setattr(
+            comp_lab, "_get_salary_at",
+            lambda db, name, sy, exp, lane: (
+                70_000 + (5_000 if "Cherry Creek" in name else 0),
+                name, sy or "2024-2025", lane,
+            ),
+        )
+        monkeypatch.setattr(comp_lab, "_get_source_url", lambda db, n, sy: None)
+        monkeypatch.setattr(
+            comp_lab, "_get_stipends",
+            lambda db, n, sy: {"sped": 2_500},
+        )
+        monkeypatch.setattr(
+            comp_lab, "_get_district_enrollment",
+            lambda db, n: 50_000 if "Cherry Creek" in n else 30_000,
+        )
+        monkeypatch.setattr(
+            comp_lab, "_count_active_postings",
+            lambda db, n, pat: 12 if "Cherry Creek" in n else 4,
+        )
+        monkeypatch.setattr(
+            comp_lab, "_posting_trend_quarterly",
+            lambda db, n, pat, quarters=4: (
+                [6, 8, 10, 12] if "Cherry Creek" in n else [4, 4, 4, 4]
+            ),
+        )
+        result = comp_lab.analysis_specialist_comparison_table(
+            MagicMock(),
+            district="Cherry Creek Schools",
+            peers=["Denver Public Schools", "Aurora Public Schools"],
+            specialist_category="sped",
+        )
+        assert result["title"] == "Specialist Comparison Table"
+        for k in (
+            "headline_number", "headline_metric", "status", "table",
+            "chart", "narrative_district", "narrative_union", "footnotes", "audit",
+        ):
+            assert k in result, f"missing key: {k}"
+        # Narrative must explicitly call out correlation, not causation.
+        nar = result["narrative_district"].lower()
+        assert "correlated" in nar or "correlation" in nar or "correlative" in nar, (
+            "specialist_comparison_table narrative must invoke 'correlated' framing"
+        )
+        assert (
+            "not a causal" in nar or "not causal" in nar
+            or "does not establish" in nar
+        ), "narrative must explicitly disclaim causation"
+        # Footnotes should include research-literature citations.
+        all_fn = " ".join(result["footnotes"])
+        assert "Hanushek" in all_fn
+        assert "Clotfelter" in all_fn
+        assert "Cowan" in all_fn or "Goldhaber" in all_fn
+        assert "Ingersoll" in all_fn
+
+    def test_narrative_lists_inline_confounders(self, monkeypatch):
+        monkeypatch.setattr(comp_lab, "_find_school_year", lambda db, n, hint=None: "2024-2025")
+        monkeypatch.setattr(
+            comp_lab, "_get_salary_at",
+            lambda db, n, sy, e, ln: (70_000, n, sy or "2024-2025", ln),
+        )
+        monkeypatch.setattr(comp_lab, "_get_source_url", lambda db, n, sy: None)
+        monkeypatch.setattr(comp_lab, "_get_stipends", lambda db, n, sy: {"sped": 2_500})
+        monkeypatch.setattr(comp_lab, "_get_district_enrollment", lambda db, n: None)
+        monkeypatch.setattr(comp_lab, "_count_active_postings", lambda db, n, p: 0)
+        monkeypatch.setattr(comp_lab, "_posting_trend_quarterly", lambda db, n, p, quarters=4: [0, 0, 0, 0])
+        result = comp_lab.analysis_specialist_comparison_table(
+            MagicMock(), district="Cherry Creek Schools",
+            peers=["Denver Public Schools"], specialist_category="sped",
+        )
+        all_fn = " ".join(result["footnotes"]).lower()
+        # Five canonical confounders should be listed inline (in the footnotes).
+        assert "program" in all_fn or "caseload" in all_fn
+        assert "working condition" in all_fn
+        assert "shortage" in all_fn
+        assert "retirement" in all_fn
+        assert "building" in all_fn
+
+    def test_falls_back_to_stipend_category_when_specialist_category_missing(
+        self, monkeypatch,
+    ):
+        # Frontend may continue sending stipend_category for backward compat.
+        monkeypatch.setattr(comp_lab, "_find_school_year", lambda db, n, hint=None: "2024-2025")
+        monkeypatch.setattr(
+            comp_lab, "_get_salary_at",
+            lambda db, n, sy, e, ln: (70_000, n, sy or "2024-2025", ln),
+        )
+        monkeypatch.setattr(comp_lab, "_get_source_url", lambda db, n, sy: None)
+        monkeypatch.setattr(comp_lab, "_get_stipends", lambda db, n, sy: {"bilingual": 1_500})
+        monkeypatch.setattr(comp_lab, "_get_district_enrollment", lambda db, n: 25_000)
+        monkeypatch.setattr(comp_lab, "_count_active_postings", lambda db, n, p: 3)
+        monkeypatch.setattr(comp_lab, "_posting_trend_quarterly", lambda db, n, p, quarters=4: [2, 3, 3, 3])
+        result = comp_lab.analysis_specialist_comparison_table(
+            MagicMock(), district="Cherry Creek Schools",
+            peers=["Denver Public Schools"], stipend_category="bilingual",
+        )
+        # Should resolve to the bilingual specialist row regardless of which
+        # param the caller used.
+        assert "Bilingual" in result["subtitle"] or "Bilingual" in result["title"]
+
+
+# ---------------------------------------------------------------------------
+# 4-category analysis picker — every analysis must declare category + why_matters
+# ---------------------------------------------------------------------------
+
+class TestAnalysisCategoryAndWhyMatters:
+    """The picker groups analyses into 4 named categories. Backend is the
+    source of truth: every catalog entry must declare `category` and a
+    non-empty `why_matters` line."""
+
+    ALLOWED_CATEGORIES = {
+        "Position vs peers",
+        "Career trajectory",
+        "Specific gaps",
+        "Comparative reference",
+    }
+
+    def test_every_analysis_has_category(self):
+        for cat in comp_lab.ANALYSIS_CATALOG:
+            assert "category" in cat, f"{cat['id']} missing 'category'"
+            assert isinstance(cat["category"], str) and cat["category"].strip(), (
+                f"{cat['id']} category must be a non-empty string"
+            )
+
+    def test_every_analysis_has_why_matters(self):
+        for cat in comp_lab.ANALYSIS_CATALOG:
+            assert "why_matters" in cat, f"{cat['id']} missing 'why_matters'"
+            assert isinstance(cat["why_matters"], str) and cat["why_matters"].strip(), (
+                f"{cat['id']} why_matters must be a non-empty string"
+            )
+
+    def test_categories_in_allowed_set(self):
+        for cat in comp_lab.ANALYSIS_CATALOG:
+            assert cat["category"] in self.ALLOWED_CATEGORIES, (
+                f"{cat['id']} category {cat['category']!r} not in "
+                f"{sorted(self.ALLOWED_CATEGORIES)}"
+            )
+
+    def test_specialist_comparison_is_only_comparative_reference(self):
+        # The "uses job posting data" badge in the picker is gated on
+        # category=='Comparative reference'. Currently only one analysis
+        # belongs there; adding a second would require revisiting the badge
+        # heuristic in admin_comp_lab.js.
+        comparative = [
+            c for c in comp_lab.ANALYSIS_CATALOG
+            if c["category"] == "Comparative reference"
+        ]
+        assert len(comparative) == 1
+        assert comparative[0]["id"] == "specialist_comparison_table"
+
+    def test_meta_endpoint_exposes_category_and_why_matters(self, client):
+        r = client.get(
+            "/api/admin/comp-lab/analyses",
+            headers={"X-Admin-Key": "test-overhaul-key"},
+        )
+        assert r.status_code == 200, r.text
+        data = r.json()
+        for a in data["analyses"]:
+            assert "category" in a, f"{a.get('id')!r} missing category in API response"
+            assert "why_matters" in a, f"{a.get('id')!r} missing why_matters in API response"
+            assert a["category"] in self.ALLOWED_CATEGORIES
