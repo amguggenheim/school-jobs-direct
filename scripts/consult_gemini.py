@@ -6,7 +6,11 @@ Cap configured via CONSULT_MONTHLY_USD_CAP, default 25.0. Spend tracked in
 data/consult_budget.json (per UTC month).
 
 Usage:
-    python -m scripts.consult_gemini --problem "..." --file path/to/file.py [--file ...] [--model gemini-2.5-pro]
+    # General consult
+    python -m scripts.consult_gemini --problem "..." --file path/to/file.py [--model gemini-2.5-pro]
+
+    # Pre-commit / pre-push code review of the current diff
+    python -m scripts.consult_gemini --review-diff [--against main]
 
 Reads GOOGLE_API_KEY from environment (source .env.local first).
 """
@@ -15,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -65,6 +70,60 @@ def _record_spend(cost_usd: float) -> float:
     return data[month]
 
 
+_REVIEW_PROMPT = """You are reviewing a code diff before it ships. Be terse, specific,
+and skeptical. Surface only real issues — do not pad with praise or generic
+"consider adding tests" suggestions.
+
+For each issue found, output one line in this format:
+  [SEVERITY] file:line — issue (proposed fix)
+
+SEVERITY: BLOCK (ship-stopper bug), WARN (likely bug or risk), NIT (style only).
+
+Focus on:
+- Logic bugs, off-by-one errors, incorrect conditions
+- Concurrency / race conditions
+- SQL injection, XSS, SSRF, auth bypass
+- Resource leaks (unclosed connections, files)
+- Missing null/empty/exception handling at real boundaries (NOT internal code)
+- API contract violations (wrong return type, missing async/await)
+- Dead code paths or unreachable branches
+- Inconsistencies with the repo's existing patterns (if visible)
+
+Skip:
+- Style preferences not enforced by the repo
+- "You should add a test" unless the change is high-risk and untested
+- Suggesting refactors of working code
+- Defensive validation against impossible inputs
+
+If the diff looks fine, say exactly: "No issues found." Nothing else.
+
+Diff follows.
+
+"""
+
+
+def _git_diff(against: str | None) -> str:
+    """Return the diff to review.
+
+    With no --against ref, returns staged + unstaged (uncommitted) changes
+    against HEAD. With --against, returns the diff between that ref and HEAD.
+    """
+    cmd = ["git", "diff"]
+    if against:
+        cmd.extend([f"{against}...HEAD"])
+    else:
+        cmd.append("HEAD")
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=True)
+        return result.stdout
+    except subprocess.CalledProcessError as exc:
+        print(f"error: git diff exited {exc.returncode}: {exc.stderr.strip()}", file=sys.stderr)
+        sys.exit(2)
+    except Exception as exc:
+        print(f"error: git diff failed: {exc}", file=sys.stderr)
+        sys.exit(2)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--problem")
@@ -72,6 +131,8 @@ def main() -> int:
     ap.add_argument("--model", default="gemini-2.5-pro")
     ap.add_argument("--max-bytes-per-file", type=int, default=20_000)
     ap.add_argument("--show-budget", action="store_true", help="Print month-to-date spend and exit")
+    ap.add_argument("--review-diff", action="store_true", help="Review the current git diff (uncommitted by default)")
+    ap.add_argument("--against", help="With --review-diff, diff this ref against HEAD (e.g. main, origin/main, HEAD~1)")
     args = ap.parse_args()
 
     cap_usd = float(os.environ.get("CONSULT_MONTHLY_USD_CAP", "25.0"))
@@ -81,8 +142,30 @@ def main() -> int:
         print(f"month={_current_month()} spent=${spent:.4f} cap=${cap_usd:.2f} blocked={not ok}")
         return 0
 
+    if args.review_diff:
+        diff = _git_diff(args.against)
+        if not diff.strip():
+            scope = f"{args.against}...HEAD" if args.against else "uncommitted vs HEAD"
+            print(f"No diff to review ({scope}).")
+            return 0
+        # Truncate huge diffs — Pro context is large but cost grows linearly
+        max_diff_bytes = 80_000
+        if len(diff) > max_diff_bytes:
+            print(
+                f"warning: diff is {len(diff)} bytes; truncating to {max_diff_bytes}",
+                file=sys.stderr,
+            )
+            diff = diff[:max_diff_bytes] + "\n... [truncated]\n"
+        args.problem = _REVIEW_PROMPT + diff
+        # Diff review is well-bounded — Flash is plenty and ~17x cheaper than Pro.
+        # Only override the default; respect explicit --model gemini-2.5-pro.
+        cli_specified_model = "--model" in sys.argv
+        if args.model == "gemini-2.5-pro" and not cli_specified_model:
+            args.model = "gemini-2.5-flash"
+            print("(review-diff: defaulting to gemini-2.5-flash; override with --model gemini-2.5-pro)", file=sys.stderr)
+
     if not args.problem:
-        ap.error("--problem is required (unless --show-budget)")
+        ap.error("--problem is required (unless --show-budget or --review-diff)")
 
     api_key = os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
     if not api_key:
@@ -121,11 +204,28 @@ def main() -> int:
     prompt = "\n".join(parts)
 
     client = genai.Client(api_key=api_key)
-    resp = client.models.generate_content(
-        model=args.model,
-        contents=prompt,
-        config={"http_options": {"timeout": 120_000}},
-    )
+    # Retry on transient 503/UNAVAILABLE — Pro especially gets overloaded.
+    import time
+    last_exc = None
+    for attempt in range(3):
+        try:
+            resp = client.models.generate_content(
+                model=args.model,
+                contents=prompt,
+                config={"http_options": {"timeout": 120_000}},
+            )
+            break
+        except Exception as exc:
+            last_exc = exc
+            if "503" in str(exc) or "UNAVAILABLE" in str(exc).upper():
+                if attempt < 2:
+                    delay = 2 ** attempt * 2  # 2s, 4s
+                    print(f"transient error (attempt {attempt+1}/3): retrying in {delay}s", file=sys.stderr)
+                    time.sleep(delay)
+                    continue
+            raise
+    else:
+        raise last_exc  # type: ignore[misc]
 
     in_tok = int(getattr(getattr(resp, "usage_metadata", None), "prompt_token_count", 0) or 0)
     out_tok = int(getattr(getattr(resp, "usage_metadata", None), "candidates_token_count", 0) or 0)
