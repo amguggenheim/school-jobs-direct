@@ -10,7 +10,7 @@
 (function () {
   'use strict';
 
-  const MAX_ANALYSES = 5;
+  const MAX_ANALYSES = 3;
   const MAX_PEERS = 25;
 
   // Defensive fallback: if backend meta.analyses[].needs is missing, derive
@@ -52,7 +52,7 @@
     ['focal district', '<strong>Focal district</strong> &mdash; the district you’re analyzing (search box below)'],
     ['peer set', '<strong>Peer set</strong> &mdash; districts to compare against (region accordion)'],
     ['experience point', '<strong>Experience point</strong> &mdash; a single value (default 5)'],
-    ['experience range', '<strong>Experience range</strong> &mdash; set both Sample exp start and Sample exp end'],
+    ['experience range', '<strong>Experience point</strong> &mdash; a single value (default 5)'],
     ['single lane', '<strong>Lane</strong> &mdash; single lane required (click one)'],
     ['multi-lane', '<strong>Lanes</strong> &mdash; click multiple lanes to compare'],
     ['year', '<strong>Year</strong> &mdash; set Year start (default = latest year)'],
@@ -237,7 +237,10 @@
           .cl-pill { display:inline-flex; align-items:center; padding:6px 12px; font-size:12px; background:#fff; border:1px solid #d6cbbf; border-radius:14px; cursor:pointer; user-select:none; transition:all 0.12s; color:#44403c; }
           .cl-pill:hover { border-color:#3a5a78; background:#f0e9df; }
           .cl-pill.active { background:#3a5a78; border-color:#3a5a78; color:#fff; }
-          .cl-pill.active.gold { background:#c19a3a; border-color:#c19a3a; color:#2a241e; }
+          /* Gold reserved for the focal-district anchor chip — visual anchor
+             for the data point being compared. Everything else uses navy
+             (active) or muted-earth borders, not gold. */
+          .cl-pill.active.focal { background:#c19a3a; border-color:#c19a3a; color:#2a241e; }
           .cl-pill .count { opacity:0.7; margin-left:6px; font-size:10px; }
           .cl-input { width:100%; padding:7px 10px; font-size:12px; border:1px solid #d6cbbf; border-radius:6px; background:#fff; box-sizing:border-box; }
           .cl-row { display:grid; grid-template-columns:2fr 1fr 1fr; gap:14px; margin-bottom:14px; }
@@ -275,7 +278,7 @@
           .cl-cat-group.open .cl-cat-body { display:block; }
           .cl-cat-meta { display:flex; align-items:center; gap:8px; font-weight:400; text-transform:none; letter-spacing:0; }
           .cl-cat-count { font-size:10px; color:#8c7a64; }
-          .cl-cat-badge { font-size:9px; font-weight:600; color:#c19a3a; background:#fffaeb; border:1px solid #e6cf92; border-radius:9px; padding:1px 7px; letter-spacing:0.4px; }
+          .cl-cat-badge { font-size:9px; font-weight:600; color:#6b5e4f; background:#f3eee5; border:1px solid #d6cbbf; border-radius:9px; padding:1px 7px; letter-spacing:0.4px; }
 
           /* Region accordion specifics. */
           .cl-region-list { display:flex; flex-direction:column; gap:6px; }
@@ -297,9 +300,10 @@
           .cl-guidance .note { margin-top:6px; font-style:italic; color:#5a6b7c; }
           .cl-guidance.empty { border-color:#d6cbbf; background:#faf8f5; color:#8c7a64; font-style:italic; }
 
-          /* Gold-tinted needed-input highlight (subtle). */
-          .cl-needed { box-shadow:0 0 0 1px #c19a3a inset, 0 0 0 1px #c19a3a; border-color:#c19a3a !important; }
-          .cl-needed-wrap { box-shadow:0 0 0 1px #c19a3a; border-radius:6px; }
+          /* Muted-earth needed-input highlight (subtle). Gold is reserved
+             for the focal-district anchor chip. */
+          .cl-needed { box-shadow:0 0 0 1px #8c7a64 inset, 0 0 0 1px #8c7a64; border-color:#8c7a64 !important; }
+          .cl-needed-wrap { box-shadow:0 0 0 1px #8c7a64; border-radius:6px; }
 
           /* Stipend role chip picker (single-select). */
           .cl-stipend { margin-bottom:14px; display:none; }
@@ -310,16 +314,16 @@
         </style>
         <div class="cl-form">
           <h3>Comp Lab</h3>
-          <p class="sub">Pick up to 5 analyses, a focal district, peers, and ranges. Output is a memo per analysis with HR/comp or union framing — same numbers, different framing.</p>
+          <p class="sub">Pick up to 3 analyses, a focal district, peers, and ranges. Output is a memo per analysis with HR/comp or union framing — same numbers, different framing.</p>
 
           <div class="cl-section">
             <span class="label" id="cl-analysis-label">Analyses (0 selected)</span>
             <div id="cl-analysis-acc" class="cl-acc"></div>
-            <div id="cl-guidance" class="cl-guidance empty">Select 1-5 analyses above to begin.</div>
+            <div id="cl-guidance" class="cl-guidance empty">Select 1-3 analyses above to begin.</div>
             <div id="cl-hr-note-slot"></div>
           </div>
 
-          <div class="cl-row">
+          <div class="cl-row" style="grid-template-columns:2fr 1fr;">
             <div class="cl-section" style="margin-bottom:0;position:relative;">
               <span class="label">Focal district</span>
               <input type="text" id="cl-district-input" class="cl-input" placeholder="Type to search districts…" autocomplete="off">
@@ -327,12 +331,8 @@
               <div id="cl-district-chip" style="margin-top:6px;display:none;"></div>
             </div>
             <div class="cl-section" style="margin-bottom:0;">
-              <span class="label">Sample exp start</span>
-              <input type="number" id="cl-exp-start" value="5" min="0" max="40" class="cl-input">
-            </div>
-            <div class="cl-section" style="margin-bottom:0;">
-              <span class="label">Sample exp end</span>
-              <input type="number" id="cl-exp-end" value="5" min="0" max="40" class="cl-input">
+              <span class="label">Sample experience</span>
+              <input type="number" id="cl-exp" value="5" min="0" max="40" class="cl-input">
             </div>
           </div>
 
@@ -386,7 +386,7 @@
     `;
   }
 
-  // -------- Analyses (multi-select accordion + checkboxes, max 5) --------
+  // -------- Analyses (multi-select accordion + checkboxes, max 3) --------
   //
   // _populateAnalyses is re-callable: when the user toggles HR/Union, we
   // re-render to filter out hr_only analyses under view=union. We preserve
@@ -506,7 +506,7 @@
         }
       }
 
-      // Enforce max 5: disable unchecked when at cap.
+      // Enforce max 3: disable unchecked when at cap.
       const atCap = ids.length >= MAX_ANALYSES;
       acc.querySelectorAll('input[type=checkbox]').forEach(cb => {
         const lbl = cb.closest('label');
@@ -514,7 +514,7 @@
           cb.disabled = true;
           if (lbl) {
             lbl.classList.add('disabled');
-            lbl.title = 'max 5 analyses per memo';
+            lbl.title = 'max 3 analyses per memo';
           }
         } else {
           cb.disabled = false;
@@ -531,7 +531,7 @@
       const headLbl = acc.querySelector('#cl-analysis-head-label');
       if (headLbl) headLbl.textContent = txt;
 
-      // Live: guidance, gold-needed highlights, stipend picker visibility.
+      // Live: guidance, needed-input highlights, stipend picker visibility.
       _renderGuidance(container, ids, analyses);
       _refreshHighlights(container, ids, analyses);
       _refreshStipendPicker(container, ids, analyses);
@@ -563,7 +563,7 @@
 
     if (!selectedIds || !selectedIds.length) {
       box.classList.add('empty');
-      box.innerHTML = 'Select 1-5 analyses above to begin.';
+      box.innerHTML = 'Select 1-3 analyses above to begin.';
       return;
     }
     box.classList.remove('empty');
@@ -586,7 +586,7 @@
     `;
   }
 
-  // -------- Gold-tinted highlight on inputs the analyses actually need --------
+  // -------- Muted-earth highlight on inputs the analyses actually need --------
 
   function _refreshHighlights(container, selectedIds, analyses) {
     const needs = _unionNeeds(selectedIds || [], analyses || []);
@@ -594,8 +594,7 @@
     const districtInput = container.querySelector('#cl-district-input');
     const districtChip = container.querySelector('#cl-district-chip');
     const peerWrap = container.querySelector('#cl-region-acc');
-    const expStart = container.querySelector('#cl-exp-start');
-    const expEnd = container.querySelector('#cl-exp-end');
+    const expInput = container.querySelector('#cl-exp');
     const lanePills = container.querySelector('#cl-lane-pills');
     const yearStart = container.querySelector('#cl-year-start');
     const yearEnd = container.querySelector('#cl-year-end');
@@ -611,8 +610,7 @@
     _set(peerWrap, needs.has('peer set'), true);
 
     const wantExp = needs.has('experience point') || needs.has('experience range');
-    _set(expStart, wantExp);
-    _set(expEnd, wantExp);
+    _set(expInput, wantExp);
 
     const wantLane = needs.has('single lane') || needs.has('multi-lane');
     _set(lanePills, wantLane, true);
@@ -629,13 +627,13 @@
     const roles = ['SpEd', 'Bilingual', 'NBCT', 'Hard-to-fill'];
     const initial = 'SpEd';
     wrap.innerHTML = roles.map(r =>
-      `<span class="cl-pill${r === initial ? ' active gold' : ''}" data-id="${_esc(r)}">${_esc(r)}</span>`
+      `<span class="cl-pill${r === initial ? ' active' : ''}" data-id="${_esc(r)}">${_esc(r)}</span>`
     ).join('');
     wrap.dataset.value = initial;
     wrap.querySelectorAll('.cl-pill').forEach(el => {
       el.addEventListener('click', () => {
-        wrap.querySelectorAll('.cl-pill').forEach(p => p.classList.remove('active', 'gold'));
-        el.classList.add('active', 'gold');
+        wrap.querySelectorAll('.cl-pill').forEach(p => p.classList.remove('active'));
+        el.classList.add('active');
         wrap.dataset.value = el.dataset.id;
       });
     });
@@ -813,7 +811,7 @@
     if (!defaultPick) defaultPick = names[0];
 
     function _selectDistrict(name) {
-      chipWrap.innerHTML = `<span class="cl-pill active gold" style="cursor:pointer;">${_esc(name)} <span style="margin-left:6px;">×</span></span>`;
+      chipWrap.innerHTML = `<span class="cl-pill active focal" style="cursor:pointer;">${_esc(name)} <span style="margin-left:6px;">×</span></span>`;
       chipWrap.style.display = 'block';
       chipWrap.dataset.value = name;
       input.value = '';
@@ -909,10 +907,8 @@
     let customPeers = [];
     try { customPeers = JSON.parse(regionAcc.dataset.value || '[]'); } catch (_e) {}
 
-    const expStartRaw = container.querySelector('#cl-exp-start').value.trim();
-    const expEndRaw = container.querySelector('#cl-exp-end').value.trim();
-    const expStart = expStartRaw === '' ? null : parseInt(expStartRaw, 10);
-    const expEnd = expEndRaw === '' ? null : parseInt(expEndRaw, 10);
+    const expRaw = container.querySelector('#cl-exp').value.trim();
+    const sampleExp = expRaw === '' ? null : parseInt(expRaw, 10);
 
     const lanesArr = JSON.parse(container.querySelector('#cl-lane-pills').dataset.values || '["MA"]');
     const lane = lanesArr.length === 1 ? lanesArr[0] : lanesArr;
@@ -970,8 +966,7 @@
       sample_lane: lane,
       view: view,
     };
-    if (expStart !== null && !Number.isNaN(expStart)) body.sample_exp_start = expStart;
-    if (expEnd !== null && !Number.isNaN(expEnd)) body.sample_exp_end = expEnd;
+    if (sampleExp !== null && !Number.isNaN(sampleExp)) body.sample_exp = sampleExp;
     if (yearStart) body.year_start = yearStart;
     if (yearEnd) body.year_end = yearEnd;
     if (realWage) body.real_wage = true;

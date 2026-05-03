@@ -152,7 +152,7 @@ ANALYSIS_CATALOG: list[dict] = [
     {
         "id": "salary_growth_vs_peers",
         "label": "Multi-year salary growth vs peers",
-        "description": "5-year compound annual salary increase at fixed (exp, lane) vs peers. Toggle real-wage to subtract CPI.",
+        "description": "Multi-year compound annual salary increase at fixed (exp, lane) vs peers. Window adjusts to your selected year range (defaults to 5 years if no range set). Toggle real-wage to subtract CPI.",
         "params": ["district", "peer_set", "sample_exp", "sample_lane", "real_wage"],
         "supports_multi_lane": False,
         "needs": [
@@ -160,7 +160,7 @@ ANALYSIS_CATALOG: list[dict] = [
             "single lane", "year range",
         ],
         "category": "Career trajectory",
-        "why_matters": "Whether your pay has kept pace with peers over time.",
+        "why_matters": "Whether your pay has kept pace with peers over the selected window.",
     },
     {
         "id": "stipend_gap_matrix",
@@ -426,6 +426,42 @@ def _get_salary_at(
         return None
 
 
+def _district_has_lane(
+    db, district_name: str, lane: str,
+    school_year: Optional[str] = None,
+) -> bool:
+    """Return True if `district_name` has any salary_schedules row in `lane`.
+
+    Used to distinguish "lane absent from schedule" from "lane present but
+    no row at this experience point". BVSD, for example, uses BA-variant
+    lanes only — calling this with lane='BA' returns False, so the memo
+    can show n/a + footnote rather than "no data".
+    """
+    if not lane:
+        return False
+    variants = _name_variants(district_name)
+    placeholders = ",".join(["%s"] * len(variants))
+    try:
+        with db._cursor() as cur:
+            params: list = list(variants) + [lane]
+            sy_clause = ""
+            if school_year:
+                sy_clause = " AND school_year = %s"
+                params.append(school_year)
+            cur.execute(
+                f"""SELECT 1 FROM salary_schedules
+                     WHERE district_name IN ({placeholders})
+                       AND LOWER(education_lane) = LOWER(%s){sy_clause}
+                     LIMIT 1""",
+                tuple(params),
+            )
+            return cur.fetchone() is not None
+    except Exception as exc:
+        logger.warning("comp_lab._district_has_lane failed for %s/%s: %s",
+                       district_name, lane, exc)
+        return False
+
+
 def _record_lane_fallback(
     footnotes: list[str], district: str,
     requested_lane: str, hit,
@@ -633,6 +669,23 @@ def analysis_peer_comp_at_point(
             "y_label": "Salary ($)",
         }
 
+    # Per-lane / per-district "lane absent" map. Lets us render n/a +
+    # footnote when the lane simply isn't in the district's schedule (vs
+    # the lane existing but having no row at this experience point).
+    lane_absent: dict[str, set[str]] = {ln: set() for ln in lanes}
+    for ln in lanes:
+        for d in all_d:
+            if lane_d_to_val[ln].get(d) is None and not _district_has_lane(db, d, ln):
+                lane_absent[ln].add(d)
+                note = f"{d}: {ln} lane not in schedule (uses {ln} variants — see source CBA)"
+                if note not in footnotes:
+                    footnotes.append(note)
+
+    def _cell(v, d, ln):
+        if v is not None:
+            return _fmt_money(v)
+        return "n/a" if d in lane_absent[ln] else "—"
+
     # Build table
     if multi:
         header = ["District"] + lanes
@@ -642,7 +695,7 @@ def analysis_peer_comp_at_point(
             row: list = [d + marker]
             for ln in lanes:
                 v = lane_d_to_val[ln].get(d)
-                row.append(_fmt_money(v) if v is not None else "no data")
+                row.append(_cell(v, d, ln))
             table.append(row)
     else:
         table = [["District", f"Salary at exp={sample_exp}, {primary_lane}"]]
@@ -650,7 +703,7 @@ def analysis_peer_comp_at_point(
         sorted_rows = sorted(rows, key=lambda r: (r[1] is None, -(r[1] or 0)))
         for d, v in sorted_rows:
             marker = " ★" if d == district else ""
-            table.append([d + marker, _fmt_money(v) if v is not None else "no data"])
+            table.append([d + marker, _cell(v, d, primary_lane)])
 
     # Headline + narrative on primary lane
     primary_peer_values = [
@@ -1313,6 +1366,23 @@ def analysis_recruiting_curve_ba0(
     top_name, top_val = valid_sorted[0]
     gap_to_top = top_val - own
 
+    # Per-lane "absent from schedule" map. n/a + footnote when lane is
+    # genuinely missing from a district's CBA; "—" when the lane exists but
+    # the (exp=0) point isn't populated.
+    lane_absent: dict[str, set[str]] = {ln: set() for ln in lanes}
+    for ln in lanes:
+        for d in all_d:
+            if lane_d_to_val[ln].get(d) is None and not _district_has_lane(db, d, ln):
+                lane_absent[ln].add(d)
+                note = f"{d}: {ln} lane not in schedule (uses {ln} variants — see source CBA)"
+                if note not in footnotes:
+                    footnotes.append(note)
+
+    def _cell(v, d, ln):
+        if v is not None:
+            return _fmt_money(v)
+        return "n/a" if d in lane_absent[ln] else "—"
+
     if multi:
         ordered = all_d
         chart_values: list[list[float]] = []
@@ -1337,7 +1407,7 @@ def analysis_recruiting_curve_ba0(
             row: list = [d + marker]
             for ln in lanes:
                 v = lane_d_to_val[ln].get(d)
-                row.append(_fmt_money(v) if v is not None else "no data")
+                row.append(_cell(v, d, ln))
             table.append(row)
     else:
         labels: list[str] = []
@@ -1352,7 +1422,7 @@ def analysis_recruiting_curve_ba0(
             if d == district:
                 highlight_idx = i
         for d, v in [(d, v) for d, v in lane_d_to_val[primary_lane].items() if v is None]:
-            table.append(["—", d, "no data"])
+            table.append(["—", d, _cell(v, d, primary_lane)])
         chart = {
             "type": "bar",
             "labels": labels,
@@ -1481,7 +1551,7 @@ def analysis_top_of_scale(
             if d == district:
                 highlight_idx = i
         for d, v in [(d, v) for d, v in rows if v is None]:
-            table.append(["—", d, "no data"])
+            table.append(["—", d, "—"])
 
         chart = {
             "type": "bar",
@@ -1557,7 +1627,16 @@ def analysis_top_of_scale(
                     highlight_idx = i
             for d, v in lane_d_to_val[primary_lane].items():
                 if v is None:
-                    table.append(["—", d, "no data"])
+                    if not _district_has_lane(db, d, primary_lane):
+                        table.append(["—", d, "n/a"])
+                        note = (
+                            f"{d}: {primary_lane} lane not in schedule "
+                            f"(uses {primary_lane} variants — see source CBA)"
+                        )
+                        if note not in footnotes:
+                            footnotes.append(note)
+                    else:
+                        table.append(["—", d, "—"])
             chart = {
                 "type": "bar",
                 "labels": labels,
@@ -2751,7 +2830,16 @@ def analysis_time_to_top(
         if d == district:
             highlight_idx = i
     for d, y in [(d, y) for d, y in rows if y is None]:
-        table.append(["—", d, "no data"])
+        if not _district_has_lane(db, d, primary_lane):
+            table.append(["—", d, "n/a"])
+            note = (
+                f"{d}: {primary_lane} lane not in schedule "
+                f"(uses {primary_lane} variants — see source CBA)"
+            )
+            if note not in footnotes:
+                footnotes.append(note)
+        else:
+            table.append(["—", d, "—"])
 
     gap_to_med = (own - peer_med) if peer_med is not None else None
     if gap_to_med is None:
@@ -3906,6 +3994,9 @@ def run_multi_analysis(
     db, *, analysis_ids: list[str], district: str,
     peer_set: str = "denver_metro_large",
     peer_districts: Optional[list[str]] = None,
+    sample_exp: Optional[int] = None,
+    # Deprecated range aliases. Older callers still pass these; we collapse
+    # to a single point (start wins, then end). Midpoint is no longer used.
     sample_exp_start: Optional[int] = None,
     sample_exp_end: Optional[int] = None,
     sample_lane: Union[str, list[str]] = "MA",
@@ -3916,10 +4007,12 @@ def run_multi_analysis(
     specialist_category: Optional[str] = None,
     view: str = "district",
 ) -> list[dict]:
-    """Run up to 5 analyses and return one result per id (in input order).
+    """Run up to 3 analyses and return one result per id (in input order).
 
     Range semantics:
-      - sample_exp range: pick midpoint; we don't multiply analyses across exp.
+      - sample_exp is a single value. Deprecated `sample_exp_start` /
+        `sample_exp_end` are accepted for backwards compatibility — start
+        wins, else end, else 5.
       - year range (year_start != year_end): time-series-capable analyses get
         their `chart` replaced with a time_series payload spanning the window.
         Other analyses still run at year_end.
@@ -3930,8 +4023,8 @@ def run_multi_analysis(
     On a per-analysis exception, the slot becomes {"error": str(exc), ...}
     rather than aborting the batch.
     """
-    if len(analysis_ids) > 5:
-        raise ValueError("analysis_ids max length is 5")
+    if len(analysis_ids) > 3:
+        raise ValueError("analysis_ids max length is 3")
 
     # HR-only gate: drop hr_only analyses for non-HR (union) views.
     hr_only_ids = {
@@ -3940,10 +4033,9 @@ def run_multi_analysis(
     if (view or "district").lower() != "district":
         analysis_ids = [aid for aid in analysis_ids if aid not in hr_only_ids]
 
-    # Resolve exp: midpoint of [start, end] if both provided, else fall through
-    # to whichever is given, else the analysis-default sample_exp=5 path.
-    if sample_exp_start is not None and sample_exp_end is not None:
-        sample_exp = (int(sample_exp_start) + int(sample_exp_end)) // 2
+    # Canonical: a single sample_exp point. Fall back to deprecated aliases.
+    if sample_exp is not None:
+        sample_exp = int(sample_exp)
     elif sample_exp_start is not None:
         sample_exp = int(sample_exp_start)
     elif sample_exp_end is not None:

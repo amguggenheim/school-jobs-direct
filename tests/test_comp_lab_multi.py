@@ -181,14 +181,14 @@ class TestRunMultiEndpoint:
 class TestServiceLayerCap:
     """The service function itself enforces the cap independent of pydantic."""
 
-    def test_run_multi_analysis_raises_on_six_ids(self, stub_data):
+    def test_run_multi_analysis_raises_above_cap(self, stub_data):
         from unittest.mock import MagicMock
-        with pytest.raises(ValueError, match="max length is 5"):
+        with pytest.raises(ValueError, match="max length is 3"):
             comp_lab.run_multi_analysis(
                 MagicMock(),
                 analysis_ids=[
                     "peer_comp_at_point", "top_of_scale", "recruiting_curve_ba0",
-                    "lane_premium", "cola_adjusted", "stipend_gap_matrix",
+                    "lane_premium",
                 ],
                 district="Denver Public Schools",
             )

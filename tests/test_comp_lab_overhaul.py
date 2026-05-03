@@ -625,3 +625,201 @@ class TestAnalysisCategoryAndWhyMatters:
             assert "category" in a, f"{a.get('id')!r} missing category in API response"
             assert "why_matters" in a, f"{a.get('id')!r} missing why_matters in API response"
             assert a["category"] in self.ALLOWED_CATEGORIES
+
+
+# ---------------------------------------------------------------------------
+# UX issue fixes — issue 7 coverage
+# ---------------------------------------------------------------------------
+
+class TestSalaryGrowthDescriptionCopy:
+    """Description must not hardcode '5-year' — window varies with year range."""
+
+    def test_description_does_not_hardcode_five_year(self):
+        cat = next(
+            c for c in comp_lab.ANALYSIS_CATALOG
+            if c["id"] == "salary_growth_vs_peers"
+        )
+        assert "5-year" not in cat["description"], (
+            f"description still hardcodes '5-year'; got: {cat['description']!r}"
+        )
+
+    def test_description_mentions_multi_year(self):
+        cat = next(
+            c for c in comp_lab.ANALYSIS_CATALOG
+            if c["id"] == "salary_growth_vs_peers"
+        )
+        assert "Multi-year" in cat["description"], (
+            f"description should say 'Multi-year'; got: {cat['description']!r}"
+        )
+
+    def test_why_matters_does_not_hardcode_five_year(self):
+        cat = next(
+            c for c in comp_lab.ANALYSIS_CATALOG
+            if c["id"] == "salary_growth_vs_peers"
+        )
+        wm = cat.get("why_matters", "")
+        assert "5-year" not in wm, (
+            f"why_matters still hardcodes '5-year'; got: {wm!r}"
+        )
+        assert "selected window" in wm or "window" in wm, (
+            f"why_matters should mention 'window'; got: {wm!r}"
+        )
+
+
+class TestAnalysisCapIsThree:
+    """Per-memo analysis cap is 3 (was 5) — tightened picker UX."""
+
+    def test_route_pydantic_max_length_is_three(self, client, stubbed_for_route):
+        """4 ids should now 422."""
+        r = client.post(
+            "/api/admin/comp-lab/run-multi",
+            headers={"X-Admin-Key": "test-overhaul-key"},
+            json={
+                "analysis_ids": [
+                    "peer_comp_at_point", "top_of_scale",
+                    "recruiting_curve_ba0", "lane_premium",
+                ],
+                "district": "Cherry Creek Schools",
+                "peer_set": "denver_metro_large",
+                "view": "district",
+                "sample_lane": "MA",
+                "year_end": "2024-2025",
+            },
+        )
+        assert r.status_code == 422, (
+            f"4 analysis_ids should be rejected by max_length=3; got {r.status_code}: {r.text}"
+        )
+
+    def test_route_accepts_three_ids(self, client, stubbed_for_route):
+        r = client.post(
+            "/api/admin/comp-lab/run-multi",
+            headers={"X-Admin-Key": "test-overhaul-key"},
+            json={
+                "analysis_ids": [
+                    "peer_comp_at_point", "top_of_scale", "recruiting_curve_ba0",
+                ],
+                "district": "Cherry Creek Schools",
+                "peer_set": "denver_metro_large",
+                "view": "district",
+                "sample_lane": "MA",
+                "year_end": "2024-2025",
+            },
+        )
+        assert r.status_code == 200, (
+            f"3 analysis_ids must still be accepted; got {r.status_code}: {r.text}"
+        )
+
+    def test_service_layer_message_says_three(self, stubbed_for_route):
+        with pytest.raises(ValueError, match="max length is 3"):
+            comp_lab.run_multi_analysis(
+                MagicMock(),
+                analysis_ids=[
+                    "peer_comp_at_point", "top_of_scale",
+                    "recruiting_curve_ba0", "lane_premium",
+                ],
+                district="Cherry Creek Schools",
+            )
+
+
+class TestSampleExpSingleValue:
+    """sample_exp is a single int. Range aliases still accepted as deprecated."""
+
+    def test_route_accepts_single_sample_exp(self, client, stubbed_for_route):
+        r = client.post(
+            "/api/admin/comp-lab/run-multi",
+            headers={"X-Admin-Key": "test-overhaul-key"},
+            json={
+                "analysis_ids": ["peer_comp_at_point"],
+                "district": "Cherry Creek Schools",
+                "peer_set": "denver_metro_large",
+                "view": "district",
+                "sample_exp": 7,
+                "sample_lane": "MA",
+                "year_end": "2024-2025",
+            },
+        )
+        assert r.status_code == 200, r.text
+        slot = r.json()["results"][0]
+        # Subtitle of peer_comp_at_point includes the experience point.
+        assert "7 years" in slot.get("subtitle", ""), (
+            f"sample_exp=7 should appear in subtitle; got {slot.get('subtitle')!r}"
+        )
+
+    def test_route_falls_back_to_deprecated_start_alias(self, client, stubbed_for_route):
+        # Old clients that still send sample_exp_start should not 400.
+        r = client.post(
+            "/api/admin/comp-lab/run-multi",
+            headers={"X-Admin-Key": "test-overhaul-key"},
+            json={
+                "analysis_ids": ["peer_comp_at_point"],
+                "district": "Cherry Creek Schools",
+                "peer_set": "denver_metro_large",
+                "view": "district",
+                "sample_exp_start": 8,
+                "sample_exp_end": 14,
+                "sample_lane": "MA",
+                "year_end": "2024-2025",
+            },
+        )
+        assert r.status_code == 200, r.text
+        slot = r.json()["results"][0]
+        # start wins (no more midpoint averaging).
+        assert "8 years" in slot.get("subtitle", ""), (
+            f"sample_exp_start=8 should win over end=14; got {slot.get('subtitle')!r}"
+        )
+
+    def test_service_accepts_sample_exp_kwarg(self, stubbed_for_route):
+        results = comp_lab.run_multi_analysis(
+            MagicMock(),
+            analysis_ids=["peer_comp_at_point"],
+            district="Cherry Creek Schools",
+            sample_exp=12,
+        )
+        assert len(results) == 1 and "error" not in results[0]
+        assert "12 years" in results[0]["subtitle"]
+
+
+class TestMissingLaneRendering:
+    """Empty lane cells render as '—' (em-dash), not the string 'no data'.
+
+    When the lane is genuinely absent from a district's schedule (vs missing
+    only at the requested experience point), the cell shows 'n/a' and a
+    footnote names the district.
+    """
+
+    def test_no_data_string_eradicated(self, monkeypatch):
+        """No analysis emits the literal string 'no data' in its table cells."""
+        # Stub salary lookups so peer_comp returns None for two peers.
+        def _fake_salary(db, n, sy, e, ln):
+            if n in ("PeerNoData", "Boulder Valley SD"):
+                return None
+            return (60_000, n, sy, ln)
+
+        monkeypatch.setattr(comp_lab, "_find_school_year", lambda db, n, hint=None: "2024-2025")
+        monkeypatch.setattr(comp_lab, "_get_salary_at", _fake_salary)
+        monkeypatch.setattr(comp_lab, "_get_source_url", lambda db, n, sy: None)
+        # No district has the lane — exercises the n/a path.
+        monkeypatch.setattr(comp_lab, "_district_has_lane", lambda db, n, ln, sy=None: n != "Boulder Valley SD")
+
+        result = comp_lab.analysis_peer_comp_at_point(
+            MagicMock(),
+            district="Cherry Creek Schools",
+            peers=["Denver Public Schools", "PeerNoData", "Boulder Valley SD"],
+            sample_exp=5, sample_lane="BA", year="2024-2025",
+        )
+        flat = " ".join(str(c) for row in result["table"] for c in row)
+        assert "no data" not in flat, (
+            f"'no data' string must not appear in table cells; got: {flat!r}"
+        )
+        # PeerNoData lacks the lane entry but the district has the lane,
+        # so its cell is em-dash. Boulder Valley lacks the lane entirely,
+        # so its cell is n/a.
+        assert "n/a" in flat
+        # Footnote should name Boulder Valley.
+        joined_footnotes = " ".join(result.get("footnotes", []))
+        assert "Boulder Valley" in joined_footnotes
+        assert "lane not in schedule" in joined_footnotes
+
+    def test_district_has_lane_helper_returns_bool(self):
+        # No DB call when lane is empty — returns False quickly.
+        assert comp_lab._district_has_lane(MagicMock(), "Anywhere", "") is False

@@ -265,11 +265,15 @@ async def run_comp_lab(
 
 
 class CompLabRunMultiRequest(BaseModel):
-    analysis_ids: list[str] = Field(..., min_length=1, max_length=5)
+    analysis_ids: list[str] = Field(..., min_length=1, max_length=3)
     district: str = Field(..., min_length=1, max_length=200)
     peer_set: str = Field("denver_metro_large", min_length=1, max_length=64)
     peer_districts: Optional[list[str]] = None
     view: str = Field("district", min_length=1, max_length=16)
+    # Single experience point. Defaults to 5 to match the rest of the surface.
+    sample_exp: Optional[int] = Field(None, ge=0, le=50)
+    # Deprecated range aliases — kept so older clients that send start/end
+    # don't 400 mid-flight. If set, `start` wins; midpoint is no longer used.
     sample_exp_start: Optional[int] = Field(None, ge=0, le=50)
     sample_exp_end: Optional[int] = Field(None, ge=0, le=50)
     sample_lane: Union[str, list[str]] = Field("MA")
@@ -282,8 +286,8 @@ class CompLabRunMultiRequest(BaseModel):
     @field_validator("analysis_ids")
     @classmethod
     def _valid_ids(cls, v: list[str]) -> list[str]:
-        if len(v) > 5:
-            raise ValueError("analysis_ids max length is 5")
+        if len(v) > 3:
+            raise ValueError("analysis_ids max length is 3")
         valid = set(ANALYSIS_RUNNERS.keys())
         out: list[str] = []
         for x in v:
@@ -353,6 +357,17 @@ async def run_comp_lab_multi(
         except (ValueError, IndexError):
             pass
 
+    # Resolve sample_exp from the canonical field or the deprecated range
+    # aliases (start wins, then end). Default 5 if nothing set.
+    if body.sample_exp is not None:
+        eff_exp = int(body.sample_exp)
+    elif body.sample_exp_start is not None:
+        eff_exp = int(body.sample_exp_start)
+    elif body.sample_exp_end is not None:
+        eff_exp = int(body.sample_exp_end)
+    else:
+        eff_exp = 5
+
     try:
         results = await run_in_threadpool(
             run_multi_analysis,
@@ -361,8 +376,7 @@ async def run_comp_lab_multi(
             district=body.district,
             peer_set=body.peer_set,
             peer_districts=body.peer_districts,
-            sample_exp_start=body.sample_exp_start,
-            sample_exp_end=body.sample_exp_end,
+            sample_exp=eff_exp,
             sample_lane=body.sample_lane,
             year_start=body.year_start,
             year_end=body.year_end,
