@@ -334,6 +334,25 @@ def _get_salary_at(
         return None
 
 
+def _record_lane_fallback(
+    footnotes: list[str], district: str,
+    requested_lane: str, hit,
+) -> None:
+    """Append a footnote if hit's resolved_lane differs from requested.
+
+    Idempotent — no duplicate notes if the same district falls back across
+    multiple analyses or experience points. Format mirrors the source-URL
+    footnote style so the memo footer reads consistently.
+    """
+    if hit is None or len(hit) < 4:
+        return
+    resolved_lane = hit[3]
+    if resolved_lane and resolved_lane != requested_lane:
+        note = f"{district}: no {requested_lane} lane in schedule — using {resolved_lane}"
+        if note not in footnotes:
+            footnotes.append(note)
+
+
 def _get_district_meta(db, district_name: str) -> dict:
     """Fetch coli_index, county, region for a district; tolerate name drift."""
     variants = _name_variants(district_name)
@@ -460,6 +479,7 @@ def analysis_peer_comp_at_point(
         for ln in lanes:
             hit = _get_salary_at(db, d, sy, sample_exp, ln)
             lane_d_to_val[ln][d] = hit[0] if hit else None
+            _record_lane_fallback(footnotes, d, ln, hit)
         if d != district:
             url = _get_source_url(db, d, sy)
             if url and not any(url in f for f in footnotes):
@@ -667,6 +687,8 @@ def analysis_salary_growth_vs_peers(
     def _growth_for(name: str) -> tuple[Optional[int], Optional[int], Optional[float]]:
         s = _get_salary_at(db, name, start_year, sample_exp, primary_lane)
         e = _get_salary_at(db, name, end_year, sample_exp, primary_lane)
+        _record_lane_fallback(footnotes, name, primary_lane, s)
+        _record_lane_fallback(footnotes, name, primary_lane, e)
         if s and e:
             nom = _cagr(float(s[0]), float(e[0]), target_window)
             if nom is not None and real_wage and cpi_rate is not None:
@@ -1008,6 +1030,7 @@ def analysis_recruiting_curve_ba0(
         for ln in lanes:
             hit = _get_salary_at(db, d, sy, 0, ln)
             lane_d_to_val[ln][d] = hit[0] if hit else None
+            _record_lane_fallback(footnotes, d, ln, hit)
         url = _get_source_url(db, d, sy)
         if url and not any(url in f for f in footnotes):
             footnotes.append(f"{d}: {url}")
@@ -1335,9 +1358,12 @@ def analysis_lane_premium(
         )
         ba = _get_salary_at(db, d, sy, 10, "BA")
         ba_map[d] = ba[0] if ba else None
+        # BA fallback chain doesn't apply (BA is terminal) but be defensive
+        _record_lane_fallback(footnotes, d, "BA", ba)
         for ln in raw_lanes:
             up = _get_salary_at(db, d, sy, 10, ln)
             lane_d_to_val[ln][d] = up[0] if up else None
+            _record_lane_fallback(footnotes, d, ln, up)
         if ba_map[d] is not None or any(lane_d_to_val[ln].get(d) for ln in raw_lanes):
             url = _get_source_url(db, d, sy)
             if url and not any(url in f for f in footnotes):
@@ -1472,6 +1498,7 @@ def analysis_cola_adjusted(
         meta = _get_district_meta(db, d)
         coli = int(meta.get("coli_index") or 100)
         hit = _get_salary_at(db, d, sy, sample_exp, primary_lane)
+        _record_lane_fallback(footnotes, d, primary_lane, hit)
         raw = hit[0] if hit else None
         adj = (float(raw) * 100.0 / coli) if (raw is not None and coli) else None
         rows.append((d, raw, coli, adj))
@@ -1843,6 +1870,8 @@ def analysis_step_compression(
     for sy in own_years:
         y5_own = _get_salary_at(db, district, sy, 5, primary_lane)
         y10_own = _get_salary_at(db, district, sy, 10, primary_lane)
+        _record_lane_fallback(footnotes, district, primary_lane, y5_own)
+        _record_lane_fallback(footnotes, district, primary_lane, y10_own)
         delta_own = (y10_own[0] - y5_own[0]) if (y5_own and y10_own) else None
         series_own.append(delta_own)
 
@@ -1852,6 +1881,8 @@ def analysis_step_compression(
             psy = _find_school_year(db, p, sy) or _find_school_year(db, p)
             y5p = _get_salary_at(db, p, psy, 5, primary_lane)
             y10p = _get_salary_at(db, p, psy, 10, primary_lane)
+            _record_lane_fallback(footnotes, p, primary_lane, y5p)
+            _record_lane_fallback(footnotes, p, primary_lane, y10p)
             if y5p and y10p:
                 peer_deltas.append(float(y10p[0] - y5p[0]))
         med_peer = _median(peer_deltas)
