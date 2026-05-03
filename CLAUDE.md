@@ -209,15 +209,30 @@ All scrapers follow three points so anomaly detection can distinguish "blocked" 
 
 AppliTrack-specific: browser-like headers, `allow_redirects=False` (manual handling — base pages redirect through `default.aspx` and corrupt `Output.asp` paths), batch DOM extraction, pre-compiled regex.
 
+PeopleSoft (Fluid 9.2+) gotchas — verified live against Jeffco 2026-05-02:
+- Bare component URL drops on a tile-menu landing page. Always deep-link with `?Page=HRS_APP_SCHJOB_FL&Action=U` to land directly on Search Jobs results.
+- Job grid lives inside `#ptifrmtgtframe` iframe. JS evaluation must run on the actual `Frame` object (`page.frames`), not `FrameLocator` (which has no `.evaluate()`).
+- Pagination is via a `<div class="ps_box-more">more</div>` sibling of the grid container — NOT an anchor, NOT a `submitAction_win0` button, NOT a Next button. Click that DIV repeatedly until row count reaches the displayed total ("X jobs found"). `PTS_MORE$N` anchors are facet-expanders, not job pagination.
+- Job rows are `<li id="HRS_AGNT_RSLT_I$0_row_N">`. The text-based parser only sees rows that are visible — DOM may have all rows but virtualization hides them. The "more" click un-virtualizes the next 50.
+
 ### Anomaly detection (`scrape_anomaly.py`)
 
 After each scrape: (1) consecutive zeros (3+ → circuit breaker `needs_repair=True`), (2) >50% drop from 7d avg, (3) >20% missing title/URL → degraded. Alerts via Discord/Slack webhooks.
+
+False-positive guards (2026-05-02):
+- Consecutive-zero alerts require ≥1 nonzero run in the past 30d before firing — districts that legitimately post 0 jobs for stretches (Pueblo D60/D70 in summer) no longer trip the breaker.
+- Peak-drift alerts during May–July require >50% drop (vs. default 25%). End-of-school-year ramp-down is normal, not scraper drift.
 
 ### Self-healing & diagnostics
 
 - Circuit breaker after 3 consecutive zero runs. Skipped by orchestrator.
 - Each scrape cycle, up to 2 broken districts auto-retry (24h cooldown).
 - AI diagnosis: Gemini reviews HTML + recent errors → stored in `districts.diagnosis`, email to `ADMIN_EMAIL`, blue "Dx" badge. Clearing breaker clears diagnosis.
+- AI diagnosis ALSO fires on 3 consecutive `status=fail` runs (raised exceptions / ScraperBlocked), not just zero-with-success — so Jeffco-class breakage gets diagnosed instead of going dark.
+
+### Consult Gemini for hard problems
+
+`scripts/consult_gemini.py` — CLI that sends a problem + optional file context to Gemini Pro. Has its own `$25/mo` budget cap (separate from production Gemini budget) tracked in `data/consult_budget.json`. Use for: stuck debugging where a different training family's perspective helps (the Jeffco grid-scroll fix was a 3-iteration consult). Source `.env.local` first to get `GOOGLE_API_KEY`. Default model is `gemini-2.5-pro`.
 
 ## Rate Limiting & Security
 

@@ -178,6 +178,43 @@ class BrowserScraper(BaseScraper):
         logger.debug("[%s] No PeopleSoft iframe found, using main page", self.district_name)
         return page
 
+    def _get_content_frame_obj(self, page):
+        """Return the actual Playwright Frame object holding the job grid, or None.
+
+        FrameLocator (returned by _get_content_frame) does NOT have .evaluate(),
+        so any JS that needs to query the iframe's document must run on a Frame
+        object obtained via page.frames. PeopleSoft iframes have stable patterns:
+            - name="TargetContent"
+            - URL contains "ptifrmtgt" or "HRS_HRAM_FL"
+            - first nested iframe whose body has "Job Title"
+        """
+        # Strategy 1: name match (most reliable when present)
+        for f in page.frames:
+            try:
+                if (f.name or "") == "TargetContent":
+                    return f
+            except Exception:
+                continue
+        # Strategy 2: URL substring match (Fluid component path)
+        for f in page.frames:
+            try:
+                url = f.url or ""
+                if "ptifrmtgt" in url or "HRS_HRAM_FL" in url or "HRS_APP_SCHJOB" in url:
+                    return f
+            except Exception:
+                continue
+        # Strategy 3: content-text match (catches renamed iframes)
+        for f in page.frames:
+            if f == page.main_frame:
+                continue
+            try:
+                txt = f.evaluate("() => (document.body && document.body.innerText) || ''")
+                if "Job Title" in (txt or "")[:5000]:
+                    return f
+            except Exception:
+                continue
+        return None
+
     def _safe_goto(self, page, url: str) -> bool:
         """Navigate with one retry on failure. Returns True on success."""
         for attempt in range(2):
@@ -402,23 +439,139 @@ class BrowserScraper(BaseScraper):
 
         return unique
 
-    # JS that finds the real scrollable Fluid grid container, scrolls it to
-    # the bottom repeatedly until row count stabilizes, and returns final
-    # state. Must be a single async expression — we wrap it in (() => {...})()
-    # at evaluate() time. Selectors prioritized:
-    #   1. Class-fragment matches for ps_grid-body / ps_grid_body (Fluid 9.2+)
-    #   2. ARIA role=grid / rowgroup
-    #   3. Legacy ID-prefix ACE_HRS_AGNT_RSLT_I*
-    #   4. Heuristic: any scrollable element whose subtree contains "Job Title"
-    _GROW_GRID_JS = r"""
+    # Row selectors covering modern Fluid <li> grids (Jeffco 2026: 201 li
+    # elements per visible result set), legacy table-based grids, and ARIA
+    # role markers. Counted client-side; not used as a parser entry point.
+    _GROW_GRID_ROW_SELECTOR = (
+        'li.ps_grid-row, '
+        'div.ps_grid-row, '
+        'div[role="row"], '
+        'tr[id*="DESCR$"], '
+        'tr[id^="PST"]'
+    )
+
+    # Strategy 1: click PeopleSoft Fluid "More" anchors (PTS_MORE$N) inside
+    # the iframe. This is the canonical Fluid 9.2+ pagination mechanism —
+    # verified live against Jeffco 2026-05-02. Each click submits an
+    # ICAction postback that appends ~50 more rows. Loops until the row
+    # count matches the displayed total or the click stops growing rows.
+    # Falls back to text-label matching for non-PTS Fluid implementations.
+    # Returns {strategy, attempts, rows_after, jobs_found_total}.
+    _GROW_GRID_BUTTON_JS = r"""
+    async ({rowSelector, waitMs, maxClicks}) => {
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+        const countRows = () => document.querySelectorAll(rowSelector).length;
+        // Wait up to N ms for row count to exceed a baseline.
+        const waitForGrowth = async (baseline, timeoutMs) => {
+            const start = Date.now();
+            while (Date.now() - start < timeoutMs) {
+                await wait(250);
+                if (countRows() > baseline) return countRows();
+            }
+            return countRows();
+        };
+
+        // Parse "115 jobs found" if present so we know the cap.
+        let displayedTotal = null;
+        const m = (document.body.innerText || '').match(/(\d+)\s*jobs?\s*found/i);
+        if (m) displayedTotal = parseInt(m[1], 10);
+
+        const isJobRowAfterClick = () => true; // hook (kept for future expansion)
+        // Track which job-row count we previously found so PTS_MORE doesn't
+        // get retried after it expanded a facet (which doesn't grow job rows).
+        const findMoreAnchor = (skipIds) => {
+            // Strategy A: ps_box-more div sibling of the grid.
+            // Verified live against Jeffco PeopleSoft Fluid 2026-05-02:
+            // a <div class="ps_box-more">more</div> appears as sibling of
+            // the grid container and triggers row 51-N load on click.
+            const psBoxMore = [...document.querySelectorAll(
+                '.ps_box-more, div[class*="ps_box-more"]'
+            )];
+            for (const el of psBoxMore) {
+                const txt = (el.innerText || '').trim();
+                if (/more/i.test(txt) && !skipIds.has(el.id || el.outerHTML.slice(0, 40))) {
+                    return {el, label: 'ps_box-more', source: 'ps_box-more'};
+                }
+            }
+            // Strategy B: text-label fallback for non-Fluid implementations.
+            // Excludes PTS_MORE$N (facet expanders, not job pagination).
+            const labelRes = [
+                /^show\s*more/i, /^load\s*more/i, /^view\s*more/i,
+                /^view\s*all/i, /^more\s*results/i, /^next\s*page/i,
+            ];
+            const candidates = [...document.querySelectorAll(
+                'a, button, [role="button"], input[type="button"]'
+            )];
+            for (const el of candidates) {
+                if ((el.id || '').startsWith('PTS_MORE')) continue; // facet expander
+                if (skipIds.has(el.id || '')) continue;
+                const txt = ((el.innerText || el.value || el.textContent || el.getAttribute('title') || '') + '').trim();
+                if (!txt) continue;
+                if (labelRes.some(re => re.test(txt))) {
+                    return {el, label: txt, source: 'text-label'};
+                }
+            }
+            return null;
+        };
+
+        let attempts = 0;
+        let firstSource = null;
+        const skipIds = new Set();  // Triggers that didn't grow rows — don't retry.
+        for (let i = 0; i < maxClicks; i++) {
+            const before = countRows();
+            const found = findMoreAnchor(skipIds);
+            if (!found) break;
+            if (firstSource === null) firstSource = found.source;
+            attempts++;
+
+            // Try element.click() first. If element has no id, fingerprint it.
+            const fingerprint = found.el.id || found.el.outerHTML.slice(0, 40);
+            try { found.el.scrollIntoView({block: 'center'}); } catch (e) {}
+            try { found.el.click(); } catch (e) {}
+            let after = await waitForGrowth(before, waitMs);
+
+            // Fall back to ICAction postback if the anchor has an id and click didn't work
+            if (after === before && found.el.id && typeof window.submitAction_win0 === 'function') {
+                try {
+                    window.submitAction_win0(document.win0, found.el.id);
+                    after = await waitForGrowth(before, waitMs);
+                } catch (e) {}
+            }
+
+            if (after === before) {
+                skipIds.add(fingerprint);  // don't try this trigger again
+                continue;  // try a different trigger
+            }
+            if (displayedTotal && after >= displayedTotal) break;
+        }
+        return {
+            strategy: firstSource,
+            attempts,
+            rows_after: countRows(),
+            jobs_found_total: displayedTotal,
+        };
+    }
+    """
+
+    # Strategy 2: scroll the real grid container until row count stabilizes.
+    # Selectors prioritized: class-fragment → ARIA role → legacy ID prefix →
+    # DOM heuristic (any scrollable element whose subtree contains "Job Title").
+    _GROW_GRID_SCROLL_JS = r"""
     async ({rowSelector, scrollAttempts, stabilityChecks, scrollDelayMs}) => {
         const findScrollable = () => {
             const selectors = [
+                // Verified live against Jeffco PeopleSoft Fluid 2026:
+                // win0divHRS_AGNT_RSLT_I$grid$0 with class "ps_box-grid ps_scrollable sbar sbar_v ps_scrollable_v"
+                '[id*="HRS_AGNT_RSLT"][class*="ps_scrollable"]',
+                '[class*="ps_scrollable_v"]',
+                '[class*="ps_box-grid"][class*="ps_scrollable"]',
                 '[class*="ps_grid-body"]',
                 '[class*="ps_grid_body"]',
+                '[class*="ps_grid-flex-rows"]',
                 '[role="grid"]',
                 '[role="rowgroup"]',
                 '[id^="ACE_HRS_AGNT_RSLT_I"]',
+                '[id^="win0divHRS_AGNT_RSLT"]',
             ];
             for (const sel of selectors) {
                 const el = document.querySelector(sel);
@@ -438,19 +591,19 @@ class BrowserScraper(BaseScraper):
                     }
                 } catch (e) {}
             }
-            return {element: null, selector: null};
+            // Last resort: scroll the body / window
+            return {element: document.scrollingElement || document.documentElement, selector: 'documentElement'};
         };
 
         const found = findScrollable();
         const initial = document.querySelectorAll(rowSelector).length;
-        if (!found.element) {
-            return {scrolled_to: 0, row_count: initial, container_selector: null, status: 'no_container'};
-        }
 
         let prev = -1;
         let stable = 0;
+        let lastRows = initial;
         for (let i = 0; i < scrollAttempts; i++) {
             const cur = document.querySelectorAll(rowSelector).length;
+            lastRows = cur;
             if (cur === prev) {
                 stable++;
                 if (stable >= stabilityChecks) break;
@@ -459,66 +612,132 @@ class BrowserScraper(BaseScraper):
             }
             prev = cur;
             found.element.scrollTop = found.element.scrollHeight;
+            // Also dispatch a scroll event in case lazy-load listens for it
+            found.element.dispatchEvent(new Event('scroll', {bubbles: true}));
             await new Promise(r => setTimeout(r, scrollDelayMs));
         }
 
         return {
             scrolled_to: found.element.scrollTop,
-            row_count: document.querySelectorAll(rowSelector).length,
+            row_count: lastRows,
+            initial_row_count: initial,
             container_selector: found.selector,
             status: 'scrolled',
         };
     }
     """
 
-    # Row selectors covering both modern role-based and legacy table-based
-    # Fluid grids. Counted client-side; not used as a parser entry point.
-    _GROW_GRID_ROW_SELECTOR = (
-        'div[role="row"], '
-        '[class*="ps_grid-row"], '
-        '[id^="HRS_AGNT_RSLT_I"], '
-        'tr[id*="DESCR$"]'
-    )
+    def _evaluate_in_iframe(self, page, js: str, params: dict):
+        """Run JS inside the PeopleSoft content iframe.
 
-    def _grow_fluid_grid(self, page, frame) -> int:
-        """Expand a virtualized Fluid 9.2+ grid by scrolling the container.
-
-        Returns final row count (0 if no scrollable container found). On
-        exception, logs and returns 0 — caller treats as no-growth and
-        falls through to the silent-truncation guard.
-
-        Tries the iframe context first (Fluid renders inside #ptifrmtgtframe),
-        falls back to the main page if that fails.
+        Walks page.frames to find the actual Frame (not FrameLocator) holding
+        the job grid, then calls .evaluate on it. Returns None if no matching
+        frame found or evaluation raises.
         """
-        params = {
+        target_frame = self._get_content_frame_obj(page)
+        if target_frame is None:
+            logger.warning("[%s] No PeopleSoft iframe Frame found via page.frames", self.district_name)
+            return None
+        try:
+            return target_frame.evaluate(js, params)
+        except Exception as exc:
+            logger.warning("[%s] iframe evaluate failed: %s", self.district_name, exc)
+            return None
+
+    def _grow_fluid_grid(self, page, frame_locator) -> int:
+        """Expand a virtualized Fluid 9.2+ grid via multi-strategy growth.
+
+        Returns final row count (0 if all strategies fail). Strategies are
+        tried in order; the first that produces growth wins:
+          1. Click "Show More" / "Load More" / "View More Jobs" button in iframe
+          2. Scroll the real grid container (multi-tier selector + heuristic)
+          3. PageDown keypress fallback on focused grid container
+
+        Every attempt logs at INFO. The frame_locator argument is kept for
+        keypress fallback compatibility — JS evaluation uses Frame objects
+        resolved via _get_content_frame_obj.
+        """
+        params_button = {
+            "rowSelector": self._GROW_GRID_ROW_SELECTOR,
+            "waitMs": 5000,
+            "maxClicks": 8,  # 8 × 50 = 400 jobs ceiling (Jeffco peaks ~115)
+        }
+        params_scroll = {
             "rowSelector": self._GROW_GRID_ROW_SELECTOR,
             "scrollAttempts": 10,
             "stabilityChecks": 2,
-            "scrollDelayMs": 1200,
+            "scrollDelayMs": 1500,
         }
 
-        for target_name, target in (("iframe", frame), ("page", page)):
-            try:
-                evaluator = getattr(target, "evaluate", None)
-                if evaluator is None:
-                    continue
-                result = evaluator(self._GROW_GRID_JS, params)
-                container = (result or {}).get("container_selector")
-                count = int((result or {}).get("row_count", 0) or 0)
-                status = (result or {}).get("status")
-                if container:
-                    logger.info(
-                        "[%s] Fluid grid expanded via %s on %s — final rows=%d",
-                        self.district_name, container, target_name, count,
-                    )
-                    return count
-                logger.debug(
-                    "[%s] Fluid grid grow on %s found no scrollable container (status=%s)",
-                    self.district_name, target_name, status,
+        # ---- Strategy 1: PTS_MORE / Load More button click loop ----
+        button_rows = 0
+        try:
+            result = self._evaluate_in_iframe(page, self._GROW_GRID_BUTTON_JS, params_button)
+            if result:
+                attempts = int(result.get("attempts", 0) or 0)
+                button_rows = int(result.get("rows_after", 0) or 0)
+                strategy = result.get("strategy")
+                total = result.get("jobs_found_total")
+                logger.info(
+                    "[%s] Fluid grid: %s clicked %d times — rows now=%d, displayed total=%s",
+                    self.district_name, strategy or "no-button", attempts,
+                    button_rows, total,
                 )
-            except Exception as exc:
-                logger.debug("[%s] Fluid grid grow on %s raised: %s", self.district_name, target_name, exc)
-        return 0
+                if attempts > 0:
+                    page.wait_for_timeout(1500)
+                    return button_rows
+            else:
+                logger.info("[%s] Fluid grid: button strategy returned no result", self.district_name)
+        except Exception as exc:
+            logger.warning("[%s] Fluid grid button strategy raised: %s", self.district_name, exc)
+
+        # ---- Strategy 2: JS grid scroll inside iframe ----
+        final_rows = 0
+        try:
+            result = self._evaluate_in_iframe(page, self._GROW_GRID_SCROLL_JS, params_scroll)
+            if result:
+                container = result.get("container_selector")
+                final_rows = int(result.get("row_count", 0) or 0)
+                initial = int(result.get("initial_row_count", 0) or 0)
+                logger.info(
+                    "[%s] Fluid grid scroll: container=%s, rows %d → %d",
+                    self.district_name, container, initial, final_rows,
+                )
+                if final_rows > initial:
+                    return final_rows
+        except Exception as exc:
+            logger.warning("[%s] Fluid grid scroll strategy raised: %s", self.district_name, exc)
+
+        # ---- Strategy 3: PageDown keypress fallback ----
+        try:
+            target = frame_locator if frame_locator is not None else page
+            grid_loc = target.locator(
+                '[role="grid"], [class*="ps_grid-body"], [id^="ACE_HRS_AGNT_RSLT_I"], body'
+            ).first
+            grid_loc.focus(timeout=3000)
+            for _ in range(8):
+                grid_loc.press("PageDown")
+                page.wait_for_timeout(900)
+            page.wait_for_timeout(_IDLE_WAIT_MS)
+            # Re-count via the iframe
+            recount = self._evaluate_in_iframe(
+                page,
+                "({rowSelector}) => document.querySelectorAll(rowSelector).length",
+                {"rowSelector": self._GROW_GRID_ROW_SELECTOR},
+            )
+            if isinstance(recount, int) and recount > final_rows:
+                logger.info(
+                    "[%s] Fluid grid PageDown fallback: rows now=%d", self.district_name, recount
+                )
+                return recount
+            logger.info(
+                "[%s] Fluid grid PageDown fallback did not grow (still=%d)",
+                self.district_name, recount if isinstance(recount, int) else final_rows,
+            )
+        except Exception as exc:
+            logger.warning("[%s] Fluid grid PageDown strategy raised: %s", self.district_name, exc)
+
+        return final_rows
 
     @staticmethod
     def _text_has_job_data(text: str) -> bool:

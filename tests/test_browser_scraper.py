@@ -139,3 +139,73 @@ class TestParsePeoplesoftJobs:
 
     def test_empty_text_returns_empty_list(self):
         assert _make_scraper()._parse_peoplesoft_jobs("", _PAGE_URL) == []
+
+
+class TestFluidGridStrategyShape:
+    """Static-shape tests for the Fluid 9.2+ multi-strategy growth helpers.
+
+    Live behaviour is exercised against Jeffco; these guard against silent
+    JS-string regressions and ensure the helpers expose the contract the
+    orchestrator depends on.
+    """
+
+    def test_grow_grid_button_js_targets_ps_box_more(self):
+        """The button strategy must look for the .ps_box-more sibling
+        used by Jeffco PeopleSoft Fluid (verified live 2026-05-02). If
+        this assertion ever fails, Jeffco silently returns to 50 jobs.
+        """
+        js = BrowserScraper._GROW_GRID_BUTTON_JS
+        assert "ps_box-more" in js
+        # Loop must skip retried-but-stale triggers via skipIds set
+        assert "skipIds" in js
+        # Must not chase facet expanders (PTS_MORE$N)
+        assert "PTS_MORE" in js  # mentioned only in the skip-list logic
+
+    def test_grow_grid_scroll_js_targets_ps_scrollable(self):
+        """The scroll strategy must include the verified Jeffco container
+        signature (`ps_scrollable_v` / `ps_box-grid + ps_scrollable`)."""
+        js = BrowserScraper._GROW_GRID_SCROLL_JS
+        assert "ps_scrollable_v" in js
+        assert "ps_box-grid" in js
+        # And the legacy ID-prefix fallback so older Fluid versions still work
+        assert "ACE_HRS_AGNT_RSLT_I" in js
+
+    def test_row_selector_includes_li_grid_row(self):
+        """Row selector must include `li.ps_grid-row` — Jeffco renders
+        each result as <li> not <div>."""
+        sel = BrowserScraper._GROW_GRID_ROW_SELECTOR
+        assert "li.ps_grid-row" in sel
+
+    def test_grow_fluid_grid_returns_int_on_no_iframe(self):
+        """If iframe resolution fails we must return 0 (no growth) rather
+        than raise — the orchestrator falls through to ScraperBlocked."""
+        s = _make_scraper()
+
+        class FakePage:
+            frames = []
+            def wait_for_timeout(self, ms): pass
+
+        class FakeFrameLocator:
+            def locator(self, sel):
+                class L:
+                    @property
+                    def first(self): return self
+                    def focus(self, **kw): raise RuntimeError("no DOM")
+                    def press(self, k): pass
+                return L()
+
+        result = s._grow_fluid_grid(FakePage(), FakeFrameLocator())
+        assert isinstance(result, int)
+        assert result == 0
+
+
+class TestPeoplesoftConfig:
+    def test_jeffco_url_includes_deep_link(self):
+        """Jeffco bare URL lands on a tile menu (HRS_CE_HM_LANDING_FL).
+        We must deep-link to HRS_APP_SCHJOB_FL via Page= override —
+        without this, the scraper sees 0 jobs (regression caught
+        2026-05-02)."""
+        from scrapers.browser_scraper import PEOPLESOFT_CONFIGS
+        cfg = PEOPLESOFT_CONFIGS["Jefferson County Public Schools"]
+        assert "Page=HRS_APP_SCHJOB_FL" in cfg["jobs_url"]
+        assert "Action=U" in cfg["jobs_url"]
