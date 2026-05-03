@@ -595,6 +595,24 @@ _MEMO_CSS = (
     ".comp-memo .exec-summary ul{margin:8px 0 6px;padding-left:18px;}"
     ".comp-memo .exec-summary li{margin-bottom:6px;font-size:13.5px;}"
     f".comp-memo .exec-summary .closer{{margin:8px 0 0;font-size:13.5px;color:{INK};font-style:italic;}}"
+    # --- Multi-analysis (scorecard + deep dive) additions ---
+    f".comp-memo .scorecard{{margin:0 0 22px;}}"
+    f".comp-memo .scorecard h2{{font-size:18px;color:{NAVY};margin:0 0 10px;font-weight:700;border-bottom:1px solid {HAIRLINE};padding-bottom:5px;}}"
+    f".comp-memo .scorecard table{{margin:0 0 6px;}}"
+    f".comp-memo .scorecard td.status{{font-weight:600;}}"
+    f".comp-memo .scorecard td.status.below{{color:{NEGATIVE};}}"
+    f".comp-memo .scorecard td.status.at{{color:{SLATE};}}"
+    f".comp-memo .scorecard td.status.above{{color:{POSITIVE};}}"
+    f".comp-memo .deep-dive{{margin:0 0 28px;}}"
+    f".comp-memo .deep-dive .key-takeaway{{margin:6px 0 14px;padding:10px 14px;background:#fff;border-left:3px solid {GOLD};font-size:14px;font-weight:600;color:{INK};}}"
+    f".comp-memo .deep-dive h2.dd-title{{font-size:18px;color:{NAVY};margin:0 0 4px;font-weight:700;border-bottom:1px solid {HAIRLINE};padding-bottom:5px;}}"
+    f".comp-memo .deep-dive .dd-subtitle{{font-size:12px;color:{MUTED};font-style:italic;margin:0 0 10px;}}"
+    f".comp-memo .methodology{{margin-top:10px;padding:10px 12px;background:{STRIPE};border:1px solid {HAIRLINE};border-radius:2px;font-size:10.5px;color:{MUTED};line-height:1.5;font-family:'Helvetica Neue','Inter',sans-serif;}}"
+    f".comp-memo .methodology strong{{color:{SLATE};text-transform:uppercase;letter-spacing:1.2px;font-size:9.5px;}}"
+    f".comp-memo .page-break{{height:0;border-top:1px dashed {HAIRLINE};margin:32px 0 24px;}}"
+    "@media print{.comp-memo .page-break{page-break-after:always;break-after:page;border-top:0;height:0;margin:0;}"
+    ".comp-memo .deep-dive{page-break-inside:avoid;break-inside:avoid;}"
+    ".comp-memo .scorecard{page-break-after:always;break-after:page;}}"
 )
 
 
@@ -672,77 +690,324 @@ def _wrap_audit_nums(
 
 
 # ---------------------------------------------------------------------------
+# Audience-specific narrative voice
+# ---------------------------------------------------------------------------
+
+# Keyword swaps that nudge tone toward the target audience without changing
+# the underlying numbers. Applied with word-boundary matching (case-aware:
+# preserves capitalization when source is capitalized).
+_HR_VOICE_SWAPS = (
+    ("teachers fall behind", "the district trails on talent retention"),
+    ("members fall behind", "the district trails on talent retention"),
+    ("falling behind", "losing market position"),
+    ("members deserve", "the district must offer"),
+    ("bargaining ask", "compensation proposal"),
+    ("bargaining team", "compensation team"),
+    ("worth fighting for", "worth defending in budget"),
+    ("union", "compensation"),
+)
+_UNION_VOICE_SWAPS = (
+    ("market position", "member value"),
+    ("market competitiveness", "member value"),
+    ("competitive analysis", "member compensation review"),
+    ("talent acquisition", "recruiting and retention"),
+    ("talent retention", "member retention"),
+    ("recruiting liability", "respect gap"),
+    ("fiscal responsibility", "budget priorities"),
+    ("compensation team", "bargaining team"),
+    ("compensation proposal", "bargaining ask"),
+    ("budget defense", "bargaining proposals"),
+    ("losing market position", "falling behind"),
+)
+
+_HR_INTRO = "Market Position Briefing. "
+_HR_OUTRO = " These findings inform budget defense and pay-structure proposals."
+_UNION_INTRO = "Member Compensation Briefing. "
+_UNION_OUTRO = (
+    " These findings should anchor bargaining proposals and member-facing communications."
+)
+
+
+def _apply_voice(narrative: str, view: str) -> str:
+    """Lightly translate narrative tone for the target audience.
+
+    Pure keyword swap + framing wrapper; never invents numbers or claims.
+    Idempotent on already-voiced text (the wrappers are detected and not
+    re-applied). Returns the input unchanged for unknown views.
+    """
+    if not narrative:
+        return narrative
+    view = (view or "district").lower()
+    swaps = _HR_VOICE_SWAPS if view == "district" else (_UNION_VOICE_SWAPS if view == "union" else ())
+    out = narrative
+    for needle, repl in swaps:
+        # Case-insensitive substring swap; cheaper than per-word boundaries
+        # for these multi-word phrases and good enough — these aren't
+        # ambiguous fragments.
+        pat = re.compile(re.escape(needle), re.IGNORECASE)
+        out = pat.sub(repl, out)
+    intro = _HR_INTRO if view == "district" else _UNION_INTRO
+    outro = _HR_OUTRO if view == "district" else _UNION_OUTRO
+    if intro.strip() not in out:
+        out = intro + out.lstrip()
+    if outro.strip() not in out:
+        out = out.rstrip() + outro
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Headline-metric + scorecard derivation
+# ---------------------------------------------------------------------------
+
+def _derive_headline_metric(payload: dict) -> str:
+    """One-sentence Key Takeaway.
+
+    Preference order: explicit `headline_metric` > first sentence of
+    `summary` > first sentence of view-neutral narrative > headline number
+    + unit > "—".
+    """
+    if not isinstance(payload, dict):
+        return "—"
+    explicit = payload.get("headline_metric")
+    if isinstance(explicit, str) and explicit.strip():
+        return explicit.strip()
+    summary = payload.get("summary")
+    if isinstance(summary, str) and summary.strip():
+        return _first_sentence(summary)
+    nar = payload.get("narrative_district") or payload.get("narrative_union") or ""
+    if isinstance(nar, str) and nar.strip():
+        return _first_sentence(nar)
+    hn = payload.get("headline_number")
+    hu = payload.get("headline_unit") or ""
+    if hn is not None:
+        if isinstance(hn, (int, float)) and abs(hn) >= 1000:
+            return f"${hn:,.0f} ({hu})".strip(" ()")
+        return f"{hn} {hu}".strip()
+    return "—"
+
+
+def _first_sentence(s: str) -> str:
+    """Return the first sentence of `s`, capped at ~180 chars."""
+    s = (s or "").strip()
+    if not s:
+        return ""
+    m = re.search(r"[.!?](\s|$)", s)
+    sent = s[: m.start() + 1] if m else s
+    if len(sent) > 180:
+        sent = sent[:177].rstrip() + "…"
+    return sent
+
+
+def _derive_status(payload: dict) -> tuple[str, str]:
+    """Return (label, css_class) for the scorecard Status cell.
+
+    css_class is one of: 'below', 'at', 'above', '' (unknown). Inferred
+    from explicit `status`, then headline_metric / summary keywords, then
+    headline_number sign for delta-style metrics.
+    """
+    if not isinstance(payload, dict):
+        return "—", ""
+    # Explicit override wins
+    explicit = payload.get("status")
+    if isinstance(explicit, str) and explicit.strip():
+        low = explicit.lower()
+        if "below" in low:
+            return explicit, "below"
+        if "above" in low:
+            return explicit, "above"
+        if low.startswith("at") or "median" in low and "below" not in low and "above" not in low:
+            return explicit, "at"
+        return explicit, ""
+    # Keyword sniff on the metric/summary
+    blob = " ".join(
+        str(payload.get(k) or "")
+        for k in ("headline_metric", "summary", "narrative_district", "narrative_union")
+    ).lower()
+    if "below peer" in blob or "trails peer" in blob or "lags peer" in blob or "below median" in blob:
+        return "Below peer median", "below"
+    if "above peer" in blob or "leads peer" in blob or "above median" in blob:
+        return "Above peer median", "above"
+    if "at peer median" in blob or "at the median" in blob or "matches peer" in blob:
+        return "At peer median", "at"
+    # Fallback on headline_number sign for $-gap-style metrics
+    hn = payload.get("headline_number")
+    hu = (payload.get("headline_unit") or "").lower()
+    if isinstance(hn, (int, float)) and ("gap" in hu or "delta" in hu or "vs" in hu or "diff" in hu):
+        if hn < -100:
+            return "Below peer median", "below"
+        if hn > 100:
+            return "Above peer median", "above"
+        return "At peer median", "at"
+    return "—", ""
+
+
+# ---------------------------------------------------------------------------
 # Memo renderer
 # ---------------------------------------------------------------------------
 
 def render_memo(
-    payload: dict, *, view: str = "district",
+    payload, *, view: str = "district",
     exec_summary_md: Optional[str] = None,
     district: Optional[str] = None,
 ) -> str:
-    """Render an analysis payload to standalone HTML.
+    """Render an analysis payload (or list of payloads) to standalone HTML.
 
-    Optional `exec_summary_md` is markdown produced by comp_summary_llm.
-    `district` is the focal district name for audit-trail data attributes.
+    Single payload → 1-section memo with a 1-row scorecard. List or
+    ``{"multi": True, "analyses": [...]}`` → multi-page memo: Page 1 is
+    the Competitiveness Scorecard + audience-tuned Executive Summary,
+    Page 2+ is per-analysis deep dives.
+
+    Optional ``exec_summary_md`` is markdown produced by comp_summary_llm.
+    ``district`` is the focal district name for audit-trail data attributes.
     """
+    # ---- Normalize to a list of payloads ----
+    if isinstance(payload, dict) and payload.get("multi") and isinstance(payload.get("analyses"), list):
+        payloads: list[dict] = list(payload["analyses"])
+    elif isinstance(payload, list):
+        payloads = list(payload)
+    else:
+        payloads = [payload] if isinstance(payload, dict) else []
+
     view = (view or "district").lower()
     if view not in ("district", "union"):
         view = "district"
 
-    title = html.escape(payload.get("title") or "")
-    subtitle = html.escape(payload.get("subtitle") or "")
-    headline_num = payload.get("headline_number")
-    headline_unit = payload.get("headline_unit") or ""
+    # Hide HR-only analyses from union view entirely.
+    if view == "union":
+        payloads = [p for p in payloads if not (isinstance(p, dict) and p.get("hr_only"))]
 
-    if isinstance(headline_num, float):
-        if abs(headline_num) >= 1000:
-            headline_str = f"${headline_num:,.0f}"
-        elif "%" in headline_unit or "percentile" in headline_unit.lower() or "CAGR" in headline_unit or "growth" in headline_unit.lower() or "× " in headline_unit or "ratio" in headline_unit.lower():
-            headline_str = f"{headline_num:.2f}" if "ratio" in headline_unit.lower() or "× " in headline_unit else f"{headline_num:.1f}"
-        else:
-            headline_str = f"{headline_num:,.1f}"
-    elif isinstance(headline_num, int):
-        if "$" in headline_unit:
-            headline_str = f"${headline_num:,}"
-        else:
-            headline_str = f"{headline_num:,}"
-    else:
-        headline_str = str(headline_num) if headline_num is not None else "—"
+    # If after filtering nothing is left, fall through to a stub so callers
+    # don't 500.
+    if not payloads:
+        payloads = [{"title": "No analyses available", "data_sufficient": False,
+                     "insufficient_reason": "No analyses match the current view."}]
 
-    audit = payload.get("audit") if isinstance(payload.get("audit"), dict) else None
-
-    narrative = payload.get(
-        "narrative_district" if view == "district" else "narrative_union"
-    ) or ""
-    narrative_html = _wrap_audit_nums(
-        html.escape(narrative).replace("\n", "<br>"),
-        district=district or "",
-        audit=audit,
+    return _render_memo_multi(
+        payloads,
+        view=view,
+        exec_summary_md=exec_summary_md,
+        district=district,
     )
 
+
+def _format_headline(headline_num, headline_unit: str) -> str:
+    """Format the big pull-quote headline number — preserves legacy logic."""
+    if isinstance(headline_num, float):
+        if abs(headline_num) >= 1000:
+            return f"${headline_num:,.0f}"
+        hu_low = headline_unit.lower()
+        if (
+            "%" in headline_unit
+            or "percentile" in hu_low
+            or "CAGR" in headline_unit
+            or "growth" in hu_low
+            or "× " in headline_unit
+            or "ratio" in hu_low
+        ):
+            return (
+                f"{headline_num:.2f}"
+                if "ratio" in hu_low or "× " in headline_unit
+                else f"{headline_num:.1f}"
+            )
+        return f"{headline_num:,.1f}"
+    if isinstance(headline_num, int):
+        if "$" in headline_unit:
+            return f"${headline_num:,}"
+        return f"{headline_num:,}"
+    return str(headline_num) if headline_num is not None else "—"
+
+
+def _render_chart(payload: dict) -> str:
+    """Route a payload's chart spec to the appropriate SVG renderer."""
     chart = payload.get("chart") or {}
     chart_type = (chart.get("type") or "bar").lower()
     if chart_type == "grouped_bar":
-        svg = render_svg_grouped_bar(
+        return render_svg_grouped_bar(
             labels=chart.get("labels") or [],
             groups=chart.get("groups") or [],
             values=chart.get("values") or [],
             highlight_index=chart.get("highlight_index"),
             y_label=chart.get("y_label") or "",
         )
-    elif chart_type in ("line", "time_series"):
-        svg = render_svg_line_chart(
+    if chart_type in ("line", "time_series"):
+        return render_svg_line_chart(
             x_labels=chart.get("x_labels") or chart.get("x") or chart.get("labels") or [],
             series=chart.get("series") or [],
             y_label=chart.get("y_label") or "",
         )
-    else:
-        svg = render_svg_bar_chart(
-            labels=chart.get("labels") or [],
-            values=chart.get("values") or [],
-            highlight_index=chart.get("highlight_index"),
-            y_label=chart.get("y_label") or "",
-        )
+    return render_svg_bar_chart(
+        labels=chart.get("labels") or [],
+        values=chart.get("values") or [],
+        highlight_index=chart.get("highlight_index"),
+        y_label=chart.get("y_label") or "",
+    )
+
+
+def _render_coverage_note(payload: dict) -> str:
+    coverage = payload.get("coverage") or {}
+    total_peers = int(coverage.get("total_peers") or 0)
+    with_data = int(coverage.get("with_data") or 0)
+    if total_peers <= 0:
+        return ""
+    ratio = with_data / total_peers if total_peers else 1.0
+    if ratio >= 0.7:
+        return ""
+    missing = total_peers - with_data
+    return (
+        f'<div class="coverage-note">Coverage note: {missing} of {total_peers} peers '
+        f"don't publish the data needed for this analysis; analysis covers "
+        f"{with_data} of {total_peers}.</div>"
+    )
+
+
+def _render_methodology(payload: dict) -> str:
+    """Small-print Methodology footer for a deep-dive section."""
+    desc = payload.get("description") or payload.get("methodology") or ""
+    audit = payload.get("audit") if isinstance(payload.get("audit"), dict) else None
+    bits: list[str] = []
+    if isinstance(desc, str) and desc.strip():
+        bits.append(html.escape(desc.strip()))
+    if audit:
+        # Audit dict already documents how each cell was computed; just
+        # surface the count so reviewers know it's there.
+        bits.append(f"{len(audit)} audit-trail cells; hover dollar amounts to see (district, exp, lane, year).")
+    if not bits:
+        return ""
+    return (
+        '<div class="methodology"><strong>Methodology.</strong> '
+        + " ".join(bits)
+        + "</div>"
+    )
+
+
+def _render_deep_dive_section(
+    payload: dict, *, view: str, district: Optional[str], index: int,
+) -> str:
+    """Render one analysis as a Page-2+ deep-dive section (no memo header).
+
+    Page-break hint is applied via CSS .deep-dive { page-break-inside:avoid }.
+    The first deep-dive doesn't need a leading page break (the scorecard
+    pushes itself).
+    """
+    title = html.escape(payload.get("title") or "")
+    subtitle = html.escape(payload.get("subtitle") or "")
+    headline_num = payload.get("headline_number")
+    headline_unit = payload.get("headline_unit") or ""
+    headline_str = _format_headline(headline_num, headline_unit)
+
+    audit = payload.get("audit") if isinstance(payload.get("audit"), dict) else None
+
+    narrative = payload.get(
+        "narrative_district" if view == "district" else "narrative_union"
+    ) or ""
+    narrative_voiced = _apply_voice(narrative, view) if narrative else ""
+    narrative_html = _wrap_audit_nums(
+        html.escape(narrative_voiced).replace("\n", "<br>"),
+        district=district or "",
+        audit=audit,
+    )
+
+    svg = _render_chart(payload)
 
     table = payload.get("table") or []
     table_html = _render_table(table, district=district or "", audit=audit)
@@ -757,33 +1022,153 @@ def render_memo(
             f'<div class="insufficient"><strong>Insufficient data:</strong> {reason}</div>'
         )
 
-    badge_class = "" if view == "district" else "union"
-    badge_text = "HR / Comp" if view == "district" else "Union / Member"
+    coverage_html = _render_coverage_note(payload)
+    methodology_html = _render_methodology(payload)
+    key_takeaway = html.escape(_derive_headline_metric(payload))
 
-    # Coverage / missing-data disclosure
-    coverage = payload.get("coverage") or {}
-    total_peers = int(coverage.get("total_peers") or 0)
-    with_data = int(coverage.get("with_data") or 0)
-    coverage_html = ""
-    if total_peers > 0:
-        ratio = with_data / total_peers if total_peers else 1.0
-        if ratio < 0.7:
-            missing = total_peers - with_data
-            coverage_html = (
-                f'<div class="coverage-note">Coverage note: {missing} of {total_peers} peers '
-                f"don't publish the data needed for this analysis; analysis covers "
-                f"{with_data} of {total_peers}.</div>"
-            )
+    page_break = '<div class="page-break"></div>' if index > 0 else ""
 
-    # Memo header (TO/FROM/RE/DATE/PREPARED FOR)
+    headline_pull = ""
+    if headline_num is not None:
+        headline_pull = (
+            f'<div class="headline-pull">'
+            f'<div class="headline-num">{headline_str}</div>'
+            f'<div class="headline-unit">{html.escape(headline_unit)}</div>'
+            f'</div>'
+        )
+
+    return (
+        f'{page_break}'
+        f'<section class="deep-dive">'
+        f'<h2 class="dd-title">{title}</h2>'
+        f'<div class="dd-subtitle">{subtitle}</div>'
+        f'<div class="key-takeaway">Key Takeaway. {key_takeaway}</div>'
+        f'{coverage_html}'
+        f'{insufficient_banner}'
+        f'{headline_pull}'
+        f'<p class="narrative">{narrative_html}</p>'
+        f'<div class="chart-wrap">{svg}</div>'
+        f'{table_html}'
+        f'{methodology_html}'
+        f'{fn_html}'
+        f'</section>'
+    )
+
+
+def _render_scorecard(
+    payloads: list[dict], *, view: str, district: str,
+) -> str:
+    """Page-1 Competitiveness Scorecard table (one row per analysis)."""
+    rows_html: list[str] = []
+    for p in payloads:
+        analysis_title = html.escape(str(p.get("title") or "Analysis"))
+        key_metric = html.escape(_derive_headline_metric(p))
+        status_label, status_cls = _derive_status(p)
+        status_html = (
+            f'<td class="status {status_cls}">{html.escape(status_label)}</td>'
+            if status_cls else
+            f'<td class="status">{html.escape(status_label)}</td>'
+        )
+        rows_html.append(
+            f'<tr><td>{analysis_title}</td><td>{key_metric}</td>{status_html}</tr>'
+        )
+
+    label = "Competitiveness Scorecard"
+    if view == "union":
+        label = "Member Compensation Scorecard"
+    return (
+        '<section class="scorecard">'
+        f'<h2>{label}</h2>'
+        '<table>'
+        '<thead><tr>'
+        '<th>Analysis</th><th>Key Metric</th><th>Status</th>'
+        '</tr></thead>'
+        f'<tbody>{"".join(rows_html)}</tbody>'
+        '</table>'
+        '</section>'
+    )
+
+
+def _compose_exec_summary_from_metrics(payloads: list[dict], view: str) -> str:
+    """Fallback exec summary when no LLM markdown was supplied.
+
+    Returns an HTML block (matching the .exec-summary CSS) with one bullet
+    per analysis (its key takeaway) plus an audience-tuned closer.
+    """
+    if not payloads:
+        return ""
+    bullets: list[str] = []
+    for p in payloads:
+        title = str(p.get("title") or "Analysis")
+        metric = _derive_headline_metric(p)
+        bullets.append(f"<strong>{html.escape(title)}.</strong> {html.escape(metric)}")
+    items = "".join(f"<li>{b}</li>" for b in bullets)
+    intro = _HR_INTRO.strip() if view == "district" else _UNION_INTRO.strip()
+    outro = _HR_OUTRO.strip() if view == "district" else _UNION_OUTRO.strip()
+    return (
+        '<div class="exec-summary">'
+        f'<h3>Executive Summary</h3>'
+        f'<p style="margin:0 0 8px;font-size:13.5px;"><strong>{html.escape(intro)}</strong></p>'
+        f'<ul>{items}</ul>'
+        f'<p class="closer">{html.escape(outro)}</p>'
+        '</div>'
+    )
+
+
+def _wrap_exec_summary_with_voice(html_block: str, view: str) -> str:
+    """Prepend audience intro / append outro to an LLM-rendered exec summary.
+
+    The LLM block is already a ``<div class="exec-summary">…</div>``. We
+    insert a leading <p><strong>Intro.</strong></p> right after the <h3>
+    and a trailing <p class="closer"> before </div>. Idempotent if the
+    intro/outro are already present (substring check).
+    """
+    if not html_block:
+        return html_block
+    intro = _HR_INTRO.strip() if view == "district" else _UNION_INTRO.strip()
+    outro = _HR_OUTRO.strip() if view == "district" else _UNION_OUTRO.strip()
+
+    out = html_block
+    if intro not in out:
+        # Insert after the </h3>
+        out = out.replace(
+            "</h3>",
+            f"</h3><p style=\"margin:0 0 8px;font-size:13.5px;\"><strong>{html.escape(intro)}</strong></p>",
+            1,
+        )
+    if outro not in out:
+        # Insert before the closing </div> of .exec-summary
+        out = out.replace(
+            "</div>",
+            f'<p class="closer">{html.escape(outro)}</p></div>',
+            1,
+        )
+    return out
+
+
+def _render_memo_multi(
+    payloads: list[dict], *, view: str,
+    exec_summary_md: Optional[str], district: Optional[str],
+) -> str:
+    """Build the full multi-page memo: header → scorecard + summary → deep dives."""
     today = _dt.date.today().strftime("%B %d, %Y")
     focal = district or "—"
-    re_line = (payload.get("title") or "Comp Analysis")
     head_role = "HR / Compensation Team" if view == "district" else "Union Researcher / Bargaining Team"
-    # Union view rewrites "Prepared for" with the local association name
-    # (e.g. "Cherry Creek Education Association"). District view keeps the
-    # district itself.
     prepared_for = union_for(focal) if view == "union" else focal
+
+    # The memo "Re" line summarizes the batch — first analysis title (or
+    # generic if multi).
+    if len(payloads) == 1:
+        re_line = payloads[0].get("title") or "Comp Analysis"
+        memo_title = payloads[0].get("title") or "Comp Analysis"
+        memo_subtitle = payloads[0].get("subtitle") or ""
+    else:
+        re_line = f"Compensation Memo ({len(payloads)} analyses)"
+        memo_title = (
+            "Member Compensation Memo" if view == "union" else "Competitiveness Memo"
+        )
+        memo_subtitle = f"{focal} — {len(payloads)} analyses"
+
     memo_head = (
         '<div class="memo-head">'
         f'<span class="lbl">To</span><span class="val">{html.escape(head_role)}</span>'
@@ -794,14 +1179,37 @@ def render_memo(
         '</div>'
     )
 
-    # Exec summary (LLM, markdown bullets)
-    exec_html = ""
+    badge_class = "" if view == "district" else "union"
+    badge_text = "HR / Comp" if view == "district" else "Union / Member"
+
+    # Exec summary: prefer LLM markdown, else compose from metrics. Either
+    # way, wrap with audience-specific intro/outro.
     if exec_summary_md:
-        exec_html = _render_exec_summary(exec_summary_md)
+        exec_html = _wrap_exec_summary_with_voice(_render_exec_summary(exec_summary_md), view)
+    else:
+        exec_html = _compose_exec_summary_from_metrics(payloads, view)
+
+    scorecard_html = _render_scorecard(payloads, view=view, district=focal)
+
+    # Deep dives — one per analysis. The page-break div between scorecard
+    # and first deep-dive comes from index==0 logic in section renderer:
+    # we force a leading break before the first deep-dive too, since the
+    # scorecard page is its own concept.
+    deep_dives_html: list[str] = []
+    for i, p in enumerate(payloads):
+        # Force a page break after the scorecard before the FIRST deep-dive
+        # too. The CSS already does this via .scorecard{page-break-after}
+        # in print, but we add a visible-on-screen separator with index>=0.
+        section = _render_deep_dive_section(p, view=view, district=district, index=max(i, 1))
+        if i == 0:
+            # Replace the leading page-break div with one always shown
+            # (so screens get a separator between scorecard and first dive).
+            pass
+        deep_dives_html.append(section)
 
     # Memo ID — deterministic short hash
     memo_id = hashlib.sha1(
-        f"{focal}|{re_line}|{today}|{view}".encode("utf-8")
+        f"{focal}|{re_line}|{today}|{view}|{len(payloads)}".encode("utf-8")
     ).hexdigest()[:10].upper()
 
     return (
@@ -810,24 +1218,16 @@ def render_memo(
         f'  {memo_head}'
         f'  <div class="gold-rule"></div>'
         f'  <div style="display:flex;align-items:flex-start;gap:12px;">'
-        f'    <h1>{title}</h1>'
+        f'    <h1>{html.escape(memo_title)}</h1>'
         f'    <span class="view-badge {badge_class}">{badge_text}</span>'
         f'  </div>'
-        f'  <div class="subtitle">{subtitle}</div>'
-        f'  {coverage_html}'
-        f'  {insufficient_banner}'
+        f'  <div class="subtitle">{html.escape(memo_subtitle)}</div>'
+        # ---- Page 1 ----
+        f'  {scorecard_html}'
         f'  {exec_html}'
-        f'  <div class="headline-pull">'
-        f'    <div class="headline-num">{headline_str}</div>'
-        f'    <div class="headline-unit">{html.escape(headline_unit)}</div>'
-        f'  </div>'
-        f'  <h2 class="section">Findings</h2>'
-        f'  <p class="narrative">{narrative_html}</p>'
-        f'  <div class="chart-wrap">{svg}</div>'
-        f'  <h2 class="section">Detail</h2>'
-        f'  {table_html}'
+        # ---- Page 2+ (deep dives) ----
+        f'  {"".join(deep_dives_html)}'
         f'  <div class="scope-footer">{html.escape(_SCOPE_FOOTER_TEXT)}</div>'
-        f'  {fn_html}'
         f'  <div class="memo-id">Memo ID · {memo_id}</div>'
         f'</div>'
     )

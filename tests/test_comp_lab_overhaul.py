@@ -1,0 +1,416 @@
+"""Tests for the Comp Lab content overhaul.
+
+Covers:
+  - Drops: internal_equity, step_compression
+  - Adds: total_comp_snapshot, time_to_top, step_value_stagnation, cost_of_parity
+  - Reframes: lifetime_ladder (CPI + peer-median gap), stipend_gap_matrix (base caveat)
+  - `needs: list[str]` on every analysis
+  - `hr_only: True` on cost_of_parity
+  - default year_start = year_end - 3 in the multi route
+  - _correlate_job_postings: COUNT(*)-based no-causality footnote
+"""
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+from fastapi.testclient import TestClient
+
+_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_ROOT))
+
+from web.services import comp_lab  # noqa: E402
+
+
+# ---------------------------------------------------------------------------
+# Catalog membership invariants — drops + adds
+# ---------------------------------------------------------------------------
+
+class TestCatalogMembership:
+    """The dropdown is the user-facing contract; assert the deltas explicitly."""
+
+    def test_internal_equity_dropped_from_catalog(self):
+        ids = {a["id"] for a in comp_lab.ANALYSIS_CATALOG}
+        assert "internal_equity" not in ids
+
+    def test_internal_equity_dropped_from_dispatch(self):
+        assert "internal_equity" not in comp_lab.ANALYSIS_RUNNERS
+
+    def test_step_compression_dropped_from_catalog(self):
+        ids = {a["id"] for a in comp_lab.ANALYSIS_CATALOG}
+        assert "step_compression" not in ids
+
+    def test_step_compression_dropped_from_dispatch(self):
+        assert "step_compression" not in comp_lab.ANALYSIS_RUNNERS
+
+    def test_step_value_stagnation_added(self):
+        ids = {a["id"] for a in comp_lab.ANALYSIS_CATALOG}
+        assert "step_value_stagnation" in ids
+        assert "step_value_stagnation" in comp_lab.ANALYSIS_RUNNERS
+
+    def test_total_comp_snapshot_added(self):
+        ids = {a["id"] for a in comp_lab.ANALYSIS_CATALOG}
+        assert "total_comp_snapshot" in ids
+        assert "total_comp_snapshot" in comp_lab.ANALYSIS_RUNNERS
+
+    def test_time_to_top_added(self):
+        ids = {a["id"] for a in comp_lab.ANALYSIS_CATALOG}
+        assert "time_to_top" in ids
+        assert "time_to_top" in comp_lab.ANALYSIS_RUNNERS
+
+    def test_cost_of_parity_added(self):
+        ids = {a["id"] for a in comp_lab.ANALYSIS_CATALOG}
+        assert "cost_of_parity" in ids
+        assert "cost_of_parity" in comp_lab.ANALYSIS_RUNNERS
+
+
+# ---------------------------------------------------------------------------
+# Per-analysis declarations
+# ---------------------------------------------------------------------------
+
+class TestNeedsDeclarations:
+    """Every analysis declares a non-empty `needs: list[str]`."""
+
+    def test_every_analysis_has_needs_field(self):
+        for cat in comp_lab.ANALYSIS_CATALOG:
+            assert "needs" in cat, f"{cat['id']} missing 'needs' field"
+            assert isinstance(cat["needs"], list), (
+                f"{cat['id']} needs is not a list (got {type(cat['needs']).__name__})"
+            )
+            assert len(cat["needs"]) > 0, f"{cat['id']} has empty needs"
+            for n in cat["needs"]:
+                assert isinstance(n, str) and n.strip(), (
+                    f"{cat['id']} needs entry must be a non-empty string"
+                )
+
+    def test_cost_of_parity_is_hr_only(self):
+        cat = next(
+            c for c in comp_lab.ANALYSIS_CATALOG if c["id"] == "cost_of_parity"
+        )
+        assert cat.get("hr_only") is True
+
+    def test_total_comp_snapshot_needs_stipend_role(self):
+        cat = next(
+            c for c in comp_lab.ANALYSIS_CATALOG if c["id"] == "total_comp_snapshot"
+        )
+        assert "stipend role" in cat["needs"]
+
+    def test_salary_growth_needs_year_range(self):
+        cat = next(
+            c for c in comp_lab.ANALYSIS_CATALOG if c["id"] == "salary_growth_vs_peers"
+        )
+        assert "year range" in cat["needs"]
+
+
+# ---------------------------------------------------------------------------
+# Reframe: lifetime_ladder real_wage toggle changes headline
+# ---------------------------------------------------------------------------
+
+class TestLifetimeLadderRealWage:
+    """The CPI-adjusted headline must differ from nominal."""
+
+    @pytest.fixture
+    def stubbed_db(self, monkeypatch):
+        monkeypatch.setattr(
+            comp_lab, "_find_school_year",
+            lambda db, n, hint=None: "2024-2025",
+        )
+        monkeypatch.setattr(
+            comp_lab, "_get_source_url", lambda db, n, sy: None,
+        )
+        # Flat 30-year projection: simple integers so we can compute deltas.
+        monkeypatch.setattr(
+            comp_lab, "_project_lifetime",
+            lambda db, n, sy, e, ln, horizon=30: [
+                50_000 + i * 1_000 for i in range(horizon)
+            ],
+        )
+        return MagicMock()
+
+    def test_real_wage_changes_headline(self, stubbed_db):
+        peers = ["Peer A", "Peer B"]
+        nom = comp_lab.analysis_lifetime_ladder(
+            stubbed_db, district="Cherry Creek Schools", peers=peers,
+            sample_exp=0, sample_lane="MA", real_wage=False,
+        )
+        real = comp_lab.analysis_lifetime_ladder(
+            stubbed_db, district="Cherry Creek Schools", peers=peers,
+            sample_exp=0, sample_lane="MA", real_wage=True,
+        )
+        # Both produce a number; CPI deflation makes real < nominal for a
+        # forward-projected schedule.
+        assert nom["headline_number"] != real["headline_number"], (
+            "real_wage=True must change first-10-yr cumulative; got identical "
+            f"headlines: {nom['headline_number']} vs {real['headline_number']}"
+        )
+        assert real["headline_number"] < nom["headline_number"], (
+            "real-wage cumulative should be smaller than nominal"
+        )
+        assert "real" in (real["headline_unit"] or "").lower()
+
+    def test_nominal_narrative_does_not_say_real(self, stubbed_db):
+        nom = comp_lab.analysis_lifetime_ladder(
+            stubbed_db, district="Cherry Creek Schools",
+            peers=["Peer A", "Peer B"],
+            sample_exp=0, sample_lane="MA", real_wage=False,
+        )
+        nar = nom["narrative_district"]
+        # Nominal narrative should not advertise CPI adjustment as the basis.
+        assert "today's dollars" not in nar
+        assert "(real)" not in nar
+
+
+# ---------------------------------------------------------------------------
+# Reframe: stipend_gap_matrix base-salary caveat
+# ---------------------------------------------------------------------------
+
+class TestStipendGapBaseCaveat:
+    """Caveat fires when focal base > peer median + $5k at MA/10."""
+
+    def test_caveat_appears_when_focal_base_above_peer_median(self, monkeypatch):
+        # Focal pays $80k base at MA/10; peers pay $70k median. $10k > $5k → caveat.
+        def _salary(db, name, sy, exp, lane):
+            if exp == 10 and lane.upper() == "MA":
+                if "Cherry Creek" in name:
+                    return (80_000, name, sy or "2024-2025", lane)
+                return (70_000, name, sy or "2024-2025", lane)
+            return (50_000, name, sy or "2024-2025", lane)
+
+        monkeypatch.setattr(comp_lab, "_find_school_year", lambda db, n, hint=None: "2024-2025")
+        monkeypatch.setattr(comp_lab, "_get_salary_at", _salary)
+        monkeypatch.setattr(comp_lab, "_get_source_url", lambda db, n, sy: None)
+        monkeypatch.setattr(
+            comp_lab, "_get_stipends",
+            lambda db, n, sy: {"nbct": 1000} if "Cherry Creek" not in n else {},
+        )
+        # Make sure we don't pull in any DB-correlation noise.
+        monkeypatch.setattr(comp_lab, "_correlate_job_postings", lambda db, d, c: None)
+
+        result = comp_lab.analysis_stipend_gap_matrix(
+            MagicMock(), district="Cherry Creek Schools",
+            peers=["Peer A", "Peer B", "Peer C"],
+        )
+        nar = result["narrative_district"]
+        assert "more than peer-median base salary at MA/10y" in nar, (
+            f"Expected base-salary caveat in narrative; got: {nar!r}"
+        )
+
+    def test_caveat_absent_when_focal_base_at_or_below_peer_median(self, monkeypatch):
+        def _salary(db, name, sy, exp, lane):
+            return (60_000, name, sy or "2024-2025", lane)
+
+        monkeypatch.setattr(comp_lab, "_find_school_year", lambda db, n, hint=None: "2024-2025")
+        monkeypatch.setattr(comp_lab, "_get_salary_at", _salary)
+        monkeypatch.setattr(comp_lab, "_get_source_url", lambda db, n, sy: None)
+        monkeypatch.setattr(
+            comp_lab, "_get_stipends",
+            lambda db, n, sy: {"nbct": 1000},
+        )
+        monkeypatch.setattr(comp_lab, "_correlate_job_postings", lambda db, d, c: None)
+
+        result = comp_lab.analysis_stipend_gap_matrix(
+            MagicMock(), district="Cherry Creek Schools",
+            peers=["Peer A", "Peer B", "Peer C"],
+        )
+        nar = result["narrative_district"]
+        assert "more than peer-median base salary" not in nar, (
+            f"Did not expect base-salary caveat; got: {nar!r}"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Default year_start = year_end - 3 in the route handler
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def client():
+    env_patch = {"ADMIN_API_KEY": "test-overhaul-key", "BASE_URL": "http://testserver"}
+    with (
+        patch("storage.postgres_db.PostgresDB.__init__", return_value=None),
+        patch("storage.postgres_db.PostgresDB._create_tables"),
+        patch("storage.postgres_db.PostgresDB.mark_interrupted_jobs", return_value=0),
+        patch("storage.postgres_db.PostgresDB.list_job_tracking", return_value=[]),
+        patch("web.app.APScheduler", create=True),
+        patch("apscheduler.schedulers.background.BackgroundScheduler", create=True),
+        patch.dict(os.environ, env_patch),
+    ):
+        from web.app import app
+        with TestClient(app, raise_server_exceptions=False) as c:
+            yield c
+
+
+@pytest.fixture
+def stubbed_for_route(monkeypatch):
+    def _fake_salary(district, sy, exp, lane):
+        return 50_000 + exp * 1_000
+
+    monkeypatch.setattr(comp_lab, "_find_school_year", lambda db, n, hint=None: "2024-2025")
+    monkeypatch.setattr(
+        comp_lab, "_all_school_years_for",
+        lambda db, n: ["2021-2022", "2022-2023", "2023-2024", "2024-2025"],
+    )
+    monkeypatch.setattr(
+        comp_lab, "_get_salary_at",
+        lambda db, n, sy, e, ln: (_fake_salary(n, sy, e, ln), n, sy or "2024-2025", ln),
+    )
+    monkeypatch.setattr(
+        comp_lab, "_max_salary_for", lambda db, n, sy, lane=None: 90_000,
+    )
+    monkeypatch.setattr(comp_lab, "_get_source_url", lambda db, n, sy: None)
+    monkeypatch.setattr(
+        comp_lab, "_get_district_meta",
+        lambda db, n: {"name": n, "county": "", "coli_index": 100, "region": ""},
+    )
+    monkeypatch.setattr(comp_lab, "_get_stipends", lambda db, n, sy: {"nbct": 3000})
+    monkeypatch.setattr(
+        comp_lab, "_project_lifetime",
+        lambda db, n, sy, e, ln, horizon=30: [50000 + i * 1000 for i in range(horizon)],
+    )
+    monkeypatch.setattr(comp_lab, "_years_to_top_for", lambda db, n, sy, lane: 22)
+    monkeypatch.setattr(
+        comp_lab, "_lane_schedule",
+        lambda db, n, sy, lane: {y: 40_000 + y * 1_000 for y in range(0, 26)},
+    )
+    monkeypatch.setattr(comp_lab, "_correlate_job_postings", lambda db, d, c: None)
+
+
+class TestYearStartDefault:
+    """Multi route: when only year_end is supplied, default year_start = year_end - 3."""
+
+    def test_year_start_defaults_to_three_years_before_year_end(
+        self, client, stubbed_for_route,
+    ):
+        # peer_comp_at_point IS time-series-capable; with a 3-year window we
+        # should see 4 x_labels (2021-2022, 2022-2023, 2023-2024, 2024-2025).
+        r = client.post(
+            "/api/admin/comp-lab/run-multi",
+            headers={"X-Admin-Key": "test-overhaul-key"},
+            json={
+                "analysis_ids": ["peer_comp_at_point"],
+                "district": "Cherry Creek Schools",
+                "peer_set": "denver_metro_large",
+                "view": "district",
+                "sample_exp_start": 5, "sample_exp_end": 5,
+                "sample_lane": "MA",
+                # year_start deliberately omitted
+                "year_end": "2024-2025",
+            },
+        )
+        assert r.status_code == 200, r.text
+        slot = r.json()["results"][0]
+        chart = slot["chart"]
+        assert chart["type"] == "time_series", (
+            f"With auto-defaulted year_start, expected time_series chart; got "
+            f"{chart['type']}. The default-3-year-window logic likely failed to fire."
+        )
+        # 2021-2022, 2022-2023, 2023-2024, 2024-2025 = 4 years inclusive
+        assert len(chart["x_labels"]) == 4, (
+            f"Expected 4 x_labels for a 3-year-back window; got {chart['x_labels']!r}"
+        )
+
+
+# ---------------------------------------------------------------------------
+# _correlate_job_postings — COUNT-based no-causality footnote
+# ---------------------------------------------------------------------------
+
+class TestCorrelateJobPostings:
+    """Returns a no-causality footnote when active postings exceed the threshold."""
+
+    def test_returns_footnote_when_count_above_threshold(self):
+        db = MagicMock()
+        # Mock the cursor context manager: 12 active SpEd postings.
+        cur = MagicMock()
+        cur.fetchone.return_value = (12,)
+        cm = MagicMock()
+        cm.__enter__.return_value = cur
+        cm.__exit__.return_value = False
+        db._cursor.return_value = cm
+
+        note = comp_lab._correlate_job_postings(db, "Cherry Creek Schools", "sped")
+        assert note is not None
+        assert "12" in note
+        assert "correlative" in note.lower()
+        assert "causal" in note.lower()  # no-causality disclaimer required
+
+    def test_returns_none_when_count_below_threshold(self):
+        db = MagicMock()
+        cur = MagicMock()
+        cur.fetchone.return_value = (3,)  # below threshold (5)
+        cm = MagicMock()
+        cm.__enter__.return_value = cur
+        cm.__exit__.return_value = False
+        db._cursor.return_value = cm
+
+        note = comp_lab._correlate_job_postings(db, "Cherry Creek Schools", "sped")
+        assert note is None, (
+            f"Below-threshold counts should not produce a footnote; got {note!r}"
+        )
+
+    def test_returns_none_for_unknown_category(self):
+        db = MagicMock()
+        note = comp_lab._correlate_job_postings(db, "Cherry Creek Schools", "unknown_role")
+        assert note is None
+
+
+# ---------------------------------------------------------------------------
+# HR-only gating (cost_of_parity)
+# ---------------------------------------------------------------------------
+
+class TestHrOnlyGating:
+    """cost_of_parity must be hidden from non-HR views."""
+
+    def test_run_multi_drops_hr_only_for_union_view(self, stubbed_for_route):
+        # Union view should silently drop cost_of_parity from the batch.
+        results = comp_lab.run_multi_analysis(
+            MagicMock(),
+            analysis_ids=["peer_comp_at_point", "cost_of_parity"],
+            district="Cherry Creek Schools",
+            view="union",
+        )
+        # Only peer_comp_at_point should run.
+        assert len(results) == 1
+        assert results[0].get("analysis_id") == "peer_comp_at_point"
+
+    def test_run_multi_keeps_hr_only_for_district_view(self, stubbed_for_route):
+        results = comp_lab.run_multi_analysis(
+            MagicMock(),
+            analysis_ids=["peer_comp_at_point", "cost_of_parity"],
+            district="Cherry Creek Schools",
+            view="district",
+        )
+        assert len(results) == 2
+        ids = {r.get("analysis_id") for r in results}
+        assert ids == {"peer_comp_at_point", "cost_of_parity"}
+
+
+# ---------------------------------------------------------------------------
+# Meta endpoint exposes needs + hr_only
+# ---------------------------------------------------------------------------
+
+class TestAnalysesMetaEndpoint:
+    """The frontend reads `needs` and `hr_only` to render input hints."""
+
+    def test_meta_endpoint_exposes_needs_per_analysis(self, client):
+        r = client.get(
+            "/api/admin/comp-lab/analyses",
+            headers={"X-Admin-Key": "test-overhaul-key"},
+        )
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert "analyses" in data
+        for a in data["analyses"]:
+            assert "needs" in a, f"{a.get('id')!r} missing needs"
+            assert isinstance(a["needs"], list)
+
+    def test_meta_endpoint_exposes_hr_only_for_cost_of_parity(self, client):
+        r = client.get(
+            "/api/admin/comp-lab/analyses",
+            headers={"X-Admin-Key": "test-overhaul-key"},
+        )
+        assert r.status_code == 200, r.text
+        data = r.json()
+        cop = next(a for a in data["analyses"] if a["id"] == "cost_of_parity")
+        assert cop.get("hr_only") is True

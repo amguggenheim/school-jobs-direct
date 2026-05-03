@@ -13,6 +13,49 @@
   const MAX_ANALYSES = 5;
   const MAX_PEERS = 25;
 
+  // Defensive fallback: if backend meta.analyses[].needs is missing, derive
+  // needs from the analysis id. Keep in sync with web/services/comp_lab.py.
+  // Mirror of ANALYSIS_CATALOG[i].needs in web/services/comp_lab.py. Used only
+  // when the backend response is missing the `needs` field (cache stampede /
+  // schema drift). Keep these in lockstep.
+  const FALLBACK_NEEDS = {
+    peer_comp_at_point: ['focal district', 'peer set', 'experience point', 'single lane'],
+    salary_growth_vs_peers: ['focal district', 'peer set', 'experience point', 'single lane', 'year range'],
+    stipend_gap_matrix: ['focal district', 'peer set'],
+    recruiting_curve_ba0: ['focal district', 'peer set'],
+    top_of_scale: ['focal district', 'peer set', 'single lane'],
+    lane_premium: ['focal district', 'peer set', 'single lane'],
+    cola_adjusted: ['focal district', 'peer set', 'experience point', 'single lane'],
+    lifetime_ladder: ['focal district', 'peer set', 'experience point', 'single lane'],
+    total_comp_snapshot: ['focal district', 'peer set', 'experience point', 'single lane', 'stipend role'],
+    time_to_top: ['focal district', 'peer set', 'single lane'],
+    step_value_stagnation: ['focal district', 'peer set', 'single lane'],
+    cost_of_parity: ['focal district', 'peer set'],
+  };
+
+  // Friendly bullet lines for each `needs` token. Order = display order.
+  const NEED_BULLETS = [
+    ['focal district', '<strong>Focal district</strong> &mdash; the district you’re analyzing (search box below)'],
+    ['peer set', '<strong>Peer set</strong> &mdash; districts to compare against (region accordion)'],
+    ['experience point', '<strong>Experience point</strong> &mdash; a single value (default 5)'],
+    ['experience range', '<strong>Experience range</strong> &mdash; set both Sample exp start and Sample exp end'],
+    ['single lane', '<strong>Lane</strong> &mdash; single lane required (click one)'],
+    ['multi-lane', '<strong>Lanes</strong> &mdash; click multiple lanes to compare'],
+    ['year', '<strong>Year</strong> &mdash; set Year start (default = latest year)'],
+    ['year range', '<strong>Year range</strong> &mdash; set Year start and Year end'],
+    ['stipend role', '<strong>Stipend role</strong> &mdash; pick a category below (SpEd / Bilingual / NBCT / Hard-to-fill)'],
+  ];
+
+  function _needsForAnalysis(a) {
+    if (a && Array.isArray(a.needs) && a.needs.length) return a.needs.slice();
+    if (a && a.id && FALLBACK_NEEDS[a.id]) return FALLBACK_NEEDS[a.id].slice();
+    return [];
+  }
+
+  function _isHrOnly(a) {
+    return !!(a && (a.hr_only === true || a.hr_only === 'true'));
+  }
+
   // Hardcoded fallback region map. Used only if backend meta.regions is
   // absent. Districts not in this map land in "Other".
   const FALLBACK_REGION_MAP = {
@@ -215,6 +258,25 @@
           .cl-region.open .cl-region-body { display:block; }
           .cl-region-all { font-size:11px; color:#8c7a64; cursor:pointer; user-select:none; padding:2px 6px; border-radius:3px; }
           .cl-region-all:hover { background:rgba(58,90,120,0.08); color:#3a5a78; }
+
+          /* Guidance box: live updates as analyses are toggled. */
+          .cl-guidance { border:1px solid #3a5a78; background:#f3f6fa; border-radius:6px; padding:11px 14px; margin:10px 0 16px; font-size:12px; color:#2a3e54; line-height:1.55; }
+          .cl-guidance .gh { font-weight:600; color:#3a5a78; margin-bottom:4px; font-size:11px; text-transform:uppercase; letter-spacing:0.6px; }
+          .cl-guidance ul { margin:4px 0 0 0; padding-left:18px; }
+          .cl-guidance li { margin:2px 0; }
+          .cl-guidance .note { margin-top:6px; font-style:italic; color:#5a6b7c; }
+          .cl-guidance.empty { border-color:#d6cbbf; background:#faf8f5; color:#8c7a64; font-style:italic; }
+
+          /* Gold-tinted needed-input highlight (subtle). */
+          .cl-needed { box-shadow:0 0 0 1px #c19a3a inset, 0 0 0 1px #c19a3a; border-color:#c19a3a !important; }
+          .cl-needed-wrap { box-shadow:0 0 0 1px #c19a3a; border-radius:6px; }
+
+          /* Stipend role chip picker (single-select). */
+          .cl-stipend { margin-bottom:14px; display:none; }
+          .cl-stipend.show { display:block; }
+
+          /* hr_only removal toast. */
+          .cl-hr-note { font-size:11px; color:#a83737; background:#fdf3f3; border:1px solid #f0d6d6; border-radius:5px; padding:6px 10px; margin-top:6px; }
         </style>
         <div class="cl-form">
           <h3>Comp Lab</h3>
@@ -223,6 +285,8 @@
           <div class="cl-section">
             <span class="label" id="cl-analysis-label">Analyses (0 selected)</span>
             <div id="cl-analysis-acc" class="cl-acc"></div>
+            <div id="cl-guidance" class="cl-guidance empty">Select 1-5 analyses above to begin.</div>
+            <div id="cl-hr-note-slot"></div>
           </div>
 
           <div class="cl-row">
@@ -250,6 +314,11 @@
           <div class="cl-section">
             <span class="label">Lane (click to multi-select)</span>
             <div id="cl-lane-pills" class="cl-pills"></div>
+          </div>
+
+          <div id="cl-stipend" class="cl-stipend">
+            <span class="label">Stipend role</span>
+            <div id="cl-stipend-pills" class="cl-pills"></div>
           </div>
 
           <div class="cl-row" style="grid-template-columns:1fr 1fr 1fr;">
@@ -288,31 +357,46 @@
   }
 
   // -------- Analyses (multi-select accordion + checkboxes, max 5) --------
+  //
+  // _populateAnalyses is re-callable: when the user toggles HR/Union, we
+  // re-render to filter out hr_only analyses under view=union. We preserve
+  // any still-eligible selection across re-renders.
 
-  function _populateAnalyses(container, analyses) {
+  function _populateAnalyses(container, analyses, opts) {
     const acc = container.querySelector('#cl-analysis-acc');
     const labelEl = container.querySelector('#cl-analysis-label');
+    const view = (opts && opts.view) || 'district';
+    const preserveSelected = (opts && opts.preserveSelected) || [];
 
-    if (!analyses.length) {
+    // Filter hr_only analyses when in union view.
+    const visible = analyses.filter(a => !(view === 'union' && _isHrOnly(a)));
+
+    if (!visible.length) {
       acc.innerHTML = '<div style="padding:12px;font-size:12px;color:#a83737;">No analyses available.</div>';
       acc.dataset.value = '[]';
+      _renderGuidance(container, [], analyses);
+      _refreshHighlights(container, [], analyses);
+      _refreshStipendPicker(container, [], analyses);
       return;
     }
 
-    // Default: first analysis selected.
-    const initial = [analyses[0].id];
+    // Decide initial selection: keep any preserved ids that are still visible;
+    // else default to first visible.
+    const visibleIds = new Set(visible.map(a => a.id));
+    let initial = preserveSelected.filter(id => visibleIds.has(id));
+    if (!initial.length) initial = [visible[0].id];
 
     acc.innerHTML = `
       <div class="cl-acc-head">
-        <span id="cl-analysis-head-label">Analyses (1 selected)</span>
+        <span id="cl-analysis-head-label">Analyses (${initial.length} selected)</span>
         <span class="cl-acc-caret">▶</span>
       </div>
       <div class="cl-acc-body">
         <ul class="cl-checklist">
-          ${analyses.map((a) => `
+          ${visible.map((a) => `
             <li>
               <label data-id="${_esc(a.id)}">
-                <input type="checkbox" value="${_esc(a.id)}"${a.id === analyses[0].id ? ' checked' : ''}>
+                <input type="checkbox" value="${_esc(a.id)}"${initial.includes(a.id) ? ' checked' : ''}>
                 <span class="cl-cb-text">
                   <strong>${_esc(a.label)}</strong>
                   ${a.description ? `<span class="cl-cb-desc">${_esc(a.description)}</span>` : ''}
@@ -367,6 +451,11 @@
       labelEl.textContent = txt;
       const headLbl = acc.querySelector('#cl-analysis-head-label');
       if (headLbl) headLbl.textContent = txt;
+
+      // Live: guidance, gold-needed highlights, stipend picker visibility.
+      _renderGuidance(container, ids, analyses);
+      _refreshHighlights(container, ids, analyses);
+      _refreshStipendPicker(container, ids, analyses);
     }
 
     acc.querySelectorAll('input[type=checkbox]').forEach(cb => {
@@ -374,6 +463,122 @@
     });
 
     _refreshState();
+  }
+
+  // -------- Live guidance box --------
+
+  function _unionNeeds(selectedIds, analyses) {
+    const byId = new Map(analyses.map(a => [a.id, a]));
+    const set = new Set();
+    for (const id of selectedIds) {
+      const a = byId.get(id);
+      if (!a) continue;
+      for (const n of _needsForAnalysis(a)) set.add(n);
+    }
+    return set;
+  }
+
+  function _renderGuidance(container, selectedIds, analyses) {
+    const box = container.querySelector('#cl-guidance');
+    if (!box) return;
+
+    if (!selectedIds || !selectedIds.length) {
+      box.classList.add('empty');
+      box.innerHTML = 'Select 1-5 analyses above to begin.';
+      return;
+    }
+    box.classList.remove('empty');
+
+    const needs = _unionNeeds(selectedIds, analyses);
+    const bullets = NEED_BULLETS
+      .filter(([key]) => needs.has(key))
+      .map(([, html]) => `<li>${html}</li>`)
+      .join('');
+
+    let extras = '';
+    if (needs.has('year range')) {
+      extras += '<div class="note">Year range note: defaults to last 3 years if you only set Year end.</div>';
+    }
+
+    box.innerHTML = `
+      <div class="gh">Based on your selection, you’ll now need to set</div>
+      <ul>${bullets || '<li>(no extra inputs required)</li>'}</ul>
+      ${extras}
+    `;
+  }
+
+  // -------- Gold-tinted highlight on inputs the analyses actually need --------
+
+  function _refreshHighlights(container, selectedIds, analyses) {
+    const needs = _unionNeeds(selectedIds || [], analyses || []);
+
+    const districtInput = container.querySelector('#cl-district-input');
+    const districtChip = container.querySelector('#cl-district-chip');
+    const peerWrap = container.querySelector('#cl-region-acc');
+    const expStart = container.querySelector('#cl-exp-start');
+    const expEnd = container.querySelector('#cl-exp-end');
+    const lanePills = container.querySelector('#cl-lane-pills');
+    const yearStart = container.querySelector('#cl-year-start');
+    const yearEnd = container.querySelector('#cl-year-end');
+
+    function _set(el, on, useWrap) {
+      if (!el) return;
+      const cls = useWrap ? 'cl-needed-wrap' : 'cl-needed';
+      el.classList.toggle(cls, !!on);
+    }
+
+    _set(districtInput, needs.has('focal district'));
+    _set(districtChip, needs.has('focal district'), true);
+    _set(peerWrap, needs.has('peer set'), true);
+
+    const wantExp = needs.has('experience point') || needs.has('experience range');
+    _set(expStart, wantExp);
+    _set(expEnd, wantExp);
+
+    const wantLane = needs.has('single lane') || needs.has('multi-lane');
+    _set(lanePills, wantLane, true);
+
+    _set(yearStart, needs.has('year') || needs.has('year range'));
+    _set(yearEnd, needs.has('year range'));
+  }
+
+  // -------- Stipend role chip picker (single-select) --------
+
+  function _populateStipendPicker(container) {
+    const wrap = container.querySelector('#cl-stipend-pills');
+    if (!wrap) return;
+    const roles = ['SpEd', 'Bilingual', 'NBCT', 'Hard-to-fill'];
+    const initial = 'SpEd';
+    wrap.innerHTML = roles.map(r =>
+      `<span class="cl-pill${r === initial ? ' active gold' : ''}" data-id="${_esc(r)}">${_esc(r)}</span>`
+    ).join('');
+    wrap.dataset.value = initial;
+    wrap.querySelectorAll('.cl-pill').forEach(el => {
+      el.addEventListener('click', () => {
+        wrap.querySelectorAll('.cl-pill').forEach(p => p.classList.remove('active', 'gold'));
+        el.classList.add('active', 'gold');
+        wrap.dataset.value = el.dataset.id;
+      });
+    });
+  }
+
+  function _refreshStipendPicker(container, selectedIds, analyses) {
+    const section = container.querySelector('#cl-stipend');
+    if (!section) return;
+    const needs = _unionNeeds(selectedIds || [], analyses || []);
+    section.classList.toggle('show', needs.has('stipend role'));
+  }
+
+  // -------- HR-only auto-deselect note --------
+
+  function _showHrOnlyNote(container, removedLabels) {
+    const slot = container.querySelector('#cl-hr-note-slot');
+    if (!slot || !removedLabels.length) return;
+    const label = removedLabels.length === 1
+      ? `${removedLabels[0]} is admin-only`
+      : `${removedLabels.join(', ')} are admin-only`;
+    slot.innerHTML = `<div class="cl-hr-note">${_esc(label)} — removed from selection.</div>`;
+    setTimeout(() => { slot.innerHTML = ''; }, 4000);
   }
 
   // -------- Peer set: region-grouped accordion w/ checkboxes --------
@@ -666,6 +871,14 @@
     if (yearEnd) body.year_end = yearEnd;
     if (realWage) body.real_wage = true;
 
+    // If any selected analysis needs a stipend role, include the picker value.
+    const needsUnion = _unionNeeds(analysisIds, analysesMeta || []);
+    if (needsUnion.has('stipend role')) {
+      const stipendWrap = container.querySelector('#cl-stipend-pills');
+      const stipendVal = (stipendWrap && stipendWrap.dataset.value) || 'SpEd';
+      body.stipend_category = stipendVal;
+    }
+
     try {
       const resp = await _fetchJSON('/api/admin/comp-lab/run-multi', {
         method: 'POST', body: JSON.stringify(body),
@@ -707,8 +920,9 @@
     }
 
     const analyses = meta.analyses || [];
-    _populateAnalyses(container, analyses);
+    _populateAnalyses(container, analyses, { view: 'district' });
     _populateLanes(container);
+    _populateStipendPicker(container);
 
     const districts = await _loadDistricts();
     _populateDistricts(container, districts);
@@ -716,6 +930,26 @@
     // Build region map (prefer meta.regions, else fallback grouping).
     const regionMap = _buildRegionMap(meta, districts);
     _populatePeerRegions(container, regionMap);
+
+    // View radio: re-render analyses so hr_only items hide under view=union.
+    container.querySelectorAll('input[name="cl-view"]').forEach(r => {
+      r.addEventListener('change', () => {
+        const view = (container.querySelector('input[name="cl-view"]:checked') || { value: 'district' }).value;
+        const acc = container.querySelector('#cl-analysis-acc');
+        let prevSelected = [];
+        try { prevSelected = JSON.parse(acc.dataset.value || '[]'); } catch (_e) {}
+        const removedLabels = [];
+        if (view === 'union') {
+          const byId = new Map(analyses.map(a => [a.id, a]));
+          for (const id of prevSelected) {
+            const a = byId.get(id);
+            if (a && _isHrOnly(a)) removedLabels.push(a.label || id);
+          }
+        }
+        _populateAnalyses(container, analyses, { view, preserveSelected: prevSelected });
+        if (removedLabels.length) _showHrOnlyNote(container, removedLabels);
+      });
+    });
 
     container.querySelector('#cl-run').addEventListener('click', () => _runAnalysis(container, analyses));
   }

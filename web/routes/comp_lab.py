@@ -52,6 +52,9 @@ class CompLabRunRequest(BaseModel):
     sample_lane: Union[str, list[str]] = Field("MA")
     year: Optional[str] = Field(None, max_length=20)
     real_wage: bool = Field(False)
+    # Total-comp-snapshot stipend selector. Defaults to "sped" — the modal role
+    # comparison. Other valid keys: bilingual, nbct, hard_to_fill.
+    stipend_category: str = Field("sped", max_length=32)
     # When set, the route runs each analysis_id and produces a single combined memo.
     extra_analysis_ids: Optional[list[str]] = None
 
@@ -150,8 +153,16 @@ def _load_regions_map() -> dict[str, list[str]]:
 
 @router.get("/api/admin/comp-lab/analyses")
 async def list_analyses(_: None = Depends(require_admin)):
-    """Return the analysis catalog + peer-group catalog for the dropdown."""
+    """Return the analysis catalog + peer-group catalog for the dropdown.
+
+    Each catalog entry includes `needs: list[str]` (the input fields the
+    frontend should ask the user for) and optionally `hr_only: bool` for
+    HR-gated analyses (e.g. cost_of_parity). The frontend uses these to
+    render input hints and to hide HR-only analyses from union users.
+    """
     regions = await run_in_threadpool(_load_regions_map)
+    # Pass through `needs` and `hr_only` so the frontend can render input
+    # hints. Catalog entries already include these (see comp_lab.ANALYSIS_CATALOG).
     return {
         "analyses": ANALYSIS_CATALOG,
         "peer_groups": [
@@ -177,11 +188,25 @@ async def run_comp_lab(
     # Resolve analysis_id alias
     analysis_id = _ANALYSIS_ID_ALIASES.get(body.analysis_id, body.analysis_id)
 
+    # HR-only gate. cost_of_parity is HR-only (per ANALYSIS_CATALOG); the
+    # service layer enforces this in run_multi_analysis, but for the
+    # single-run endpoint we enforce here to keep behavior consistent.
+    hr_only_ids = {c["id"] for c in ANALYSIS_CATALOG if c.get("hr_only")}
+    if analysis_id in hr_only_ids and body.view != "district":
+        raise HTTPException(
+            status_code=403,
+            detail=f"{analysis_id} is HR-only; not available for view={body.view!r}",
+        )
+
     # Build the list of analyses to run (primary + any extras)
     ids_to_run = [analysis_id]
     for extra in body.extra_analysis_ids or []:
         if extra and extra not in ids_to_run:
             ids_to_run.append(extra)
+    # Drop HR-only extras for non-HR views (don't error — silently skip,
+    # batch-friendly).
+    if body.view != "district":
+        ids_to_run = [aid for aid in ids_to_run if aid not in hr_only_ids]
 
     def _do_one(aid: str) -> dict:
         return run_analysis(
@@ -194,6 +219,7 @@ async def run_comp_lab(
             sample_lane=body.sample_lane,
             year=body.year,
             real_wage=body.real_wage,
+            stipend_category=body.stipend_category,
         )
 
     results: list[dict] = []
@@ -245,6 +271,7 @@ class CompLabRunMultiRequest(BaseModel):
     year_start: Optional[str] = Field(None, max_length=20)
     year_end: Optional[str] = Field(None, max_length=20)
     real_wage: bool = Field(False)
+    stipend_category: str = Field("sped", max_length=32)
 
     @field_validator("analysis_ids")
     @classmethod
@@ -309,6 +336,17 @@ async def run_comp_lab_multi(
     rather than aborting the batch.
     """
     db = _get_app().db
+
+    # Default year_start to year_end - 3 if only year_end given. The most
+    # reliable salary-history window we have for most districts is the
+    # past 3 years.
+    if not body.year_start and body.year_end:
+        try:
+            y = body.year_end.split("-")[0]
+            body.year_start = f"{int(y)-3}-{int(y)-2}"
+        except (ValueError, IndexError):
+            pass
+
     try:
         results = await run_in_threadpool(
             run_multi_analysis,
@@ -323,6 +361,8 @@ async def run_comp_lab_multi(
             year_start=body.year_start,
             year_end=body.year_end,
             real_wage=body.real_wage,
+            stipend_category=body.stipend_category,
+            view=body.view,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

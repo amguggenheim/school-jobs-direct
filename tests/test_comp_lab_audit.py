@@ -78,7 +78,7 @@ def patched(monkeypatch):
     )
     monkeypatch.setattr(
         comp_lab, "_get_stipends",
-        lambda db, name, sy: {"nbct": 3000, "bilingual": 1500},
+        lambda db, name, sy: {"nbct": 3000, "bilingual": 1500, "sped": 2500},
     )
     # Lifetime projection — return a flat 30-year list per district.
     monkeypatch.setattr(
@@ -88,13 +88,24 @@ def patched(monkeypatch):
             for i in range(horizon)
         ],
     )
-    # Internal-equity uses jobs table — return a fake principal posting.
+    # Stub helpers used by new analyses (time_to_top, step_value_stagnation).
+    # Both reach into salary_schedules through their own paths; for the audit
+    # tests we just need a non-None response.
     monkeypatch.setattr(
-        comp_lab, "_admin_postings_for",
-        lambda db, name: [
-            ("Principal", "Salary range $90,000 - $110,000 per year."),
-            ("Director of Curriculum", "Salary range $100,000 - $120,000."),
-        ],
+        comp_lab, "_years_to_top_for",
+        lambda db, name, sy, lane: 22,
+    )
+    monkeypatch.setattr(
+        comp_lab, "_lane_schedule",
+        lambda db, name, sy, lane: {
+            yr: _fake_salary_at(name, sy, yr, lane) for yr in range(0, 26)
+        },
+    )
+    # _correlate_job_postings would hit the DB; stub to no-op so audit tests
+    # don't blow up. The dedicated correlation test re-stubs this.
+    monkeypatch.setattr(
+        comp_lab, "_correlate_job_postings",
+        lambda db, district, category: None,
     )
     return MagicMock()  # the returned object stands in for the db handle
 

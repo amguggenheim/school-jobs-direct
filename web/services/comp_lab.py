@@ -145,6 +145,7 @@ ANALYSIS_CATALOG: list[dict] = [
         "description": "District's salary at (exp, lane) vs peer set; percentile + dollar gap to median.",
         "params": ["district", "peer_set", "sample_exp", "sample_lane", "year"],
         "supports_multi_lane": True,
+        "needs": ["focal district", "peer set", "experience point", "single lane"],
     },
     {
         "id": "salary_growth_vs_peers",
@@ -152,13 +153,18 @@ ANALYSIS_CATALOG: list[dict] = [
         "description": "5-year compound annual salary increase at fixed (exp, lane) vs peers. Toggle real-wage to subtract CPI.",
         "params": ["district", "peer_set", "sample_exp", "sample_lane", "real_wage"],
         "supports_multi_lane": False,
+        "needs": [
+            "focal district", "peer set", "experience point",
+            "single lane", "year range",
+        ],
     },
     {
         "id": "stipend_gap_matrix",
-        "label": "Stipend gap matrix",
-        "description": "Stipend types × peer districts. Highlights where district lags.",
+        "label": "Total Compensation Gap",
+        "description": "Stipend gaps by category, contextualized against base-salary position. A district that pays above peer-median base may be making a deliberate trade against targeted stipends.",
         "params": ["district", "peer_set", "year"],
         "supports_multi_lane": False,
+        "needs": ["focal district", "peer set"],
     },
     {
         "id": "recruiting_curve_ba0",
@@ -166,6 +172,7 @@ ANALYSIS_CATALOG: list[dict] = [
         "description": "Entry pay (experience=0, lane=BA) across peer set; ranks district + dollar gap to top.",
         "params": ["district", "peer_set", "year"],
         "supports_multi_lane": True,
+        "needs": ["focal district", "peer set"],
     },
     {
         "id": "top_of_scale",
@@ -173,6 +180,7 @@ ANALYSIS_CATALOG: list[dict] = [
         "description": "Max salary in each district's schedule; ranks district.",
         "params": ["district", "peer_set", "year"],
         "supports_multi_lane": True,
+        "needs": ["focal district", "peer set", "single lane"],
     },
     {
         "id": "lane_premium",
@@ -180,34 +188,78 @@ ANALYSIS_CATALOG: list[dict] = [
         "description": "Reward-for-degree comparison at experience_years=10.",
         "params": ["district", "peer_set", "year"],
         "supports_multi_lane": True,
+        "needs": ["focal district", "peer set", "single lane"],
     },
     {
         "id": "cola_adjusted",
         "label": "COLA-adjusted pay",
-        "description": "Salary / (coli_index/100) at sample point. Raw vs adjusted ranking.",
+        "description": (
+            "Cost-of-Living Index normalizes salary by local prices. A $70k salary "
+            "in Boulder (COLI 120) buys what $58k buys in Pueblo (COLI 100). Used to "
+            "compare real-wage equity across regions with different costs."
+        ),
         "params": ["district", "peer_set", "sample_exp", "sample_lane", "year"],
         "supports_multi_lane": False,
+        "needs": ["focal district", "peer set", "experience point", "single lane"],
     },
     {
         "id": "lifetime_ladder",
         "label": "Career-horizon earnings (HAS3 + 10y + ceiling)",
-        "description": "First-10-yr cumulative, top of scale, HAS3 (PERA pension base), and 30-yr ceiling case.",
-        "params": ["district", "peer_set", "sample_exp", "sample_lane"],
+        "description": "First-10-yr cumulative (CPI-adjustable) and HAS3, with gap-to-peer-median framing.",
+        "params": ["district", "peer_set", "sample_exp", "sample_lane", "real_wage"],
         "supports_multi_lane": True,
+        "needs": ["focal district", "peer set", "experience point", "single lane"],
     },
     {
-        "id": "step_compression",
-        "label": "Step compression",
-        "description": "Year-10 minus year-5 base over time — flags grids where step value is shrinking.",
+        "id": "total_comp_snapshot",
+        "label": "Total Compensation Snapshot",
+        "description": (
+            "Combines base salary at (exp, lane) with role-defining stipend "
+            "(e.g. SpEd, Bilingual, NBCT). Shows Total Cash Compensation vs peer "
+            "median — fixes the artificial separation of base + stipend."
+        ),
+        "params": ["district", "peer_set", "sample_exp", "sample_lane", "stipend_category"],
+        "supports_multi_lane": True,
+        "needs": [
+            "focal district", "peer set", "experience point",
+            "single lane", "stipend role",
+        ],
+    },
+    {
+        "id": "time_to_top",
+        "label": "Time to Top of Scale",
+        "description": (
+            "Years required to reach maximum salary on the schedule. A district "
+            "with high top-of-scale but a 35y ladder is less appealing than one "
+            "with slightly lower ceiling reached in 20y."
+        ),
         "params": ["district", "peer_set", "sample_lane"],
         "supports_multi_lane": False,
+        "needs": ["focal district", "peer set", "single lane"],
     },
     {
-        "id": "internal_equity",
-        "label": "Internal equity (admin vs top teacher)",
-        "description": "Posted admin salary / top-of-scale teacher pay. Within-district ratio vs peers.",
-        "params": ["district", "peer_set", "year"],
+        "id": "step_value_stagnation",
+        "label": "Step Value & Stagnation",
+        "description": (
+            "Average annual % step increase by career phase (years 1-10, 11-20, "
+            "21+). Identifies stagnation zones where step value drops below peers."
+        ),
+        "params": ["district", "peer_set", "sample_lane"],
         "supports_multi_lane": False,
+        "needs": ["focal district", "peer set", "single lane"],
+    },
+    {
+        "id": "cost_of_parity",
+        "label": "Cost of Parity (% lift to reach peer median)",
+        "description": (
+            "Per-step % increase required across the full schedule to bring "
+            "district to peer-median pay. Gives the magnitude of the investment "
+            "without requiring payroll data."
+        ),
+        "params": ["district", "peer_set"],
+        "supports_multi_lane": True,
+        "hr_only": True,
+        "needs": ["focal district", "peer set"],
     },
 ]
 
@@ -1005,13 +1057,47 @@ def analysis_stipend_gap_matrix(
         else (f" Peers offer up to {_fmt_money(sample_max)}." if sample_max is not None else "")
     )
 
+    # Compute base-salary caveat at MA/10 — if the focal district pays
+    # >$5k above peer-median base, prepend a caveat to the narrative so
+    # stipend gaps aren't read in isolation. This is the "Total
+    # Compensation Gap" reframe: base + stipend together drive the
+    # bargaining picture.
+    base_caveat = ""
+    own_base_ma10: Optional[int] = None
+    peer_med_base_ma10: Optional[float] = None
+    own_base_hit = _get_salary_at(db, district, school_year, 10, "MA")
+    if own_base_hit:
+        own_base_ma10 = own_base_hit[0]
+    peer_bases: list[float] = []
+    for p in peers:
+        psy = _find_school_year(db, p, school_year) or _find_school_year(db, p)
+        ph = _get_salary_at(db, p, psy, 10, "MA")
+        if ph:
+            peer_bases.append(float(ph[0]))
+    peer_med_base_ma10 = _median(peer_bases)
+    if (
+        own_base_ma10 is not None
+        and peer_med_base_ma10 is not None
+        and own_base_ma10 > peer_med_base_ma10 + 5000
+    ):
+        base_diff = own_base_ma10 - peer_med_base_ma10
+        base_caveat = (
+            f"Stipend gaps below should be read in context — {district} pays "
+            f"{_fmt_money(base_diff)} more than peer-median base salary at MA/10y "
+            f"({_fmt_money(own_base_ma10)} vs {_fmt_money(peer_med_base_ma10)}). "
+            f"Bargaining priority depends on whether members value targeted stipends "
+            f"or base-salary lift. "
+        )
+
     nar_district = (
+        f"{base_caveat}"
         f"{district} lags peers on {gap_count} of {len(_STIPEND_KEYS)} stipend categories "
         f"({', '.join(behind_keys) if behind_keys else 'none'}).{range_str} "
         f"For competitive recruiting in hard-to-fill areas, consider matching peer-best stipend "
         f"levels for the categories where the district trails."
     )
     nar_union = (
+        f"{base_caveat}"
         f"Across {len(_STIPEND_KEYS)} core stipend categories, members in {district} are missing or "
         f"under-paid on {gap_count}: {', '.join(behind_keys) if behind_keys else 'none'}.{range_str} "
         f"Each category represents potential recurring compensation peers already pay — these are "
@@ -1027,9 +1113,39 @@ def analysis_stipend_gap_matrix(
         audit[_fmt_money(sample_max)] = (
             f"Highest peer-max stipend across {len(_STIPEND_KEYS)} categories"
         )
+    # Base-caveat numbers: only attribute if they actually appear in the
+    # narrative (i.e. caveat fired).
+    if base_caveat and own_base_ma10 is not None:
+        audit[_fmt_money(own_base_ma10)] = (
+            f"{district} base salary at MA/10y, year={school_year}"
+        )
+    if base_caveat and peer_med_base_ma10 is not None:
+        audit[_fmt_money(peer_med_base_ma10)] = (
+            f"Median base salary at MA/10y across {len(peer_bases)} peer(s)"
+        )
+    if base_caveat and own_base_ma10 is not None and peer_med_base_ma10 is not None:
+        audit[_fmt_money(own_base_ma10 - peer_med_base_ma10)] = (
+            f"{district} base − peer median base at MA/10y"
+        )
+
+    # Append job-data correlation footnote when there's a stipend gap on
+    # a hiring-pressure category. Heuristic only — see _correlate_job_postings
+    # for the no-causality guardrail language.
+    behind_lower = {b.lower() for b in behind_keys}
+    correlation_footnotes: list[str] = []
+    for fragment, category_label in [
+        ("sped", "SpEd"),
+        ("bilingual", "Bilingual"),
+        ("nbct", "NBCT"),
+    ]:
+        if fragment in behind_lower or category_label.lower() in behind_lower:
+            note = _correlate_job_postings(db, district, fragment)
+            if note:
+                correlation_footnotes.append(note)
+    footnotes = footnotes + correlation_footnotes
 
     return {
-        "title": "Stipend Gap Matrix",
+        "title": "Total Compensation Gap",
         "subtitle": f"{district} vs peers — {school_year or 'most recent year available'}",
         "headline_number": gap_count,
         "headline_unit": f"of {len(_STIPEND_KEYS)} categories trailing peer-best",
@@ -1623,17 +1739,28 @@ def analysis_cola_adjusted(
     for d, r, c, a in [(d, r, c, a) for d, r, c, a in rows if a is None]:
         table.append([d, _fmt_money(r) if r else "—", str(c), "—", "—", "—"])
 
+    own_coli_for_narrative = next((c for n, _, c, __ in rows if n == district), 100)
+
+    # Peer median in adjusted (purchasing-power) terms — leads the
+    # purchasing-power reframe.
+    peer_adj_values = [a for d, _, _c, a in rows if a is not None and d != district]
+    peer_med_adj = _median(peer_adj_values)
+
     nar_district = (
-        f"Raw salary for {district} at exp={sample_exp}/{primary_lane}: {_fmt_money(own_raw)} (raw rank #{raw_rank}). "
-        f"After adjusting for cost of living (COLI={next((c for n,_,c,__ in rows if n==district), 100)}), "
-        f"effective pay = {_fmt_money(own_adj)} (adj. rank #{adj_rank}). "
-        f"{'The ranking flipped — what looks competitive nominally may be less so on a real-cost basis.' if flip else 'Cost-adjusted ranking matches raw ranking — no rank flip.'}"
+        f"{district}'s {_fmt_money(own_raw)} salary at exp={sample_exp}/{primary_lane} "
+        f"represents {_fmt_money(own_adj)} in standardized purchasing power "
+        f"(COLI={own_coli_for_narrative}, where 100=baseline) — peer median in the same "
+        f"purchasing-power units is {_fmt_money(peer_med_adj)}. "
+        f"In raw dollars {district} ranks #{raw_rank}; on a what-the-paycheck-actually-buys basis, "
+        f"#{adj_rank}. "
+        f"{'Cost-of-living changes the picture — a higher nominal paycheck does not always mean more take-home equivalence.' if flip else 'Purchasing-power ranking matches raw ranking — no flip.'}"
     )
     nar_union = (
-        f"In dollars, members at {district} earn {_fmt_money(own_raw)} (#{raw_rank}). "
-        f"Adjusted for what those dollars buy locally, take-home equivalence is {_fmt_money(own_adj)} "
-        f"(#{adj_rank}). "
-        f"{'Members in lower-COLI peers may take home more in real terms — a leverage point in negotiations.' if flip else 'COLI adjustment doesnʼt change the relative position vs peers.'}"
+        f"Members at {district} earn {_fmt_money(own_raw)} (#{raw_rank}). After normalizing "
+        f"for what those dollars buy locally, the equivalent purchasing power is "
+        f"{_fmt_money(own_adj)} (#{adj_rank}); peer median in the same units is "
+        f"{_fmt_money(peer_med_adj)}. "
+        f"{'Members in lower-COLI peers may take home more in real terms — a leverage point in negotiations.' if flip else 'COLI adjustment does not change the relative position vs peers.'}"
     )
 
     valid_count = sum(1 for _d, _r, _c, a in rows if a is not None and _d != district)
@@ -1646,12 +1773,36 @@ def analysis_cola_adjusted(
         audit[_fmt_money(own_adj)] = (
             f"{district} {_fmt_money(own_raw)} ÷ COLI({own_coli}/100) — purchasing-power-adjusted"
         )
+    if peer_med_adj is not None:
+        audit[_fmt_money(peer_med_adj)] = (
+            f"Median COLA-adjusted salary across {len(peer_adj_values)} peer(s) at exp={sample_exp}/{primary_lane}"
+        )
+
+    # Scorecard fields. Compare focal's adjusted purchasing power vs peer median
+    # in adjusted dollars. flip = raw and adjusted ranks differ.
+    if own_adj is None or peer_med_adj is None:
+        status = "—"
+        headline_metric = f"{_fmt_money(own_adj)} adjusted (#{adj_rank}); peer median unavailable"
+    else:
+        diff = own_adj - peer_med_adj
+        if diff < -100:
+            status = "Below peer median"
+        elif diff > 100:
+            status = "Above peer median"
+        else:
+            status = "At peer median"
+        headline_metric = (
+            f"{_fmt_money(own_adj)} purchasing power (#{adj_rank}); peer median {_fmt_money(peer_med_adj)}"
+            + (" — ranking flips after COLI" if flip else "")
+        )
 
     return {
         "title": "COLA-Adjusted Pay",
         "subtitle": f"{district} at exp={sample_exp}/{primary_lane} ({school_year}) — raw vs cost-of-living adjusted",
         "headline_number": own_adj if own_adj is not None else 0,
         "headline_unit": "$ adjusted",
+        "headline_metric": headline_metric,
+        "status": status,
         "table": table,
         "chart": {
             "type": "bar",
@@ -1790,6 +1941,7 @@ def analysis_lifetime_ladder(
     db, *, district: str, peers: list[str],
     sample_exp: int = 0, sample_lane: Union[str, list[str]] = "BA",
     year: Optional[str] = None,
+    real_wage: bool = False,
     **_,
 ) -> dict:
     primary_lane = _normalize_lanes(sample_lane, default="BA")[0]
@@ -1816,70 +1968,172 @@ def analysis_lifetime_ladder(
             f"{district} has no schedule for lane {primary_lane} starting at exp={sample_exp} ({school_year}).",
         )
 
-    # Compute four headline numbers per district
+    # CPI-adjustment factor: when real_wage=True, deflate forward-projected
+    # nominal dollars by an annual CPI assumption back to year-1 dollars.
+    # We use the geometric mean of the most recent CPI window we have data
+    # for. If no CPI data is available, we fall through to nominal.
+    cpi_rate: Optional[float] = None
+    end_year_int = _school_year_endpoint(school_year) if school_year else 0
+    if real_wage and end_year_int:
+        cpi_rate = _cpi_for_window(end_year_int - 5, end_year_int)
+
+    def _real_value(yearly: list[int]) -> list[float]:
+        """Deflate years 2..N by (1+r)^(n-1). Year 1 stays as-is."""
+        if cpi_rate is None:
+            return [float(v) for v in yearly]
+        r = cpi_rate / 100.0
+        return [float(v) / ((1.0 + r) ** i) for i, v in enumerate(yearly)]
+
+    # Compute headline numbers per district. Track BOTH nominal and real
+    # so the table can show side-by-side, but everything else (sort, gap,
+    # narrative lead) keys off the active basis.
     rows: list[dict] = []
     for d, proj in projections.items():
-        cumsum_10 = sum(proj[:10])
-        cumsum_30 = sum(proj)
+        real_proj = _real_value(proj)
+        cumsum_10_nom = sum(proj[:10])
+        cumsum_10_real = sum(real_proj[:10])
+        cumsum_30_nom = sum(proj)
         top_year = proj.index(max(proj)) + 1
-        top_max = max(proj)
-        h3 = _has3(proj)
+        top_max_nom = max(proj)
+        top_max_real = max(real_proj)
+        h3_nom = _has3(proj)
+        # _has3 takes ints; coerce real_proj before reusing
+        h3_real_proj = [int(round(v)) for v in real_proj]
+        h3_real = _has3(h3_real_proj)
         rows.append({
             "district": d,
-            "first10": cumsum_10,
+            "first10_nom": cumsum_10_nom,
+            "first10_real": cumsum_10_real,
             "top_year": top_year,
-            "top_max": top_max,
-            "has3": h3,
-            "thirty": cumsum_30,
+            "top_max_nom": top_max_nom,
+            "top_max_real": top_max_real,
+            "has3_nom": h3_nom,
+            "has3_real": h3_real,
+            "thirty_nom": cumsum_30_nom,
         })
 
-    own = next(r for r in rows if r["district"] == district)
-    rows_sorted = sorted(rows, key=lambda r: -r["first10"])
-    rank_10 = next((i + 1 for i, r in enumerate(rows_sorted) if r["district"] == district), None)
-    top10_name, top10_val = rows_sorted[0]["district"], rows_sorted[0]["first10"]
-    gap_10 = top10_val - own["first10"]
+    # Active key — what we sort/rank on, what the headline reports
+    first10_key = "first10_real" if real_wage else "first10_nom"
+    has3_key = "has3_real" if real_wage else "has3_nom"
 
-    # Peer medians
-    peer_first10 = [r["first10"] for r in rows if r["district"] != district]
-    peer_has3 = [r["has3"] for r in rows if r["district"] != district and r["has3"] is not None]
+    own = next(r for r in rows if r["district"] == district)
+    rows_sorted = sorted(rows, key=lambda r: -r[first10_key])
+    rank_10 = next((i + 1 for i, r in enumerate(rows_sorted) if r["district"] == district), None)
+
+    # Peer medians (use active basis)
+    peer_first10 = [r[first10_key] for r in rows if r["district"] != district]
+    peer_has3 = [r[has3_key] for r in rows if r["district"] != district and r[has3_key] is not None]
     med_first10 = _median(peer_first10)
     med_has3 = _median(peer_has3)
+    gap_first10 = (own[first10_key] - med_first10) if med_first10 is not None else None
+    gap_has3 = (own[has3_key] - med_has3) if (med_has3 is not None and own[has3_key] is not None) else None
 
-    table: list[list] = [
-        ["District", "10-yr cumulative", "Top of scale (yr / max)", "HAS3 (PERA base)", "30-yr ceiling"]
-    ]
-    labels, values, highlight_idx = [], [], None
-    for i, r in enumerate(rows_sorted):
-        marker = " ★" if r["district"] == district else ""
-        top_str = f"yr {r['top_year']} / {_fmt_money(r['top_max'])}"
-        table.append([
-            r["district"] + marker,
-            _fmt_money(r["first10"]),
-            top_str,
-            _fmt_money(r["has3"]) if r["has3"] is not None else "—",
-            _fmt_money(r["thirty"]),
-        ])
-        labels.append(r["district"])
-        values.append(float(r["first10"]))
-        if r["district"] == district:
-            highlight_idx = i
+    # Render side-by-side (nominal | real) when CPI was applied; otherwise
+    # collapse to a single column.
+    if real_wage and cpi_rate is not None:
+        table: list[list] = [[
+            "District", "10-yr cumulative (nom)", "10-yr cumulative (real)",
+            "Top of scale (yr / max nom)", "HAS3 (real)", "30-yr ceiling (nom)",
+        ]]
+        labels, values, highlight_idx = [], [], None
+        for i, r in enumerate(rows_sorted):
+            marker = " ★" if r["district"] == district else ""
+            top_str = f"yr {r['top_year']} / {_fmt_money(r['top_max_nom'])}"
+            table.append([
+                r["district"] + marker,
+                _fmt_money(r["first10_nom"]),
+                _fmt_money(r["first10_real"]),
+                top_str,
+                _fmt_money(r["has3_real"]) if r["has3_real"] is not None else "—",
+                _fmt_money(r["thirty_nom"]),
+            ])
+            labels.append(r["district"])
+            values.append(float(r["first10_real"]))
+            if r["district"] == district:
+                highlight_idx = i
+    else:
+        table = [
+            ["District", "10-yr cumulative", "Top of scale (yr / max)", "HAS3 (PERA base)", "30-yr ceiling"]
+        ]
+        labels, values, highlight_idx = [], [], None
+        for i, r in enumerate(rows_sorted):
+            marker = " ★" if r["district"] == district else ""
+            top_str = f"yr {r['top_year']} / {_fmt_money(r['top_max_nom'])}"
+            table.append([
+                r["district"] + marker,
+                _fmt_money(r["first10_nom"]),
+                top_str,
+                _fmt_money(r["has3_nom"]) if r["has3_nom"] is not None else "—",
+                _fmt_money(r["thirty_nom"]),
+            ])
+            labels.append(r["district"])
+            values.append(float(r["first10_nom"]))
+            if r["district"] == district:
+                highlight_idx = i
 
-    nar_district = (
-        f"Starting at exp={sample_exp}/{primary_lane}, the most-likely-realized number for {district} "
-        f"is the first-10-year cumulative: {_fmt_money(own['first10'])} (rank #{rank_10} of {len(rows)}; "
-        f"peer median {_fmt_money(med_first10)}). "
-        f"Top-of-scale at {district}: year {own['top_year']} / max {_fmt_money(own['top_max'])}. "
-        f"HAS3 (PERA pension base) — assuming a 30+ year career here — projects to "
-        f"{_fmt_money(own['has3'])} (peer median {_fmt_money(med_has3)}). "
-        f"Ceiling case: a 30-year career in {district} totals {_fmt_money(own['thirty'])}."
+    basis_label = "today's dollars" if (real_wage and cpi_rate is not None) else "nominal dollars"
+    real_suffix = " (real, CPI-adjusted)" if (real_wage and cpi_rate is not None) else ""
+
+    if gap_first10 is not None and gap_first10 < 0:
+        gap_dir_d = "less" if real_wage else "less than"
+    else:
+        gap_dir_d = "more" if real_wage else "more than"
+    pct_gap = (
+        f"{(gap_first10 / med_first10) * 100.0:.1f}%"
+        if (gap_first10 is not None and med_first10)
+        else None
     )
+
+    if gap_first10 is not None and pct_gap is not None:
+        sign_word = "below" if gap_first10 < 0 else "above"
+        nar_district = (
+            f"{district}'s first-10-yr earnings are "
+            f"{_fmt_money(abs(gap_first10))} {sign_word} peer median in "
+            f"{basis_label} ({pct_gap} {sign_word}). "
+            f"Focal: {_fmt_money(own[first10_key])}{real_suffix}; peer median "
+            f"{_fmt_money(med_first10)}. Rank #{rank_10} of {len(rows)}. "
+            f"Top-of-scale at {district}: year {own['top_year']} / max "
+            f"{_fmt_money(own['top_max_nom'])} (nominal). "
+            f"HAS3 (PERA pension base) — assuming a 30+ year career here — projects to "
+            f"{_fmt_money(own[has3_key])}{real_suffix}"
+        )
+        if gap_has3 is not None and med_has3:
+            sign_h = "below" if gap_has3 < 0 else "above"
+            nar_district += (
+                f", a {_fmt_money(abs(gap_has3))} {sign_h}-peer-median gap "
+                f"({(gap_has3 / med_has3) * 100.0:.1f}% {sign_h})."
+            )
+        else:
+            nar_district += "."
+        nar_district += (
+            f" Ceiling case: a 30-year career in {district} totals "
+            f"{_fmt_money(own['thirty_nom'])} (nominal)."
+        )
+    else:
+        nar_district = (
+            f"Starting at exp={sample_exp}/{primary_lane}, {district} first-10-yr "
+            f"cumulative is {_fmt_money(own[first10_key])}{real_suffix}. "
+            f"Insufficient peer data to compute a median gap. "
+            f"Top-of-scale: year {own['top_year']} / max {_fmt_money(own['top_max_nom'])}. "
+            f"HAS3: {_fmt_money(own[has3_key])}{real_suffix}. "
+            f"30-year ceiling: {_fmt_money(own['thirty_nom'])} (nominal)."
+        )
+
     nar_union = (
         f"Members who join {district} at exp={sample_exp}/{primary_lane} earn "
-        f"{_fmt_money(own['first10'])} in their first 10 years — peer median {_fmt_money(med_first10)}. "
-        f"For those who stay 30+ years, HAS3 (the PERA pension base) is "
-        f"{_fmt_money(own['has3'])} vs a peer median of {_fmt_money(med_has3)}. "
-        f"Top of scale: year {own['top_year']}, {_fmt_money(own['top_max'])}. "
-        f"30-year ceiling (full-career members only): {_fmt_money(own['thirty'])}."
+        f"{_fmt_money(own[first10_key])} in their first 10 years{real_suffix} — peer median "
+        f"{_fmt_money(med_first10)}"
+    )
+    if gap_first10 is not None:
+        sign_word = "behind" if gap_first10 < 0 else "ahead of"
+        nar_union += f", {_fmt_money(abs(gap_first10))} {sign_word} peer median in {basis_label}."
+    else:
+        nar_union += "."
+    nar_union += (
+        f" For those who stay 30+ years, HAS3 (the PERA pension base) is "
+        f"{_fmt_money(own[has3_key])}{real_suffix} vs peer median {_fmt_money(med_has3)}. "
+        f"Top of scale: year {own['top_year']}, {_fmt_money(own['top_max_nom'])} (nominal). "
+        f"30-year ceiling (full-career members only): {_fmt_money(own['thirty_nom'])} (nominal)."
     )
 
     footnotes = footnotes or []
@@ -1897,45 +2151,82 @@ def analysis_lifetime_ladder(
         "PERA contribution rates and multipliers are statewide-standardized (DPS the exception); "
         "HAS3 is the district-controlled lever in pension value."
     )
-    footnotes.append(
-        "Lifetime projection assumes step progression on the current schedule with top-step clamp; "
-        "no COLA assumption added (current-year dollars). Longevity bonuses applied where present in extra_rules."
-    )
+    if real_wage and cpi_rate is not None:
+        footnotes.append(
+            f"Real-wage adjustment: forward-projected nominal salaries deflated by "
+            f"{_fmt_pct(cpi_rate)}/yr CPI-U (BLS, U.S. city average, geometric mean of "
+            f"recent 5-year window). Year-1 dollars are unchanged; subsequent years deflated "
+            f"by (1+r)^(n-1)."
+        )
+    elif real_wage and cpi_rate is None:
+        footnotes.append(
+            "Real-wage adjustment requested but CPI-U baseline unavailable for the relevant window — "
+            "values shown are nominal."
+        )
+    else:
+        footnotes.append(
+            "Lifetime projection assumes step progression on the current schedule with top-step clamp; "
+            "no COLA assumption added (current-year dollars). Longevity bonuses applied where present in extra_rules."
+        )
 
+    # Audit dict keys must be format strings that appear verbatim in the
+    # narrative — pick from the active basis (real or nominal) so the
+    # tooltip-anchor invariant in test_comp_lab_audit holds.
     audit: dict[str, str] = {
-        _fmt_money(own["first10"]): (
+        _fmt_money(own[first10_key]): (
             f"{district} sum of yearly base salary, years 1-10 starting at exp={sample_exp}/{primary_lane}"
+            + (" (CPI-deflated)" if real_wage and cpi_rate is not None else "")
         ),
-        _fmt_money(own["top_max"]): (
-            f"{district} max projected base in years 1-30 (year {own['top_year']} of career)"
+        _fmt_money(own["top_max_nom"]): (
+            f"{district} max projected nominal base in years 1-30 (year {own['top_year']} of career)"
         ),
-        _fmt_money(own["thirty"]): (
-            f"{district} sum of yearly base salary, years 1-30 starting at exp={sample_exp}/{primary_lane}"
+        _fmt_money(own["thirty_nom"]): (
+            f"{district} sum of yearly nominal base salary, years 1-30 starting at exp={sample_exp}/{primary_lane}"
         ),
     }
-    if own["has3"] is not None:
-        audit[_fmt_money(own["has3"])] = (
+    if own[has3_key] is not None:
+        audit[_fmt_money(own[has3_key])] = (
             f"{district} highest 3-yr rolling average across the 30-year projection (PERA HAS3 base)"
+            + (" — CPI-deflated" if real_wage and cpi_rate is not None else "")
         )
     if med_first10 is not None:
         audit[_fmt_money(med_first10)] = (
             f"Median 10-yr cumulative across {len(peer_first10)} peer(s) starting at exp={sample_exp}/{primary_lane}"
+            + (" (CPI-deflated)" if real_wage and cpi_rate is not None else "")
         )
     if med_has3 is not None:
         audit[_fmt_money(med_has3)] = f"Median HAS3 across {len(peer_has3)} peer(s)"
+    if gap_first10 is not None:
+        audit[_fmt_money(abs(gap_first10))] = (
+            f"{district} 10-yr cumulative {_fmt_money(own[first10_key])} − peer median "
+            f"{_fmt_money(med_first10)}"
+        )
+    if gap_has3 is not None:
+        audit[_fmt_money(abs(gap_has3))] = (
+            f"{district} HAS3 {_fmt_money(own[has3_key])} − peer median {_fmt_money(med_has3)}"
+        )
 
     return {
-        "title": "Career-Horizon Earnings",
-        "subtitle": f"Starting at exp={sample_exp}/{primary_lane} ({school_year}) — first 10y, top of scale, HAS3, 30y ceiling",
-        "headline_number": own["first10"],
-        "headline_unit": "$ first-10-yr cumulative",
+        "title": "Career-Horizon Earnings" + (" (Real Wages)" if real_wage and cpi_rate is not None else ""),
+        "subtitle": (
+            f"Starting at exp={sample_exp}/{primary_lane} ({school_year}) — "
+            f"first 10y, top of scale, HAS3, 30y ceiling"
+            + (" — CPI-adjusted" if real_wage and cpi_rate is not None else "")
+        ),
+        "headline_number": own[first10_key],
+        "headline_unit": (
+            "$ first-10-yr cumulative" + (" (real)" if real_wage and cpi_rate is not None else "")
+        ),
         "table": table,
         "chart": {
             "type": "bar",
             "labels": labels,
             "values": values,
             "highlight_index": highlight_idx,
-            "y_label": "First 10-yr cumulative ($)",
+            "y_label": (
+                "First 10-yr cumulative ($, real)" if real_wage and cpi_rate is not None
+                else "First 10-yr cumulative ($)"
+            ),
         },
         "narrative_district": nar_district,
         "narrative_union": nar_union,
@@ -1948,387 +2239,868 @@ def analysis_lifetime_ladder(
 
 
 # ---------------------------------------------------------------------------
-# Analysis 9 — Step compression
+# Job-data correlation footnote
 # ---------------------------------------------------------------------------
 
-def analysis_step_compression(
+_JOB_PATTERNS_BY_FRAGMENT: dict[str, list[str]] = {
+    # Map stipend fragment → SQL ILIKE patterns for active job titles.
+    "sped": ["%special ed%", "%sped%"],
+    "bilingual": ["%bilingual%", "%dual language%"],
+    "nbct": ["%national board%"],
+}
+
+_CORRELATION_THRESHOLD = 5  # > this many active postings → "a lot"
+
+
+def _correlate_job_postings(db, district: str, category: str) -> Optional[str]:
+    """Return a no-causality correlation footnote, or None if signal is weak.
+
+    Looks at active job postings in `district` whose title matches the
+    `category` fragment (sped/bilingual/nbct). If the count exceeds
+    `_CORRELATION_THRESHOLD` we surface a footnote that explicitly disclaims
+    causality. Below threshold, return None — no signal is better than
+    noise.
+    """
+    patterns = _JOB_PATTERNS_BY_FRAGMENT.get(category.lower())
+    if not patterns:
+        return None
+    variants = _name_variants(district)
+    placeholders = ",".join(["%s"] * len(variants))
+    title_clauses = " OR ".join(["LOWER(title) ILIKE %s"] * len(patterns))
+    try:
+        with db._cursor() as cur:
+            cur.execute(
+                f"""SELECT COUNT(*) FROM jobs
+                      WHERE district IN ({placeholders})
+                        AND is_active = TRUE
+                        AND ({title_clauses})""",
+                tuple(list(variants) + patterns),
+            )
+            row = cur.fetchone()
+            count = int(row[0]) if row and row[0] is not None else 0
+    except Exception as exc:
+        logger.warning("comp_lab._correlate_job_postings failed for %s/%s: %s",
+                       district, category, exc)
+        return None
+    if count <= _CORRELATION_THRESHOLD:
+        return None
+    label = {"sped": "special education", "bilingual": "bilingual",
+             "nbct": "National Board"}.get(category.lower(), category.lower())
+    return (
+        f"Job posting context: {district} currently has {count} active {label} "
+        f"postings. This is correlative — heavy hiring may signal compensation "
+        f"pressure, but could equally reflect program growth, retirement waves, "
+        f"or working-condition factors. Treat as one signal, not a causal link."
+    )
+
+
+# ---------------------------------------------------------------------------
+# Analysis — Total Compensation Snapshot (NEW, FLAGSHIP)
+# ---------------------------------------------------------------------------
+
+# Stipend categories the Total Comp Snapshot supports. The frontend's
+# stipend_category param maps to one of these keys; we use the same
+# resolution path as _stipend_value_or_pct / _stipend_numeric.
+_TOTAL_COMP_STIPEND_OPTIONS: list[tuple[str, str]] = [
+    ("sped", "SpEd"),
+    ("bilingual", "Bilingual"),
+    ("nbct", "NBCT"),
+    ("hard_to_fill", "Hard-to-Fill"),
+]
+
+
+def _stipend_max_dollars(stipends: dict, key: str, base_salary: float) -> Optional[float]:
+    """Return the max dollar value for a stipend key. Percentages convert
+    against the supplied base_salary so we can add them honestly to base.
+    """
+    if not stipends:
+        return None
+    flat_keys = [key]
+    if key == "sped":
+        flat_keys = ["sped", "special_ed", "special_education"]
+    if key == "phd":
+        flat_keys = ["phd", "doctorate", "edd"]
+    flat_val: Optional[float] = None
+    for k in flat_keys:
+        v = stipends.get(k)
+        if v not in (None, "", 0):
+            try:
+                flat_val = float(v)
+                break
+            except (TypeError, ValueError):
+                continue
+    pct_keys = [f"{key}_pct"]
+    if key == "sped":
+        pct_keys = ["sped_pct", "special_ed_pct"]
+    pct_val: Optional[float] = None
+    for k in pct_keys:
+        v = stipends.get(k)
+        if v not in (None, "", 0):
+            try:
+                pct_val = float(v) / 100.0 * base_salary
+                break
+            except (TypeError, ValueError):
+                continue
+    candidates = [v for v in (flat_val, pct_val) if v is not None]
+    return max(candidates) if candidates else None
+
+
+def analysis_total_comp_snapshot(
     db, *, district: str, peers: list[str],
-    sample_lane: Union[str, list[str]] = "BA",
+    sample_exp: int = 10, sample_lane: Union[str, list[str]] = "MA",
     year: Optional[str] = None,
+    stipend_category: str = "sped",
     **_,
 ) -> dict:
-    """Year-10 minus year-5 base salary, tracked across school years.
+    """Total Cash Compensation = base + role-defining stipend, vs peer median.
 
-    A shrinking delta = step grid is compressing.
+    Fixes the artificial separation of base + stipend. The "snapshot" is at a
+    single (exp, lane, stipend role) — typically MA/10 SpEd because that's
+    the modal teacher comparison.
     """
-    primary_lane = _normalize_lanes(sample_lane, default="BA")[0]
-    own_years = _all_school_years_for(db, district)
-    if len(own_years) < 3:
-        return _insufficient(
-            "Step compression",
-            f"{district} {primary_lane} year10 − year5",
-            f"insufficient history — need ≥3 years, got {len(own_years)} for {district}.",
-        )
+    primary_lane = _normalize_lanes(sample_lane, default="MA")[0]
+    school_year = year or _find_school_year(db, district)
+    all_d = _all_districts(district, peers)
 
-    # Per year: own y10 − y5, peer median y10 − y5
-    series_own: list[Optional[int]] = []
-    series_peer_median: list[Optional[float]] = []
-    table_rows: list[list] = []
+    # Frontend sends display-cased labels ("SpEd", "Hard-to-fill"). Normalize
+    # to the DB stipend-key convention: lowercase, hyphens → underscores.
+    cat_key = (stipend_category or "sped").lower().strip().replace("-", "_")
+    cat_label = next(
+        (lbl for k, lbl in _TOTAL_COMP_STIPEND_OPTIONS if k == cat_key),
+        cat_key.upper(),
+    )
+
+    rows: list[dict] = []
     footnotes: list[str] = []
+    for d in all_d:
+        sy = school_year if d == district else (
+            _find_school_year(db, d, school_year) or _find_school_year(db, d)
+        )
+        hit = _get_salary_at(db, d, sy, sample_exp, primary_lane)
+        _record_lane_fallback(footnotes, d, primary_lane, hit)
+        base = hit[0] if hit else None
+        stipends = _get_stipends(db, d, sy)
+        stipend_dollars = (
+            _stipend_max_dollars(stipends, cat_key, float(base))
+            if base is not None else None
+        )
+        total = (float(base) + (stipend_dollars or 0.0)) if base is not None else None
+        rows.append({
+            "district": d,
+            "base": base,
+            "stipend": stipend_dollars,
+            "total": total,
+            "school_year": sy,
+        })
+        if base is not None:
+            url = _get_source_url(db, d, sy)
+            if url and not any(url in f for f in footnotes):
+                footnotes.append(f"{d}: {url}")
 
-    for sy in own_years:
-        y5_own = _get_salary_at(db, district, sy, 5, primary_lane)
-        y10_own = _get_salary_at(db, district, sy, 10, primary_lane)
-        _record_lane_fallback(footnotes, district, primary_lane, y5_own)
-        _record_lane_fallback(footnotes, district, primary_lane, y10_own)
-        delta_own = (y10_own[0] - y5_own[0]) if (y5_own and y10_own) else None
-        series_own.append(delta_own)
-
-        # Peer deltas at this same school_year (or their nearest)
-        peer_deltas: list[float] = []
-        for p in peers:
-            psy = _find_school_year(db, p, sy) or _find_school_year(db, p)
-            y5p = _get_salary_at(db, p, psy, 5, primary_lane)
-            y10p = _get_salary_at(db, p, psy, 10, primary_lane)
-            _record_lane_fallback(footnotes, p, primary_lane, y5p)
-            _record_lane_fallback(footnotes, p, primary_lane, y10p)
-            if y5p and y10p:
-                peer_deltas.append(float(y10p[0] - y5p[0]))
-        med_peer = _median(peer_deltas)
-        series_peer_median.append(med_peer)
-
-        table_rows.append([
-            sy,
-            _fmt_money(y5_own[0]) if y5_own else "—",
-            _fmt_money(y10_own[0]) if y10_own else "—",
-            _fmt_money(delta_own) if delta_own is not None else "—",
-            _fmt_money(med_peer) if med_peer is not None else "—",
-        ])
-
-    own_url = _get_source_url(db, district, own_years[-1])
-    if own_url:
-        footnotes.append(f"{district}: {own_url}")
-
-    valid_own_deltas = [v for v in series_own if v is not None]
-    if not valid_own_deltas:
+    own = next((r for r in rows if r["district"] == district), None)
+    if not own or own["base"] is None:
         return _insufficient(
-            "Step compression",
-            f"{district} {primary_lane} year10 − year5",
-            f"could not compute year10−year5 in any available year for {district}.",
+            "Total Compensation Snapshot",
+            f"{district} {cat_label} total comp at {primary_lane}/{sample_exp}y",
+            f"{district} has no base salary at exp={sample_exp}/{primary_lane} for {school_year}.",
         )
 
-    current = valid_own_deltas[-1]
-    earliest = valid_own_deltas[0]
-    delta_change = current - earliest
-    n_years_span = len(valid_own_deltas)
+    peer_totals = [r["total"] for r in rows if r["district"] != district and r["total"] is not None]
+    peer_med = _median(peer_totals)
+    own_total = own["total"]
+    gap = (own_total - peer_med) if (own_total is not None and peer_med is not None) else None
+    rank = (
+        sorted(
+            [(r["district"], r["total"]) for r in rows if r["total"] is not None],
+            key=lambda x: -x[1],
+        )
+    )
+    rank_idx = next((i + 1 for i, (d, _) in enumerate(rank) if d == district), None)
+    n_with_data = len(rank)
 
-    peer_med_now = series_peer_median[-1] if series_peer_median else None
+    # Build chart: bar per district = total cash comp at this point.
+    sorted_rows = sorted(
+        [r for r in rows if r["total"] is not None], key=lambda r: -r["total"]
+    )
+    labels: list[str] = []
+    values: list[float] = []
+    highlight_idx = None
+    for i, r in enumerate(sorted_rows):
+        labels.append(r["district"])
+        values.append(float(r["total"]))
+        if r["district"] == district:
+            highlight_idx = i
 
     table: list[list] = [
-        ["School year", f"{primary_lane} yr 5", f"{primary_lane} yr 10",
-         f"Step value ({primary_lane})", "Peer median step value"]
-    ] + table_rows
+        ["District", f"Base ({primary_lane}/{sample_exp}y)",
+         f"{cat_label} stipend", "Total cash comp", "Gap to peer median"]
+    ]
+    for r in sorted_rows:
+        marker = " ★" if r["district"] == district else ""
+        gap_to_med = (
+            r["total"] - peer_med if (r["total"] is not None and peer_med is not None) else None
+        )
+        table.append([
+            r["district"] + marker,
+            _fmt_money(r["base"]) if r["base"] is not None else "—",
+            _fmt_money(r["stipend"]) if r["stipend"] is not None else "—",
+            _fmt_money(r["total"]) if r["total"] is not None else "—",
+            _fmt_money(gap_to_med) if gap_to_med is not None else "—",
+        ])
+    # Append no-data rows
+    for r in rows:
+        if r["total"] is None:
+            marker = " ★" if r["district"] == district else ""
+            table.append([r["district"] + marker, "—", "—", "—", "—"])
 
-    # Line chart payload
-    chart = {
-        "type": "line",
-        "x": own_years,
-        "series": [
-            {"label": district, "values": [v if v is not None else 0 for v in series_own], "highlight": True},
-            {"label": "Peer median", "values": [v if v is not None else 0 for v in series_peer_median], "highlight": False},
-        ],
-        "y_label": f"{primary_lane} year10 − year5 ($)",
-    }
+    if gap is None:
+        nar_lead = (
+            f"{primary_lane}/{sample_exp}y {cat_label} teacher in {district} earns "
+            f"{_fmt_money(own_total)} total cash comp. Insufficient peer data for a "
+            f"median comparison."
+        )
+        nar_union_lead = nar_lead
+    else:
+        sign = "below" if gap < 0 else "above"
+        nar_lead = (
+            f"{primary_lane}/{sample_exp}y {cat_label} teacher in {district} earns "
+            f"{_fmt_money(own_total)} total cash comp, {_fmt_money(abs(gap))} {sign} "
+            f"peer median ({_fmt_money(peer_med)}). Ranked {rank_idx} of {n_with_data}."
+        )
+        nar_union_lead = (
+            f"A {cat_label} teacher at {primary_lane}/{sample_exp} years in {district} takes home "
+            f"{_fmt_money(own_total)} in total cash compensation — {_fmt_money(abs(gap))} {sign} "
+            f"the peer median ({_fmt_money(peer_med)}). Rank {rank_idx} of {n_with_data}."
+        )
 
-    direction = (
-        "shrinking" if delta_change < -200 else "growing" if delta_change > 200 else "roughly flat"
-    )
     nar_district = (
-        f"On the {primary_lane} lane, the step value (year-10 minus year-5 base) at {district} is currently "
-        f"{_fmt_money(current)}. Across {n_years_span} year(s) of history, the delta has changed by "
-        f"{_fmt_money(delta_change)} — {direction}. Peer median current step value: {_fmt_money(peer_med_now)}. "
-        f"{'Step grid is compressing — consider step value restoration in the next contract cycle to maintain career-stage differentiation.' if direction == 'shrinking' else 'Step structure is holding (or expanding) — career-stage differentiation is intact.'}"
+        f"{nar_lead} Base: {_fmt_money(own['base'])}; {cat_label} stipend: "
+        f"{_fmt_money(own['stipend']) if own['stipend'] is not None else 'none'}. "
+        f"Reading base + stipend as one number is the only fair recruiting comparison "
+        f"for this role."
     )
     nar_union = (
-        f"On the {primary_lane} lane in {district}, the difference between year-5 and year-10 base pay is now "
-        f"{_fmt_money(current)} — {_fmt_money(delta_change)} change over the {n_years_span} years on record. "
-        f"{'Members are losing step premium — the gap a 10-year teacher gets over a 5-year teacher is shrinking.' if direction == 'shrinking' else 'The step premium has held — a 10-year teacher continues to earn a real differential over a 5-year colleague.'} "
-        f"Peers' current median step value is {_fmt_money(peer_med_now)} — bargain to restore step value where it has eroded."
+        f"{nar_union_lead} Base pay {_fmt_money(own['base'])} plus a {cat_label} stipend of "
+        f"{_fmt_money(own['stipend']) if own['stipend'] is not None else 'none'}. "
+        f"What members can lift in negotiations is the gap to peer median total — "
+        f"choose between base lift, stipend lift, or both."
     )
 
+    # Job-data correlation footnote (no-causality language).
+    correlation_note = _correlate_job_postings(db, district, cat_key)
+    if correlation_note:
+        footnotes.append(correlation_note)
+
     audit: dict[str, str] = {
-        _fmt_money(current): (
-            f"{district} {primary_lane} year-10 − year-5 base salary, latest year {own_years[-1]}"
+        _fmt_money(own_total): (
+            f"{district} base {_fmt_money(own['base'])} + {cat_label} stipend "
+            f"{_fmt_money(own['stipend']) if own['stipend'] is not None else '$0'} "
+            f"at exp={sample_exp}/{primary_lane}"
         ),
-        _fmt_money(delta_change): (
-            f"{district} step value change: {_fmt_money(current)} (now) − {_fmt_money(earliest)} ({n_years_span} yr ago)"
+        _fmt_money(own["base"]): (
+            f"{district} base salary at exp={sample_exp}/{primary_lane}, year={school_year}"
         ),
     }
-    if peer_med_now is not None:
-        audit[_fmt_money(peer_med_now)] = (
-            f"Peer median current step value (year-10 − year-5 on {primary_lane})"
+    if peer_med is not None:
+        audit[_fmt_money(peer_med)] = (
+            f"Median total cash comp across {len(peer_totals)} peer(s) at exp={sample_exp}/{primary_lane} "
+            f"with {cat_label} stipend"
+        )
+    if gap is not None:
+        audit[_fmt_money(abs(gap))] = (
+            f"{district} total cash comp {_fmt_money(own_total)} − peer median {_fmt_money(peer_med)}"
+        )
+    if own["stipend"] is not None:
+        audit[_fmt_money(own["stipend"])] = (
+            f"{district} {cat_label} stipend (max applicable amount)"
+        )
+
+    # Scorecard-friendly status + one-line metric. Fallback derivation in
+    # comp_memo would also work here (narrative contains "below peer median"),
+    # but explicit beats implicit for the page-1 scorecard.
+    if gap is None:
+        status = "—"
+        headline_metric = f"{_fmt_money(own_total)} total cash comp ({cat_label}); peer median unavailable"
+    else:
+        sign = "below" if gap < 0 else "above"
+        status = "Below peer median" if gap < 0 else (
+            "Above peer median" if gap > 100 else "At peer median"
+        )
+        headline_metric = (
+            f"{_fmt_money(own_total)} total comp — {_fmt_money(abs(gap))} {sign} peer median; "
+            f"rank {rank_idx} of {n_with_data}"
         )
 
     return {
-        "title": "Step Compression",
-        "subtitle": f"{district} {primary_lane} year10 − year5 over time",
-        "headline_number": current,
-        "headline_unit": f"$ step value ({primary_lane} y10 − y5)",
+        "title": "Total Compensation Snapshot",
+        "subtitle": (
+            f"{district} {cat_label} role at {primary_lane}/{sample_exp}y "
+            f"({school_year or 'most recent'})"
+        ),
+        "headline_number": own_total or 0,
+        "headline_unit": "$ total cash comp",
+        "headline_metric": headline_metric,
+        "status": status,
         "table": table,
-        "chart": chart,
+        "chart": {
+            "type": "bar",
+            "labels": labels,
+            "values": values,
+            "highlight_index": highlight_idx,
+            "y_label": f"Total cash comp at {primary_lane}/{sample_exp}y ({cat_label}) ($)",
+        },
         "narrative_district": nar_district,
         "narrative_union": nar_union,
         "footnotes": footnotes or ["Source URLs unavailable for cited districts."],
         "audit": audit,
         "data_sufficient": True,
         "insufficient_reason": None,
-        "coverage": _coverage(len(peers), sum(1 for v in series_peer_median if v is not None)),
+        "coverage": _coverage(len(peers), len(peer_totals)),
     }
 
 
 # ---------------------------------------------------------------------------
-# Analysis 10 — Internal equity (admin vs top teacher)
+# Analysis — Time to Top of Scale (NEW)
 # ---------------------------------------------------------------------------
 
-_ADMIN_BUCKETS: list[tuple[str, list[str]]] = [
-    ("Superintendent", ["superintendent"]),
-    ("Director", ["director"]),
-    ("Principal", ["principal"]),
-    ("Asst Principal", ["assistant principal", "asst principal", "asst. principal"]),
-]
+def _years_to_top_for(
+    db, district_name: str, school_year: Optional[str], lane: str,
+) -> Optional[int]:
+    """Return max(experience_years) for the latest schedule we can find on `lane`.
 
-_SALARY_RANGE_RE = re.compile(
-    r"\$\s*([0-9]{2,3}(?:,[0-9]{3})+|[0-9]{4,6})(?:\.\d{1,2})?\s*[-–to]+\s*\$?\s*([0-9]{2,3}(?:,[0-9]{3})+|[0-9]{4,6})"
-)
+    Tries name variants; fallback chain on lane (lane_chain). Returns the
+    integer experience year corresponding to the row with the highest
+    salary_amount for that (district, year, lane).
+    """
+    from web.services.lane_fallback import lane_chain
 
-
-def _parse_dollar(s: str) -> Optional[int]:
-    try:
-        return int(s.replace(",", ""))
-    except (ValueError, AttributeError):
-        return None
-
-
-def _admin_postings_for(db, district_name: str) -> list[tuple[str, str]]:
-    """Return list of (title, description_snippet) for active admin postings."""
     variants = _name_variants(district_name)
     placeholders = ",".join(["%s"] * len(variants))
-    title_clauses: list[str] = []
-    title_params: list = []
-    for _label, terms in _ADMIN_BUCKETS:
-        for t in terms:
-            title_clauses.append("LOWER(title) LIKE %s")
-            title_params.append(f"%{t}%")
-    if not title_clauses:
-        return []
     try:
         with db._cursor() as cur:
-            cur.execute(
-                f"""SELECT title, description_snippet
-                      FROM jobs
-                     WHERE district IN ({placeholders})
-                       AND is_active = TRUE
-                       AND last_seen >= NOW() - INTERVAL '12 months'
-                       AND ({' OR '.join(title_clauses)})""",
-                tuple(list(variants) + title_params),
-            )
-            return [(r[0] or "", r[1] or "") for r in cur.fetchall()]
+            for try_lane in lane_chain(lane):
+                params: list = list(variants) + [try_lane]
+                sy_clause = ""
+                if school_year:
+                    sy_clause = " AND school_year = %s"
+                    params.append(school_year)
+                cur.execute(
+                    f"""SELECT experience_years
+                          FROM salary_schedules
+                         WHERE district_name IN ({placeholders})
+                           AND LOWER(education_lane) = LOWER(%s){sy_clause}
+                         ORDER BY salary_amount DESC, experience_years DESC LIMIT 1""",
+                    tuple(params),
+                )
+                row = cur.fetchone()
+                if row:
+                    return int(row[0])
+            return None
     except Exception as exc:
-        logger.warning("comp_lab._admin_postings_for failed for %s: %s", district_name, exc)
-        return []
-
-
-def _bucket_for_title(title: str) -> Optional[str]:
-    t = (title or "").lower()
-    for label, terms in _ADMIN_BUCKETS:
-        for term in terms:
-            if term in t:
-                return label
-    return None
-
-
-def _admin_median_salary(postings: list[tuple[str, str]], bucket: str) -> Optional[int]:
-    """Median midpoint of $X-$Y ranges in postings whose title matches `bucket`.
-
-    Falls back to single-dollar mention if no range present.
-    """
-    midpoints: list[int] = []
-    for title, snip in postings:
-        if _bucket_for_title(title) != bucket:
-            continue
-        text = f"{title} {snip}"
-        m = _SALARY_RANGE_RE.search(text)
-        if m:
-            lo = _parse_dollar(m.group(1))
-            hi = _parse_dollar(m.group(2))
-            if lo and hi and lo > 0 and hi >= lo and lo >= 30000 and hi <= 500000:
-                midpoints.append((lo + hi) // 2)
-                continue
-        # Fallback: single $ amount
-        single = re.search(r"\$\s*([0-9]{2,3}(?:,[0-9]{3})+)", text)
-        if single:
-            v = _parse_dollar(single.group(1))
-            if v and 30000 <= v <= 500000:
-                midpoints.append(v)
-    if not midpoints:
+        logger.warning("comp_lab._years_to_top_for failed for %s: %s", district_name, exc)
         return None
-    s = sorted(midpoints)
-    n = len(s)
-    return s[n // 2] if n % 2 == 1 else (s[n // 2 - 1] + s[n // 2]) // 2
 
 
-def analysis_internal_equity(
+def analysis_time_to_top(
     db, *, district: str, peers: list[str],
+    sample_lane: Union[str, list[str]] = "MA",
     year: Optional[str] = None,
     **_,
 ) -> dict:
+    primary_lane = _normalize_lanes(sample_lane, default="MA")[0]
     school_year = year or _find_school_year(db, district)
     all_d = _all_districts(district, peers)
-    footnotes: list[str] = []
 
-    # For each district: top-of-scale teacher pay + admin medians per bucket
-    per_district: dict[str, dict] = {}
+    rows: list[tuple[str, Optional[int]]] = []
+    footnotes: list[str] = []
     for d in all_d:
         sy = school_year if d == district else (
             _find_school_year(db, d, school_year) or _find_school_year(db, d)
         )
-        top_teacher = _max_salary_for(db, d, sy)
-        postings = _admin_postings_for(db, d)
-        bucket_medians: dict[str, Optional[int]] = {}
-        for label, _terms in _ADMIN_BUCKETS:
-            bucket_medians[label] = _admin_median_salary(postings, label)
-        per_district[d] = {
-            "top_teacher": top_teacher,
-            "admin_medians": bucket_medians,
-            "n_postings": len(postings),
-        }
-        if top_teacher is not None:
+        years = _years_to_top_for(db, d, sy, primary_lane)
+        rows.append((d, years))
+        if years is not None:
             url = _get_source_url(db, d, sy)
-            if url:
+            if url and not any(url in f for f in footnotes):
                 footnotes.append(f"{d}: {url}")
 
-    own = per_district.get(district, {})
-    own_top = own.get("top_teacher")
-    own_admins = own.get("admin_medians", {})
-
-    # Pick principal as the headline ratio (most consistent + comparable)
-    principal_med = own_admins.get("Principal") if own_admins else None
-    if not own_top or own.get("n_postings", 0) == 0 or principal_med is None:
+    own = next((y for n, y in rows if n == district), None)
+    if own is None:
         return _insufficient(
-            "Internal equity",
-            f"{district} admin vs top teacher",
-            f"{district} has no admin postings in last 12 months OR no top-of-scale teacher pay; "
-            f"cannot compute principal/teacher ratio.",
+            "Time to Top of Scale",
+            f"{district} years to max salary on {primary_lane}",
+            f"{district} has no {primary_lane} schedule for {school_year}.",
         )
 
-    own_ratio = principal_med / own_top if own_top else None
+    peer_years = [y for n, y in rows if n != district and y is not None]
+    peer_med = _median([float(y) for y in peer_years])
 
-    # Peer ratios for principal
-    peer_ratios: list[float] = []
-    for p in peers:
-        pd = per_district.get(p, {})
-        pt = pd.get("top_teacher")
-        pp = (pd.get("admin_medians") or {}).get("Principal")
-        if pt and pp:
-            peer_ratios.append(pp / pt)
-    peer_med_ratio = _median(peer_ratios)
+    valid = [(d, y) for d, y in rows if y is not None]
+    valid_sorted = sorted(valid, key=lambda x: x[1])  # ascending — fewer years = better
+    rank = next((i + 1 for i, (d, _) in enumerate(valid_sorted) if d == district), None)
 
-    # Build table
-    table: list[list] = [["District", "Top teacher", "Principal (median posted)", "Director", "Asst Principal", "Superintendent", "Principal/Teacher"]]
-    for d in all_d:
-        pd = per_district[d]
-        adm = pd.get("admin_medians", {})
-        top = pd.get("top_teacher")
-        pp = adm.get("Principal")
-        ratio = (pp / top) if (top and pp) else None
+    table: list[list] = [["Rank", "District", f"Years to top ({primary_lane})"]]
+    labels: list[str] = []
+    values: list[float] = []
+    highlight_idx = None
+    for i, (d, y) in enumerate(valid_sorted):
         marker = " ★" if d == district else ""
-        table.append([
-            d + marker,
-            _fmt_money(top) if top else "—",
-            _fmt_money(pp) if pp else "—",
-            _fmt_money(adm.get("Director")) if adm.get("Director") else "—",
-            _fmt_money(adm.get("Asst Principal")) if adm.get("Asst Principal") else "—",
-            _fmt_money(adm.get("Superintendent")) if adm.get("Superintendent") else "—",
-            f"{ratio:.2f}" if ratio is not None else "—",
-        ])
+        table.append([str(i + 1), d + marker, f"{y}y"])
+        labels.append(d)
+        values.append(float(y))
+        if d == district:
+            highlight_idx = i
+    for d, y in [(d, y) for d, y in rows if y is None]:
+        table.append(["—", d, "no data"])
 
-    # Chart: principal/teacher ratio per district
-    rows = [(d, (per_district[d].get("admin_medians") or {}).get("Principal"),
-             per_district[d].get("top_teacher"))
-            for d in all_d]
-    chart_rows = [(d, (p / t) if (p and t) else None) for d, p, t in rows]
-    valid_chart = [(d, r) for d, r in chart_rows if r is not None]
-    valid_chart.sort(key=lambda x: -x[1])
-    chart_labels = [d for d, _ in valid_chart]
-    chart_values = [float(r) for _, r in valid_chart]
-    highlight_idx = next((i for i, (d, _) in enumerate(valid_chart) if d == district), None)
+    gap_to_med = (own - peer_med) if peer_med is not None else None
+    if gap_to_med is None:
+        nar_district = (
+            f"It takes {district} teachers {own}y to reach top of {primary_lane} scale. "
+            f"Insufficient peer data for a median comparison."
+        )
+    else:
+        sign = "longer" if gap_to_med > 0 else "shorter"
+        abs_gap = abs(gap_to_med)
+        nar_district = (
+            f"It takes {district} teachers {own}y to reach top of {primary_lane} scale, "
+            f"{abs_gap:.0f}y {sign} than peer median ({rank}th of {len(valid)}). "
+            f"A faster ladder is a real recruiting advantage even at lower top-of-scale ceilings — "
+            f"prospective teachers compute years-to-max as part of long-term comp."
+        )
 
-    # Defensive format: peer_med_ratio may be None if no peers have
-    # comparable admin postings in the last 12 months (common in summer
-    # for smaller cohorts). Plain dash beats a TypeError mid-render.
-    peer_med_str = f"{peer_med_ratio:.2f}×" if peer_med_ratio is not None else "—"
-    peer_n = sum(1 for d, r in chart_rows if r is not None and d != district)
-    nar_district = (
-        f"Within {district}, principal pay (median of {own.get('n_postings', 0)} posted ranges, last 12 mo) "
-        f"is {_fmt_money(principal_med)} vs top-of-scale teacher pay {_fmt_money(own_top)} — "
-        f"a {own_ratio:.2f}× ratio. Peer median principal/teacher ratio: {peer_med_str}"
-        f"{' (no peer admin postings in window)' if peer_med_ratio is None else f' (n={peer_n})'}. "
-        f"Estimated from posted job ranges (CO Equal Pay Act compliance) plus salary_schedules — "
-        f"not from CBA admin pay tables."
-    )
     nar_union = (
-        f"In {district}, posted principal salaries run a median of {_fmt_money(principal_med)} — "
-        f"{own_ratio:.2f}× the top of the teacher scale ({_fmt_money(own_top)}). "
-        f"Across peers we can compute, the typical ratio is {peer_med_str}"
-        f"{' (insufficient peer admin postings in window)' if peer_med_ratio is None else ''}. "
-        f"Posted ranges are required by CO law; comparing the spread between admin pay and the "
-        f"teacher cap is one structural-equity argument the bargaining team can make."
+        f"At {district}, members reach top of the {primary_lane} scale in year {own}. "
+        + (
+            f"Peer median is {peer_med:.0f}y. "
+            if peer_med is not None else "Insufficient peer data for median comparison. "
+        )
+        + "A long ladder means each step's purchasing power gets eroded by inflation — "
+        "shortening the ladder is a core bargaining lever."
     )
 
-    footnotes = footnotes or []
-    footnotes.append(
-        "Admin median estimated from posted job ranges (CO Equal Pay for Equal Work Act); "
-        "top-teacher pay from salary_schedules. Not derived from CBA admin pay tables."
-    )
-
-    valid_count = sum(1 for d, r in chart_rows if r is not None and d != district)
     audit: dict[str, str] = {
-        _fmt_money(principal_med): (
-            f"{district} median midpoint of {own.get('n_postings', 0)} posted "
-            f"principal salary ranges (last 12 mo)"
-        ),
-        _fmt_money(own_top): (
-            f"{district} top-of-scale teacher salary, year={school_year}"
-        ),
-        f"{own_ratio:.2f}×": (
-            f"{district} {_fmt_money(principal_med)} ÷ {_fmt_money(own_top)}"
+        f"{own}y": (
+            f"{district} max experience_years on {primary_lane} schedule, year={school_year}"
         ),
     }
-    if peer_med_ratio is not None:
-        audit[f"{peer_med_ratio:.2f}×"] = (
-            f"Median principal/teacher ratio across {valid_count} peer(s)"
+    if peer_med is not None:
+        audit[f"{peer_med:.0f}y"] = (
+            f"Median years-to-top across {len(peer_years)} peer(s) on {primary_lane}"
         )
 
+    # Scorecard fields. Faster ladder = positive for the focal district. Use
+    # canonical "Above/Below peer median" so comp_memo._derive_status's CSS
+    # mapping fires (above=green, below=red, at=neutral).
+    if gap_to_med is None:
+        status = "—"
+        headline_metric = f"{own}y to top of {primary_lane}; peer median unavailable"
+    elif gap_to_med < -0.5:
+        # Faster ladder = better → "above" peer median competitively.
+        status = "Above peer median (faster ladder)"
+        headline_metric = f"{own}y to top — {abs(gap_to_med):.0f}y shorter than peer median ({rank} of {len(valid)})"
+    elif gap_to_med > 0.5:
+        # Slower ladder = worse → "below" peer median competitively.
+        status = "Below peer median (slower ladder)"
+        headline_metric = f"{own}y to top — {abs(gap_to_med):.0f}y longer than peer median ({rank} of {len(valid)})"
+    else:
+        status = "At peer median"
+        headline_metric = f"{own}y to top — at peer median ({rank} of {len(valid)})"
+
     return {
-        "title": "Internal Equity (Admin vs Top Teacher)",
-        "subtitle": f"{district} principal/teacher pay ratio vs peers",
-        "headline_number": own_ratio,
-        "headline_unit": "× principal-to-top-teacher ratio",
+        "title": "Time to Top of Scale",
+        "subtitle": f"{district} {primary_lane} ladder length vs peers ({school_year})",
+        "headline_number": own,
+        "headline_unit": "years to top",
+        "headline_metric": headline_metric,
+        "status": status,
         "table": table,
         "chart": {
             "type": "bar",
-            "labels": chart_labels,
-            "values": chart_values,
+            "labels": labels,
+            "values": values,
             "highlight_index": highlight_idx,
-            "y_label": "Principal pay / Top teacher pay",
+            "y_label": f"Years to top of {primary_lane} ($)",
         },
         "narrative_district": nar_district,
         "narrative_union": nar_union,
-        "footnotes": footnotes,
+        "footnotes": footnotes or ["Source URLs unavailable for cited districts."],
         "audit": audit,
         "data_sufficient": True,
         "insufficient_reason": None,
-        "coverage": _coverage(len(peers), valid_count),
+        "coverage": _coverage(len(peers), len(peer_years)),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Analysis — Step Value & Stagnation (NEW; replaces step_compression)
+# ---------------------------------------------------------------------------
+
+def _phase_step_pct(schedule_for_lane: dict[int, int], start: int, end: int) -> Optional[float]:
+    """Average annual % step increase between two experience years on a single
+    lane, or None if endpoints missing."""
+    s = schedule_for_lane.get(start)
+    e = schedule_for_lane.get(end)
+    if not s or not e or s <= 0 or end <= start:
+        return None
+    return ((e / s) ** (1.0 / (end - start)) - 1.0) * 100.0
+
+
+def _lane_schedule(
+    db, district_name: str, school_year: Optional[str], lane: str,
+) -> Optional[dict[int, int]]:
+    """Pull {experience_years: salary_amount} for the most recent year on
+    this lane (with lane fallback)."""
+    from web.services.lane_fallback import lane_chain
+
+    variants = _name_variants(district_name)
+    placeholders = ",".join(["%s"] * len(variants))
+    try:
+        with db._cursor() as cur:
+            for try_lane in lane_chain(lane):
+                params: list = list(variants) + [try_lane]
+                sy_clause = ""
+                if school_year:
+                    sy_clause = " AND school_year = %s"
+                    params.append(school_year)
+                cur.execute(
+                    f"""SELECT experience_years, salary_amount
+                          FROM salary_schedules
+                         WHERE district_name IN ({placeholders})
+                           AND LOWER(education_lane) = LOWER(%s){sy_clause}
+                         ORDER BY experience_years""",
+                    tuple(params),
+                )
+                rows = cur.fetchall()
+                if rows:
+                    return {int(r[0]): int(r[1]) for r in rows}
+            return None
+    except Exception:
+        return None
+
+
+def analysis_step_value_stagnation(
+    db, *, district: str, peers: list[str],
+    sample_lane: Union[str, list[str]] = "MA",
+    year: Optional[str] = None,
+    **_,
+) -> dict:
+    """Average annual step % across three career phases: 1-10, 11-20, 21+."""
+    primary_lane = _normalize_lanes(sample_lane, default="MA")[0]
+    school_year = year or _find_school_year(db, district)
+    all_d = _all_districts(district, peers)
+
+    # phase boundaries: (start_year, end_year, label)
+    phases = [(1, 10, "Years 1-10"), (11, 20, "Years 11-20"), (21, 30, "Years 21+")]
+
+    per_district: dict[str, dict] = {}
+    footnotes: list[str] = []
+    for d in all_d:
+        sy = school_year if d == district else (
+            _find_school_year(db, d, school_year) or _find_school_year(db, d)
+        )
+        sched = _lane_schedule(db, d, sy, primary_lane)
+        if not sched:
+            per_district[d] = {"phase_pct": [None, None, None]}
+            continue
+        # If exact endpoints missing, fall back to nearest experience years.
+        def _at(y):
+            if y in sched:
+                return sched[y]
+            below = [k for k in sched if k <= y]
+            return sched[max(below)] if below else None
+
+        ph_pct: list[Optional[float]] = []
+        for s, e, _lbl in phases:
+            sv = _at(s)
+            ev = _at(e)
+            if sv and ev and ev > 0 and sv > 0 and e > s:
+                ph_pct.append(((ev / sv) ** (1.0 / (e - s)) - 1.0) * 100.0)
+            else:
+                ph_pct.append(None)
+        per_district[d] = {"phase_pct": ph_pct}
+        url = _get_source_url(db, d, sy)
+        if url and not any(url in f for f in footnotes):
+            footnotes.append(f"{d}: {url}")
+
+    own = per_district.get(district, {}).get("phase_pct", [None, None, None])
+    if all(v is None for v in own):
+        return _insufficient(
+            "Step Value & Stagnation",
+            f"{district} {primary_lane} step % by career phase",
+            f"{district} has no {primary_lane} schedule for {school_year}.",
+        )
+
+    # Build grouped-bar payload: 3 bars per district (one per phase).
+    ordered = all_d
+    chart_values: list[list[float]] = []
+    for pi in range(3):
+        vals: list[float] = []
+        for d in ordered:
+            v = per_district.get(d, {}).get("phase_pct", [None, None, None])[pi]
+            vals.append(float(v) if v is not None else 0.0)
+        chart_values.append(vals)
+
+    table: list[list] = [["District"] + [lbl for _, _, lbl in phases]]
+    for d in ordered:
+        marker = " ★" if d == district else ""
+        ph = per_district.get(d, {}).get("phase_pct", [None, None, None])
+        table.append([
+            d + marker,
+            _fmt_pct(ph[0]) if ph[0] is not None else "—",
+            _fmt_pct(ph[1]) if ph[1] is not None else "—",
+            _fmt_pct(ph[2]) if ph[2] is not None else "—",
+        ])
+
+    own_p1 = own[0]
+    own_p2 = own[1]
+    if own_p1 is not None and own_p2 is not None:
+        drop_pp = own_p1 - own_p2
+        signal = "drops to" if drop_pp > 0.5 else "holds at" if abs(drop_pp) <= 0.5 else "rises to"
+        verdict = (
+            "signaling mid-career stagnation" if drop_pp > 0.5
+            else "with no mid-career drop" if abs(drop_pp) <= 0.5
+            else "with a mid-career bump"
+        )
+        nar_district = (
+            f"{district}'s step value is {_fmt_pct(own_p1)} in years 1-10 but {signal} "
+            f"{_fmt_pct(own_p2)} in years 11-20, {verdict}. "
+            f"Year 21+ phase: {_fmt_pct(own[2])}. "
+            f"Mid-career stagnation drives veteran-teacher attrition; closing the years-11-20 "
+            f"gap is the highest-leverage retention move."
+        )
+    else:
+        nar_district = (
+            f"{district}'s {primary_lane} step trajectory has gaps: "
+            f"phase 1 (yrs 1-10) {_fmt_pct(own_p1)}, "
+            f"phase 2 (yrs 11-20) {_fmt_pct(own_p2)}, "
+            f"phase 3 (yrs 21+) {_fmt_pct(own[2])}. "
+            f"Insufficient data to declare a stagnation pattern."
+        )
+
+    nar_union = (
+        f"On the {primary_lane} lane, average annual step increase by career phase is: "
+        f"yrs 1-10 {_fmt_pct(own_p1)}, yrs 11-20 {_fmt_pct(own_p2)}, "
+        f"yrs 21+ {_fmt_pct(own[2])}. "
+        + (
+            "The middle phase is where step value erodes — a member's tenth year does not feel like "
+            "the same earning escalator their first year felt. Restore step value in 11-20 to keep "
+            "experienced members."
+            if (own_p1 is not None and own_p2 is not None and own_p1 - own_p2 > 0.5)
+            else "Step value is holding across phases — career-stage differentiation is intact."
+        )
+    )
+
+    audit: dict[str, str] = {}
+    if own_p1 is not None:
+        audit[_fmt_pct(own_p1)] = (
+            f"{district} avg annual step % on {primary_lane} from yr 1 to yr 10"
+        )
+    if own_p2 is not None:
+        audit[_fmt_pct(own_p2)] = (
+            f"{district} avg annual step % on {primary_lane} from yr 11 to yr 20"
+        )
+    if own[2] is not None:
+        audit[_fmt_pct(own[2])] = (
+            f"{district} avg annual step % on {primary_lane} from yr 21 to yr 30"
+        )
+
+    # Scorecard fields. We don't compute peer median per phase here, so status
+    # describes the *internal* drop-off pattern (which is the analysis's main
+    # claim). Magnitude = |yrs1-10% − yrs11-20%|.
+    if own_p1 is not None and own_p2 is not None:
+        drop = own_p1 - own_p2
+        if drop > 1.5:
+            status = "Stagnation in mid-career"
+            headline_metric = (
+                f"{_fmt_pct(own_p1)} step in yrs 1-10 → {_fmt_pct(own_p2)} in yrs 11-20 "
+                f"(drop of {_fmt_pct(drop)})"
+            )
+        else:
+            status = "Step value holding"
+            headline_metric = (
+                f"{_fmt_pct(own_p1)} step in yrs 1-10, {_fmt_pct(own_p2)} in yrs 11-20 — no major drop"
+            )
+    else:
+        status = "—"
+        headline_metric = (
+            f"yrs 1-10 {_fmt_pct(own_p1)}, yrs 11-20 {_fmt_pct(own_p2)}, "
+            f"yrs 21+ {_fmt_pct(own[2])}"
+        )
+
+    return {
+        "title": "Step Value & Stagnation",
+        "subtitle": f"{district} {primary_lane} avg step % by career phase ({school_year})",
+        "headline_number": own_p1 if own_p1 is not None else 0.0,
+        "headline_unit": "% / yr (yrs 1-10)",
+        "headline_metric": headline_metric,
+        "status": status,
+        "table": table,
+        "chart": {
+            "type": "grouped_bar",
+            "labels": ordered,
+            "groups": [lbl for _, _, lbl in phases],
+            "values": chart_values,
+            "highlight_index": ordered.index(district) if district in ordered else None,
+            "y_label": "Avg annual step % (single lane)",
+        },
+        "narrative_district": nar_district,
+        "narrative_union": nar_union,
+        "footnotes": footnotes or ["Source URLs unavailable for cited districts."],
+        "audit": audit,
+        "data_sufficient": True,
+        "insufficient_reason": None,
+        "coverage": _coverage(
+            len(peers),
+            sum(1 for d, v in per_district.items()
+                if d != district and any(x is not None for x in v.get("phase_pct", []))),
+        ),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Analysis — Cost of Parity (NEW; HR-only)
+# ---------------------------------------------------------------------------
+
+# Probe cells used to estimate the avg % lift to peer-median schedule.
+_PARITY_CELLS: list[tuple[int, str]] = [
+    (0, "BA"),
+    (10, "BA"),
+    (5, "MA"),
+    (10, "MA"),
+    (20, "MA"),
+]
+
+
+def analysis_cost_of_parity(
+    db, *, district: str, peers: list[str],
+    year: Optional[str] = None,
+    **_,
+) -> dict:
+    """Per-step % lift required to bring focal to peer median across a probe grid.
+
+    HR-only — gated server-side via the `hr_only=True` flag in the catalog.
+    The frontend should hide this analysis from union-view users.
+    """
+    school_year = year or _find_school_year(db, district)
+
+    rows: list[dict] = []
+    footnotes: list[str] = []
+    own_url = _get_source_url(db, district, school_year)
+    if own_url:
+        footnotes.append(f"{district}: {own_url}")
+
+    pct_lifts: list[float] = []
+    for exp, lane in _PARITY_CELLS:
+        own_hit = _get_salary_at(db, district, school_year, exp, lane)
+        own_v = own_hit[0] if own_hit else None
+        peer_vals: list[float] = []
+        for p in peers:
+            psy = _find_school_year(db, p, school_year) or _find_school_year(db, p)
+            ph = _get_salary_at(db, p, psy, exp, lane)
+            if ph:
+                peer_vals.append(float(ph[0]))
+        peer_med = _median(peer_vals)
+        if own_v is not None and peer_med is not None and own_v > 0:
+            pct = max(0.0, (peer_med - float(own_v)) / float(own_v) * 100.0)
+        else:
+            pct = None
+        rows.append({
+            "exp": exp, "lane": lane, "own": own_v,
+            "peer_med": peer_med, "pct_lift": pct,
+        })
+        if pct is not None:
+            pct_lifts.append(pct)
+
+    if not pct_lifts:
+        return _insufficient(
+            "Cost of Parity",
+            f"{district} % lift to peer median",
+            f"{district} has no comparable salary cells for {school_year}.",
+        )
+
+    avg_lift = sum(pct_lifts) / len(pct_lifts)
+    # BA/0 + MA/20 are headlined separately as bookend asks.
+    ba0 = next((r["pct_lift"] for r in rows if r["exp"] == 0 and r["lane"] == "BA"), None)
+    ma20 = next((r["pct_lift"] for r in rows if r["exp"] == 20 and r["lane"] == "MA"), None)
+
+    table: list[list] = [["Cell", f"{district} salary", "Peer median", "% lift to median"]]
+    labels: list[str] = []
+    values: list[float] = []
+    highlight_idx = None
+    for i, r in enumerate(rows):
+        cell = f"{r['lane']}/{r['exp']}y"
+        own_str = _fmt_money(r["own"]) if r["own"] is not None else "—"
+        med_str = _fmt_money(r["peer_med"]) if r["peer_med"] is not None else "—"
+        pct_str = _fmt_pct(r["pct_lift"]) if r["pct_lift"] is not None else "—"
+        table.append([cell, own_str, med_str, pct_str])
+        labels.append(cell)
+        values.append(float(r["pct_lift"]) if r["pct_lift"] is not None else 0.0)
+
+    headline_parts = [f"avg {_fmt_pct(avg_lift)} lift"]
+    if ba0 is not None:
+        headline_parts.append(f"BA/0 needs +{_fmt_pct(ba0)}")
+    if ma20 is not None:
+        headline_parts.append(f"MA/20 needs +{_fmt_pct(ma20)}")
+    parts_str = "; ".join(headline_parts)
+
+    nar_district = (
+        f"Aligning {district} to peer-median schedule requires {parts_str}. "
+        f"Per-cell breakdown in the table — these are step-by-step % asks, not a "
+        f"flat across-the-board lift. Use this to budget the bargaining envelope without "
+        f"requiring per-employee payroll data."
+    )
+    nar_union = (
+        f"To match peer-median pay across the schedule, the bargaining ask is "
+        f"{parts_str}. The cell-by-cell view shows where the gap is widest — "
+        f"that is where the contract conversation should start."
+    )
+
+    audit: dict[str, str] = {
+        _fmt_pct(avg_lift): (
+            f"Average % lift across {len(pct_lifts)} probe cell(s) to bring {district} to peer median"
+        ),
+    }
+    if ba0 is not None:
+        audit[_fmt_pct(ba0)] = f"BA/0 % lift required: peer median − {district} ÷ {district}"
+    if ma20 is not None:
+        audit[_fmt_pct(ma20)] = f"MA/20 % lift required: peer median − {district} ÷ {district}"
+
+    # Scorecard fields. avg_lift > 0 means district pays below peers (parity
+    # cost > 0); ~0 means at parity; the analysis can't surface "above peer"
+    # because the lift is capped at 0 in the per-cell math.
+    if avg_lift >= 5.0:
+        status = "Below peer median"
+        headline_metric = f"{_fmt_pct(avg_lift)} avg lift required to reach peer median"
+    elif avg_lift >= 0.5:
+        status = "Slightly below peer median"
+        headline_metric = f"{_fmt_pct(avg_lift)} avg lift to median (small gap)"
+    else:
+        status = "At peer median"
+        headline_metric = f"{_fmt_pct(avg_lift)} avg lift — already at or above peer median"
+
+    return {
+        "title": "Cost of Parity",
+        "subtitle": f"{district} % lift to peer-median schedule ({school_year})",
+        "headline_number": avg_lift,
+        "headline_unit": "% avg lift to median",
+        "headline_metric": headline_metric,
+        "status": status,
+        "table": table,
+        "chart": {
+            "type": "bar",
+            "labels": labels,
+            "values": values,
+            "highlight_index": highlight_idx,
+            "y_label": "% lift required to peer median",
+        },
+        "narrative_district": nar_district,
+        "narrative_union": nar_union,
+        "footnotes": footnotes or ["Source URLs unavailable for cited districts."],
+        "audit": audit,
+        "data_sufficient": True,
+        "insufficient_reason": None,
+        "coverage": _coverage(len(peers), len(pct_lifts)),
     }
 
 
@@ -2347,8 +3119,11 @@ ANALYSIS_RUNNERS = {
     "lane_premium": analysis_lane_premium,
     "cola_adjusted": analysis_cola_adjusted,
     "lifetime_ladder": analysis_lifetime_ladder,
-    "step_compression": analysis_step_compression,
-    "internal_equity": analysis_internal_equity,
+    # New analyses (replace step_compression / internal_equity):
+    "total_comp_snapshot": analysis_total_comp_snapshot,
+    "time_to_top": analysis_time_to_top,
+    "step_value_stagnation": analysis_step_value_stagnation,
+    "cost_of_parity": analysis_cost_of_parity,
 }
 
 
@@ -2360,7 +3135,6 @@ _TIME_SERIES_CAPABLE: set[str] = {
     "peer_comp_at_point",
     "top_of_scale",
     "salary_growth_vs_peers",
-    "step_compression",
     "recruiting_curve_ba0",
 }
 
@@ -2372,6 +3146,7 @@ def run_analysis(
     sample_exp: int = 5, sample_lane: Union[str, list[str]] = "MA",
     year: Optional[str] = None,
     real_wage: bool = False,
+    stipend_category: str = "sped",
 ) -> dict:
     """Resolve peers, dispatch to the right analysis function."""
     runner = ANALYSIS_RUNNERS.get(analysis_id)
@@ -2390,6 +3165,7 @@ def run_analysis(
         sample_exp=sample_exp, sample_lane=sample_lane,
         year=year,
         real_wage=real_wage,
+        stipend_category=stipend_category,
     )
 
 
@@ -2518,11 +3294,6 @@ def _attach_time_series(
             db, district=district, peers=peers,
             school_years=school_years, sample_exp=sample_exp, lane=primary_lane,
         )
-    elif analysis_id == "step_compression":
-        payload["chart"] = _time_series_for_step_value(
-            db, district=district, peers=peers,
-            school_years=school_years, lane=primary_lane,
-        )
     elif analysis_id == "recruiting_curve_ba0":
         # Entry pay (exp=0) over years.
         payload["chart"] = _time_series_for_point(
@@ -2543,6 +3314,8 @@ def run_multi_analysis(
     year_start: Optional[str] = None,
     year_end: Optional[str] = None,
     real_wage: bool = False,
+    stipend_category: str = "sped",
+    view: str = "district",
 ) -> list[dict]:
     """Run up to 5 analyses and return one result per id (in input order).
 
@@ -2551,12 +3324,22 @@ def run_multi_analysis(
       - year range (year_start != year_end): time-series-capable analyses get
         their `chart` replaced with a time_series payload spanning the window.
         Other analyses still run at year_end.
+      - When `view='union'`, hr_only analyses (e.g. cost_of_parity) are
+        dropped before dispatch. The frontend should also hide them, but the
+        server enforces the gate.
 
     On a per-analysis exception, the slot becomes {"error": str(exc), ...}
     rather than aborting the batch.
     """
     if len(analysis_ids) > 5:
         raise ValueError("analysis_ids max length is 5")
+
+    # HR-only gate: drop hr_only analyses for non-HR (union) views.
+    hr_only_ids = {
+        cat["id"] for cat in ANALYSIS_CATALOG if cat.get("hr_only")
+    }
+    if (view or "district").lower() != "district":
+        analysis_ids = [aid for aid in analysis_ids if aid not in hr_only_ids]
 
     # Resolve exp: midpoint of [start, end] if both provided, else fall through
     # to whichever is given, else the analysis-default sample_exp=5 path.
@@ -2592,6 +3375,7 @@ def run_multi_analysis(
                 peer_set=peer_set, peer_districts=peer_districts,
                 sample_exp=sample_exp, sample_lane=sample_lane,
                 year=effective_year, real_wage=real_wage,
+                stipend_category=stipend_category,
             )
             if school_years:
                 _attach_time_series(

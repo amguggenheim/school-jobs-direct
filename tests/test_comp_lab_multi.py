@@ -83,7 +83,18 @@ def stub_data(monkeypatch):
         comp_lab, "_project_lifetime",
         lambda db, n, sy, e, ln, horizon=30: [50000 + i * 1000 for i in range(horizon)],
     )
-    monkeypatch.setattr(comp_lab, "_admin_postings_for", lambda db, n: [])
+    # New helpers used by time_to_top and step_value_stagnation.
+    monkeypatch.setattr(
+        comp_lab, "_years_to_top_for", lambda db, n, sy, lane: 22,
+    )
+    monkeypatch.setattr(
+        comp_lab, "_lane_schedule",
+        lambda db, n, sy, lane: {y: 40_000 + y * 1_000 for y in range(0, 26)},
+    )
+    # No-op correlation footnote (the dedicated test re-stubs).
+    monkeypatch.setattr(
+        comp_lab, "_correlate_job_postings", lambda db, d, c: None,
+    )
 
 
 # ---------------------------------------------------------------------------
