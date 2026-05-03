@@ -927,6 +927,50 @@ class PostgresDB:
         if cur.rowcount:
             logger.info("Deactivated %d 'other' category job(s).", cur.rowcount)
 
+        # 2026-05-02: Stale future-SY sweep — listings posted >60d ago that
+        # reference a school year that hasn't started yet. Idempotent.
+        # The Python helper is_future_school_year handles the parsing nuance;
+        # SQL here uses the same regex shapes for the bulk migration.
+        cur.execute(r"""
+            UPDATE jobs SET is_active = FALSE
+            WHERE is_active = TRUE
+              AND posted_date IS NOT NULL
+              AND posted_date <> ''
+              AND (
+                CASE WHEN posted_date ~ '^\d{4}-\d{2}-\d{2}$'
+                     THEN TO_DATE(posted_date, 'YYYY-MM-DD')
+                     WHEN posted_date ~ '^\d{1,2}/\d{1,2}/\d{4}$'
+                     THEN TO_DATE(posted_date, 'FMMM/FMDD/YYYY')
+                     ELSE NULL
+                END
+              ) < (CURRENT_DATE - INTERVAL '60 days')
+              AND (
+                title ~* '\m20[2-9][0-9]\s*[-–]\s*20[2-9][0-9]\M'
+                OR title ~* '\msy\s*[2-9][0-9]\s*[-–]?\s*[2-9][0-9]\M'
+              )
+              AND (
+                CASE
+                  -- 4-digit form: extract first year, compare to current SY start
+                  WHEN title ~* '\m20[2-9][0-9]\s*[-–]\s*20[2-9][0-9]\M' THEN
+                    SUBSTRING(title FROM '\m(20[2-9][0-9])\s*[-–]\s*20[2-9][0-9]\M')::int
+                  -- 2-digit form: SY26-27 → 2026
+                  WHEN title ~* '\msy\s*([2-9][0-9])\s*[-–]?\s*[2-9][0-9]\M' THEN
+                    2000 + SUBSTRING(title FROM '\msy\s*([2-9][0-9])\s*[-–]?\s*[2-9][0-9]\M')::int
+                END
+              ) > (
+                -- Current SY start: Aug-Dec → this year, Jan-Jul → last year
+                CASE WHEN EXTRACT(MONTH FROM CURRENT_DATE) >= 8
+                     THEN EXTRACT(YEAR FROM CURRENT_DATE)::int
+                     ELSE EXTRACT(YEAR FROM CURRENT_DATE)::int - 1
+                END
+              )
+        """)
+        if cur.rowcount:
+            logger.info(
+                "Deactivated %d stale future-SY job(s) (posted >60d ago, SY hasn't started).",
+                cur.rowcount,
+            )
+
         # Recategorize misclassified jobs
         for new_cat, pat, old_cat in [
             ("early_childhood", "%early childhood%", "senior_admin"),

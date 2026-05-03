@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from functools import lru_cache
 
 
@@ -392,6 +393,75 @@ def _compile_exclusion(term: str) -> "re.Pattern[str]":
     if term[-1].isalnum():
         parts.append(r"\b")
     return re.compile("".join(parts))
+
+
+# School-year pattern detection — used to filter stale "next year" listings.
+#
+# Variants seen in production titles:
+#   "2026-2027 SY"           → start_year=2026
+#   "2026-2027 School Year"  → start_year=2026
+#   "2026 - 2027"            → start_year=2026
+#   "School Year 2026-2027"  → start_year=2026
+#   "School Year 2026 - 2027"→ start_year=2026
+#   "SY26-27"                → start_year=2026
+#   "SY2627"                 → start_year=2026
+#   "(SY26-27)"              → start_year=2026
+#
+# Pattern matches the FIRST four-digit year of the SY range. Two-digit
+# variants (SY26-27) are expanded to 20XX.
+_SY_PATTERNS = (
+    re.compile(r"\b(20\d{2})\s*[-–]\s*20\d{2}\b"),         # 2026-2027 / 2026 – 2027
+    re.compile(r"sy\s*(\d{2})\s*[-–]?\s*\d{2}\b"),          # SY26-27 / SY2627 / SY 26-27
+    # Space-separated form is only safe in "school year YYYY YYYY" context —
+    # bare "2026 2027" elsewhere could be totally unrelated text.
+    re.compile(r"school\s*year\s*(20\d{2})\s+20\d{2}\b"),
+)
+
+
+def _current_school_year_start(today: date | None = None) -> int:
+    """Return the start year of the current US K-12 school year.
+
+    Convention: school year starts ~August. Anything from Jan–Jul
+    belongs to the SY that started the previous calendar year. So
+    today=2026-05-02 → current SY is 2025-2026, start_year=2025.
+    """
+    today = today or date.today()
+    return today.year if today.month >= 8 else today.year - 1
+
+
+def is_future_school_year(title: str, today: date | None = None) -> bool:
+    """True if the title references a school year that hasn't started yet.
+
+    Examples (today = 2026-05-02, current SY start = 2025):
+        "Teacher 2025-2026 SY"            → False (current)
+        "Teacher 2024-2025 SY"            → False (past — descriptive only)
+        "Teacher 2026-2027 SY"            → True  (future)
+        "Teacher (SY26-27)"               → True
+        "Teacher School Year 2026 - 2027" → True
+        "Math Teacher"                    → False (no SY token)
+
+    Used in two places:
+        1. Orchestrator categorization pipeline — stale future-SY listings
+           (>60 days old) are deactivated on insert.
+        2. Startup migration — sweep currently-active rows that match.
+    """
+    if not title:
+        return False
+    title_lower = title.lower()
+    current_start = _current_school_year_start(today)
+
+    for pat in _SY_PATTERNS:
+        for m in pat.finditer(title_lower):
+            year_str = m.group(1)
+            if len(year_str) == 2:
+                start_year = 2000 + int(year_str)
+            else:
+                start_year = int(year_str)
+            # Guardrail: ignore plausible-but-out-of-band years (e.g. UUID
+            # fragments that look like 1999-2000). Stick to 2000–2099.
+            if 2000 <= start_year <= 2099 and start_year > current_start:
+                return True
+    return False
 
 
 def get_exclusion_reason(

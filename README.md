@@ -1,6 +1,6 @@
 # OneBoard K12
 
-Colorado-Front-Range K-12 salary intelligence and job board. Tracks 50+ Colorado districts (with partial coverage in Boston Metro and Chicago Suburbs); the salary calculator covers ~24 Colorado districts and is expanding. Features include salary comparison, email alerts, and multi-platform ATS integration.
+Colorado-Front-Range K-12 salary intelligence and job board. Tracks 50+ Colorado districts; the salary calculator covers ~24 Colorado districts and is expanding. Features include salary comparison, email alerts, and multi-platform ATS integration.
 
 **Production**: [oneboardk12.com](https://oneboardk12.com)
 

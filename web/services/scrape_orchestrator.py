@@ -1080,7 +1080,10 @@ class ScrapeOrchestrator:
             matches_any_title,
             matches_any_title_with_attribution,
             get_exclusion_reason,
+            is_future_school_year,
         )
+        from utils.dates import parse_posted_date
+        from datetime import datetime, timezone
 
         matched: List[Any] = []
         local_excluded: List[Tuple[str, str, str]] = []
@@ -1103,9 +1106,27 @@ class ScrapeOrchestrator:
             logger.warning("Categorization cache lookup failed: %s", exc)
             cache = {}
 
+        # Stale future-SY filter: a job posted >60d ago that references a
+        # future school year is a phantom "next year" pool that's been on
+        # the board past its useful window. Skip on insert AND mark inactive.
+        # Idempotent — runs every scrape, costs nothing for current listings.
+        _NOW = datetime.now(timezone.utc)
+        _STALE_FUTURE_SY_DAYS = 60
+
         for listing in listings:
             listing.title = self._clean_title(listing.title)
             title_lower = listing.title.lower()
+
+            # Future-SY staleness check (runs BEFORE exclusion regex so
+            # admin debug records the right reason).
+            if is_future_school_year(listing.title):
+                posted = parse_posted_date(listing.posted_date or "")
+                age_days = (_NOW - posted).days if posted else 9999
+                if age_days >= _STALE_FUTURE_SY_DAYS:
+                    local_excluded.append(
+                        (listing.title, district_name, "stale future school year")
+                    )
+                    continue
 
             reason = get_exclusion_reason(
                 listing.title, title_patterns, listing.location or "",

@@ -667,8 +667,6 @@ var REGION_STATE = {
   'Southern Colorado': 'Colorado',
   'Central Mountains': 'Colorado',
   'Southwest': 'Colorado',
-  'Chicago Suburbs': 'Illinois',
-  'Boston Metro': 'Massachusetts',
 };
 
 function renderDistrictChips() {

@@ -85,60 +85,70 @@ districts:
     notes: Frontline/AppliTrack (slug sheridan)
   New Trier HSD 203:
     region: Chicago Suburbs
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Winnetka, IL
     url: https://jobs.redroverk12.com/org/newtrierjobs
     scraper: redrover
     notes: RedRover K12 SPA - requires Playwright
   Township HSD 113:
     region: Chicago Suburbs
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Highland Park, IL
     url: https://jobs.redroverk12.com/org/3181
     scraper: redrover
     notes: RedRover K12 SPA - requires Playwright
   Township HSD 214:
     region: Chicago Suburbs
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Arlington Heights, IL
     url: https://www.applitrack.com/d214/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug d214)
   Community HSD 128:
     region: Chicago Suburbs
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Libertyville, IL
     url: https://d128.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
   Glenbrook HSD 225:
     region: Chicago Suburbs
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Glenview, IL
     url: https://www.applitrack.com/d225/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug d225)
   Evanston Township HSD 202:
     region: Chicago Suburbs
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Evanston, IL
     url: https://www.applitrack.com/d202/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug d202)
   Stevenson HSD 125:
     region: Chicago Suburbs
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Lincolnshire, IL
     url: https://jobs.redroverk12.com/org/2408
     scraper: redrover
     notes: RedRover K12 SPA - requires Playwright
   Niles Township HSD 219:
     region: Chicago Suburbs
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Skokie, IL
     url: https://www.applitrack.com/d219/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug d219)
   Maine Township HSD 207:
     region: Chicago Suburbs
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Park Ridge, IL
     url: https://www.generalasp.com/D207/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack on generalasp.com (slug D207)
   Suburban Cook County:
     region: Chicago Suburbs
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Chicago Suburbs, IL
     url: https://phl.applitrack.com/scook/onlineapp/
     scraper: applitrack
@@ -152,24 +162,28 @@ districts:
     notes: Career page is down (404)
   Boston Public Schools:
     region: Boston Metro
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Boston, MA
     url: https://bostonpublicschools.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
   Cambridge Public Schools:
     region: Boston Metro
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Cambridge, MA
     url: https://cpsd.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
   Somerville Public Schools:
     region: Boston Metro
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Somerville, MA
     url: https://somerville.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
   Newton Public Schools:
     region: Boston Metro
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Newton, MA
     url: https://newtonma.schoolspring.com/
     scraper: schoolspring
@@ -183,36 +197,42 @@ districts:
     notes: Frontline/AppliTrack (slug qps)
   Arlington Public Schools:
     region: Boston Metro
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Arlington, MA
     url: https://arlington.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
   Chelsea Public Schools:
     region: Boston Metro
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Chelsea, MA
     url: https://chelseaschools.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
   Everett Public Schools:
     region: Boston Metro
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Everett, MA
     url: https://everett.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
   Malden Public Schools:
     region: Boston Metro
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Malden, MA
     url: https://maldenps.schoolspring.com/
     scraper: schoolspring
     notes: SchoolSpring (PowerSchool) - REST API
   Medford Public Schools:
     region: Boston Metro
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Medford, MA
     url: https://www.applitrack.com/MedfordPS/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug MedfordPS)
   Revere Public Schools:
     region: Boston Metro
+    active: false  # Strategic narrow 2026-05-02 — Colorado-only focus.
     city_state: Revere, MA
     url: https://www.applitrack.com/revere/onlineapp/
     scraper: applitrack
