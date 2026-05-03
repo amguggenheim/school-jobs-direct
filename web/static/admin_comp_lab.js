@@ -1,14 +1,72 @@
 // Comp Lab — admin frontend module.
 //
 // Renders into a container element, fetches /api/admin/comp-lab/analyses for
-// the dropdown, and on Run POSTs to /api/admin/comp-lab/run, injecting the
-// returned memo HTML.
+// metadata, and on Run POSTs to /api/admin/comp-lab/run-multi, injecting each
+// returned memo HTML in order.
 //
 // Exposes:
 //   window.renderCompLab(containerEl) — initialize the panel inside containerEl
 
 (function () {
   'use strict';
+
+  const MAX_ANALYSES = 5;
+  const MAX_PEERS = 25;
+
+  // Hardcoded fallback region map. Used only if backend meta.regions is
+  // absent. Districts not in this map land in "Other".
+  const FALLBACK_REGION_MAP = {
+    'Denver Metro': [
+      'Adams 12 Five Star Schools', 'Adams County School District 14',
+      'Aurora Public Schools', 'Boulder Valley School District', 'Boulder Valley SD',
+      'Brighton 27J Schools', 'Cherry Creek School District', 'Cherry Creek Schools',
+      'Denver Public Schools', 'Douglas County School District', 'Douglas County SD',
+      'Englewood Schools', 'Jefferson County Public Schools', 'Jeffco Public Schools',
+      'Littleton Public Schools', 'Mapleton Public Schools',
+      'Sheridan School District', 'Sheridan SD', 'St. Vrain Valley Schools',
+      'St. Vrain Valley School District', 'Westminster Public Schools',
+    ],
+    'Pikes Peak': [
+      'Academy School District 20', 'Cheyenne Mountain School District 12',
+      'Colorado Springs School District 11', 'Falcon School District 49',
+      'Fountain-Fort Carson School District 8', 'Harrison School District 2',
+      'Lewis-Palmer School District 38', 'Manitou Springs School District 14',
+      'Widefield School District 3',
+    ],
+    'Northern Colorado': [
+      'Greeley-Evans School District 6', 'Poudre School District',
+      'Thompson School District', 'Weld RE-4', 'Weld RE-5J',
+      'Eaton RE-2', 'Windsor RE-4',
+    ],
+    'Western Slope': [
+      'Mesa County Valley School District 51', 'Garfield Re-2',
+      'Roaring Fork School District', 'Aspen School District',
+      'Eagle County School District', 'Summit School District',
+      'Steamboat Springs School District',
+    ],
+    'Southern Colorado': [
+      'Pueblo School District 60', 'Pueblo County School District 70',
+      'Canon City Schools', 'Florence-Penrose School District',
+    ],
+    'Central Mountains': [
+      'Park County RE-2', 'Lake County School District',
+      'Salida School District', 'Buena Vista School District',
+      'Gunnison Watershed School District',
+    ],
+    'Southwest': [
+      'Durango School District 9-R', 'Bayfield School District',
+      'Ignacio School District', 'Cortez Re-1', 'Mancos School District',
+    ],
+    'Boston Metro': [
+      'Boston Public Schools', 'Cambridge Public Schools',
+      'Newton Public Schools', 'Brookline Public Schools',
+      'Somerville Public Schools', 'Quincy Public Schools',
+    ],
+    'Chicago Suburbs': [
+      'Chicago Public Schools', 'Evanston/Skokie School District 65',
+      'Oak Park Elementary School District 97', 'New Trier Township High School District 203',
+    ],
+  };
 
   function _getKey() {
     // admin_core.js stores the admin key in sessionStorage under 'adminKey'
@@ -69,6 +127,45 @@
     }
   }
 
+  // Build a region → [districts] map. Prefer meta.regions if backend supplies
+  // it. Otherwise fall back: bucket every known district by FALLBACK_REGION_MAP,
+  // then any leftover districts go to "Other".
+  function _buildRegionMap(meta, allDistricts) {
+    if (meta && meta.regions && typeof meta.regions === 'object') {
+      // Trust the backend.
+      const out = {};
+      for (const [region, districts] of Object.entries(meta.regions)) {
+        if (Array.isArray(districts) && districts.length) {
+          out[region] = districts.slice().sort();
+        }
+      }
+      if (Object.keys(out).length) return out;
+    }
+    // Fallback. Build reverse lookup from FALLBACK_REGION_MAP.
+    const reverse = new Map();
+    for (const [region, dists] of Object.entries(FALLBACK_REGION_MAP)) {
+      for (const d of dists) reverse.set(d, region);
+    }
+    const out = {};
+    const universe = (allDistricts && allDistricts.length)
+      ? allDistricts
+      : (function () {
+          // Last-resort: union of peer_groups districts.
+          const s = new Set();
+          for (const pg of (meta && meta.peer_groups) || []) {
+            for (const d of pg.districts || []) s.add(d);
+          }
+          return Array.from(s);
+        })();
+    for (const d of universe) {
+      const r = reverse.get(d) || 'Other';
+      if (!out[r]) out[r] = [];
+      out[r].push(d);
+    }
+    for (const r of Object.keys(out)) out[r].sort();
+    return out;
+  }
+
   function _buildSkeleton(container) {
     container.innerHTML = `
       <div style="max-width:1000px;">
@@ -84,62 +181,104 @@
           .cl-pill.active { background:#3a5a78; border-color:#3a5a78; color:#fff; }
           .cl-pill.active.gold { background:#c19a3a; border-color:#c19a3a; color:#2a241e; }
           .cl-pill .count { opacity:0.7; margin-left:6px; font-size:10px; }
-          .cl-input { width:100%; padding:7px 10px; font-size:12px; border:1px solid #d6cbbf; border-radius:6px; background:#fff; }
-          .cl-row { display:grid; grid-template-columns:2fr 1fr; gap:14px; margin-bottom:14px; }
-          @media (max-width:720px) { .cl-row { grid-template-columns:1fr; } }
+          .cl-input { width:100%; padding:7px 10px; font-size:12px; border:1px solid #d6cbbf; border-radius:6px; background:#fff; box-sizing:border-box; }
+          .cl-row { display:grid; grid-template-columns:2fr 1fr 1fr; gap:14px; margin-bottom:14px; }
+          .cl-row-3 { display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:14px; margin-bottom:14px; }
+          @media (max-width:720px) { .cl-row { grid-template-columns:1fr; } .cl-row-3 { grid-template-columns:1fr 1fr; } }
+
+          /* Accordion (analyses + peer regions). */
+          .cl-acc { border:1px solid #d6cbbf; border-radius:6px; background:#fff; overflow:hidden; }
+          .cl-acc-head { display:flex; align-items:center; justify-content:space-between; padding:9px 12px; cursor:pointer; user-select:none; background:#f5efe6; font-weight:600; font-size:12px; color:#3a5a78; border-bottom:1px solid transparent; transition:background 0.12s; }
+          .cl-acc-head:hover { background:#ece4d4; }
+          .cl-acc.open .cl-acc-head { border-bottom-color:#d6cbbf; }
+          .cl-acc-caret { font-size:10px; opacity:0.6; transition:transform 0.15s; }
+          .cl-acc.open .cl-acc-caret { transform:rotate(90deg); }
+          .cl-acc-body { display:none; padding:8px 10px; max-height:280px; overflow-y:auto; }
+          .cl-acc.open .cl-acc-body { display:block; }
+          .cl-checklist { list-style:none; margin:0; padding:0; }
+          .cl-checklist li { display:flex; align-items:flex-start; gap:8px; padding:5px 4px; border-radius:4px; }
+          .cl-checklist li:hover { background:#faf6ee; }
+          .cl-checklist label { display:flex; align-items:flex-start; gap:8px; cursor:pointer; font-size:12px; color:#44403c; line-height:1.35; flex:1; }
+          .cl-checklist label.disabled { opacity:0.45; cursor:not-allowed; }
+          .cl-checklist .cl-cb-text { flex:1; }
+          .cl-checklist .cl-cb-desc { display:block; font-size:11px; color:#8c7a64; font-style:italic; margin-top:1px; line-height:1.35; }
+          .cl-checklist input[type=checkbox] { margin-top:2px; flex-shrink:0; }
+
+          /* Region accordion specifics. */
+          .cl-region-list { display:flex; flex-direction:column; gap:6px; }
+          .cl-region-head { display:flex; align-items:center; justify-content:space-between; padding:8px 11px; background:#f5efe6; cursor:pointer; user-select:none; border:1px solid #d6cbbf; border-radius:5px; font-size:12px; color:#3a5a78; font-weight:600; }
+          .cl-region-head:hover { background:#ece4d4; }
+          .cl-region.open .cl-region-head { border-bottom-left-radius:0; border-bottom-right-radius:0; }
+          .cl-region-meta { display:flex; align-items:center; gap:10px; }
+          .cl-region-meta .count { font-size:11px; color:#8c7a64; font-weight:400; }
+          .cl-region-body { display:none; padding:6px 10px 8px; border:1px solid #d6cbbf; border-top:none; border-bottom-left-radius:5px; border-bottom-right-radius:5px; background:#fff; max-height:240px; overflow-y:auto; }
+          .cl-region.open .cl-region-body { display:block; }
+          .cl-region-all { font-size:11px; color:#8c7a64; cursor:pointer; user-select:none; padding:2px 6px; border-radius:3px; }
+          .cl-region-all:hover { background:rgba(58,90,120,0.08); color:#3a5a78; }
         </style>
         <div class="cl-form">
           <h3>Comp Lab</h3>
-          <p class="sub">Click pills to choose. Output is a 1-page memo with HR/comp or union framing — same numbers, different framing.</p>
+          <p class="sub">Pick up to 5 analyses, a focal district, peers, and ranges. Output is a memo per analysis with HR/comp or union framing — same numbers, different framing.</p>
 
           <div class="cl-section">
-            <span class="label">Analysis</span>
-            <div id="cl-analysis-pills" class="cl-pills"></div>
-            <p id="cl-analysis-desc" style="margin:6px 0 0;font-size:11px;color:#a89880;line-height:1.4;font-style:italic;"></p>
+            <span class="label" id="cl-analysis-label">Analyses (0 selected)</span>
+            <div id="cl-analysis-acc" class="cl-acc"></div>
           </div>
 
           <div class="cl-row">
-            <div class="cl-section" style="margin-bottom:0;">
-              <span class="label">District</span>
+            <div class="cl-section" style="margin-bottom:0;position:relative;">
+              <span class="label">Focal district</span>
               <input type="text" id="cl-district-input" class="cl-input" placeholder="Type to search districts…" autocomplete="off">
               <div id="cl-district-suggest" style="position:absolute;background:#fff;border:1px solid #d6cbbf;border-radius:4px;max-height:240px;overflow-y:auto;font-size:12px;z-index:20;display:none;box-shadow:0 4px 12px rgba(0,0,0,0.08);"></div>
               <div id="cl-district-chip" style="margin-top:6px;display:none;"></div>
             </div>
             <div class="cl-section" style="margin-bottom:0;">
-              <span class="label">Sample experience (years)</span>
-              <input type="number" id="cl-exp" value="5" min="0" max="40" class="cl-input">
+              <span class="label">Sample exp start</span>
+              <input type="number" id="cl-exp-start" value="5" min="0" max="40" class="cl-input">
+            </div>
+            <div class="cl-section" style="margin-bottom:0;">
+              <span class="label">Sample exp end</span>
+              <input type="number" id="cl-exp-end" value="5" min="0" max="40" class="cl-input">
             </div>
           </div>
 
           <div class="cl-section">
-            <span class="label">Peer set</span>
-            <div id="cl-peer-pills" class="cl-pills"></div>
-            <div id="cl-custom-wrap" style="display:none;margin-top:10px;padding:10px;background:#fff;border:1px solid #d6cbbf;border-radius:6px;position:relative;">
-              <div id="cl-chips" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;min-height:24px;"></div>
-              <input type="text" id="cl-chip-input" placeholder="Type a district name to add…" autocomplete="off" class="cl-input">
-              <div id="cl-chip-suggest" style="position:absolute;background:#fff;border:1px solid #d6cbbf;border-radius:4px;max-height:200px;overflow-y:auto;font-size:12px;z-index:15;display:none;box-shadow:0 4px 12px rgba(0,0,0,0.08);"></div>
-            </div>
+            <span class="label">Peer set <span id="cl-peer-status" style="color:#8c7a64;font-weight:400;text-transform:none;letter-spacing:0;margin-left:6px;">— 0 districts selected</span></span>
+            <div id="cl-region-acc" class="cl-region-list"></div>
           </div>
 
           <div class="cl-section">
             <span class="label">Lane (click to multi-select)</span>
             <div id="cl-lane-pills" class="cl-pills"></div>
           </div>
+
+          <div class="cl-row" style="grid-template-columns:1fr 1fr 1fr;">
+            <div class="cl-section" style="margin-bottom:0;">
+              <span class="label">Year start</span>
+              <input type="text" id="cl-year-start" placeholder="2024-2025" class="cl-input">
+            </div>
+            <div class="cl-section" style="margin-bottom:0;">
+              <span class="label">Year end</span>
+              <input type="text" id="cl-year-end" placeholder="(blank = single year)" class="cl-input">
+            </div>
+            <div class="cl-section" style="margin-bottom:0;">
+              <span class="label">View</span>
+              <div style="padding:7px 0;">
+                <label style="font-size:12px;cursor:pointer;margin-right:10px;">
+                  <input type="radio" name="cl-view" value="district" checked> HR / Comp
+                </label>
+                <label style="font-size:12px;cursor:pointer;">
+                  <input type="radio" name="cl-view" value="union"> Union
+                </label>
+              </div>
+            </div>
+          </div>
+
           <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;">
-            <div>
-              <span style="font-size:11px;font-weight:600;color:#44403c;margin-right:8px;">View:</span>
-              <label style="font-size:12px;cursor:pointer;margin-right:10px;">
-                <input type="radio" name="cl-view" value="district" checked> HR / Comp
-              </label>
-              <label style="font-size:12px;cursor:pointer;">
-                <input type="radio" name="cl-view" value="union"> Union / Member
-              </label>
-            </div>
-            <div>
-              <label style="font-size:11px;font-weight:600;color:#44403c;margin-right:6px;">School year (optional):</label>
-              <input type="text" id="cl-year" placeholder="2024-2025" style="padding:6px;font-size:12px;border:1px solid #d6cbbf;border-radius:4px;width:120px;">
-            </div>
-            <button id="cl-run" style="padding:8px 18px;background:#3a5a78;color:white;border:none;border-radius:6px;font-weight:600;font-size:13px;cursor:pointer;">Run Analysis</button>
+            <label style="font-size:12px;color:#44403c;cursor:pointer;">
+              <input type="checkbox" id="cl-real-wage"> Real wage (CPI-adjusted)
+            </label>
+            <button id="cl-run" style="padding:8px 18px;background:#3a5a78;color:white;border:none;border-radius:6px;font-weight:600;font-size:13px;cursor:pointer;margin-left:auto;">Run Analysis</button>
           </div>
         </div>
         <div id="cl-status" style="font-size:12px;color:#8c7a64;margin-bottom:10px;"></div>
@@ -148,52 +287,193 @@
     `;
   }
 
-  // Pill state: track current selection on dataset attributes
-  // for analysis/peer-set (single-select) and lane (multi-select).
+  // -------- Analyses (multi-select accordion + checkboxes, max 5) --------
+
   function _populateAnalyses(container, analyses) {
-    const wrap = container.querySelector('#cl-analysis-pills');
-    const desc = container.querySelector('#cl-analysis-desc');
-    wrap.innerHTML = analyses.map((a, i) =>
-      `<span class="cl-pill${i === 0 ? ' active' : ''}" data-id="${_esc(a.id)}">${_esc(a.label)}</span>`
-    ).join('');
-    wrap.dataset.value = analyses[0] ? analyses[0].id : '';
-    function _updateDesc() {
-      const cur = analyses.find(a => a.id === wrap.dataset.value);
-      desc.textContent = cur ? cur.description : '';
+    const acc = container.querySelector('#cl-analysis-acc');
+    const labelEl = container.querySelector('#cl-analysis-label');
+
+    if (!analyses.length) {
+      acc.innerHTML = '<div style="padding:12px;font-size:12px;color:#a83737;">No analyses available.</div>';
+      acc.dataset.value = '[]';
+      return;
     }
-    wrap.querySelectorAll('.cl-pill').forEach(el => {
-      el.addEventListener('click', () => {
-        wrap.querySelectorAll('.cl-pill').forEach(p => p.classList.remove('active'));
-        el.classList.add('active');
-        wrap.dataset.value = el.dataset.id;
-        _updateDesc();
+
+    // Default: first analysis selected.
+    const initial = [analyses[0].id];
+
+    acc.innerHTML = `
+      <div class="cl-acc-head">
+        <span id="cl-analysis-head-label">Analyses (1 selected)</span>
+        <span class="cl-acc-caret">▶</span>
+      </div>
+      <div class="cl-acc-body">
+        <ul class="cl-checklist">
+          ${analyses.map((a) => `
+            <li>
+              <label data-id="${_esc(a.id)}">
+                <input type="checkbox" value="${_esc(a.id)}"${a.id === analyses[0].id ? ' checked' : ''}>
+                <span class="cl-cb-text">
+                  <strong>${_esc(a.label)}</strong>
+                  ${a.description ? `<span class="cl-cb-desc">${_esc(a.description)}</span>` : ''}
+                </span>
+              </label>
+            </li>
+          `).join('')}
+        </ul>
+      </div>
+    `;
+
+    acc.dataset.value = JSON.stringify(initial);
+
+    // Header click toggles open/closed.
+    const head = acc.querySelector('.cl-acc-head');
+    head.addEventListener('click', () => acc.classList.toggle('open'));
+
+    function _refreshState() {
+      const checked = Array.from(acc.querySelectorAll('input[type=checkbox]:checked'));
+      const ids = checked.map(c => c.value);
+
+      // Enforce min 1: if zero selected, recheck the first.
+      if (ids.length === 0) {
+        const firstCb = acc.querySelector('input[type=checkbox]');
+        if (firstCb) {
+          firstCb.checked = true;
+          ids.push(firstCb.value);
+        }
+      }
+
+      // Enforce max 5: disable unchecked when at cap.
+      const atCap = ids.length >= MAX_ANALYSES;
+      acc.querySelectorAll('input[type=checkbox]').forEach(cb => {
+        const lbl = cb.closest('label');
+        if (!cb.checked && atCap) {
+          cb.disabled = true;
+          if (lbl) {
+            lbl.classList.add('disabled');
+            lbl.title = 'max 5 analyses per memo';
+          }
+        } else {
+          cb.disabled = false;
+          if (lbl) {
+            lbl.classList.remove('disabled');
+            lbl.removeAttribute('title');
+          }
+        }
       });
+
+      acc.dataset.value = JSON.stringify(ids);
+      const txt = `Analyses (${ids.length} selected)`;
+      labelEl.textContent = txt;
+      const headLbl = acc.querySelector('#cl-analysis-head-label');
+      if (headLbl) headLbl.textContent = txt;
+    }
+
+    acc.querySelectorAll('input[type=checkbox]').forEach(cb => {
+      cb.addEventListener('change', _refreshState);
     });
-    _updateDesc();
+
+    _refreshState();
   }
 
-  function _populatePeerSets(container, peerGroups) {
-    const wrap = container.querySelector('#cl-peer-pills');
-    const cwrap = container.querySelector('#cl-custom-wrap');
-    const items = peerGroups.map(p =>
-      `<span class="cl-pill" data-id="${_esc(p.id)}">${_esc(p.label)}<span class="count">${p.districts.length}</span></span>`
-    );
-    items.push(`<span class="cl-pill gold" data-id="custom">Custom — pick districts</span>`);
-    // Default-active first named group.
-    wrap.innerHTML = items.join('');
-    const first = wrap.querySelector('.cl-pill');
-    if (first) {
-      first.classList.add('active');
-      wrap.dataset.value = first.dataset.id;
+  // -------- Peer set: region-grouped accordion w/ checkboxes --------
+
+  function _populatePeerRegions(container, regionMap) {
+    const wrap = container.querySelector('#cl-region-acc');
+    const status = container.querySelector('#cl-peer-status');
+
+    const regionNames = Object.keys(regionMap).sort((a, b) => {
+      // Stable natural order; "Other" always last.
+      if (a === 'Other') return 1;
+      if (b === 'Other') return -1;
+      return a.localeCompare(b);
+    });
+
+    if (!regionNames.length) {
+      wrap.innerHTML = '<div style="padding:12px;font-size:12px;color:#a83737;border:1px solid #d6cbbf;border-radius:5px;background:#fff;">No districts available to pick.</div>';
+      wrap.dataset.value = '[]';
+      return;
     }
-    wrap.querySelectorAll('.cl-pill').forEach(el => {
-      el.addEventListener('click', () => {
-        wrap.querySelectorAll('.cl-pill').forEach(p => p.classList.remove('active'));
-        el.classList.add('active');
-        wrap.dataset.value = el.dataset.id;
-        cwrap.style.display = el.dataset.id === 'custom' ? 'block' : 'none';
+
+    wrap.innerHTML = regionNames.map((region) => {
+      const dists = regionMap[region] || [];
+      return `
+        <div class="cl-region" data-region="${_esc(region)}">
+          <div class="cl-region-head">
+            <span>${_esc(region)} <span class="count">(${dists.length})</span></span>
+            <span class="cl-region-meta">
+              <span class="cl-region-all" data-action="select-all">select all</span>
+              <span class="cl-acc-caret">▶</span>
+            </span>
+          </div>
+          <div class="cl-region-body">
+            <ul class="cl-checklist">
+              ${dists.map(d => `
+                <li>
+                  <label>
+                    <input type="checkbox" value="${_esc(d)}">
+                    <span class="cl-cb-text">${_esc(d)}</span>
+                  </label>
+                </li>
+              `).join('')}
+            </ul>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    wrap.dataset.value = '[]';
+
+    function _refreshStatus() {
+      const all = Array.from(wrap.querySelectorAll('input[type=checkbox]:checked')).map(c => c.value);
+      // Dedupe (defensive, no real dupes expected).
+      const uniq = Array.from(new Set(all));
+      wrap.dataset.value = JSON.stringify(uniq);
+      const n = uniq.length;
+      status.textContent = `— ${n} district${n === 1 ? '' : 's'} selected${n > MAX_PEERS ? ` (max ${MAX_PEERS})` : ''}`;
+      status.style.color = n > MAX_PEERS ? '#a83737' : '#8c7a64';
+
+      // Update each region's "select all" toggle text.
+      wrap.querySelectorAll('.cl-region').forEach(reg => {
+        const cbs = reg.querySelectorAll('input[type=checkbox]');
+        const checkedCbs = reg.querySelectorAll('input[type=checkbox]:checked');
+        const toggle = reg.querySelector('[data-action="select-all"]');
+        if (!toggle) return;
+        if (cbs.length && checkedCbs.length === cbs.length) {
+          toggle.textContent = 'clear all';
+        } else {
+          toggle.textContent = 'select all';
+        }
+      });
+    }
+
+    // Wire up region accordion + select-all + checkbox events.
+    wrap.querySelectorAll('.cl-region').forEach(reg => {
+      const head = reg.querySelector('.cl-region-head');
+      const toggle = reg.querySelector('[data-action="select-all"]');
+
+      head.addEventListener('click', (ev) => {
+        // Don't toggle accordion when clicking the "select all" link.
+        if (ev.target.closest('[data-action="select-all"]')) return;
+        reg.classList.toggle('open');
+      });
+
+      if (toggle) {
+        toggle.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const cbs = reg.querySelectorAll('input[type=checkbox]');
+          const allChecked = Array.from(cbs).every(cb => cb.checked);
+          cbs.forEach(cb => { cb.checked = !allChecked; });
+          _refreshStatus();
+        });
+      }
+
+      reg.querySelectorAll('input[type=checkbox]').forEach(cb => {
+        cb.addEventListener('change', _refreshStatus);
       });
     });
+
+    _refreshStatus();
   }
 
   function _populateLanes(container) {
@@ -220,67 +500,6 @@
     });
   }
 
-  // Custom-peer chip picker. Stores selected districts on the wrap element's
-  // dataset.chips as JSON array. Backend accepts up to 25 districts.
-  function _wireChipPicker(container) {
-    const wrap = container.querySelector('#cl-custom-wrap');
-    const chipsEl = container.querySelector('#cl-chips');
-    const input = container.querySelector('#cl-chip-input');
-    const suggest = container.querySelector('#cl-chip-suggest');
-    if (!wrap) return;
-
-    let chips = [];
-
-    function _renderChips() {
-      chipsEl.innerHTML = chips.map((d, i) =>
-        `<span class="cl-chip" data-i="${i}" style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;background:#3a5a78;color:#fff;border-radius:12px;font-size:11px;">
-           ${_esc(d)}
-           <span data-x="${i}" style="cursor:pointer;font-weight:bold;">×</span>
-         </span>`
-      ).join('');
-      chipsEl.querySelectorAll('[data-x]').forEach(el => {
-        el.addEventListener('click', () => {
-          chips.splice(parseInt(el.dataset.x, 10), 1);
-          _renderChips();
-        });
-      });
-      wrap.dataset.chips = JSON.stringify(chips);
-    }
-
-    function _showSuggestions(q) {
-      const lower = q.toLowerCase().trim();
-      if (!lower) { suggest.style.display = 'none'; return; }
-      const matches = (_districtCache || [])
-        .filter(d => d.toLowerCase().includes(lower) && !chips.includes(d))
-        .slice(0, 8);
-      if (!matches.length) { suggest.style.display = 'none'; return; }
-      suggest.innerHTML = matches.map(m =>
-        `<div data-d="${_esc(m)}" style="padding:6px 10px;cursor:pointer;border-bottom:1px solid #f0eae2;">${_esc(m)}</div>`
-      ).join('');
-      // Position suggestions under the input
-      const r = input.getBoundingClientRect();
-      const wr = wrap.getBoundingClientRect();
-      suggest.style.left = (r.left - wr.left) + 'px';
-      suggest.style.top = (r.bottom - wr.top + 2) + 'px';
-      suggest.style.width = r.width + 'px';
-      suggest.style.display = 'block';
-      suggest.querySelectorAll('[data-d]').forEach(el => {
-        el.addEventListener('mousedown', (ev) => {
-          ev.preventDefault();
-          if (chips.length >= 25) return;
-          chips.push(el.dataset.d);
-          input.value = '';
-          suggest.style.display = 'none';
-          _renderChips();
-        });
-      });
-    }
-
-    input.addEventListener('input', () => _showSuggestions(input.value));
-    input.addEventListener('blur', () => setTimeout(() => { suggest.style.display = 'none'; }, 150));
-    input.addEventListener('focus', () => _showSuggestions(input.value));
-  }
-
   function _populateDistricts(container, names) {
     const input = container.querySelector('#cl-district-input');
     const suggest = container.querySelector('#cl-district-suggest');
@@ -298,7 +517,7 @@
     if (!defaultPick) defaultPick = names[0];
 
     function _selectDistrict(name) {
-      chipWrap.innerHTML = `<span class="cl-pill active" style="cursor:pointer;">${_esc(name)} <span style="margin-left:6px;">×</span></span>`;
+      chipWrap.innerHTML = `<span class="cl-pill active gold" style="cursor:pointer;">${_esc(name)} <span style="margin-left:6px;">×</span></span>`;
       chipWrap.style.display = 'block';
       chipWrap.dataset.value = name;
       input.value = '';
@@ -343,67 +562,129 @@
     _selectDistrict(defaultPick);
   }
 
-  async function _runAnalysis(container) {
+  // -------- Run --------
+
+  function _renderResults(out, results, analyses) {
+    out.innerHTML = '';
+    const labelById = new Map((analyses || []).map(a => [a.id, a.label]));
+    results.forEach((r, i) => {
+      const wrap = document.createElement('div');
+      wrap.style.marginBottom = '24px';
+
+      const aid = r.analysis_id || (r && r.data && r.data.analysis_id) || '';
+      const label = labelById.get(aid) || aid || `Analysis ${i + 1}`;
+
+      // Header bar
+      const header = document.createElement('div');
+      header.style.cssText = 'padding:8px 12px;background:#f5efe6;border:1px solid #d6cbbf;border-bottom:none;border-radius:6px 6px 0 0;font-size:12px;font-weight:600;color:#3a5a78;';
+      header.textContent = `${i + 1}. ${label}`;
+      wrap.appendChild(header);
+
+      const body = document.createElement('div');
+      body.style.cssText = 'border:1px solid #d6cbbf;border-top:none;border-radius:0 0 6px 6px;padding:14px 16px;background:#fff;';
+
+      if (r.error) {
+        body.innerHTML = `<div style="color:#a83737;font-size:13px;"><strong>Failed:</strong> ${_esc(r.error)}</div>`;
+      } else if (r.html) {
+        body.innerHTML = r.html;
+      } else {
+        body.innerHTML = '<div style="color:#8c7a64;font-style:italic;font-size:12px;">(no memo HTML returned)</div>';
+      }
+
+      wrap.appendChild(body);
+      out.appendChild(wrap);
+    });
+  }
+
+  async function _runAnalysis(container, analysesMeta) {
     const status = container.querySelector('#cl-status');
     const out = container.querySelector('#cl-output');
     const btn = container.querySelector('#cl-run');
-    const analysisId = container.querySelector('#cl-analysis-pills').dataset.value || '';
+
+    // Multi-analysis selection.
+    const accAnalysis = container.querySelector('#cl-analysis-acc');
+    let analysisIds = [];
+    try { analysisIds = JSON.parse(accAnalysis.dataset.value || '[]'); } catch (_e) {}
+
     const district = container.querySelector('#cl-district-chip').dataset.value || '';
-    const peerSet = container.querySelector('#cl-peer-pills').dataset.value || '';
-    const exp = parseInt(container.querySelector('#cl-exp').value, 10) || 0;
+
+    // Multi-peer selection from regions.
+    const regionAcc = container.querySelector('#cl-region-acc');
+    let customPeers = [];
+    try { customPeers = JSON.parse(regionAcc.dataset.value || '[]'); } catch (_e) {}
+
+    const expStartRaw = container.querySelector('#cl-exp-start').value.trim();
+    const expEndRaw = container.querySelector('#cl-exp-end').value.trim();
+    const expStart = expStartRaw === '' ? null : parseInt(expStartRaw, 10);
+    const expEnd = expEndRaw === '' ? null : parseInt(expEndRaw, 10);
+
     const lanesArr = JSON.parse(container.querySelector('#cl-lane-pills').dataset.values || '["MA"]');
     const lane = lanesArr.length === 1 ? lanesArr[0] : lanesArr;
-    const year = container.querySelector('#cl-year').value.trim();
-    const view = (container.querySelector('input[name="cl-view"]:checked') || { value: 'district' }).value;
 
-    if (!analysisId || !district) {
-      status.textContent = 'Choose an analysis and district first.';
+    const yearStart = container.querySelector('#cl-year-start').value.trim();
+    const yearEnd = container.querySelector('#cl-year-end').value.trim();
+    const view = (container.querySelector('input[name="cl-view"]:checked') || { value: 'district' }).value;
+    const realWage = container.querySelector('#cl-real-wage').checked;
+
+    if (!analysisIds.length) {
+      status.textContent = 'Pick at least one analysis.';
+      return;
+    }
+    if (analysisIds.length > MAX_ANALYSES) {
+      status.textContent = `Max ${MAX_ANALYSES} analyses per run.`;
+      return;
+    }
+    if (!district) {
+      status.textContent = 'Pick a focal district.';
+      return;
+    }
+    if (!customPeers.length) {
+      status.textContent = 'Pick at least one peer district from the regions.';
+      return;
+    }
+    if (customPeers.length > MAX_PEERS) {
+      status.textContent = `Too many peers (${customPeers.length}); max ${MAX_PEERS}.`;
       return;
     }
 
     btn.disabled = true;
     btn.textContent = 'Running…';
-    status.textContent = 'Running analysis…';
+    status.textContent = `Running ${analysisIds.length} analysis(es)…`;
     out.innerHTML = '';
 
-    try {
-      const body = {
-        analysis_id: analysisId,
-        district: district,
-        peer_set: peerSet,
-        view: view,
-        sample_exp: exp,
-        sample_lane: lane,
-      };
-      if (year) body.year = year;
-      // If custom peer mode, attach the chip-picked districts.
-      if (peerSet === 'custom') {
-        const wrap = container.querySelector('#cl-custom-wrap');
-        let chips = [];
-        try { chips = JSON.parse(wrap.dataset.chips || '[]'); } catch (_e) {}
-        if (!chips.length) {
-          status.textContent = 'Custom peer set requires at least one district. Type and click below to add chips.';
-          btn.disabled = false; btn.textContent = 'Run Analysis';
-          return;
-        }
-        body.peer_districts = chips;
-      }
+    const body = {
+      analysis_ids: analysisIds,
+      district: district,
+      peer_set: 'custom',
+      peer_districts: customPeers,
+      sample_lane: lane,
+      view: view,
+    };
+    if (expStart !== null && !Number.isNaN(expStart)) body.sample_exp_start = expStart;
+    if (expEnd !== null && !Number.isNaN(expEnd)) body.sample_exp_end = expEnd;
+    if (yearStart) body.year_start = yearStart;
+    if (yearEnd) body.year_end = yearEnd;
+    if (realWage) body.real_wage = true;
 
-      const resp = await _fetchJSON('/api/admin/comp-lab/run', {
+    try {
+      const resp = await _fetchJSON('/api/admin/comp-lab/run-multi', {
         method: 'POST', body: JSON.stringify(body),
       });
-      out.innerHTML = resp.html || '';
-      status.textContent = '';
-      if (resp.data && resp.data.data_sufficient === false) {
-        status.textContent = 'Analysis returned with insufficient-data note (see memo below).';
+      const results = (resp && Array.isArray(resp.results)) ? resp.results : [];
+      if (!results.length) {
+        status.textContent = 'No results returned.';
+      } else {
+        _renderResults(out, results, analysesMeta);
+        const okCount = results.filter(r => !r.error).length;
+        const errCount = results.length - okCount;
+        status.textContent = errCount
+          ? `${okCount} succeeded, ${errCount} failed (see inline messages).`
+          : '';
       }
     } catch (err) {
-      // Surface the actual backend error detail rather than a generic message.
-      // err.message is shaped like "500: Comp Lab analysis failed" — augment
-      // with the raw response text if we can.
       let detail = err.message || 'Unknown error';
       if (err.responseBody) detail += ' — ' + err.responseBody;
-      status.innerHTML = `<span style="color:#a83737;font-weight:600;">Error:</span> ${_esc(detail)}<br><small style="color:#8c7a64;">Try refreshing the page or check the analysis params (district + peer set + lane). If this keeps happening, screenshot + log the analysis_id you picked.</small>`;
+      status.innerHTML = `<span style="color:#a83737;font-weight:600;">Error:</span> ${_esc(detail)}<br><small style="color:#8c7a64;">Try refreshing the page or check the analysis params (district + peers + lane). If this keeps happening, screenshot + log the analysis_ids you picked.</small>`;
     } finally {
       btn.disabled = false;
       btn.textContent = 'Run Analysis';
@@ -417,22 +698,26 @@
 
     _buildSkeleton(container);
 
+    let meta = { analyses: [], peer_groups: [] };
     try {
-      const meta = await _fetchJSON('/api/admin/comp-lab/analyses');
-      _populateAnalyses(container, meta.analyses || []);
-      _populatePeerSets(container, meta.peer_groups || []);
+      meta = await _fetchJSON('/api/admin/comp-lab/analyses');
     } catch (err) {
       container.querySelector('#cl-status').textContent = 'Failed to load analyses: ' + err.message;
       return;
     }
 
+    const analyses = meta.analyses || [];
+    _populateAnalyses(container, analyses);
     _populateLanes(container);
 
     const districts = await _loadDistricts();
     _populateDistricts(container, districts);
 
-    _wireChipPicker(container);
-    container.querySelector('#cl-run').addEventListener('click', () => _runAnalysis(container));
+    // Build region map (prefer meta.regions, else fallback grouping).
+    const regionMap = _buildRegionMap(meta, districts);
+    _populatePeerRegions(container, regionMap);
+
+    container.querySelector('#cl-run').addEventListener('click', () => _runAnalysis(container, analyses));
   }
 
   window.renderCompLab = renderCompLab;

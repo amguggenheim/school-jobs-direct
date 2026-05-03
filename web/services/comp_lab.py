@@ -593,6 +593,22 @@ def analysis_peer_comp_at_point(
         f"per teacher per year at this point on the schedule."
     )
 
+    n_below = sum(1 for v in primary_peer_values if v < float(own_salary))
+    n_total = len(primary_peer_values)
+    audit: dict[str, str] = {
+        _fmt_money(own_salary): f"{district} schedule, exp={sample_exp}, lane={primary_lane}, year={school_year}",
+        _fmt_pct(pct): f"{district} ranked above {n_below}/{n_total} peers at exp={sample_exp}/{primary_lane}",
+    }
+    if med is not None:
+        audit[_fmt_money(med)] = f"Median of {n_total} peer salaries at exp={sample_exp}/{primary_lane}"
+    if gap is not None:
+        audit[_fmt_money(abs(gap))] = (
+            f"{district} {_fmt_money(own_salary)} − peer median {_fmt_money(med)}"
+        )
+    # "$0" appears in the union narrative when the district is at-or-above median
+    if not (gap is not None and gap < 0):
+        audit["$0"] = "District at or above peer median — no closing cost at this point"
+
     return {
         "title": "Peer Comp at Sample Point",
         "subtitle": f"{district} vs peers — {lane_label} lane(s), {sample_exp} years experience ({school_year})",
@@ -603,6 +619,7 @@ def analysis_peer_comp_at_point(
         "narrative_district": nar_district,
         "narrative_union": nar_union,
         "footnotes": footnotes or ["No source URLs available for cited districts."],
+        "audit": audit,
         "data_sufficient": True,
         "insufficient_reason": None,
         "coverage": _coverage(len(peers), len(primary_peer_values)),
@@ -769,6 +786,24 @@ def analysis_salary_growth_vs_peers(
     else:
         footnotes.append(fn_line)
 
+    # Narrative cites: own growth %, peer-median growth %, optionally CPI %.
+    # Start/end dollar amounts are in the table only — exclude from audit.
+    audit: dict[str, str] = {
+        _fmt_pct(growth_own): (
+            f"{district} {target_window}-yr CAGR at exp={sample_exp}/{primary_lane}, "
+            f"{start_year} → {end_year}"
+            + (f" minus CPI {_fmt_pct(cpi_rate)}" if (real_wage and cpi_rate is not None) else "")
+        ),
+    }
+    if peer_med is not None:
+        audit[_fmt_pct(peer_med)] = (
+            f"Median of {len(peer_growth)} peer growth rates over the same window"
+        )
+    if real_wage and cpi_rate is not None:
+        audit[_fmt_pct(cpi_rate)] = (
+            f"CPI-U geometric mean over {start_year} → {end_year} (BLS, U.S. city avg)"
+        )
+
     return {
         "title": f"{target_window}-Year Salary Growth vs Peers",
         "subtitle": f"{district} — {primary_lane} lane, {sample_exp} years experience ({start_year} → {end_year}){real_str}",
@@ -785,6 +820,7 @@ def analysis_salary_growth_vs_peers(
         "narrative_district": nar_district,
         "narrative_union": nar_union,
         "footnotes": footnotes,
+        "audit": audit,
         "data_sufficient": True,
         "insufficient_reason": None,
         "coverage": _coverage(len(peers), len(peer_growth)),
@@ -982,6 +1018,16 @@ def analysis_stipend_gap_matrix(
         f"concrete asks for the bargaining table."
     )
 
+    audit: dict[str, str] = {}
+    if sample_min is not None:
+        audit[_fmt_money(sample_min)] = (
+            f"Lowest peer-max stipend across {len(_STIPEND_KEYS)} categories"
+        )
+    if sample_max is not None:
+        audit[_fmt_money(sample_max)] = (
+            f"Highest peer-max stipend across {len(_STIPEND_KEYS)} categories"
+        )
+
     return {
         "title": "Stipend Gap Matrix",
         "subtitle": f"{district} vs peers — {school_year or 'most recent year available'}",
@@ -998,6 +1044,7 @@ def analysis_stipend_gap_matrix(
         "narrative_district": nar_district,
         "narrative_union": nar_union,
         "footnotes": footnotes,
+        "audit": audit,
         "data_sufficient": True,
         "insufficient_reason": None,
         "coverage": _coverage(len(peers), peers_with_data),
@@ -1111,6 +1158,14 @@ def analysis_recruiting_curve_ba0(
         f"This is the number prospective members compare when choosing where to start their career."
     )
 
+    audit: dict[str, str] = {
+        _fmt_money(own): f"{district} entry pay at exp=0, lane={primary_lane}, year={school_year}",
+        _fmt_money(top_val): f"{top_name} entry pay (cohort leader) at exp=0, lane={primary_lane}",
+        _fmt_money(gap_to_top): (
+            f"Gap to top: {top_name} {_fmt_money(top_val)} − {district} {_fmt_money(own)}"
+        ),
+    }
+
     return {
         "title": f"Recruiting Curve ({primary_lane} / Year 0)",
         "subtitle": f"{district} entry pay vs peers ({school_year})",
@@ -1121,6 +1176,7 @@ def analysis_recruiting_curve_ba0(
         "narrative_district": nar_district,
         "narrative_union": nar_union,
         "footnotes": footnotes or ["Source URLs unavailable for cited districts."],
+        "audit": audit,
         "data_sufficient": True,
         "insufficient_reason": None,
         "coverage": _coverage(len(peers), len(valid) - (1 if district in dict(valid) else 0)),
@@ -1313,6 +1369,15 @@ def analysis_top_of_scale(
         f"{_fmt_money(gap)} more. Top-of-scale is where career-long compensation gaps compound."
     )
 
+    lane_suffix = f" on {lanes[0]}" if lanes else ""
+    audit: dict[str, str] = {
+        _fmt_money(own): f"{district} max salary{lane_suffix}, year={school_year}",
+        _fmt_money(top_val): f"{top_name} max salary{lane_suffix} (cohort leader)",
+        _fmt_money(gap): (
+            f"Gap to top: {top_name} {_fmt_money(top_val)} − {district} {_fmt_money(own)}"
+        ),
+    }
+
     return {
         "title": "Top of Scale",
         "subtitle": f"{district} max salary vs peers ({school_year})" + (f" — {'/'.join(lanes)}" if lanes else ""),
@@ -1323,6 +1388,7 @@ def analysis_top_of_scale(
         "narrative_district": nar_district,
         "narrative_union": nar_union,
         "footnotes": footnotes or ["Source URLs unavailable for cited districts."],
+        "audit": audit,
         "data_sufficient": True,
         "insufficient_reason": None,
         "coverage": coverage,
@@ -1459,6 +1525,15 @@ def analysis_lane_premium(
     )
 
     valid_count = sum(1 for d, v in prems[primary_lane].items() if v is not None and d != district)
+    audit: dict[str, str] = {
+        _fmt_money(own_prem): (
+            f"{district} {primary_lane} premium = {_fmt_money(own_up)} − BA {_fmt_money(own_ba)} at exp=10"
+        ),
+    }
+    if peer_med is not None:
+        audit[_fmt_money(peer_med)] = (
+            f"Median {primary_lane}−BA premium across {valid_count} peer(s) at exp=10"
+        )
     return {
         "title": f"Lane Premium ({primary_lane} − BA at exp=10)",
         "subtitle": f"{district} reward-for-degree vs peers ({school_year})",
@@ -1469,6 +1544,7 @@ def analysis_lane_premium(
         "narrative_district": nar_district,
         "narrative_union": nar_union,
         "footnotes": footnotes or ["Source URLs unavailable for cited districts."],
+        "audit": audit,
         "data_sufficient": True,
         "insufficient_reason": None,
         "coverage": _coverage(len(peers), valid_count),
@@ -1562,6 +1638,15 @@ def analysis_cola_adjusted(
 
     valid_count = sum(1 for _d, _r, _c, a in rows if a is not None and _d != district)
 
+    own_coli = next((c for n, _, c, __ in rows if n == district), 100)
+    audit: dict[str, str] = {
+        _fmt_money(own_raw): f"{district} raw salary at exp={sample_exp}/{primary_lane}, year={school_year}",
+    }
+    if own_adj is not None:
+        audit[_fmt_money(own_adj)] = (
+            f"{district} {_fmt_money(own_raw)} ÷ COLI({own_coli}/100) — purchasing-power-adjusted"
+        )
+
     return {
         "title": "COLA-Adjusted Pay",
         "subtitle": f"{district} at exp={sample_exp}/{primary_lane} ({school_year}) — raw vs cost-of-living adjusted",
@@ -1578,6 +1663,7 @@ def analysis_cola_adjusted(
         "narrative_district": nar_district,
         "narrative_union": nar_union,
         "footnotes": footnotes or ["COLI source: districts.coli_index (100 = baseline)."],
+        "audit": audit,
         "data_sufficient": True,
         "insufficient_reason": None,
         "coverage": _coverage(len(peers), valid_count),
@@ -1816,6 +1902,28 @@ def analysis_lifetime_ladder(
         "no COLA assumption added (current-year dollars). Longevity bonuses applied where present in extra_rules."
     )
 
+    audit: dict[str, str] = {
+        _fmt_money(own["first10"]): (
+            f"{district} sum of yearly base salary, years 1-10 starting at exp={sample_exp}/{primary_lane}"
+        ),
+        _fmt_money(own["top_max"]): (
+            f"{district} max projected base in years 1-30 (year {own['top_year']} of career)"
+        ),
+        _fmt_money(own["thirty"]): (
+            f"{district} sum of yearly base salary, years 1-30 starting at exp={sample_exp}/{primary_lane}"
+        ),
+    }
+    if own["has3"] is not None:
+        audit[_fmt_money(own["has3"])] = (
+            f"{district} highest 3-yr rolling average across the 30-year projection (PERA HAS3 base)"
+        )
+    if med_first10 is not None:
+        audit[_fmt_money(med_first10)] = (
+            f"Median 10-yr cumulative across {len(peer_first10)} peer(s) starting at exp={sample_exp}/{primary_lane}"
+        )
+    if med_has3 is not None:
+        audit[_fmt_money(med_has3)] = f"Median HAS3 across {len(peer_has3)} peer(s)"
+
     return {
         "title": "Career-Horizon Earnings",
         "subtitle": f"Starting at exp={sample_exp}/{primary_lane} ({school_year}) — first 10y, top of scale, HAS3, 30y ceiling",
@@ -1832,6 +1940,7 @@ def analysis_lifetime_ladder(
         "narrative_district": nar_district,
         "narrative_union": nar_union,
         "footnotes": footnotes,
+        "audit": audit,
         "data_sufficient": True,
         "insufficient_reason": None,
         "coverage": _coverage(len(peers), len(projections) - (1 if district in projections else 0)),
@@ -1947,6 +2056,19 @@ def analysis_step_compression(
         f"Peers' current median step value is {_fmt_money(peer_med_now)} — bargain to restore step value where it has eroded."
     )
 
+    audit: dict[str, str] = {
+        _fmt_money(current): (
+            f"{district} {primary_lane} year-10 − year-5 base salary, latest year {own_years[-1]}"
+        ),
+        _fmt_money(delta_change): (
+            f"{district} step value change: {_fmt_money(current)} (now) − {_fmt_money(earliest)} ({n_years_span} yr ago)"
+        ),
+    }
+    if peer_med_now is not None:
+        audit[_fmt_money(peer_med_now)] = (
+            f"Peer median current step value (year-10 − year-5 on {primary_lane})"
+        )
+
     return {
         "title": "Step Compression",
         "subtitle": f"{district} {primary_lane} year10 − year5 over time",
@@ -1957,6 +2079,7 @@ def analysis_step_compression(
         "narrative_district": nar_district,
         "narrative_union": nar_union,
         "footnotes": footnotes or ["Source URLs unavailable for cited districts."],
+        "audit": audit,
         "data_sufficient": True,
         "insufficient_reason": None,
         "coverage": _coverage(len(peers), sum(1 for v in series_peer_median if v is not None)),
@@ -2169,6 +2292,23 @@ def analysis_internal_equity(
     )
 
     valid_count = sum(1 for d, r in chart_rows if r is not None and d != district)
+    audit: dict[str, str] = {
+        _fmt_money(principal_med): (
+            f"{district} median midpoint of {own.get('n_postings', 0)} posted "
+            f"principal salary ranges (last 12 mo)"
+        ),
+        _fmt_money(own_top): (
+            f"{district} top-of-scale teacher salary, year={school_year}"
+        ),
+        f"{own_ratio:.2f}×": (
+            f"{district} {_fmt_money(principal_med)} ÷ {_fmt_money(own_top)}"
+        ),
+    }
+    if peer_med_ratio is not None:
+        audit[f"{peer_med_ratio:.2f}×"] = (
+            f"Median principal/teacher ratio across {valid_count} peer(s)"
+        )
+
     return {
         "title": "Internal Equity (Admin vs Top Teacher)",
         "subtitle": f"{district} principal/teacher pay ratio vs peers",
@@ -2185,6 +2325,7 @@ def analysis_internal_equity(
         "narrative_district": nar_district,
         "narrative_union": nar_union,
         "footnotes": footnotes,
+        "audit": audit,
         "data_sufficient": True,
         "insufficient_reason": None,
         "coverage": _coverage(len(peers), valid_count),
@@ -2208,6 +2349,19 @@ ANALYSIS_RUNNERS = {
     "lifetime_ladder": analysis_lifetime_ladder,
     "step_compression": analysis_step_compression,
     "internal_equity": analysis_internal_equity,
+}
+
+
+# Analyses that produce a meaningful time-series chart when given a year
+# range. Static / fixed-window analyses (lane_premium static comp,
+# stipend matrix snapshot, lifetime projection) keep their bar chart at
+# year_end and are NOT in this set.
+_TIME_SERIES_CAPABLE: set[str] = {
+    "peer_comp_at_point",
+    "top_of_scale",
+    "salary_growth_vs_peers",
+    "step_compression",
+    "recruiting_curve_ba0",
 }
 
 
@@ -2240,6 +2394,236 @@ def run_analysis(
 
 
 # ---------------------------------------------------------------------------
+# Multi-analysis + time-series support
+# ---------------------------------------------------------------------------
+
+def _enumerate_school_years(year_start: str, year_end: str) -> list[str]:
+    """Build [start..end] inclusive list of "YYYY-YYYY" school-year strings."""
+    s = _school_year_endpoint(year_start)
+    e = _school_year_endpoint(year_end)
+    if s == 0 or e == 0 or e < s:
+        return [year_end]
+    return [f"{y - 1}-{y}" for y in range(s, e + 1)]
+
+
+def _time_series_for_point(
+    db, *, district: str, peers: list[str],
+    school_years: list[str], sample_exp: int, lane: str,
+) -> dict:
+    """Build {x_labels, series} payload for "salary at (exp, lane) over years"."""
+    all_d = _all_districts(district, peers)
+    series_by_d: dict[str, list[Optional[float]]] = {d: [] for d in all_d}
+    for sy in school_years:
+        for d in all_d:
+            hit = _get_salary_at(db, d, sy, sample_exp, lane)
+            series_by_d[d].append(float(hit[0]) if hit else None)
+    return {
+        "type": "time_series",
+        "x_labels": school_years,
+        "series": [
+            {
+                "label": d,
+                "values": [v if v is not None else 0.0 for v in series_by_d[d]],
+                "highlight": (d == district),
+            }
+            for d in all_d
+        ],
+        "y_label": "Salary ($)",
+    }
+
+
+def _time_series_for_max(
+    db, *, district: str, peers: list[str],
+    school_years: list[str], lane: Optional[str] = None,
+) -> dict:
+    """Build time-series payload for "max salary on schedule over years"."""
+    all_d = _all_districts(district, peers)
+    series_by_d: dict[str, list[Optional[float]]] = {d: [] for d in all_d}
+    for sy in school_years:
+        for d in all_d:
+            v = _max_salary_for(db, d, sy, lane=lane)
+            series_by_d[d].append(float(v) if v is not None else None)
+    return {
+        "type": "time_series",
+        "x_labels": school_years,
+        "series": [
+            {
+                "label": d,
+                "values": [v if v is not None else 0.0 for v in series_by_d[d]],
+                "highlight": (d == district),
+            }
+            for d in all_d
+        ],
+        "y_label": "Max salary ($)",
+    }
+
+
+def _time_series_for_step_value(
+    db, *, district: str, peers: list[str],
+    school_years: list[str], lane: str,
+) -> dict:
+    """Build time-series for "year-10 minus year-5 base over years"."""
+    all_d = _all_districts(district, peers)
+    series_by_d: dict[str, list[Optional[float]]] = {d: [] for d in all_d}
+    for sy in school_years:
+        for d in all_d:
+            y5 = _get_salary_at(db, d, sy, 5, lane)
+            y10 = _get_salary_at(db, d, sy, 10, lane)
+            delta = (y10[0] - y5[0]) if (y5 and y10) else None
+            series_by_d[d].append(float(delta) if delta is not None else None)
+    return {
+        "type": "time_series",
+        "x_labels": school_years,
+        "series": [
+            {
+                "label": d,
+                "values": [v if v is not None else 0.0 for v in series_by_d[d]],
+                "highlight": (d == district),
+            }
+            for d in all_d
+        ],
+        "y_label": f"{lane} year10 − year5 ($)",
+    }
+
+
+def _attach_time_series(
+    db, *, analysis_id: str, payload: dict,
+    district: str, peers: list[str],
+    school_years: list[str], sample_exp: int, sample_lane: Union[str, list[str]],
+) -> dict:
+    """Replace `payload['chart']` with a time-series chart when applicable.
+
+    No-op if analysis_id isn't time-series-capable or if the year window has
+    only one year. Mutates payload in place AND returns it for chaining.
+    """
+    if analysis_id not in _TIME_SERIES_CAPABLE or len(school_years) <= 1:
+        return payload
+    primary_lane = _normalize_lanes(sample_lane, default="MA")[0]
+    if analysis_id == "peer_comp_at_point":
+        payload["chart"] = _time_series_for_point(
+            db, district=district, peers=peers,
+            school_years=school_years, sample_exp=sample_exp, lane=primary_lane,
+        )
+    elif analysis_id == "top_of_scale":
+        # When sample_lane is provided as a non-empty value, restrict to that lane;
+        # otherwise track overall max (matches the analysis_top_of_scale default).
+        lane_arg: Optional[str] = primary_lane if sample_lane else None
+        payload["chart"] = _time_series_for_max(
+            db, district=district, peers=peers,
+            school_years=school_years, lane=lane_arg,
+        )
+    elif analysis_id == "salary_growth_vs_peers":
+        # Show the underlying salary trajectory the CAGR is computed over.
+        payload["chart"] = _time_series_for_point(
+            db, district=district, peers=peers,
+            school_years=school_years, sample_exp=sample_exp, lane=primary_lane,
+        )
+    elif analysis_id == "step_compression":
+        payload["chart"] = _time_series_for_step_value(
+            db, district=district, peers=peers,
+            school_years=school_years, lane=primary_lane,
+        )
+    elif analysis_id == "recruiting_curve_ba0":
+        # Entry pay (exp=0) over years.
+        payload["chart"] = _time_series_for_point(
+            db, district=district, peers=peers,
+            school_years=school_years, sample_exp=0,
+            lane=_normalize_lanes(sample_lane, default="BA")[0],
+        )
+    return payload
+
+
+def run_multi_analysis(
+    db, *, analysis_ids: list[str], district: str,
+    peer_set: str = "denver_metro_large",
+    peer_districts: Optional[list[str]] = None,
+    sample_exp_start: Optional[int] = None,
+    sample_exp_end: Optional[int] = None,
+    sample_lane: Union[str, list[str]] = "MA",
+    year_start: Optional[str] = None,
+    year_end: Optional[str] = None,
+    real_wage: bool = False,
+) -> list[dict]:
+    """Run up to 5 analyses and return one result per id (in input order).
+
+    Range semantics:
+      - sample_exp range: pick midpoint; we don't multiply analyses across exp.
+      - year range (year_start != year_end): time-series-capable analyses get
+        their `chart` replaced with a time_series payload spanning the window.
+        Other analyses still run at year_end.
+
+    On a per-analysis exception, the slot becomes {"error": str(exc), ...}
+    rather than aborting the batch.
+    """
+    if len(analysis_ids) > 5:
+        raise ValueError("analysis_ids max length is 5")
+
+    # Resolve exp: midpoint of [start, end] if both provided, else fall through
+    # to whichever is given, else the analysis-default sample_exp=5 path.
+    if sample_exp_start is not None and sample_exp_end is not None:
+        sample_exp = (int(sample_exp_start) + int(sample_exp_end)) // 2
+    elif sample_exp_start is not None:
+        sample_exp = int(sample_exp_start)
+    elif sample_exp_end is not None:
+        sample_exp = int(sample_exp_end)
+    else:
+        sample_exp = 5
+
+    # Time window
+    effective_year = year_end or year_start
+    school_years: list[str] = []
+    if year_start and year_end and year_start != year_end:
+        school_years = _enumerate_school_years(year_start, year_end)
+
+    # Resolve peers once for time-series helpers
+    peers_full = _resolve_peer_districts(peer_set, peer_districts)
+    self_variants = {v.lower() for v in _name_variants(district)}
+    peers_full = [
+        p for p in peers_full
+        if not (set(v.lower() for v in _name_variants(p)) & self_variants)
+    ]
+
+    results: list[dict] = []
+    for aid in analysis_ids:
+        try:
+            payload = run_analysis(
+                db,
+                analysis_id=aid, district=district,
+                peer_set=peer_set, peer_districts=peer_districts,
+                sample_exp=sample_exp, sample_lane=sample_lane,
+                year=effective_year, real_wage=real_wage,
+            )
+            if school_years:
+                _attach_time_series(
+                    db, analysis_id=aid, payload=payload,
+                    district=district, peers=peers_full,
+                    school_years=school_years,
+                    sample_exp=sample_exp, sample_lane=sample_lane,
+                )
+            # Tag each slot with its analysis_id so callers can route results
+            # back to the originating dropdown choice without matching by index.
+            payload.setdefault("analysis_id", aid)
+            results.append(payload)
+        except ValueError as exc:
+            # Surface unknown-id and similar input-shape errors as a 400-eligible
+            # condition so the route layer can re-raise. Other batch slots
+            # should still get to run.
+            results.append({
+                "error": str(exc),
+                "analysis_id": aid,
+                "data_sufficient": False,
+            })
+        except Exception as exc:  # noqa: BLE001 — batch contract: keep going
+            logger.warning("comp_lab.run_multi: %s failed: %s", aid, exc)
+            results.append({
+                "error": str(exc) or exc.__class__.__name__,
+                "analysis_id": aid,
+                "data_sufficient": False,
+            })
+    return results
+
+
+# ---------------------------------------------------------------------------
 # Insufficient-data shell
 # ---------------------------------------------------------------------------
 
@@ -2254,6 +2638,7 @@ def _insufficient(title: str, subtitle: str, reason: str) -> dict:
         "narrative_district": f"This analysis cannot be produced: {reason}",
         "narrative_union": f"This analysis cannot be produced: {reason}",
         "footnotes": [],
+        "audit": {},
         "data_sufficient": False,
         "insufficient_reason": reason,
         "coverage": {"total_peers": 0, "with_data": 0},

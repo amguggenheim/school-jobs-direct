@@ -15,7 +15,8 @@ from starlette.concurrency import run_in_threadpool
 
 from web.auth import require_admin
 from web.services.comp_lab import (
-    ANALYSIS_CATALOG, ANALYSIS_RUNNERS, PEER_GROUPS, PEER_GROUP_LABELS, run_analysis,
+    ANALYSIS_CATALOG, ANALYSIS_RUNNERS, PEER_GROUPS, PEER_GROUP_LABELS,
+    run_analysis, run_multi_analysis,
 )
 from web.services.comp_memo import render_memo
 from web.services.comp_summary_llm import generate_exec_summary
@@ -120,15 +121,44 @@ class CompLabRunRequest(BaseModel):
 # GET /api/admin/comp-lab/analyses
 # ---------------------------------------------------------------------------
 
+def _load_regions_map() -> dict[str, list[str]]:
+    """Group active districts by region for the frontend's region picker.
+
+    Returns {region_label: [district_name, ...]}. Districts with no region land
+    in "Other". Falls back to {} on any DB hiccup — frontend has its own
+    hardcoded fallback map.
+    """
+    try:
+        db = _get_app().db
+        with db._cursor() as cur:
+            cur.execute(
+                "SELECT name, COALESCE(region, '') FROM districts "
+                "WHERE COALESCE(active, TRUE) = TRUE ORDER BY name"
+            )
+            rows = cur.fetchall()
+    except Exception as exc:
+        logger.warning("comp_lab._load_regions_map failed: %s", exc)
+        return {}
+    out: dict[str, list[str]] = {}
+    for name, region in rows:
+        bucket = (region or "").strip() or "Other"
+        out.setdefault(bucket, []).append(name)
+    for k in out:
+        out[k].sort()
+    return out
+
+
 @router.get("/api/admin/comp-lab/analyses")
 async def list_analyses(_: None = Depends(require_admin)):
     """Return the analysis catalog + peer-group catalog for the dropdown."""
+    regions = await run_in_threadpool(_load_regions_map)
     return {
         "analyses": ANALYSIS_CATALOG,
         "peer_groups": [
             {"id": k, "label": PEER_GROUP_LABELS.get(k, k), "districts": v}
             for k, v in PEER_GROUPS.items()
         ],
+        "regions": regions,
     }
 
 
@@ -196,3 +226,126 @@ async def run_comp_lab(
         "html": memo_html,
         "exec_summary": exec_md or "",
     }
+
+
+# ---------------------------------------------------------------------------
+# POST /api/admin/comp-lab/run-multi  — multi-analysis with year/exp ranges
+# ---------------------------------------------------------------------------
+
+
+class CompLabRunMultiRequest(BaseModel):
+    analysis_ids: list[str] = Field(..., min_length=1, max_length=5)
+    district: str = Field(..., min_length=1, max_length=200)
+    peer_set: str = Field("denver_metro_large", min_length=1, max_length=64)
+    peer_districts: Optional[list[str]] = None
+    view: str = Field("district", min_length=1, max_length=16)
+    sample_exp_start: Optional[int] = Field(None, ge=0, le=50)
+    sample_exp_end: Optional[int] = Field(None, ge=0, le=50)
+    sample_lane: Union[str, list[str]] = Field("MA")
+    year_start: Optional[str] = Field(None, max_length=20)
+    year_end: Optional[str] = Field(None, max_length=20)
+    real_wage: bool = Field(False)
+
+    @field_validator("analysis_ids")
+    @classmethod
+    def _valid_ids(cls, v: list[str]) -> list[str]:
+        if len(v) > 5:
+            raise ValueError("analysis_ids max length is 5")
+        valid = set(ANALYSIS_RUNNERS.keys())
+        out: list[str] = []
+        for x in v:
+            x2 = _ANALYSIS_ID_ALIASES.get(x, x)
+            if x2 not in valid:
+                raise ValueError(f"unknown analysis_id: {x!r}")
+            out.append(x2)
+        return out
+
+    @field_validator("view")
+    @classmethod
+    def _valid_view(cls, v: str) -> str:
+        v = (v or "district").lower()
+        if v not in ("district", "union"):
+            raise ValueError("view must be 'district' or 'union'")
+        return v
+
+    @field_validator("peer_set")
+    @classmethod
+    def _valid_peer_set(cls, v: str) -> str:
+        if v == "custom":
+            return v
+        if v not in PEER_GROUPS:
+            raise ValueError(f"unknown peer_set; must be 'custom' or one of {sorted(PEER_GROUPS)}")
+        return v
+
+    @field_validator("peer_districts")
+    @classmethod
+    def _bound_peers(cls, v):
+        if v is None:
+            return v
+        if len(v) > 25:
+            raise ValueError("peer_districts max length is 25")
+        return [str(x)[:200] for x in v if x]
+
+    @field_validator("sample_lane")
+    @classmethod
+    def _bound_lanes(cls, v):
+        if isinstance(v, list):
+            cleaned = [str(x).strip()[:24] for x in v if str(x).strip()]
+            if len(cleaned) > 6:
+                raise ValueError("sample_lane list max length is 6")
+            return cleaned or "MA"
+        return str(v).strip() or "MA"
+
+
+@router.post("/api/admin/comp-lab/run-multi")
+async def run_comp_lab_multi(
+    body: CompLabRunMultiRequest,
+    _: None = Depends(require_admin),
+):
+    """Run a batch of analyses with optional year + experience ranges.
+
+    Returns {results: [...]} — one entry per analysis_id, in order. Failed
+    analyses surface as {error: str, analysis_id, data_sufficient: false}
+    rather than aborting the batch.
+    """
+    db = _get_app().db
+    try:
+        results = await run_in_threadpool(
+            run_multi_analysis,
+            db,
+            analysis_ids=body.analysis_ids,
+            district=body.district,
+            peer_set=body.peer_set,
+            peer_districts=body.peer_districts,
+            sample_exp_start=body.sample_exp_start,
+            sample_exp_end=body.sample_exp_end,
+            sample_lane=body.sample_lane,
+            year_start=body.year_start,
+            year_end=body.year_end,
+            real_wage=body.real_wage,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        logger.error("comp_lab.run-multi failed: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Comp Lab multi-analysis failed.")
+
+    # Render each successful payload to memo HTML so the frontend can drop it
+    # straight into the DOM. Failed slots keep their {error, ...} shape and
+    # the frontend renders a red-error banner for them.
+    def _render_one(payload: dict) -> str:
+        try:
+            return render_memo(payload, view=body.view, district=body.district)
+        except Exception as exc:  # noqa: BLE001 — never let render kill the batch
+            logger.warning("comp_lab.run-multi: render failed for %s: %s",
+                           payload.get("analysis_id") or payload.get("title"), exc)
+            return ""
+
+    rendered: list[dict] = []
+    for slot in results:
+        if isinstance(slot, dict) and "error" not in slot:
+            html = await run_in_threadpool(_render_one, slot)
+            slot = dict(slot)
+            slot["html"] = html
+        rendered.append(slot)
+    return {"results": rendered}

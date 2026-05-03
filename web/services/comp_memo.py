@@ -18,8 +18,11 @@ from __future__ import annotations
 import datetime as _dt
 import hashlib
 import html
+import math
 import re
 from typing import Optional
+
+from web.services.union_names import union_for
 
 
 # ---------------------------------------------------------------------------
@@ -38,6 +41,58 @@ PAPER = "#fcfaf6"
 STRIPE = "#f7f3ed"
 POSITIVE = "#3d6b3d"
 NEGATIVE = "#a83737"
+
+
+# ---------------------------------------------------------------------------
+# Tick helpers
+# ---------------------------------------------------------------------------
+
+def _nice_step(rng: float, target: int = 6) -> float:
+    """Pick a 'nice' tick step (1/2/2.5/5 × 10^n) for a value range.
+
+    Used to put 5-7 ticks on a salary-style axis. e.g. range 0..120k → 20k step
+    → 7 ticks {0, 20k, ..., 120k}. range 0..3 → 0.5 step. Avoids ugly
+    machine-rounded values on the y-axis.
+    """
+    if rng <= 0:
+        return 1.0
+    raw = rng / max(1, target)
+    mag = 10 ** math.floor(math.log10(raw)) if raw > 0 else 1.0
+    norm = raw / mag
+    if norm < 1.5:
+        nice = 1.0
+    elif norm < 3.0:
+        nice = 2.0
+    elif norm < 4.0:
+        nice = 2.5
+    elif norm < 7.0:
+        nice = 5.0
+    else:
+        nice = 10.0
+    return nice * mag
+
+
+def _nice_ticks(lo: float, hi: float, target: int = 6) -> list[float]:
+    """Return 5-7 'nice' tick values covering [lo, hi]."""
+    if hi <= lo:
+        return [lo, hi]
+    step = _nice_step(hi - lo, target=target)
+    if step <= 0:
+        return [lo, hi]
+    start = math.floor(lo / step) * step
+    end = math.ceil(hi / step) * step
+    ticks: list[float] = []
+    v = start
+    # Bound iteration so a degenerate step can't loop forever.
+    for _ in range(64):
+        ticks.append(v)
+        if v >= end - 1e-9:
+            break
+        v += step
+    if len(ticks) > 8:
+        # Coarsen: every other
+        ticks = ticks[::2]
+    return ticks
 
 
 # ---------------------------------------------------------------------------
@@ -67,7 +122,7 @@ def render_svg_bar_chart(
     n = len(values)
     row_h = 26
     pad_top = 18
-    pad_bot = 28
+    pad_bot = 36  # extra room for x-axis tick labels
     if height is None:
         height = pad_top + pad_bot + n * row_h
 
@@ -102,12 +157,24 @@ def render_svg_bar_chart(
         f'<line x1="{margin_l}" y1="{pad_top}" x2="{margin_l}" y2="{height-pad_bot}" '
         f'stroke="{HAIRLINE}" stroke-width="1"/>'
     )
-    # Light gridlines at 25/50/75/100% of max
-    for frac in (0.25, 0.5, 0.75, 1.0):
-        x = margin_l + plot_w * frac * (max_val / max_val_pad if max_val_pad else 1)
+
+    # Nice gridlines + tick labels at the bottom of the chart (5-7 ticks)
+    ticks = _nice_ticks(0, max_val_pad, target=6)
+    for tv in ticks:
+        if max_val_pad <= 0:
+            continue
+        x = margin_l + (tv / max_val_pad) * plot_w
+        # Skip ticks beyond the right edge with a small tolerance
+        if x > margin_l + plot_w + 0.5:
+            continue
         parts.append(
             f'<line x1="{x:.1f}" y1="{pad_top}" x2="{x:.1f}" y2="{height-pad_bot}" '
             f'stroke="#ede5db" stroke-width="1" stroke-dasharray="2,3"/>'
+        )
+        # Tick label below the plot
+        parts.append(
+            f'<text x="{x:.1f}" y="{height-pad_bot+12:.1f}" text-anchor="middle" '
+            f'fill="{MUTED}" font-size="10">{_fmt_val(tv)}</text>'
         )
 
     bar_h = row_h * 0.62
@@ -116,9 +183,11 @@ def render_svg_bar_chart(
         bw = (val / max_val_pad) * plot_w if max_val_pad else 0
         is_focus = (highlight_index is not None and i == highlight_index)
         fill = GOLD if is_focus else NAVY
+        # Wrap rect in <g><title>...</title> so native browser tooltip fires on hover.
         parts.append(
+            f'<g><title>{html.escape(str(lbl))}: {_fmt_val(val)}</title>'
             f'<rect x="{margin_l}" y="{y:.1f}" width="{max(0, bw):.1f}" height="{bar_h:.1f}" '
-            f'fill="{fill}" rx="1"/>'
+            f'fill="{fill}" rx="1"/></g>'
         )
         # Right-side value label
         parts.append(
@@ -195,15 +264,24 @@ def render_svg_grouped_bar(
         f'<line x1="{margin_l}" y1="{margin_t+plot_h}" x2="{margin_l+plot_w}" y2="{margin_t+plot_h}" '
         f'stroke="{HAIRLINE}" stroke-width="1"/>'
     )
-    # Y-axis labels (max + 0)
-    parts.append(
-        f'<text x="{margin_l-6}" y="{margin_t+5}" text-anchor="end" fill="{MUTED}" '
-        f'font-size="10">{_fmt_val(max_val_pad)}</text>'
-    )
-    parts.append(
-        f'<text x="{margin_l-6}" y="{margin_t+plot_h+4}" text-anchor="end" fill="{MUTED}" '
-        f'font-size="10">0</text>'
-    )
+    # Y-axis ticks (5-7 nice labels) + faint gridlines
+    y_ticks = _nice_ticks(0, max_val_pad, target=6)
+    for tv in y_ticks:
+        if max_val_pad <= 0:
+            continue
+        ty = margin_t + plot_h - (tv / max_val_pad) * plot_h
+        if ty < margin_t - 0.5 or ty > margin_t + plot_h + 0.5:
+            continue
+        parts.append(
+            f'<text x="{margin_l-6}" y="{ty+3:.1f}" text-anchor="end" fill="{MUTED}" '
+            f'font-size="10">{_fmt_val(tv)}</text>'
+        )
+        # Skip the bottom gridline (overlaps the x-axis line drawn above)
+        if abs(ty - (margin_t + plot_h)) > 0.5:
+            parts.append(
+                f'<line x1="{margin_l}" y1="{ty:.1f}" x2="{margin_l+plot_w}" y2="{ty:.1f}" '
+                f'stroke="#ede5db" stroke-width="1" stroke-dasharray="2,3"/>'
+            )
 
     # Group palette: focal-row uses GOLD shades, others NAVY shades
     group_colors_focal = [GOLD, GOLD_LIGHT, "#a3833a", "#dfba6a"]
@@ -212,16 +290,18 @@ def render_svg_grouped_bar(
     for li, lbl in enumerate(labels):
         cluster_x0 = margin_l + li * cluster_w + inner_pad
         is_focus = (highlight_index is not None and li == highlight_index)
-        for gi, _grp in enumerate(groups):
+        for gi, grp in enumerate(groups):
             v = values[gi][li] if gi < len(values) and li < len(values[gi]) else 0
             x = cluster_x0 + gi * bar_w
             bh = (v / max_val_pad) * plot_h if max_val_pad else 0
             y = margin_t + plot_h - bh
             fill = (group_colors_focal[gi % len(group_colors_focal)] if is_focus
                     else group_colors_peer[gi % len(group_colors_peer)])
+            tip = f"{lbl} — {grp}: {_fmt_val(v)}"
             parts.append(
+                f'<g><title>{html.escape(tip)}</title>'
                 f'<rect x="{x:.1f}" y="{y:.1f}" width="{bar_w:.1f}" height="{max(0, bh):.1f}" '
-                f'fill="{fill}" rx="1"/>'
+                f'fill="{fill}" rx="1"/></g>'
             )
         # Cluster label below
         label_short = lbl if len(lbl) <= 18 else lbl[:17] + "…"
@@ -265,26 +345,64 @@ def render_svg_grouped_bar(
 
 
 def render_svg_line_chart(
-    *, x: list[str], series: list[dict],
+    *,
+    x_labels: Optional[list[str]] = None,
+    series: Optional[list[dict]] = None,
     y_label: str = "",
-    width: int = 720, height: int = 320,
+    width: int = 720,
+    height: int = 340,
+    x: Optional[list[str]] = None,  # back-compat alias for x_labels
 ) -> str:
-    """Line chart. `series` is [{label, values, highlight}]."""
-    if not x or not series:
+    """Line chart for time-series data.
+
+    ``series`` is ``[{label, values, highlight}]``. ``highlight=True`` gets
+    GOLD; non-highlighted series get NAVY at 60% stroke opacity (legend
+    swatch matches). Each data point is a small circle with a native SVG
+    ``<title>`` tooltip ("Year: $X").
+
+    Accepts both ``x_labels=`` (current spec) and ``x=`` (legacy callsite).
+    """
+    xs = x_labels if x_labels is not None else (x or [])
+    sers = series or []
+    if not xs or not sers:
         return render_svg_bar_chart(labels=[], values=[], y_label=y_label, width=width)
 
-    margin_l, margin_r, margin_t, margin_b = 64, 24, 30, 70
+    n = len(xs)
+    # Bottom margin scales with whether labels need rotation.
+    rotate_x = n > 6 or any(len(str(lbl)) > 5 for lbl in xs)
+    margin_l, margin_r, margin_t, margin_b = 70, 28, 30, (84 if rotate_x else 60)
     plot_w = width - margin_l - margin_r
     plot_h = height - margin_t - margin_b
-    n = len(x)
-    # Flatten all numeric series to find range
-    flat = [float(v) for s in series for v in (s.get("values") or []) if v is not None]
+
+    # Flatten all numeric values to find range.
+    flat: list[float] = []
+    for s in sers:
+        for v in (s.get("values") or []):
+            if v is None:
+                continue
+            try:
+                flat.append(float(v))
+            except (TypeError, ValueError):
+                continue
     if not flat:
         return render_svg_bar_chart(labels=[], values=[], y_label=y_label, width=width)
+
     max_val = max(flat)
     min_val = min(flat)
-    max_val_pad = max_val * 1.10 if max_val > 0 else 1.0
-    min_val_pad = min(min_val, 0) if min_val >= 0 else min_val * 1.10
+    if max_val == min_val:
+        # Avoid a degenerate flat axis — pad symmetrically.
+        pad = abs(max_val) * 0.10 if max_val else 1.0
+        max_val_pad = max_val + pad
+        min_val_pad = min_val - pad
+    else:
+        rng = max_val - min_val
+        max_val_pad = max_val + rng * 0.08
+        # For salary data (positive), keep axis floor at 0 unless data goes
+        # below; for negative-tolerant data clamp under-pad to actual min.
+        if min_val >= 0:
+            min_val_pad = max(0.0, min_val - rng * 0.05)
+        else:
+            min_val_pad = min_val - rng * 0.08
 
     def _xpos(i: int) -> float:
         if n <= 1:
@@ -318,76 +436,98 @@ def render_svg_line_chart(
         f'<line x1="{margin_l}" y1="{margin_t+plot_h}" x2="{margin_l+plot_w}" y2="{margin_t+plot_h}" '
         f'stroke="{HAIRLINE}" stroke-width="1"/>'
     )
-    # Y ticks (max, mid, min)
-    for v_tick in (max_val_pad, (max_val_pad + min_val_pad) / 2, min_val_pad):
-        y = _ypos(v_tick)
+
+    # Y ticks: 5-7 nice values
+    y_ticks = _nice_ticks(min_val_pad, max_val_pad, target=6)
+    for tv in y_ticks:
+        ty = _ypos(tv)
+        if ty < margin_t - 0.5 or ty > margin_t + plot_h + 0.5:
+            continue
         parts.append(
-            f'<text x="{margin_l-6}" y="{y+3:.1f}" text-anchor="end" fill="{MUTED}" '
-            f'font-size="10">{_fmt_val(v_tick)}</text>'
+            f'<text x="{margin_l-6}" y="{ty+3:.1f}" text-anchor="end" fill="{MUTED}" '
+            f'font-size="10">{_fmt_val(tv)}</text>'
         )
-        parts.append(
-            f'<line x1="{margin_l}" y1="{y:.1f}" x2="{margin_l+plot_w}" y2="{y:.1f}" '
-            f'stroke="#ede5db" stroke-width="1" stroke-dasharray="2,3"/>'
-        )
+        if abs(ty - (margin_t + plot_h)) > 0.5:
+            parts.append(
+                f'<line x1="{margin_l}" y1="{ty:.1f}" x2="{margin_l+plot_w}" y2="{ty:.1f}" '
+                f'stroke="#ede5db" stroke-width="1" stroke-dasharray="2,3"/>'
+            )
 
     # X labels
-    for i, xlbl in enumerate(x):
+    for i, xlbl in enumerate(xs):
         xp = _xpos(i)
-        parts.append(
-            f'<text x="{xp:.1f}" y="{margin_t+plot_h+14}" text-anchor="middle" fill="{SLATE}" '
-            f'font-size="10">{html.escape(str(xlbl))}</text>'
-        )
+        s = html.escape(str(xlbl))
+        if rotate_x:
+            parts.append(
+                f'<text x="{xp:.1f}" y="{margin_t+plot_h+14}" text-anchor="end" fill="{SLATE}" '
+                f'font-size="10" transform="rotate(-35 {xp:.1f} {margin_t+plot_h+14})">{s}</text>'
+            )
+        else:
+            parts.append(
+                f'<text x="{xp:.1f}" y="{margin_t+plot_h+14}" text-anchor="middle" fill="{SLATE}" '
+                f'font-size="10">{s}</text>'
+            )
 
-    # Series
-    for s in series:
+    # Series — one polyline per series; peer (non-highlight) at 60% opacity.
+    for s in sers:
         vals = s.get("values") or []
         is_focus = bool(s.get("highlight"))
         color = GOLD if is_focus else NAVY
+        opacity = "1.0" if is_focus else "0.6"
         stroke_w = 2.4 if is_focus else 1.6
-        # Path
-        pts = []
+        pts: list[tuple[int, float, float, float]] = []
         for i, v in enumerate(vals):
             if v is None:
                 continue
             try:
-                pts.append(f"{_xpos(i):.1f},{_ypos(float(v)):.1f}")
+                fv = float(v)
             except (TypeError, ValueError):
                 continue
+            pts.append((i, fv, _xpos(i), _ypos(fv)))
         if pts:
-            d = "M " + " L ".join(pts)
+            poly_pts = " ".join(f"{cx:.1f},{cy:.1f}" for _, _, cx, cy in pts)
             parts.append(
-                f'<path d="{d}" stroke="{color}" stroke-width="{stroke_w}" fill="none"/>'
+                f'<polyline points="{poly_pts}" '
+                f'fill="none" stroke="{color}" stroke-width="{stroke_w}" '
+                f'stroke-opacity="{opacity}" stroke-linejoin="round" stroke-linecap="round"/>'
             )
-        # Dots
-        for i, v in enumerate(vals):
-            if v is None:
-                continue
-            try:
-                cx = _xpos(i)
-                cy = _ypos(float(v))
-            except (TypeError, ValueError):
-                continue
-            r = 3.5 if is_focus else 2.5
+        # Dot markers with hover tooltip
+        r = 3.5 if is_focus else 2.5
+        for i, v, cx, cy in pts:
+            xlbl = xs[i] if i < len(xs) else ""
+            tip = f"{html.escape(str(s.get('label') or ''))} — {html.escape(str(xlbl))}: {_fmt_val(v)}"
             parts.append(
-                f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r}" fill="{color}"/>'
+                f'<g><title>{tip}</title>'
+                f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r}" fill="{color}" '
+                f'fill-opacity="{opacity}"/></g>'
             )
 
-    # Legend (top-right)
-    leg_x = margin_l + plot_w - 140
-    leg_y = margin_t + 4
-    cursor_y = leg_y
-    for s in series:
+    # Legend below the chart, centered
+    leg_y = margin_t + plot_h + (52 if rotate_x else 32)
+    # Pre-compute legend widths to center
+    swatch_w = 18
+    gap = 8
+    item_pad = 18
+    item_widths: list[float] = []
+    for s in sers:
+        lbl = str(s.get("label") or "")
+        item_widths.append(swatch_w + gap + 6.4 * len(lbl) + item_pad)
+    total_w = sum(item_widths) - item_pad if item_widths else 0
+    leg_x = margin_l + max(0.0, (plot_w - total_w) / 2)
+    cursor = leg_x
+    for s, iw in zip(sers, item_widths):
         is_focus = bool(s.get("highlight"))
         color = GOLD if is_focus else NAVY
+        opacity = "1.0" if is_focus else "0.6"
         parts.append(
-            f'<line x1="{leg_x}" y1="{cursor_y}" x2="{leg_x+18}" y2="{cursor_y}" '
-            f'stroke="{color}" stroke-width="2.4"/>'
+            f'<line x1="{cursor:.1f}" y1="{leg_y}" x2="{cursor+swatch_w:.1f}" y2="{leg_y}" '
+            f'stroke="{color}" stroke-width="2.4" stroke-opacity="{opacity}"/>'
         )
         parts.append(
-            f'<text x="{leg_x+22}" y="{cursor_y+3}" fill="{SLATE}" font-size="10">'
+            f'<text x="{cursor+swatch_w+gap:.1f}" y="{leg_y+3}" fill="{SLATE}" font-size="10">'
             f'{html.escape(str(s.get("label") or ""))}</text>'
         )
-        cursor_y += 14
+        cursor += iw
 
     if y_label:
         parts.append(
@@ -472,18 +612,63 @@ _SCOPE_FOOTER_TEXT = (
 # ---------------------------------------------------------------------------
 
 _DOLLAR_RE = re.compile(r"(\$\s*[0-9]{1,3}(?:,[0-9]{3})+|\$\s*[0-9]+(?!,))")
+_PERCENT_RE = re.compile(r"([0-9]+(?:\.[0-9]+)?\s*%)")
 
 
-def _wrap_audit_nums(html_fragment: str, *, district: str = "", year: str = "") -> str:
-    """Wrap $X,XXX matches in a span.audit-num. Operates on already-escaped HTML."""
+def _wrap_audit_nums(
+    html_fragment: str,
+    *,
+    district: str = "",
+    year: str = "",
+    audit: Optional[dict[str, str]] = None,
+) -> str:
+    """Wrap $X,XXX (and X.X% if in audit dict) matches in a span.audit-num.
+
+    Operates on already-escaped HTML. When ``audit`` is provided, each
+    matched token is looked up *verbatim* (e.g. ``"$74,005"``); a hit
+    becomes the tooltip ("Cherry Creek SD, exp=5, lane=MA, year=2024-2025").
+    Misses fall back to the legacy "Source: <district> <year>" hint.
+    """
     if not html_fragment:
         return html_fragment
     src = html.escape(f"{district} {year}".strip()) if (district or year) else ""
-    repl = (
-        f'<span class="audit-num" data-source="{src}" '
-        f'title="Source: {src or "see footnotes"}">\\1</span>'
-    )
-    return _DOLLAR_RE.sub(repl, html_fragment)
+    fallback_title = f"Source: {src or 'see footnotes'}"
+
+    def _sub(match: re.Match) -> str:
+        token = match.group(1)
+        # Audit dict lookups use the unescaped token; the regex never matches
+        # HTML entities so token == raw user-visible string.
+        title = None
+        if audit:
+            title = audit.get(token)
+            if title is None:
+                # Try whitespace-collapsed key (e.g. "$ 74,005" → "$74,005")
+                compact = re.sub(r"\s+", "", token)
+                title = audit.get(compact)
+        if title is None:
+            title = fallback_title
+        return (
+            f'<span class="audit-num" data-source="{src}" '
+            f'title="{html.escape(title)}">{token}</span>'
+        )
+
+    out = _DOLLAR_RE.sub(_sub, html_fragment)
+
+    # Wrap percentages only when the audit dict has a hit — we don't want
+    # a sea of dotted underlines on every "10%" in narrative text otherwise.
+    if audit:
+        def _pct_sub(match: re.Match) -> str:
+            token = match.group(1)
+            title = audit.get(token) or audit.get(re.sub(r"\s+", "", token))
+            if not title:
+                return token
+            return (
+                f'<span class="audit-num" data-source="{src}" '
+                f'title="{html.escape(title)}">{token}</span>'
+            )
+        out = _PERCENT_RE.sub(_pct_sub, out)
+
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -524,11 +709,16 @@ def render_memo(
     else:
         headline_str = str(headline_num) if headline_num is not None else "—"
 
+    audit = payload.get("audit") if isinstance(payload.get("audit"), dict) else None
+
     narrative = payload.get(
         "narrative_district" if view == "district" else "narrative_union"
     ) or ""
-    narrative_html = _wrap_audit_nums(html.escape(narrative).replace("\n", "<br>"),
-                                      district=district or "")
+    narrative_html = _wrap_audit_nums(
+        html.escape(narrative).replace("\n", "<br>"),
+        district=district or "",
+        audit=audit,
+    )
 
     chart = payload.get("chart") or {}
     chart_type = (chart.get("type") or "bar").lower()
@@ -540,9 +730,9 @@ def render_memo(
             highlight_index=chart.get("highlight_index"),
             y_label=chart.get("y_label") or "",
         )
-    elif chart_type == "line":
+    elif chart_type in ("line", "time_series"):
         svg = render_svg_line_chart(
-            x=chart.get("x") or chart.get("labels") or [],
+            x_labels=chart.get("x_labels") or chart.get("x") or chart.get("labels") or [],
             series=chart.get("series") or [],
             y_label=chart.get("y_label") or "",
         )
@@ -555,7 +745,7 @@ def render_memo(
         )
 
     table = payload.get("table") or []
-    table_html = _render_table(table, district=district or "")
+    table_html = _render_table(table, district=district or "", audit=audit)
 
     footnotes = payload.get("footnotes") or []
     fn_html = _render_footnotes(footnotes)
@@ -590,13 +780,17 @@ def render_memo(
     focal = district or "—"
     re_line = (payload.get("title") or "Comp Analysis")
     head_role = "HR / Compensation Team" if view == "district" else "Union Researcher / Bargaining Team"
+    # Union view rewrites "Prepared for" with the local association name
+    # (e.g. "Cherry Creek Education Association"). District view keeps the
+    # district itself.
+    prepared_for = union_for(focal) if view == "union" else focal
     memo_head = (
         '<div class="memo-head">'
         f'<span class="lbl">To</span><span class="val">{html.escape(head_role)}</span>'
         '<span class="lbl">From</span><span class="val">OneBoard Comp Lab</span>'
         f'<span class="lbl">Re</span><span class="val">{html.escape(re_line)} — {html.escape(focal)}</span>'
         f'<span class="lbl">Date</span><span class="val">{today}</span>'
-        f'<span class="lbl">Prepared for</span><span class="val">{html.escape(focal)}</span>'
+        f'<span class="lbl">Prepared for</span><span class="val">{html.escape(prepared_for)}</span>'
         '</div>'
     )
 
@@ -691,7 +885,12 @@ def _is_numeric_cell(s: str) -> bool:
     return False
 
 
-def _render_table(table: list[list], *, district: str = "") -> str:
+def _render_table(
+    table: list[list],
+    *,
+    district: str = "",
+    audit: Optional[dict[str, str]] = None,
+) -> str:
     if not table:
         return ""
     head = table[0]
@@ -712,7 +911,7 @@ def _render_table(table: list[list], *, district: str = "") -> str:
         cls = ' class="num"' if ci in num_cols else ""
         s = html.escape(str(c))
         if ci in num_cols:
-            s = _wrap_audit_nums(s, district=district)
+            s = _wrap_audit_nums(s, district=district, audit=audit)
         return f'<td{cls}>{s}</td>'
 
     thead = "".join(_th(ci, c) for ci, c in enumerate(head))
