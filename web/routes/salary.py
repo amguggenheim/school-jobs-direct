@@ -182,20 +182,7 @@ async def get_salary_rules(district: str):
 # Lane fallback chain — shared constant
 # ---------------------------------------------------------------------------
 
-_LANE_FALLBACKS: dict[str, list[str]] = {
-    "PhD": ["EdD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-    "EdD": ["PhD", "MA+90", "MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-    "MA+90": ["MA+60", "MA+45", "MA+30", "MA+15", "MA"],
-    "MA+60": ["MA+45", "MA+30", "MA+15", "MA"],
-    "MA+45": ["MA+30", "MA+15", "MA"],
-    "MA+30": ["MA+15", "MA"],
-    "MA+15": ["MA"],
-    "BA+90": ["BA+60", "BA+45", "BA+30", "BA+15", "BA"],
-    "BA+60": ["BA+45", "BA+30", "BA+15", "BA"],
-    "BA+45": ["BA+30", "BA+15", "BA"],
-    "BA+30": ["BA+15", "BA"],
-    "BA+15": ["BA"],
-}
+from web.services.lane_fallback import LANE_FALLBACKS as _LANE_FALLBACKS
 
 _STIPEND_LABELS: dict[str, str] = {
     "nbct": "NBCT Certification",

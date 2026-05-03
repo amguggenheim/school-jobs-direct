@@ -291,31 +291,44 @@ def _find_school_year(db, district_name: str, year_hint: Optional[str] = None) -
 def _get_salary_at(
     db, district_name: str, school_year: Optional[str],
     experience: int, lane: str,
-) -> Optional[tuple[int, str, str]]:
-    """Look up (salary_amount, resolved_district_name, resolved_school_year).
+) -> Optional[tuple[int, str, str, str]]:
+    """Look up (salary_amount, resolved_district_name, resolved_school_year, resolved_lane).
 
-    Tries name variants; case-insensitive lane match. Returns None if no match.
+    Tries name variants; case-insensitive lane match. If the requested lane
+    has no row, walks the standard fallback chain (PhD → EdD → MA+90 → ...
+    → MA) — Jeffco frequently lacks PhD rows but has MA+90, so PhD requests
+    must fall back rather than return None. Returns None only if no lane in
+    the chain has data for this (district, experience, year).
+
+    The 4th tuple element is the lane actually used — different from the
+    requested lane when fallback fired. Callers should display this so
+    users understand what they're seeing.
     """
+    from web.services.lane_fallback import lane_chain
+
     variants = _name_variants(district_name)
     placeholders = ",".join(["%s"] * len(variants))
     try:
         with db._cursor() as cur:
-            params: list = list(variants) + [experience, lane]
-            sy_clause = ""
-            if school_year:
-                sy_clause = " AND school_year = %s"
-                params.append(school_year)
-            cur.execute(
-                f"""SELECT salary_amount, district_name, school_year
-                      FROM salary_schedules
-                     WHERE district_name IN ({placeholders})
-                       AND experience_years = %s
-                       AND LOWER(education_lane) = LOWER(%s){sy_clause}
-                     ORDER BY school_year DESC LIMIT 1""",
-                tuple(params),
-            )
-            row = cur.fetchone()
-            return tuple(row) if row else None
+            for try_lane in lane_chain(lane):
+                params: list = list(variants) + [experience, try_lane]
+                sy_clause = ""
+                if school_year:
+                    sy_clause = " AND school_year = %s"
+                    params.append(school_year)
+                cur.execute(
+                    f"""SELECT salary_amount, district_name, school_year
+                          FROM salary_schedules
+                         WHERE district_name IN ({placeholders})
+                           AND experience_years = %s
+                           AND LOWER(education_lane) = LOWER(%s){sy_clause}
+                         ORDER BY school_year DESC LIMIT 1""",
+                    tuple(params),
+                )
+                row = cur.fetchone()
+                if row:
+                    return (row[0], row[1], row[2], try_lane)
+            return None
     except Exception as exc:
         logger.warning("comp_lab._get_salary_at failed for %s: %s", district_name, exc)
         return None
