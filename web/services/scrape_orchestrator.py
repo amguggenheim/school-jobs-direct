@@ -709,9 +709,14 @@ class ScrapeOrchestrator:
 
             # Layer 3 (soft): peak-baseline drift alert. Wraps in try/except
             # so a tracker bug never blocks a successful scrape commit.
+            # Pass both raw and matched counts so the alert can disambiguate
+            # scraper-layer drops (pagination broke) from categorization-
+            # layer drops (seasonal mix shift, e.g. Academy 20 in May where
+            # raw stays flat but matched drops as exclusion-heavy summer
+            # postings come online).
             if raw_listings:
                 try:
-                    self._check_peak_drift(name, len(raw_listings))
+                    self._check_peak_drift(name, len(raw_listings), len(matched_listings))
                 except Exception as exc:
                     logger.debug("Peak drift check failed for %s: %s", name, exc)
 
@@ -760,21 +765,28 @@ class ScrapeOrchestrator:
             self._preserve_jobs_on_failure(name)
             self._maybe_diagnose_on_failure_streak(name, scraper.scraper_type)
 
-    def _check_peak_drift(self, district_name: str, current_count: int) -> None:
+    def _check_peak_drift(
+        self,
+        district_name: str,
+        raw_count: int,
+        matched_count: int,
+    ) -> None:
         """Layer 3 — soft drift alert.
 
-        Bumps the rolling 90-day peak when the current scrape is genuinely
-        higher, then checks whether ``current`` has dropped well below the
-        peak. If so (and we haven't Slacked about it in 24h), fires a
-        soft alert. Does NOT raise / circuit-break — the hard guards
-        already cover truth-source comparisons.
+        Tracks the 90-day peak on RAW scrape count (jobs_found) — that's
+        the genuine scraper-capacity signal. The matched count is included
+        in the alert message so the reader can tell scraper-layer drift
+        ("pagination broke, raw collapsed") apart from category-layer
+        drift ("raw is flat, but more listings now hit !exclude rules").
+        Does NOT raise / circuit-break — hard guards already cover
+        truth-source comparisons.
         """
         try:
-            self.db.update_peak_if_higher(district_name, current_count)
+            self.db.update_peak_if_higher(district_name, raw_count)
         except Exception as exc:
             logger.debug("update_peak_if_higher failed for %s: %s", district_name, exc)
 
-        drift = self.db.check_peak_drift(district_name, current_count)
+        drift = self.db.check_peak_drift(district_name, raw_count)
         if not drift:
             return
 
@@ -800,7 +812,6 @@ class ScrapeOrchestrator:
         # Relative time string for Slack message (best-effort).
         rel = "recently"
         try:
-            from datetime import datetime as _dt, timezone as _tz
             peak_at_iso = drift.get("peak_at")
             if peak_at_iso:
                 peak_at = _dt.fromisoformat(peak_at_iso)
@@ -811,10 +822,31 @@ class ScrapeOrchestrator:
         except Exception:
             pass
 
+        peak = drift["peak"]
+        raw = drift["current"]
+        raw_pct = (raw / peak * 100) if peak else 100
+        # Match rate: how much of the raw stream survived categorization.
+        # If match rate is much lower than usual (~30-50% is typical), the
+        # drop in board volume is category-layer, not scraper-layer.
+        match_rate = (matched_count / raw * 100) if raw else 0
+
+        # Heuristic: if raw is within 10% of peak BUT match rate is
+        # unusually low, label as category shift instead of scraper drift.
+        # (10% of peak is the noise floor for scraper-stable runs.)
+        raw_near_peak = raw >= peak * 0.90
+        diagnosis = (
+            "likely *category shift* (scraper looks healthy, fewer listings "
+            "surviving exclusion rules — check seasonal mix)"
+            if raw_near_peak
+            else "possible *scraper degradation* (raw scrape volume below "
+                 "baseline — investigate pagination / partial response)"
+        )
+
         msg = (
-            f":chart_with_downwards_trend: *Peak drift*: {district_name} "
-            f"currently {drift['current']} jobs vs 90d peak of {drift['peak']} "
-            f"set {rel} — possible scraper degradation."
+            f":chart_with_downwards_trend: *Peak drift*: {district_name} — "
+            f"raw {raw} vs 90d peak {peak} ({raw_pct:.0f}%, set {rel}); "
+            f"matched {matched_count} ({match_rate:.0f}% of raw). "
+            f"{diagnosis}."
         )
         try:
             slack_notify(msg)

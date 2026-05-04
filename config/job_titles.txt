@@ -478,10 +478,8 @@ school to work
 behavior supports
 
 # Exclusions - these jobs are skipped entirely
-!coach
-!coaching
-!athletic
-!athletics
+!coach+
+!athletic+
 !maintenance
 !building engineer
 !technician+
@@ -824,8 +822,6 @@ behavior supports
 !choreographer
 !theatre director
 !lts
-!long term sub
-!long-term sub
 !math assistant
 !turnaround
 !be/actt
