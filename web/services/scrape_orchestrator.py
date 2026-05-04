@@ -1106,12 +1106,17 @@ class ScrapeOrchestrator:
             logger.warning("Categorization cache lookup failed: %s", exc)
             cache = {}
 
-        # Stale future-SY filter: a job posted >60d ago that references a
-        # future school year is a phantom "next year" pool that's been on
-        # the board past its useful window. Skip on insert AND mark inactive.
-        # Idempotent — runs every scrape, costs nothing for current listings.
+        # Stale future-SY filter: only fires when we can *prove* the listing
+        # is stale (verifiable old posted_date AND references a future SY).
+        # Originally 60d with `age_days=9999 if posted is None`, which
+        # over-fired against legitimate spring-for-fall hiring (e.g. DougCo
+        # SPED postings explicitly tagged "(2026-2027 School Year)" with no
+        # posted_date populated were instant-excluded). Now: missing
+        # posted_date → don't filter (we can't prove staleness), and the
+        # threshold bumped to 180d so only true zombies (a 2026-2027 listing
+        # still on the board half a year after posting) get caught.
         _NOW = datetime.now(timezone.utc)
-        _STALE_FUTURE_SY_DAYS = 60
+        _STALE_FUTURE_SY_DAYS = 180
 
         for listing in listings:
             listing.title = self._clean_title(listing.title)
@@ -1121,12 +1126,14 @@ class ScrapeOrchestrator:
             # admin debug records the right reason).
             if is_future_school_year(listing.title):
                 posted = parse_posted_date(listing.posted_date or "")
-                age_days = (_NOW - posted).days if posted else 9999
-                if age_days >= _STALE_FUTURE_SY_DAYS:
-                    local_excluded.append(
-                        (listing.title, district_name, "stale future school year")
-                    )
-                    continue
+                # Only filter when we can verify the listing is genuinely old.
+                if posted is not None:
+                    age_days = (_NOW - posted).days
+                    if age_days >= _STALE_FUTURE_SY_DAYS:
+                        local_excluded.append(
+                            (listing.title, district_name, "stale future school year")
+                        )
+                        continue
 
             reason = get_exclusion_reason(
                 listing.title, title_patterns, listing.location or "",

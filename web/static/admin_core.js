@@ -76,7 +76,7 @@ function showKeyForm(message) {
 }
 
 // ── Tab routing ───────────────────────────────────────────────────────────
-const TAB_TITLES = { analytics: 'Analytics', trends: 'Trends', scrape: 'Job Pipeline', salary: 'Salary Data', artemis: 'Artemis', chicago: 'Chicago', backups: 'Backups', guide: 'Data Guide' };
+const TAB_TITLES = { analytics: 'Analytics', trends: 'Trends', scrape: 'Job Pipeline', salary: 'Salary Data', artemis: 'Artemis', guide: 'Data Guide' };
 let activeTab = null;
 const tabLoaded = {};
 
@@ -3019,7 +3019,7 @@ function _renderCalibReport(r) {
 
 // ── Trends sub-tab switching ──────────────────────────────────────────────
 function _switchTrendsTab(name) {
-  const tabs = ['salary-trends', 'salary-reports', 'job-market', 'job-reports', 'comp-lab'];
+  const tabs = ['salary-trends', 'coverage', 'salary-reports', 'job-market', 'job-reports', 'comp-lab'];
   tabs.forEach(t => {
     const panel = document.getElementById('trends-sub-' + t);
     const btn = document.getElementById('subtab-' + t);
@@ -3034,8 +3034,128 @@ function _switchTrendsTab(name) {
     const el = document.getElementById('comp-lab-container');
     if (el) window.renderCompLab(el);
   }
+  // Lazy-load Coverage on first visit
+  if (name === 'coverage' && !window._coverageLoaded) {
+    window._coverageLoaded = true;
+    loadCoverageMetric();
+  }
 }
 window._switchTrendsTab = _switchTrendsTab;
+
+// ── Coverage metric (L0–L5 infrastructure dashboard) ──────────────────────
+// Tier palette: walks from sand → clay → navy. The lowest tiers get warm
+// earth (registry-only districts read as "outline"), the moat tiers get
+// deep navy (the moat is the most valuable thing the system holds).
+// `text` overrides the default white pill text where the bg is too light.
+const _COVERAGE_TIERS = [
+  { key: 'L0_registry',    label: 'L0 Registry',     color: '#b8a898', text: '#332e2a' },  // sand-300 → dark text
+  { key: 'L1_salary',      label: 'L1 Salary',       color: '#a8836b', text: '#fff' },     // light clay
+  { key: 'L2_cba',         label: 'L2 CBA',          color: '#9b6b3e', text: '#fff' },     // clay
+  { key: 'L3_calc_works',  label: 'L3 Calc works',   color: '#3a5a78', text: '#fff' },     // accent
+  { key: 'L4_historical',  label: 'L4 Historical',   color: '#2d4760', text: '#fff' },     // accent-hover
+  { key: 'L5_multi_unit',  label: 'L5 Multi-unit',   color: '#1f3650', text: '#fff' },     // deep navy
+];
+
+function _coverageTierMeta(tierKey) {
+  return _COVERAGE_TIERS.find(t => t.key === tierKey) || { label: tierKey || '—', color: '#8c7a64' };
+}
+
+async function loadCoverageMetric() {
+  const stateEl   = document.getElementById('coverage-state');
+  const loadingEl = document.getElementById('coverage-loading');
+  const errorEl   = document.getElementById('coverage-error');
+  const contentEl = document.getElementById('coverage-content');
+  if (!loadingEl || !contentEl) return;
+
+  loadingEl.style.display = 'block';
+  errorEl.style.display = 'none';
+  contentEl.style.display = 'none';
+
+  const state = stateEl?.value || '';
+  try {
+    const resp = await fetch('/api/admin/coverage-metric?state=' + encodeURIComponent(state),
+                             { headers: { 'X-Admin-Key': adminKey } });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error);
+    _renderCoverageMetric(data);
+    loadingEl.style.display = 'none';
+    contentEl.style.display = 'block';
+  } catch (e) {
+    loadingEl.style.display = 'none';
+    errorEl.textContent = 'Failed to load coverage: ' + e.message;
+    errorEl.style.display = 'block';
+  }
+}
+window.loadCoverageMetric = loadCoverageMetric;
+
+function _renderCoverageMetric(data) {
+  const summary = data.summary || {};
+  const total = summary.total || 0;
+  const pctL3 = summary.pct_calc_works || 0;
+  const pctL4 = summary.pct_historical || 0;
+  const medianMeta = _coverageTierMeta(summary.median_tier);
+
+  // Headline strip — uses .stat-card from shared system, with .alert/.warn
+  // modifiers picking up the right border-top color from tokens.
+  const headlineEl = document.getElementById('coverage-headline');
+  const cards = [
+    { label: 'Districts',   value: total,                 sub: data.state || 'all states', tip: `${total} active districts in scope.` },
+    { label: 'Calc works',  value: pctL3.toFixed(1) + '%', sub: 'L3+ — headline',           tip: `${summary.at_or_above_L3_calc_works || 0} of ${total} districts return a number from the calculator. This is the headline coverage metric.` },
+    { label: 'Historical',  value: pctL4.toFixed(1) + '%', sub: 'L4+ — moat',               tip: `${summary.at_or_above_L4_historical || 0} of ${total} districts have 3+ distinct school years on file. Year-over-year trend works for them.` },
+    { label: 'Median tier', value: medianMeta.label.replace(/^L[0-9] /, ''), sub: medianMeta.label, tip: `Median tier across ${total} districts is ${medianMeta.label}.` },
+  ];
+  headlineEl.innerHTML = cards.map(c => `
+    <div class="stat-card">
+      <div class="stat-label">${esc(c.label)}</div>
+      <div class="stat-value"><span class="audit-num" title="${esc(c.tip)}">${esc(String(c.value))}</span></div>
+      <div style="font-size:11px;color:var(--warm-450);margin-top:4px;">${esc(c.sub)}</div>
+    </div>
+  `).join('');
+
+  // Tier distribution stacked bar
+  const barEl = document.getElementById('coverage-tier-bar');
+  const legendEl = document.getElementById('coverage-tier-legend');
+  const counts = _COVERAGE_TIERS.map(t => ({ ...t, count: summary['count_' + t.key] || 0 }));
+  const denom = total || 1;
+  barEl.innerHTML = counts.map(c => {
+    const pct = (c.count / denom) * 100;
+    if (pct === 0) return '';
+    return `<div title="${esc(c.label)}: ${c.count} (${pct.toFixed(1)}%)" style="background:${c.color};width:${pct}%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:700;letter-spacing:0.03em;">${c.count > 0 && pct > 6 ? c.count : ''}</div>`;
+  }).join('');
+  legendEl.innerHTML = counts.map(c => `
+    <span style="display:inline-flex;align-items:center;gap:4px;">
+      <span style="display:inline-block;width:10px;height:10px;background:${c.color};border-radius:2px;"></span>
+      ${esc(c.label)} <span style="color:var(--warm-450);">(${c.count})</span>
+    </span>
+  `).join('');
+
+  // District table — sort by tier ascending (lowest tier first → most actionable)
+  const tierOrder = _COVERAGE_TIERS.reduce((acc, t, i) => { acc[t.key] = i; return acc; }, {});
+  const districts = (data.districts || []).slice().sort((a, b) => {
+    const ta = tierOrder[a.tier] ?? -1;
+    const tb = tierOrder[b.tier] ?? -1;
+    if (ta !== tb) return ta - tb;
+    return a.name.localeCompare(b.name);
+  });
+
+  const bodyEl = document.getElementById('coverage-district-body');
+  bodyEl.innerHTML = districts.map(d => {
+    const tierMeta = _coverageTierMeta(d.tier);
+    const blockers = (d.blockers || []);
+    const nextBlocker = blockers[0] || '—';
+    const tooltip = blockers.length ? blockers.join(' • ') : 'No blockers — at top tier.';
+    return `
+      <tr>
+        <td style="font-weight:600;">${esc(d.name)}</td>
+        <td>${esc(d.region || '—')}</td>
+        <td><span class="cov-tier-pill" style="background:${tierMeta.color};color:${tierMeta.text || '#fff'};">${esc(tierMeta.label)}</span></td>
+        <td class="num">${d.historical_years || 0}</td>
+        <td><span class="audit-num" title="${esc(tooltip)}">${esc(nextBlocker)}</span></td>
+      </tr>
+    `;
+  }).join('');
+}
 
 // ── Scrape Audit sub-tab switching (Scraper vs Job Categorization) ───────
 function _switchScrapeTab(name) {

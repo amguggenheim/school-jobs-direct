@@ -31,4 +31,6 @@ htmlcov/
 cookies.txt
 /tmp/bvsd*
 wireframe_*.html
+data/*_wireframe.html
+data/consult_budget.json
 data/vault/

@@ -353,6 +353,8 @@ _REGION_STATE_MAP = {
     "central mountains":    "Colorado",
     "western slope":        "Colorado",
     "southern colorado":    "Colorado",
+    "pikes peak":           "Colorado",
+    "southwest":            "Colorado",
     # Massachusetts
     "boston metro":         "Massachusetts",
     # Illinois

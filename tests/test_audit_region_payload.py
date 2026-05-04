@@ -68,18 +68,19 @@ def _headers():
 # Excluded jobs region attachment (target #4)
 # ---------------------------------------------------------------------------
 class TestExcludedJobsRegion:
-    def test_region_flows_through_per_district(self, client):
+    def test_excluded_jobs_sourced_from_cache(self, client):
+        """The Excluded Jobs panel now sources from title_categorizations
+        (durable cache, distinct titles, 7-day window) instead of the
+        in-memory result.excluded_jobs. Cache is not district-scoped, so
+        district/region come back empty — that's intentional, the cache
+        captures historical exclusions across many districts at once.
+        Each row carries seen_count + last_seen_at for audit context.
+        """
         import web.app as app_mod
 
         result = _make_scrape_result(
-            excluded_jobs=[
-                ("Sub Teacher", "Denver Public Schools", "substitute"),
-                ("Custodian", "Boston PS", "!custodian"),
-                ("Janitor", "UnknownSD", "!janitor"),
-            ],
-            district_job_counts={
-                "Denver Public Schools": 1, "Boston PS": 1, "UnknownSD": 1,
-            },
+            excluded_jobs=[],
+            district_job_counts={},
             prev_counts={},
         )
         mock_db = MagicMock()
@@ -87,21 +88,27 @@ class TestExcludedJobsRegion:
         mock_db.count_jobs_since.return_value = 0
         mock_db.get_last_scrape_time.return_value = None
         mock_db.get_district_intelligence.return_value = {}
-        mock_db.get_districts.return_value = [
-            {"name": "Denver Public Schools", "region": "Denver Metro"},
-            {"name": "Boston PS", "region": "Boston Metro"},
-            # UnknownSD intentionally absent — should fall back to ""
-        ]
+        mock_db.get_districts.return_value = []
         mock_db.get_active_pdf_recoveries.return_value = {}
         mock_db.get_dismissed_missing_locations.return_value = set()
-        # 30-day excluded-jobs recency filter: pretend every title in the
-        # test fixture is recent so the filter doesn't drop anything before
-        # the region-payload assertions can run.
-        mock_db.recent_active_titles_by_district.return_value = {
-            "Denver Public Schools": {"sub teacher"},
-            "Boston PS": {"custodian"},
-            "UnknownSD": {"janitor"},
-        }
+        mock_db.get_excluded_titles_recent.return_value = [
+            {
+                "title": "paraprofessional - sped",
+                "matched_pattern": "!paraprofessional",
+                "decided_by_section": "exclusions",
+                "seen_count": 47,
+                "last_seen_at": "2026-05-03T14:00:00+00:00",
+                "source": "regex",
+            },
+            {
+                "title": "head custodian",
+                "matched_pattern": "!custodian",
+                "decided_by_section": "exclusions",
+                "seen_count": 12,
+                "last_seen_at": "2026-05-02T08:30:00+00:00",
+                "source": "regex",
+            },
+        ]
 
         orig_result, orig_ts, orig_db = (
             app_mod._last_scrape_result,
@@ -115,11 +122,16 @@ class TestExcludedJobsRegion:
             r = client.get("/api/admin/scrape-audit", headers=_headers())
             assert r.status_code == 200
             payload = r.json()
-            by_district = {x["district"]: x for x in payload["excluded_jobs"]}
-            assert by_district["Denver Public Schools"]["region"] == "Denver Metro"
-            assert by_district["Boston PS"]["region"] == "Boston Metro"
-            # Missing district → empty string (not absent, not None)
-            assert by_district["UnknownSD"]["region"] == ""
+            assert mock_db.get_excluded_titles_recent.called
+            ej = payload["excluded_jobs"]
+            assert len(ej) == 2
+            by_title = {x["title"]: x for x in ej}
+            para = by_title["paraprofessional - sped"]
+            assert para["reason"] == "!paraprofessional"
+            assert para["seen_count"] == 47
+            assert para["district"] == ""   # cache is not district-scoped
+            assert para["region"] == ""
+            assert para["last_seen_at"] == "2026-05-03T14:00:00+00:00"
         finally:
             app_mod._last_scrape_result = orig_result
             app_mod._last_scrape_timestamp = orig_ts

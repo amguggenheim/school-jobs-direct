@@ -31,8 +31,14 @@ from web.services.union_names import union_for
 
 NAVY = "#3a5a78"
 NAVY_DEEP = "#2d4760"
-GOLD = "#c19a3a"
-GOLD_LIGHT = "#e6cf92"
+# Focal-district accent — clay (was gold #c19a3a). Earth-toned, broadsheet,
+# distinct from navy peer chrome but doesn't read as Tailwind yellow.
+CLAY = "#9b6b3e"
+CLAY_LIGHT = "#c08a5a"
+# Back-compat aliases — older comp_memo helpers reference GOLD/GOLD_LIGHT.
+# Re-pointed at clay so any unported call site is covered.
+GOLD = CLAY
+GOLD_LIGHT = CLAY_LIGHT
 INK = "#2a241e"
 SLATE = "#56493c"
 MUTED = "#8c7a64"

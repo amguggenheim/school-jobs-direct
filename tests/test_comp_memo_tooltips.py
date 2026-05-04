@@ -124,9 +124,12 @@ def test_line_chart_emits_polyline_per_series():
     )
     # Three series → three polylines
     assert svg.count("<polyline ") == 3
-    # Highlighted series uses GOLD; peers use NAVY at 60% opacity
-    assert "#c19a3a" in svg  # GOLD
-    assert "#3a5a78" in svg  # NAVY
+    # Highlighted series uses the focal accent (clay, was gold);
+    # peers use NAVY at 60% opacity. Asserting via the module constants
+    # so a future palette swap doesn't require a test update.
+    from web.services.comp_memo import GOLD, NAVY
+    assert GOLD in svg  # focal accent (currently clay #9b6b3e)
+    assert NAVY in svg
     assert 'stroke-opacity="0.6"' in svg
     # Each datapoint gets a circle with a <title> tooltip
     assert svg.count("<circle ") == 15  # 5 points × 3 series

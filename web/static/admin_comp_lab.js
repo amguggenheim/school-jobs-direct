@@ -237,10 +237,11 @@
           .cl-pill { display:inline-flex; align-items:center; padding:6px 12px; font-size:12px; background:#fff; border:1px solid #d6cbbf; border-radius:14px; cursor:pointer; user-select:none; transition:all 0.12s; color:#44403c; }
           .cl-pill:hover { border-color:#3a5a78; background:#f0e9df; }
           .cl-pill.active { background:#3a5a78; border-color:#3a5a78; color:#fff; }
-          /* Gold reserved for the focal-district anchor chip — visual anchor
+          /* Clay reserved for the focal-district anchor chip — visual anchor
              for the data point being compared. Everything else uses navy
-             (active) or muted-earth borders, not gold. */
-          .cl-pill.active.focal { background:#c19a3a; border-color:#c19a3a; color:#2a241e; }
+             (active) or muted-earth borders. (Gold #c19a3a was too saturated;
+             clay #9b6b3e is the same accent role in muted broadsheet earth.) */
+          .cl-pill.active.focal { background:#9b6b3e; border-color:#9b6b3e; color:#fff; }
           .cl-pill .count { opacity:0.7; margin-left:6px; font-size:10px; }
           .cl-input { width:100%; padding:7px 10px; font-size:12px; border:1px solid #d6cbbf; border-radius:6px; background:#fff; box-sizing:border-box; }
           .cl-row { display:grid; grid-template-columns:2fr 1fr 1fr; gap:14px; margin-bottom:14px; }

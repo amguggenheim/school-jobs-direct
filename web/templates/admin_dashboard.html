@@ -65,12 +65,6 @@
       <a class="nav-link" id="nav-artemis" onclick="switchTab('artemis'); return false;" href="#">
         <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="12" rx="10" ry="4"/><path d="M2 12c0 4.418 4.477 8 10 8s10-3.582 10-8"/><path d="M2 12c0-4.418 4.477-8 10-8s10 3.582 10 8"/></svg></span> Artemis
       </a>
-      <a class="nav-link" id="nav-chicago" onclick="switchTab('chicago'); return false;" href="#">
-        <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg></span> Chicago
-      </a>
-      <a class="nav-link" id="nav-backups" onclick="switchTab('backups'); return false;" href="#">
-        <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span> Backups
-      </a>
       <a class="nav-link" id="nav-guide" onclick="switchTab('guide'); return false;" href="#">
         <span class="nav-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span> Data Guide
       </a>
@@ -112,7 +106,18 @@
           <button class="btn" onclick="loadAnalytics(true)">Refresh</button>
         </div>
         <div id="analytics-error" class="error-box" style="display:none;"></div>
-        <div id="analytics-loading" class="loading">Loading analytics...</div>
+        <div id="analytics-loading" class="loading-skeleton">
+          <div class="stats-grid" style="margin-bottom:16px;">
+            <div class="skeleton-card"><div class="skeleton-line narrow"></div><div class="skeleton-line wide"></div></div>
+            <div class="skeleton-card"><div class="skeleton-line narrow"></div><div class="skeleton-line wide"></div></div>
+            <div class="skeleton-card"><div class="skeleton-line narrow"></div><div class="skeleton-line wide"></div></div>
+            <div class="skeleton-card"><div class="skeleton-line narrow"></div><div class="skeleton-line wide"></div></div>
+          </div>
+          <div class="skeleton-card">
+            <div class="skeleton-line narrow"></div>
+            <div class="skeleton-line wide"></div><div class="skeleton-line wide"></div><div class="skeleton-line medium"></div>
+          </div>
+        </div>
         <div id="analytics-content" style="display:none;">
           <div class="stats-grid">
             <div class="stat-card">
@@ -192,6 +197,7 @@
           <!-- Sub-tab navigation -->
           <div style="display:flex;gap:0;border-bottom:2px solid #d6cbbf;margin-bottom:20px;">
             <button onclick="_switchTrendsTab('salary-trends')" class="trends-subtab active" id="subtab-salary-trends" style="padding:10px 20px;font-size:13px;font-weight:600;color:#3a5a78;background:none;border:none;border-bottom:2px solid #3a5a78;margin-bottom:-2px;cursor:pointer;">Salary Trends</button>
+            <button onclick="_switchTrendsTab('coverage')" class="trends-subtab" id="subtab-coverage" style="padding:10px 20px;font-size:13px;font-weight:600;color:#8c7a64;background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-2px;cursor:pointer;">Coverage</button>
             <button onclick="_switchTrendsTab('salary-reports')" class="trends-subtab" id="subtab-salary-reports" style="padding:10px 20px;font-size:13px;font-weight:600;color:#8c7a64;background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-2px;cursor:pointer;">Salary Reports</button>
             <button onclick="_switchTrendsTab('job-market')" class="trends-subtab" id="subtab-job-market" style="padding:10px 20px;font-size:13px;font-weight:600;color:#8c7a64;background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-2px;cursor:pointer;">Job Market</button>
             <button onclick="_switchTrendsTab('job-reports')" class="trends-subtab" id="subtab-job-reports" style="padding:10px 20px;font-size:13px;font-weight:600;color:#8c7a64;background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-2px;cursor:pointer;">Job Reports</button>
@@ -534,6 +540,78 @@
             <div id="comp-lab-container"></div>
           </div><!-- end sub-tab comp-lab -->
 
+          <!-- ═══════════════════════════════════════════ -->
+          <!-- SUB-TAB: COVERAGE                          -->
+          <!-- ═══════════════════════════════════════════ -->
+          <div id="trends-sub-coverage" style="display:none;">
+
+            <div class="cov-header">
+              <div>
+                <h3 class="cov-title">Infrastructure Coverage <span class="cov-tier-tag">L0–L5</span></h3>
+                <p class="cov-sub">Per-district tier classification. <strong>L3 = calculator works</strong>, <strong>L4 = 3+ years historical depth</strong>.</p>
+              </div>
+              <div class="cov-controls">
+                <select id="coverage-state">
+                  <option value="Colorado" selected>Colorado</option>
+                  <option value="">All states</option>
+                </select>
+                <button class="btn btn-sm" onclick="loadCoverageMetric()">Refresh</button>
+              </div>
+            </div>
+
+            <!-- Skeleton placeholder shown while metric loads -->
+            <div id="coverage-loading" style="display:none;">
+              <div class="stats-grid" style="margin-bottom:16px;">
+                <div class="skeleton-card"><div class="skeleton-line narrow"></div><div class="skeleton-line wide"></div><div class="skeleton-line medium"></div></div>
+                <div class="skeleton-card"><div class="skeleton-line narrow"></div><div class="skeleton-line wide"></div><div class="skeleton-line medium"></div></div>
+                <div class="skeleton-card"><div class="skeleton-line narrow"></div><div class="skeleton-line wide"></div><div class="skeleton-line medium"></div></div>
+                <div class="skeleton-card"><div class="skeleton-line narrow"></div><div class="skeleton-line wide"></div><div class="skeleton-line medium"></div></div>
+              </div>
+              <div class="skeleton-card">
+                <div class="skeleton-line narrow"></div>
+                <div class="skeleton-line wide"></div>
+                <div class="skeleton-line wide"></div>
+                <div class="skeleton-line medium"></div>
+              </div>
+            </div>
+            <div id="coverage-error" class="alert-box red" style="display:none;"></div>
+
+            <div id="coverage-content" style="display:none;">
+              <!-- Headline strip — uses .stats-grid + .stat-card from shared system -->
+              <div id="coverage-headline" class="stats-grid"></div>
+
+              <!-- Per-tier stacked bar -->
+              <div class="section cov-tier-strip">
+                <div class="cov-strip-label">Tier distribution</div>
+                <div id="coverage-tier-bar"></div>
+                <div id="coverage-tier-legend"></div>
+              </div>
+
+              <!-- District table -->
+              <div class="section">
+                <div class="cov-table-head">
+                  <h2 style="margin:0;border:none;padding:0;">Districts</h2>
+                  <span class="cov-table-hint">Sorted lowest tier first — most actionable on top</span>
+                </div>
+                <div class="cov-table-scroll">
+                  <table id="coverage-district-table" class="cov-table">
+                    <thead>
+                      <tr>
+                        <th>District</th>
+                        <th>Region</th>
+                        <th>Tier</th>
+                        <th class="num">Years</th>
+                        <th>Next blocker</th>
+                      </tr>
+                    </thead>
+                    <tbody id="coverage-district-body"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+          </div><!-- end sub-tab coverage -->
+
         </div>
       </div>
 
@@ -549,7 +627,18 @@
           </div>
         </div>
         <div id="scrape-error" class="error-box" style="display:none;"></div>
-        <div id="scrape-loading" class="loading">Auditing the auditors…</div>
+        <div id="scrape-loading" class="loading-skeleton">
+          <p style="text-align:center;color:var(--warm-450);font-style:italic;font-size:13px;margin-bottom:14px;">Auditing the auditors…</p>
+          <div class="stats-grid" style="margin-bottom:16px;">
+            <div class="skeleton-card"><div class="skeleton-line narrow"></div><div class="skeleton-line wide"></div></div>
+            <div class="skeleton-card"><div class="skeleton-line narrow"></div><div class="skeleton-line wide"></div></div>
+            <div class="skeleton-card"><div class="skeleton-line narrow"></div><div class="skeleton-line wide"></div></div>
+          </div>
+          <div class="skeleton-card">
+            <div class="skeleton-line narrow"></div>
+            <div class="skeleton-line wide"></div><div class="skeleton-line wide"></div>
+          </div>
+        </div>
         <div id="scrape-content" style="display:none;">
 
           <!-- No data state -->
@@ -723,7 +812,16 @@
             <button class="btn" onclick="loadSalary(true)">Refresh</button>
           </div>
           <div id="salary-error" class="error-box" style="display:none;"></div>
-          <div id="salary-loading" class="loading">Loading salary data…</div>
+          <div id="salary-loading" class="loading-skeleton">
+            <div class="skeleton-card">
+              <div class="skeleton-line narrow"></div>
+              <div class="skeleton-line wide"></div><div class="skeleton-line wide"></div><div class="skeleton-line medium"></div>
+            </div>
+            <div class="skeleton-card">
+              <div class="skeleton-line narrow"></div>
+              <div class="skeleton-line wide"></div><div class="skeleton-line wide"></div>
+            </div>
+          </div>
           <div id="salary-content" style="display:none;">
 
             <div class="stats-grid" id="salary-stats-grid"></div>

@@ -205,42 +205,25 @@ async def admin_scrape_audit(
         if (d, t.lower()) not in dismissed
     ]
 
-    # Filter excluded_jobs to those first-seen within the last 30 days. The
-    # orchestrator returns every active match against an exclusion pattern,
-    # which means stale postings (charter-school referrals that have been
-    # on a district's site for years) accumulate in the panel and crowd
-    # out the recent ones an admin actually wants to triage.
+    # Excluded Jobs audit panel — sourced from title_categorizations cache,
+    # filtered to last 7 days. This is durable across scrape runs (the
+    # in-memory result.excluded_jobs only holds the latest pass; the cache
+    # accumulates every excluded title with seen_count + last_seen_at).
+    # Each row is one distinct title; admin_core.js rollups still apply.
     try:
-        recent_cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
-        recent_titles = await run_in_threadpool(
-            app.db.recent_active_titles_by_district, recent_cutoff,
+        excluded_titles = await run_in_threadpool(
+            app.db.get_excluded_titles_recent, 7,
         )
     except Exception as exc:
-        logger.warning("excluded_jobs recency filter unavailable: %s", exc)
-        recent_titles = None
-
-    def _is_recent(title: str, district: str) -> bool:
-        # If we couldn't load the recency map (e.g. DB hiccup or test mock
-        # returning an unexpected type), fall open — showing too many is
-        # preferable to hiding everything.
-        if recent_titles is None:
-            return True
-        try:
-            bucket = recent_titles.get(district, set())
-            return title.lower() in bucket
-        except Exception:
-            return True
-
-    _filtered_excluded = [
-        (t, d, r) for t, d, r in result.excluded_jobs if _is_recent(t, d)
-    ]
+        logger.warning("excluded_titles cache fetch failed: %s", exc)
+        excluded_titles = []
 
     return JSONResponse({
         "status": "ok",
         "timestamp": app._last_scrape_timestamp,
         "summary": {
             "new_jobs": result.total_new_jobs,
-            "excluded_count": len(result.excluded_jobs),
+            "excluded_count": len(excluded_titles),  # cache-backed: distinct titles in last 7d
             "missing_location_count": len(_active_missing),
             "zero_district_count": len(result.zero_job_districts),
             "stale_district_count": len(result.stale_districts),
@@ -250,8 +233,15 @@ async def admin_scrape_audit(
             "missing_location_alert_count": len(getattr(result, "missing_location_districts", [])),
         },
         "excluded_jobs": [
-            {"title": t, "district": d, "reason": r, "region": _region_map.get(d, "")}
-            for t, d, r in _filtered_excluded
+            {
+                "title": e["title"],
+                "district": "",            # cache is not district-scoped; left blank for compat
+                "region": "",              # so the per-state region filter falls open
+                "reason": e["matched_pattern"] or "(unrecorded)",
+                "seen_count": e["seen_count"],
+                "last_seen_at": e["last_seen_at"],
+            }
+            for e in excluded_titles
         ],
         "missing_location_jobs": [
             {"title": t, "district": d}

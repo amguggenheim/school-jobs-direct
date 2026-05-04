@@ -1,7 +1,68 @@
+/* ===== Design tokens — mirrors public style.css:7-57 ===== */
+:root {
+  /* Earth ground */
+  --cream: #faf8f5;
+  --sand-50: #f5f0eb;
+  --sand-100: #ede5db;
+  --sand-200: #d6cbbf;
+  --sand-300: #b8a898;
+
+  /* Warm text scale */
+  --warm-300: #a8967e;
+  --warm-400: #7d6b5a;
+  --warm-450: #8c7a64;   /* admin-specific: muted label text */
+  --warm-500: #6b5c4d;
+  --warm-600: #56493c;
+  --warm-700: #44403c;
+  --warm-800: #332e2a;
+  --warm-900: #241f1c;
+
+  /* Primary navy */
+  --accent: #3a5a78;
+  --accent-hover: #2d4760;
+  --accent-light: #edf2f7;
+
+  /* Secondary moss — sidebar-active + ok-status (the orphan-green, promoted) */
+  --moss: #3a6b4e;
+  --moss-deep: #2d563d;
+  --moss-soft: #e8f2ec;
+
+  /* Editorial clay — broadsheet attention accent (replaces gold) */
+  --clay: #9b6b3e;
+  --clay-light: #c08a5a;
+  --clay-soft: #f3e6d6;
+  --clay-deep: #7a532e;
+
+  /* Status — hand-tinted, earth-toned (replaces Tailwind reds/greens/yellows) */
+  --ok-bg: #e8efe2;     --ok-fg: #3a6b4e;     --ok-border: #c5d4ba;
+  --warn-bg: #f3e9d2;   --warn-fg: #8a6420;   --warn-border: #d8c08a;
+  --bad-bg: #f0d8d0;    --bad-fg: #8b3a2a;    --bad-border: #d4a89c;
+  --info-bg: #edf2f7;   --info-fg: #2d4760;   --info-border: #c0d4e4;
+
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-md: 0 4px 12px rgba(36,31,28,0.07);
+  --shadow-lg: 0 8px 24px rgba(36,31,28,0.1);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+}
+
+/* Reduced-motion + focus-visible — mirrored from public style.css */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+*:focus { outline: 2px solid transparent; outline-offset: 2px; }
+*:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body {
   font-family: 'Newsreader', Georgia, serif;
-  background: #f5f0eb;
+  background: var(--sand-50);
   height: 100vh;
   display: flex;
   overflow: hidden;
@@ -209,11 +270,11 @@ body {
   transition: opacity 0.15s, transform 0.1s;
 }
 #health-badge:hover { opacity: 0.85; transform: translateY(-1px); }
-#health-badge.status-loading { background: #f5f0eb; color: #6b5c4d; }
-#health-badge.status-no_data { background: #f5f0eb; color: #6b5c4d; }
-#health-badge.status-healthy { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
-#health-badge.status-issues { background: #fef9c3; color: #854d0e; border: 1px solid #fde68a; }
-#health-badge.status-critical { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+#health-badge.status-loading { background: var(--sand-50); color: var(--warm-500); }
+#health-badge.status-no_data { background: var(--sand-50); color: var(--warm-500); }
+#health-badge.status-healthy { background: var(--ok-bg); color: var(--ok-fg); border: 1px solid var(--ok-border); }
+#health-badge.status-issues { background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-border); }
+#health-badge.status-critical { background: var(--bad-bg); color: var(--bad-fg); border: 1px solid var(--bad-border); }
 
 /* ── Content area ── */
 #content {
@@ -254,14 +315,14 @@ body {
   background: radial-gradient(circle at top right, rgba(58,90,120,0.06), transparent 70%);
   pointer-events: none;
 }
-.stat-card.alert { border-top-color: #9b2c2c; }
-.stat-card.alert::after { background: radial-gradient(circle at top right, rgba(155,44,44,0.06), transparent 70%); }
-.stat-card.warn { border-top-color: #c2410c; }
-.stat-card.warn::after { background: radial-gradient(circle at top right, rgba(194,65,12,0.06), transparent 70%); }
-.stat-label { font-size: 11px; color: #6b5c4d; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 600; }
-.stat-value { font-family: 'Playfair Display', Georgia, serif; font-size: 1.8rem; font-weight: 700; color: #241f1c; letter-spacing: -0.5px; }
-.stat-card.alert .stat-value { color: #9b2c2c; }
-.stat-card.warn .stat-value { color: #c2410c; }
+.stat-card.alert { border-top-color: var(--bad-fg); }
+.stat-card.alert::after { background: radial-gradient(circle at top right, rgba(139,58,42,0.08), transparent 70%); }
+.stat-card.warn { border-top-color: var(--clay); }
+.stat-card.warn::after { background: radial-gradient(circle at top right, rgba(155,107,62,0.08), transparent 70%); }
+.stat-label { font-size: 11px; color: var(--warm-500); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 600; }
+.stat-value { font-family: 'Playfair Display', Georgia, serif; font-size: 1.8rem; font-weight: 700; color: var(--warm-900); letter-spacing: -0.5px; }
+.stat-card.alert .stat-value { color: var(--bad-fg); }
+.stat-card.warn .stat-value { color: var(--clay-deep); }
 
 .section {
   background: white;
@@ -308,10 +369,10 @@ tr:last-child td { border-bottom: none; }
   font-weight: 700;
   letter-spacing: 0.2px;
 }
-.badge-red { background: #fef2f2; color: #dc2626; }
-.badge-orange { background: #fffbeb; color: #d97706; }
-.badge-green { background: #f0fdf4; color: #16a34a; }
-.badge-gray { background: #f5f0eb; color: #56493c; }
+.badge-red { background: var(--bad-bg); color: var(--bad-fg); }
+.badge-orange { background: var(--warn-bg); color: var(--warn-fg); }
+.badge-green { background: var(--ok-bg); color: var(--ok-fg); }
+.badge-gray { background: var(--sand-50); color: var(--warm-600); }
 
 .change-positive { color: #276749; font-weight: 600; }
 .change-negative { color: #c53030; font-weight: 600; }
@@ -337,7 +398,14 @@ tr:last-child td { border-bottom: none; }
   border-radius: 8px;
   margin-bottom: 20px;
 }
-.loading { text-align: center; padding: 40px; color: #666; }
+.loading {
+  text-align: center;
+  padding: 40px;
+  color: var(--warm-450);
+  font-style: italic;
+  font-size: 13px;
+}
+.loading-skeleton { padding: 4px 0; }
 
 .header-row {
   display: flex;
@@ -499,7 +567,7 @@ tr:last-child td { border-bottom: none; }
 .detail-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .btn-danger {
   padding: 8px 16px;
-  background: #dc2626;
+  background: var(--bad-fg);
   color: white;
   border: none;
   border-radius: 8px;
@@ -508,11 +576,11 @@ tr:last-child td { border-bottom: none; }
   font-weight: 600;
   transition: background 0.15s, transform 0.1s;
 }
-.btn-danger:hover { background: #b91c1c; transform: translateY(-1px); }
+.btn-danger:hover { background: #6e2e22; transform: translateY(-1px); }
 .btn-danger:active { transform: translateY(0); }
 .btn-success {
   padding: 8px 16px;
-  background: #16a34a;
+  background: var(--moss);
   color: white;
   border: none;
   border-radius: 8px;
@@ -521,9 +589,9 @@ tr:last-child td { border-bottom: none; }
   font-weight: 600;
   transition: background 0.15s, transform 0.1s;
 }
-.btn-success:hover { background: #15803d; transform: translateY(-1px); }
+.btn-success:hover { background: var(--moss-deep); transform: translateY(-1px); }
 .btn-success:active { transform: translateY(0); }
-.btn-success:disabled { background: #86efac; cursor: not-allowed; transform: none; }
+.btn-success:disabled { background: #b8d4c0; cursor: not-allowed; transform: none; }
 
 /* Audit summary bar */
 .audit-summary-bar {
@@ -1095,7 +1163,7 @@ td[data-tip]:hover::after {
 /* Per-section earth-tone accents (Categorization sub-tab) */
 #scrape-sub-categorization .section:nth-of-type(1) h2::before { background: linear-gradient(180deg, #6b5c4d, #8c7a64); } /* warm gray-brown — Excluded Jobs */
 #scrape-sub-categorization .section:nth-of-type(2) h2::before { background: linear-gradient(180deg, #6b8a3a, #8fab5e); } /* sage green — Newly Added */
-#scrape-sub-categorization .section:nth-of-type(3) h2::before { background: linear-gradient(180deg, #b8893a, #d6a85e); } /* honey amber — Quality Checks */
+#scrape-sub-categorization .section:nth-of-type(3) h2::before { background: linear-gradient(180deg, var(--clay), var(--clay-light)); } /* clay — Quality Checks */
 #scrape-sub-categorization .section:nth-of-type(4) h2::before { background: linear-gradient(180deg, #3a5a78, #6b8aa8); } /* navy — All Active Jobs */
 #scrape-sub-categorization .section:nth-of-type(5) h2::before { background: linear-gradient(180deg, #9c4a2a, #c06a4a); } /* burnt sienna — Flagged for Review */
 
@@ -1206,7 +1274,7 @@ td[data-tip]:hover::after {
   background: #3a5a78;
   border-radius: 2px;
   /* Gold leading edge for a touch of polish */
-  box-shadow: inset -1px 0 0 #c19a3a;
+  box-shadow: inset -1px 0 0 var(--clay);
   transform: translateZ(0); /* promote to its own layer */
 }
 
@@ -1241,7 +1309,152 @@ td[data-tip]:hover::after {
    stays put, just turns red. */
 .pbar-fill--error {
   animation: none;
-  background: #c53030;
-  box-shadow: inset -1px 0 0 #9b2c2c;
+  background: var(--bad-fg);
+  box-shadow: inset -1px 0 0 #6e2e22;
   transition: background 0.2s ease-out;
+}
+
+/* ───────────────────────────────────────────────────────────────────
+   Skeleton loaders — ported from public style.css to replace flat
+   "Loading..." text with shimmer-animated placeholders.
+   ─────────────────────────────────────────────────────────────────── */
+.skeleton-card {
+  background: #fff;
+  border-radius: var(--radius-lg);
+  padding: 22px 26px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-sm), 0 4px 16px rgba(0,0,0,0.04);
+  border: 1px solid var(--sand-50);
+}
+.skeleton-line {
+  height: 14px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--sand-100) 25%, var(--sand-200) 50%, var(--sand-100) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+  margin-bottom: 10px;
+}
+.skeleton-line.wide   { width: 75%; height: 18px; }
+.skeleton-line.medium { width: 50%; }
+.skeleton-line.narrow { width: 30%; margin-bottom: 0; }
+@keyframes shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Tab fade-in — mirrors public site's .view animation. Activates on the
+   active panel so switching tabs feels paced rather than hard-cut. */
+.tab-panel.active { animation: tabFadeIn 0.25s ease; }
+@keyframes tabFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* Editorial audit-num — gold dotted underline became clay dotted underline.
+   The wireframe convention: any number with a tooltip wears this. */
+.audit-num {
+  border-bottom: 1px dotted var(--clay);
+  cursor: help;
+  text-decoration: none;
+  padding-bottom: 1px;
+}
+.audit-num:hover { background: var(--clay-soft); }
+
+/* Topbar masthead rule — thin clay break under the topbar.
+   Newspaper-section-header energy. */
+#topbar { box-shadow: 0 1px 3px rgba(0,0,0,0.04), inset 0 -1px 0 var(--clay-soft); }
+
+/* Sidebar active state — repaint to use the moss token. The orphan
+   green from the original CSS is now a real, named color. */
+.nav-link.active {
+  background: var(--moss-soft);
+  color: var(--moss);
+  font-weight: 600;
+}
+
+/* ───────────────────────────────────────────────────────────────────
+   Coverage panel (Trends → Coverage sub-tab)
+   Editorial broadsheet feel. Headlines borrowed from .stat-card so
+   they unify with Analytics. Tier bar + drill-down table get the
+   newspaper-rule treatment.
+   ─────────────────────────────────────────────────────────────────── */
+.cov-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 14px; flex-wrap: wrap; gap: 12px;
+}
+.cov-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 18px; font-weight: 700; color: var(--warm-900);
+  letter-spacing: -0.2px; margin: 0 0 2px;
+  display: inline-flex; align-items: baseline; gap: 8px;
+}
+.cov-tier-tag {
+  font-family: 'Newsreader', Georgia, serif;
+  font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--clay); font-weight: 600;
+  border: 1px solid var(--clay-soft);
+  padding: 1px 6px; border-radius: 4px;
+}
+.cov-sub { font-size: 12px; color: var(--warm-450); margin: 0; }
+.cov-controls { display: flex; gap: 8px; align-items: center; }
+.cov-controls select {
+  padding: 5px 10px; font-size: 12px;
+  border: 1px solid var(--sand-200); border-radius: var(--radius-sm);
+  background: #fff; color: var(--warm-700);
+  font-family: inherit;
+}
+
+/* Tier-distribution strip */
+.cov-tier-strip {
+  background: var(--cream);
+  padding: 16px 20px;
+}
+.cov-strip-label {
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--warm-450); font-weight: 700; margin-bottom: 8px;
+}
+#coverage-tier-bar {
+  display: flex; height: 22px; border-radius: var(--radius-sm);
+  overflow: hidden; background: var(--sand-100);
+  border: 1px solid var(--sand-200);
+}
+#coverage-tier-legend {
+  display: flex; flex-wrap: wrap; gap: 14px;
+  margin-top: 12px; font-size: 11px; color: var(--warm-600);
+}
+
+/* Drill-down table head */
+.cov-table-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  gap: 12px; margin-bottom: 12px; flex-wrap: wrap;
+}
+.cov-table-hint {
+  font-size: 11px; color: var(--warm-450); font-style: italic;
+}
+.cov-table-scroll { max-height: 540px; overflow-y: auto; }
+
+.cov-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.cov-table thead { position: sticky; top: 0; background: #fff; z-index: 1; }
+.cov-table thead tr { border-bottom: 2px solid var(--clay); }
+.cov-table th {
+  text-align: left; padding: 8px 10px;
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--warm-450); font-weight: 700;
+  background: #fff;
+}
+.cov-table td {
+  padding: 9px 10px; border-bottom: 1px solid var(--sand-100);
+  color: var(--warm-800);
+}
+.cov-table tbody tr:hover td { background: var(--cream); }
+.cov-table .num {
+  text-align: right; font-variant-numeric: tabular-nums;
+  color: var(--warm-600);
+}
+
+/* Coverage tier pill — replaces inline-styled tier label */
+.cov-tier-pill {
+  display: inline-block; padding: 2px 9px; border-radius: 12px;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.04em;
+  color: #fff; white-space: nowrap;
 }

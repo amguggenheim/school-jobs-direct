@@ -927,10 +927,13 @@ class PostgresDB:
         if cur.rowcount:
             logger.info("Deactivated %d 'other' category job(s).", cur.rowcount)
 
-        # 2026-05-02: Stale future-SY sweep — listings posted >60d ago that
-        # reference a school year that hasn't started yet. Idempotent.
-        # The Python helper is_future_school_year handles the parsing nuance;
-        # SQL here uses the same regex shapes for the bulk migration.
+        # 2026-05-03: Stale future-SY sweep relaxed from 60d to 180d. The
+        # earlier 60d threshold over-fired on legitimate spring-for-fall
+        # postings (e.g. Douglas County's "(2026-2027 School Year)" SPED
+        # listings explicitly tagged for next year were getting deactivated).
+        # 180d still catches the DPSK "Pooled - 2026-2027 SY" zombie class
+        # (those have been listed for 9+ months) without harming normal
+        # forward-looking hires. Idempotent.
         cur.execute(r"""
             UPDATE jobs SET is_active = FALSE
             WHERE is_active = TRUE
@@ -943,7 +946,7 @@ class PostgresDB:
                      THEN TO_DATE(posted_date, 'FMMM/FMDD/YYYY')
                      ELSE NULL
                 END
-              ) < (CURRENT_DATE - INTERVAL '60 days')
+              ) < (CURRENT_DATE - INTERVAL '180 days')
               AND (
                 title ~* '\m20[2-9][0-9]\s*[-–]\s*20[2-9][0-9]\M'
                 OR title ~* '\msy\s*[2-9][0-9]\s*[-–]?\s*[2-9][0-9]\M'
@@ -967,7 +970,52 @@ class PostgresDB:
         """)
         if cur.rowcount:
             logger.info(
-                "Deactivated %d stale future-SY job(s) (posted >60d ago, SY hasn't started).",
+                "Deactivated %d stale future-SY job(s) (posted >180d ago, SY hasn't started).",
+                cur.rowcount,
+            )
+
+        # 2026-05-03: Reactivate jobs that the older 60-day sweep wrongly
+        # deactivated. Mirrors the relaxed criteria: any job currently
+        # is_active=FALSE that DOES reference a future SY but is NOT
+        # actually 180d+ old gets flipped back. Idempotent — once the row
+        # is back to is_active=TRUE the WHERE clause won't match it again.
+        cur.execute(r"""
+            UPDATE jobs SET is_active = TRUE
+            WHERE is_active = FALSE
+              AND posted_date IS NOT NULL
+              AND posted_date <> ''
+              AND (
+                CASE WHEN posted_date ~ '^\d{4}-\d{2}-\d{2}$'
+                     THEN TO_DATE(posted_date, 'YYYY-MM-DD')
+                     WHEN posted_date ~ '^\d{1,2}/\d{1,2}/\d{4}$'
+                     THEN TO_DATE(posted_date, 'FMMM/FMDD/YYYY')
+                     ELSE NULL
+                END
+              ) >= (CURRENT_DATE - INTERVAL '180 days')
+              AND (
+                title ~* '\m20[2-9][0-9]\s*[-–]\s*20[2-9][0-9]\M'
+                OR title ~* '\msy\s*[2-9][0-9]\s*[-–]?\s*[2-9][0-9]\M'
+              )
+        """)
+        if cur.rowcount:
+            logger.info(
+                "Reactivated %d future-SY job(s) wrongly deactivated by the prior 60d sweep.",
+                cur.rowcount,
+            )
+
+        # 2026-05-03: Reverse the strategic narrow that deactivated 21
+        # Boston Metro + Chicago Suburbs districts on 2026-05-02. User
+        # wants to keep scraping all districts; the public-facing region
+        # filters in app.js still drop MA/IL from chip presets.
+        # Idempotent — once flipped back to TRUE this no-ops.
+        cur.execute("""
+            UPDATE districts SET active = TRUE
+            WHERE active = FALSE
+              AND region IN ('Boston Metro', 'Chicago Suburbs')
+        """)
+        if cur.rowcount:
+            logger.info(
+                "Reactivated %d Boston Metro / Chicago Suburbs district(s).",
                 cur.rowcount,
             )
 
@@ -4351,6 +4399,45 @@ class PostgresDB:
             cur.execute("SELECT data FROM scrape_summaries ORDER BY saved_at DESC LIMIT 1")
             row = cur.fetchone()
             return row[0] if row else None
+
+    def get_excluded_titles_recent(self, days: int = 7) -> List[Dict[str, Any]]:
+        """Return distinct excluded titles seen within the last `days` days.
+
+        Sourced from `title_categorizations` (the durable categorization
+        cache), so it captures historical exclusions across many scrape
+        runs — not just the latest scrape's in-memory result. Each row is
+        one distinct title; `seen_count` reports how many times that title
+        has been re-seen across all districts.
+
+        Used by the admin Excluded Jobs audit panel.
+        """
+        with self._cursor() as cur:
+            cur.execute(
+                """
+                SELECT title_lower,
+                       matched_pattern,
+                       decided_by_section,
+                       seen_count,
+                       last_seen_at,
+                       source
+                  FROM title_categorizations
+                 WHERE category = '__EXCLUDED__'
+                   AND last_seen_at >= NOW() - (%s || ' days')::interval
+                 ORDER BY last_seen_at DESC, title_lower
+                """,
+                (str(int(days)),),
+            )
+            return [
+                {
+                    "title": t,
+                    "matched_pattern": p or "",
+                    "decided_by_section": s or "",
+                    "seen_count": int(c or 0),
+                    "last_seen_at": ls.isoformat() if ls else None,
+                    "source": src or "",
+                }
+                for (t, p, s, c, ls, src) in cur.fetchall()
+            ]
 
     def upsert_salary_rules(
         self,
