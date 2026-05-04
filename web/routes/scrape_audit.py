@@ -235,8 +235,8 @@ async def admin_scrape_audit(
         "excluded_jobs": [
             {
                 "title": e["title"],
-                "district": "",            # cache is not district-scoped; left blank for compat
-                "region": "",              # so the per-state region filter falls open
+                "district": "",            # cache is not district-scoped
+                "region": e.get("region", ""),  # representative region from most-recent active title match
                 "reason": e["matched_pattern"] or "(unrecorded)",
                 "seen_count": e["seen_count"],
                 "last_seen_at": e["last_seen_at"],

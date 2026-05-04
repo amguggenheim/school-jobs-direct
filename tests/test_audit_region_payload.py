@@ -99,6 +99,7 @@ class TestExcludedJobsRegion:
                 "seen_count": 47,
                 "last_seen_at": "2026-05-03T14:00:00+00:00",
                 "source": "regex",
+                "region": "Denver Metro",  # most recent active title-match's region
             },
             {
                 "title": "head custodian",
@@ -107,6 +108,7 @@ class TestExcludedJobsRegion:
                 "seen_count": 12,
                 "last_seen_at": "2026-05-02T08:30:00+00:00",
                 "source": "regex",
+                "region": "",  # title not seen on any active job → blank
             },
         ]
 
@@ -130,8 +132,11 @@ class TestExcludedJobsRegion:
             assert para["reason"] == "!paraprofessional"
             assert para["seen_count"] == 47
             assert para["district"] == ""   # cache is not district-scoped
-            assert para["region"] == ""
+            assert para["region"] == "Denver Metro"  # representative region propagated
             assert para["last_seen_at"] == "2026-05-03T14:00:00+00:00"
+            # Title with no active job match → empty region (filter falls open)
+            cust = by_title["head custodian"]
+            assert cust["region"] == ""
         finally:
             app_mod._last_scrape_result = orig_result
             app_mod._last_scrape_timestamp = orig_ts

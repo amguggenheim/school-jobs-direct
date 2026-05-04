@@ -1348,7 +1348,10 @@ function renderExcludedJobs() {
   }
 
   function _rollupFor(reason, title) {
-    const r = (reason || '').toLowerCase().trim();
+    let r = (reason || '').toLowerCase().trim();
+    // Cache-backed reasons keep the leading "!" exclusion marker; rollup
+    // entries are stored without it. Strip before comparing.
+    if (r.startsWith('!')) r = r.slice(1).trim();
     if (r === 'technician' || r === 'technicians') {
       return _technicianBucket(title);
     }

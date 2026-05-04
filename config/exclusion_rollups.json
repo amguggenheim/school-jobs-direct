@@ -44,7 +44,14 @@
       "head girls field hockey",
       "sport utility",
       "track -",
-      "unified track"
+      "unified track",
+      "athletic seasonal school bus driver",
+      "athletic secretary",
+      "stadium",
+      "stadium worker - district stadium",
+      "stadium manager",
+      "athletics-activities-events",
+      "athletics team"
     ],
     "contains": [
       "coach",
@@ -83,7 +90,21 @@
       "band director",
       "music lesson",
       "musical director",
-      "pit musician"
+      "pit musician",
+      "musical violinist",
+      "vocal jazz",
+      "instrumental music",
+      "vocal music director",
+      "csus: jazz band",
+      "latin jazz band director",
+      "jazz band",
+      "club sponsor volunteer-percussion instructor",
+      "club sponsor volunteer-color guard instructor",
+      "club sponser volunteer-front ensemble instructor",
+      "club sponsor volunteer - band support",
+      "club sponsor volunteer-musical violinist",
+      "musical comedy choreographer",
+      "concert accompanist"
     ]
   },
   {
@@ -107,7 +128,9 @@
       "sound designer",
       "teaching artist",
       "theater technical",
-      "theater worker"
+      "theater worker",
+      "design your new trier",
+      "exploratory arts program support"
     ]
   },
   {
@@ -131,7 +154,20 @@
       "school club support",
       "business professionals of america",
       "club and class advisor",
-      "national honor society"
+      "national honor society",
+      "esy clinician/counselor",
+      "lunch club",
+      "fencing aide",
+      "boys spring ultimate frisbee aide",
+      "spring girls crew sport aide",
+      "ultimate frisbee",
+      "girls flag football",
+      "csus: chorus",
+      "vlus: orchestra",
+      "all city - choir",
+      "all city - band",
+      "first years chaplain",
+      "isef chaperone"
     ],
     "contains": [
       "sponsor",
@@ -173,7 +209,9 @@
       "chef trainer",
       "dishwasher/server",
       "food delivery",
-      "food management"
+      "food management",
+      "ns manager,",
+      "lead satellite"
     ],
     "contains": [
       "kitchen",
@@ -273,7 +311,17 @@
       "severe needs para",
       "site aide",
       "special education aide reflections",
-      "special services aid"
+      "special services aid",
+      "special education teaching assistant",
+      "kindergarten classroom aide",
+      "preschool intensive",
+      "esp",
+      "base special needs",
+      "library assistant",
+      "bus aide",
+      "after school program aide",
+      "infant/toddler teacher aide",
+      "preview program"
     ],
     "contains": [
       "support assistant",
@@ -295,7 +343,10 @@
     "exact": [
       "tutor",
       "tutors",
-      "tutoring"
+      "tutoring",
+      "homebound",
+      "peer tutors",
+      "excel tutoring"
     ]
   },
   {
@@ -309,7 +360,11 @@
       "sub coordinator",
       "grade 1 long term",
       "call-in",
-      "lts"
+      "lts",
+      "guest teacher",
+      "building guest teacher",
+      "in building guest teacher",
+      "permanent guest teacher"
     ]
   },
   {
@@ -317,7 +372,14 @@
     "exact": [
       "stipend",
       "esy - aba",
-      "exam school"
+      "exam school",
+      "early am arrival",
+      "leadership team member",
+      "equity advocate",
+      "aspen project work",
+      "climate and connection team",
+      "paus leadership",
+      "team chair"
     ]
   },
   {
@@ -349,7 +411,43 @@
       "student teaching- fall",
       "student-teacher",
       "trainee",
-      "writing intern"
+      "writing intern",
+      "student teacher placement",
+      "student council",
+      "student union",
+      "student ambassador",
+      "ambassador",
+      "apprentice",
+      "sweeper",
+      "banquet server",
+      "banquet manager",
+      "cafe manager",
+      "event center general manager",
+      "exchange manager",
+      "photographer",
+      "classified guest staff",
+      "guest staff",
+      "work-study",
+      "rhs student employment",
+      "rhs student employee",
+      "field experience",
+      "generic job posting",
+      "model un asst advisor",
+      "production assistant",
+      "print production assistant",
+      "concessions inventory specialist",
+      "inventory and merchandising",
+      "summer programs",
+      "boston college work study student",
+      "boston college work study",
+      "caterer",
+      "field monitors",
+      "monitors",
+      "game help",
+      "gameworker",
+      "game worker",
+      "game duty",
+      "game management"
     ]
   },
   {
@@ -382,7 +480,13 @@
       "scheduler/dispatcher",
       "school office assistant",
       "secretaries",
-      "records request"
+      "records request",
+      "school office",
+      "manager, high school office",
+      "high school office",
+      "central registrar",
+      "site registrar",
+      "admissions specialist"
     ]
   },
   {
@@ -482,7 +586,28 @@
       "stadium",
       "supervisor ii, facility",
       "textbook center",
-      "van driver"
+      "van driver",
+      "director of facilities",
+      "night watchman",
+      "armed security patrol officer",
+      "campus security specialist",
+      "school security officer",
+      "manager i, facility",
+      "manager ii, facility",
+      "manager, facilities area",
+      "manager, facilities",
+      "operations supervisor",
+      "director of transportation",
+      "shuttle driver",
+      "small vehicle driver",
+      "bus operator",
+      "crew lead",
+      "supervisor iii, facility",
+      "supervisor iii",
+      "surgical technology",
+      "physical plant services call-in",
+      "facility",
+      "campus supervisor"
     ]
   },
   {
@@ -503,7 +628,27 @@
       "counseling support, title i",
       "birth to three",
       "guided study hall",
-      "counseling support title i"
+      "counseling support title i",
+      "s.p.a.c.e.",
+      "extended school year services",
+      "esy",
+      "esy clinician",
+      "esy aba",
+      "esy speech",
+      "esy assistive technology",
+      "esy instructor",
+      "mentor teacher",
+      "mock trial",
+      "rbt lead",
+      "braillist",
+      "integrated services center-based",
+      "technicians",
+      "advisor-gt",
+      "tlc team",
+      "swim",
+      "swimming instructor",
+      "research and assessment specialist",
+      "special education aide"
     ]
   },
   {
@@ -541,7 +686,13 @@
       "ot assessment specialist",
       "phlebotomy",
       "registered dietitian",
-      "vision mobility"
+      "vision mobility",
+      "mental health day treatment",
+      "behavior specialist",
+      "certified school nurse",
+      "school health aide",
+      "real-time transcriber",
+      "early childhood esy instructor"
     ]
   },
   {
@@ -589,7 +740,16 @@
       "technology specialist",
       "technology/ innovation",
       "technology/ media",
-      "technology/innovation"
+      "technology/innovation",
+      "data systems architect",
+      "erp data analyst",
+      "sis application services lead",
+      "data services manager",
+      "senior erp application analyst",
+      "digital communications specialist",
+      "computer access services",
+      "summer worker - technology department",
+      "internal only information technology seasonal worker"
     ]
   },
   {
@@ -691,7 +851,17 @@
       "strategic sourcing",
       "supervisor, faculty",
       "supply chain",
-      "title ix - nondiscrimination"
+      "title ix - nondiscrimination",
+      "hris",
+      "hris specialist",
+      "bookkeeper",
+      "buyer ii",
+      "investigator",
+      "investigator ii, security",
+      "manager of contract operations",
+      "records request",
+      "manager - special revenue",
+      "executive assistant"
     ]
   },
   {
@@ -701,7 +871,11 @@
       "internal applicants",
       "district contractors",
       "internal posting",
-      "internal posting only"
+      "internal posting only",
+      "retiree",
+      "pre-approved",
+      "licensed retiree",
+      "internal only - ignite maker mobile lab"
     ]
   },
   {
@@ -749,7 +923,20 @@
       "psd after 3",
       "school age care",
       "twilight school",
-      "youth leader in training"
+      "youth leader in training",
+      "after school program aide",
+      "after school program assistant",
+      "after school program staff",
+      "breakfast supervision",
+      "morning breakfast supervision",
+      "lunchroom",
+      "day 6 program",
+      "patriot recreation education program",
+      "patriot recreation education program (prep) instructor",
+      "ola after school assistant",
+      "summer programs",
+      "summer student grounds intern",
+      "program leader"
     ]
   },
   {
@@ -797,7 +984,17 @@
       "partnerships coordinator",
       "project coordinator",
       "specialist, family engagement",
-      "tlc regional"
+      "tlc regional",
+      "club coordinator",
+      "costume coordinator",
+      "snowball coordinator",
+      "performance management",
+      "recruitment and events",
+      "cps civics showcase",
+      "community education special interest",
+      "community education photography instructor",
+      "enrichment instructor",
+      "esy site coordinator"
     ]
   },
   {
@@ -807,7 +1004,9 @@
       "chaperone",
       "ambassador",
       "acda travel chaperone",
-      "designated volunteer"
+      "designated volunteer",
+      "club sponsor volunteer",
+      "club sponser volunteer"
     ]
   },
   {
@@ -828,6 +1027,18 @@
     "exact": [
       "driver education",
       "behind the wheel"
+    ]
+  },
+  {
+    "label": "Charter School Direct Apply",
+    "exact": [
+      "apply directly to",
+      "apply directly with",
+      "please apply directly",
+      "do not apply online"
+    ],
+    "contains": [
+      "apply directly"
     ]
   }
 ]

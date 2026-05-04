@@ -4409,6 +4409,10 @@ class PostgresDB:
         one distinct title; `seen_count` reports how many times that title
         has been re-seen across all districts.
 
+        Each row gets a representative `region` attached via the most-recent
+        `jobs.title` match (LOWER-equal join). Lets the admin Excluded Jobs
+        panel filter by state without district-scoping the cache itself.
+
         Used by the admin Excluded Jobs audit panel.
         """
         with self._cursor() as cur:
@@ -4427,17 +4431,45 @@ class PostgresDB:
                 """,
                 (str(int(days)),),
             )
-            return [
-                {
-                    "title": t,
-                    "matched_pattern": p or "",
-                    "decided_by_section": s or "",
-                    "seen_count": int(c or 0),
-                    "last_seen_at": ls.isoformat() if ls else None,
-                    "source": src or "",
-                }
-                for (t, p, s, c, ls, src) in cur.fetchall()
-            ]
+            rows = cur.fetchall()
+
+        if not rows:
+            return []
+
+        # Bulk-fetch a representative region per title in one query rather
+        # than a correlated subquery per row (no LOWER(title) index, and
+        # the cache window is bounded — typically ~hundreds of rows).
+        titles = [r[0] for r in rows]
+        region_map: Dict[str, str] = {}
+        with self._cursor() as cur:
+            cur.execute(
+                """
+                SELECT DISTINCT ON (LOWER(j.title))
+                       LOWER(j.title) AS tl,
+                       d.region
+                  FROM jobs j
+                  LEFT JOIN districts d ON d.name = j.district
+                 WHERE LOWER(j.title) = ANY(%s)
+                 ORDER BY LOWER(j.title), j.last_seen DESC NULLS LAST
+                """,
+                (titles,),
+            )
+            for tl, region in cur.fetchall():
+                if tl:
+                    region_map[tl] = region or ""
+
+        return [
+            {
+                "title": t,
+                "matched_pattern": p or "",
+                "decided_by_section": s or "",
+                "seen_count": int(c or 0),
+                "last_seen_at": ls.isoformat() if ls else None,
+                "source": src or "",
+                "region": region_map.get(t, ""),
+            }
+            for (t, p, s, c, ls, src) in rows
+        ]
 
     def upsert_salary_rules(
         self,
