@@ -95,13 +95,17 @@
       <!-- ── Analytics tab ── -->
       <div id="tab-analytics" class="tab-panel active">
         <div class="header-row">
-          <div style="display:flex;align-items:center;gap:10px;">
+          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
             <select id="analytics-period" onchange="loadAnalytics(true)" style="padding:4px 8px;border:1px solid #d4c8b8;border-radius:4px;font-size:13px;background:#fff;color:#56493c;">
               <option value="7">Last 7 days</option>
               <option value="30" selected>Last 30 days</option>
               <option value="90">Last 90 days</option>
               <option value="0">All time</option>
             </select>
+            <label style="font-size:13px;color:#56493c;cursor:pointer;display:inline-flex;align-items:center;">
+              <input type="checkbox" id="exclude-self-toggle" onchange="loadAnalytics(true)" style="margin-right:6px;">
+              Exclude my visits
+            </label>
           </div>
           <button class="btn" onclick="loadAnalytics(true)">Refresh</button>
         </div>
@@ -153,12 +157,6 @@
           </div>
           <div class="section">
             <h2 class="analytics-period-label">Daily Traffic (Last 30 Days)</h2>
-            <div style="margin-bottom:10px;">
-              <label style="font-size:13px;color:#56493c;cursor:pointer;">
-                <input type="checkbox" id="exclude-self-toggle" onchange="loadAnalytics(true)" style="margin-right:6px;">
-                Exclude my visits
-              </label>
-            </div>
             <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
             <table>
               <thead><tr><th>Date</th><th>Page Views</th><th>Unique Visitors</th><th>Avg Time on Page</th></tr></thead>
