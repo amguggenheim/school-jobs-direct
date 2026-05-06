@@ -342,17 +342,15 @@ def test_personal_slack_sorts_mixed_date_formats(mock_get_app, mock_slack):
     app = MagicMock()
     db = app.db
     db.get_districts.return_value = [{"name": "DPS", "region": "Denver Metro"}]
-    # ELA + 3 synonyms + 3 admin cats + 1 coach = 8 get_all_jobs calls
+    # First call (search='english') returns the dated jobs; remaining 9
+    # search-term calls return empty.
     db.get_all_jobs.side_effect = [
         [
             {"title": "OLDEST", "district": "DPS", "url": "u1", "posted_date": "2026-04-10"},
             {"title": "NEWEST", "district": "DPS", "url": "u2", "posted_date": "4/17/2026"},
             {"title": "MIDDLE", "district": "DPS", "url": "u3", "posted_date": "2026-04-14"},
         ],
-        [], [], [],      # synonyms
-        [], [], [],      # admin cats
-        [],              # coach
-    ]
+    ] + [[] for _ in range(9)]
     mock_get_app.return_value = app
 
     _send_personal_slack_alerts()
@@ -368,28 +366,25 @@ def test_personal_slack_sorts_mixed_date_formats(mock_get_app, mock_slack):
 @patch("utils.slack.notify")
 @patch("web.services.email_cron._get_app")
 def test_personal_slack_paginates_large_category(mock_get_app, mock_slack):
-    """Admin category with >15 jobs must paginate into multiple messages."""
+    """ELA/ELD category with >15 jobs must paginate into multiple messages."""
     from web.services.email_cron import _send_personal_slack_alerts
 
     app = MagicMock()
     db = app.db
     db.get_districts.return_value = [{"name": "DPS", "region": "Denver Metro"}]
-    admin_jobs = [
-        {"title": f"Admin {i}", "district": "DPS", "url": f"u{i}", "posted_date": "2026-04-10"}
+    ela_jobs = [
+        {"title": f"ELA Teacher {i}", "district": "DPS", "url": f"u{i}", "posted_date": "2026-04-10"}
         for i in range(20)
     ]
-    db.get_all_jobs.side_effect = [
-        [], [], [], [],
-        admin_jobs, [], [],
-        [],
-    ]
+    # First search-term call returns the 20 jobs; the rest are empty.
+    db.get_all_jobs.side_effect = [ela_jobs] + [[] for _ in range(9)]
     mock_get_app.return_value = app
 
     _send_personal_slack_alerts()
 
-    admin_calls = [c for c in mock_slack.call_args_list if "Admin" in c.args[0]]
-    assert len(admin_calls) >= 2, "should post at least two Admin messages for 20 jobs"
-    assert any("pt 1/" in c.args[0] for c in admin_calls)
+    ela_calls = [c for c in mock_slack.call_args_list if "ELA" in c.args[0]]
+    assert len(ela_calls) >= 2, "should post at least two ELA messages for 20 jobs"
+    assert any("pt 1/" in c.args[0] for c in ela_calls)
 
 
 @patch.dict("os.environ", {"SLACK_WEBHOOK_URL": "https://hooks.example.com/x"})

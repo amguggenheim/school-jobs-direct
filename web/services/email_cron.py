@@ -117,10 +117,16 @@ def send_subscriber_emails() -> None:
 
 
 def _send_personal_slack_alerts() -> None:
-    """Slack-only job alerts for admin: secondary ELA + admin jobs in Denver Metro.
+    """Slack-only job alerts: ELA + ELD/multilingual roles in Denver Metro.
 
-    Runs after subscriber emails. Hardcoded to one person's preferences —
-    not a subscriber-facing feature.
+    Runs after subscriber emails. Hardcoded to a couple of personal hunts
+    (originally Aaron's admin search; now scoped to ELA/ELD since that
+    role landed). Not a subscriber-facing feature.
+
+    Pulls secondary + elementary because ELD specialists span both bands.
+    Charter-network postings sometimes flow through their authorizer's
+    Frontline (DPS, Aurora) so this surfaces them even before non-PERA
+    charters are wired in as their own districts.
     """
     try:
         from utils.slack import notify as _slack
@@ -140,51 +146,36 @@ def _send_personal_slack_alerts() -> None:
         # message scannable; longer histories produced wall-of-text alerts).
         cutoff = (datetime.now(timezone.utc) - timedelta(days=5)).isoformat()
 
-        # Query 1: Secondary ELA jobs
-        ela_jobs = db.get_all_jobs(
-            categories=["secondary"],
-            search="english",
-            region_districts=metro_districts,
-            since=cutoff,
-        )
-
-        # Also catch "language arts" and "ela" in case synonym expansion
-        # doesn't apply (get_all_jobs uses the synonym map, so "english"
-        # should already expand — but belt and suspenders).
-        for term in ["language arts", "ela", "literacy"]:
+        # Combined search: ELA + ELD/multilingual terms across secondary +
+        # elementary. Dedup by job_id since one role can match several
+        # search terms (e.g. "ELD English Teacher"). Falls back to
+        # (title, url) tuple when job_id missing so test fixtures and
+        # legacy rows still dedup correctly.
+        ela_jobs: list = []
+        seen_ids: set = set()
+        for term in ["english", "language arts", "ela", "literacy",
+                     "eld", "esl", "tesol", "multilingual",
+                     "english language", "english learner"]:
             extra = db.get_all_jobs(
-                categories=["secondary"],
+                categories=["secondary", "elementary"],
                 search=term,
                 region_districts=metro_districts,
                 since=cutoff,
             )
-            seen_ids = {j.get("job_id") or j.get("id") for j in ela_jobs}
-            ela_jobs.extend(j for j in extra if (j.get("job_id") or j.get("id")) not in seen_ids)
-
-        # Query 2: Admin jobs (school_admin, senior_admin, executive)
-        admin_jobs = []
-        for cat in ["school_admin", "senior_admin", "executive"]:
-            jobs = db.get_all_jobs(
-                categories=[cat],
-                region_districts=metro_districts,
-                since=cutoff,
-            )
-            seen_ids = {j.get("job_id") or j.get("id") for j in admin_jobs}
-            admin_jobs.extend(j for j in jobs if (j.get("job_id") or j.get("id")) not in seen_ids)
-
-        # Query 3: Instructional coach jobs
-        coach_jobs = db.get_all_jobs(
-            categories=["instructional_coach"],
-            region_districts=metro_districts,
-            since=cutoff,
-        )
+            for j in extra:
+                jid = (j.get("job_id") or j.get("id")
+                       or (j.get("title"), j.get("url")))
+                if jid in seen_ids:
+                    continue
+                seen_ids.add(jid)
+                ela_jobs.append(j)
 
         logger.info(
-            "Personal Slack alert query: %d admin, %d coach, %d ELA jobs (5d, Denver Metro).",
-            len(admin_jobs), len(coach_jobs), len(ela_jobs),
+            "Personal Slack alert query: %d ELA/ELD jobs (5d, Denver Metro).",
+            len(ela_jobs),
         )
 
-        if not ela_jobs and not admin_jobs and not coach_jobs:
+        if not ela_jobs:
             return
 
         from utils.dates import normalize_posted_date, parse_posted_date
@@ -226,11 +217,7 @@ def _send_personal_slack_alerts() -> None:
                 lines = [header] + [_fmt_job(j) for j in chunk]
                 _slack("\n".join(lines))
 
-        # Order: Admin first, then Instructional Coach, then ELA — most
-        # interesting roles surface earlier in the Slack thread.
-        _send_section("Admin", admin_jobs, ":briefcase:")
-        _send_section("Instructional Coach", coach_jobs, ":mortar_board:")
-        _send_section("ELA/English", ela_jobs, ":books:")
+        _send_section("ELA / ELD", ela_jobs, ":books:")
     except Exception as exc:
         # Alert on its own failure — a silent job alert is indistinguishable from
         # "no matching jobs today", which is exactly the signal loss we're

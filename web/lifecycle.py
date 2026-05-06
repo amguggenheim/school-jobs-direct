@@ -452,7 +452,7 @@ def auto_repair_probe() -> None:
 # Startup / shutdown
 # ---------------------------------------------------------------------------
 
-from web.services.email_cron import send_subscriber_emails, send_daily_stats_email  # noqa: E402
+from web.services.email_cron import send_subscriber_emails, send_daily_stats_email, _send_personal_slack_alerts  # noqa: E402
 
 
 def _restore_scrape_state() -> None:
