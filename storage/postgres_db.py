@@ -745,6 +745,12 @@ class PostgresDB:
             # Recent Wins panel surface __UNKNOWN__ → real promotions
             # without showing every refreshed cache hit.
             ("category_decided_at", "TIMESTAMP"),
+            # 2026-05-06: representative district where this title was most
+            # recently seen. Excluded titles never enter `jobs`, so we can't
+            # join cache → jobs → districts to get region. Stamping district
+            # at upsert time lets the admin Excluded Jobs panel filter by
+            # state via cache → districts directly.
+            ("last_district",       "TEXT"),
         ]:
             cur.execute(
                 f"ALTER TABLE title_categorizations "
@@ -3820,6 +3826,7 @@ class PostgresDB:
         matched_pattern: str | None = None,
         decided_by_section: str | None = None,
         config_section_hash: str | None = None,
+        last_district: str | None = None,
     ) -> None:
         """Insert or update a categorization cache entry.
 
@@ -3836,11 +3843,13 @@ class PostgresDB:
                 INSERT INTO title_categorizations
                     (title_lower, category, confidence, source, seen_count, last_seen_at,
                      matched_pattern, decided_by_section, config_section_hash,
-                     category_decided_at)
-                VALUES (%s, %s, %s, %s, 1, NOW(), %s, %s, %s, NOW())
+                     category_decided_at, last_district)
+                VALUES (%s, %s, %s, %s, 1, NOW(), %s, %s, %s, NOW(), %s)
                 ON CONFLICT (title_lower) DO UPDATE SET
                     seen_count = title_categorizations.seen_count + 1,
                     last_seen_at = NOW(),
+                    last_district = COALESCE(EXCLUDED.last_district,
+                                             title_categorizations.last_district),
                     -- Auto-clear reviewed flag when a regex retry promotes a
                     -- placeholder verdict (__UNKNOWN__/__EXCLUDED__) to a real
                     -- category. The human review was needed because nothing
@@ -3903,7 +3912,8 @@ class PostgresDB:
                     END
                 """,
                 (title_lower, category, confidence, source,
-                 matched_pattern, decided_by_section, config_section_hash),
+                 matched_pattern, decided_by_section, config_section_hash,
+                 last_district),
             )
 
     def invalidate_stale_categorizations(
@@ -4409,54 +4419,33 @@ class PostgresDB:
         one distinct title; `seen_count` reports how many times that title
         has been re-seen across all districts.
 
-        Each row gets a representative `region` attached via the most-recent
-        `jobs.title` match (LOWER-equal join). Lets the admin Excluded Jobs
-        panel filter by state without district-scoping the cache itself.
+        Each row carries the `last_district` stamped on the cache row at
+        upsert time (excluded titles never enter `jobs`, so we can't go
+        cache → jobs → districts). The district name joins to `districts`
+        for region. Legacy rows pre-dating the column will have no district
+        and surface as `region=""` until the title is seen again.
 
         Used by the admin Excluded Jobs audit panel.
         """
         with self._cursor() as cur:
             cur.execute(
                 """
-                SELECT title_lower,
-                       matched_pattern,
-                       decided_by_section,
-                       seen_count,
-                       last_seen_at,
-                       source
-                  FROM title_categorizations
-                 WHERE category = '__EXCLUDED__'
-                   AND last_seen_at >= NOW() - (%s || ' days')::interval
-                 ORDER BY last_seen_at DESC, title_lower
+                SELECT tc.title_lower,
+                       tc.matched_pattern,
+                       tc.decided_by_section,
+                       tc.seen_count,
+                       tc.last_seen_at,
+                       tc.source,
+                       COALESCE(d.region, '') AS region
+                  FROM title_categorizations tc
+                  LEFT JOIN districts d ON d.name = tc.last_district
+                 WHERE tc.category = '__EXCLUDED__'
+                   AND tc.last_seen_at >= NOW() - (%s || ' days')::interval
+                 ORDER BY tc.last_seen_at DESC, tc.title_lower
                 """,
                 (str(int(days)),),
             )
             rows = cur.fetchall()
-
-        if not rows:
-            return []
-
-        # Bulk-fetch a representative region per title in one query rather
-        # than a correlated subquery per row (no LOWER(title) index, and
-        # the cache window is bounded — typically ~hundreds of rows).
-        titles = [r[0] for r in rows]
-        region_map: Dict[str, str] = {}
-        with self._cursor() as cur:
-            cur.execute(
-                """
-                SELECT DISTINCT ON (LOWER(j.title))
-                       LOWER(j.title) AS tl,
-                       d.region
-                  FROM jobs j
-                  LEFT JOIN districts d ON d.name = j.district
-                 WHERE LOWER(j.title) = ANY(%s)
-                 ORDER BY LOWER(j.title), j.last_seen DESC NULLS LAST
-                """,
-                (titles,),
-            )
-            for tl, region in cur.fetchall():
-                if tl:
-                    region_map[tl] = region or ""
 
         return [
             {
@@ -4466,9 +4455,9 @@ class PostgresDB:
                 "seen_count": int(c or 0),
                 "last_seen_at": ls.isoformat() if ls else None,
                 "source": src or "",
-                "region": region_map.get(t, ""),
+                "region": region or "",
             }
-            for (t, p, s, c, ls, src) in rows
+            for (t, p, s, c, ls, src, region) in rows
         ]
 
     def upsert_salary_rules(

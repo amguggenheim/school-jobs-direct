@@ -1184,6 +1184,7 @@ class ScrapeOrchestrator:
                         matched_pattern=f"!{reason}",
                         decided_by_section="_exclusions",
                         config_section_hash=section_hashes.get("_exclusions"),
+                        last_district=district_name,
                     )
                 except Exception:
                     pass
@@ -1235,6 +1236,7 @@ class ScrapeOrchestrator:
                         config_section_hash=(
                             section_hashes.get(section) if section else None
                         ),
+                        last_district=district_name,
                     )
                 except Exception:
                     pass
@@ -1334,6 +1336,7 @@ class ScrapeOrchestrator:
                     matched_pattern=f"gemini:{cat}@{conf:.2f}",
                     decided_by_section="_gemini",
                     config_section_hash=None,  # Gemini decisions invalidate via re-validation, not section hash
+                    last_district=district_name,
                 )
             except Exception:
                 pass
