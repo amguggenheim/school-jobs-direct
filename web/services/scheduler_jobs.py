@@ -74,7 +74,6 @@ def register_jobs(
     from web.services.email_cron import (
         send_subscriber_emails,
         send_daily_stats_email,
-        _send_personal_slack_alerts,
     )
 
     n = 0
@@ -178,12 +177,9 @@ def register_jobs(
 
     scheduler.add_job(send_daily_stats_email, "cron", hour=7, minute=0, id="daily_stats")
     scheduler.add_job(send_subscriber_emails, "cron", hour=8, minute=30, id="daily_subscriber_emails")
-    # Personal Slack job alerts: 8 AM + 4 PM Mountain = 14:00 + 22:00 UTC
-    scheduler.add_job(_send_personal_slack_alerts, "cron", hour=14, minute=0, id="slack_alerts_morning")
-    scheduler.add_job(_send_personal_slack_alerts, "cron", hour=22, minute=0, id="slack_alerts_afternoon")
     scheduler.add_job(job_tracker.purge_old, "interval", hours=6, args=[48], id="purge_job_tracking")
     scheduler.add_job(auto_repair_probe, "cron", hour=3, minute=0, id="auto_repair_probe")
-    n += 6
+    n += 4
 
     # WAYBACK_DISABLED kill-switch — see lifecycle history. Setting this
     # env var on the worker service skips the three Wayback jobs without
