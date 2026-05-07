@@ -83,6 +83,24 @@ districts:
     url: https://www.applitrack.com/sheridan/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack (slug sheridan)
+  DSST Public Schools:
+    region: Denver Metro
+    city_state: Denver, CO
+    url: https://dsstpublicschools.wd503.myworkdayjobs.com/DSST_Careers
+    scraper: workday
+    notes: Workday JSON API (non-PERA charter network — 16 schools across Denver/Aurora)
+  KIPP Colorado Public Schools:
+    region: Denver Metro
+    city_state: Denver, CO
+    url: https://kippcolorado.applytojob.com/apply/jobs/
+    scraper: jazzhr
+    notes: JazzHR/Resumator HTML (non-PERA charter network)
+  Rocky Mountain Prep:
+    region: Denver Metro
+    city_state: Denver, CO
+    url: https://rockymountainprep.applytojob.com/apply/jobs/
+    scraper: jazzhr
+    notes: JazzHR/Resumator HTML (non-PERA charter network — post-merger entity, formerly STRIVE Prep)
   New Trier HSD 203:
     region: Chicago Suburbs
     city_state: Winnetka, IL

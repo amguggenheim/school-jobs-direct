@@ -342,6 +342,91 @@ class TestSchoolSpring:
 
 
 # ---------------------------------------------------------------------------
+# JazzHR / Resumator tests
+# ---------------------------------------------------------------------------
+
+# Snippet mirrors the live HTML shape on kippcolorado.applytojob.com — two
+# real-flavored job rows wrapped in a minimal page that includes the
+# "resumator" content marker.
+JAZZHR_HTML = """
+<html><body>
+<div id="resumator-job-list">
+  <a class="job_title_link" href="/apply/jobs/details/abclx868Ix?&amp;">Affective Needs Social Worker at KNDLA (26/27 School Year)</a>
+  <br /><span class="resumator_department">High School</span>
+
+  <a class="job_title_link" href="/apply/jobs/details/QxEK89bb17?&amp;">Director of Multilingual Education (26/27 School Year)</a>
+  <br /><span class="resumator_department">Home Office</span>
+</div>
+</body></html>
+"""
+
+
+class TestJazzHR:
+    def _scraper(self):
+        from scrapers.jazzhr import JazzHRScraper
+
+        config = _make_config(
+            "KIPP Colorado Public Schools",
+            "https://kippcolorado.applytojob.com/apply/jobs/",
+            "jazzhr",
+        )
+        return JazzHRScraper(config, SCRAPING_SETTINGS)
+
+    def test_parse_jobs_html(self):
+        scraper = self._scraper()
+
+        with patch.object(scraper, "_get", return_value=_mock_response(text=JAZZHR_HTML)):
+            listings = scraper.fetch_listings()
+
+        assert len(listings) == 2
+
+        by_title = {l.title: l for l in listings}
+        social_worker = by_title["Affective Needs Social Worker at KNDLA (26/27 School Year)"]
+        director = by_title["Director of Multilingual Education (26/27 School Year)"]
+
+        # Department -> location
+        assert social_worker.location == "High School"
+        assert director.location == "Home Office"
+
+        # Relative href resolved to absolute URL on the configured host
+        assert social_worker.url == (
+            "https://kippcolorado.applytojob.com/apply/jobs/details/abclx868Ix?&"
+        )
+        assert director.url.startswith("https://kippcolorado.applytojob.com/apply/jobs/details/")
+
+        # District propagated through
+        assert all(l.district == "KIPP Colorado Public Schools" for l in listings)
+
+    def test_blocked_status_reraises(self):
+        """403/429 from _get must bubble up as ScraperBlocked, not be swallowed."""
+        from scrapers.base import ScraperBlocked
+
+        scraper = self._scraper()
+
+        with patch.object(scraper, "_get", side_effect=ScraperBlocked("403", status_code=403)):
+            with pytest.raises(ScraperBlocked):
+                scraper.fetch_listings()
+
+    def test_empty_but_valid_html_raises_blocked(self):
+        """Content-marker sniff: valid JazzHR page with 0 jobs => ScraperBlocked(503)."""
+        from scrapers.base import ScraperBlocked
+
+        empty_html = (
+            "<html><body><div id='resumator-job-list'>"
+            "<p>Powered by JazzHR</p>"
+            "</div></body></html>"
+        )
+
+        scraper = self._scraper()
+
+        with patch.object(scraper, "_get", return_value=_mock_response(text=empty_html)):
+            with pytest.raises(ScraperBlocked) as exc_info:
+                scraper.fetch_listings()
+
+        assert exc_info.value.status_code == 503
+
+
+# ---------------------------------------------------------------------------
 # text_match categorization + exclusion tests
 # ---------------------------------------------------------------------------
 

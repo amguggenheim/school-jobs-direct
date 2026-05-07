@@ -19,6 +19,7 @@ _SCRAPER_MAP: dict[str, str] = {
     "redrover": "scrapers.redrover:RedRoverScraper",
     "schoolspring": "scrapers.schoolspring:SchoolSpringScraper",
     "edjoin": "scrapers.edjoin:EdJoinScraper",
+    "jazzhr": "scrapers.jazzhr:JazzHRScraper",
 }
 
 
