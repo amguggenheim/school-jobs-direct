@@ -13,6 +13,22 @@ import pytest
 from artemis.scrapers import wayback as wb
 
 
+# ── isolation ──────────────────────────────────────────────────────────────
+# Wayback's batch-level backoff state lives in a module-global plus a JSON
+# file at `${VAULT_ROOT}/wayback_backoff.json`. Tests that trigger 403/503
+# (e.g. test_cdx_fetch_503_returns_empty_after_retries) persist a cooldown
+# to disk, which then leaks into later tests and short-circuits CDX calls
+# with "batch backoff active". Reset both before every test.
+@pytest.fixture(autouse=True)
+def _reset_wayback_backoff(tmp_path, monkeypatch):
+    monkeypatch.setattr(wb, "VAULT_ROOT", tmp_path)
+    wb._BATCH_BACKOFF_UNTIL = 0.0
+    wb._BURST_RECENT_429S.clear()
+    yield
+    wb._BATCH_BACKOFF_UNTIL = 0.0
+    wb._BURST_RECENT_429S.clear()
+
+
 # ── _safe_json ─────────────────────────────────────────────────────────────
 
 def test_safe_json_rejects_html_response():
