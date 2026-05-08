@@ -164,10 +164,9 @@ districts:
   Adams County 14:
     region: Denver Metro
     city_state: Commerce City, CO
-    url: https://www.adams14.org/careers
-    scraper: generic_html
-    active: false
-    notes: Career page is down (404)
+    url: https://www.applitrack.com/adams14/onlineapp/
+    scraper: applitrack
+    notes: Frontline/AppliTrack (slug adams14). Migrated from broken adams14.org/careers.
   Boston Public Schools:
     region: Boston Metro
     city_state: Boston, MA
@@ -297,9 +296,9 @@ districts:
   Widefield District 3:
     region: Pikes Peak
     city_state: Colorado Springs, CO
-    url: https://www.wsd3.org/employment
-    scraper: generic_html
-    notes: Internal ATS — needs new scraper before activating
+    url: https://jobs.redroverk12.com/org/3221
+    scraper: redrover
+    notes: RedRover K12 SPA - requires Playwright (org=3221). Migrated from broken wsd3.org/employment.
     active: false
   Weld County RE-4:
     region: Northern Colorado
