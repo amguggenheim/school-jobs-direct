@@ -1191,6 +1191,36 @@ async def admin_enable_district(
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
+@router.post("/api/admin/enable-all-disabled")
+async def admin_enable_all_disabled(
+    request: Request,
+    _: None = Depends(require_admin),
+):
+    """Bulk re-enable every currently-inactive district in one DB pass.
+
+    Built for end-of-school-year cleanup when the auto-disable circuit
+    breaker has flagged a wave of districts that legitimately just have
+    no postings (May–July). Single UPDATE — no scraping is triggered, so
+    this can't OOM the worker the way firing N parallel rescrapes can.
+    Next scheduled scrape (04:00/20:00 UTC) will pick them up.
+    """
+    app = _get_app()
+    try:
+        def _flip():
+            with app.db._cursor() as cur:
+                cur.execute(
+                    "UPDATE districts SET is_active = TRUE "
+                    "WHERE is_active = FALSE RETURNING name"
+                )
+                return [row[0] for row in cur.fetchall()]
+        names = await run_in_threadpool(_flip)
+        logger.info("Bulk-enabled %d districts: %s", len(names), names)
+        return JSONResponse({"success": True, "count": len(names), "districts": names})
+    except Exception as exc:
+        logger.error("Bulk re-enable failed: %s", exc)
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
 @router.get("/api/admin/districts")
 async def admin_list_districts(request: Request, _: None = Depends(require_admin)):
     """List all districts with their active status."""

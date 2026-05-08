@@ -10,6 +10,7 @@ import os
 import random
 import threading
 import time
+from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -924,8 +925,29 @@ class ScrapeOrchestrator:
             logger.warning("[%s] Failed to preserve jobs: %s", district_name, exc)
 
     def _check_auto_disable(self, district_name: str, result: ScrapeResult) -> None:
-        """Auto-disable district after consecutive zero-job runs."""
+        """Auto-disable district after consecutive zero-job runs.
+
+        End-of-school-year guard (May–July): a district legitimately
+        running out of postings in May is *not* a broken scraper, and
+        auto-disabling forces the admin to manually re-enable everything
+        in August. Mirrors the peak-drift alert's seasonality. We still
+        log + flag (anomaly detection picks these up via the ``zero_job_districts``
+        list elsewhere); we just don't flip the kill switch.
+
+        Real scraper outages still get caught: ``_record_failed_run`` →
+        ``get_consecutive_failed_runs`` triggers AI diagnosis on three
+        consecutive ``status=fail`` runs regardless of season, so a
+        ScraperBlocked / 503 / parse-break still surfaces.
+        """
         try:
+            month = datetime.utcnow().month
+            if month in (5, 6, 7):
+                logger.debug(
+                    "%s: skipping auto-disable check (month=%d, EOY guard)",
+                    district_name, month,
+                )
+                return
+
             consecutive_zeros = self.db.get_consecutive_zero_runs(district_name)
             # +1 because current run hasn't been logged yet
             if consecutive_zeros + 1 >= AUTO_DISABLE_THRESHOLD():

@@ -386,15 +386,51 @@ class TestAutoDisableException:
 
     def test_exception_in_auto_disable_does_not_crash(self):
         """Protects against: a DB failure in _check_auto_disable propagating up and
-        aborting the remaining scrape jobs for all subsequent districts."""
+        aborting the remaining scrape jobs for all subsequent districts.
+
+        Pinned to a non-summer month so the EOY (May-July) bypass added on
+        2026-05-07 doesn't silently turn this into a no-op.
+        """
         orch = _make_orch()
         orch.db.get_consecutive_zero_runs.side_effect = Exception("Connection refused")
 
         result = ScrapeResult()
-        orch._check_auto_disable("Flaky District", result)  # must not raise
+        from unittest.mock import patch
+        from datetime import datetime as _real_dt
+        fixed = _real_dt(2026, 2, 15)
+        with patch("web.services.scrape_orchestrator.datetime") as mock_dt:
+            # Only stub utcnow; everything else (datetime constructor, etc.)
+            # passes through to real datetime.
+            mock_dt.utcnow.return_value = fixed
+            mock_dt.side_effect = lambda *a, **kw: _real_dt(*a, **kw)
+            orch._check_auto_disable("Flaky District", result)  # must not raise
 
         # District should not be added to auto_disabled since the check failed
         assert "Flaky District" not in result.auto_disabled_districts
+
+    def test_eoy_guard_skips_auto_disable_in_may_through_july(self):
+        """End-of-school-year guard: the orchestrator should *not* auto-disable
+        a district during May, June, or July even with 3+ consecutive zero
+        runs. Real scraper outages (HTTP error / ScraperBlocked) still get
+        caught via get_consecutive_failed_runs, which has no seasonality
+        bypass."""
+        from unittest.mock import patch
+        from datetime import datetime as _real_dt
+        for month in (5, 6, 7):
+            orch = _make_orch()
+            # Fail loudly if the EOY guard didn't fire — we shouldn't
+            # touch the DB during May-July.
+            orch.db.get_consecutive_zero_runs.side_effect = AssertionError(
+                "EOY guard should short-circuit before DB call"
+            )
+            result = ScrapeResult()
+            with patch("web.services.scrape_orchestrator.datetime") as mock_dt:
+                mock_dt.utcnow.return_value = _real_dt(2026, month, 15)
+                mock_dt.side_effect = lambda *a, **kw: _real_dt(*a, **kw)
+                orch._check_auto_disable("Pueblo D60", result)
+            assert "Pueblo D60" not in result.auto_disabled_districts, (
+                f"month={month}: should not auto-disable during EOY"
+            )
 
 
 # ---------------------------------------------------------------------------
