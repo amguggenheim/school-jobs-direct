@@ -340,6 +340,100 @@ class TestSchoolSpring:
 
         assert len(listings) == 0
 
+    def test_employer_portal_html_parse(self):
+        """Legacy employer.schoolspring.com style parses the SSR HTML
+        table directly (api.schoolspring.com returns empty for those
+        employer IDs)."""
+        from scrapers.schoolspring import SchoolSpringScraper
+
+        # Two real-flavored rows + the "schoolspring" content marker
+        html = """
+        <html><body>
+        <table>
+          <tr>
+            <td valign="top" class="cellData"> May&nbsp;1</td>
+            <td valign="top" class="cellData">
+              <a target="_blank" href="https://www.schoolspring.com/jobdetail?jobId=5684484">2026 QPS External Summer Application: Teachers</a>
+            </td>
+            <td valign="top" class="cellData">Quincy Public Schools</td>
+            <td valign="top" class="cellData">Quincy, Massachusetts</td>
+          </tr>
+          <tr>
+            <td valign="top" class="cellData"> Apr&nbsp;28</td>
+            <td valign="top" class="cellData">
+              <a target="_blank" href="https://www.schoolspring.com/jobdetail?jobId=5683111">Middle School Special Education Teacher</a>
+            </td>
+            <td valign="top" class="cellData">Quincy Public Schools</td>
+            <td valign="top" class="cellData">Quincy, Massachusetts</td>
+          </tr>
+        </table>
+        </body></html>
+        """
+        config = _make_config(
+            "Quincy Public Schools",
+            "https://employer.schoolspring.com/jobs/?employer=12141",
+            "schoolspring",
+        )
+        scraper = SchoolSpringScraper(config, SCRAPING_SETTINGS)
+
+        with patch.object(scraper, "_get", return_value=_mock_response(text=html)):
+            listings = scraper.fetch_listings()
+
+        assert len(listings) == 2
+        by_title = {l.title: l for l in listings}
+        summer = by_title["2026 QPS External Summer Application: Teachers"]
+        sped = by_title["Middle School Special Education Teacher"]
+
+        assert summer.url == "https://www.schoolspring.com/jobs?jobid=5684484"
+        # JobListing post-init normalizes via utils.dates.normalize_posted_date.
+        # The scraper injects the current year ("May 1" -> "May 1, YYYY") so
+        # the normalizer can parse to ISO. Whichever year the test runs in
+        # should land on May 1.
+        assert summer.posted_date and summer.posted_date.endswith("-05-01")
+        assert "Quincy Public Schools" in summer.location
+        assert "Quincy, Massachusetts" in summer.location
+        assert sped.posted_date and sped.posted_date.endswith("-04-28")
+        assert all(l.district == "Quincy Public Schools" for l in listings)
+
+    def test_employer_portal_blocked_status_reraises(self):
+        from scrapers.schoolspring import SchoolSpringScraper
+        from scrapers.base import ScraperBlocked
+
+        config = _make_config(
+            "Quincy Public Schools",
+            "https://employer.schoolspring.com/jobs/?employer=12141",
+            "schoolspring",
+        )
+        scraper = SchoolSpringScraper(config, SCRAPING_SETTINGS)
+
+        with patch.object(scraper, "_get", side_effect=ScraperBlocked("403", status_code=403)):
+            with pytest.raises(ScraperBlocked):
+                scraper.fetch_listings()
+
+    def test_employer_portal_empty_but_valid_raises_blocked(self):
+        """Page has SchoolSpring content markers but no rows → raise blocked,
+        don't silently return []."""
+        from scrapers.schoolspring import SchoolSpringScraper
+        from scrapers.base import ScraperBlocked
+
+        config = _make_config(
+            "Quincy Public Schools",
+            "https://employer.schoolspring.com/jobs/?employer=12141",
+            "schoolspring",
+        )
+        scraper = SchoolSpringScraper(config, SCRAPING_SETTINGS)
+        empty_html = (
+            "<html><body><p>Welcome to SchoolSpring.</p>"
+            "<p>jobdetail link goes here</p>"
+            "<table></table></body></html>"
+        )
+
+        with patch.object(scraper, "_get", return_value=_mock_response(text=empty_html)):
+            with pytest.raises(ScraperBlocked) as exc_info:
+                scraper.fetch_listings()
+
+        assert exc_info.value.status_code == 503
+
 
 # ---------------------------------------------------------------------------
 # JazzHR / Resumator tests

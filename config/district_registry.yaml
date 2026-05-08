@@ -195,10 +195,9 @@ districts:
   Quincy Public Schools:
     region: Boston Metro
     city_state: Quincy, MA
-    url: https://www.applitrack.com/qps/onlineapp/
-    scraper: applitrack
-    active: false
-    notes: Frontline/AppliTrack (slug qps)
+    url: https://employer.schoolspring.com/jobs/?employer=12141
+    scraper: schoolspring
+    notes: SchoolSpring legacy employer-portal (server-rendered HTML; api.schoolspring.com returns empty for this employer ID, so the scraper takes the employer-portal HTML path). Migrated off AppliTrack.
   Arlington Public Schools:
     region: Boston Metro
     city_state: Arlington, MA

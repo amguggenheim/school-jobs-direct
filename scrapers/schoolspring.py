@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import time
+from datetime import datetime
 from urllib.parse import urlparse
 
 from storage.models import JobListing
@@ -42,6 +43,14 @@ class SchoolSpringScraper(BaseScraper):
     requires_browser = False
 
     def fetch_listings(self) -> list[JobListing]:
+        # employer.schoolspring.com is the legacy employer-portal style
+        # (e.g. Quincy Public Schools post-AppliTrack migration). The
+        # `?employer=N` URL serves a server-side rendered HTML table —
+        # the api.schoolspring.com REST endpoint returns empty for these
+        # IDs. Detect by host and route to the dedicated parser.
+        if self._is_employer_portal():
+            return self._fetch_via_employer_portal()
+
         # Try the REST API first — it's fast and lightweight.
         # _fetch_via_api raises ScraperBlocked on 403/429; propagate.
         listings = self._fetch_via_api()
@@ -63,6 +72,43 @@ class SchoolSpringScraper(BaseScraper):
                 self.district_name, e,
             )
             return []
+
+    def _is_employer_portal(self) -> bool:
+        """True if base_url points at the employer-portal style host."""
+        host = (urlparse(self.base_url).hostname or "").lower()
+        return host == "employer.schoolspring.com"
+
+    @staticmethod
+    def _inject_year(raw: str) -> str:
+        """Turn ``"May 1"`` (the portal's compact format, no year) into
+        ``"May 1, 2026"`` so JobListing's normalize_posted_date can parse.
+
+        Year-rollover heuristic: if attaching the current year places the
+        date more than 30 days in the future, the post is almost certainly
+        from last year — subtract 1.
+        """
+        s = (raw or "").replace("\xa0", " ").strip()
+        if not s:
+            return ""
+        # If the string already has a 4-digit year, leave it alone.
+        if re.search(r"\b\d{4}\b", s):
+            return s
+        # Try to parse as "Mon DD" using current year. Append the year
+        # to the input string so strptime is unambiguous (Python 3.15
+        # removes the no-year fallback, see CPython gh-70647).
+        s_clean = s.rstrip(", ").strip()
+        now = datetime.utcnow()
+        candidate = f"{s_clean} {now.year}"
+        for fmt in ("%b %d %Y", "%B %d %Y"):
+            try:
+                dt = datetime.strptime(candidate, fmt)
+            except ValueError:
+                continue
+            if (dt - now).days > 30:
+                dt = dt.replace(year=now.year - 1)
+            return dt.strftime("%b %d, %Y")
+        # Couldn't parse — return raw and let downstream do its best.
+        return s
 
     # ------------------------------------------------------------------
     # Primary: REST API
@@ -186,6 +232,95 @@ class SchoolSpringScraper(BaseScraper):
                 self.district_name, len(listings), total_records,
             )
         logger.info(f"[{self.district_name}] API found {len(listings)} listings")
+        return listings
+
+    # ------------------------------------------------------------------
+    # Employer-portal HTML (legacy employer.schoolspring.com style)
+    # ------------------------------------------------------------------
+
+    def _fetch_via_employer_portal(self) -> list[JobListing]:
+        """Parse the legacy employer-portal HTML table.
+
+        URL shape: ``https://employer.schoolspring.com/jobs/?employer=N``.
+        The page is server-side rendered; each job is one ``<tr>`` with
+        four ``<td class="cellData">`` cells in order:
+          0: posted date (e.g. "May 1")
+          1: title (with link to ``schoolspring.com/jobdetail?jobId=N``)
+          2: employer name
+          3: location
+
+        The api.schoolspring.com REST endpoint returns empty for these
+        legacy employer IDs, so the HTML parse is the only path.
+        """
+        try:
+            resp = self._get(self.base_url)
+        except ScraperBlocked:
+            raise
+
+        html = resp.text or ""
+        # Content-marker sniff per the cross-scraper hardening contract:
+        # if the response doesn't look like a SchoolSpring page at all,
+        # treat as blocked rather than silently returning [].
+        markers = ("schoolspring", "cellData", "jobdetail")
+        if not any(m.lower() in html.lower() for m in markers):
+            raise ScraperBlocked(
+                f"SchoolSpring employer portal: response missing content "
+                f"markers for {self.district_name}",
+                status_code=503,
+            )
+
+        soup = self._parse_html(html)
+        listings: list[JobListing] = []
+        seen_ids: set[str] = set()
+        jobid_re = re.compile(r"jobId=(\d+)", re.IGNORECASE)
+
+        for tr in soup.find_all("tr"):
+            cells = tr.find_all("td", class_="cellData")
+            if len(cells) < 2:
+                continue
+            anchor = cells[1].find("a")
+            if anchor is None:
+                continue
+            href = (anchor.get("href") or "").strip()
+            m = jobid_re.search(href)
+            if not m:
+                continue
+            job_id = m.group(1)
+            if job_id in seen_ids:
+                continue
+            seen_ids.add(job_id)
+
+            title = anchor.get_text(strip=True)
+            if not title:
+                continue
+
+            posted_raw = cells[0].get_text(strip=True) if len(cells) >= 1 else ""
+            posted = self._inject_year(posted_raw)
+            employer = cells[2].get_text(strip=True) if len(cells) >= 3 else ""
+            location = cells[3].get_text(strip=True) if len(cells) >= 4 else ""
+            loc_str = f"{employer} - {location}" if employer and location else (location or employer)
+
+            listings.append(JobListing(
+                district=self.district_name,
+                title=title,
+                url=JOB_URL_TEMPLATE.format(job_id=job_id),
+                location=loc_str,
+                posted_date=posted,
+            ))
+
+        # Empty-but-valid sentinel: page had markers but parser found
+        # nothing — fail loud rather than silent zero.
+        if not listings:
+            raise ScraperBlocked(
+                f"SchoolSpring employer portal: 0 listings parsed from "
+                f"valid-looking page for {self.district_name}",
+                status_code=503,
+            )
+
+        logger.info(
+            "[%s] Employer portal parsed %d listings",
+            self.district_name, len(listings),
+        )
         return listings
 
     # ------------------------------------------------------------------
