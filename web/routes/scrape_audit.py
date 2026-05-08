@@ -111,8 +111,15 @@ async def admin_scrape_audit(
     try:
         _all_dists = await run_in_threadpool(app.db.get_districts, False)
         _region_map = {d["name"]: d.get("region", "") for d in _all_dists}
+        # Authoritative active-state map. Drives the OFF/ON toggle below —
+        # reading from result.auto_disabled_districts (in-memory) goes
+        # stale the moment an admin re-enables via the toggle UI, since
+        # the toggle flips districts.active in the DB but doesn't prune
+        # the in-memory list. DB is the source of truth.
+        _active_map = {d["name"]: bool(d.get("active", True)) for d in _all_dists}
     except Exception:
         _region_map = {}
+        _active_map = {}
 
     # PDF auto-recovery map (district → list of recovered PDFs awaiting clearance)
     try:
@@ -138,7 +145,10 @@ async def admin_scrape_audit(
         change = curr - prev
         pct_change = round((change / prev * 100) if prev else 0, 1)
         stale = any(s[0] == name for s in result.stale_districts)
-        disabled = name in result.auto_disabled_districts
+        # Read from DB (`districts.active`) rather than the in-memory
+        # auto_disabled list — the latter survives across deploys and
+        # doesn't get pruned when an admin toggles a district back on.
+        disabled = not _active_map.get(name, True)
         intel = intelligence.get(name, {})
         last_new_job = intel.get("last_new_job_found")
         last_error_at = intel.get("last_error_at")
@@ -1207,13 +1217,24 @@ async def admin_enable_all_disabled(
     app = _get_app()
     try:
         def _flip():
+            # `districts` table uses `active`, not `is_active` — that's a
+            # `jobs` table column. Earlier version had this wrong and
+            # silently 500'd; verified against postgres_db._create_tables.
             with app.db._cursor() as cur:
                 cur.execute(
-                    "UPDATE districts SET is_active = TRUE "
-                    "WHERE is_active = FALSE RETURNING name"
+                    "UPDATE districts SET active = TRUE "
+                    "WHERE active = FALSE RETURNING name"
                 )
                 return [row[0] for row in cur.fetchall()]
         names = await run_in_threadpool(_flip)
+        # Also prune the in-memory auto_disabled_districts list so the
+        # admin dashboard reflects the change immediately on next load.
+        if app._last_scrape_result is not None and names:
+            cleared = set(names)
+            app._last_scrape_result.auto_disabled_districts = [
+                d for d in app._last_scrape_result.auto_disabled_districts
+                if d not in cleared
+            ]
         logger.info("Bulk-enabled %d districts: %s", len(names), names)
         return JSONResponse({"success": True, "count": len(names), "districts": names})
     except Exception as exc:
