@@ -75,6 +75,7 @@ def register_jobs(
         send_subscriber_emails,
         send_daily_stats_email,
         _send_personal_slack_alerts,
+        _send_carla_charter_alert,
     )
 
     n = 0
@@ -182,9 +183,12 @@ def register_jobs(
     # (the original 4 PM ping was tuned for an active admin hunt; ELA/ELD
     # listings don't post that frequently to justify two checks).
     scheduler.add_job(_send_personal_slack_alerts, "cron", hour=14, minute=0, id="slack_alerts_morning")
+    # Carla's daily charter ELA/ELD email — same 8 AM Mountain slot,
+    # 1 minute after the slack alert so they're roughly synchronized.
+    scheduler.add_job(_send_carla_charter_alert, "cron", hour=14, minute=1, id="carla_charter_alert")
     scheduler.add_job(job_tracker.purge_old, "interval", hours=6, args=[48], id="purge_job_tracking")
     scheduler.add_job(auto_repair_probe, "cron", hour=3, minute=0, id="auto_repair_probe")
-    n += 5
+    n += 6
 
     # WAYBACK_DISABLED kill-switch — see lifecycle history. Setting this
     # env var on the worker service skips the three Wayback jobs without

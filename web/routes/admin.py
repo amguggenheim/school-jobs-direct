@@ -167,6 +167,21 @@ async def admin_send_personal_slack(
         raise HTTPException(status_code=500, detail="Failed to send personal slack alert.")
 
 
+@router.post("/api/admin/send-charter-alert")
+async def admin_send_charter_alert(
+    request: Request,
+    _: None = Depends(require_admin),
+):
+    """Admin-only endpoint to fire Carla's charter ELA/ELD email immediately."""
+    from web.services.email_cron import _send_carla_charter_alert
+    try:
+        await run_in_threadpool(_send_carla_charter_alert)
+        return {"message": "Charter alert fired (check inbox + server log)."}
+    except Exception as e:
+        logger.error(f"Failed to send charter alert: {e}")
+        raise HTTPException(status_code=500, detail="Failed to send charter alert.")
+
+
 @router.post("/api/admin/import-salary-data")
 async def admin_import_salary_data(
     request: Request,

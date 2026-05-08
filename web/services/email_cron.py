@@ -230,6 +230,140 @@ def _send_personal_slack_alerts() -> None:
         )
 
 
+# Hardcoded recipient — same shape as _send_personal_slack_alerts (one
+# person's hunt, not a subscriber feature). When this expands beyond a
+# single recipient it should move into a proper subscriber row with
+# preferences in the DB.
+_CARLA_RECIPIENT = "carla1139@gmail.com"
+_CARLA_FIRST_NAME = "Carla"
+_CHARTER_DISTRICTS = [
+    "DSST Public Schools",
+    "KIPP Colorado",
+    "Rocky Mountain Prep",
+]
+_CHARTER_ELA_TERMS = [
+    "english", "language arts", "ela", "literacy", "eld", "esl",
+    "tesol", "multilingual", "english language", "english learner",
+]
+
+
+def _send_carla_charter_alert() -> None:
+    """Daily email to Carla — ELA/ELD postings at the three non-PERA
+    Denver charter networks (DSST, KIPP Colorado, Rocky Mountain Prep).
+
+    Pulls from the DB (populated by the 04:00/20:00 UTC scrape), filters
+    to last 14 days + ELA/ELD search terms across secondary + elementary
+    categories, groups by district, renders the bespoke charter-alert
+    template, sends via Brevo.
+
+    Skips the send when 0 ELA/ELD postings turn up — a daily empty email
+    would just be noise. Tripwires on its own failure so a silent crash
+    looks different from a quiet day.
+    """
+    try:
+        if not os.environ.get("BREVO_API_KEY"):
+            logger.info("Carla charter alert: BREVO_API_KEY missing, skipping.")
+            return
+
+        from web.services.charter_alert_email import build_charter_alert_html
+        from utils.dates import normalize_posted_date, parse_posted_date
+
+        app = _get_app()
+        db = app.db
+
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=14)).isoformat()
+        per_district: dict[str, list[dict]] = {d: [] for d in _CHARTER_DISTRICTS}
+        seen: set = set()
+
+        for term in _CHARTER_ELA_TERMS:
+            rows = db.get_all_jobs(
+                categories=["secondary", "elementary"],
+                search=term,
+                region_districts=_CHARTER_DISTRICTS,
+                since=cutoff,
+            )
+            for j in rows:
+                jid = j.get("job_id") or j.get("id") or (
+                    j.get("title"), j.get("url"),
+                )
+                if jid in seen:
+                    continue
+                seen.add(jid)
+                d = j.get("district")
+                if d in per_district:
+                    per_district[d].append(j)
+
+        _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+        def _row_date(j: dict):
+            raw = j.get("posted_date") or j.get("first_seen") or ""
+            return parse_posted_date(raw) or _EPOCH
+
+        # Newest-first within each district section
+        for d in per_district:
+            per_district[d].sort(key=_row_date, reverse=True)
+
+        districts: list[tuple[str, list[dict]]] = []
+        total = 0
+        for name in _CHARTER_DISTRICTS:
+            jobs_fmt = []
+            for j in per_district[name]:
+                norm = normalize_posted_date(
+                    j.get("posted_date") or j.get("first_seen") or ""
+                )
+                disp = ""
+                if norm and len(norm) >= 10:
+                    try:
+                        dt = datetime.strptime(norm[:10], "%Y-%m-%d")
+                        disp = dt.strftime("%b %-d, %Y")
+                    except Exception:
+                        disp = norm
+                jobs_fmt.append({
+                    "title": j.get("title", ""),
+                    "url": j.get("url", "#"),
+                    "location": j.get("location", "") or "",
+                    "posted_date": disp,
+                })
+            districts.append((name, jobs_fmt))
+            total += len(jobs_fmt)
+
+        if total == 0:
+            logger.info(
+                "Carla charter alert: 0 ELA/ELD jobs across the 3 networks — "
+                "skipping daily send."
+            )
+            return
+
+        html = build_charter_alert_html(
+            recipient_first_name=_CARLA_FIRST_NAME,
+            districts=districts,
+            unsub_link=(
+                "mailto:aaron.guggenheim@gmail.com"
+                "?subject=Stop%20charter%20alerts"
+            ),
+        )
+        subject = (
+            f"OneBoard — {total} ELA/ELD postings at non-PERA Denver charters"
+        )
+        if _brevo_send(_CARLA_RECIPIENT, subject, html):
+            logger.info(
+                "Carla charter alert sent to %s (%d jobs across %d districts).",
+                _CARLA_RECIPIENT, total, len(districts),
+            )
+        else:
+            logger.error(
+                "Carla charter alert: Brevo refused send to %s.",
+                _CARLA_RECIPIENT,
+            )
+    except Exception as exc:
+        from utils.tripwires import fire as _tripwire_fire
+        _tripwire_fire(
+            "carla_charter_alert_failed",
+            f"Carla charter alert crashed: {exc!r}",
+            min_interval_s=3600,
+        )
+
+
 def send_daily_stats_email() -> None:
     """Post a daily summary to Slack with key metrics.
 
