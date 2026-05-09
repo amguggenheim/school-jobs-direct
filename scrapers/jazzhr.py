@@ -103,6 +103,13 @@ class JazzHRScraper(BaseScraper):
         listings: list[JobListing] = []
         seen_urls: set[str] = set()
 
+        # Fallback location for rows where JazzHR's department field is
+        # blank — RMP populates it on only ~10% of rows, leaving the
+        # rest with empty `location` and tripping the "missing location"
+        # admin anomaly. These networks are single-metro, so the
+        # registry's city_state ("Denver, CO") is an honest default.
+        default_location = (self.config.get("city_state") or "").strip()
+
         for anchor in soup.select("a.job_title_link"):
             title = (anchor.get_text(strip=True) or "").strip()
             href = (anchor.get("href") or "").strip()
@@ -123,6 +130,8 @@ class JazzHRScraper(BaseScraper):
             location = ""
             if department_span is not None:
                 location = department_span.get_text(strip=True)
+            if not location:
+                location = default_location
 
             listings.append(JobListing(
                 district=self.district_name,

@@ -1201,6 +1201,61 @@ async def admin_enable_district(
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
+@router.post("/api/admin/delete-district")
+async def admin_delete_district(
+    request: Request,
+    name: str = Query(..., description="District name to delete (exact match)"),
+    _: None = Depends(require_admin),
+):
+    """Drop a district row from the DB and deactivate any of its jobs.
+
+    Built for orphan cleanup — districts that exist in `districts` but
+    are no longer in `config/district_registry.yaml` (the YAML→DB sync
+    is insert-only, never deletes). Without this endpoint there's no
+    in-app way to remove them.
+
+    Marks all of the district's jobs `is_active = FALSE` rather than
+    DELETEing — preserves historical posting data for analytics.
+    """
+    app = _get_app()
+    try:
+        def _drop():
+            with app.db._cursor() as cur:
+                cur.execute(
+                    "UPDATE jobs SET is_active = FALSE WHERE district = %s "
+                    "AND is_active = TRUE",
+                    (name,),
+                )
+                jobs_deactivated = cur.rowcount
+                cur.execute(
+                    "DELETE FROM districts WHERE name = %s RETURNING name",
+                    (name,),
+                )
+                deleted = cur.fetchone() is not None
+            return deleted, jobs_deactivated
+        deleted, jobs_deactivated = await run_in_threadpool(_drop)
+        if not deleted:
+            raise HTTPException(status_code=404, detail=f"District {name!r} not found")
+        # Prune from the in-memory scrape result so the dashboard stops
+        # rendering it after the next reload.
+        if app._last_scrape_result is not None:
+            r = app._last_scrape_result
+            r.district_job_counts = {k: v for k, v in r.district_job_counts.items() if k != name}
+            r.prev_counts = {k: v for k, v in r.prev_counts.items() if k != name}
+            r.district_scrapers = {k: v for k, v in r.district_scrapers.items() if k != name}
+            r.auto_disabled_districts = [d for d in r.auto_disabled_districts if d != name]
+            r.skipped_districts = [d for d in r.skipped_districts if d != name]
+        logger.info("Admin deleted district %r (deactivated %d jobs)", name, jobs_deactivated)
+        return JSONResponse({
+            "success": True, "name": name, "jobs_deactivated": jobs_deactivated,
+        })
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to delete district %s: %s", name, exc)
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
 @router.post("/api/admin/enable-all-disabled")
 async def admin_enable_all_disabled(
     request: Request,
