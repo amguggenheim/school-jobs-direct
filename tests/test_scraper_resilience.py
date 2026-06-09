@@ -265,6 +265,9 @@ class TestZeroJobResult:
         assert "Empty District" not in result.district_errors
 
     def test_auto_disable_after_threshold(self):
+        """Pinned to a non-summer month so the EOY (May-July) bypass added on
+        2026-05-07 doesn't short-circuit the threshold logic under test —
+        without the pin this test fails every May through July."""
         orch = _make_orchestrator()
         result = ScrapeResult()
         scraper = _make_scraper("Silent District")
@@ -273,20 +276,30 @@ class TestZeroJobResult:
         # Simulate already having N-1 consecutive zeros in DB
         orch.db.get_consecutive_zero_runs.return_value = 2  # 2 + 1 current = 3
 
-        with patch("web.services.scrape_orchestrator.AUTO_DISABLE_THRESHOLD", return_value=3):
+        from datetime import datetime as _real_dt
+        with patch("web.services.scrape_orchestrator.AUTO_DISABLE_THRESHOLD", return_value=3), \
+             patch("web.services.scrape_orchestrator.datetime") as mock_dt:
+            mock_dt.utcnow.return_value = _real_dt(2026, 2, 15)
+            mock_dt.side_effect = lambda *a, **kw: _real_dt(*a, **kw)
             orch._scrape_district(scraper, result)
 
         orch.db.set_district_active.assert_called_with("Silent District", False)
         assert "Silent District" in result.auto_disabled_districts
 
     def test_no_auto_disable_below_threshold(self):
+        """Month pinned for the same reason as above — during May-July the EOY
+        guard returns before the threshold check, making this pass vacuously."""
         orch = _make_orchestrator()
         result = ScrapeResult()
         scraper = _make_scraper("Quiet District")
         scraper.scrape_with_retry.return_value = (MagicMock(), [], 1.0)
         orch.db.get_consecutive_zero_runs.return_value = 0  # only 1st zero run
 
-        with patch("web.services.scrape_orchestrator.AUTO_DISABLE_THRESHOLD", return_value=3):
+        from datetime import datetime as _real_dt
+        with patch("web.services.scrape_orchestrator.AUTO_DISABLE_THRESHOLD", return_value=3), \
+             patch("web.services.scrape_orchestrator.datetime") as mock_dt:
+            mock_dt.utcnow.return_value = _real_dt(2026, 2, 15)
+            mock_dt.side_effect = lambda *a, **kw: _real_dt(*a, **kw)
             orch._scrape_district(scraper, result)
 
         orch.db.set_district_active.assert_not_called()
@@ -314,6 +327,11 @@ class TestSuccessfulScrape:
         assert "Good District" not in result.district_errors
 
     def test_district_job_count_recorded(self):
+        """_clean_title is stubbed because the real implementation lazily
+        imports web.app (module-level DB init) — fine in full-suite order
+        where an earlier test already imported it with mocks, but standalone
+        the import raises "No database URL provided" and the district lands
+        in district_errors instead of district_job_counts."""
         orch = _make_orchestrator()
         result = ScrapeResult()
         scraper = _make_scraper("Count District")
@@ -323,7 +341,8 @@ class TestSuccessfulScrape:
         scraper.scrape_with_retry.return_value = (scraper_obj, listings, 1.0)
 
         with patch("utils.text_match.matches_any_title", return_value="elementary"), \
-             patch("utils.text_match.get_exclusion_reason", return_value=None):
+             patch("utils.text_match.get_exclusion_reason", return_value=None), \
+             patch.object(ScrapeOrchestrator, "_clean_title", side_effect=lambda t: t):
             orch._scrape_district(scraper, result)
 
         assert result.district_job_counts["Count District"] == 3
