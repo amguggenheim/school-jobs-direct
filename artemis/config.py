@@ -1,10 +1,14 @@
 """Artemis configuration — paths, keywords, delays, date ranges.
 
 Artemis is the bulk PDF acquisition tool for OneBoard.
-It grabs salary schedules and CBAs from sources:
+It grabs salary schedules and CBAs via 15 scrapers:
   boarddocs | diligent | boardbook | wayback | ddg | bing | direct | nctq
+  | union_associations | html_render | google_drive | news_search
+  | casb_wayback | propublica_990 | cde_transparency
 
-Output vault: ~/Desktop/OneBoard_Vault/
+Output vault is configurable (see "Vault / output paths" below):
+  ARTEMIS_VAULT_PATH env var → ~/Desktop/OneBoard_Vault (Mac dev)
+  → <cwd>/OneBoard_Vault (Linux / Render).
 """
 from __future__ import annotations
 
@@ -31,20 +35,22 @@ MANIFEST_PATH = VAULT_ROOT / "manifest.csv"
 ERROR_LOG_PATH = VAULT_ROOT / "error.log"
 ARTEMIS_LOG_PATH = VAULT_ROOT / "artemis.log"  # INFO+ full log (used by tuner)
 
-# Districts CSV (top 40 Colorado districts)
+# Districts CSV (Colorado district registry)
 DISTRICTS_CSV = Path(__file__).resolve().parent.parent / "data" / "colorado_districts.csv"
 
 # ---------------------------------------------------------------------------
 # File naming convention
 # {source}_{date}_{sanitized_name}.pdf
-# source: boarddocs | diligent | boardbook | wayback | ddg | bing | direct | nctq
+# source: boarddocs | diligent | boardbook | wayback | ddg | bing | direct
+#         | nctq | union_associations | html_render | google_drive
+#         | news_search | casb_wayback | propublica_990 | cde_transparency
 # date: YYYY-MM-DD or "unknown"
 # ---------------------------------------------------------------------------
 
 MAX_FILENAME_LENGTH = 80  # characters for the original-name portion only
 
 # ---------------------------------------------------------------------------
-# Target date range: July 2019 → June 2025 (school years 2019-20 through 2024-25)
+# Target date range: July 2019 → June 2026 (school years 2019-20 through 2025-26)
 # ---------------------------------------------------------------------------
 
 DATE_FROM = "20190701"   # Wayback CDX "from" param
@@ -56,7 +62,7 @@ _start = datetime.date(2019, 7, 1)
 _end   = datetime.date(2026, 6, 30)
 
 def iter_months():
-    """Yield (year, month) tuples from July 2019 to June 2025 inclusive."""
+    """Yield (year, month) tuples from July 2019 to June 2026 inclusive."""
     cur = _start.replace(day=1)
     while cur <= _end:
         yield cur.year, cur.month
@@ -154,8 +160,6 @@ SEARCH_TERMS = [
 MAX_SESSION_MB      = 5000
 
 # Minimum score for a candidate URL to be downloaded.
-# 0 = grab everything except explicit kill-switch URLs (scoring disabled).
-# Raise to 200 to require at least one holy-grail keyword before downloading.
 MIN_DOWNLOAD_SCORE  = 250   # big dig precision gate; keeps "Salary Schedules" (395) and CBA titles (390+)
 
 # ---------------------------------------------------------------------------
@@ -190,8 +194,9 @@ GEMINI_SCORE_THRESHOLD = 400
 MAX_WORKERS         = 3
 
 # Maximum concurrent Wayback CDX requests across all worker threads.
-# Wayback rate-limits by IP; keeping this at 2 prevents synchronized 429 bursts
-# even when MAX_WORKERS=5 districts all reach the Wayback phase simultaneously.
+# Wayback rate-limits by IP; serializing CDX access prevents synchronized
+# 429/503 bursts when several of the MAX_WORKERS=3 districts reach the
+# Wayback phase simultaneously.
 WAYBACK_MAX_CONCURRENT = 1  # 1 = polite sequential CDX; avoids 503 from Wayback rate-limiter
 
 # Site-response timeout (seconds). If a server doesn't respond in time,
@@ -243,7 +248,7 @@ PLAYWRIGHT_ARGS = [
 
 USER_AGENTS = [
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "(KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
+    "(KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36",
 ]

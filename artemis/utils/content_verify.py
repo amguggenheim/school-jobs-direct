@@ -13,9 +13,10 @@ Verdict semantics:
 
 Design notes:
   - Uses external ``pdftotext`` (poppler-utils) and ``pdftoppm``+``tesseract``
-    for OCR. These are not currently in the production Dockerfile; on a host
-    that lacks them, the function returns UNCERTAIN with a clear reason rather
-    than crashing. The caller can then decide whether to keep or delete.
+    for OCR. The production Dockerfile installs both (poppler-utils,
+    tesseract-ocr). On a host that lacks them (e.g. a bare Mac dev machine),
+    the function returns UNCERTAIN with a clear reason rather than crashing.
+    The caller can then decide whether to keep or delete.
   - Pure regex/token matching — no LLM, no embeddings. Deliberately replicable
     in environments without an AI key.
   - Multi-year CBAs (e.g. "2022-2025") are accepted via year-overlap check, so
