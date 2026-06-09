@@ -7,31 +7,35 @@ OneBoard (oneboardk12.com) is a K-12 job + salary intelligence platform. Scrapes
 ## Ground Rules
 
 - **Don't refactor and add features in the same change.** Fix bugs in isolation; add features in isolation.
-- **Run tests after every non-trivial change**: `python -m pytest tests/ -q` (2,220+ tests, all must pass).
-- **`web/app.py` stays ~300 lines** — pure wiring. Logic lives in `web/routes/`, `web/middleware.py`, `web/lifecycle.py`.
+- **Run tests after every non-trivial change**: `python -m pytest tests/ -q` (3,050+ tests, all must pass).
+- **`web/app.py` stays ~350 lines** — pure wiring. Logic lives in `web/routes/`, `web/middleware.py`, `web/lifecycle.py`.
 - **No over-engineering.** No abstractions for one-time use. No error handling for impossible scenarios.
 - **Staging-first deploys.** `main` (local) → push to `staging` branch → verify on `school-jobs-staging.onrender.com` → fast-forward `main`. Never push directly to main.
 
 ## Architecture
 
 ```
-Browser → FastAPI (web/app.py) → PostgreSQL (postgres_db.py)
-                              → APScheduler (scrape + email cron)
-                              → Scrapers (9 ATS adapters)
-                              → Gemini API (PDF extraction, diagnostics)
-                              → Brevo API (transactional email)
+Browser → FastAPI web service (web/app.py, SCHEDULER_ROLE=web — HTTP only)
+Render worker (scripts/run_scheduler.py, SCHEDULER_ROLE=worker) → APScheduler cron
+Both → PostgreSQL (postgres_db.py)
+     → Scrapers (10 ATS adapters)
+     → Gemini API (PDF extraction, diagnostics)
+     → Brevo API (transactional email)
 ```
 
-In-process services: `ScrapeOrchestrator`, `ScrapeAnomaly`, `ScraperDiagnostics`, `EmailService`, `cba_hunt`, `gemini_extraction`. APScheduler runs scrapes (`SCRAPE_TIMES`, default 04:00 + 20:00) and email jobs (07:00 stats, 08:30 alerts). Dead-man's switch is the one piece deliberately split to a separate Render Cron — must fire even if web is dead.
+In-process services: `ScrapeOrchestrator`, `ScrapeAnomaly`, `ScraperDiagnostics`, `EmailService`, `gemini_extraction` (CBA Hunt was deleted — Artemis is the sole PDF search). All cron jobs register centrally in `web/services/scheduler_jobs.py`, gated by `SCHEDULER_ROLE` (`web` = none, `worker` = all, `both` = legacy/staging/local). Worker runs: lightweight scrapes (`SCRAPE_TIMES`, 04:00 + 20:00), heavyweight (Playwright) +2h, silent-zero rescue +15min, email jobs (07:00 stats, 08:30 subscriber alerts, 14:00 personal Slack, 14:01 Carla charter email), Wayback queue drain/stager/progress, zombie sweep 03:30, PDF vault check 05:00, weekly LLM monitors. Dead-man's switch stays a separate Render Cron — must fire even if web AND worker are dead.
+
+**Charter ELA/ELD alert**: daily email to Carla at 14:01 UTC (`email_cron._send_carla_charter_alert`, template `charter_alert_email.py`, sent via Brevo). Covers the 3 non-PERA Denver charter networks wired as registry districts: DSST Public Schools (Workday), KIPP Colorado (JazzHR), Rocky Mountain Prep (JazzHR).
 
 ## File Map
 
 | Path | Purpose |
 |------|---------|
-| `web/app.py` | FastAPI wiring (~300 lines) |
+| `web/app.py` | FastAPI wiring (~350 lines) |
 | `web/lifecycle.py` | Background jobs, startup/shutdown, scheduler |
 | `web/middleware.py` | Rate limiting, redirects, security headers, pageviews |
 | `web/routes/public.py` | Public pages, sitemap, robots, SEO |
+| `web/routes/jobs.py` | Job board + district API (extracted from app.py) |
 | `web/routes/admin.py` | Admin dashboard, stats API, scrape test, salary import |
 | `web/routes/subscribers.py` | Subscriber CRUD, contact, district request |
 | `web/routes/scrape_audit.py` | Scrape audit (health, status, trigger, rescrape, dismiss) |
@@ -39,24 +43,41 @@ In-process services: `ScrapeOrchestrator`, `ScrapeAnomaly`, `ScraperDiagnostics`
 | `web/routes/salary.py` | Public + admin salary API |
 | `web/routes/analytics.py` | Analytics endpoints |
 | `web/routes/reports.py` | Reports (State of Metro, Longitudinal, V2 Custom) |
-| `web/routes/artemis.py` | Artemis admin (CBA hunt, dig, bulk resume) |
+| `web/routes/artemis.py` | Artemis admin (single-district run, bulk dig/discover, wayback queue, coverage metric) |
 | `web/routes/gemini.py` | Gemini extraction endpoints |
-| `web/services/email_cron.py` | Scheduled email jobs |
+| `web/routes/comp_lab.py` | Comp Lab admin endpoints (analyses meta, run, run-multi) |
+| `web/services/email_cron.py` | Scheduled email jobs (stats, subscribers, Slack, charter alert) |
+| `web/services/email_service.py` | Gmail SMTP sender (scrape audit email) |
+| `web/services/charter_alert_email.py` | Branded HTML for charter ELA/ELD alert email |
+| `web/services/scheduler_jobs.py` | Central APScheduler job registration (`SCHEDULER_ROLE` gate) |
 | `web/services/scrape_orchestrator.py` | Fan-out scrape, dedup, upsert, self-heal |
 | `web/services/scrape_anomaly.py` | Consecutive zeros / rolling avg / malformed detection |
 | `web/services/scraper_diagnostics.py` | AI diagnosis on circuit-broken scrapers |
+| `web/services/silent_zero_rescue.py` | Sequential retry drain for silent-zero districts |
 | `web/services/gemini_extraction.py` | PDF → salary grid via Gemini |
+| `web/services/gemini_budget.py` | Shared monthly Gemini spend cap (DB-persisted, email on breach) |
+| `web/services/gemini_cache.py` | Extraction job-state disk cache (redeploy breadcrumbs) |
+| `web/services/gemini_categorizer.py` | Gemini fallback title categorizer (batched, capped) |
+| `web/services/gemini_location_inferrer.py` | Gemini fallback for missing job locations (cached, batched) |
 | `web/services/salary_validator.py` | Salary/experience sanity bounds |
-| `web/services/cba_hunt.py` | CBA PDF search (Bing + DDG + BoardDocs) |
+| `web/services/lane_fallback.py` | Shared lane fallback chain (calculator + Comp Lab) |
+| `web/services/job_ranking.py` | Front-page 70/30 job ranking + geographic diversity |
+| `web/services/comp_lab.py` | Comp Lab — 13 named analyses (4,100+ lines, largest service) |
+| `web/services/comp_memo.py` | Comp Lab memo renderer (self-contained HTML, inline SVG charts) |
+| `web/services/comp_summary_llm.py` | Gemini exec summary for memos (number-consistency checked) |
+| `web/services/union_names.py` | District → local teachers' association names |
+| `web/services/coverage_metric.py` | L0–L5 acquisition coverage tiers per district/state |
 | `web/services/email_report_builder.py` | HTML for daily stats email |
 | `web/services/task_resumption.py` | Bulk dig resume across redeploys |
 | `web/services/job_tracker.py` | Hybrid in-memory + Postgres job tracker |
 | `web/static/salary_calculator.js` | Salary wizard frontend (multi-step, compare, ROI) |
+| `web/static/lane_roi_calculator.js` | Degree ROI calculator (compounding COLA math) |
 | `web/static/app.js` | Job board frontend |
 | `web/static/admin_core.js` | Admin scrape health, Trends tab, reports |
 | `web/static/admin_salary.js` | Salary wizard admin |
-| `web/static/admin_artemis.js` | Artemis admin (CBA hunt, bulk dig) |
-| `storage/postgres_db.py` | All SQL (~4,100 lines, ThreadedConnectionPool) |
+| `web/static/admin_artemis.js` | Artemis admin (bulk dig, discovery) |
+| `web/static/admin_comp_lab.js` | Comp Lab admin frontend (`window.renderCompLab`) |
+| `storage/postgres_db.py` | All SQL (~5,500 lines, ThreadedConnectionPool) |
 | `storage/models.py` | `JobListing` dataclass — normalizes dates at construction |
 | `scrapers/` | One file per ATS, all extend `BaseScraper` |
 | `utils/text_match.py` | Categorization + exclusions (word-boundary regex) |
@@ -67,6 +88,9 @@ In-process services: `ScrapeOrchestrator`, `ScrapeAnomaly`, `ScraperDiagnostics`
 | `scripts/llm_categorization_monitor.py` | Weekly LLM correction loop |
 | `scripts/exclusion_coverage_check.py` | Weekly Slack alert if rollup coverage <85% |
 | `scripts/deadmans_switch.py` | Standalone Render cron — health + scrape freshness |
+| `scripts/run_scheduler.py` | Worker entrypoint — BlockingScheduler with all cron jobs |
+| `scripts/pdf_vault_check.py` | Daily R2/BYTEA PDF integrity check + auto-recovery |
+| `scripts/brevo_suppression_sync.py` | Daily Brevo blocked/unsub sync → `subscribers.active` |
 | `config/job_titles.txt` | Category patterns + exclusions (`!`-prefixed) |
 | `config/exclusion_rollups.json` | Admin rollup definitions |
 | `config/district_registry.yaml` | District list (name, URL, scraper type, region) |
@@ -86,6 +110,11 @@ Hot-path indexes: `idx_jobs_district_cat_active`, `idx_salary_rules_active`, `id
 | `subscribers` | JSONB prefs |
 | `scrape_runs` | Per-run history + `scraper_failures` |
 | `pageviews` | IP-hashed analytics |
+| `wayback_queue` | DB-backed Wayback work queue (drained by worker + GH Actions) |
+| `silent_zero_queue` | Districts flagged for the sequential rescue pass |
+| `scheduler_heartbeat` | Worker role + timestamp; read by `/api/admin/worker-status` |
+| `gemini_spend_monthly` | Monthly Gemini spend meter (budget cap) |
+| `title_categorizations` / `location_inferences` | Gemini decision caches |
 
 `extra_rules` JSONB keys: `experience_to_step` (band list `[{min, max, step}]`), `hard_to_fill_max_experience`, `longevity_notes`, `longevity_bonuses`, `further_incentives_notes`.
 
@@ -97,7 +126,7 @@ Flow (`/api/calculate-salary`, `/api/salary-compare`):
 2. Load `salary_rules`.
 3. **Cap experience**: `credited_exp = min(experience, max_entry_experience)`. **Snapshot `years_credited` here, before step conversion** — note string + `credited_experience` response field must use this pre-conversion value.
 4. Step-band: `_apply_experience_to_step(credited_exp, extra_rules)` for districts like BVSD that store rows as step numbers, not years.
-5. Lane fallback: PhD → MA+90 → MA+60 → MA+45 → MA+30 → MA.
+5. Lane fallback: shared chain in `web/services/lane_fallback.py` (PhD → EdD → MA+90 → … → MA+15 → MA; BA ladder likewise). Used by calculator AND Comp Lab — edit in one place only.
 6. Graduate-credit floor match: `db.resolve_floor_match_lane(district, year, base_deg, credits)`.
 7. Lookup in `salary_schedules`.
 8. Add stipends (NBCT, bilingual, SpEd, hard-to-fill). Supports flat (`nbct: 5000`) and percentage (`sped_pct: 5.0`).
@@ -121,6 +150,17 @@ Admin uploads PDF → stored in `data/wizard_pdfs/` → `gemini-2.5-flash` → J
 - **Gemini truncation is hard-fail.** If `candidates_token_count` hits cap mid-JSON, `gemini_extraction` raises rather than returning partial.
 
 Extraction + CBA jobs tracked via `JobTracker` (in-memory + Postgres write-through). Survives restarts. Both have Cancel buttons.
+
+## Comp Lab (admin Trends → Comp Lab)
+
+1-page comp memos for HR teams / union researchers. 13 named analyses in `web/services/comp_lab.py`, all returning the same dict shape so `comp_memo.py` renders any identically. Two narratives per analysis (HR vs union framing; union view pulls "Prepared for" from `union_names.py`). Endpoints: `GET /api/admin/comp-lab/analyses`, `POST .../run`, `POST .../run-multi` (frontend caps: 3 analyses, 25 peers).
+
+Invariants (from docstrings):
+- Memo HTML is fully self-contained (inline styles, injected as innerHTML). CSP forbids Chart.js — charts are inline SVG.
+- Three defensibility layers on every memo: audit-trail `span.audit-num` with `data-source`, missing-data disclosure when <70% of peers have data, fixed scope footer.
+- District naming drift ("School District" vs "SD") — reuse the `coverage_metric.py` variant pattern; never crash on a missing peer.
+- `admin_comp_lab.js` keeps `FALLBACK_NEEDS` as a mirror of `ANALYSIS_CATALOG[].needs` — keep in lockstep.
+- LLM exec summary (`comp_summary_llm.py`, Gemini 2.5 Flash) is optional and silent-fail: number-consistency-checked against the facts brief, one retry, then memo renders without it.
 
 ## Job Categorization
 
@@ -183,6 +223,8 @@ Coverage telemetry shows "X% in named rollups". Below 85% → tail growing. Auto
 
 `scripts/exclusion_coverage_check.py` runs Mondays 06:30 UTC. Slack alert if 7d coverage <85% AND sample ≥50.
 
+`scripts/uncertainty_cluster_flagger.py` runs Tuesdays 06:00 UTC — Slacks clusters of similarly-shaped titles the categorizer is repeatedly uncertain about. `scripts/active_board_sweeper.py` runs Wednesdays 06:00 UTC — Gemini re-checks live board jobs (`is_active=TRUE`), mismatches go to the Review Queue.
+
 ## Scraper Architecture
 
 All extend `BaseScraper`. Playwright scrapers share a single browser via `BaseScraper._get_browser()` / `_new_context()`.
@@ -197,6 +239,7 @@ All extend `BaseScraper`. Playwright scrapers share a single browser via `BaseSc
 | PeopleSoft | `browser_scraper.py` | Playwright |
 | EdJoin | `edjoin.py` | REST |
 | Infor/Paradox | `infor_paradox.py` | Preloaded JSON |
+| JazzHR/Resumator | `jazzhr.py` | Server-rendered HTML (KIPP CO, Rocky Mountain Prep) |
 | Generic HTML | `generic_html.py` | BeautifulSoup |
 
 ### Cross-scraper hardening contract
@@ -256,7 +299,7 @@ Contact form input escaped with `html.escape()` before email body.
 
 Don't "fix" these without reading the why:
 
-- **APScheduler in-process** — shared DB pool, cached configs, in-memory `JobTracker`. Dead-man's switch deliberately split out so it fires when web is dead.
+- **APScheduler in a dedicated Render worker (`SCHEDULER_ROLE`)** — split from web 2026-05 so a slow scrape / Wayback OOM can't 502 the user-facing service. Staging + local keep the legacy single-process layout (`SCHEDULER_ROLE=both`). Worker heartbeats to DB every minute; web reads it via `/api/admin/worker-status`. Dead-man's switch still separate so it fires when both are dead.
 - **psycopg2 + threaded pool (not async)** — work is CPU-bound on parsing/PDF. Async adds complexity without throughput on Starter.
 - **No Sentry** — Render captures stdout; anomaly + AI diagnostics + dead-man's cover silent breakage. Solo project.
 - **Salary wizard UPSERT (not DELETE+INSERT)** — see 2026-03-16 incident above.
@@ -272,9 +315,15 @@ Don't "fix" these without reading the why:
 | `BREVO_API_KEY` | Yes | Email |
 | `ADMIN_EMAIL` | Yes | Daily stats recipient |
 | `BASE_URL` | Yes | `https://oneboardk12.com` prod / `http://localhost:8000` local |
-| `RUN_SCRAPER` | Prod | `true` enables scrape cron |
-| `SCRAPE_TIMES` | Prod | e.g. `04:00,20:00` |
+| `SCHEDULER_ROLE` | Prod | `web` (HTTP-only, no cron) / `worker` (all cron) / `both` (staging + local default) |
+| `RUN_SCRAPER` | Prod | `true` enables scrape cron (legacy; web ignores it when `SCHEDULER_ROLE=web`) |
+| `SCRAPE_TIMES` | Prod | e.g. `04:00,20:00` (worker only) |
+| `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` | Prod | Gmail SMTP (scrape audit email) |
+| `SLACK_WEBHOOK_URL` | No | Slack alerts; silent no-op if unset |
 | `STAGING` | Staging | `true` suppresses email + Slack. **Do NOT set on prod.** |
+| `WAYBACK_DISABLED` | No | `true` on worker pauses Wayback queue drain/stager/progress jobs |
+| `SILENT_ZERO_RESCUE_DISABLED` | No | Kill switch for the silent-zero rescue pass |
+| `GUEST_API_KEY` | No | Guest-role auth (guest salary portal) |
 | `EMAIL_PHYSICAL_ADDRESS`, `KOFI_PAGE_ID` | No | Optional |
 
 ## Running Locally
@@ -288,12 +337,12 @@ uvicorn web.app:app --reload --host 0.0.0.0 --port 8000
 
 `staging` alias: cd to project, source `.env.local` (gitignored, has external DB + keys), uvicorn on port 8001.
 
-Scraper cron does NOT run locally unless `RUN_SCRAPER=true`.
+Scraper cron does NOT run locally unless `RUN_SCRAPER=true` (and `SCHEDULER_ROLE` ≠ `web`).
 
 ## Testing
 
 ```bash
-python3 -m pytest tests/ -q              # all 2,220+
+python3 -m pytest tests/ -q              # all 3,050+
 python3 -m pytest tests/test_scrapers.py -v
 ```
 
@@ -316,7 +365,7 @@ CI runs on GitHub Actions with a real Postgres 15 service container on every pus
 
 - **Scrape health** (`/admin/scrape?key=...`): job count + delta, 24h delta, uptime, status badges (OK / Error / Skipped / Stale / Zero / Silent / Dx). Reset + re-scrape buttons.
 - **Job Pipeline tab** (formerly Scrape Audit): two sub-tabs — Scraper, Job Categorization. Both have a state filter (All/Colorado/Chicago/Boston) derived from `region`.
-- **Trends tab**: 5 sub-tabs — Salary Trends, Salary Reports, Job Market, Job Reports, Backups. Report region dropdowns are CO-only.
+- **Trends tab**: 6 sub-tabs — Salary Trends, Coverage, Salary Reports, Job Market, Job Reports, Comp Lab. Report region dropdowns are CO-only. (Backups panel still exists in the template but is no longer reachable from the nav.)
 
 ### Backups / Export
 
@@ -352,10 +401,16 @@ python3 scripts/tag_districts.py && python3 -m artemis.main
 python3 -m artemis.main --scrapers direct
 python3 -m artemis.main --district "Douglas County SD"
 python3 -m artemis.main --dry-run
-python3 -m artemis.main --stage  # after download, push confirmed PDFs to wizard as status='staged'
+python3 -m artemis.main --stage       # after download, push confirmed PDFs to wizard as status='staged'
+python3 -m artemis.main --skip-fresh  # skip districts harvested successfully <60 days ago
+python3 -m artemis.main --state delaware  # per-state CSV; --state all merges every data/*_districts.csv
 ```
 
 Phases: scout (per scraper) → score (unified) → download (highest first). With `--stage`, Artemis additionally posts today's downloaded salary/CBA pairs to `/api/admin/salary-wizard/import` so they land as `salary_rules.status='staged'` for human review (refuses to overwrite any combo already `active` or `archived`). See `artemis/stager.py`.
+
+- `--skip-fresh` — skip districts whose `last_artemis_success_at` is within 60 days.
+- `--gap-aware` — ON by default (opt out via `--no-gap-aware`). Queries `salary_rules` per district for missing-year gaps (`artemis/utils/gap_hunter.py`) and passes them to `wayback.discover_per_year` as target years. Requires `DATABASE_URL`.
+- `--state {name}` — reads `data/{state}_districts.csv` (lowercased; per-state CSVs landed with the NCES import). `--state all` merges every `data/*_districts.csv`, CO first, dedup by name. Default reads `data/colorado_districts.csv`.
 
 Scrapers (`artemis/scrapers/`):
 
@@ -375,6 +430,8 @@ Scrapers (`artemis/scrapers/`):
 | `cde_transparency` | CDE Financial Transparency portal scrape (best-effort; rarely yields step-and-lane schedules but cheap to run) |
 
 Google Custom Search scraper was retired — produced 0 files in production.
+
+Wayback also runs as a DB-backed `wayback_queue` drained by the worker: 10-min drain (`scripts/wayback_worker.py`), 15-min stager to wizard (`scripts/wayback_stager.py`), hourly Slack progress report. Pause all three with `WAYBACK_DISABLED=true` on the worker. A parallel GitHub Actions drain (`.github/workflows/wayback-drain.yml`) runs the same worker from Azure IPs to spread Wayback's per-IP throttling.
 
 Direct crawl CMS support: Finalsite (`/fs/resource-manager/view/{uuid}`, no `.pdf` ext, Playwright fallback), Edlio/SharpSchool (CDN at `cdnsm5-ss*.sharpschool.com`, probes 19 known salary subdirs), Schoolblocks (standard), custom (3-tier: homepage → HR → salary → deep).
 
