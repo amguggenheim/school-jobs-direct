@@ -408,7 +408,8 @@ class PostgresDB:
     _POOL_MIN = 2
     _POOL_MAX = 20
 
-    def __init__(self, database_url: Optional[str] = None) -> None:
+    def __init__(self, database_url: Optional[str] = None, *,
+                 create_tables: bool = True) -> None:
         self.database_url = database_url or os.environ.get("DATABASE_URL", "")
         if not self.database_url:
             raise ValueError(
@@ -417,7 +418,11 @@ class PostgresDB:
             )
         self._pool: Optional[psycopg2.pool.ThreadedConnectionPool] = None
         self._connect()
-        self._create_tables()
+        # create_tables=False lets CLI consumers (Artemis) connect without
+        # re-running the DDL/migration block — the web app keeps the default
+        # and remains the sole owner of schema changes.
+        if create_tables:
+            self._create_tables()
 
     def _connect(self) -> None:
         """Create the connection pool with retries."""

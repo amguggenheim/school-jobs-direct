@@ -1,40 +1,44 @@
 """Artemis — Bulk PDF Acquisition Tool for OneBoard K12.
 
-Runs scrapers in sequence for every Colorado district:
-  1. BoardDocs / Diligent / BoardBook — board meeting agendas
-  2. Wayback     — Internet Archive snapshots (requests + CDX API)
-  3. DDG / Bing  — search-engine PDF queries
-  4. Direct      — HR page crawl (requests + BeautifulSoup)
-  5. NCTQ        — curated salary/CBA database
+Harvests salary-schedule and CBA PDFs for every district in the registry
+via 15 scout channels:
 
-Philosophy:
-  Grab everything, sort later. No LLM, no ranking, no content filtering
-  beyond URL/title keyword matching. False positives are cheap; false
-  negatives are not.
+  boarddocs / diligent / boardbook — board portals (one fires per district,
+                                     picked by portal_type)
+  wayback / casb_wayback           — Internet Archive CDX (district + statewide)
+  ddg / bing / news_search         — site-restricted search engines + CO news
+  direct                           — HR page crawl (Finalsite/Edlio/sitemap aware)
+  nctq                             — NCTQ teacher contract database
+  union_associations               — local teachers'-union sites
+  html_render                      — Playwright page.pdf() for PDF-less pages
+  google_drive                     — public Drive folder enumeration
+  propublica_990                   — teachers'-association Form 990 PDFs
+  cde_transparency                 — CDE Financial Transparency portal
 
-Output:
-  ~/Desktop/OneBoard_Vault/
-  ├── manifest.csv          — every downloaded file
-  ├── error.log             — every failure
-  ├── Denver_Public_Schools/
-  │   ├── boarddocs/        — boarddocs_YYYY-MM-DD_<name>.pdf
-  │   ├── wayback/          — wayback_YYYY-MM-DD_<name>.pdf
-  │   └── direct/           — direct_unknown_<name>.pdf
-  └── Jeffco_Public_Schools/
-      └── ...
+Pipeline (per district):
+  1. Scout    — every channel's discover() feeds one candidate pool
+  2. Score    — garbage pre-filter, then the unified scorer
+                (artemis/utils/scorer.py); borderline scores get a
+                Gemini LLM sidecar review
+  3. Download — highest score first, gated by MIN_DOWNLOAD_SCORE; each
+                PDF is content-verified after download (REJECT deletes,
+                UNCERTAIN flags for human review, CONFIRMED proceeds)
+
+Flags:
+  --gap-aware     (default ON) target missing salary_rules years; use
+                  --no-gap-aware to disable; skipped without DATABASE_URL
+  --stage         push CONFIRMED PDFs to the wizard as status='staged'
+  --state XX      use data/{xx}_districts.csv ('all' merges every state)
+  --skip-fresh    skip districts harvested in the last 60 days
+  --auto-discover add an unknown --district to the registry first
 
 Usage:
-  # Full run — all 40 districts, all four scrapers
-  python3 -m artemis.main
-
-  # Single district
+  python3 -m artemis.main                                    # full run
   python3 -m artemis.main --district "Denver Public Schools"
-
-  # Specific scrapers only
   python3 -m artemis.main --scrapers boarddocs wayback
-
-  # Dry-run: show what would be scraped without downloading
-  python3 -m artemis.main --dry-run
+  python3 -m artemis.main --state KS                         # Kansas registry
+  python3 -m artemis.main --no-gap-aware --dry-run           # no DB, no downloads
+  python3 -m artemis.main --stage                            # then push to wizard
 """
 from __future__ import annotations
 
@@ -42,6 +46,7 @@ import argparse
 import csv
 import re
 import sys
+import threading
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -63,15 +68,34 @@ logger = logging.getLogger("artemis")
 # Admin / telemetry helpers — best-effort; never block scraping if DB is down
 # ---------------------------------------------------------------------------
 
+_DB = None  # cached PostgresDB singleton — see _get_db()
+_DB_LOCK = threading.Lock()
+
+
 def _get_db():
-    """Return a PostgresDB instance or None (so we can run without DATABASE_URL)."""
+    """Return a shared PostgresDB instance or None (so we can run without DATABASE_URL).
+
+    Cached: this gets called per district×scraper from MAX_WORKERS threads, and
+    every PostgresDB carries its own connection pool — constructing one per call
+    leaked hundreds of pools per run. Construction failures are NOT cached, so a
+    flaky DB is still retried on the next call (same as before).
+    """
+    global _DB
+    if _DB is not None:
+        return _DB
     try:
         import os
         db_url = os.environ.get("DATABASE_URL")
         if not db_url:
             return None
         from storage.postgres_db import PostgresDB
-        return PostgresDB(db_url)
+        with _DB_LOCK:
+            if _DB is None:
+                # create_tables=False: the web app owns the schema and the
+                # tables already exist in prod — the CLI must never run the
+                # DDL/migration block.
+                _DB = PostgresDB(db_url, create_tables=False)
+        return _DB
     except Exception:
         return None
 
@@ -491,7 +515,8 @@ def _load_districts_from_db(only: str | None = None) -> list[dict] | None:
         if not db_url:
             return None
         from storage.postgres_db import PostgresDB
-        db = PostgresDB(db_url)
+        # create_tables=False — CLI never runs schema migrations (see _get_db)
+        db = PostgresDB(db_url, create_tables=False)
         rows = db.get_districts_for_artemis(name=only if only else None)
         if not rows:
             return None if only else []
@@ -1360,13 +1385,14 @@ def main(argv=None):
              "returns confidence in (low, none). Requires --district.",
     )
     parser.add_argument(
-        "--gap-aware", action="store_true",
+        "--gap-aware", action=argparse.BooleanOptionalAction, default=True,
         help="Detect missing-year gaps in salary_rules for the targeted "
              "district(s) and pass them to wayback.discover_per_year as "
-             "target_years. Turns Artemis from passive collector into "
-             "active gap hunter — if a district has 2019/2021/2022 but "
-             "missing 2020, this triggers a year-targeted deep search "
-             "for that 2020 gap. Requires DATABASE_URL.",
+             "target_years — if a district has 2019/2021/2022 but missing "
+             "2020, this triggers a year-targeted deep search for that gap. "
+             "Default: on (without it Artemis re-harvests covered years); "
+             "use --no-gap-aware to disable. Quietly skipped when "
+             "DATABASE_URL is unset.",
     )
     parser.add_argument(
         "--state", default=None,
@@ -1425,14 +1451,16 @@ def main(argv=None):
         sys.exit(1)
 
     # ── Gap-aware target years (Tier 2 active gap-hunter) ────────────────
-    # When --gap-aware is set, query DB per district for missing-year gaps
-    # in salary_rules and stamp them onto the district dict. The wayback
-    # scout reads d["_gap_target_years"] and routes through per-year
-    # discovery for those gaps.
+    # Gap-aware is on by default: query DB per district for missing-year
+    # gaps in salary_rules and stamp them onto the district dict. The
+    # wayback scout reads d["_gap_target_years"] and routes through
+    # per-year discovery for those gaps.
     if args.gap_aware:
         _db = _get_db()
         if _db is None:
-            log.warning("--gap-aware requires DATABASE_URL — skipping gap detection")
+            # Default-on without a DB (local one-off harvests) is normal —
+            # skip quietly rather than warn.
+            log.info("gap-aware: no database available — skipping gap analysis")
         else:
             from artemis.utils.gap_hunter import gap_aware_target_years
             for d in districts:
