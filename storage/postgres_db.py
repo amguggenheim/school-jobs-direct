@@ -553,8 +553,11 @@ class PostgresDB:
     # ------------------------------------------------------------------
 
     def _create_tables(self) -> None:
-        """Ensure all required tables, columns, and indexes exist.
+        """FROZEN: All new schema changes go through Alembic (migrations/versions/*.py).
 
+        Do not add new CREATE TABLE or ALTER TABLE here. See MIGRATION_STRATEGY.md.
+
+        Ensure all required tables, columns, and indexes exist.
         Runs on every startup. Idempotent — safe to re-run on any deploy.
         """
         with self._cursor() as cur:
