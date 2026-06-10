@@ -4752,6 +4752,45 @@ class PostgresDB:
             cur.execute(sql, (district_name,))
             return self._fetchall_dicts(cur)
 
+    def batch_get_salaries(
+        self, specs: list[dict[str, Any]]
+    ) -> dict[tuple[str, str, int, str], Optional[int]]:
+        """Fetch multiple salary lookups in one DB round-trip.
+
+        Args:
+            specs: list of {district, school_year, experience_years, education_lane}
+
+        Returns:
+            dict keyed by (district, school_year, experience_years, education_lane) → salary_amount
+            Missing entries omitted. Lane case-insensitive match.
+        """
+        if not specs:
+            return {}
+
+        result = {}
+        with self._cursor() as cur:
+            for spec in specs:
+                district = spec.get("district", "")
+                year = spec.get("school_year", "")
+                exp = spec.get("experience_years", 0)
+                lane = spec.get("education_lane", "")
+
+                cur.execute(
+                    """SELECT district_name, salary_amount
+                       FROM salary_schedules
+                       WHERE district_name = %s
+                         AND school_year = %s
+                         AND experience_years = %s
+                         AND LOWER(education_lane) = LOWER(%s)
+                       LIMIT 1""",
+                    (district, year, exp, lane),
+                )
+                row = cur.fetchone()
+                if row:
+                    result[(row[0], year, exp, lane)] = row[1]
+
+        return result
+
     def resolve_floor_match_lane(
         self,
         district_name: str,

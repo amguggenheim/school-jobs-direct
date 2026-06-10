@@ -27,10 +27,21 @@ _CO_REGIONS = frozenset({
     "Western Slope", "Southern Colorado", "Central Mountains", "Southwest",
 })
 
+# Non-PERA charter networks are tracked for the targeted charter alert emails
+# but must NEVER appear on the public job board. Excluded from every board view.
+_CHARTER_NETWORKS = frozenset({
+    "DSST Public Schools",
+    "KIPP Colorado Public Schools",
+    "Rocky Mountain Prep",
+    "University Prep",
+})
+
 # Front-page default view caps to jobs posted (or first-seen) in the last
 # N days. Filtered/searched views are NOT capped — those should see the
 # full active corpus. Tunable here without touching the route logic.
-_FRONT_PAGE_RECENCY_DAYS = 4
+# FROZEN DEMO: cap lifted (was 4) so the snapshot's jobs still show even
+# though the data is no longer recent. Revert to 4 if ever going live.
+_FRONT_PAGE_RECENCY_DAYS = 100000
 
 
 def _get_db():
@@ -57,6 +68,8 @@ async def get_jobs(
     try:
         # Always load districts for region filter and city_state lookup
         all_districts = await run_in_threadpool(db.get_districts, active_only=True)
+        # Charter networks are tracked but must not surface on the public board.
+        all_districts = [d for d in all_districts if d["name"] not in _CHARTER_NETWORKS]
         city_state_map = {d["name"]: d.get("city_state", "") for d in all_districts}
 
         # Colorado-only: restrict to CO regions on public frontend
@@ -161,33 +174,39 @@ async def get_districts():
     return JSONResponse(content=result)
 
 
+def _fetch_salary_districts():
+    """Fetch salary districts from DB. Runs in threadpool."""
+    db = _get_db()
+    with db._cursor() as cur:
+        cur.execute("""
+            SELECT DISTINCT ON (ss.district_name) ss.district_name, d.region
+            FROM salary_schedules ss
+            LEFT JOIN districts d ON d.name = ss.district_name
+            LEFT JOIN salary_rules sr ON sr.district_name = ss.district_name
+            WHERE COALESCE(sr.hidden_from_calc, FALSE) = FALSE
+              AND COALESCE(sr.status, 'active') = 'active'
+            ORDER BY ss.district_name, d.region NULLS LAST
+        """)
+        rows = cur.fetchall()
+
+        # Districts with a non-zero NBCT stipend in their salary rules
+        cur.execute("""
+            SELECT DISTINCT district_name FROM salary_rules
+            WHERE (stipends ? 'nbct' AND (stipends->>'nbct')::int > 0)
+               OR (stipends ? 'nbct_pct' AND (stipends->>'nbct_pct')::numeric > 0)
+        """)
+        nbct_districts = {r[0] for r in cur.fetchall()}
+    return rows, nbct_districts
+
+
 @router.get("/api/salary-districts")
 async def get_salary_districts():
     """Return districts that have salary schedule data, grouped by region. Public endpoint."""
-    db = _get_db()
     cached = _cache_get("salary_districts")
     if cached is not None:
         return JSONResponse(content=cached)
     try:
-        with db._cursor() as cur:
-            cur.execute("""
-                SELECT DISTINCT ON (ss.district_name) ss.district_name, d.region
-                FROM salary_schedules ss
-                LEFT JOIN districts d ON d.name = ss.district_name
-                LEFT JOIN salary_rules sr ON sr.district_name = ss.district_name
-                WHERE COALESCE(sr.hidden_from_calc, FALSE) = FALSE
-                  AND COALESCE(sr.status, 'active') = 'active'
-                ORDER BY ss.district_name, d.region NULLS LAST
-            """)
-            rows = cur.fetchall()
-
-            # Districts with a non-zero NBCT stipend in their salary rules
-            cur.execute("""
-                SELECT DISTINCT district_name FROM salary_rules
-                WHERE (stipends ? 'nbct' AND (stipends->>'nbct')::int > 0)
-                   OR (stipends ? 'nbct_pct' AND (stipends->>'nbct_pct')::numeric > 0)
-            """)
-            nbct_districts = {r[0] for r in cur.fetchall()}
+        rows, nbct_districts = await run_in_threadpool(_fetch_salary_districts)
     except Exception as exc:
         logger.error("Failed to fetch salary districts: %s", exc)
         raise HTTPException(status_code=500, detail="Could not retrieve salary districts.")

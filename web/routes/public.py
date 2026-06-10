@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
+from web.config import settings
 from web.routes.jobs import _CO_REGIONS
 from web.services.job_ranking import rank_jobs
 
@@ -27,7 +27,7 @@ def _get_templates():
     import web.app as _app
     return _app.templates
 
-BASE_URL = os.environ.get("BASE_URL", "https://oneboardk12.com")
+BASE_URL = settings.base_url
 
 
 def _dt_str(val) -> str:
@@ -103,6 +103,13 @@ async def favicon():
     return FileResponse(str(_WEB_DIR / "static" / "favicon.ico"), media_type="image/x-icon")
 
 
+def _health_check_db():
+    """Check DB connectivity. Runs in threadpool."""
+    db = _get_db()
+    with db._cursor() as cur:
+        cur.execute("SELECT 1")
+
+
 @router.get("/health")
 async def health_check(request: Request):
     """Health check endpoint for Render probes.
@@ -112,8 +119,7 @@ async def health_check(request: Request):
     """
     db = _get_db()
     try:
-        with db._cursor() as cur:
-            cur.execute("SELECT 1")
+        await run_in_threadpool(_health_check_db)
         if request.query_params.get("verbose") == "1":
             return {"status": "ok", "pool": db.pool_stats()}
         return {"status": "ok"}
@@ -188,10 +194,31 @@ async def data_page_redirect(request: Request):
     return RedirectResponse(url="/#data", status_code=301)
 
 
+def _fetch_coverage_data():
+    """Fetch coverage stats from DB. Runs in threadpool."""
+    db = _get_db()
+    with db._cursor() as cur:
+        # Distinct districts
+        cur.execute("SELECT DISTINCT district_name FROM salary_schedules")
+        all_districts = [r[0] for r in cur.fetchall()]
+        # District-years
+        cur.execute("SELECT COUNT(DISTINCT district_name || school_year) FROM salary_schedules")
+        district_years = cur.fetchone()[0]
+        # Total data points
+        cur.execute("SELECT COUNT(*) FROM salary_schedules")
+        data_points = cur.fetchone()[0]
+        # Active districts
+        cur.execute("SELECT DISTINCT district_name FROM salary_rules WHERE COALESCE(status, 'active') = 'active'")
+        active_set = {r[0] for r in cur.fetchall()}
+        # Years per district
+        cur.execute("SELECT district_name, COUNT(DISTINCT school_year) FROM salary_schedules GROUP BY district_name")
+        years_map = {r[0]: r[1] for r in cur.fetchall()}
+    return all_districts, district_years, data_points, active_set, years_map
+
+
 @router.get("/api/data-coverage")
 async def data_coverage_stats():
     """Public endpoint: returns stats and district list for the Our Data page."""
-    db = _get_db()
     # District coordinates for map
     _COORDS = {
         "Denver Public Schools": (39.7392, -104.9903, 88000),
@@ -233,22 +260,7 @@ async def data_coverage_stats():
         "Weld County SD RE-4",
     }
     try:
-        with db._cursor() as cur:
-            # Distinct districts
-            cur.execute("SELECT DISTINCT district_name FROM salary_schedules")
-            all_districts = [r[0] for r in cur.fetchall()]
-            # District-years
-            cur.execute("SELECT COUNT(DISTINCT district_name || school_year) FROM salary_schedules")
-            district_years = cur.fetchone()[0]
-            # Total data points
-            cur.execute("SELECT COUNT(*) FROM salary_schedules")
-            data_points = cur.fetchone()[0]
-            # Active districts
-            cur.execute("SELECT DISTINCT district_name FROM salary_rules WHERE COALESCE(status, 'active') = 'active'")
-            active_set = {r[0] for r in cur.fetchall()}
-            # Years per district
-            cur.execute("SELECT district_name, COUNT(DISTINCT school_year) FROM salary_schedules GROUP BY district_name")
-            years_map = {r[0]: r[1] for r in cur.fetchall()}
+        all_districts, district_years, data_points, active_set, years_map = await run_in_threadpool(_fetch_coverage_data)
     except Exception as exc:
         logger.error("data-coverage query failed: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error")
@@ -305,14 +317,9 @@ async def ethics_page_redirect(request: Request):
     return RedirectResponse(url="/#privacy", status_code=301)
 
 
-@router.get("/salary/{district_slug}", response_class=HTMLResponse)
-async def salary_district_page(request: Request, district_slug: str):
-    """Ghost SEO page for a specific district — minimal CTA to the calculator."""
+def _fetch_other_districts(district_name):
+    """Fetch other CO salary districts for internal linking. Runs in threadpool."""
     db = _get_db()
-    district_name = await run_in_threadpool(_slug_to_district, district_slug)
-    if not district_name:
-        raise HTTPException(status_code=404, detail="District not found")
-    # Get other CO salary districts for internal linking
     try:
         with db._cursor() as cur:
             cur.execute("""
@@ -329,8 +336,18 @@ async def salary_district_page(request: Request, district_slug: str):
                 {"name": r[0], "slug": _district_to_slug(r[0])}
                 for r in cur.fetchall()
             ]
+        return other_districts
     except Exception:
-        other_districts = []
+        return []
+
+
+@router.get("/salary/{district_slug}", response_class=HTMLResponse)
+async def salary_district_page(request: Request, district_slug: str):
+    """Ghost SEO page for a specific district — minimal CTA to the calculator."""
+    district_name = await run_in_threadpool(_slug_to_district, district_slug)
+    if not district_name:
+        raise HTTPException(status_code=404, detail="District not found")
+    other_districts = await run_in_threadpool(_fetch_other_districts, district_name)
     return _get_templates().TemplateResponse(request, "salary_district.html", {
         "district_name": district_name,
         "district_slug": district_slug,

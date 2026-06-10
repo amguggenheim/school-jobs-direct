@@ -1,6 +1,6 @@
 """Comp Lab — 1-page memo analyses for HR teams and union researchers.
 
-Ten named analyses, each producing the same dict shape so the memo
+Thirteen named analyses, each producing the same dict shape so the memo
 renderer (web/services/comp_memo.py) can render any of them
 identically. Two narrative templates per analysis — same numbers,
 different framing (HR/comp vs union).
@@ -32,9 +32,10 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Optional, Union
+from typing import Any, Optional, Union
 
 from web.services.coverage_metric import _name_variants
+from utils import tripwires
 
 logger = logging.getLogger("school_jobs_direct")
 
@@ -112,18 +113,36 @@ _CPI_ANNUAL: dict[int, float] = {
     2023: 4.1,
     2024: 2.9,
     2025: 3.0,
+    2026: 3.1,  # BLS Jan 2026 preliminary estimate; will update with official data
 }
 
 
 def _cpi_for_window(start_year: int, end_year: int) -> Optional[float]:
-    """Return compound annual CPI rate over the window, or None if unknown."""
+    """Return compound annual CPI rate over the window, or None if unknown.
+
+    Fires a tripwire alert if any year in the window is missing from _CPI_ANNUAL.
+    """
     years = list(range(start_year + 1, end_year + 1))
     if not years:
         return None
     rates = []
+    missing_years = []
     for y in years:
         if y in _CPI_ANNUAL:
             rates.append(_CPI_ANNUAL[y])
+        else:
+            missing_years.append(y)
+
+    if missing_years:
+        tripwires.fire(
+            key="cpi_data_missing",
+            message=(
+                f"CPI lookup incomplete for window {start_year}–{end_year}: "
+                f"missing data for year(s) {missing_years}. Real-wage analysis results will be None."
+            ),
+            min_interval_s=3600.0,  # once per hour max
+        )
+
     if not rates:
         return None
     # Geometric mean of (1 + r/100), expressed as annual %
@@ -424,6 +443,54 @@ def _get_salary_at(
     except Exception as exc:
         logger.warning("comp_lab._get_salary_at failed for %s: %s", district_name, exc)
         return None
+
+
+def _batch_get_salaries_with_variants(
+    db, specs: list[dict[str, Any]]
+) -> dict[tuple[str, str, int, str], Optional[tuple[int, str, str, str]]]:
+    """Batch fetch salaries with name-variant resolution (no lane fallback).
+
+    Args:
+        specs: list of {district, school_year, experience_years, education_lane}
+
+    Returns:
+        dict keyed by (district, school_year, exp, lane) →
+        (salary_amount, resolved_district, school_year, lane)
+        or absent if no match
+    """
+    from typing import Any
+    if not specs:
+        return {}
+
+    result_map = {}
+    with db._cursor() as cur:
+        for spec in specs:
+            district = spec.get("district", "")
+            year = spec.get("school_year")
+            exp = spec.get("experience_years", 0)
+            lane = spec.get("education_lane", "")
+
+            # Try all variants for this district
+            variants = _name_variants(district)
+            placeholders = ",".join(["%s"] * len(variants))
+            params = list(variants) + [exp, lane, year] if year else list(variants) + [exp, lane]
+            sy_clause = f" AND school_year = %s" if year else ""
+
+            cur.execute(
+                f"""SELECT salary_amount, district_name, school_year
+                   FROM salary_schedules
+                   WHERE district_name IN ({placeholders})
+                     AND experience_years = %s
+                     AND LOWER(education_lane) = LOWER(%s){sy_clause}
+                   ORDER BY school_year DESC LIMIT 1""",
+                tuple(params),
+            )
+            row = cur.fetchone()
+            if row:
+                key = (district, year or row[2], exp, lane)
+                result_map[key] = (row[0], row[1], row[2], lane)
+
+    return result_map
 
 
 def _district_has_lane(
