@@ -1424,8 +1424,8 @@ def main(argv=None):
              "DATABASE_URL is unset.",
     )
     parser.add_argument(
-        "--state", default=None,
-        help="Per-state district CSV selector. Default (omitted) reads "
+        "--state", default="colorado",
+        help="Per-state district CSV selector. Default 'colorado' reads "
              "data/colorado_districts.csv. 'DE' / 'RI' / etc. reads "
              "data/{state}_districts.csv. 'all' merges every "
              "data/*_districts.csv (CO first, dedup by name). Required "
@@ -1470,11 +1470,18 @@ def main(argv=None):
     log.info("Artemis — OneBoard K12 Bulk PDF Acquisition")
     log.info("Vault:    %s", cfg.VAULT_ROOT)
     log.info("Manifest: %s", cfg.MANIFEST_PATH)
+    log.info("State:    %s", args.state)
     log.info("Scrapers: %s", ", ".join(args.scrapers))
     log.info("Gate:     MIN_DOWNLOAD_SCORE=%d", cfg.MIN_DOWNLOAD_SCORE)
     log.info("=" * 60)
 
-    districts = load_districts(only=args.district, state=args.state)
+    # Convert "colorado" default to None for backward compatibility with existing CSV logic
+    # load_districts(state=None) reads colorado_districts.csv exclusively
+    # load_districts(state="colorado") also reads colorado_districts.csv (same behavior)
+    # But we normalize to None to maintain the original contract
+    state = None if args.state == "colorado" else args.state
+
+    districts = load_districts(only=args.district, state=state)
     if not districts:
         log.error("No districts found. Check %s", cfg.DISTRICTS_CSV)
         sys.exit(1)

@@ -1,0 +1,55 @@
+# Colorado state config for Artemis — salary/CBA harvester
+state: colorado
+min_download_score: 250
+gemini_score_threshold: 400
+instant_win_score: 800
+web_discover_min_score: 100
+
+# Kill words prevent downloading false positives (too aggressive block)
+kill_words:
+  - "job description"
+  - "position description"
+  - "parent letter"
+  - "teacher of the year"
+
+# Salary-related keywords (must match at least one for scoring)
+salary_keywords:
+  - "salary"
+  - "compensation"
+  - "pay"
+  - "wage"
+  - "stipend"
+  - "schedule"
+  - "personnel"
+  - "certified"
+  - "licensed"
+  - "teacher pay"
+  - "teacher salary"
+  - "step and lane"
+  - "pay scale"
+  - "salary grid"
+
+# CBA-related keywords
+cba_keywords:
+  - "cba"
+  - "collective bargaining"
+  - "negotiated agreement"
+  - "master agreement"
+  - "master contract"
+  - "bargaining agreement"
+  - "labor agreement"
+  - "labor contract"
+  - "employment agreement"
+  - "employment contract"
+  - "teacher contract"
+  - "union contract"
+  - "union agreement"
+  - "working agreement"
+  - "mou"
+  - "memorandum of understanding"
+
+# Target school years (inclusive)
+target_years: [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
+
+# Concurrency: number of districts to process in parallel
+max_workers: 3
