@@ -178,34 +178,34 @@ def matches_any_title_with_attribution(
 # Used when a title would otherwise be miscategorized due to competing patterns.
 # Phase 1 (admin/coach) still takes precedence — these only override phase 2+.
 _CATEGORY_OVERRIDES: list[tuple[str, str]] = [
-    ("early childhood", "early_childhood"),
-    ("dual language", "elementary"),
-    ("social worker", "student_support"),
-    ("restorative practice", "student_support"),
-    ("climate and culture", "school_admin"),
-    ("english as a second language", "student_support"),
-    ("english language development", "student_support"),
-    ("english language learning", "student_support"),
+    ("early childhood", "early_childhood"),  # ECE roles classified separately from school-level categories
+    ("dual language", "elementary"),  # Immersion programs are elementary-focused despite broad terminology
+    ("social worker", "student_support"),  # School social workers are support specialists, not teachers
+    ("restorative practice", "student_support"),  # Restorative coordinators/coaches support students, not classroom teaching
+    ("climate and culture", "school_admin"),  # School climate/culture roles are administrative/leadership positions
+    ("english as a second language", "student_support"),  # ESL/ESOL typically support staff roles, not subject teachers
+    ("english language development", "student_support"),  # ELD roles are language support, not subject matter instruction
+    ("english language learning", "student_support"),  # ELL roles are student support, not classroom teaching
     # TOSA is usually instructional coach, but engagement-focused TOSA is student support
-    ("tosa-engagement", "student_support"),
-    ("tosa engagement", "student_support"),
+    ("tosa-engagement", "student_support"),  # Engagement-focused TOSA prioritizes student support over instruction
+    ("tosa engagement", "student_support"),  # Engagement-focused TOSA prioritizes student support over instruction
     # MTSS / Title I TOSAs are interventionist roles, not subject-area coaching
-    ("tosa-multi tiered", "student_support"),
-    ("tosa-multi-tiered", "student_support"),
-    ("tosa-mtss", "student_support"),
-    ("tosa - mtss", "student_support"),
+    ("tosa-multi tiered", "student_support"),  # Multi-tiered systems of support TOSA is interventionist, not instructional coach
+    ("tosa-multi-tiered", "student_support"),  # Multi-tiered systems of support TOSA is interventionist, not instructional coach
+    ("tosa-mtss", "student_support"),  # MTSS TOSA role focuses on student interventions
+    ("tosa - mtss", "student_support"),  # MTSS TOSA role focuses on student interventions
     # "Director of Orchestras" is a music teaching role; would otherwise hit
     # senior_admin via the generic 'director of' pattern.
-    ("director of orchestras", "secondary"),
-    ("director of bands", "secondary"),
+    ("director of orchestras", "secondary"),  # Music directing role is secondary instruction, not administrative
+    ("director of bands", "secondary"),  # Music directing role is secondary instruction, not administrative
     # Intensive Learning programs are sped — beat elementary/secondary
     # which would otherwise win via grade-level tokens in the title.
-    ("intensive learning services", "sped/interventionist"),
-    ("intensive learning center", "sped/interventionist"),
-    ("intensive learning program", "sped/interventionist"),
+    ("intensive learning services", "sped/interventionist"),  # ILS is specialized sped programming, not grade-based
+    ("intensive learning center", "sped/interventionist"),  # ILC centers are dedicated sped programs, not grade-based
+    ("intensive learning program", "sped/interventionist"),  # ILP is sped-specific despite potential grade keywords
     # Cambridge "Teacher/Behavioral Specialist" → student_support.
-    ("teacher/behavioral specialist", "student_support"),
-    ("teacher / behavioral specialist", "student_support"),
+    ("teacher/behavioral specialist", "student_support"),  # Behavioral specialist role prioritizes student support over subject instruction
+    ("teacher / behavioral specialist", "student_support"),  # Behavioral specialist role prioritizes student support over subject instruction
 ]
 
 
