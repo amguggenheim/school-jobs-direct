@@ -5,9 +5,10 @@ Extracted from web/app.py. All middleware is registered via `register_middleware
 from __future__ import annotations
 
 import collections
+import contextvars
 import hashlib
 import logging
-import os
+import threading
 import time as _time
 import uuid
 
@@ -15,7 +16,12 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
+from web.config import settings
+
 logger = logging.getLogger("school_jobs_direct")
+
+# Request tracing context variable
+_request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="no-id")
 
 
 def _get_ip(request, rightmost: bool = True) -> str:
@@ -33,20 +39,20 @@ def _get_ip(request, rightmost: bool = True) -> str:
 # ---------------------------------------------------------------------------
 # Rate limiter — tiered sliding-window counter per IP
 # ---------------------------------------------------------------------------
-_RATE_WINDOW = int(os.environ.get("RATE_WINDOW", "60"))  # seconds
+_RATE_WINDOW = settings.rate_window_seconds  # seconds
 
 _RATE_LIMITS = {
     "read": {
-        "limit": int(os.environ.get("RATE_LIMIT_READ", "60")),
+        "limit": settings.rate_limit_read,
         "endpoints": ("/api/jobs", "/api/districts", "/api/stats", "/api/positions"),
     },
     "write": {
-        "limit": int(os.environ.get("RATE_LIMIT_WRITE", "15")),
+        "limit": settings.rate_limit_write,
         "endpoints": ("/api/subscribers", "/api/contact", "/api/districts/detect",
                      "/api/districts/request", "/api/unsubscribe"),
     },
     "calc": {
-        "limit": int(os.environ.get("RATE_LIMIT_CALC", "30")),
+        "limit": settings.rate_limit_calc,
         "endpoints": (
             "/api/calculate-salary",
             "/api/calculate-lifetime-earnings",
@@ -55,11 +61,11 @@ _RATE_LIMITS = {
         ),
     },
     "sensitive": {
-        "limit": int(os.environ.get("RATE_LIMIT_SENSITIVE", "5")),
+        "limit": settings.rate_limit_sensitive,
         "endpoints": ("/api/preview-alert", "/api/test-alert"),
     },
     "ai": {
-        "limit": int(os.environ.get("RATE_LIMIT_AI", "10")),
+        "limit": settings.rate_limit_ai,
         "endpoints": (
             "/api/admin/salary-wizard/extract",
             "/api/admin/cba-rules-extract",
@@ -70,6 +76,7 @@ _RATE_LIMITS = {
 
 _rate_buckets: dict[str, dict[str, collections.deque]] = {}
 _rate_request_count = 0
+_rate_lock = threading.Lock()
 
 # 5xx alerting — sliding-window counts per route template + per-route cooldown.
 _FIVEXX_WINDOW_SECS = 300        # count 5xx within last 5 minutes
@@ -77,6 +84,7 @@ _FIVEXX_THRESHOLD = 3            # alert at 3+ in window
 _FIVEXX_COOLDOWN_SECS = 3600     # at most one alert per route per hour
 _fivexx_events: dict[str, collections.deque] = {}
 _fivexx_last_alert: dict[str, float] = {}
+_fivexx_lock = threading.Lock()
 
 
 def _get_rate_limit_tier(path: str) -> tuple[int, str] | None:
@@ -91,22 +99,33 @@ def register_middleware(app: FastAPI, db) -> None:
     """Register all HTTP middleware on the FastAPI app instance."""
 
     # NOTE: FastAPI middleware runs in reverse registration order (last registered = first to run).
-    # Register in reverse priority: rate_limit first (runs last), www_redirect last (runs first).
+    # Register in reverse priority: request_tracing first (runs last/earliest), www_redirect last (runs first).
+
+    @app.middleware("http")
+    async def request_tracing(request: Request, call_next):
+        """Generate and store request ID in context for correlation across logs."""
+        request_id = uuid.uuid4().hex[:8]
+        request.state.request_id = request_id
+        _request_id_var.set(request_id)
+        return await call_next(request)
 
     @app.middleware("http")
     async def rate_limit(request: Request, call_next):
         """Tiered rate limiter with separate limits for read/write/sensitive endpoints."""
         global _rate_request_count
-        _rate_request_count += 1
+        with _rate_lock:
+            _rate_request_count += 1
 
-        if _rate_request_count % 500 == 0:
-            now_sweep = _time.monotonic()
-            dead_ips = [
-                ip for ip, tiers in _rate_buckets.items()
-                if all(not dq or dq[-1] < now_sweep - _RATE_WINDOW for dq in tiers.values())
-            ]
-            for ip in dead_ips:
-                del _rate_buckets[ip]
+            # O(n) cleanup: only remove expired IPs, not iterate all IPs every time.
+            # Run once per 500 requests. Only delete IPs with no active requests.
+            if _rate_request_count % 500 == 0:
+                now_sweep = _time.monotonic()
+                expired_ips = [
+                    ip for ip, tiers in _rate_buckets.items()
+                    if all(not dq or dq[-1] < now_sweep - _RATE_WINDOW for dq in tiers.values())
+                ]
+                for ip in expired_ips:
+                    del _rate_buckets[ip]
 
         path = request.url.path
         tier_info = _get_rate_limit_tier(path)
@@ -116,23 +135,24 @@ def register_middleware(app: FastAPI, db) -> None:
             ip = _get_ip(request, rightmost=True)
             now = _time.monotonic()
 
-            if ip not in _rate_buckets:
-                _rate_buckets[ip] = {}
-            if tier_name not in _rate_buckets[ip]:
-                _rate_buckets[ip][tier_name] = collections.deque()
+            with _rate_lock:
+                if ip not in _rate_buckets:
+                    _rate_buckets[ip] = {}
+                if tier_name not in _rate_buckets[ip]:
+                    _rate_buckets[ip][tier_name] = collections.deque()
 
-            bucket = _rate_buckets[ip][tier_name]
+                bucket = _rate_buckets[ip][tier_name]
 
-            while bucket and bucket[0] < now - _RATE_WINDOW:
-                bucket.popleft()
+                while bucket and bucket[0] < now - _RATE_WINDOW:
+                    bucket.popleft()
 
-            if len(bucket) >= limit:
-                logger.warning(f"Rate limit exceeded for IP {ip} on {tier_name} tier ({path})")
-                return JSONResponse(
-                    {"detail": f"Too many requests. Please wait a minute and try again."},
-                    status_code=429,
-                )
-            bucket.append(now)
+                if len(bucket) >= limit:
+                    logger.warning(f"Rate limit exceeded for IP {ip} on {tier_name} tier ({path})")
+                    return JSONResponse(
+                        {"detail": f"Too many requests. Please wait a minute and try again."},
+                        status_code=429,
+                    )
+                bucket.append(now)
 
         return await call_next(request)
 
@@ -236,23 +256,24 @@ def register_middleware(app: FastAPI, db) -> None:
         route = request.scope.get("route")
         route_key = getattr(route, "path", None) or request.url.path
         now = _time.monotonic()
-        events = _fivexx_events.setdefault(route_key, collections.deque(maxlen=64))
-        events.append(now)
-        while events and events[0] < now - _FIVEXX_WINDOW_SECS:
-            events.popleft()
-        if len(events) >= _FIVEXX_THRESHOLD:
-            last = _fivexx_last_alert.get(route_key, 0.0)
-            if now - last >= _FIVEXX_COOLDOWN_SECS:
-                _fivexx_last_alert[route_key] = now
-                try:
-                    from utils.slack import notify as _slack
-                    _slack(
-                        f":rotating_light: *5xx burst:* `{route_key}` returned "
-                        f"{len(events)} server errors in the last "
-                        f"{_FIVEXX_WINDOW_SECS // 60} min."
-                    )
-                except Exception as exc:
-                    logger.warning("5xx Slack alert failed: %s", exc)
+        with _fivexx_lock:
+            events = _fivexx_events.setdefault(route_key, collections.deque(maxlen=64))
+            events.append(now)
+            while events and events[0] < now - _FIVEXX_WINDOW_SECS:
+                events.popleft()
+            if len(events) >= _FIVEXX_THRESHOLD:
+                last = _fivexx_last_alert.get(route_key, 0.0)
+                if now - last >= _FIVEXX_COOLDOWN_SECS:
+                    _fivexx_last_alert[route_key] = now
+                    try:
+                        from utils.slack import notify as _slack
+                        _slack(
+                            f":rotating_light: *5xx burst:* `{route_key}` returned "
+                            f"{len(events)} server errors in the last "
+                            f"{_FIVEXX_WINDOW_SECS // 60} min."
+                        )
+                    except Exception as exc:
+                        logger.warning("5xx Slack alert failed: %s", exc)
         return response
 
     @app.exception_handler(Exception)

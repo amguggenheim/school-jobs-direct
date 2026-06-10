@@ -27,6 +27,7 @@ from web.services.salary_validator import (
     validate_salary_calculation_result,
     SalaryValidationError,
 )
+from web.utils.error_envelope import error_response_exc
 
 logger = logging.getLogger("school_jobs_direct")
 
@@ -165,7 +166,7 @@ async def get_salary_rules(district: str):
             )
             row = cur.fetchone()
             if not row:
-                raise HTTPException(status_code=404, detail="District not found")
+                raise error_response_exc(404, "District not found", "DISTRICT_NOT_FOUND")
 
             return {
                 "max_entry_experience": row[0],
@@ -173,9 +174,11 @@ async def get_salary_rules(district: str):
                 "stipends": row[2] or {},
                 "school_year": row[3]
             }
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to get salary rules: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
+        raise error_response_exc(500, "Internal server error", "INTERNAL_ERROR")
 
 
 # ---------------------------------------------------------------------------
@@ -246,7 +249,7 @@ def _resolve_salary_lane(cur, db, district: str, school_year: str,
         if row:
             return row[0], perf_lane
 
-    raise HTTPException(status_code=404, detail="Salary data not available for this combination")
+    raise error_response_exc(404, "Salary data not available for this combination", "SALARY_DATA_NOT_FOUND")
 
 
 def _apply_stipends(base_salary: int, stipends: dict, *,
@@ -375,7 +378,7 @@ def calculate_salary(body: SalaryCalcRequest):
     try:
         validate_experience_years(experience)
     except SalaryValidationError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise error_response_exc(400, str(e), "INVALID_EXPERIENCE")
 
     try:
         db = _get_db()
@@ -399,7 +402,7 @@ def calculate_salary(body: SalaryCalcRequest):
                 )
                 sched_row = cur.fetchone()
                 if not sched_row:
-                    raise HTTPException(status_code=404, detail="District salary data not found")
+                    raise error_response_exc(404, "District salary data not found", "DISTRICT_NOT_FOUND")
                 school_year = sched_row[0]
                 max_exp = None
                 stipends = {}
@@ -494,14 +497,14 @@ def calculate_salary(body: SalaryCalcRequest):
                     f"Salary calculation failed validation for {result.get('district')}: {e}",
                     min_interval_s=3600,
                 )
-                raise HTTPException(status_code=500, detail="Data integrity error")
+                raise error_response_exc(500, "Data integrity error", "INTERNAL_ERROR")
 
             return result
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Failed to calculate salary: {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
+        raise error_response_exc(500, "Calculation failed. Please try again.", "CALCULATION_FAILED")
 
 
 # ---------------------------------------------------------------------------
@@ -610,7 +613,7 @@ def salary_roi(body: SalaryRoiRequest):
     degree_cost = body.degree_cost
     cola_rate = body.cola_rate
     if cola_rate < 0 or cola_rate > 0.15:
-        raise HTTPException(status_code=400, detail="cola_rate must be 0–15%")
+        raise error_response_exc(400, "cola_rate must be 0–15%", "INVALID_INPUT")
 
     try:
         with _get_db()._cursor() as cur:
@@ -622,7 +625,7 @@ def salary_roi(body: SalaryRoiRequest):
             )
             row = cur.fetchone()
             if not row:
-                raise HTTPException(status_code=404, detail="District salary data not found")
+                raise error_response_exc(404, "District salary data not found", "DISTRICT_NOT_FOUND")
             school_year = row[0]
 
             def _fetch_lane(lane: str) -> dict:
@@ -672,9 +675,9 @@ def salary_roi(body: SalaryRoiRequest):
                         break
 
         if not ba_schedule:
-            raise HTTPException(status_code=404, detail=f"No schedule found for lane {current_lane!r}")
+            raise error_response_exc(404, f"No schedule found for lane {current_lane!r}", "SALARY_DATA_NOT_FOUND")
         if not ma_schedule:
-            raise HTTPException(status_code=404, detail=f"No schedule found for lane {target_lane!r} (or fallbacks)")
+            raise error_response_exc(404, f"No schedule found for lane {target_lane!r} (or fallbacks)", "SALARY_DATA_NOT_FOUND")
 
         result = get_roi_verdict(
             ba_json=ba_schedule,
