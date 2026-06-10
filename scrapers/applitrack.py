@@ -512,6 +512,7 @@ class AppliTrackScraper(BaseScraper):
         """
         output_url = base + "jobpostings/Output.asp?all=1"
         context = None
+        page = None
         try:
             context, page = self._get_new_page()
             logger.info("[%s] Playwright fallback: navigating to %s",
@@ -554,5 +555,11 @@ class AppliTrackScraper(BaseScraper):
                            self.district_name, exc)
             return []
         finally:
+            # Always close page before context for proper resource cleanup
+            if page:
+                try:
+                    page.close()
+                except Exception:
+                    pass
             if context:
                 self._safe_close_context(context)

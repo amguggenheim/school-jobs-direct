@@ -115,6 +115,7 @@ class BrowserScraper(BaseScraper):
         saw_content_markers = False
         for attempt in range(3):
             context = self._new_context(browser)
+            page = None
             try:
                 page = context.new_page()
                 page.set_default_navigation_timeout(_NAV_TIMEOUT)
@@ -138,6 +139,12 @@ class BrowserScraper(BaseScraper):
 
                 logger.info("[%s] Attempt %d/3 got 0 jobs", self.district_name, attempt + 1)
             finally:
+                # Always close page before context for proper resource cleanup
+                if page:
+                    try:
+                        page.close()
+                    except Exception:
+                        pass
                 self._safe_close_context(context)
 
             # Wait before retry — give PeopleSoft time to recover

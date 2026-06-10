@@ -405,6 +405,7 @@ class InforParadoxScraper(BaseScraper):
         Paginates through all pages by clicking "Next" until no more pages.
         """
         context = browser.new_context(user_agent=self.user_agent)
+        page = None
         try:
             page = context.new_page()
             page.set_default_timeout(45000)
@@ -477,4 +478,10 @@ class InforParadoxScraper(BaseScraper):
                 pass
             return listings
         finally:
+            # Always close page before context for proper resource cleanup
+            if page:
+                try:
+                    page.close()
+                except Exception:
+                    pass
             self._safe_close_context(context)

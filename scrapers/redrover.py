@@ -253,6 +253,7 @@ class RedRoverScraper(BaseScraper):
     def _scrape_dom(self, browser) -> list[JobListing]:
         """Extract from rendered DOM — legacy MUI and mid-era layouts."""
         context = self._new_context(browser)
+        page = None
         try:
             page = context.new_page()
             page.set_default_navigation_timeout(45000)
@@ -337,4 +338,10 @@ class RedRoverScraper(BaseScraper):
                 pass
             return listings
         finally:
+            # Always close page before context for proper resource cleanup
+            if page:
+                try:
+                    page.close()
+                except Exception:
+                    pass
             self._safe_close_context(context)
