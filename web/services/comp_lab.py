@@ -500,7 +500,8 @@ def _batch_fetch_district_salaries_cached(
     """Batch fetch salaries for focal + peers across lanes, with fallback handling.
 
     Uses _get_salary_at for each (district, year, exp, lane) but collects all
-    specs first so callers can batch the DB work. Resolves school_year per-district.
+    specs first so callers can batch the DB work. Resolves school_year per-district
+    with caching to avoid repeated lookups.
 
     Returns:
         (lane_d_to_val: {lane: {district: salary_amount or None}},
@@ -508,14 +509,20 @@ def _batch_fetch_district_salaries_cached(
     """
     all_d = _all_districts(focal_district, peer_districts)
 
-    # Resolve school_year for each district
+    # Resolve school_year for each district (cached to avoid N+1 queries)
     sy_map = {}
+    sy_cache = {}  # district → school_year, avoid calling _find_school_year twice
+
     for d in all_d:
         if d == focal_district:
-            sy_map[d] = base_school_year or _find_school_year(db, d)
+            sy = base_school_year or _find_school_year(db, d)
         else:
-            sy_map[d] = (_find_school_year(db, d, base_school_year) or
-                         _find_school_year(db, d))
+            # Try with hint first; if no match, try without hint
+            sy = sy_cache.get(d)
+            if sy is None:
+                sy = _find_school_year(db, d, base_school_year) or _find_school_year(db, d)
+            sy_cache[d] = sy
+        sy_map[d] = sy
 
     # Fetch salaries and cache hits for fallback detection
     lane_d_to_val = {ln: {} for ln in lanes}
