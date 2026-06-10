@@ -25,6 +25,7 @@ import psycopg2.extras
 import psycopg2.pool
 
 from storage.models import JobListing
+from utils import tripwires
 
 logger = logging.getLogger(__name__)
 
@@ -374,6 +375,42 @@ CREATE INDEX IF NOT EXISTS idx_silent_zero_queue_pending
 # Database class
 # ---------------------------------------------------------------------------
 
+class _SlowQueryCursor:
+    """Wrapper around psycopg2 cursor that logs execute() calls exceeding 500ms."""
+
+    def __init__(self, cursor) -> None:
+        self._cursor = cursor
+
+    def execute(self, query: str, args=None) -> None:
+        """Execute query and log WARNING if duration > 500ms."""
+        start_time = time.time()
+        try:
+            if args is not None:
+                self._cursor.execute(query, args)
+            else:
+                self._cursor.execute(query)
+        finally:
+            duration_ms = (time.time() - start_time) * 1000
+            if duration_ms > 500:
+                query_display = query[:100].replace('\n', ' ')
+                logger.warning(
+                    "Slow query (%.1fms): %s",
+                    duration_ms, query_display
+                )
+
+    def fetchall(self):
+        return self._cursor.fetchall()
+
+    def fetchone(self):
+        return self._cursor.fetchone()
+
+    def fetchmany(self, size=None):
+        return self._cursor.fetchmany(size)
+
+    def __getattr__(self, name):
+        return getattr(self._cursor, name)
+
+
 class _PooledCursor:
     """Context manager that borrows a connection from the pool, yields a
     cursor, and returns the connection when done."""
@@ -385,7 +422,8 @@ class _PooledCursor:
 
     def __enter__(self):
         self._conn = self._db._getconn()
-        self._cur = self._conn.cursor()
+        raw_cur = self._conn.cursor()
+        self._cur = _SlowQueryCursor(raw_cur)
         return self._cur
 
     def __exit__(self, exc_type, exc_val, exc_tb):
@@ -530,181 +568,189 @@ class PostgresDB:
 
         All use ADD COLUMN IF NOT EXISTS — safe to re-run.
         Future schema changes should use Alembic instead (see migrations/).
+
+        Fires a Slack tripwire on any ALTER TABLE error and re-raises
+        to prevent silent migration failures.
         """
-        # Subscribers
-        for col, default in [("categories", "'[]'"), ("keywords", "'[]'"),
-                             ("exclusions", "'[]'"), ("positions", "'[]'")]:
-            cur.execute(f"ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS {col} JSONB DEFAULT {default};")
-
-        # Districts
-        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS city_state TEXT DEFAULT '';")
-        for col in ("domain", "boarddocs_url", "diligent_url", "boardbook_url", "website_url", "portal_type"):
-            cur.execute(f"ALTER TABLE districts ADD COLUMN IF NOT EXISTS {col} TEXT DEFAULT '';")
-        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS needs_repair BOOLEAN DEFAULT FALSE;")
-        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS diagnosis TEXT DEFAULT '';")
-        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS diagnosed_at TIMESTAMP;")
-        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS last_base_delay REAL DEFAULT 1.0;")
-        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS county TEXT DEFAULT '';")
-        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS coli_index INTEGER DEFAULT 100;")
-        # Peak-baseline drift tracker (Layer 3 — soft signal for scrapers
-        # that don't have an API truth source). See update_peak_if_higher /
-        # check_peak_drift below.
-        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS peak_jobs_count INT NOT NULL DEFAULT 0;")
-        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS peak_jobs_at TIMESTAMP NULL;")
-        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS peak_drift_alerted_at TIMESTAMP NULL;")
-        # Artemis admin controls — per-district scraper disable list (comma-separated)
-        # and freshness tracking (last successful Artemis run that downloaded ≥1 PDF).
-        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS disabled_scrapers TEXT DEFAULT '';")
-        cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS last_artemis_success_at TIMESTAMPTZ NULL;")
-        # Distributed Wayback job queue (Tier 2, 2026-05-01).
-        # One worker (local laptop + Render cron + GH Actions runners) can
-        # claim a job, run the CDX query, store the result row count, and
-        # release. Single-IP throttle on one worker doesn't block the
-        # others — that's the whole point.
-        # status values:
-        #   pending     — ready to claim
-        #   in_progress — a worker has it, claimed_at < NOW() - 1h means abandoned
-        #   done        — completed successfully
-        #   failed      — non-throttle error
-        #   throttled   — Wayback rate-limited this worker; retry on a different IP
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS wayback_queue (
-                id              SERIAL PRIMARY KEY,
-                district        TEXT NOT NULL,
-                target_year     INT  NOT NULL,
-                domain          TEXT NOT NULL,
-                status          TEXT NOT NULL DEFAULT 'pending',
-                claimed_at      TIMESTAMPTZ NULL,
-                claimed_by      TEXT NULL,
-                completed_at    TIMESTAMPTZ NULL,
-                candidate_count INT  NOT NULL DEFAULT 0,
-                error_msg       TEXT NOT NULL DEFAULT '',
-                retry_count     INT  NOT NULL DEFAULT 0,
-                enqueued_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                UNIQUE (district, target_year, domain, status)
-            );
-        """)
-        cur.execute(
-            "CREATE INDEX IF NOT EXISTS idx_wayback_queue_status_enqueued "
-            "ON wayback_queue (status, enqueued_at);"
-        )
-
-        # Scheduler heartbeat — one row per scheduler role
-        # ('worker' / 'web' / 'both'). The worker process upserts last_seen
-        # every minute; the web admin dashboard reads it via
-        # /api/admin/worker-status to confirm the worker is alive.
-        # Added 2026-05-01 alongside the web/worker process split.
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS scheduler_heartbeat (
-                role      TEXT PRIMARY KEY,
-                last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW()
-            );
-        """)
-
-        # bargaining_unit_type: forward-compat for charters + non-union districts.
-        # Values:
-        #   ''           — unset / unknown (default for current districts)
-        #   'union'      — has a teacher CBA via local NEA/AFT affiliate
-        #   'authorizer' — charter that shares bargaining structure with its
-        #                  authorizing district
-        #   'employer'   — non-union district setting comp via board policy /
-        #                  employee handbook only
-        # Added 2026-05-01 ahead of charter expansion (LLM review consensus:
-        # add the column now even though we defer charter integration, so
-        # we don't have to retrofit later across hundreds of rows).
-        cur.execute(
-            "ALTER TABLE districts ADD COLUMN IF NOT EXISTS bargaining_unit_type TEXT DEFAULT '';"
-        )
-
-        # Artemis per-source telemetry — one row per (district, scraper) attempt.
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS artemis_source_runs (
-                id                   SERIAL PRIMARY KEY,
-                district_name        TEXT NOT NULL,
-                scraper              TEXT NOT NULL,
-                run_started_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                candidates_found     INT NOT NULL DEFAULT 0,
-                candidates_downloaded INT NOT NULL DEFAULT 0,
-                duration_ms          INT NOT NULL DEFAULT 0,
-                status               TEXT NOT NULL DEFAULT 'ok',
-                error_message        TEXT DEFAULT ''
-            );
-        """)
-        cur.execute("""
-            CREATE INDEX IF NOT EXISTS idx_artemis_source_runs_district_time
-                ON artemis_source_runs (district_name, run_started_at DESC);
-        """)
-
-        # Scrape runs
-        cur.execute("ALTER TABLE scrape_runs ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'success';")
-        cur.execute("ALTER TABLE scrape_runs ADD COLUMN IF NOT EXISTS content_hash TEXT DEFAULT '';")
-        cur.execute("ALTER TABLE scrape_runs ADD COLUMN IF NOT EXISTS scraper_type TEXT DEFAULT '';")
-        cur.execute("ALTER TABLE scrape_runs ADD COLUMN IF NOT EXISTS fingerprint JSONB DEFAULT '{}';")
-
-        # Salary rules — JSONB columns
-        for col in ("audit_overrides", "extraction_flags", "extra_rules", "rule_citations"):
-            cur.execute(f"ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS {col} JSONB DEFAULT '{{}}';")
-        # Salary rules — TEXT columns
-        for col in ("source_file", "force_import_note", "effective_date", "source_url",
-                     "cba_pdf_key", "archive_folder"):
-            cur.execute(f"ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS {col} TEXT DEFAULT '';")
-        cur.execute("ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS pay_model TEXT DEFAULT 'standard';")
-        cur.execute("ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS hidden_from_calc BOOLEAN NOT NULL DEFAULT FALSE;")
-        cur.execute("ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';")
-        cur.execute("ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS is_non_union BOOLEAN DEFAULT FALSE;")
-
-        # Salary history
-        cur.execute("ALTER TABLE salary_history ADD COLUMN IF NOT EXISTS pdf_key TEXT DEFAULT '';")
-
-        # Salary schedules (lane precision)
-        cur.execute("ALTER TABLE salary_schedules ADD COLUMN IF NOT EXISTS base_degree TEXT;")
-        cur.execute("ALTER TABLE salary_schedules ADD COLUMN IF NOT EXISTS lane_credits INTEGER;")
-
-        # Jobs lifecycle
-        cur.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;")
-        cur.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS last_active TIMESTAMP;")
-
-        # Full-text search (PG12+)
         try:
+            # Subscribers
+            for col, default in [("categories", "'[]'"), ("keywords", "'[]'"),
+                                 ("exclusions", "'[]'"), ("positions", "'[]'")]:
+                cur.execute(f"ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS {col} JSONB DEFAULT {default};")
+
+            # Districts
+            cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS city_state TEXT DEFAULT '';")
+            for col in ("domain", "boarddocs_url", "diligent_url", "boardbook_url", "website_url", "portal_type"):
+                cur.execute(f"ALTER TABLE districts ADD COLUMN IF NOT EXISTS {col} TEXT DEFAULT '';")
+            cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS needs_repair BOOLEAN DEFAULT FALSE;")
+            cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS diagnosis TEXT DEFAULT '';")
+            cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS diagnosed_at TIMESTAMP;")
+            cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS last_base_delay REAL DEFAULT 1.0;")
+            cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS county TEXT DEFAULT '';")
+            cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS coli_index INTEGER DEFAULT 100;")
+            # Peak-baseline drift tracker (Layer 3 — soft signal for scrapers
+            # that don't have an API truth source). See update_peak_if_higher /
+            # check_peak_drift below.
+            cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS peak_jobs_count INT NOT NULL DEFAULT 0;")
+            cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS peak_jobs_at TIMESTAMP NULL;")
+            cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS peak_drift_alerted_at TIMESTAMP NULL;")
+            # Artemis admin controls — per-district scraper disable list (comma-separated)
+            # and freshness tracking (last successful Artemis run that downloaded ≥1 PDF).
+            cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS disabled_scrapers TEXT DEFAULT '';")
+            cur.execute("ALTER TABLE districts ADD COLUMN IF NOT EXISTS last_artemis_success_at TIMESTAMPTZ NULL;")
+            # Distributed Wayback job queue (Tier 2, 2026-05-01).
+            # One worker (local laptop + Render cron + GH Actions runners) can
+            # claim a job, run the CDX query, store the result row count, and
+            # release. Single-IP throttle on one worker doesn't block the
+            # others — that's the whole point.
+            # status values:
+            #   pending     — ready to claim
+            #   in_progress — a worker has it, claimed_at < NOW() - 1h means abandoned
+            #   done        — completed successfully
+            #   failed      — non-throttle error
+            #   throttled   — Wayback rate-limited this worker; retry on a different IP
             cur.execute("""
-                ALTER TABLE jobs ADD COLUMN IF NOT EXISTS search_vector TSVECTOR
-                GENERATED ALWAYS AS (
-                    to_tsvector('english',
-                        coalesce(title, '') || ' ' || coalesce(district, '') || ' ' ||
-                        coalesce(location, '') || ' ' || coalesce(category, ''))
-                ) STORED;
+                CREATE TABLE IF NOT EXISTS wayback_queue (
+                    id              SERIAL PRIMARY KEY,
+                    district        TEXT NOT NULL,
+                    target_year     INT  NOT NULL,
+                    domain          TEXT NOT NULL,
+                    status          TEXT NOT NULL DEFAULT 'pending',
+                    claimed_at      TIMESTAMPTZ NULL,
+                    claimed_by      TEXT NULL,
+                    completed_at    TIMESTAMPTZ NULL,
+                    candidate_count INT  NOT NULL DEFAULT 0,
+                    error_msg       TEXT NOT NULL DEFAULT '',
+                    retry_count     INT  NOT NULL DEFAULT 0,
+                    enqueued_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    UNIQUE (district, target_year, domain, status)
+                );
             """)
-            cur.execute("CREATE INDEX IF NOT EXISTS idx_jobs_search ON jobs USING GIN(search_vector);")
+            cur.execute(
+                "CREATE INDEX IF NOT EXISTS idx_wayback_queue_status_enqueued "
+                "ON wayback_queue (status, enqueued_at);"
+            )
+
+            # Scheduler heartbeat — one row per scheduler role
+            # ('worker' / 'web' / 'both'). The worker process upserts last_seen
+            # every minute; the web admin dashboard reads it via
+            # /api/admin/worker-status to confirm the worker is alive.
+            # Added 2026-05-01 alongside the web/worker process split.
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS scheduler_heartbeat (
+                    role      TEXT PRIMARY KEY,
+                    last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                );
+            """)
+
+            # bargaining_unit_type: forward-compat for charters + non-union districts.
+            # Values:
+            #   ''           — unset / unknown (default for current districts)
+            #   'union'      — has a teacher CBA via local NEA/AFT affiliate
+            #   'authorizer' — charter that shares bargaining structure with its
+            #                  authorizing district
+            #   'employer'   — non-union district setting comp via board policy /
+            #                  employee handbook only
+            # Added 2026-05-01 ahead of charter expansion (LLM review consensus:
+            # add the column now even though we defer charter integration, so
+            # we don't have to retrofit later across hundreds of rows).
+            cur.execute(
+                "ALTER TABLE districts ADD COLUMN IF NOT EXISTS bargaining_unit_type TEXT DEFAULT '';"
+            )
+
+            # Artemis per-source telemetry — one row per (district, scraper) attempt.
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS artemis_source_runs (
+                    id                   SERIAL PRIMARY KEY,
+                    district_name        TEXT NOT NULL,
+                    scraper              TEXT NOT NULL,
+                    run_started_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    candidates_found     INT NOT NULL DEFAULT 0,
+                    candidates_downloaded INT NOT NULL DEFAULT 0,
+                    duration_ms          INT NOT NULL DEFAULT 0,
+                    status               TEXT NOT NULL DEFAULT 'ok',
+                    error_message        TEXT DEFAULT ''
+                );
+            """)
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS idx_artemis_source_runs_district_time
+                    ON artemis_source_runs (district_name, run_started_at DESC);
+            """)
+
+            # Scrape runs
+            cur.execute("ALTER TABLE scrape_runs ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'success';")
+            cur.execute("ALTER TABLE scrape_runs ADD COLUMN IF NOT EXISTS content_hash TEXT DEFAULT '';")
+            cur.execute("ALTER TABLE scrape_runs ADD COLUMN IF NOT EXISTS scraper_type TEXT DEFAULT '';")
+            cur.execute("ALTER TABLE scrape_runs ADD COLUMN IF NOT EXISTS fingerprint JSONB DEFAULT '{}';")
+
+            # Salary rules — JSONB columns
+            for col in ("audit_overrides", "extraction_flags", "extra_rules", "rule_citations"):
+                cur.execute(f"ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS {col} JSONB DEFAULT '{{}}';")
+            # Salary rules — TEXT columns
+            for col in ("source_file", "force_import_note", "effective_date", "source_url",
+                         "cba_pdf_key", "archive_folder"):
+                cur.execute(f"ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS {col} TEXT DEFAULT '';")
+            cur.execute("ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS pay_model TEXT DEFAULT 'standard';")
+            cur.execute("ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS hidden_from_calc BOOLEAN NOT NULL DEFAULT FALSE;")
+            cur.execute("ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';")
+            cur.execute("ALTER TABLE salary_rules ADD COLUMN IF NOT EXISTS is_non_union BOOLEAN DEFAULT FALSE;")
+
+            # Salary history
+            cur.execute("ALTER TABLE salary_history ADD COLUMN IF NOT EXISTS pdf_key TEXT DEFAULT '';")
+
+            # Salary schedules (lane precision)
+            cur.execute("ALTER TABLE salary_schedules ADD COLUMN IF NOT EXISTS base_degree TEXT;")
+            cur.execute("ALTER TABLE salary_schedules ADD COLUMN IF NOT EXISTS lane_credits INTEGER;")
+
+            # Jobs lifecycle
+            cur.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;")
+            cur.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS last_active TIMESTAMP;")
+
+            # Full-text search (PG12+)
+            try:
+                cur.execute("""
+                    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS search_vector TSVECTOR
+                    GENERATED ALWAYS AS (
+                        to_tsvector('english',
+                            coalesce(title, '') || ' ' || coalesce(district, '') || ' ' ||
+                            coalesce(location, '') || ' ' || coalesce(category, ''))
+                    ) STORED;
+                """)
+                cur.execute("CREATE INDEX IF NOT EXISTS idx_jobs_search ON jobs USING GIN(search_vector);")
+            except Exception as exc:
+                logger.warning("search_vector column skipped (requires PG12+): %s", exc)
+
+            # Pageviews
+            cur.execute("ALTER TABLE pageviews ADD COLUMN IF NOT EXISTS time_on_page_seconds INTEGER;")
+            cur.execute("ALTER TABLE pageviews ADD COLUMN IF NOT EXISTS visitor_id TEXT;")
+
+            # Additional tables
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS district_aliases (
+                    alias TEXT PRIMARY KEY, canonical TEXT NOT NULL, created_at TIMESTAMP DEFAULT NOW());
+            """)
+
+            # Indexes (must come after column migrations)
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_jobs_district_active ON jobs (district, is_active);")
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_jobs_district_cat_active ON jobs (district, category, is_active);")
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_pageviews_visitor ON pageviews(visitor_id);")
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS idx_scrape_runs_success
+                ON scrape_runs (district, run_time DESC) WHERE errors = '' OR errors IS NULL;
+            """)
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_scrape_runs_time ON scrape_runs (run_time DESC);")
+
+            # Salary read-path indexes — calculator / reports hit these under user load.
+            # salary_rules filter: (district_name, school_year, status) + hidden_from_calc
+            cur.execute("""
+                CREATE INDEX IF NOT EXISTS idx_salary_rules_active
+                ON salary_rules (district_name, school_year, status, hidden_from_calc);
+            """)
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_salary_rules_status ON salary_rules (status);")
         except Exception as exc:
-            logger.warning("search_vector column skipped (requires PG12+): %s", exc)
-
-        # Pageviews
-        cur.execute("ALTER TABLE pageviews ADD COLUMN IF NOT EXISTS time_on_page_seconds INTEGER;")
-        cur.execute("ALTER TABLE pageviews ADD COLUMN IF NOT EXISTS visitor_id TEXT;")
-
-        # Additional tables
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS district_aliases (
-                alias TEXT PRIMARY KEY, canonical TEXT NOT NULL, created_at TIMESTAMP DEFAULT NOW());
-        """)
-
-        # Indexes (must come after column migrations)
-        cur.execute("CREATE INDEX IF NOT EXISTS idx_jobs_district_active ON jobs (district, is_active);")
-        cur.execute("CREATE INDEX IF NOT EXISTS idx_jobs_district_cat_active ON jobs (district, category, is_active);")
-        cur.execute("CREATE INDEX IF NOT EXISTS idx_pageviews_visitor ON pageviews(visitor_id);")
-        cur.execute("""
-            CREATE INDEX IF NOT EXISTS idx_scrape_runs_success
-            ON scrape_runs (district, run_time DESC) WHERE errors = '' OR errors IS NULL;
-        """)
-        cur.execute("CREATE INDEX IF NOT EXISTS idx_scrape_runs_time ON scrape_runs (run_time DESC);")
-
-        # Salary read-path indexes — calculator / reports hit these under user load.
-        # salary_rules filter: (district_name, school_year, status) + hidden_from_calc
-        cur.execute("""
-            CREATE INDEX IF NOT EXISTS idx_salary_rules_active
-            ON salary_rules (district_name, school_year, status, hidden_from_calc);
-        """)
-        cur.execute("CREATE INDEX IF NOT EXISTS idx_salary_rules_status ON salary_rules (status);")
+            error_msg = f"Column migration failed: {type(exc).__name__}: {exc}"
+            tripwires.fire("migration_failure", error_msg, min_interval_s=300)
+            raise
 
     def _run_data_migrations(self, cur) -> None:
         """One-time data fixups that run idempotently on startup."""
@@ -2502,6 +2548,7 @@ class PostgresDB:
         sql = "UPDATE districts SET url = %s WHERE name = %s;"
         with self._cursor() as cur:
             cur.execute(sql, (new_url, name))
+        self._city_state_cache.clear()
 
     # ------------------------------------------------------------------
     # Scheduler heartbeat — see scheduler_heartbeat table.
@@ -2529,6 +2576,7 @@ class PostgresDB:
         sql = "UPDATE districts SET active = %s WHERE name = %s;"
         with self._cursor() as cur:
             cur.execute(sql, (active, name))
+        self._city_state_cache.clear()
 
     def set_district_needs_repair(self, name: str, needs_repair: bool) -> None:
         """Mark a district as needing repair (circuit breaker).

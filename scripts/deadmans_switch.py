@@ -30,6 +30,9 @@ MAX_SCRAPE_STALENESS = timedelta(hours=20)
 # Subscriber email cron runs daily at 08:30 UTC. 25h gives a 30-min grace
 # for slow runs before we page.
 MAX_EMAIL_STALENESS = timedelta(hours=25)
+# Worker heartbeat is upserted every minute. 15 min grace catches silent
+# APScheduler deaths faster than waiting for scrape_runs staleness (20h).
+MAX_HEARTBEAT_STALENESS = timedelta(minutes=15)
 HEALTH_TIMEOUT = 10
 DB_TIMEOUT = 10
 
@@ -168,12 +171,59 @@ def check_unsubscribe_tokens() -> str | None:
     return None
 
 
+def check_scheduler_heartbeat() -> str | None:
+    """Alert if the worker heartbeat is stale.
+
+    Worker heartbeats every minute to scheduler_heartbeat table. If the
+    most recent heartbeat is >15 min old, APScheduler is likely dead.
+    """
+    db_url = os.environ.get("DATABASE_URL")
+    if not db_url:
+        return None
+    try:
+        conn = psycopg2.connect(db_url, connect_timeout=DB_TIMEOUT)
+    except Exception:
+        return None
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT to_regclass('public.scheduler_heartbeat')
+            """)
+            exists = cur.fetchone()[0]
+            if not exists:
+                # Table not migrated yet — don't false-alert.
+                return None
+            cur.execute("""
+                SELECT MAX(last_seen) FROM scheduler_heartbeat
+                WHERE role = 'worker'
+            """)
+            row = cur.fetchone()
+    finally:
+        conn.close()
+
+    if not row or not row[0]:
+        return ":rotating_light: scheduler_heartbeat has no worker row — worker never started?"
+
+    last = row[0]
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=timezone.utc)
+    age = datetime.now(timezone.utc) - last
+    if age > MAX_HEARTBEAT_STALENESS:
+        minutes = age.total_seconds() / 60
+        return (
+            f":rotating_light: Worker heartbeat stale {minutes:.1f}m "
+            f"(last: {last.isoformat()}). APScheduler may be dead."
+        )
+    return None
+
+
 def main() -> int:
     alerts = [a for a in (
         check_health(),
         check_scrape_freshness(),
         check_email_freshness(),
         check_unsubscribe_tokens(),
+        check_scheduler_heartbeat(),
     ) if a]
     if alerts:
         slack("*OneBoard dead-man's switch tripped:*\n" + "\n".join(alerts))

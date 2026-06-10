@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.11-slim@sha256:71cf5ae72c8a0a5151eaea86a2c37269bd83b3c28ddbf40301f8ab17b3a6e535
 
 # Install system dependencies:
 #   wget, gnupg          — Playwright
@@ -8,8 +8,8 @@ FROM python:3.11-slim
 RUN apt-get update && apt-get install -y \
     wget \
     gnupg \
-    poppler-utils \
-    tesseract-ocr \
+    poppler-utils=23.12.0-1~deb12u2 \
+    tesseract-ocr=5.3.0-2 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
