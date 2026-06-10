@@ -565,6 +565,219 @@ def _batch_fetch_multi_year_salaries(
     return result_map
 
 
+def _batch_fetch_salary_at_exp(
+    db, focal_district: str, peer_districts: list[str],
+    experience: int, lanes: list[str], base_year: Optional[str],
+) -> tuple[dict[tuple[str, str], Optional[int]], dict[str, str]]:
+    """Batch fetch salary at single experience across lanes and districts.
+
+    Used by lane_premium analysis (MA-BA at exp=10).
+    Collects specs upfront, resolves school_year per-district once, then batches _get_salary_at calls.
+
+    Returns:
+        (result_dict: {(district, lane): salary_amount or None},
+         hit_cache: {(district, lane): hit_tuple for footnote tracking})
+    """
+    all_d = _all_districts(focal_district, peer_districts)
+
+    # Resolve school_year per district (cached)
+    sy_map = {}
+    for d in all_d:
+        if d == focal_district:
+            sy = base_year or _find_school_year(db, d)
+        else:
+            sy = _find_school_year(db, d, base_year) or _find_school_year(db, d)
+        sy_map[d] = sy
+
+    # Batch fetch with fallback
+    result_dict = {}
+    hit_cache = {}
+    for d in all_d:
+        sy = sy_map.get(d)
+        if not sy:
+            for ln in lanes:
+                result_dict[(d, ln)] = None
+            continue
+        for ln in lanes:
+            hit = _get_salary_at(db, d, sy, experience, ln)
+            result_dict[(d, ln)] = hit[0] if hit else None
+            hit_cache[(d, ln)] = hit
+
+    return result_dict, hit_cache
+
+
+def _batch_fetch_salary_ladder(
+    db, focal_district: str, peer_districts: list[str],
+    lane: str, base_year: Optional[str],
+) -> tuple[dict[str, Optional[list[int]]], dict[str, str]]:
+    """Batch fetch lifetime salary ladders for focal + peers (for lifetime_ladder / time_to_top).
+
+    Resolves school_year per-district once, then calls _project_lifetime for each.
+    Batched into a single pass: one school_year resolution per district, one _project_lifetime per district.
+
+    Returns:
+        (projections: {district: [salary per year 0-30] or None},
+         sy_map: {district: resolved_school_year})
+    """
+    all_d = _all_districts(focal_district, peer_districts)
+
+    # Resolve school_year per district (cached in single pass)
+    sy_map = {}
+    for d in all_d:
+        if d == focal_district:
+            sy = base_year or _find_school_year(db, d)
+        else:
+            sy = _find_school_year(db, d, base_year) or _find_school_year(db, d)
+        sy_map[d] = sy
+
+    # Batch project all districts (one _project_lifetime per district, with cached sy)
+    projections = {}
+    for d in all_d:
+        sy = sy_map.get(d)
+        if not sy:
+            projections[d] = None
+            continue
+        proj = _project_lifetime(db, d, sy, 0, lane, horizon=30)
+        projections[d] = proj
+
+    return projections, sy_map
+
+
+def _batch_fetch_max_salaries(
+    db, focal_district: str, peer_districts: list[str],
+    base_year: Optional[str], lanes: Optional[list[str]] = None,
+) -> dict[tuple[str, Optional[str]], Optional[int]]:
+    """Batch fetch max salary per district (and per lane if lanes provided).
+
+    Resolves school_year per-district once, then calls _max_salary_for for each.
+    Batched [N] queries.
+
+    Returns: {(district, lane_or_none): max_salary or None}
+    """
+    all_d = _all_districts(focal_district, peer_districts)
+    result = {}
+
+    for d in all_d:
+        sy = base_year if d == focal_district else (
+            _find_school_year(db, d, base_year) or _find_school_year(db, d)
+        )
+        if not sy:
+            if lanes:
+                for ln in lanes:
+                    result[(d, ln)] = None
+            else:
+                result[(d, None)] = None
+            continue
+        if lanes:
+            for ln in lanes:
+                result[(d, ln)] = _max_salary_for(db, d, sy, lane=ln)
+        else:
+            result[(d, None)] = _max_salary_for(db, d, sy)
+
+    return result
+
+
+def _batch_fetch_salary_at_single_exp(
+    db, focal_district: str, peer_districts: list[str],
+    experience: int, lane: str, base_year: Optional[str],
+) -> tuple[dict[str, Optional[int]], dict[str, tuple]]:
+    """Batch fetch salary at single (exp, lane) across all districts.
+
+    Resolves school_year per-district once, then calls _get_salary_at for each.
+    Batched [N] queries.
+
+    Returns:
+        (salary_map: {district: salary_amount or None},
+         hit_cache: {district: hit_tuple for footnote tracking})
+    """
+    all_d = _all_districts(focal_district, peer_districts)
+    salary_map = {}
+    hit_cache = {}
+
+    for d in all_d:
+        sy = base_year if d == focal_district else (
+            _find_school_year(db, d, base_year) or _find_school_year(db, d)
+        )
+        if not sy:
+            salary_map[d] = None
+            hit_cache[d] = None
+            continue
+        hit = _get_salary_at(db, d, sy, experience, lane)
+        salary_map[d] = hit[0] if hit else None
+        hit_cache[d] = hit
+
+    return salary_map, hit_cache
+
+
+def _batch_fetch_lane_schedules(
+    db, focal_district: str, peer_districts: list[str],
+    lane: str, base_year: Optional[str],
+) -> dict[str, Optional[dict[int, int]]]:
+    """Batch fetch full lane schedules for all districts.
+
+    Resolves school_year per-district once, then calls _lane_schedule for each.
+    Batched [N] queries.
+
+    Returns: {district: {exp_year: salary_amount} or None}
+    """
+    all_d = _all_districts(focal_district, peer_districts)
+    schedules = {}
+
+    for d in all_d:
+        sy = base_year if d == focal_district else (
+            _find_school_year(db, d, base_year) or _find_school_year(db, d)
+        )
+        if not sy:
+            schedules[d] = None
+            continue
+        schedules[d] = _lane_schedule(db, d, sy, lane)
+
+    return schedules
+
+
+def _batch_fetch_multiple_salary_cells(
+    db, focal_district: str, peer_districts: list[str],
+    cells: list[tuple[int, str]], base_year: Optional[str],
+) -> dict[tuple[str, int, str], Optional[int]]:
+    """Batch fetch salary at multiple (exp, lane) pairs across all districts.
+
+    Resolves school_year per-district once, then calls _get_salary_at for each cell.
+    Batched [N*M] queries where N=districts, M=cells.
+
+    Args:
+        focal_district: focal district name
+        peer_districts: list of peer district names
+        cells: list of (experience_years, education_lane) tuples to fetch
+        base_year: school year hint for focal district
+
+    Returns:
+        dict keyed by (district, experience, lane) → salary_amount or None
+    """
+    all_d = _all_districts(focal_district, peer_districts)
+    result = {}
+
+    # Resolve school_year per-district once
+    sy_map = {}
+    for d in all_d:
+        sy = base_year if d == focal_district else (
+            _find_school_year(db, d, base_year) or _find_school_year(db, d)
+        )
+        sy_map[d] = sy
+
+    # Batch fetch all (district, exp, lane) combinations
+    for d in all_d:
+        sy = sy_map.get(d)
+        if not sy:
+            for exp, lane in cells:
+                result[(d, exp, lane)] = None
+            continue
+        for exp, lane in cells:
+            hit = _get_salary_at(db, d, sy, exp, lane)
+            result[(d, exp, lane)] = hit[0] if hit else None
+
+    return result
+
+
 def _district_has_lane(
     db, district_name: str, lane: str,
     school_year: Optional[str] = None,
@@ -1488,20 +1701,29 @@ def analysis_recruiting_curve_ba0(
     school_year = year or _find_school_year(db, district)
     all_d = _all_districts(district, peers)
 
-    lane_d_to_val: dict[str, dict[str, Optional[int]]] = {ln: {} for ln in lanes}
-    footnotes: list[str] = []
+    # Batched [N] queries for entry pay (exp=0) across all lanes and districts
+    lane_d_to_val, hit_cache = _batch_fetch_district_salaries_cached(
+        db, district, peers, 0, lanes, school_year
+    )
 
+    footnotes: list[str] = []
+    sy_map = {}
     for d in all_d:
-        sy = school_year if d == district else (
-            _find_school_year(db, d, school_year) or _find_school_year(db, d)
-        )
+        if d == district:
+            sy_map[d] = school_year
+        else:
+            sy_map[d] = _find_school_year(db, d, school_year) or _find_school_year(db, d)
+
+    # Record lane fallbacks and URLs
+    for d in all_d:
+        sy = sy_map.get(d)
         for ln in lanes:
-            hit = _get_salary_at(db, d, sy, 0, ln)
-            lane_d_to_val[ln][d] = hit[0] if hit else None
+            hit = hit_cache.get((d, sy, 0, ln))
             _record_lane_fallback(footnotes, d, ln, hit)
-        url = _get_source_url(db, d, sy)
-        if url and not any(url in f for f in footnotes):
-            footnotes.append(f"{d}: {url}")
+        if d != district:
+            url = _get_source_url(db, d, sy)
+            if url and not any(url in f for f in footnotes):
+                footnotes.append(f"{d}: {url}")
 
     primary_lane = lanes[0]
     own = lane_d_to_val[primary_lane].get(district)
@@ -1714,15 +1936,18 @@ def analysis_top_of_scale(
         }
         coverage = _coverage(len(peers), len(valid) - (1 if any(d == district for d, _ in valid) else 0))
     else:
-        # Multi-lane: top per lane per district
+        # Multi-lane: top per lane per district — batched [N] queries
+        max_salaries = _batch_fetch_max_salaries(db, district, peers, school_year, lanes=lanes)
         lane_d_to_val: dict[str, dict[str, Optional[int]]] = {ln: {} for ln in lanes}
+        sy_map = {}
         for d in all_d:
-            sy = school_year if d == district else (
-                _find_school_year(db, d, school_year) or _find_school_year(db, d)
-            )
+            if d == district:
+                sy_map[d] = school_year
+            else:
+                sy_map[d] = _find_school_year(db, d, school_year) or _find_school_year(db, d)
             for ln in lanes:
-                lane_d_to_val[ln][d] = _max_salary_for(db, d, sy, lane=ln)
-            url = _get_source_url(db, d, sy)
+                lane_d_to_val[ln][d] = max_salaries.get((d, ln))
+            url = _get_source_url(db, d, sy_map[d])
             if url and not any(url in f for f in footnotes):
                 footnotes.append(f"{d}: {url}")
 
@@ -1852,6 +2077,7 @@ def analysis_lane_premium(
     sample_lane: Union[str, list[str], None] = None,
     **_,
 ) -> dict:
+    """Premium between lanes at exp=10. Batched 2+N _get_salary_at calls into 1 batch helper."""
     # When multi-lane is provided, compute (lane_i − BA) per lane.
     # Default behavior: MA−BA at exp=10.
     raw_lanes = _normalize_lanes(sample_lane, default="MA") if sample_lane else ["MA"]
@@ -1861,22 +2087,36 @@ def analysis_lane_premium(
     all_d = _all_districts(district, peers)
     footnotes: list[str] = []
 
-    # Per-district BA + per-lane upper-lane salary at exp=10
+    # Batch fetch BA + all requested lanes at exp=10
+    lanes_to_fetch = ["BA"] + raw_lanes
+    ba_lane_result, hit_cache = _batch_fetch_salary_at_exp(
+        db, district, peers, 10, lanes_to_fetch, school_year
+    )
+    # Batched 1 + N queries into 1 + N where N = num_districts
+
+    # Unpack results
     ba_map: dict[str, Optional[int]] = {}
     lane_d_to_val: dict[str, dict[str, Optional[int]]] = {ln: {} for ln in raw_lanes}
 
     for d in all_d:
-        sy = school_year if d == district else (
-            _find_school_year(db, d, school_year) or _find_school_year(db, d)
-        )
-        ba = _get_salary_at(db, d, sy, 10, "BA")
-        ba_map[d] = ba[0] if ba else None
-        # BA fallback chain doesn't apply (BA is terminal) but be defensive
-        _record_lane_fallback(footnotes, d, "BA", ba)
+        ba_map[d] = ba_lane_result.get((d, "BA"))
         for ln in raw_lanes:
-            up = _get_salary_at(db, d, sy, 10, ln)
-            lane_d_to_val[ln][d] = up[0] if up else None
-            _record_lane_fallback(footnotes, d, ln, up)
+            lane_d_to_val[ln][d] = ba_lane_result.get((d, ln))
+
+    # Record fallbacks and URLs from hit cache
+    sy_map = {}
+    for d in all_d:
+        if d == district:
+            sy_map[d] = school_year
+        else:
+            sy_map[d] = (_find_school_year(db, d, school_year) or
+                         _find_school_year(db, d))
+
+    for d in all_d:
+        sy = sy_map.get(d)
+        _record_lane_fallback(footnotes, d, "BA", hit_cache.get((d, "BA")))
+        for ln in raw_lanes:
+            _record_lane_fallback(footnotes, d, ln, hit_cache.get((d, ln)))
         if ba_map[d] is not None or any(lane_d_to_val[ln].get(d) for ln in raw_lanes):
             url = _get_source_url(db, d, sy)
             if url and not any(url in f for f in footnotes):
@@ -2011,22 +2251,31 @@ def analysis_cola_adjusted(
     primary_lane = _normalize_lanes(sample_lane, default="MA")[0]
     school_year = year or _find_school_year(db, district)
     all_d = _all_districts(district, peers)
+
+    # Batched [N] queries for salary at sample_exp/lane across all districts
+    salary_map, hit_cache = _batch_fetch_salary_at_single_exp(
+        db, district, peers, sample_exp, primary_lane, school_year
+    )
+
     rows: list[tuple[str, Optional[int], int, Optional[float]]] = []
     footnotes: list[str] = []
+    sy_map = {}
 
     for d in all_d:
-        sy = school_year if d == district else (
-            _find_school_year(db, d, school_year) or _find_school_year(db, d)
-        )
+        if d == district:
+            sy_map[d] = school_year
+        else:
+            sy_map[d] = _find_school_year(db, d, school_year) or _find_school_year(db, d)
+
         meta = _get_district_meta(db, d)
         coli = int(meta.get("coli_index") or 100)
-        hit = _get_salary_at(db, d, sy, sample_exp, primary_lane)
+        hit = hit_cache.get(d)
         _record_lane_fallback(footnotes, d, primary_lane, hit)
         raw = hit[0] if hit else None
         adj = (float(raw) * 100.0 / coli) if (raw is not None and coli) else None
         rows.append((d, raw, coli, adj))
         if raw is not None:
-            url = _get_source_url(db, d, sy)
+            url = _get_source_url(db, d, sy_map[d])
             if url:
                 footnotes.append(f"{d}: {url}")
 
@@ -2275,19 +2524,24 @@ def analysis_lifetime_ladder(
     real_wage: bool = False,
     **_,
 ) -> dict:
+    """30-year career projection. Batched N _project_lifetime calls into 1 batch helper."""
     primary_lane = _normalize_lanes(sample_lane, default="BA")[0]
     school_year = year or _find_school_year(db, district)
     all_d = _all_districts(district, peers)
+
+    # Batch fetch projections for all districts at once.
+    # Batched N _project_lifetime calls into 1 school_year resolution + N projections.
+    projections_dict, sy_map = _batch_fetch_salary_ladder(
+        db, district, peers, primary_lane, school_year
+    )
+
     projections: dict[str, list[int]] = {}
     footnotes: list[str] = []
-
     for d in all_d:
-        sy = school_year if d == district else (
-            _find_school_year(db, d, school_year) or _find_school_year(db, d)
-        )
-        proj = _project_lifetime(db, d, sy, sample_exp, primary_lane, horizon=30)
+        proj = projections_dict.get(d)
         if proj:
             projections[d] = proj
+            sy = sy_map.get(d)
             url = _get_source_url(db, d, sy)
             if url:
                 footnotes.append(f"{d}: {url}")
@@ -2701,16 +2955,25 @@ def analysis_total_comp_snapshot(
         cat_key.upper(),
     )
 
+    # Batched [N] queries for salary at sample_exp/lane across all districts
+    salary_map, hit_cache = _batch_fetch_salary_at_single_exp(
+        db, district, peers, sample_exp, primary_lane, school_year
+    )
+
     rows: list[dict] = []
     footnotes: list[str] = []
+    sy_map = {}
+
     for d in all_d:
-        sy = school_year if d == district else (
-            _find_school_year(db, d, school_year) or _find_school_year(db, d)
-        )
-        hit = _get_salary_at(db, d, sy, sample_exp, primary_lane)
+        if d == district:
+            sy_map[d] = school_year
+        else:
+            sy_map[d] = _find_school_year(db, d, school_year) or _find_school_year(db, d)
+
+        hit = hit_cache.get(d)
         _record_lane_fallback(footnotes, d, primary_lane, hit)
         base = hit[0] if hit else None
-        stipends = _get_stipends(db, d, sy)
+        stipends = _get_stipends(db, d, sy_map[d])
         stipend_dollars = (
             _stipend_max_dollars(stipends, cat_key, float(base))
             if base is not None else None
@@ -2721,10 +2984,10 @@ def analysis_total_comp_snapshot(
             "base": base,
             "stipend": stipend_dollars,
             "total": total,
-            "school_year": sy,
+            "school_year": sy_map[d],
         })
         if base is not None:
-            url = _get_source_url(db, d, sy)
+            url = _get_source_url(db, d, sy_map[d])
             if url and not any(url in f for f in footnotes):
                 footnotes.append(f"{d}: {url}")
 
@@ -2938,16 +3201,25 @@ def analysis_time_to_top(
     year: Optional[str] = None,
     **_,
 ) -> dict:
+    """Years to reach top of scale. Batched N school_year lookups into 1 pass."""
     primary_lane = _normalize_lanes(sample_lane, default="MA")[0]
     school_year = year or _find_school_year(db, district)
     all_d = _all_districts(district, peers)
 
+    # Batch resolve school_year per district once.
+    sy_map = {}
+    for d in all_d:
+        if d == district:
+            sy = school_year
+        else:
+            sy = _find_school_year(db, d, school_year) or _find_school_year(db, d)
+        sy_map[d] = sy
+    # Batched N school_year lookups
+
     rows: list[tuple[str, Optional[int]]] = []
     footnotes: list[str] = []
     for d in all_d:
-        sy = school_year if d == district else (
-            _find_school_year(db, d, school_year) or _find_school_year(db, d)
-        )
+        sy = sy_map.get(d)
         years = _years_to_top_for(db, d, sy, primary_lane)
         rows.append((d, years))
         if years is not None:
@@ -3133,13 +3405,20 @@ def analysis_step_value_stagnation(
     # phase boundaries: (start_year, end_year, label)
     phases = [(1, 10, "Years 1-10"), (11, 20, "Years 11-20"), (21, 30, "Years 21+")]
 
+    # Batched [N] queries for full lane schedules across all districts
+    schedules = _batch_fetch_lane_schedules(db, district, peers, primary_lane, school_year)
+
     per_district: dict[str, dict] = {}
     footnotes: list[str] = []
+    sy_map = {}
+
     for d in all_d:
-        sy = school_year if d == district else (
-            _find_school_year(db, d, school_year) or _find_school_year(db, d)
-        )
-        sched = _lane_schedule(db, d, sy, primary_lane)
+        if d == district:
+            sy_map[d] = school_year
+        else:
+            sy_map[d] = _find_school_year(db, d, school_year) or _find_school_year(db, d)
+
+        sched = schedules.get(d)
         if not sched:
             per_district[d] = {"phase_pct": [None, None, None]}
             continue
@@ -3159,7 +3438,7 @@ def analysis_step_value_stagnation(
             else:
                 ph_pct.append(None)
         per_district[d] = {"phase_pct": ph_pct}
-        url = _get_source_url(db, d, sy)
+        url = _get_source_url(db, d, sy_map[d])
         if url and not any(url in f for f in footnotes):
             footnotes.append(f"{d}: {url}")
 
@@ -3330,16 +3609,20 @@ def analysis_cost_of_parity(
     if own_url:
         footnotes.append(f"{district}: {own_url}")
 
+    # Batched [N*M] queries for all (district, exp, lane) cells
+    salary_batch = _batch_fetch_multiple_salary_cells(
+        db, district, peers, _PARITY_CELLS, school_year
+    )
+
+    # Now compute peer medians and per-cell results
     pct_lifts: list[float] = []
     for exp, lane in _PARITY_CELLS:
-        own_hit = _get_salary_at(db, district, school_year, exp, lane)
-        own_v = own_hit[0] if own_hit else None
+        own_v = salary_batch.get((district, exp, lane))
         peer_vals: list[float] = []
         for p in peers:
-            psy = _find_school_year(db, p, school_year) or _find_school_year(db, p)
-            ph = _get_salary_at(db, p, psy, exp, lane)
-            if ph:
-                peer_vals.append(float(ph[0]))
+            pv = salary_batch.get((p, exp, lane))
+            if pv is not None:
+                peer_vals.append(float(pv))
         peer_med = _median(peer_vals)
         if own_v is not None and peer_med is not None and own_v > 0:
             pct = max(0.0, (peer_med - float(own_v)) / float(own_v) * 100.0)
