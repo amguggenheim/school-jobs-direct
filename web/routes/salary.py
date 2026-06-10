@@ -409,6 +409,9 @@ def calculate_salary(body: SalaryCalcRequest):
                 extra_rules = {}
 
             # Apply experience cap
+            # DEBT: htf_max should NEVER be a dict after storage validation. This defensive
+            # unpacking suggests a schema violation somewhere. Validate hard_to_fill_max_experience
+            # as int-only at the DB write boundary (upsert_salary_schedule).
             htf_max = extra_rules.get("hard_to_fill_max_experience") if hard_to_fill else None
             if isinstance(htf_max, dict):
                 htf_max = htf_max.get("v")
