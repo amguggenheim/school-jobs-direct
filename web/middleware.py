@@ -117,13 +117,23 @@ def register_middleware(app: FastAPI, db) -> None:
             _rate_request_count += 1
 
             # O(n) cleanup: only remove expired IPs, not iterate all IPs every time.
-            # Run once per 500 requests. Only delete IPs with no active requests.
+            # Run once per 500 requests. Clean up expired tiers first, then remove IPs with no tiers.
             if _rate_request_count % 500 == 0:
                 now_sweep = _time.monotonic()
-                expired_ips = [
-                    ip for ip, tiers in _rate_buckets.items()
-                    if all(not dq or dq[-1] < now_sweep - _RATE_WINDOW for dq in tiers.values())
-                ]
+                # For each IP, clean up expired tier buckets
+                expired_ips = []
+                for ip, tiers in _rate_buckets.items():
+                    # Remove expired tier buckets (empty or last entry is older than window)
+                    expired_tiers = [
+                        tier_name for tier_name, dq in tiers.items()
+                        if not dq or dq[-1] < now_sweep - _RATE_WINDOW
+                    ]
+                    for tier in expired_tiers:
+                        del tiers[tier]
+                    # Remove IP only if ALL tiers are gone
+                    if not tiers:
+                        expired_ips.append(ip)
+                # Remove IPs with no remaining tiers
                 for ip in expired_ips:
                     del _rate_buckets[ip]
 
