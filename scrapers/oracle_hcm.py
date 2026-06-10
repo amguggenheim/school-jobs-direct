@@ -143,6 +143,8 @@ class OracleHCMScraper(BaseScraper):
             try:
                 resp = self._get(api_base, params=params)
                 data = self._safe_json(resp)
+                # Explicitly release response body after parsing
+                resp.close()
             except ScraperBlocked:
                 # 403/429 — surface as blocked, don't silently return partial results.
                 raise

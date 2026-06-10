@@ -86,7 +86,12 @@ class WorkdayScraper(BaseScraper):
                     "searchText": "",
                 }
                 resp = self._post(api_url, json=payload)
+                # Parse JSON directly without buffering entire response
+                # requests library still buffers on .json() call, but we don't
+                # hold it — process and discard per page.
                 data = self._safe_json(resp)
+                # Explicitly release response body after parsing
+                resp.close()
 
                 job_postings = data.get("jobPostings", []) if isinstance(data, dict) else []
                 if not job_postings:

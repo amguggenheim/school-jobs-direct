@@ -89,6 +89,8 @@ class AppliTrackScraper(BaseScraper):
                 resp = self._fetch_output_page(output_url)
                 resp.encoding = resp.apparent_encoding or "utf-8"
                 html = resp.text.replace("\\'", "'").replace('\\"', '"')
+                # Release response object after text extraction
+                resp.close()
             except ScraperBlocked:
                 blocked = True
             except Exception as e:
@@ -169,6 +171,7 @@ class AppliTrackScraper(BaseScraper):
             resp = self._get(fallback_url, timeout=self.timeout)
             resp.encoding = "latin-1"
             html = resp.text.replace("\\'", "'").replace('\\"', '"')
+            resp.close()
         except Exception as exc:
             logger.debug("[%s] default.aspx fallback failed: %s", self.district_name, exc)
             return []
@@ -194,6 +197,7 @@ class AppliTrackScraper(BaseScraper):
                 resp2 = self._get(iframe_url, timeout=self.timeout)
                 resp2.encoding = "latin-1"
                 html2 = resp2.text.replace("\\'", "'").replace('\\"', '"')
+                resp2.close()
                 if "VacanciesAreOnThisPage" in html2 or "applyFor" in html2:
                     return self._parse_output_page(html2, base)
             except Exception as exc:
@@ -218,6 +222,7 @@ class AppliTrackScraper(BaseScraper):
                         headers={**self.session.headers, "Sec-Fetch-Dest": "document", "Sec-Fetch-Site": "none"})
                     out_resp.encoding = "latin-1"
                     out_html = out_resp.text.replace("\\'", "'").replace('\\"', '"')
+                    out_resp.close()
                     if "applyFor" in out_html or "wrapword" in out_html:
                         parsed = self._parse_output_page(out_html, base)
                         for job in parsed:

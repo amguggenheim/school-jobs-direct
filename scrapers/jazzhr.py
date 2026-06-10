@@ -51,6 +51,7 @@ class JazzHRScraper(BaseScraper):
             raise
 
         html = resp.text or ""
+        resp.close()
         listings = self._parse(html, listings_url)
 
         if not listings:

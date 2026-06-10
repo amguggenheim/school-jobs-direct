@@ -149,6 +149,8 @@ class SchoolSpringScraper(BaseScraper):
             try:
                 resp = self._get(JOBS_API, params=params)
                 data = self._safe_json(resp)
+                # Explicitly release response body after parsing
+                resp.close()
             except ScraperBlocked:
                 # 403/429 must propagate — don't swallow as a silent zero.
                 raise

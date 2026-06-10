@@ -66,6 +66,12 @@ class GenericHTMLScraper(BaseScraper):
         listings = []
         seen_urls = set()
 
+        # Parse body text early for employment-marker check to avoid second pass
+        body_text = soup.get_text(" ", strip=True).lower()
+        has_employment_markers = any(
+            marker in body_text for marker in self._EMPLOYMENT_MARKERS
+        )
+
         for link in soup.find_all("a", href=True):
             href = link.get("href", "").strip()
             text = link.get_text(strip=True)
@@ -102,14 +108,12 @@ class GenericHTMLScraper(BaseScraper):
                 url=full_url,
             ))
 
-        if not listings:
-            body_text = soup.get_text(" ", strip=True).lower()
-            if any(marker in body_text for marker in self._EMPLOYMENT_MARKERS):
-                raise ScraperBlocked(
-                    f"GenericHTML saw employment markers but extracted 0 links "
-                    f"for {self.district_name} — page shape changed or bot wall",
-                    status_code=503,
-                )
+        if not listings and has_employment_markers:
+            raise ScraperBlocked(
+                f"GenericHTML saw employment markers but extracted 0 links "
+                f"for {self.district_name} — page shape changed or bot wall",
+                status_code=503,
+            )
 
         logger.info(f"[{self.district_name}] Found {len(listings)} candidate links")
         return listings
