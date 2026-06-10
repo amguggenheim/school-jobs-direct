@@ -1,0 +1,32 @@
+root_packages:
+  - web
+  - scrapers
+  - storage
+  - utils
+  - artemis
+
+rules:
+  # Routes may import services, but services may not import routes
+  - id: "route-service-dependency"
+    type: "forbidden"
+    source_modules:
+      - "web.services"
+    forbidden_modules:
+      - "web.routes"
+    unmatched_ignore_comment_above_error: true
+    comment: |
+      Services must not import routes. Routes may call services.
+      If you need shared logic, move it to utils or a new service module.
+
+  # Nothing should import web.app directly (except app.py itself)
+  - id: "app-module-isolation"
+    type: "forbidden"
+    source_modules:
+      - "web"
+    forbidden_modules:
+      - "web.app"
+    allow_indirect_imports: false
+    unmatched_ignore_comment_above_error: true
+    comment: |
+      Only web/app.py should import web.app (circular reference risk).
+      Use late imports in routes/services via _get_app() or _get_db() helpers.
