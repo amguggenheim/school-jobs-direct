@@ -40,6 +40,8 @@ from typing import Optional
 
 import requests
 
+from artemis.utils import pdf_validator
+
 logger = logging.getLogger("artemis")
 
 
@@ -402,6 +404,27 @@ def stage_pdf(
             "reason": "no schedule rows extracted",
             "row_id": None,
         }
+
+    # Post-import validation: check for common extraction errors
+    validation_errors = pdf_validator.validate_salary_schedule(
+        body.get("schedule") or [],
+        district=district,
+    )
+    if validation_errors:
+        pdf_validator.log_validation_result(
+            district, salary_pdf_path.name, validation_errors, status="validation_failed"
+        )
+        return {
+            "status": "failed",
+            "reason": f"validation failed: {validation_errors[0]} (and {len(validation_errors)-1} more)"
+            if len(validation_errors) > 1
+            else f"validation failed: {validation_errors[0]}",
+            "row_id": None,
+        }
+
+    pdf_validator.log_validation_result(
+        district, salary_pdf_path.name, [], status="validation_passed"
+    )
 
     result = _post_import(body, base_url, headers)
     if not result:

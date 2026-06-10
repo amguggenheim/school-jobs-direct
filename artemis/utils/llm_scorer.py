@@ -64,7 +64,18 @@ REJECT these:
 - Supply lists, textbook lists, curriculum documents
 
 Respond with ONLY a JSON array. For each candidate, return:
-{"index": <0-based index>, "keep": true/false, "reason": "<10 words max>"}"""
+{"index": <0-based index>, "keep": true/false, "reason": "<10 words max>", "metadata": {<metadata fields if keep=true>}}
+
+For kept documents, extract metadata where present:
+- effective_date: exact text like "Effective July 1, 2025" or null
+- amendment_date: exact text like "Amended March 15, 2025" or null
+- union_name: name of the teachers union (if a CBA)
+- negotiation_date: when negotiated (year range or date)
+- school_year: school year like "2025-2026" or null
+- document_type: "Salary Schedule", "CBA", "Side Letter", "Stipend Schedule", or null
+- has_stipends: boolean
+- has_lanes: boolean (education/degree lanes)
+- is_draft: boolean"""
 
 
 def _build_prompt(candidates: list[dict], district: str) -> str:
@@ -123,9 +134,13 @@ def _call_gemini(prompt: str) -> Optional[str]:
         return None
 
 
-def _parse_response(text: str, batch_size: int) -> dict[int, tuple[bool, str]]:
-    """Parse the LLM response into {index: (keep, reason)}."""
-    results: dict[int, tuple[bool, str]] = {}
+def _parse_response(text: str, batch_size: int) -> dict[int, tuple[bool, str, dict]]:
+    """Parse the LLM response into {index: (keep, reason, metadata)}.
+
+    metadata is a dict with keys: effective_date, amendment_date, union_name,
+    negotiation_date, school_year, document_type, has_stipends, has_lanes, is_draft
+    """
+    results: dict[int, tuple[bool, str, dict]] = {}
     try:
         # Strip markdown code fences if present
         cleaned = text.strip()
@@ -144,8 +159,11 @@ def _parse_response(text: str, batch_size: int) -> dict[int, tuple[bool, str]]:
             idx = item.get("index")
             keep = item.get("keep", False)
             reason = str(item.get("reason", ""))[:50]
+            metadata = item.get("metadata", {})
+            if not isinstance(metadata, dict):
+                metadata = {}
             if isinstance(idx, int) and 0 <= idx < batch_size:
-                results[idx] = (bool(keep), reason)
+                results[idx] = (bool(keep), reason, metadata)
     except (json.JSONDecodeError, KeyError, TypeError) as exc:
         logger.debug("LLM scorer parse error: %s — response: %s", exc, text[:200])
     return results
@@ -156,7 +174,7 @@ def _enrich_with_pdf_text(candidates: list[tuple[int, dict]]) -> None:
 
     This gives the LLM actual document content to evaluate, not just URL/title.
     Quick HEAD + partial GET — downloads only first ~50KB to extract page 1.
-    Modifies candidates in place.
+    Modifies candidates in place. Uses streaming to avoid loading large files.
     """
     import io
     import requests as _req
@@ -174,12 +192,16 @@ def _enrich_with_pdf_text(candidates: list[tuple[int, dict]]) -> None:
             if resp.status_code not in (200, 206):
                 resp.close()
                 continue
-            data = resp.content
+            # Stream body instead of loading entire response into memory
+            data = bytearray()
+            for chunk in resp.iter_content(chunk_size=8192):
+                if chunk:
+                    data.extend(chunk)
             resp.close()
-            if not data[:4] == b"%PDF":
+            if not bytes(data[:4]) == b"%PDF":
                 del data
                 continue
-            reader = PdfReader(io.BytesIO(data))
+            reader = PdfReader(io.BytesIO(bytes(data)))
             del data  # free the buffer immediately
             if reader.pages:
                 text = (reader.pages[0].extract_text() or "").strip()
@@ -282,7 +304,7 @@ def review_borderline(
         for i, (orig_score, cand) in enumerate(batch):
             if i not in verdicts:
                 continue
-            keep, reason = verdicts[i]
+            keep, reason, metadata = verdicts[i]
             title_or_url = (cand.get("title") or cand.get("url", ""))[:60]
             if keep:
                 total_kept += 1
@@ -290,6 +312,8 @@ def review_borderline(
                     "[%s] [LLM_PROMOTED] score=%d→%d  %s  reason=%s",
                     district, orig_score, min_score, title_or_url, reason,
                 )
+                # Attach extracted metadata to candidate for downstream use
+                cand["_llm_metadata"] = metadata
                 promoted.append((min_score, cand))
             else:
                 logger.info(

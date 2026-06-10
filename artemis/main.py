@@ -1058,6 +1058,8 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
 
         dest_dir = _vault_root / safe_slug(name) / source
         try:
+            # Extract metadata from LLM sidecar output, if available
+            llm_metadata = cand.get("_llm_metadata", {})
             ok = download_pdf(
                 url=url,
                 district=name,
@@ -1066,6 +1068,16 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
                 manifest=manifest,
                 date_str=cand.get("year", "unknown"),
                 session=session,
+                title=cand.get("title", ""),
+                effective_date=llm_metadata.get("effective_date", ""),
+                amendment_date=llm_metadata.get("amendment_date", ""),
+                union_name=llm_metadata.get("union_name", ""),
+                negotiation_date=llm_metadata.get("negotiation_date", ""),
+                school_year_meta=llm_metadata.get("school_year", ""),
+                document_type=llm_metadata.get("document_type", ""),
+                has_stipends=bool(llm_metadata.get("has_stipends", False)),
+                has_lanes=bool(llm_metadata.get("has_lanes", False)),
+                is_draft=bool(llm_metadata.get("is_draft", False)),
             )
             if ok:
                 counts[source]["downloaded"] += 1
@@ -1513,6 +1525,31 @@ def main(argv=None):
             districts = kept
 
     log.info("Districts: %d", len(districts))
+
+    # ── Gap-aware prioritization (Tier 3 – intelligence) ──────────────────
+    # Rank districts by data freshness and coverage gaps so high-urgency
+    # districts run first. This transforms round-robin into gap-hunter mode.
+    _db = _get_db()
+    if _db is not None and len(districts) > 1:
+        try:
+            from artemis.utils.gap_prioritizer import prioritize_districts
+            priorities = prioritize_districts(_db)
+            # Build a map of district → priority for sorting
+            priority_map = {name: (score, reason) for name, score, reason in priorities}
+            # Sort districts by priority (descending)
+            districts_sorted = sorted(
+                districts,
+                key=lambda d: priority_map.get(d["name"], (0, "unknown"))[0],
+                reverse=True,
+            )
+            log.info("Gap-aware prioritization enabled")
+            for name, score, reason in priorities[:5]:  # log top 5
+                log.info("  [PRIORITY] %-40s score=%.1f  %s", name[:40], score, reason)
+            districts = districts_sorted
+        except Exception as exc:
+            log.warning("gap-aware prioritization failed (non-fatal): %s", exc)
+    else:
+        log.info("gap-aware prioritization skipped (no DB or single district)")
 
     grand_totals: dict[str, int] = defaultdict(int)
     per_district: dict[str, dict] = {}

@@ -387,8 +387,31 @@ def download_pdf(
     date_str: str = "unknown",
     session: Optional[requests.Session] = None,
     title: str = "",
+    scorer_version: str = "v3",
+    final_score: int = 0,
+    url_tier_score: int = 0,
+    rich_tier_score: int = 0,
+    kill_gate_penalty: int = 0,
+    effective_date: str = "",
+    amendment_date: str = "",
+    union_name: str = "",
+    negotiation_date: str = "",
+    school_year_meta: str = "",
+    document_type: str = "",
+    has_stipends: bool = False,
+    has_lanes: bool = False,
+    is_draft: bool = False,
 ) -> bool:
     """Download a PDF and record it in the manifest.
+
+    Args:
+        url, district, source, dest_dir, manifest: required parameters
+        date_str, session, title: optional metadata
+        scorer_version, final_score, url_tier_score, rich_tier_score, kill_gate_penalty:
+            optional score breakdown for manifest logging
+        effective_date, amendment_date, union_name, negotiation_date, school_year_meta,
+        document_type, has_stipends, has_lanes, is_draft:
+            optional extracted PDF metadata
 
     Returns True if newly downloaded, False if skipped or failed.
     """
@@ -637,6 +660,22 @@ def download_pdf(
                 )
             # Fall through — keep the PDF, manifest it, but flagged for review.
 
-    manifest.record(district, source, url, filename, len(data), sha256)
+    manifest.record(
+        district, source, url, filename, len(data), sha256,
+        scorer_version=scorer_version,
+        final_score=final_score,
+        url_tier_score=url_tier_score,
+        rich_tier_score=rich_tier_score,
+        kill_gate_penalty=kill_gate_penalty,
+        effective_date=effective_date,
+        amendment_date=amendment_date,
+        union_name=union_name,
+        negotiation_date=negotiation_date,
+        school_year=school_year_meta,
+        document_type=document_type,
+        has_stipends=has_stipends,
+        has_lanes=has_lanes,
+        is_draft=is_draft,
+    )
     logger.info("[%s] %s  ✓  %s  (%d KB)", district, source, filename[:60], len(data) // 1024)
     return True

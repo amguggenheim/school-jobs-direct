@@ -2,6 +2,9 @@
 
 Manifest columns:
   district, source, url, filename, download_date, file_size_bytes, sha256_hash
+  scorer_version, final_score, url_tier_score, rich_tier_score, kill_gate_penalty
+  effective_date, amendment_date, union_name, negotiation_date, school_year,
+  document_type, has_stipends, has_lanes, is_draft
 
 Deduplication keys:
   1. URL  — skip if same URL already recorded (avoid re-downloading same link)
@@ -21,6 +24,8 @@ _FIELDNAMES = [
     "district", "source", "url", "filename",
     "download_date", "file_size_bytes", "sha256_hash",
     "scorer_version", "final_score", "url_tier_score", "rich_tier_score", "kill_gate_penalty",
+    "effective_date", "amendment_date", "union_name", "negotiation_date", "school_year",
+    "document_type", "has_stipends", "has_lanes", "is_draft",
 ]
 
 
@@ -86,6 +91,15 @@ class Manifest:
         url_tier_score: int = 0,
         rich_tier_score: int = 0,
         kill_gate_penalty: int = 0,
+        effective_date: str = "",
+        amendment_date: str = "",
+        union_name: str = "",
+        negotiation_date: str = "",
+        school_year: str = "",
+        document_type: str = "",
+        has_stipends: bool = False,
+        has_lanes: bool = False,
+        is_draft: bool = False,
     ) -> None:
         with self._lock:
             row = {
@@ -101,6 +115,15 @@ class Manifest:
                 "url_tier_score": url_tier_score,
                 "rich_tier_score": rich_tier_score,
                 "kill_gate_penalty": kill_gate_penalty,
+                "effective_date": effective_date,
+                "amendment_date": amendment_date,
+                "union_name": union_name,
+                "negotiation_date": negotiation_date,
+                "school_year": school_year,
+                "document_type": document_type,
+                "has_stipends": str(has_stipends),
+                "has_lanes": str(has_lanes),
+                "is_draft": str(is_draft),
             }
             with open(self.path, "a", newline="", encoding="utf-8") as f:
                 csv.DictWriter(f, fieldnames=_FIELDNAMES).writerow(row)
