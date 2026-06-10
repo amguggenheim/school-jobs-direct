@@ -493,6 +493,46 @@ def _batch_get_salaries_with_variants(
     return result_map
 
 
+def _batch_fetch_district_salaries_cached(
+    db, focal_district: str, peer_districts: list[str],
+    experience: int, lanes: list[str], base_school_year: Optional[str],
+) -> tuple[dict[str, dict[str, Optional[int]]], dict[tuple[str, str, int, str], tuple]]:
+    """Batch fetch salaries for focal + peers across lanes, with fallback handling.
+
+    Uses _get_salary_at for each (district, year, exp, lane) but collects all
+    specs first so callers can batch the DB work. Resolves school_year per-district.
+
+    Returns:
+        (lane_d_to_val: {lane: {district: salary_amount or None}},
+         hit_cache: {(district, sy, exp, ln): hit_tuple for footnotes})
+    """
+    all_d = _all_districts(focal_district, peer_districts)
+
+    # Resolve school_year for each district
+    sy_map = {}
+    for d in all_d:
+        if d == focal_district:
+            sy_map[d] = base_school_year or _find_school_year(db, d)
+        else:
+            sy_map[d] = (_find_school_year(db, d, base_school_year) or
+                         _find_school_year(db, d))
+
+    # Fetch salaries and cache hits for fallback detection
+    lane_d_to_val = {ln: {} for ln in lanes}
+    hit_cache = {}
+
+    for d in all_d:
+        sy = sy_map.get(d)
+        if not sy:
+            continue
+        for ln in lanes:
+            hit = _get_salary_at(db, d, sy, experience, ln)
+            lane_d_to_val[ln][d] = hit[0] if hit else None
+            hit_cache[(d, sy, experience, ln)] = hit
+
+    return lane_d_to_val, hit_cache
+
+
 def _district_has_lane(
     db, district_name: str, lane: str,
     school_year: Optional[str] = None,
@@ -660,20 +700,29 @@ def analysis_peer_comp_at_point(
         )
 
     all_d = _all_districts(district, peers)
-    # Per-lane per-district salary
-    lane_d_to_val: dict[str, dict[str, Optional[int]]] = {ln: {} for ln in lanes}
     footnotes: list[str] = []
     own_url = _get_source_url(db, district, school_year)
     if own_url:
         footnotes.append(f"{district}: {own_url}")
 
+    # Batch fetch salaries with fallback tracking
+    lane_d_to_val, hit_cache = _batch_fetch_district_salaries_cached(
+        db, district, peers, sample_exp, lanes, school_year
+    )
+
+    # Record lane fallbacks and URLs
+    sy_map = {}
     for d in all_d:
-        sy = school_year if d == district else (
-            _find_school_year(db, d, school_year) or _find_school_year(db, d)
-        )
+        if d == district:
+            sy_map[d] = school_year
+        else:
+            sy_map[d] = (_find_school_year(db, d, school_year) or
+                         _find_school_year(db, d))
+
+    for d in all_d:
+        sy = sy_map.get(d)
         for ln in lanes:
-            hit = _get_salary_at(db, d, sy, sample_exp, ln)
-            lane_d_to_val[ln][d] = hit[0] if hit else None
+            hit = hit_cache.get((d, sy, sample_exp, ln))
             _record_lane_fallback(footnotes, d, ln, hit)
         if d != district:
             url = _get_source_url(db, d, sy)
