@@ -365,7 +365,8 @@ def score(
     snippet: str = "",
     district: str = "",
     year: str = "",
-) -> int:
+    return_breakdown: bool = False,
+) -> int | dict:
     """Score a PDF candidate for salary/CBA relevance.
 
     Key behavior:
@@ -375,6 +376,14 @@ def score(
       - Year match is a bonus multiplier, not a standalone signal
       - Opaque URLs (DisplayFile.aspx, GetFile.ashx) get zero URL-tier
         score and can only pass via rich-tier context
+
+    Args:
+      url, filename, title, snippet, district, year: Scoring inputs
+      return_breakdown: If True, return a dict with score breakdown; else int
+
+    Returns:
+      If return_breakdown=False: int final score
+      If return_breakdown=True: dict with keys {score, url_tier, rich_tier, kill_gates}
     """
     # Decode percent-encoding FIRST — this is critical.
     # Without this, "Bell%20Schedule" bypasses the "bell" kill-switch
@@ -384,12 +393,20 @@ def score(
     rich_text = " ".join(filter(None, [filename, title, snippet])).lower()
     all_text = (u + " " + rich_text).strip()
 
+    # Track component scores for breakdown
+    url_tier = 0
+    rich_tier = 0
+    kill_gates = 0
+
     # ---- KILL GATE: explicit kill phrases kill BEFORE relevance gate ----
     # "bell_schedule", "job_description" etc. are unambiguously NOT salary docs.
     # Kill them immediately, even without salary keywords. Check ALL text — a
     # title like "Bell Schedule for Teachers" sneaks past a URL-only check
     # because the URL is opaque (e.g., DisplayFile.aspx?id=...).
     if _has_kill_phrase(all_text):
+        kill_gates = -1000
+        if return_breakdown:
+            return {"score": -1000, "url_tier": 0, "rich_tier": 0, "kill_gates": -1000}
         return -1000
 
     # ---- GATE: relevance check across ALL fields ----
@@ -397,6 +414,8 @@ def score(
     # This prevents year-only matches from downloading bell schedules,
     # supply lists, yearbooks, newsletters, etc.
     if not _has_relevance(all_text):
+        if return_breakdown:
+            return {"score": 0, "url_tier": 0, "rich_tier": 0, "kill_gates": 0}
         return 0
 
     total = 0
@@ -433,17 +452,18 @@ def score(
             positive_signal_hits = 0
             for kw in _URL_HOLY_GRAIL:
                 if kw in u:
-                    total += 200
+                    url_tier += 200
                     positive_signal_hits += 1
             for kw in _URL_STRONG_MATCH:
                 if kw in u:
-                    total += 100
+                    url_tier += 100
                     positive_signal_hits += 1
             if _year_matches(u, year):
-                total += 300
+                url_tier += 300
             if kill_count:
                 penalty = 80 if positive_signal_hits >= 1 else 1000
-                total -= kill_count * penalty
+                url_tier -= kill_count * penalty
+            total += url_tier
         else:
             # Filter mode (default): kill-only, no positive points.
             # If a kill word fires AND no positive signal exists in the
@@ -454,82 +474,95 @@ def score(
             if kill_count:
                 has_positive = any(kw in u for kw in _URL_HOLY_GRAIL + _URL_STRONG_MATCH)
                 penalty = 80 if has_positive else 1000
-                total -= kill_count * penalty
+                url_tier -= kill_count * penalty
+                kill_gates += url_tier  # Track the kill-gate penalty
+                total += url_tier
+            # In filter mode, url_tier may be negative (kill only) but not counted
+            # as separate; it's part of the filter. For breakdown, we still track it.
 
     # ------------------------------------------------------------------
     # Rich tier — POSITIVE SIGNALS ONLY
     # ------------------------------------------------------------------
-    if not rich_text.strip():
-        return total
+    if rich_text.strip():
+        for kw in _RICH_HOLY_GRAIL:
+            if kw in rich_text:
+                rich_tier += 150
 
-    for kw in _RICH_HOLY_GRAIL:
-        if kw in rich_text:
-            total += 150
+        for kw in _RICH_STRONG_MATCH:
+            if kw in rich_text:
+                rich_tier += 75
 
-    for kw in _RICH_STRONG_MATCH:
-        if kw in rich_text:
-            total += 75
+        # Year in rich text — checks all school-year variants.
+        if _year_matches(rich_text, year):
+            rich_tier += 200
 
-    # Year in rich text — checks all school-year variants.
-    if _year_matches(rich_text, year):
-        total += 200
+        # District-name word bonus
+        if district:
+            words = re.findall(r"[a-z]+", district.lower())
+            for w in words:
+                if w not in _DISTRICT_STOPWORDS and len(w) > 2 and w in all_text:
+                    rich_tier += 20
 
-    # District-name word bonus
-    if district:
-        words = re.findall(r"[a-z]+", district.lower())
-        for w in words:
-            if w not in _DISTRICT_STOPWORDS and len(w) > 2 and w in all_text:
-                total += 20
+        # Doc-type phrase bonus (checks both URL and rich text)
+        # +300: these are the highest-confidence signals — "salary schedule",
+        # "master agreement", etc. Must be enough to carry yearless DDG results.
+        # Normalize underscores/hyphens to spaces so "salary_schedule.pdf" hits
+        # the same way "salary schedule.pdf" does. Without this normalization,
+        # post-2026-05-01 (URL-tier-to-filter), candidates whose only signal was
+        # an underscore-separated filename like bus_driver_salary_schedule.pdf
+        # silently lost the doc-type bonus and fell below the score gate.
+        all_text_normalized = re.sub(r"[_\-]+", " ", all_text)
+        for phrase in _DOC_TYPE_PHRASES:
+            if phrase in all_text or phrase in all_text_normalized:
+                rich_tier += 300
+                break
 
-    # Doc-type phrase bonus (checks both URL and rich text)
-    # +300: these are the highest-confidence signals — "salary schedule",
-    # "master agreement", etc. Must be enough to carry yearless DDG results.
-    # Normalize underscores/hyphens to spaces so "salary_schedule.pdf" hits
-    # the same way "salary schedule.pdf" does. Without this normalization,
-    # post-2026-05-01 (URL-tier-to-filter), candidates whose only signal was
-    # an underscore-separated filename like bus_driver_salary_schedule.pdf
-    # silently lost the doc-type bonus and fell below the score gate.
-    all_text_normalized = re.sub(r"[_\-]+", " ", all_text)
-    for phrase in _DOC_TYPE_PHRASES:
-        if phrase in all_text or phrase in all_text_normalized:
-            total += 300
-            break
+        # Recency bonus — newer school years are more valuable.
+        # Recency bonus: relative to current year so the gate doesn't rot.
+        # Within 2 years = +100, within 4 years = +50, older = +0.
+        if year:
+            try:
+                yr_int = int(str(year)[:4])
+                from datetime import datetime as _dt
+                current_year = _dt.now().year
+                if yr_int >= current_year - 2:
+                    rich_tier += 100
+                elif yr_int >= current_year - 4:
+                    rich_tier += 50
+            except ValueError:
+                pass
 
-    # Recency bonus — newer school years are more valuable.
-    # Recency bonus: relative to current year so the gate doesn't rot.
-    # Within 2 years = +100, within 4 years = +50, older = +0.
-    if year:
-        try:
-            yr_int = int(str(year)[:4])
-            from datetime import datetime as _dt
-            current_year = _dt.now().year
-            if yr_int >= current_year - 2:
-                total += 100
-            elif yr_int >= current_year - 4:
-                total += 50
-        except ValueError:
-            pass
+        # Rich-tier kill — catches "Teacher Calendar", "Employee Workdays" etc.
+        # that pass the relevance gate via "teacher"/"licensed" but aren't salary docs.
+        # Symmetric with URL kill for high-noise tokens (mental/bus/substitute/
+        # facility/rental); legitimate compounds in _RICH_KILL_ALLOWLIST waive
+        # the kill so docs like "Bus Driver Salary Schedule" or "Mental Health
+        # Stipend" still score positively.
+        rich_kill_count = _count_rich_kill_words(rich_text)
+        if rich_kill_count:
+            # Normalize underscores/hyphens to spaces before the allowlist match —
+            # filenames like "bus_driver_salary_schedule.pdf" are functionally the
+            # same as "bus driver salary schedule" and should hit the allowlist.
+            # Pre-2026-05-01 this didn't matter because URL-tier carried enough
+            # positive signal for compound URLs to clear MIN_DOWNLOAD_SCORE; now
+            # rich-tier is the primary signal and the allowlist must work on
+            # filename-shaped strings.
+            rich_normalized = re.sub(r"[_\-]+", " ", rich_text)
+            if not any(
+                p in rich_text or p in rich_normalized
+                for p in _RICH_KILL_ALLOWLIST
+            ):
+                rich_tier_penalty = rich_kill_count * 1000
+                rich_tier -= rich_tier_penalty
+                kill_gates -= rich_tier_penalty
 
-    # Rich-tier kill — catches "Teacher Calendar", "Employee Workdays" etc.
-    # that pass the relevance gate via "teacher"/"licensed" but aren't salary docs.
-    # Symmetric with URL kill for high-noise tokens (mental/bus/substitute/
-    # facility/rental); legitimate compounds in _RICH_KILL_ALLOWLIST waive
-    # the kill so docs like "Bus Driver Salary Schedule" or "Mental Health
-    # Stipend" still score positively.
-    rich_kill_count = _count_rich_kill_words(rich_text)
-    if rich_kill_count:
-        # Normalize underscores/hyphens to spaces before the allowlist match —
-        # filenames like "bus_driver_salary_schedule.pdf" are functionally the
-        # same as "bus driver salary schedule" and should hit the allowlist.
-        # Pre-2026-05-01 this didn't matter because URL-tier carried enough
-        # positive signal for compound URLs to clear MIN_DOWNLOAD_SCORE; now
-        # rich-tier is the primary signal and the allowlist must work on
-        # filename-shaped strings.
-        rich_normalized = re.sub(r"[_\-]+", " ", rich_text)
-        if not any(
-            p in rich_text or p in rich_normalized
-            for p in _RICH_KILL_ALLOWLIST
-        ):
-            total -= rich_kill_count * 1000
+    total += rich_tier
 
+    if return_breakdown:
+        return {
+            "score": total,
+            "url_tier": url_tier,
+            "rich_tier": rich_tier,
+            "kill_gates": kill_gates,
+        }
     return total

@@ -20,6 +20,7 @@ from typing import Optional
 _FIELDNAMES = [
     "district", "source", "url", "filename",
     "download_date", "file_size_bytes", "sha256_hash",
+    "scorer_version", "final_score", "url_tier_score", "rich_tier_score", "kill_gate_penalty",
 ]
 
 
@@ -80,6 +81,11 @@ class Manifest:
         filename: str,
         file_size_bytes: int,
         sha256_hash: str,
+        scorer_version: str = "v3",
+        final_score: int = 0,
+        url_tier_score: int = 0,
+        rich_tier_score: int = 0,
+        kill_gate_penalty: int = 0,
     ) -> None:
         with self._lock:
             row = {
@@ -90,6 +96,11 @@ class Manifest:
                 "download_date": date.today().isoformat(),
                 "file_size_bytes": file_size_bytes,
                 "sha256_hash": sha256_hash,
+                "scorer_version": scorer_version,
+                "final_score": final_score,
+                "url_tier_score": url_tier_score,
+                "rich_tier_score": rich_tier_score,
+                "kill_gate_penalty": kill_gate_penalty,
             }
             with open(self.path, "a", newline="", encoding="utf-8") as f:
                 csv.DictWriter(f, fieldnames=_FIELDNAMES).writerow(row)

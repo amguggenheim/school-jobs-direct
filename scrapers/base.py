@@ -307,8 +307,16 @@ class BaseScraper(ABC):
         def _close():
             try:
                 context.close()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("context.close() raised (browser may be dead): %s", exc)
+                # If the browser is dead, clear the shared instance so
+                # the next scraper will attempt to relaunch
+                try:
+                    if BaseScraper._shared_browser and not BaseScraper._shared_browser.is_connected():
+                        BaseScraper._shared_browser = None
+                        logger.info("Shared browser was disconnected — cleared for relaunch")
+                except Exception:
+                    pass
 
         t = threading.Thread(target=_close, daemon=True)
         t.start()
