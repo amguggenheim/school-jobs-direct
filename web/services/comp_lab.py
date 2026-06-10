@@ -540,6 +540,31 @@ def _batch_fetch_district_salaries_cached(
     return lane_d_to_val, hit_cache
 
 
+def _batch_fetch_multi_year_salaries(
+    db, focal_district: str, peer_districts: list[str],
+    experience: int, lane: str,
+    year1: Optional[str], year2: Optional[str],
+) -> dict[tuple[str, str], Optional[tuple[int, str, str, str]]]:
+    """Batch fetch salaries for two school years across all districts.
+
+    Used by analyses comparing salary at two points in time (e.g., growth analysis).
+    Returns: {(district, year): hit_tuple} where hit is (salary, resolved_dist, resolved_year, resolved_lane)
+    or absent if no match.
+    """
+    all_d = _all_districts(focal_district, peer_districts)
+    result_map = {}
+
+    for d in all_d:
+        for year in [year1, year2]:
+            if not year:
+                continue
+            hit = _get_salary_at(db, d, year, experience, lane)
+            if hit:
+                result_map[(d, year)] = hit
+
+    return result_map
+
+
 def _district_has_lane(
     db, district_name: str, lane: str,
     school_year: Optional[str] = None,
@@ -1029,9 +1054,13 @@ def analysis_salary_growth_vs_peers(
     rows: list[tuple[str, Optional[int], Optional[int], Optional[float]]] = []
     footnotes: list[str] = []
 
+    # Batch fetch salaries for start and end years across all districts
+    all_d = _all_districts(district, peers)
+    hit_cache = _batch_fetch_multi_year_salaries(db, district, peers, sample_exp, primary_lane, start_year, end_year)
+
     def _growth_for(name: str) -> tuple[Optional[int], Optional[int], Optional[float]]:
-        s = _get_salary_at(db, name, start_year, sample_exp, primary_lane)
-        e = _get_salary_at(db, name, end_year, sample_exp, primary_lane)
+        s = hit_cache.get((name, start_year))
+        e = hit_cache.get((name, end_year))
         _record_lane_fallback(footnotes, name, primary_lane, s)
         _record_lane_fallback(footnotes, name, primary_lane, e)
         if s and e:

@@ -409,13 +409,16 @@ def calculate_salary(body: SalaryCalcRequest):
                 extra_rules = {}
 
             # Apply experience cap
-            # DEBT: htf_max should NEVER be a dict after storage validation. This defensive
-            # unpacking suggests a schema violation somewhere. Validate hard_to_fill_max_experience
-            # as int-only at the DB write boundary (upsert_salary_schedule).
+            # Contract: hard_to_fill_max_experience must be int|None. If it's a dict or
+            # unparseable, coerce to None and use max_exp fallback (safe degradation).
+            # TODO: Enforce int-only schema in salary_rules write boundary (admin import).
             htf_max = extra_rules.get("hard_to_fill_max_experience") if hard_to_fill else None
             if isinstance(htf_max, dict):
+                # Defensive unpack for backward compat; new saves should not produce dicts
                 htf_max = htf_max.get("v")
-            effective_max = htf_max if (htf_max is not None and isinstance(htf_max, (int, float))) else max_exp
+            if htf_max is not None and not isinstance(htf_max, (int, float)):
+                htf_max = None  # Coerce invalid types to None instead of crashing
+            effective_max = htf_max if (htf_max is not None) else max_exp
             credited_exp = min(experience, effective_max) if effective_max else experience
             years_credited = credited_exp  # snapshot before step conversion
             credited_exp = _apply_experience_to_step(credited_exp, extra_rules)
