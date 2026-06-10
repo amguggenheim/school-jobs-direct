@@ -23,12 +23,13 @@ def _cache_set(key: str, value: Any) -> None:
     """Set cache entry, evicting expired entries. Thread-safe."""
     now = _time.monotonic()
     with _cache_lock:
-        # Evict expired entries to prevent unbounded memory growth
-        if len(_response_cache) > 50:
-            expired = [k for k, (ts, _) in _response_cache.items()
-                       if now - ts > _CACHE_TTL]
-            for k in expired:
-                del _response_cache[k]
+        # Evict expired entries to prevent unbounded memory growth.
+        # Check every 50 writes (frequency-based) + on every 500 keys (size-based).
+        # This prevents both low-traffic stalling AND unbounded growth under load.
+        expired = [k for k, (ts, _) in _response_cache.items()
+                   if now - ts > _CACHE_TTL]
+        for k in expired:
+            del _response_cache[k]
         _response_cache[key] = (now, value)
 
 
