@@ -361,3 +361,41 @@ def _calc_sample_value(
         )
         row = cur.fetchone()
     return int(row[0]) if row else None
+
+
+def detect_drift(db) -> list[TripwireEvent]:
+    """Run the salary tripwire across all active districts.
+
+    Returns a flat list of TripwireEvent rows where the calc output sits
+    outside posted salary ranges. An empty list means no drift detected
+    across any district.
+
+    This is the entry point for the weekly scheduler job. Caller should
+    format results and fire a Slack alert if any events are found.
+    """
+    if not db:
+        return []
+
+    all_events: list[TripwireEvent] = []
+
+    try:
+        districts = db.get_districts(active_only=True)
+    except Exception as exc:
+        logger.warning("salary_tripwire detect_drift: get_districts failed: %s", exc)
+        return []
+
+    for district_row in districts:
+        district_name = district_row.get("name")
+        if not district_name:
+            continue
+        try:
+            events = check_district(db, district_name)
+            all_events.extend(events)
+        except Exception as exc:
+            logger.warning(
+                "salary_tripwire detect_drift: check_district(%s) failed: %s",
+                district_name, exc
+            )
+            continue
+
+    return all_events

@@ -6,7 +6,7 @@ evaluation logic.
 """
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -337,3 +337,121 @@ class TestGeminiFallback:
             rng = st.parse_salary_range_with_fallback(text)
         assert rng is not None
         assert rng.low == 60_000
+
+
+# ── detect_drift (bulk scanner) ────────────────────────────────────────────
+
+def test_detect_drift_returns_empty_when_no_db():
+    """Null DB gracefully returns empty list."""
+    assert st.detect_drift(None) == []
+
+
+def test_detect_drift_returns_empty_for_empty_district_list():
+    """When get_districts() returns [], no events are collected."""
+    db = MagicMock()
+    db.get_districts.return_value = []
+    events = st.detect_drift(db)
+    assert events == []
+    db.get_districts.assert_called_once_with(active_only=True)
+
+
+def test_detect_drift_collects_events_from_multiple_districts():
+    """detect_drift iterates all active districts and collects all events."""
+    db = MagicMock()
+    # Two active districts
+    db.get_districts.return_value = [
+        {"name": "Denver Public Schools"},
+        {"name": "Jefferson County SD"},
+    ]
+
+    # Mock check_district to return different events per district
+    with patch.object(st, "check_district") as mock_check:
+        mock_check.side_effect = [
+            [st.TripwireEvent(
+                district="Denver Public Schools",
+                title="3rd Grade Teacher",
+                posted_low=60_000,
+                posted_high=80_000,
+                calc_value=50_000,
+                drift_kind="below_range",
+                diff_pct=-16.67,
+            )],
+            [
+                st.TripwireEvent(
+                    district="Jefferson County SD",
+                    title="Math Teacher",
+                    posted_low=55_000,
+                    posted_high=85_000,
+                    calc_value=95_000,
+                    drift_kind="above_range",
+                    diff_pct=11.76,
+                ),
+                st.TripwireEvent(
+                    district="Jefferson County SD",
+                    title="Science Teacher",
+                    posted_low=50_000,
+                    posted_high=75_000,
+                    calc_value=40_000,
+                    drift_kind="below_range",
+                    diff_pct=-20.0,
+                ),
+            ],
+        ]
+        events = st.detect_drift(db)
+
+    # Should have 3 total events (1 + 2)
+    assert len(events) == 3
+    assert events[0].district == "Denver Public Schools"
+    assert events[1].district == "Jefferson County SD"
+    assert events[2].district == "Jefferson County SD"
+
+
+def test_detect_drift_gracefully_handles_check_district_failures():
+    """If check_district raises for one district, others still run."""
+    db = MagicMock()
+    db.get_districts.return_value = [
+        {"name": "District A"},
+        {"name": "District B"},
+        {"name": "District C"},
+    ]
+
+    with patch.object(st, "check_district") as mock_check:
+        # District A succeeds with no drift, B fails, C succeeds with drift
+        mock_check.side_effect = [
+            [],  # District A: no drift
+            RuntimeError("DB connection lost"),  # District B: fails
+            [st.TripwireEvent(
+                district="District C",
+                title="Teacher",
+                posted_low=55_000,
+                posted_high=75_000,
+                calc_value=45_000,
+                drift_kind="below_range",
+                diff_pct=-18.18,
+            )],
+        ]
+        events = st.detect_drift(db)
+
+    # Should have 1 event from C (A had no drift, B failed and was skipped)
+    assert len(events) == 1
+    assert events[0].district == "District C"
+
+
+def test_detect_drift_skips_districts_with_no_name():
+    """Districts without a 'name' key are skipped."""
+    db = MagicMock()
+    db.get_districts.return_value = [
+        {"name": "Real District"},
+        {},  # No name
+        {"name": "Another District"},
+    ]
+
+    with patch.object(st, "check_district") as mock_check:
+        mock_check.side_effect = [
+            [],  # Real District
+            [],  # Another District
+        ]
+        events = st.detect_drift(db)
+
+    # check_district should only be called twice (skipping the empty dict)
+    assert mock_check.call_count == 2

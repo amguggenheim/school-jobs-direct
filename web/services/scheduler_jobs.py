@@ -384,6 +384,59 @@ def register_jobs(
     )
     n += 1
 
+    # Salary calculator drift detection — Mondays 07:30 UTC.
+    # Runs after the daily stats email (07:00) so drift is flagged early.
+    def _run_salary_tripwire():
+        try:
+            from web.services.salary_tripwire import detect_drift
+            from utils.tripwires import fire
+
+            events = detect_drift(db)
+            if not events:
+                logger.info("Salary tripwire: no drift detected")
+                return
+
+            # Format events into a readable Slack message
+            lines = [f":warning: *Salary calculator drift* ({len(events)} events)"]
+            lines.append("")
+
+            # Group events by district for readability
+            by_district: dict[str, list] = {}
+            for evt in events:
+                if evt.district not in by_district:
+                    by_district[evt.district] = []
+                by_district[evt.district].append(evt)
+
+            for district in sorted(by_district.keys()):
+                evts = by_district[district]
+                lines.append(f"*{district}*")
+                for evt in evts[:3]:  # Show first 3 events per district
+                    status = "BELOW" if evt.drift_kind == "below_range" else "ABOVE"
+                    lines.append(
+                        f"  • {evt.title}: "
+                        f"posted ${evt.posted_low:,}–${evt.posted_high:,}, "
+                        f"calc ${evt.calc_value:,} ({status} {abs(evt.diff_pct):.1f}%)"
+                    )
+                if len(evts) > 3:
+                    lines.append(f"  … +{len(evts) - 3} more events")
+                lines.append("")
+
+            message = "\n".join(lines)
+            fired = fire("salary_calc_drift", message, min_interval_s=24 * 3600)
+            if fired:
+                logger.info("Salary tripwire fired: %d events", len(events))
+            else:
+                logger.info("Salary tripwire throttled (recent alert exists)")
+        except Exception as exc:
+            logger.exception("Salary tripwire failed: %s", exc)
+
+    scheduler.add_job(
+        _run_salary_tripwire, "cron",
+        day_of_week="mon", hour=7, minute=30,
+        id="salary_tripwire",
+    )
+    n += 1
+
     # Uncertainty cluster flagger — Tuesdays 06:00 UTC.
     def _run_cluster_flagger():
         try:
