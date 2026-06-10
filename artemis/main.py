@@ -813,28 +813,36 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
 
     # ─────────────────────────────────────────────────────────────────────────
     # Phase 1: Scout — collect ALL candidates from ALL scrapers into one pool
+    # Intra-district parallelism: scouts execute concurrently via ThreadPoolExecutor
+    # (exploiting per-host rate-limit independence)
     # ─────────────────────────────────────────────────────────────────────────
     all_candidates: list[dict] = []
     portal_type = d.get("portal_type")  # set by _dna_check() in load_districts()
+
+    # ─ Adaptive source ladder: reorder scrapers by historical yield ─
+    from artemis.utils.source_ladder import build_adaptive_ladder, check_gap_covered
+    gap_target_years = d.get("_gap_target_years") or []
+    ordered_scrapers, _yields = build_adaptive_ladder(scrapers, _get_db(), name)
+
+    # Build list of scout tasks (source_name, discover_fn, args) for parallel execution
+    # Tasks are built in adaptive ladder order so high-yield sources run first
+    scout_tasks: list[tuple[str, callable, tuple]] = []
 
     # ── Board portal scrapers — run ONLY the portal that matches portal_type ──
     # This prevents firing BoardDocs for Diligent districts (and vice versa),
     # which caused 404s when the wrong scraper hit the wrong URL.
 
-    if "boarddocs" in scrapers and portal_type == "boarddocs" and d.get("boarddocs_url"):
-        logger.info("[%s] ── Scout: BoardDocs [portal_type=boarddocs] ────", name)
+    if "boarddocs" in ordered_scrapers and portal_type == "boarddocs" and d.get("boarddocs_url"):
         from artemis.scrapers import boarddocs as _bd_mod
-        all_candidates.extend(_run_scout(name, "boarddocs", _bd_mod.discover, name, d["boarddocs_url"], session))
+        scout_tasks.append(("boarddocs", _run_scout, (name, "boarddocs", _bd_mod.discover, name, d["boarddocs_url"], session)))
 
-    if "diligent" in scrapers and portal_type == "diligent" and d.get("diligent_url"):
-        logger.info("[%s] ── Scout: Diligent [portal_type=diligent] ──────", name)
+    if "diligent" in ordered_scrapers and portal_type == "diligent" and d.get("diligent_url"):
         from artemis.scrapers import diligent as _dl_mod
-        all_candidates.extend(_run_scout(name, "diligent", _dl_mod.discover, name, d["diligent_url"], session))
+        scout_tasks.append(("diligent", _run_scout, (name, "diligent", _dl_mod.discover, name, d["diligent_url"], session)))
 
-    if "boardbook" in scrapers and portal_type == "boardbook" and d.get("boardbook_url"):
-        logger.info("[%s] ── Scout: BoardBook [portal_type=boardbook] ────", name)
+    if "boardbook" in ordered_scrapers and portal_type == "boardbook" and d.get("boardbook_url"):
         from artemis.scrapers import boardbook as _bb_mod
-        all_candidates.extend(_run_scout(name, "boardbook", _bb_mod.discover, name, d["boardbook_url"], session))
+        scout_tasks.append(("boardbook", _run_scout, (name, "boardbook", _bb_mod.discover, name, d["boardbook_url"], session)))
 
     if portal_type is None and any(
         d.get(k) for k in ("boarddocs_url", "diligent_url", "boardbook_url")
@@ -845,8 +853,7 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
             name,
         )
 
-    if "wayback" in scrapers and d.get("domain"):
-        logger.info("[%s] ── Scout: Wayback ──────────────────────", name)
+    if "wayback" in ordered_scrapers and d.get("domain"):
         from artemis.scrapers import wayback as _wb_mod
         # Gap-aware mode (Tier 2): if the orchestrator stamped target
         # years on the district dict (via --gap-aware in main()), route
@@ -856,74 +863,84 @@ def run_district(d: dict, manifest: Manifest, scrapers: list[str],
         if gap_years:
             logger.info("[%s] gap-aware wayback targeting years: %s",
                         name, gap_years)
-            all_candidates.extend(
-                _run_scout(name, "wayback",
-                           _wb_mod.discover_per_year,
-                           name, d["domain"], list(gap_years)),
+            scout_tasks.append(
+                ("wayback", _run_scout,
+                 (name, "wayback", _wb_mod.discover_per_year, name, d["domain"], list(gap_years)))
             )
         else:
-            all_candidates.extend(
-                _run_scout(name, "wayback", _wb_mod.discover, name, d["domain"]),
+            scout_tasks.append(
+                ("wayback", _run_scout, (name, "wayback", _wb_mod.discover, name, d["domain"]))
             )
 
-    if "ddg" in scrapers and d.get("domain"):
-        logger.info("[%s] ── Scout: DDG ───────────────────────────", name)
+    if "ddg" in ordered_scrapers and d.get("domain"):
         from artemis.scrapers import ddg_search as _ddg_mod
-        all_candidates.extend(_run_scout(name, "ddg", _ddg_mod.discover, name, d["domain"]))
+        scout_tasks.append(("ddg", _run_scout, (name, "ddg", _ddg_mod.discover, name, d["domain"])))
 
-    if "bing" in scrapers and d.get("domain"):
-        logger.info("[%s] ── Scout: Bing ──────────────────────────", name)
+    if "bing" in ordered_scrapers and d.get("domain"):
         from artemis.scrapers import bing_search as _bing_mod
-        all_candidates.extend(_run_scout(name, "bing", _bing_mod.discover, name, d["domain"]))
+        scout_tasks.append(("bing", _run_scout, (name, "bing", _bing_mod.discover, name, d["domain"])))
 
-    if "direct" in scrapers and d.get("website_url"):
-        logger.info("[%s] ── Scout: Direct ───────────────────────", name)
+    if "direct" in ordered_scrapers and d.get("website_url"):
         hr_url = d.get("hr_salary_url") or d["website_url"]
-        all_candidates.extend(
-            _direct_scout_with_auto_url_retry(name, d["website_url"], session, hr_url)
+        scout_tasks.append(
+            ("direct", _direct_scout_with_auto_url_retry, (name, d["website_url"], session, hr_url))
         )
 
-    if "nctq" in scrapers:
-        logger.info("[%s] ── Scout: NCTQ ─────────────────────────", name)
+    if "nctq" in ordered_scrapers:
         from artemis.scrapers import nctq as _nctq_mod
-        all_candidates.extend(_run_scout(name, "nctq", _nctq_mod.discover, name, session))
+        scout_tasks.append(("nctq", _run_scout, (name, "nctq", _nctq_mod.discover, name, session)))
 
-    if "union_associations" in scrapers:
-        logger.info("[%s] ── Scout: Union Associations ──────────", name)
+    if "union_associations" in ordered_scrapers:
         from artemis.scrapers import union_associations as _ua_mod
-        all_candidates.extend(_run_scout(name, "union_associations", _ua_mod.discover, name, session))
+        scout_tasks.append(("union_associations", _run_scout, (name, "union_associations", _ua_mod.discover, name, session)))
 
-    if "google_drive" in scrapers and (d.get("drive_url") or d.get("drive_folder_url")):
+    if "google_drive" in ordered_scrapers and (d.get("drive_url") or d.get("drive_folder_url")):
         # Optional channel — only fires when the registry has a Drive URL
         # for this district. Most don't; Weld RE-4 is the canonical case.
         drive_url = d.get("drive_url") or d.get("drive_folder_url")
-        logger.info("[%s] ── Scout: Google Drive ────────────────", name)
         from artemis.scrapers import google_drive_public as _gd_mod
-        all_candidates.extend(
-            _run_scout(name, "google_drive", _gd_mod.discover, name, drive_url, session),
+        scout_tasks.append(
+            ("google_drive", _run_scout, (name, "google_drive", _gd_mod.discover, name, drive_url, session))
         )
 
-    if "news_search" in scrapers:
-        logger.info("[%s] ── Scout: News Search ─────────────────", name)
+    if "news_search" in ordered_scrapers:
         from artemis.scrapers import news_search as _ns_mod
-        all_candidates.extend(_run_scout(name, "news_search", _ns_mod.discover, name, session))
+        scout_tasks.append(("news_search", _run_scout, (name, "news_search", _ns_mod.discover, name, session)))
 
-    if "casb_wayback" in scrapers:
-        logger.info("[%s] ── Scout: CASB Wayback ────────────────", name)
+    if "casb_wayback" in ordered_scrapers:
         from artemis.scrapers import casb_wayback as _cw_mod
-        all_candidates.extend(_run_scout(name, "casb_wayback", _cw_mod.discover, name, session))
+        scout_tasks.append(("casb_wayback", _run_scout, (name, "casb_wayback", _cw_mod.discover, name, session)))
 
-    if "propublica_990" in scrapers:
-        logger.info("[%s] ── Scout: ProPublica 990 ──────────────", name)
+    if "propublica_990" in ordered_scrapers:
         from artemis.scrapers import propublica_990 as _pp_mod
-        all_candidates.extend(_run_scout(name, "propublica_990", _pp_mod.discover, name, session))
+        scout_tasks.append(("propublica_990", _run_scout, (name, "propublica_990", _pp_mod.discover, name, session)))
 
-    if "cde_transparency" in scrapers:
-        logger.info("[%s] ── Scout: CDE Transparency ────────────", name)
+    if "cde_transparency" in ordered_scrapers:
         from artemis.scrapers import cde_transparency as _cde_mod
-        all_candidates.extend(_run_scout(name, "cde_transparency", _cde_mod.discover, name, session))
+        scout_tasks.append(("cde_transparency", _run_scout, (name, "cde_transparency", _cde_mod.discover, name, session)))
 
-    logger.info("[%s] Scout complete: %d total candidates", name, len(all_candidates))
+    # ── Execute scouts in parallel via ThreadPoolExecutor (intra-district parallelism) ──
+    # scouts are ordered by adaptive ladder (high-yield first)
+    if scout_tasks:
+        from artemis.scrapers.scout_pool import ScoutPool
+        pool = ScoutPool(max_workers=cfg.SCOUT_MAX_WORKERS, timeout_s=cfg.SCOUT_TIMEOUT_S)
+        all_candidates, timing_info = pool.scout_all(name, scout_tasks)
+
+        # ─ Adaptive stop: check if all gap target years are covered ─
+        if gap_target_years and check_gap_covered(all_candidates, gap_target_years):
+            logger.info(
+                "[%s] Scout: all gap years %s covered — early exit possible "
+                "(completed %d/%d scouts in %.1fs wall-time)",
+                name, gap_target_years, len(scout_tasks), len(ordered_scrapers),
+                timing_info["wall_time_s"]
+            )
+
+        logger.info(
+            "[%s] Scout phase complete: %d sources (ordered by yield), %d total candidates, %.1fs wall-time",
+            name, len(scout_tasks), len(all_candidates), timing_info["wall_time_s"]
+        )
+    else:
+        logger.info("[%s] Scout phase complete: 0 scouts enabled", name)
 
     # ─────────────────────────────────────────────────────────────────────────
     # Phase 2: Score — every lead passes through the scorer

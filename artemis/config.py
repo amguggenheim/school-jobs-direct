@@ -237,6 +237,19 @@ BLACKLIST_TTL_DAYS = 90
 DISTRICT_TIMEOUT_S = 600
 
 # ---------------------------------------------------------------------------
+# Intra-district scout parallelism (Part 1: Parallelism Only)
+# ---------------------------------------------------------------------------
+
+# Number of threads for parallel scout execution within one district.
+# With MAX_WORKERS=3 districts, total thread capacity = 3 × 8 = 24.
+# Set to 1 to disable parallelism (fallback to sequential).
+SCOUT_MAX_WORKERS = 8
+
+# Maximum wall-clock time per scout task (seconds).
+# Prevents individual scouts from hanging on slow hosts.
+SCOUT_TIMEOUT_S = 60
+
+# ---------------------------------------------------------------------------
 # Playwright browser args
 # ---------------------------------------------------------------------------
 
