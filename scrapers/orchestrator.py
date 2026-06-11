@@ -3,13 +3,14 @@
 
 import argparse
 import logging
+import os
 import sys
 from pathlib import Path
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(level=logging.INFO, format='%(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
 
@@ -93,6 +94,12 @@ def main():
         pct = 100 * len(grouped[ATS.UNKNOWN]) / len(districts)
         print(f"  {'unknown'.ljust(15)}: {len(grouped[ATS.UNKNOWN]):3} districts ({pct:5.1f}%) → generic_html")
 
+    # Apply scraper filter if provided
+    if args.scrapers:
+        requested_scrapers = set(args.scrapers.split(","))
+        enabled_scrapers = enabled_scrapers & requested_scrapers
+        print(f"\n⚠️  FILTERED by --scrapers: {', '.join(sorted(args.scrapers.split(',')))}")
+
     print(f"\nENABLED SCRAPERS ({len(enabled_scrapers)}): {', '.join(sorted(enabled_scrapers))}")
 
     if args.dry_run:
@@ -102,7 +109,40 @@ def main():
     print(f"\n✅ Starting harvest from {len(districts)} districts using {len(enabled_scrapers)} scraper(s)")
     logger.info(f"Harvesting {args.state}: {', '.join(sorted(enabled_scrapers))}")
 
-    return 0
+    # Wire into the existing scrape pipeline
+    try:
+        from storage.postgres_db import PostgresDB
+
+        # Verify DATABASE_URL is set (required for the orchestrator)
+        if not os.environ.get("DATABASE_URL"):
+            logger.error("DATABASE_URL environment variable not set")
+            return 1
+
+        db = PostgresDB()
+        from web.services.scrape_orchestrator import ScrapeOrchestrator
+
+        orchestrator = ScrapeOrchestrator(db, Path(__file__).parent.parent)
+
+        print(f"\nConnecting to database and starting harvest...")
+        result = orchestrator.run_scrape()
+
+        # Summary
+        total_new = result.total_new_jobs
+        successful = len(result.district_job_counts) - len(result.district_errors)
+        print(f"\n{'='*70}")
+        print(f"HARVEST COMPLETE")
+        print(f"{'='*70}")
+        print(f"Districts scraped: {len(result.district_job_counts)}")
+        print(f"Successful: {successful}")
+        print(f"Failed/Blocked: {len(result.district_errors)}")
+        print(f"New jobs found: {total_new}")
+        print(f"\n✅ Jobs are being categorized and will appear in admin UI.")
+
+        return 0
+
+    except Exception as e:
+        logger.error(f"Harvest failed: {e}", exc_info=True)
+        return 1
 
 
 if __name__ == "__main__":
