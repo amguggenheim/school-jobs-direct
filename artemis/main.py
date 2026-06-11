@@ -666,7 +666,9 @@ def _csv_paths_for_state(state: str | None) -> list[Path]:
         co = [p for p in all_csvs if p.name.startswith("colorado_")]
         rest = [p for p in all_csvs if not p.name.startswith("colorado_")]
         return (co + rest) or [csv_path]
-    candidate = data_dir / f"{state.lower()}_districts.csv"
+    # Normalize: lowercase and replace spaces with underscores
+    state_slug = state.lower().replace(" ", "_")
+    candidate = data_dir / f"{state_slug}_districts.csv"
     if not candidate.exists():
         logger.warning("--state %s: %s not found, falling back to CO", state, candidate)
         return [csv_path]
@@ -1480,6 +1482,20 @@ def main(argv=None):
     # load_districts(state="colorado") also reads colorado_districts.csv (same behavior)
     # But we normalize to None to maintain the original contract
     state = None if args.state == "colorado" else args.state
+
+    # Auto-download missing per-state CSV if needed
+    if state and state.lower() != "all":
+        from artemis.utils.nces_downloader import fetch_nces_districts
+        # Normalize state name to filesystem-safe format (spaces → underscores)
+        state_slug = state.lower().replace(" ", "_")
+        csv_path = Path("data") / f"{state_slug}_districts.csv"
+        if not csv_path.exists():
+            log.info("Districts CSV not found for %s, auto-generating...", state)
+            if fetch_nces_districts(state, csv_path):
+                log.info("Successfully created %s", csv_path)
+            else:
+                log.error("Failed to auto-generate districts for state %s", state)
+                sys.exit(1)
 
     districts = load_districts(only=args.district, state=state)
     if not districts:
