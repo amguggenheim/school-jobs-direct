@@ -79,7 +79,6 @@ KEEP_TITLES = [
     # has to hold is instructional coaching IN, athletic/non-academic
     # coaching OUT -- see the coaching entries in DROP_TITLES.
     "Instructional Coach",
-    "Math Instructional Coach",
     "Instructional Coach - Literacy",
     "Literacy Coach",
     "Teacher on Special Assignment",
@@ -175,6 +174,12 @@ DROP_TITLES = [
     "Substitute Teacher",
     "Long-Term Substitute Teacher - Math",
     "Guest Teacher (Substitute)",
+    # Out-of-discipline subject coaching. Math coaching was briefly a keep,
+    # when instructional coaching came back into scope but before the subject
+    # rule existed. The user then said plainly "no math district jobs needed".
+    "Math Instructional Coach",
+    "Science Instructional Coordinator & Coach",
+    "Director of Mathematics",
     # Instructional coaching USED to be out of scope here. The user reversed
     # that ("fuck it, add instructional coaches too"), so these titles moved
     # to KEEP_TITLES below. Non-instructional coaching stays out.
@@ -361,10 +366,13 @@ def test_math_leadership_is_no_longer_a_confident_domain():
     "Physical Education Instructional Coach",
     "World Languages Instructional Coach",
 ])
-def test_out_of_discipline_coaching_is_flagged_not_confident(title):
+def test_out_of_discipline_coaching_is_dropped(title):
+    """Flagged `unsure:` at first, then dropped outright once the user said
+    plainly "no math district jobs needed". The rejection still appears in the
+    report's filtered-out audit, so the choice stays visible and reversible."""
     verdict = classify_role(title)
-    assert verdict["keep"] is True, f"must stay visible, not drop: {title!r}"
-    assert is_unsure(verdict), f"should be flagged unsure, not confident: {verdict!r}"
+    assert verdict["keep"] is False, f"should drop, not surface: {verdict!r}"
+    assert "outside the ELA/literacy focus" in verdict["reason"]
 
 
 @pytest.mark.parametrize("title", [

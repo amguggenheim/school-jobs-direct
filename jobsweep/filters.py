@@ -260,14 +260,20 @@ def _out_of_discipline(padded: str) -> str | None:
 
 
 def _coaching_verdict(padded: str, phrase: str) -> dict:
-    """Keep an instructional-coaching title, demoting out-of-discipline ones."""
+    """Keep an instructional-coaching title; drop out-of-discipline subjects.
+
+    These were briefly flagged `unsure:` instead of dropped, on the usual
+    reasoning that a drop is silent. The user settled it directly — "no math
+    district jobs needed" — so they are dropped outright and do not take up a
+    line. They still appear in the report's "Filtered out" audit with this
+    reason, so the decision stays visible and reversible.
+    """
     subject = _out_of_discipline(padded)
     if subject:
         return _verdict(
-            True,
-            BUCKET_CURRICULUM_INSTRUCTION,
-            f"{UNSURE_REASON_PREFIX} instructional coaching ('{phrase}') but in "
-            f"'{subject}', outside the ELA/literacy focus",
+            False,
+            BUCKET_EXCLUDED,
+            f"subject outside the ELA/literacy focus ('{subject}')",
         )
     return _verdict(
         True, BUCKET_CURRICULUM_INSTRUCTION, f"instructional coaching role ('{phrase}')"
@@ -517,6 +523,18 @@ def _classify_role_inner(title: str) -> dict:
         )
 
     if strong_noun:
+        # A leadership rank over an out-of-discipline subject is still a
+        # subject role: "Director of Mathematics" reached here and was being
+        # surfaced as unsure. The user's instruction is explicit — "no math
+        # district jobs needed" — so it drops, with the reason recorded in the
+        # filtered-out audit.
+        off_discipline = _out_of_discipline(padded)
+        if off_discipline:
+            return _verdict(
+                False,
+                BUCKET_EXCLUDED,
+                f"subject outside the ELA/literacy focus ('{off_discipline}')",
+            )
         # "Director of Innovation", "Administrator, Special Projects" — a real
         # leadership rank in a domain the tables don't recognize. Surfacing
         # these labeled is how an unknown-domain miss stays visible.
