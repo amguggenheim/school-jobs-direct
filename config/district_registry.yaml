@@ -96,9 +96,9 @@ districts:
   Sheridan School District:
     region: Denver Metro
     city_state: Sheridan, CO
-    url: https://www.applitrack.com/sheridan/onlineapp/
-    scraper: applitrack
-    notes: Frontline/AppliTrack (slug sheridan)
+    url: "https://jobs.redroverk12.com/org/SheridanSchools"
+    scraper: "redrover"
+    notes: "RedRover K12 (slug SheridanSchools). MIGRATED off AppliTrack: the old slug sheridan now returns HTTP 500 while control slugs on the same host return 200. Previously reported a clean zero. Verified live 2026-12-05: 24 postings."
   DSST Public Schools:
     region: Denver Metro
     city_state: Denver, CO
@@ -144,9 +144,9 @@ districts:
   Glenbrook HSD 225:
     region: Chicago Suburbs
     city_state: Glenview, IL
-    url: https://www.applitrack.com/d225/onlineapp/
-    scraper: applitrack
-    notes: Frontline/AppliTrack (slug d225)
+    url: "https://jobs.redroverk12.com/org/D225"
+    scraper: "redrover"
+    notes: "RedRover K12 (slug D225). MIGRATED off AppliTrack: the old slug d225 now returns HTTP 500 while control slugs on the same host return 200, so the board is dead rather than the host being down. Under the old swallow-errors behaviour this district reported a clean zero for an unknown length of time. Verified live 2026-12-05: 39 postings."
   Evanston Township HSD 202:
     region: Chicago Suburbs
     city_state: Evanston, IL
