@@ -12,8 +12,8 @@ So:
           of another instructional or student-support district function,
           assistant superintendent, superintendent, chief academic officer.
 
-**OUT** — classroom teaching, paraprofessionals and aides, instructional
-          coaches and TOSAs (he is past that level), athletics coaching,
+**OUT** — classroom teaching, paraprofessionals and aides, athletics and
+          other non-instructional coaching, non-administrative TOSAs,
           clerical, facilities, food service, transportation, IT, security,
           health and therapy practitioner roles, substitutes, and
           leadership roles in non-instructional domains (finance, HR,
@@ -25,9 +25,11 @@ Design rules for this module, all of which the test suite leans on:
   The same title always produces the same verdict.
 * **Never raises.** Any input at all — ``None``, ``b"bytes"``, 500 characters
   of emoji, an object whose ``__str__`` throws — returns a dict.
-* **Kill beats keep.** The disqualifier lists are written so that no word in
-  them can appear in a legitimate administrator title. That is why the kill
-  list contains ``teacher`` but not ``teaching`` ("Director of Teaching and
+* **Kill beats keep, except that a real rank downgrades most kills to
+  ``unsure:``.** Kill words CAN appear in legitimate administrator titles
+  ("Assistant Principal - Cook Elementary"), so only the below-tier and
+  clerical groups beat a rank outright; see tier 1 below. The kill list
+  contains ``teacher`` but not ``teaching`` ("Director of Teaching and
   Learning" must survive), ``counselor`` but not ``counseling``
   ("Director of School Counseling" must survive), and why it does not contain
   ``technology`` (so "Director of Instructional Technology" survives while
@@ -40,8 +42,9 @@ Design rules for this module, all of which the test suite leans on:
 
 Pattern vocabulary was seeded from ``config/job_titles.txt`` (the "# School
 Admin", "# Senior Admin", "# Executive" and exclusion sections) and then
-tightened for this single hunt — notably the whole "# Instructional Coach"
-section moves from *keep* to *kill*.
+tightened for this single hunt. (An earlier version of this note said the
+"# Instructional Coach" section moved from keep to kill; that was reversed --
+instructional coaching is in scope.)
 """
 
 from __future__ import annotations
@@ -218,6 +221,59 @@ def _first_match(padded: str, phrases: tuple[str, ...]) -> str | None:
 
 
 
+# Academic subjects outside the user's own discipline. A coaching or specialist
+# posting in one of these is real work, but it is not HIS work — he asked for
+# ELA and literacy and said plainly of the rest, "we don't need math and
+# below". The README says the same.
+#
+# These are NOT dropped, because a drop is silent and expensive: "Instructional
+# Coach - Math and Literacy" would be a genuine miss. They are demoted to the
+# labeled `unsure:` section instead, which costs one skim line and keeps the
+# confident list his.
+_OUT_OF_DISCIPLINE_SUBJECTS = (
+    "math", "mathematics", "numeracy", "algebra", "geometry", "calculus",
+    "science", "biology", "chemistry", "physics", "stem", "steam",
+    "social studies", "social science", "history", "civics", "geography",
+    "world language", "world languages", "foreign language", "spanish",
+    "french", "mandarin", "german", "latin",
+    "music", "general music", "vocal", "band", "orchestra", "choral",
+    "art", "visual art", "visual arts", "fine arts",
+    "physical education", "health education", "driver education",
+    "computer science", "technology education", "engineering", "robotics",
+)
+
+
+def _out_of_discipline(padded: str) -> str | None:
+    """The out-of-discipline subject named in a title, if any and if no ELA one.
+
+    A title naming BOTH an in-discipline and an out-of-discipline subject
+    ("Math and Literacy Coach") is treated as in-discipline — the asymmetry
+    says keep it confidently rather than bury it.
+    """
+    in_discipline = _first_match(padded, (
+        "literacy", "biliteracy", "english language arts", "language arts",
+        "ela", "english", "reading", "writing", "composition",
+    ))
+    if in_discipline:
+        return None
+    return _first_match(padded, _OUT_OF_DISCIPLINE_SUBJECTS)
+
+
+def _coaching_verdict(padded: str, phrase: str) -> dict:
+    """Keep an instructional-coaching title, demoting out-of-discipline ones."""
+    subject = _out_of_discipline(padded)
+    if subject:
+        return _verdict(
+            True,
+            BUCKET_CURRICULUM_INSTRUCTION,
+            f"{UNSURE_REASON_PREFIX} instructional coaching ('{phrase}') but in "
+            f"'{subject}', outside the ELA/literacy focus",
+        )
+    return _verdict(
+        True, BUCKET_CURRICULUM_INSTRUCTION, f"instructional coaching role ('{phrase}')"
+    )
+
+
 def _verdict(keep: bool, bucket: str, reason: str) -> dict:
     """Build the contract's return dict, defensively."""
     if bucket not in VALID_BUCKETS:
@@ -262,6 +318,10 @@ def _classify_role_inner(title: str) -> dict:
     # never matches an instructional phrase in the first place, and
     # "Instructional Coach Aide" is caught as support staff.
     coaching_phrase = _first_match(padded, _KEEP_INSTRUCTIONAL_COACH)
+    # Districts brand their coaching roles ("Instructional Excellence RAiSE
+    # Coach" at Cherry Creek), so the two words need not be adjacent.
+    if not coaching_phrase and _contains(padded, "instructional") and _contains(padded, "coach"):
+        coaching_phrase = "instructional ... coach"
     if coaching_phrase:
         blocked_by = (
             _first_match(padded, _KILL_PARA_SUPPORT)
@@ -274,11 +334,7 @@ def _classify_role_inner(title: str) -> dict:
             if negative_subject:
                 break
         if not blocked_by and not negative_subject:
-            return _verdict(
-                True,
-                BUCKET_CURRICULUM_INSTRUCTION,
-                f"instructional coaching role ('{coaching_phrase}')",
-            )
+            return _coaching_verdict(padded, coaching_phrase)
 
     # --- Tier 0: administrative TOSA rescue -------------------------------
     # Runs ahead of tier 1 because the kill lists contain both "tosa" and
@@ -329,7 +385,8 @@ def _classify_role_inner(title: str) -> dict:
     # clerical list ("Secretary to the Principal").
     rank_beating_groups = (_KILL_BELOW_ADMIN_TIER, _KILL_CLERICAL)
 
-    # Narrow exception for the teaching kill only. District roles that develop
+    # Narrow exception for the teaching kill (and, for a director/chief, the
+    # health kill below). District roles that develop
     # teachers legitimately contain the word: "Director of Teacher
     # Development", "Coordinator of New Teacher Induction". A leadership noun
     # plus an in-scope domain is enough to make those visible as `unsure:`.
@@ -354,7 +411,13 @@ def _classify_role_inner(title: str) -> dict:
         # Same exemption for the health group: 'Director of Student Services /
         # Nursing' is a district leadership role, and student services is
         # exactly this user's own discipline.
-        if phrases in (_KILL_TEACHING, _KILL_HEALTH_PRACTITIONER) and teaching_exempt:
+        # A director/chief over a health function ("Director, Nursing Services
+        # and Health Education") is leadership, not a practitioner -- keep it
+        # visible as unsure even though no in-scope domain word is present.
+        health_leader = phrases is _KILL_HEALTH_PRACTITIONER and bool(
+            _first_match(padded, ("executive director", "director", "directors", "chief"))
+        )
+        if phrases in (_KILL_TEACHING, _KILL_HEALTH_PRACTITIONER) and (teaching_exempt or health_leader):
             return _verdict(
                 True,
                 BUCKET_CURRICULUM_INSTRUCTION,
@@ -395,9 +458,7 @@ def _classify_role_inner(title: str) -> dict:
     # coaching is already gone and only academic coaching reaches this.
     hit = _first_match(padded, _KEEP_INSTRUCTIONAL_COACH)
     if hit:
-        return _verdict(
-            True, BUCKET_CURRICULUM_INSTRUCTION, f"instructional coaching role ('{hit}')"
-        )
+        return _coaching_verdict(padded, hit)
 
     # --- Tier 2b: softer administrator phrasings --------------------------
     hit = _first_match(padded, _SOFT_SCHOOL_ADMIN)
@@ -425,8 +486,10 @@ def _classify_role_inner(title: str) -> dict:
             else BUCKET_DISTRICT_ADMIN
         )
         if out_of_scope:
-            # Both signals present ("Director of Technology and Data"). Keep
-            # it, but flag it rather than pretending to be sure.
+            # Both an in-scope and an out-of-scope domain are present
+            # ("Director of Instructional Technology"). Keep it, but flag it
+            # rather than pretending to be sure. ("Director of Technology and
+            # Data" has no in-scope domain and is dropped below.)
             return _verdict(
                 True,
                 bucket,
@@ -461,6 +524,27 @@ def _classify_role_inner(title: str) -> dict:
             True,
             BUCKET_DISTRICT_ADMIN,
             f"{UNSURE_REASON_PREFIX} '{strong_noun}' in an unrecognized domain",
+        )
+
+    if _contains(padded, "coach"):
+        # Every sport and every known non-instructional coaching phrase was
+        # already dropped above, so a "coach" that reaches here is an unnamed
+        # kind ("Bilingual Mongolian Multilingual Support Coach"). He asked for
+        # instructional coaches, so surface it labeled instead of dropping it.
+        return _verdict(
+            True,
+            BUCKET_CURRICULUM_INSTRUCTION,
+            f"{UNSURE_REASON_PREFIX} 'coach' that names no sport or recognized role",
+        )
+
+    if weak_noun in ("coordinator", "coordinators"):
+        # A district "Coordinator - Language and Cultural Engagement" or
+        # "Options Program Coordinator" names a program the tables do not know.
+        # A skim line is cheaper than a missed posting, so flag it.
+        return _verdict(
+            True,
+            BUCKET_DISTRICT_ADMIN,
+            f"{UNSURE_REASON_PREFIX} '{weak_noun}' without a recognized domain",
         )
 
     if weak_noun:

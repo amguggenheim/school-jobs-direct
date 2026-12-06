@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import pytest
 
-from jobsweep.filters import classify_role
+from jobsweep.filters import classify_role, is_unsure
 
 VALID_BUCKETS = {
     "school_admin",
@@ -285,3 +285,99 @@ def test_ambiguous_titles_classify_without_error(title):
     result = classify_role(title)
     assert isinstance(result["keep"], bool)
     assert result["bucket"] in VALID_BUCKETS
+
+
+# ---------------------------------------------------------------------------
+# Vocabulary audit 2026-12-06: real titles from a full 1,834-posting sweep
+# ---------------------------------------------------------------------------
+# Each of these was dropped by the filter before the audit. Titles are quoted
+# verbatim from district boards (district in the comment).
+
+AUDIT_FALSE_NEGATIVES_MUST_KEEP = [
+    "Instructional Excellence RAiSE Coach (Pool Posting, Location To Be Determined)",  # Cherry Creek
+    "CURRICULUM SPECIALIST, LITERACY",                                                 # Denver
+    "English Learners Curriculum Specialist - 2027-28 School Year",                    # Park Ridge-Niles 64
+    "Preschool Site Director - TEMPORARY",                                             # Adams 12 ("temporary" used to kill it)
+    "Early Childhood Onsite Director - Arrowhead Elementary School",                   # Cherry Creek
+    "DIRECTOR, NURSING SERVICES AND HEALTH EDUCATION",                                 # Denver (nursing kill vs. a director)
+    "Coordinator - Language and Cultural Engagement",                                  # Douglas County
+    "Options Program Coordinator",                                                      # Cherry Creek
+    "COORDINATOR, SCHOOL CLIMATE DEVELOPMENT",                                         # Denver ("development" used to kill it)
+    "Bilingual Mongolian Multilingual Support Coach (Part-Time)",                      # Stevenson
+]
+
+
+@pytest.mark.parametrize("title", AUDIT_FALSE_NEGATIVES_MUST_KEEP)
+def test_audit_false_negatives_are_kept(title):
+    result = classify_role(title)
+    assert result["keep"] is True, f"{title!r} dropped again: {result!r}"
+
+
+AUDIT_NOISE_STAYS_DROPPED = [
+    "Vocal Music Ensemble Director",                              # Evanston Twp 202
+    "Assistant Modern Dance Director",                            # Glenbrook 225
+    "BASE Teacher Leader - PM Weekdays",                          # Douglas County before/after care
+    "Assistant Badminton Coach",                                  # New Trier
+    "Boys Dive Coach",                                            # Community HSD 128
+    "Assistant Track Coach",                                      # Sheridan
+    "GIRLS BAKSETBALL, (C-TEAM) COACH, HIGH SCHOOL",              # Denver
+    "General Coach Application for Brighton High School",         # Brighton 27J
+    "COORDINATOR, CUSTOMER COMMUNICATION",                        # Denver
+    "After School Site Supervisor - Edison",                      # Skokie/Morton Grove 69
+    "Part-Time Custodian (Temporary)",                            # Township 214
+    "Temporary Head Custodian, Middle School",                    # Adams 12
+]
+
+
+@pytest.mark.parametrize("title", AUDIT_NOISE_STAYS_DROPPED)
+def test_audit_noise_stays_dropped(title):
+    result = classify_role(title)
+    assert result["keep"] is False, f"{title!r} should drop: {result!r}"
+
+
+def test_math_leadership_is_no_longer_a_confident_domain():
+    """README: ELA/literacy in scope, other subjects deliberately not. The
+    domain table used to list mathematics/humanities/world languages, which
+    made 'Director of Mathematics' a confident keep."""
+    from jobsweep.filters import is_unsure
+    for title in ("Director of Mathematics", "Director of World Languages"):
+        result = classify_role(title)
+        assert not result["keep"] or is_unsure(result), f"{title!r}: {result!r}"
+
+
+# ---------------------------------------------------------------------------
+# Subject gate on coaching and specialist roles
+# ---------------------------------------------------------------------------
+# The user asked for ELA and literacy and said of the rest, "we don't need math
+# and below". But the instructional-coaching rule fired regardless of subject,
+# so "Math Instructional Coach" was a *confident* keep — contradicting both the
+# instruction and jobsweep/README.md. These are demoted to `unsure:` rather
+# than dropped, because a drop is silent and a miss costs a job.
+
+@pytest.mark.parametrize("title", [
+    "Math Instructional Coach",
+    "Science Instructional Coordinator & Coach",
+    "General Music Curriculum Specialist",
+    "Physical Education Instructional Coach",
+    "World Languages Instructional Coach",
+])
+def test_out_of_discipline_coaching_is_flagged_not_confident(title):
+    verdict = classify_role(title)
+    assert verdict["keep"] is True, f"must stay visible, not drop: {title!r}"
+    assert is_unsure(verdict), f"should be flagged unsure, not confident: {verdict!r}"
+
+
+@pytest.mark.parametrize("title", [
+    "Instructional Coach",
+    "Literacy Coach",
+    "CURRICULUM SPECIALIST, LITERACY",
+    "English Learners Curriculum Specialist",
+    "Instructional Excellence RAiSE Coach",
+    # Names both disciplines: in-discipline wins, because burying a literacy
+    # role to avoid showing a math one is the expensive direction of error.
+    "Instructional Coach - Math and Literacy",
+])
+def test_in_discipline_coaching_stays_a_confident_keep(title):
+    verdict = classify_role(title)
+    assert verdict["keep"] is True
+    assert not is_unsure(verdict), f"should be confident, not unsure: {verdict!r}"

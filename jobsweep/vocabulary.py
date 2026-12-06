@@ -70,9 +70,13 @@ _PHRASE_REWRITES = (
 # ---------------------------------------------------------------------------
 # Tier 1 — absolute disqualifiers
 # ---------------------------------------------------------------------------
-# Checked before anything else. Every entry here was sanity-checked against
-# the keep patterns: none of these words can appear in an administrator title
-# he would want. Grouped by reason so the log line explains itself.
+# Checked before anything else (after the two coaching/TOSA rescues in
+# filters.py). These words are NOT guaranteed absent from legitimate
+# administrator titles -- "Assistant Principal - Cook Elementary" and
+# "Dean of Students/Teacher" both contain one -- so filters.py lets a real rank
+# downgrade most groups to `unsure:` instead of dropping. Only the below-tier
+# and clerical groups beat a rank. Grouped by reason so the log line explains
+# itself.
 
 _KILL_TEACHING = (
     "teacher", "teachers", "teacher i", "teacher ii",
@@ -96,7 +100,8 @@ _KILL_TEACHING = (
 _KILL_NON_INSTRUCTIONAL_COACHING = (
     "head coach", "assistant coach", "associate coach", "coaching staff",
     "athletic coach", "sports coach", "strength coach", "conditioning coach",
-    "job coach", "life coach", "career coach", "transition coach",
+    "general coach", "coach application", "out of district coach",
+    "debate coach", "job coach", "life coach", "career coach", "transition coach",
     "success coach", "wellness coach", "health coach", "parent coach",
     "demonstration classroom",
 )
@@ -109,7 +114,7 @@ _KILL_PARA_SUPPORT = (
     "supervisor aide", "hall monitor", "lunchroom", "playground",
     "recess", "weight room", "event supervisor", "study hall",
     "crossing guard", "student worker", "intern", "interns", "internship",
-    "volunteer", "volunteers", "temporary", "seasonal", "on call",
+    "volunteer", "volunteers", "seasonal", "on call",
     "camp", "camps", "camp counselor", "babysitter", "childcare worker",
 )
 
@@ -259,6 +264,12 @@ _NEGATIVE_ATHLETICS = (
     "cross country", "track and field", "gymnastics", "rugby", "crew",
     "cheer", "cheerleading", "pom", "poms", "dance team", "drill team",
     "swim", "swimming", "aquatics", "diving", "strength and conditioning",
+    # Sports seen on real boards that previously reached the end of the tiering
+    # only because nothing named them: "Assistant Badminton Coach", "Boys Asst
+    # Bowling Coach", "Boys Dive Coach", "Assistant Water Polo Coach", "Head
+    # Girls Rowing Coach", "Assistant Track Coach", "Track - Head Boys".
+    "badminton", "bowling", "dive", "water polo", "rowing", "track coach",
+    "track assistant", "track head", "c team",   # "GIRLS BAKSETBALL, (C-TEAM) COACH"
 )
 
 _NEGATIVE_PERFORMING_ARTS = (
@@ -267,6 +278,8 @@ _NEGATIVE_PERFORMING_ARTS = (
     "choir", "choirs", "chorus", "choral", "show choir",
     "musical", "play production", "color guard", "colour guard",
     "forensics", "speech team", "debate team", "mock trial",
+    # "Vocal Music Ensemble Director", "Assistant Modern Dance Director".
+    "ensemble", "dance", "jazz", "vocal music",
 )
 
 _NEGATIVE_CHILDCARE = (
@@ -279,7 +292,9 @@ _NEGATIVE_CHILDCARE = (
     "after school", "afterschool", "extended day", "extended care",
     "out of school time", "latchkey", "childcare", "child care",
     "daycare", "day care", "school age care", "kids club", "kids care",
-    "onsite director", "on site director", "site director",
+    # Douglas County's BASE = Before and After School Enrichment ("BASE Teacher
+    # Leader - PM Weekdays", "Program Leader - BASE").
+    "base",
     "site supervisor", "site leader", "site coordinator", "onsite coordinator",
 )
 
@@ -301,8 +316,10 @@ _NEGATIVE_CONTEXT_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 # Instructional coaching, now in scope by explicit instruction ("fuck it, add
 # instructional coaches too"). Buckets as curriculum & instruction, because
-# that is the work. Checked AFTER the negative-subject context, so a sport
-# still wins: "Wrestling Coach" dies on 'wrestling' before reaching here.
+# that is the work. filters.py consults this list twice: once as a rescue ahead
+# of the tier-1 kills (so "Mentor Teacher" survives its 'teacher'), and once
+# after the negative-subject context. In both places a sport or support-staff
+# word wins: "Wrestling Coach" never gets through.
 _KEEP_INSTRUCTIONAL_COACH = (
     "instructional coach", "academic coach", "teacher coach",
     "literacy coach", "reading coach", "writing coach", "ela coach",
@@ -311,6 +328,7 @@ _KEEP_INSTRUCTIONAL_COACH = (
     "inclusion coach", "equity coach", "technology coach", "digital coach",
     "instructional guide", "learning coach", "instructional specialist",
     "instructional facilitator", "curriculum facilitator",
+    "curriculum specialist",
     "teacher leader", "lead coach", "coach mentor",
     "instructional mentor", "mentor teacher", "new teacher mentor",
     "induction coach", "peer observer", "peer coach",
@@ -448,8 +466,7 @@ _IN_SCOPE_DOMAINS = (
     "literacy", "biliteracy",
     "english language arts", "language arts", "ela", "english",
     "reading", "writing", "composition",
-    "numeracy", "mathematics", "science curriculum",
-    "humanities", "world languages", "library services",
+    "library services",
     "schools", "school improvement", "turnaround", "innovation and improvement",
     "section 504", "504", "mckinney vento", "homeless education",
     "alternative education", "alternative programs", "online learning",
@@ -477,8 +494,11 @@ _CURRICULUM_INSTRUCTION_DOMAINS = (
 )
 
 # Domain words that mark a leadership title as somebody else's job.
-# Checked after the in-scope list, so "Director of Student Information
-# Systems" is kept-but-flagged rather than dropped outright.
+# Checked together with the in-scope list: a leadership noun plus an in-scope
+# domain plus one of these is kept as `unsure:` ("Director of Instructional
+# Technology"), but a leadership noun over one of these alone is DROPPED
+# ("Director of Student Information Systems", "Director of Technology and
+# Data", "Chief Technology Officer").
 _OUT_OF_SCOPE_DOMAINS = (
     "technology", "information", "information systems", "data systems",
     "finance", "financial", "fiscal", "budget", "treasury",
@@ -487,8 +507,9 @@ _OUT_OF_SCOPE_DOMAINS = (
     "human capital", "personnel", "talent acquisition", "recruitment",
     "staffing", "labor relations", "employee relations",
     "operations", "operational", "logistics", "supply",
-    "communications", "marketing", "public relations", "media relations",
-    "development", "fundraising", "advancement", "philanthropy",
+    "communications", "communication", "customer", "marketing", "public relations", "media relations",
+    "business development", "resource development", "fund development",
+    "economic development", "community development", "fundraising", "advancement", "philanthropy",
     "alumni", "alumni relations",
     "grants", "grant", "partnerships", "government relations",
     "legal", "general counsel", "compliance and audit", "audit",
@@ -529,7 +550,8 @@ _WEAK_LEADERSHIP_NOUNS = (
     # instruction. It reads coach-adjacent, but districts use "partner" for
     # genuine district C&I roles, so it pairs with an in-scope domain the same
     # way "coordinator" does. Note "instructional guide" and "learning coach"
-    # remain tier-1 kills — this is not a reopening of the coach tier.
+    # are in fact keep-tier coaching phrases (_KEEP_INSTRUCTIONAL_COACH), not
+    # kills -- the original wording here claimed otherwise.
     "instructional partner",
     "teaching partner",
     "learning partner",
