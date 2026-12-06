@@ -437,6 +437,14 @@ def _classify_role_inner(title: str) -> dict:
     # title ("Assistant Principal/Athletic Director") survives.
     hit = _first_match(padded, _KEEP_EXECUTIVE)
     if hit:
+        exec_off_domain = _first_match(padded, _OUT_OF_SCOPE_DOMAINS)
+        if exec_off_domain:
+            return _verdict(
+                True,
+                BUCKET_EXECUTIVE,
+                f"{UNSURE_REASON_PREFIX} executive title ('{hit}') but over "
+                f"'{exec_off_domain}', outside curriculum and instruction",
+            )
         return _verdict(True, BUCKET_EXECUTIVE, f"executive leadership title ('{hit}')")
 
     hit = _first_match(padded, _STRONG_SCHOOL_ADMIN)
@@ -470,6 +478,27 @@ def _classify_role_inner(title: str) -> dict:
     hit = _first_match(padded, _SOFT_SCHOOL_ADMIN)
     if hit:
         return _verdict(True, BUCKET_SCHOOL_ADMIN, f"school administrator title ('{hit}')")
+
+    # A "specialist" over an in-scope domain is the same role whether the
+    # district writes "Curriculum Specialist, Literacy" or
+    # "SPECIALIST, CAREER & TECHNICAL EDUCATION (CTE) CURRICULUM". The keep
+    # phrase requires the two words adjacent, so the second spelling was
+    # dropped as having no leadership signal at all.
+    if _contains(padded, "specialist"):
+        off_discipline = _out_of_discipline(padded)
+        specialist_domain = _first_match(padded, _IN_SCOPE_DOMAINS)
+        if off_discipline:
+            return _verdict(
+                False,
+                BUCKET_EXCLUDED,
+                f"subject outside the ELA/literacy focus ('{off_discipline}')",
+            )
+        if specialist_domain:
+            return _verdict(
+                True,
+                BUCKET_CURRICULUM_INSTRUCTION,
+                f"specialist over '{specialist_domain}'",
+            )
 
     # --- Tier 3: leadership noun + domain ---------------------------------
     strong_noun = _first_match(padded, _STRONG_LEADERSHIP_NOUNS)

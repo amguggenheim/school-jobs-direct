@@ -447,6 +447,11 @@ _IN_SCOPE_DOMAINS = (
     "early childhood", "prek", "preschool", "early learning",
     "elementary education", "secondary education",
     "multilingual", "bilingual", "dual language", "el", "esl", "tesol",
+    # CLDE is Colorado's term for Culturally and Linguistically Diverse
+    # Education — the state's name for EL/multilingual work. Cherry Creek,
+    # Aurora and Adams 14 all use it in posting titles, and without it
+    # "ADM - Specialist CLDE Support" read as having no domain at all.
+    "clde", "culturally and linguistically diverse",
     "language acquisition", "newcomer",
     "gifted", "talented", "advanced academics", "cte",
     "counseling", "counseling services", "guidance",

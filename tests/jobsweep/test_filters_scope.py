@@ -389,3 +389,45 @@ def test_in_discipline_coaching_stays_a_confident_keep(title):
     verdict = classify_role(title)
     assert verdict["keep"] is True
     assert not is_unsure(verdict), f"should be confident, not unsure: {verdict!r}"
+
+
+# ---------------------------------------------------------------------------
+# Narrow calls found by auditing the real filtered-out pile
+# ---------------------------------------------------------------------------
+
+def test_specialist_over_a_domain_survives_word_order():
+    """DPS writes "SPECIALIST, CAREER & TECHNICAL EDUCATION (CTE) CURRICULUM".
+    The keep phrase wants "curriculum specialist" adjacent, so this real
+    district C&I posting was dropped as having no leadership signal at all —
+    the same failure shape as the RAiSE Coach miss."""
+    verdict = classify_role("SPECIALIST, CAREER & TECHNICAL EDUCATION (CTE) CURRICULUM")
+    assert verdict["keep"] is True, verdict
+
+
+def test_clde_is_a_recognised_domain():
+    """CLDE is Colorado's term for Culturally and Linguistically Diverse
+    Education. Cherry Creek, Aurora and Adams 14 all use it in titles, and
+    without it "ADM - Specialist CLDE Support" had no domain to pair with."""
+    assert classify_role("ADM - Specialist CLDE Support")["keep"] is True
+    assert classify_role("Coordinator of CLDE Services")["keep"] is True
+
+
+def test_a_math_specialist_still_drops_for_the_right_reason():
+    """It must drop because of the subject, not because the filter failed to
+    recognise the role — otherwise the audit reason misleads."""
+    verdict = classify_role("ADM - Specialist of Curriculum (Elementary Math)")
+    assert verdict["keep"] is False
+    assert "outside the ELA/literacy focus" in verdict["reason"]
+
+
+def test_executive_over_an_out_of_scope_portfolio_is_flagged_not_confident():
+    """"Assistant Superintendent for Human Resources" was a confident keep
+    while "Director of Human Resources" was dropped — the same portfolio, two
+    verdicts, because `superintendent` bypassed the domain check. A cabinet
+    seat is worth seeing, but not unmarked in the confident list."""
+    verdict = classify_role("Assistant Superintendent for Human Resources")
+    assert verdict["keep"] is True
+    assert is_unsure(verdict), verdict
+    # And the C&I portfolio stays a confident keep.
+    ci = classify_role("Assistant Superintendent for Curriculum and Instruction")
+    assert ci["keep"] is True and not is_unsure(ci)
