@@ -436,12 +436,12 @@ districts:
     url: "https://www.applitrack.com/d63/onlineapp/"
     scraper: "applitrack"
     notes: "Frontline/AppliTrack (slug 'd63'). Feeds Maine Township HSD 207. Verified 2026-12-05: 12 postings in 8.5s."
-  "Hawthorn CCSD 73":
+  "East Prairie SD 73":
     region: "Chicago Suburbs"
-    city_state: "Vernon Hills, IL"
+    city_state: "Skokie, IL"
     url: "https://www.applitrack.com/d73/onlineapp/"
     scraper: "applitrack"
-    notes: "Frontline/AppliTrack (slug 'd73'). Feeds Community HSD 128. Verified 2026-12-05: 5 postings in 7.8s."
+    notes: "Frontline/AppliTrack (slug d73). CORRECTED 2026-12-06: added as 'Hawthorn CCSD 73' on 2026-12-05 after a slug probe tried hawthorn73 (404), then d73, and wrongly attributed the hit. The board's own page identifies it as East Prairie School District 73, Skokie. Hawthorn CCSD 73 (Vernon Hills) is a separate district and is NOT yet covered. Feeds Niles Township HSD 219. Verified live 2026-12-06."
   "Lincolnwood SD 74":
     region: "Chicago Suburbs"
     city_state: "Lincolnwood, IL"
@@ -569,3 +569,82 @@ districts:
     url: "https://jobs.redroverk12.com/org/1542"
     scraper: "redrover"
     notes: "redrover (slug from rendered careers page). Feeds New Trier HSD 203. CCD grade span PK-8; serves grade 8: yes. Verified live 2026-12-05: 4 postings."
+
+  # --- North Shore K-8 feeders, round 3 (2026-12-06) -------------------
+  # ATS read off each district's own employment page and confirmed against
+  # the board's own header, after a slug-guessing attempt mislabeled one
+  # district (see East Prairie SD 73 above). Five are RedRover, found by
+  # checking RedRover when the AppliTrack board 500s - the same pattern
+  # that recovered Sheridan and Glenbrook HSD 225.
+  "Diamond Lake SD 76":
+    region: "Chicago Suburbs"
+    city_state: "Mundelein, IL"
+    url: "https://jobs.redroverk12.com/org/4189"
+    scraper: "redrover"
+    notes: "RedRover, slug '4189'. NCES grade span PK-8; serves grade 8: yes; enrollment 869. Verified posting count 6 on 2026-12-05. Feeds Mundelein HSD 120. Slug (a bare number) found by the browser tool on dist76.org/departments/human-resources/career-opportunities; board title 'Diamond Lake School District 76'."
+  "Fairview SD 72":
+    region: "Chicago Suburbs"
+    city_state: "Skokie, IL"
+    url: "https://www.applitrack.com/d72/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack, slug 'd72'. NCES grade span K-8; serves grade 8: yes; enrollment 702. Verified posting count 1 on 2026-12-05. Feeds Niles Township HSD 219. Board identity confirmed (header 'Fairview School District 72', 7040 Laramie Ave, Skokie). Sole posting is an Assistant Superintendent for Finance and Operations/CSBO (admin-classified)."
+  "Glencoe SD 35":
+    region: "Chicago Suburbs"
+    city_state: "Glencoe, IL"
+    url: "https://www.applitrack.com/d35/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack, slug 'd35'. NCES grade span PK-8; serves grade 8: yes; enrollment 1220. Verified posting count 0 on 2026-12-05. Feeds New Trier HSD 203. Board identity confirmed (page header 'Glencoe School District 35'). Zero postings is genuine: rendered board shows '(no results)' and 'At this time we do not have any openings' as of 12/5/2026."
+  "Golf ESD 67":
+    region: "Chicago Suburbs"
+    city_state: "Morton Grove, IL"
+    url: "https://www.applitrack.com/golf67/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack, slug 'golf67'. NCES grade span PK-8; serves grade 8: yes; enrollment 673. Verified posting count 3 on 2026-12-05. Feeds Niles Township HSD 219. Board identity confirmed (header 'Golf School District 67', 9401 Waukegan Rd, Morton Grove)."
+  "Kenilworth SD 38":
+    region: "Chicago Suburbs"
+    city_state: "Kenilworth, IL"
+    url: "https://jobs.redroverk12.com/org/1929"
+    scraper: "redrover"
+    notes: "RedRover, slug '1929'. NCES grade span PK-8; serves grade 8: yes; enrollment 471. Verified posting count 4 on 2026-12-05. Feeds New Trier HSD 203. Slug (a bare number) read off the district's own employment page (kenilworth38.org/about/employment, 'APPLY NOW'); board title 'Kenilworth School District 38'. Includes a Principal posting. Do NOT use applitrack.com/kenilworthschools: that is Kenilworth NJ."
+  "Libertyville SD 70":
+    region: "Chicago Suburbs"
+    city_state: "Libertyville, IL"
+    url: "https://jobs.redroverk12.com/org/LibertyvilleD70"
+    scraper: "redrover"
+    notes: "RedRover, slug 'LibertyvilleD70'. NCES grade span PK-8; serves grade 8: yes; enrollment 2145. Verified posting count 9 on 2026-12-05. Feeds Libertyville HSD 128. Board identity confirmed (page title 'Browse Jobs - Libertyville D70'). Includes a 'Principal' posting. No AppliTrack board found for this district."
+  "Morton Grove SD 70":
+    region: "Chicago Suburbs"
+    city_state: "Morton Grove, IL"
+    url: "https://www.applitrack.com/parkview70/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack, slug 'parkview70'. NCES grade span PK-8; serves grade 8: yes; enrollment 893. Verified posting count 1 on 2026-12-05. Feeds Niles Township HSD 219. Board identity confirmed (header 'Morton Grove School District 70', 6200 W. Lake St). Slug is not obvious from the district name."
+  "Mundelein ESD 75":
+    region: "Chicago Suburbs"
+    city_state: "Mundelein, IL"
+    url: "https://www.applitrack.com/d75/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack, slug 'd75'. NCES grade span PK-8; serves grade 8: yes; enrollment 1575. Verified posting count 6 on 2026-12-05. Feeds Mundelein HSD 120. Board identity confirmed (header 'Mundelein Elementary School District #75'). Includes 'School Principal - Carl Sandburg Middle School'."
+  "Northbrook ESD 27":
+    region: "Chicago Suburbs"
+    city_state: "Northbrook, IL"
+    url: "https://www.applitrack.com/d27/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack, slug 'd27'. NCES grade span PK-8; serves grade 8: yes; enrollment 1333. Verified posting count 0 on 2026-12-05. Feeds Glenbrook HSD 225. Board identity confirmed (page header 'Northbrook School District 27'). Zero postings is genuine: browser-rendered default.aspx?all=1 shows '(no results)' with 'Openings as of 12/5/2026'."
+  "Oak Grove SD 68":
+    region: "Chicago Suburbs"
+    city_state: "Libertyville, IL"
+    url: "https://jobs.redroverk12.com/org/ogsd68"
+    scraper: "redrover"
+    notes: "RedRover, slug 'ogsd68'. NCES grade span K-8; serves grade 8: yes; enrollment 931. Verified posting count 3 on 2026-12-05. Feeds Libertyville HSD 128. Slug found by the browser tool on ogschool.org/employment; board title 'Oak Grove SD 68'. Postings are long-term-sub and support roles at time of check."
+  "Skokie SD 73-5":
+    region: "Chicago Suburbs"
+    city_state: "Skokie, IL"
+    url: "https://www.applitrack.com/skokie735/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack, slug 'skokie735'. NCES grade span PK-8; serves grade 8: yes; enrollment 1063. Verified posting count 3 on 2026-12-05. Feeds Niles Township HSD 219. Board identity confirmed (header 'Skokie School District 73.5', 8000 East Prairie Rd)."
+  "West Northfield SD 31":
+    region: "Chicago Suburbs"
+    city_state: "Northbrook, IL"
+    url: "https://jobs.redroverk12.com/org/District31"
+    scraper: "redrover"
+    notes: "RedRover, slug 'District31'. NCES grade span PK-8; serves grade 8: yes; enrollment 945. Verified posting count 6 on 2026-12-05. Feeds Glenbrook HSD 225. Slug read off the district's own employment page (district31.net/our-district/employment, 'View District Jobs'); board title 'West Northfield School District 31'. Includes a Science Instructional Coordinator and Coach posting."
