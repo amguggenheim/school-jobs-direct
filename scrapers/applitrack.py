@@ -31,6 +31,61 @@ _DATE_LABEL = re.compile(
     r"(?:Date\s*Posted|Posted\s*Date|Posting\s*Date)\s*:?", re.IGNORECASE,
 )
 _SECTION_ID = re.compile(r"^p(\d+)(?:[_\-]\d*)?$", re.IGNORECASE)
+# Compensation labels AppliTrack actually uses, confirmed present in the
+# Output.asp page we already fetch — so reading salary costs no extra request.
+# Observed counts on 2026-12-06: d219 {Salary 18, Salary Range 6, Hourly Rate 1},
+# d21 {Salary 11, Salary Range 8, Compensation 5, Pay Rate 2}, d65 {Salary 54,
+# Compensation 44, ...}.
+#
+# "Stipend" is deliberately NOT here. An extra-duty stipend is not a base
+# salary, and showing one as the salary would be exactly the kind of
+# plausible-but-wrong figure this project refuses to produce.
+_SALARY_LABEL = re.compile(
+    r"(?:Salary\s*Range|Annual\s*Salary|Salary|Compensation|"
+    r"Rate\s*of\s*Pay|Pay\s*Rate|Pay\s*Range|Hourly\s*Rate|Wage)\s*:?",
+    re.IGNORECASE,
+)
+
+
+# A captured compensation value must actually look like compensation. Without
+# this gate the extractor happily returned "Wrestling Coach" and "Maintenance"
+# as salaries — values belonging to the Position Type field — because
+# BeautifulSoup's find_next() searches forward through the whole document
+# rather than within the section. A principal posting briefly displayed
+# "(Wrestling Coach)" as its salary, which is exactly the plausible-but-false
+# figure this project refuses to emit.
+_LOOKS_LIKE_PAY = re.compile(
+    r"\d"                                  # any figure, or...
+    r"|commensurate|negotiab|per\s+(?:the\s+)?(?:salary\s+)?schedule"
+    r"|collective\s+bargaining|per\s+contract|based\s+on\s+experience"
+    r"|\bDOE\b|\bDOQ\b",
+    re.IGNORECASE,
+)
+
+
+def _salary_from_section_text(section_text: str) -> str:
+    """Pull a compensation value out of one posting's own text.
+
+    Scoped deliberately: it reads only the text of the section it is handed and
+    takes what follows the label on the same line. Anything that does not pass
+    `_LOOKS_LIKE_PAY` is discarded rather than guessed at.
+    """
+    for match in _SALARY_LABEL.finditer(section_text):
+        tail = section_text[match.end():]
+        # Same line only. A value on a later line belongs to a later field.
+        value = tail.split("\n", 1)[0].strip(" :\t\xa0")
+        if not value:
+            continue
+        # Stop at the next label, so "Salary: $60,000 Position Type: Admin"
+        # does not swallow the following field.
+        value = re.split(
+            r"\s{2,}|\s(?:Position\s+Type|Location|Date\s+Posted|Closing|"
+            r"Additional\s+Information|Attachment)\b",
+            value, maxsplit=1,
+        )[0].strip()
+        if value and _LOOKS_LIKE_PAY.search(value):
+            return value[:120]
+    return ""
 
 
 class AppliTrackScraper(BaseScraper):
@@ -378,7 +433,7 @@ class AppliTrackScraper(BaseScraper):
 
         # Batch-extract locations and dates in a single pass instead of
         # per-job DOM traversals (which caused timeouts on 170+ job pages).
-        locations, dates = self._batch_extract_details(html)
+        locations, dates, salaries = self._batch_extract_details(html)
 
         # Try the title pattern first (more reliable for job titles)
         for match in _TITLE_PATTERN.finditer(html):
@@ -424,13 +479,16 @@ class AppliTrackScraper(BaseScraper):
 
         return listings
 
-    def _batch_extract_details(self, html: str) -> tuple[dict[str, str], dict[str, str]]:
-        """Extract all locations and dates in a single DOM pass.
+    def _batch_extract_details(self, html: str) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
+        """Extract all locations, dates and salaries in a single DOM pass.
 
-        Returns (locations_dict, dates_dict) keyed by job ID string.
+        Returns (locations, dates, salaries) keyed by job ID string. Salary is
+        returned as the posting's verbatim text; parsing it into numbers is
+        utils.salary's job, and it deliberately refuses to guess.
         """
         locations: dict[str, str] = {}
         dates: dict[str, str] = {}
+        salaries: dict[str, str] = {}
 
         soup = BeautifulSoup(html, "lxml")
 
@@ -452,6 +510,12 @@ class AppliTrackScraper(BaseScraper):
             if date:
                 dates[job_id] = date
 
+            salary = _salary_from_section_text(
+                section.get_text(separator="\n", strip=True)
+            )
+            if salary:
+                salaries[job_id] = salary
+
         # Regex fallback for jobs not found via DOM — single pass each
         all_job_ids = set(m.group(2) for m in _TITLE_PATTERN.finditer(html))
         if not all_job_ids:
@@ -463,10 +527,10 @@ class AppliTrackScraper(BaseScraper):
         if missing_loc or missing_date:
             self._regex_fallback_batch(html, missing_loc, missing_date, locations, dates)
 
-        return locations, dates
+        return locations, dates, salaries
 
     def _extract_field_from_section(self, section, label_pattern: re.Pattern) -> str:
-        """Extract a labeled field (Location or Date) from a section element."""
+        """Extract a labeled field (Location, Date or Salary) from a section."""
         label = section.find(string=label_pattern)
         if not label:
             return ""
