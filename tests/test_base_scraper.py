@@ -17,7 +17,13 @@ _PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-from scrapers.base import BaseScraper, ScraperBlocked, _random_ua, _MODERN_UA_LIST
+from scrapers.base import (
+    BaseScraper,
+    ScraperBlocked,
+    _random_ua,
+    _GreenletError,
+    _MODERN_UA_LIST,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -317,8 +323,18 @@ class TestGetNewPage:
         mock_page.set_default_navigation_timeout.assert_called_once_with(45000)
         mock_page.set_default_timeout.assert_called_once_with(35000)
 
-    def test_get_new_page_relaunches_when_disconnected(self):
-        """When browser is None, _get_new_page launches a new one."""
+    def test_get_new_page_leases_its_own_browser_when_none_is_shared(self):
+        """With no shared browser, _get_new_page launches one for THIS thread.
+
+        It deliberately does not publish what it launched as
+        ``BaseScraper._shared_browser``. That used to happen, and it is what
+        broke the sweep: the second district — on a different thread — found a
+        browser bound to a thread that had already exited and died with
+        ``greenlet.error`` instead of scraping. The shared slot now means one
+        thing only: "a browser somebody else is managing".
+        """
+        import scrapers.base as base_mod
+
         mock_pw_instance = MagicMock()
         mock_browser = MagicMock()
         mock_browser.is_connected.return_value = True
@@ -338,7 +354,53 @@ class TestGetNewPage:
 
         assert context is mock_context
         assert page is mock_page
-        assert BaseScraper._shared_browser is mock_browser
+        assert BaseScraper._shared_browser is None
+        # The launch is recorded as a lease, so it can be bounded and reaped.
+        assert len(scraper._browser_leases) == 1
+        lease = scraper._browser_leases[0]
+        assert lease.browser is mock_browser
+        assert lease.owned_here
+        assert base_mod._lease_for_context(mock_context) is lease
+
+        # Closing the context tears the lease down and frees its slot.
+        BaseScraper._safe_close_context(mock_context)
+        mock_context.close.assert_called_once()
+        mock_browser.close.assert_called_once()
+        assert base_mod.live_browser_lease_count() == 0
+
+    def test_get_new_page_falls_back_when_shared_browser_is_another_threads(self):
+        """A cross-thread shared browser must not fail the district.
+
+        ``greenlet.error`` out of ``new_context`` means "this browser belongs
+        to someone else's thread", not "this district has no jobs". The scrape
+        leases its own browser and carries on.
+        """
+        foreign = MagicMock()
+        foreign.is_connected.return_value = True
+        foreign.new_context.side_effect = _GreenletError(
+            "cannot switch to a different thread (which happens to have exited)"
+        )
+        BaseScraper._shared_browser = foreign
+
+        mock_pw_instance = MagicMock()
+        leased_browser = MagicMock()
+        mock_context = MagicMock()
+        mock_page = MagicMock()
+        leased_browser.new_context.return_value = mock_context
+        mock_context.new_page.return_value = mock_page
+        mock_pw_instance.chromium.launch.return_value = leased_browser
+        mock_sync_pw_cls = MagicMock()
+        mock_sync_pw_cls.return_value.start.return_value = mock_pw_instance
+
+        scraper = ConcreteScraper(_make_config(), SCRAPING_SETTINGS)
+        with patch("playwright.sync_api.sync_playwright", mock_sync_pw_cls):
+            context, page = scraper._get_new_page()
+
+        assert context is mock_context
+        assert page is mock_page
+        # And the foreign browser is not tried again from this thread.
+        assert scraper._get_browser() is None
+        BaseScraper._safe_close_context(mock_context)
 
     def test_get_new_page_raises_scraper_blocked_on_launch_failure(self):
         scraper = ConcreteScraper(_make_config(), SCRAPING_SETTINGS)
@@ -347,6 +409,56 @@ class TestGetNewPage:
             with pytest.raises(ScraperBlocked) as exc_info:
                 scraper._get_new_page()
             assert exc_info.value.status_code == 503
+
+    def teardown_method(self):
+        BaseScraper._shared_browser = None
+
+
+# ---------------------------------------------------------------------------
+# _safe_close_context
+# ---------------------------------------------------------------------------
+
+class TestSafeCloseContext:
+    def setup_method(self):
+        BaseScraper._shared_browser = None
+
+    def test_a_shared_context_is_closed_on_the_calling_thread(self):
+        """It used to be closed on a fresh daemon thread, where a Playwright
+        call cannot work: the error was swallowed at debug level and the
+        context stayed open. The close has to happen here, synchronously."""
+        import threading as _threading
+
+        context = MagicMock()
+        seen = {}
+        context.close.side_effect = lambda: seen.setdefault(
+            "ident", _threading.get_ident()
+        )
+
+        BaseScraper._safe_close_context(context)
+
+        context.close.assert_called_once()
+        assert seen["ident"] == _threading.get_ident()
+
+    def test_a_cross_thread_close_is_reported_not_raised(self):
+        context = MagicMock()
+        context.close.side_effect = _GreenletError(
+            "cannot switch to a different thread"
+        )
+        BaseScraper._safe_close_context(context)   # must not raise
+
+    def test_a_dead_shared_browser_is_cleared_for_relaunch(self):
+        dead = MagicMock()
+        dead.is_connected.return_value = False
+        BaseScraper._shared_browser = dead
+        context = MagicMock()
+        context.close.side_effect = RuntimeError("Target page or browser closed")
+
+        BaseScraper._safe_close_context(context)
+
+        assert BaseScraper._shared_browser is None
+
+    def test_closing_nothing_is_a_no_op(self):
+        BaseScraper._safe_close_context(None)
 
     def teardown_method(self):
         BaseScraper._shared_browser = None

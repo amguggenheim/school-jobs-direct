@@ -50,6 +50,56 @@ def _reset_wayback_batch_backoff():
     _wb._reset_batch_backoff_for_tests()
 
 
+@pytest.fixture(autouse=True)
+def _reset_host_throttle():
+    """Clear the process-wide per-host circuit breaker before every test.
+
+    `scrapers.host_throttle` keeps failure counts per *hostname*, shared by
+    every scraper, which is the whole point of it. In a test run that makes it
+    cross-test state: several tests mock a 429 or a timeout against
+    `example.com`, and without this fixture enough of them in a row would trip
+    that host's breaker and the next test to expect a successful `_get` would
+    get a fail-fast skip instead. Same shape as the Wayback fixture above.
+    """
+    try:
+        from scrapers.host_throttle import get_host_throttle
+    except ImportError:
+        yield
+        return
+    get_host_throttle().reset()
+    yield
+    get_host_throttle().reset()
+
+
+@pytest.fixture(autouse=True)
+def _release_browser_leases():
+    """Hand back any browser slot a test leaked, before the next test runs.
+
+    `scrapers.base` caps live Chromiums with a process-wide semaphore. A test
+    that drives `_get_new_page()` with a mocked Playwright gets a real lease
+    object holding a real slot, and a mock never closes it. Three of those and
+    the cap is exhausted, at which point the *next* test to lease a browser
+    blocks for the slot timeout and then fails with "never got one" — an
+    order-dependent failure with nothing to do with the code under test.
+
+    Only bookkeeping is undone here: a lease over a real browser is closed by
+    the test that made it, or killed by the reaper.
+    """
+    try:
+        import scrapers.base as _base
+    except ImportError:
+        yield
+        return
+    yield
+    try:
+        for lease in list(_base._LIVE_LEASES):
+            _base._forget_lease(lease)
+            lease._release_slot()
+        _base._FOREIGN_SHARED_BROWSERS.clear()
+    except Exception:
+        pass
+
+
 def _close_shared(base_cls) -> None:
     browser = getattr(base_cls, "_shared_browser", None)
     if browser is None:
