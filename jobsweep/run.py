@@ -35,7 +35,7 @@ from pathlib import Path
 
 from . import config as sweep_config
 from .filters import classify_role
-from .render import RunMeta, group_by_region, render_text
+from .render import RunMeta, group_by_region, render_table, render_text
 from .scrape import (
     BUDGET_SECONDS_PER_DISTRICT,
     DEFAULT_TOTAL_BUDGET_SECONDS,
@@ -176,6 +176,11 @@ def _build_parser() -> argparse.ArgumentParser:
         type=int,
         default=120,
         help="drop seen-state entries older than this many days after a commit",
+    )
+    parser.add_argument(
+        "--list",
+        action="store_true",
+        help="render the region-grouped list instead of the default tables",
     )
     parser.add_argument(
         "--no-filtered",
@@ -540,7 +545,10 @@ def _emit(args: argparse.Namespace, groups: dict, meta: RunMeta) -> tuple[bool, 
     that must never be quiet is a failure.
     """
     try:
-        report = render_text(groups, meta)
+        # Table is the default: it puts the comparison that actually gets
+        # made — which principalships are open, where, for how much — on
+        # one screen. --list restores the region-grouped prose form.
+        report = (render_text if args.list else render_table)(groups, meta)
     except Exception as exc:
         logger.exception("Rendering the report failed: %r", exc)
         print(

@@ -567,6 +567,93 @@ def _apply_caps(
 # ---------------------------------------------------------------------------
 
 
+# Role types in the order they matter to the reader: a principalship outranks a
+# coordinator role, and "newest first" only makes sense within a type.
+_BUCKET_ORDER = (
+    "School administration",
+    "Executive",
+    "District leadership",
+    "Curriculum & instruction",
+)
+
+# District names are long and repetitive in a table ("Cherry Creek School
+# District" is 28 characters of which 17 are boilerplate). Trimming the
+# boilerplate buys back the width that makes a row fit on one line.
+_DISTRICT_NOISE = re.compile(
+    r"\s+(School District|Public Schools|School Dist\.?|Schools)$", re.I
+)
+
+
+def _short_district(name: str) -> str:
+    trimmed = _DISTRICT_NOISE.sub("", str(name or "").strip())
+    return trimmed if len(trimmed) <= 26 else trimmed[:25].rstrip() + "…"
+
+
+def render_table(groups: dict, meta: "RunMeta") -> str:
+    """One readable table per role type, each role a clickable link.
+
+    The region-grouped list reads well for one district but buries the
+    comparison actually being made — which principalships are open, where, and
+    for how much. This puts that on one screen.
+
+    Readability decisions, all learned from staring at the first draft:
+    one table per role type instead of a Type column (a repeated value in
+    every row is wasted width); no Region column, because the district name
+    already says it; district boilerplate trimmed; and a NEW marker rather
+    than a column.
+    """
+    groups = groups or {}
+    meta = meta or RunMeta()
+
+    rows_by_bucket: dict[str, list[dict]] = {}
+    total = 0
+    for region, jobs in groups.items():
+        for job in jobs or []:
+            title = _markdown_text(_text_of(job, "title")) or "(untitled posting)"
+            if len(title) > 56:
+                title = title[:53].rstrip() + "…"
+            href = _markdown_href(_field_of(job, "url", ""))
+            bucket = _bucket_label(job)
+            rows_by_bucket.setdefault(bucket, []).append({
+                "cell": f"[{title}]({href})" if href
+                        else f"**{title}** _(no usable link)_",
+                "district": _short_district(_text_of(job, "district")),
+                "salary": format_salary(job).strip("()") or "—",
+                "posted": _format_posted(job) or "—",
+                "sort": str(_field_of(job, "posted_date", "") or ""),
+                "new": "•" if _is_new(job, meta) else "",
+            })
+            total += 1
+
+    lines = [
+        "# OneBoard admin sweep",
+        "",
+        f"**{total} open {_plural(total, 'role')}** · "
+        f"{_format_run_time(meta.started_at)} · • = new since last run",
+        "",
+    ]
+    lines.extend(_render_text_status(meta, 0))
+
+    ordered = [b for b in _BUCKET_ORDER if b in rows_by_bucket]
+    ordered += [b for b in sorted(rows_by_bucket) if b not in _BUCKET_ORDER]
+    for bucket in ordered:
+        rows = sorted(rows_by_bucket[bucket], key=lambda r: r["sort"], reverse=True)
+        lines.append("")
+        lines.append(f"## {bucket} ({len(rows)})")
+        lines.append("")
+        lines.append("| | Role | District | Salary | Posted |")
+        lines.append("|---|---|---|---|---|")
+        for row in rows:
+            lines.append(
+                f"| {row['new']} | {row['cell']} | {row['district']} | "
+                f"{row['salary']} | {row['posted']} |"
+            )
+
+    lines.append("")
+    lines.extend(_render_text_leadership_rejects(meta))
+    return "\n".join(lines)
+
+
 def render_text(groups: dict, meta: "RunMeta") -> str:
     """Markdown digest — the console report, and the record written to disk.
 
