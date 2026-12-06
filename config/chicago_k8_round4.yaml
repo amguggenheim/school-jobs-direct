@@ -1,0 +1,30 @@
+districts:
+  "Northbrook SD 28":
+    region: "Chicago Suburbs"
+    city_state: "Northbrook, IL"
+    url: "https://jobs.redroverk12.com/org/1896"
+    scraper: "redrover"
+    notes: "RedRover org slug 1896 (numeric). Read off the district's own employment page at northbrook28 /about-us/employment, link text 'View our employment opportunities and apply'. Board title 'Browse Jobs - Northbrook School District 28'. Verified posting count 19 on 2026-12-06 ('Found 19 job openings'). No assistant principal posting on the board at check time. 2026-12-06"
+
+  "Fremont SD 79":
+    region: "Chicago Suburbs"
+    city_state: "Mundelein, IL"
+    url: "https://www.applitrack.com/fremont/onlineapp/"
+    scraper: "applitrack"
+    notes: "Own AppliTrack board, slug 'fremont' (applitrack.com/fremont/onlineapp). Linked from fsd79.org/departments/human-resources ('Click here' to view all open positions). Identity: fsd79.org links to it, and postings list locations 'Fremont School District 79', 'Fremont Middle School', 'Fremont Elementary School', 'Fremont District Office'. Verified posting count 9 on 2026-12-06 ('Openings as of 12/6/2026', 'Viewing All Types (9 openings)'). Not the shared Lake consortium board. No assistant principal posting at check time. 2026-12-06"
+
+# ---------------------------------------------------------------------------
+# UNVERIFIED -- not a registry entry. Needs a decision before it goes in.
+# ---------------------------------------------------------------------------
+# Bannockburn SD 106 (NCES K-8, serves grade 8)
+#   Own site: https://www.bannockburnschool.org/ (linked from Wikipedia as official
+#   website). Home page title: 'Home - Bannockburn School District 106'.
+#   Its 'Employment Opportunities' link goes to:
+#   https://www.applitrack.com/lake/OnlineApp/JobPostings/view.asp?embed=1&choosedistrict=true&applitrackclient=1227
+#   That page reads 'All Districts >> Bannockburn School District 106 >> All Types
+#   (1 opening)', and the single posting shows District: 'Bannockburn School District 106'
+#   at Location 'Bannockburn School' (Substitute Teacher, JobID 7013, posted 3/18/2025).
+#   Held back because it is a district-filtered view of the SHARED Lake County Schools
+#   Consortium AppliTrack host, not a standalone board. Chief of staff to decide whether
+#   a client-filtered URL counts as the district's own board. No assistant principal
+#   posting at check time. 2026-12-06

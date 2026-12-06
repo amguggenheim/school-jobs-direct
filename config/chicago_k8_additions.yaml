@@ -47,12 +47,12 @@ districts:
     url: https://www.applitrack.com/d63/onlineapp/
     scraper: applitrack
     notes: "Frontline/AppliTrack (slug 'd63'). Feeds Maine Township HSD 207. Verified 2026-12-05: 12 postings in 8.5s."
-  Hawthorn CCSD 73:
+  "East Prairie SD 73":
     region: Chicago Suburbs
-    city_state: "Vernon Hills, IL"
+    city_state: "Skokie, IL"
     url: https://www.applitrack.com/d73/onlineapp/
     scraper: applitrack
-    notes: "Frontline/AppliTrack (slug 'd73'). Feeds Community HSD 128. Verified 2026-12-05: 5 postings in 7.8s."
+    notes: "SUPERSEDED - see East Prairie SD 73 in district_registry.yaml. This entry was added under the wrong district name on 2026-12-05: a slug probe tried hawthorn73 (404), then d73, and attributed the hit without checking whose board it was. applitrack.com/d73 is East Prairie School District 73, Skokie. Hawthorn CCSD 73 (Vernon Hills) remains uncovered."
   Lincolnwood SD 74:
     region: Chicago Suburbs
     city_state: "Lincolnwood, IL"

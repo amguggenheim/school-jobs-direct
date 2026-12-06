@@ -648,3 +648,29 @@ districts:
     url: "https://jobs.redroverk12.com/org/District31"
     scraper: "redrover"
     notes: "RedRover, slug 'District31'. NCES grade span PK-8; serves grade 8: yes; enrollment 945. Verified posting count 6 on 2026-12-05. Feeds Glenbrook HSD 225. Slug read off the district's own employment page (district31.net/our-district/employment, 'View District Jobs'); board title 'West Northfield School District 31'. Includes a Science Instructional Coordinator and Coach posting."
+
+  # --- North Shore K-8 feeders, round 4 (2026-12-06) -------------------
+  # Both found by reading the district's own employment page. Northbrook 28
+  # is the third district tonight found to have migrated off AppliTrack to
+  # RedRover, leaving a slug that 500s.
+  #
+  # Bannockburn SD 106 is deliberately NOT here. Its own site links to a
+  # district-filtered view on the shared Lake County consortium host
+  # (applitrackclient=1227). Our scraper cannot read that URL shape: it
+  # raised 'Page displays 603 jobs but parser extracted 0', i.e. it saw the
+  # whole consortium board rather than Bannockburn's one posting. The
+  # truncation guard refusing that is the same protection that made the
+  # removed 'Suburban Cook County' aggregate a bug. 176 students, one
+  # substitute-teacher posting from 2025 - no loss worth chasing.
+  "Northbrook SD 28":
+    region: "Chicago Suburbs"
+    city_state: "Northbrook, IL"
+    url: "https://jobs.redroverk12.com/org/1896"
+    scraper: "redrover"
+    notes: "RedRover K12 (slug 1896, read off the district's own employment page at northbrook28.net/about-us/employment). MIGRATED off AppliTrack: the old slug d28 returns HTTP 500. Board titled 'Browse Jobs - Northbrook School District 28'. Verified live 2026-12-06: 19 postings, locations include Northbrook Junior High and Meadowbrook. Feeds Glenbrook HSD 225."
+  "Fremont SD 79":
+    region: "Chicago Suburbs"
+    city_state: "Mundelein, IL"
+    url: "https://www.applitrack.com/fremont/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug fremont), linked from fsd79.org human-resources. This is the district's OWN board, not the shared Lake County consortium board. Verified live 2026-12-06: 9 postings including 'Executive Director of Student Services'; locations include Fremont Middle School. Feeds Mundelein HSD 120."
