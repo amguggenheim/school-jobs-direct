@@ -1,0 +1,41 @@
+# Chicago Public Schools — single registry entry, ready to merge into
+# config/district_registry.yaml. Written 2026-12-06 by the Taleo adapter work.
+#
+# Needs the new "taleo" scraper (scrapers/taleo.py, registered in
+# scrapers/registry.py). It is NOT oracle_hcm: Taleo is a different Oracle
+# product generation with an incompatible API, and generic_html would return
+# silent zeros against this client-rendered board.
+#
+# The ?portal= query parameter is load-bearing twice over. The search endpoint
+# refuses to work without a portal id, and carrying it here means the scraper
+# skips the extra request it would otherwise make to read the id off the
+# landing page. Keep it on the URL.
+#
+# Largest district in the sweep by an order of magnitude: 836 postings against
+# DPS's 426. Measured cost is 73.5s, which fits inside the 120s
+# district_timeout_seconds with ~45s of headroom, and adds ~0s to the sweep's
+# wall clock because taleo.net is its own host and gets its own parallel lane.
+
+districts:
+  "Chicago Public Schools":
+    region: "Chicago Suburbs"
+    city_state: "Chicago, IL"
+    url: "https://cpsk12il.taleo.net/careersection/3/jobsearch.ftl?portal=4140430395"
+    scraper: "taleo"
+    notes: >-
+      Oracle Taleo (career section 3, portal 4140430395), linked from
+      cps.edu/careers. Verified posting count 836 on 2026-12-06 — harvested
+      live end to end in 73.5s over 36 pages of 25, every posting carrying a
+      title, a per-posting jobdetail.ftl permalink, a location and a posting
+      date. The board's own totalCount says 921; the 85-posting gap is
+      server-side, not a parser miss: Taleo serves short pages near the end
+      (pages 33-36 return 9/21/15/5 rows, page 37 is empty) and the rows it
+      does serve contain no cross-page duplicates. The scraper's truncation
+      guard raises ScraperBlocked below 80% of totalCount, so today's 90.8%
+      yield sits about 11 points above the floor. Postings carry no
+      compensation data at all, so salary_raw is intentionally empty.
+      Two live gotchas the adapter handles and that must not be "simplified"
+      away: the search POST needs a tz header (without it the endpoint is a
+      hard HTTP 500 "An Error Occurred in TEE"), and it needs a desktop
+      User-Agent (Taleo serves a phone a two-column list with the posting
+      date silently dropped).

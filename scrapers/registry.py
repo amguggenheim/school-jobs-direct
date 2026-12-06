@@ -13,6 +13,9 @@ _SCRAPER_MAP: dict[str, str] = {
     "applitrack": "scrapers.applitrack:AppliTrackScraper",
     "workday": "scrapers.workday:WorkdayScraper",
     "oracle_hcm": "scrapers.oracle_hcm:OracleHCMScraper",
+    # Oracle Taleo — a different product generation from oracle_hcm above,
+    # with an incompatible API. Not interchangeable with it.
+    "taleo": "scrapers.taleo:TaleoScraper",
     "infor_paradox": "scrapers.infor_paradox:InforParadoxScraper",
     "browser": "scrapers.browser_scraper:BrowserScraper",
     "generic_html": "scrapers.generic_html:GenericHTMLScraper",

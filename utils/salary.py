@@ -166,9 +166,56 @@ _NOT_BASE_PAY_RE = re.compile(
     r"co[\s-]?pay|deductible|premium|fee|dues|fine|penalty|"
     r"per[\s-]?credit|per[\s-]?course|per[\s-]?game|per[\s-]?session|"
     r"tuition|scholarship|grant|budget|donation"
-    r")\b",
+    r")\b"
+    # A season's coaching contract is extra-duty money, not the role's pay
+    # rate for any period we can name. Wheeling 21's wrestling coach, live:
+    # "Position contract pay rate for the season: $3,392.00". Rendered as
+    # "($3,392)" next to a job title that figure reads as an annual salary,
+    # which is the plausible-but-false shape this module exists to refuse.
+    # The prose survives in `raw`, so the reader still sees "for the season".
+    r"|(?:for|per)\s+(?:the\s+)?season\b",
     re.IGNORECASE,
 )
+
+# A range the posting itself qualifies as applying to a *different* work
+# schedule than the job being advertised. Wheeling 21, live, on a posting
+# titled "Special Education Resource Teacher - PART TIME":
+#
+#   "Annualized Salary Range: $52,457 - $67,403 (Full-time).
+#    This is a .50 FTE position."
+#
+# Those numbers are real, and they are not this job's pay — they are twice
+# it. Emitting them would overstate a half-time salary by 100%, so the
+# numbers are refused and the verbatim prose (which states the FTE) is
+# shown instead. Only an explicitly fractional FTE counts: "1.0 FTE" is a
+# full-time job and must keep its numbers.
+_FTE_FRACTION_RE = re.compile(
+    r"(?P<fte>\d*\.\d+|\d{1,3})\s*(?P<pct>%)?\s*F\.?\s?T\.?\s?E\b",
+    re.IGNORECASE,
+)
+
+
+def _is_part_time_qualified(text: str, start: int, end: int) -> bool:
+    """True if a fractional FTE sits near the amount at [start, end).
+
+    A fractional FTE means the quoted figure describes a fuller schedule
+    than the job on offer, so the figure is not this posting's pay.
+    """
+    window = text[max(0, start - _DISQUALIFY_WINDOW):end + _DISQUALIFY_WINDOW]
+    for m in _FTE_FRACTION_RE.finditer(window):
+        raw_fte = m.group("fte")
+        try:
+            value = float(raw_fte)
+        except ValueError:
+            continue
+        if m.group("pct"):
+            value /= 100.0
+        elif value > 1.0:
+            # "260 FTE" is a day count or a headcount, not a share of a job.
+            continue
+        if 0 < value < 1.0:
+            return True
+    return False
 
 # Compensation statements that are real but numberless. These belong in
 # `salary_raw` so the digest can show the prose; they must never yield a
@@ -284,7 +331,10 @@ _LABEL_TIERS: tuple[tuple[str, ...], ...] = (
         r"compensation",
         r"wage",
         r"remuneration",
-        r"\bpay\b",
+        # "pays" as well as "pay": Wheeling 21 states five of its postings'
+        # rates as "This position pays $20.00 per hour", which `\bpay\b`
+        # could never match because the trailing "s" eats the boundary.
+        r"\bpays?\b",
     ),
 )
 
@@ -513,6 +563,11 @@ def _build(
         # The figure is a stipend/differential/reimbursement. Keep the
         # prose so the reader can judge, but claim no number.
         return SalaryParse(raw=_truncate_raw(raw))
+    last = amounts[1] if len(amounts) >= 2 else first
+    if _is_part_time_qualified(text, first[0], last[1]):
+        # The range belongs to a fuller schedule than the advertised job.
+        # Prose only — see _FTE_FRACTION_RE.
+        return SalaryParse(raw=_truncate_raw(raw))
 
     low: float | None = None
     high: float | None = None
@@ -582,6 +637,37 @@ def parse_salary(raw: Any, *, strict: bool = False) -> SalaryParse:
     return _build(text, amounts, text)
 
 
+# How far past a refused figure we will read looking for the word that
+# disqualified it. Long enough for "/hr differential" and for
+# "(Full-time). This is a .50 FTE", short enough that the quote stays a
+# phrase rather than a paragraph.
+_QUALIFIER_TAIL = 80
+
+
+def _qualifier_end(window: str, start: int) -> int:
+    """Index just past the word that disqualified the figure at `start`.
+
+    Returns `start` unchanged when the disqualifier sat *before* the figure
+    and is therefore already inside the quote — Wheeling 21's "pay rate for
+    the season: $3,392.00" needs no extension, and extending it would only
+    tack on "Please see attached job description".
+    """
+    tail = window[start:start + _QUALIFIER_TAIL]
+    if not tail:
+        return start
+    ends = [m.end() for m in _NOT_BASE_PAY_RE.finditer(tail)]
+    for m in _FTE_FRACTION_RE.finditer(tail):
+        try:
+            value = float(m.group("fte"))
+        except ValueError:
+            continue
+        if m.group("pct"):
+            value /= 100.0
+        if 0 < value < 1.0:
+            ends.append(m.end())
+    return start + min(ends) if ends else start
+
+
 def extract_salary_from_text(text: Any) -> SalaryParse:
     """Find a compensation statement inside a block of prose or HTML.
 
@@ -610,11 +696,28 @@ def extract_salary_from_text(text: Any) -> SalaryParse:
             if amounts:
                 # Keep the label in the verbatim text so the reader sees
                 # what the number was called.
-                raw = body[m.start(1):m.end() + amounts[min(1, len(amounts) - 1)][1]]
+                end = amounts[min(1, len(amounts) - 1)][1]
+                raw = body[m.start(1):m.end() + end]
                 parsed = _build(window, amounts, raw)
                 if parsed.has_number:
                     return parsed
-                best = best or parsed
+                # `_build` refused the figure. Quoting the label plus the
+                # bare number would put the very figure we just rejected in
+                # front of the reader: Niles 219's "SALARY RANGE : CS grade
+                # with $3/hr differential" became the prose "SALARY RANGE :
+                # CS grade with $3", which reads as $3 pay. Quote the clause
+                # instead, through the word that disqualified it, so the
+                # reader sees the figure *and* why it is not the salary.
+                #
+                # The label is dropped from this one quote on purpose. It is
+                # the least informative part, and keeping it is what pushed
+                # Wheeling 21's part-time range past the digest's display cap
+                # — truncating away the ".50 FTE" the quote exists to show.
+                best = best or SalaryParse(
+                    raw=_truncate_raw(
+                        body[m.end():m.end() + _qualifier_end(window, end)]
+                    )
+                )
             elif _PROSE_ONLY_RE.search(window):
                 phrase = _PROSE_ONLY_RE.search(window)
                 raw = body[m.start(1):m.end() + phrase.end()]

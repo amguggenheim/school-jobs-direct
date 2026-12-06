@@ -10,6 +10,12 @@ from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 
 from storage.models import JobListing
+from utils.salary import (
+    EMPTY as NO_SALARY,
+    SalaryParse,
+    apply_to_listing,
+    extract_salary_from_text,
+)
 from .base import BaseScraper, ScraperBlocked
 
 logger = logging.getLogger(__name__)
@@ -26,25 +32,70 @@ _TITLE_PATTERN = re.compile(
     re.DOTALL,
 )
 _HTML_TAG = re.compile(r"<[^>]+>")
+# The seam between two `document.write('…')` calls. AppliTrack splits its
+# output into chunks at arbitrary points, including mid-title, so the raw
+# text carries the JavaScript join: Evanston/Skokie 65 reported a role as
+# "Lunchroom Supervisor (SY26/27) (Multiple Positions)');\ndocument.write('".
+# It is not markup, so `_HTML_TAG` cannot strip it.
+# Requires the whole `');document.write('` seam, or a trailing `');` at the
+# very end, so a stray `')` inside real text is never touched.
+_JS_WRITE_SEAM = re.compile(
+    r"'\s*\)\s*;\s*document\s*\.\s*write\s*\(\s*'|'\s*\)\s*;\s*$",
+    re.IGNORECASE,
+)
 _LOC_LABEL = re.compile(r"Location\s*:?", re.IGNORECASE)
 _DATE_LABEL = re.compile(
     r"(?:Date\s*Posted|Posted\s*Date|Posting\s*Date)\s*:?", re.IGNORECASE,
 )
+# One posting per `<ul class='postingsList' id='p{JobID}_'>`. See
+# `_batch_extract_details` for why that element is the unit of scoping.
 _SECTION_ID = re.compile(r"^p(\d+)(?:[_\-]\d*)?$", re.IGNORECASE)
-# Compensation labels AppliTrack actually uses, confirmed present in the
-# Output.asp page we already fetch — so reading salary costs no extra request.
-# Observed counts on 2026-12-06: d219 {Salary 18, Salary Range 6, Hourly Rate 1},
-# d21 {Salary 11, Salary Range 8, Compensation 5, Pay Rate 2}, d65 {Salary 54,
-# Compensation 44, ...}.
-#
-# "Stipend" is deliberately NOT here. An extra-duty stipend is not a base
-# salary, and showing one as the salary would be exactly the kind of
-# plausible-but-wrong figure this project refuses to produce.
-_SALARY_LABEL = re.compile(
-    r"(?:Salary\s*Range|Annual\s*Salary|Salary|Compensation|"
-    r"Rate\s*of\s*Pay|Pay\s*Rate|Pay\s*Range|Hourly\s*Rate|Wage)\s*:?",
+# Server-side district identity, when the board prints one. Consortium
+# boards always do; single-district boards usually do not.
+_DISTRICT_HEADER = re.compile(
+    r"<div[^>]*class=['\"]?AppliTrackDistrictHeader['\"]?[^>]*>([^<]{1,120})",
     re.IGNORECASE,
 )
+
+# A registry URL that is already a posting list rather than a board base.
+#
+# Regional consortium boards are the norm in Illinois: many districts post
+# only through one shared AppliTrack instance, which offers a per-district
+# filtered view. Bannockburn SD 106's own employment link, for example, is
+#
+#   .../lake/OnlineApp/JobPostings/view.asp?embed=1&applitrackclient=1227
+#
+# Treating that as a base derived `…/view.asp/jobpostings/Output.asp?all=1`,
+# which 404'd into the UNFILTERED Lake County board — 603 postings belonging
+# to dozens of districts. The truncation guard correctly refused to ingest
+# them under one district's name.
+_LISTING_URL = re.compile(
+    r"/jobpostings/|/(?:view|output)\.aspx?\b|[?&]applitrackclient=",
+    re.IGNORECASE,
+)
+
+
+def _is_listing_url(url: str) -> bool:
+    """True if `url` already points at a posting list.
+
+    False for a plain board base like `https://www.applitrack.com/d219/
+    onlineapp/`, which is how the other 47 AppliTrack districts are
+    configured and which must keep its existing derive-the-path behaviour.
+    """
+    return bool(_LISTING_URL.search(url or ""))
+
+
+def _job_link_base(listing_url: str) -> str:
+    """The `onlineapp/` base that per-posting `default.aspx` links hang off.
+
+    Derived by trimming the listing URL at its `jobpostings/` segment, so
+    the consortium's own host and client path are preserved.
+    """
+    path = (listing_url or "").split("?", 1)[0]
+    match = re.search(r"^(.*?/)jobpostings/", path, re.IGNORECASE)
+    if match:
+        return match.group(1)
+    return path.rsplit("/", 1)[0] + "/" if "/" in path else path
 
 
 # A captured compensation value must actually look like compensation. Without
@@ -63,29 +114,36 @@ _LOOKS_LIKE_PAY = re.compile(
 )
 
 
-def _salary_from_section_text(section_text: str) -> str:
-    """Pull a compensation value out of one posting's own text.
+def _salary_from_section(section_html: str) -> SalaryParse:
+    """Parse one posting's own compensation statement.
 
-    Scoped deliberately: it reads only the text of the section it is handed and
-    takes what follows the label on the same line. Anything that does not pass
-    `_LOOKS_LIKE_PAY` is discarded rather than guessed at.
+    `section_html` must be the markup of a single posting block and nothing
+    else. That scoping is the entire safety argument: AppliTrack states pay
+    as prose inside the job description, not as a labelled field, so any
+    extractor that walks *forward* from a label escapes the posting. An
+    earlier attempt used `find_next("span", class_="normal")`, which
+    searches the whole document, and a principal posting was shown a salary
+    of "(Wrestling Coach)" — the Position Type of a later job.
+
+    The parsing itself is `utils.salary`'s job, not this scraper's. That
+    module already reads the shapes AppliTrack produces (label and value in
+    different `<strong>` spans, "Annualized Salary Range- …$52,547 -
+    $70,482", stipend and part-time disqualifiers, bounds checks), and it is
+    the single parser for every ATS. Re-implementing a narrower version here
+    is what produced the "same line only" rule that silently missed every
+    posting whose figure sat on the line after its label.
     """
-    for match in _SALARY_LABEL.finditer(section_text):
-        tail = section_text[match.end():]
-        # Same line only. A value on a later line belongs to a later field.
-        value = tail.split("\n", 1)[0].strip(" :\t\xa0")
-        if not value:
-            continue
-        # Stop at the next label, so "Salary: $60,000 Position Type: Admin"
-        # does not swallow the following field.
-        value = re.split(
-            r"\s{2,}|\s(?:Position\s+Type|Location|Date\s+Posted|Closing|"
-            r"Additional\s+Information|Attachment)\b",
-            value, maxsplit=1,
-        )[0].strip()
-        if value and _LOOKS_LIKE_PAY.search(value):
-            return value[:120]
-    return ""
+    parsed = extract_salary_from_text(section_html)
+    if not parsed:
+        return NO_SALARY
+    # Belt-and-braces: a parse with numbers is already currency-anchored and
+    # bounds-checked upstream, but a prose-only parse is free text and this
+    # is the last gate before the user reads it. `_LOOKS_LIKE_PAY` is what
+    # rejects "Wrestling Coach", "Maintenance" and "Certified School Nurse".
+    if not parsed.has_number and not _LOOKS_LIKE_PAY.search(parsed.raw):
+        logger.debug("Discarded non-pay salary prose: %r", parsed.raw[:80])
+        return NO_SALARY
+    return parsed
 
 
 class AppliTrackScraper(BaseScraper):
@@ -118,6 +176,11 @@ class AppliTrackScraper(BaseScraper):
         })
 
     def fetch_listings(self) -> list[JobListing]:
+        # A consortium board's per-district view is handed to us as a full
+        # listing URL, not a base, and must be fetched verbatim.
+        if _is_listing_url(self.applitrack_url):
+            return self._fetch_prefiltered_listing(self.applitrack_url)
+
         base = self.applitrack_url.rstrip("/") + "/"
         blocked = False
         # Set when the Output.asp fetch raises a transport/server error, so a
@@ -240,6 +303,97 @@ class AppliTrackScraper(BaseScraper):
 
         logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
         return listings
+
+    def _fetch_prefiltered_listing(self, listing_url: str) -> list[JobListing]:
+        """Fetch a registry URL that is already a per-district posting list.
+
+        Deliberately has NO fallback to `Output.asp?all=1`. On a consortium
+        board that URL returns the whole consortium — 603 postings across
+        dozens of districts for Lake County — and ingesting it under one
+        district's name is exactly the mis-attribution that once credited a
+        private school's posting to a district that does not exist. If the
+        filtered view fails we raise, so the digest says "this district
+        failed" rather than inventing a board.
+        """
+        try:
+            resp = self._get(listing_url, timeout=self.timeout)
+            resp.encoding = resp.apparent_encoding or "utf-8"
+            # Same unescaping as the Output.asp path: the body is JavaScript
+            # that writes the board through document.write('…'), so without
+            # this every id attribute parses as \'p7013_\' and nothing matches.
+            html = resp.text.replace("\\'", "'").replace('\\"', '"')
+            resp.close()
+        except ScraperBlocked:
+            raise
+        except Exception as exc:
+            raise ScraperBlocked(
+                f"{self.district_name}: pre-filtered AppliTrack listing "
+                f"{listing_url} failed ({str(exc)[:160]}) — refusing to fall "
+                f"back to the unfiltered consortium board",
+                status_code=503,
+            ) from exc
+
+        self._log_district_header(html)
+
+        if "VacanciesAreOnThisPage" not in html and "applyFor" not in html:
+            raise ScraperBlocked(
+                f"{self.district_name}: pre-filtered AppliTrack listing "
+                f"returned no job markers ({len(html)} bytes) — refusing to "
+                f"report this as an empty board",
+                status_code=503,
+            )
+
+        listings = self._parse_output_page(html, _job_link_base(listing_url))
+
+        try:
+            page_text = self._parse_html(html).get_text(" ", strip=True)
+            self._verify_against_displayed_total(len(listings), page_text)
+        except ScraperBlocked:
+            raise
+        except Exception:
+            pass
+
+        logger.info("[%s] Found %d listings via pre-filtered consortium view",
+                    self.district_name, len(listings))
+        return listings
+
+    def _log_district_header(self, html: str) -> None:
+        """Log the board's own district name, and warn when it disagrees.
+
+        A probe once got a 200 from `applitrack.com/d73` and assumed it was
+        Hawthorn CCSD 73; the board was actually East Prairie SD 73 in
+        Skokie, and the district sat in the registry under the wrong name
+        for a day. The server-side header is the cheapest available guard
+        against that whole class of error, so it is always logged.
+        """
+        match = _DISTRICT_HEADER.search(html or "")
+        if not match:
+            return
+        header = self._clean_text(match.group(1))
+        if not header:
+            return
+        # Compare on distinctive words only: "SD"/"School District"/"CCSD"
+        # and the district number are shared by half of Illinois.
+        def _words(text: str) -> set[str]:
+            stop = {"school", "district", "community", "consolidated",
+                    "township", "public", "schools", "sd", "ccsd", "chsd",
+                    "thsd", "esd", "usd", "unit", "the", "of", "high"}
+            return {
+                w for w in re.findall(r"[a-z0-9]+", text.lower())
+                if w not in stop and not w.isdigit()
+            }
+
+        ours, theirs = _words(self.district_name), _words(header)
+        if ours and theirs and not (ours & theirs):
+            logger.warning(
+                "[%s] AppliTrack board identifies itself as %r — registry "
+                "name and board name share no distinctive word, so this URL "
+                "may belong to a different district",
+                self.district_name, header,
+            )
+        else:
+            logger.info("[%s] AppliTrack board header: %r",
+                        self.district_name, header)
 
     def _try_default_aspx_fallback(self, base: str) -> list[JobListing]:
         """Try the default.aspx?all=all URL used by newer AppliTrack landing pages.
@@ -444,17 +598,21 @@ class AppliTrackScraper(BaseScraper):
                 continue
             seen_ids.add(job_id)
 
-            title = _HTML_TAG.sub("", raw_title).strip()
+            title = self._clean_text(_HTML_TAG.sub("", raw_title))
             if not title:
                 continue
 
-            listings.append(JobListing(
+            listing = JobListing(
                 district=self.district_name,
                 title=title,
                 url=f"{base_url}default.aspx?AppliTrackJobId={job_id}",
                 location=locations.get(job_id, ""),
                 posted_date=dates.get(job_id, ""),
-            ))
+            )
+            # Keyed on the same JobID the title pattern just captured, so a
+            # salary can only ever reach the posting it was read from.
+            apply_to_listing(listing, salaries.get(job_id))
+            listings.append(listing)
 
         # If title pattern didn't find anything, fall back to applyFor
         if not listings:
@@ -469,26 +627,58 @@ class AppliTrackScraper(BaseScraper):
                 if not title:
                     continue
 
-                listings.append(JobListing(
+                listing = JobListing(
                     district=self.district_name,
                     title=title,
                     url=f"{base_url}default.aspx?AppliTrackJobId={job_code}",
                     location=locations.get(job_code, ""),
                     posted_date=dates.get(job_code, ""),
-                ))
+                )
+                apply_to_listing(listing, salaries.get(job_code))
+                listings.append(listing)
 
         return listings
 
-    def _batch_extract_details(self, html: str) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
+    def _batch_extract_details(
+        self, html: str,
+    ) -> tuple[dict[str, str], dict[str, str], dict[str, SalaryParse]]:
         """Extract all locations, dates and salaries in a single DOM pass.
 
-        Returns (locations, dates, salaries) keyed by job ID string. Salary is
-        returned as the posting's verbatim text; parsing it into numbers is
-        utils.salary's job, and it deliberately refuses to guess.
+        Returns (locations, dates, salaries) keyed by job ID string.
+
+        How Output.asp delimits one posting from the next
+        ------------------------------------------------
+        The response is not an HTML document. It is raw JavaScript, meant to
+        be loaded as `<script src="Output.asp">`, which emits the board
+        through a series of `document.write('…')` calls. Inside those string
+        literals every quote is backslash-escaped, so the `\\'` → `'`
+        normalization the caller applies is not cosmetic: without it every
+        `id` attribute parses as `\\'p2863_\\'` and NOTHING here matches.
+        That is the whole reason this extractor once looked broken.
+
+        Once normalized, each posting is one self-contained element:
+
+            <p  class='noprint' id='p{JobID}_h'>   header ("Openings as of …")
+            <ul class='postingsList' id='p{JobID}_'>
+                <table class='title'>… JobID: {JobID} …</table>
+                <li>Position Type:</li> <li>Date Posted:</li> <li>Location:</li>
+                <span id='DescriptionText{JobID}_'>  full job description
+            </ul>
+
+        So `p{JobID}_` is the per-posting container and the JobID in its id
+        is the same JobID `_TITLE_PATTERN` and `_APPLY_PATTERN` capture —
+        that is the join key. Verified on the live boards for Wheeling 21
+        (20 postings), Niles 219 (33) and Evanston/Skokie 65 (64): every
+        section's text begins with its own title and ends with its own
+        "Email To A Friend / Print Version", with no bleed into the next.
+
+        `DescriptionText{JobID}_` is a tempting narrower anchor, but Niles
+        219 emits it for only 9 of 33 postings, so the `<ul>` is the
+        reliable unit — and it is a strict superset of the description.
         """
         locations: dict[str, str] = {}
         dates: dict[str, str] = {}
-        salaries: dict[str, str] = {}
+        salaries: dict[str, SalaryParse] = {}
 
         soup = BeautifulSoup(html, "lxml")
 
@@ -510,9 +700,11 @@ class AppliTrackScraper(BaseScraper):
             if date:
                 dates[job_id] = date
 
-            salary = _salary_from_section_text(
-                section.get_text(separator="\n", strip=True)
-            )
+            # Salary is read from this section's own markup only. Passing
+            # markup rather than text is deliberate: utils.salary strips the
+            # tags itself and the tag boundaries are what keep a label and
+            # its value adjacent when AppliTrack splits them across spans.
+            salary = _salary_from_section(section.decode())
             if salary:
                 salaries[job_id] = salary
 
@@ -598,8 +790,17 @@ class AppliTrackScraper(BaseScraper):
 
     @staticmethod
     def _clean_text(raw: str) -> str:
-        """Normalize text extracted from HTML."""
-        return raw.strip().replace("&amp;", "&").replace("&nbsp;", " ").strip()
+        """Normalize text extracted from HTML.
+
+        Also removes the `');document.write('` seam, which is JavaScript
+        rather than markup and so survives tag stripping. AppliTrack chunks
+        its output at arbitrary points and the split lands mid-field often
+        enough to reach the report: two Evanston/Skokie 65 titles carried it
+        on 2026-12-06.
+        """
+        text = _JS_WRITE_SEAM.sub(" ", raw)
+        text = text.replace("&amp;", "&").replace("&nbsp;", " ")
+        return " ".join(text.split())
 
     _clean_location = _clean_text
 
