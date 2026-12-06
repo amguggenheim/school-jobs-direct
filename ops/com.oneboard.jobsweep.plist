@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.oneboard.jobsweep</string>
+
+    <!-- The wrapper handles HOME, PATH, network-wait, locking and sleep
+         suppression. See ops/run_jobsweep.sh for why each is necessary. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>/Users/aaronguggenheim/oneboard-app/ops/run_jobsweep.sh</string>
+    </array>
+
+    <!-- 06:30 local time, daily. StartCalendarInterval is deliberate:
+         unlike StartInterval it does not drift, and launchd fires a missed
+         occurrence once the Mac wakes, so a closed lid overnight delivers
+         late rather than not at all. -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key><integer>6</integer>
+        <key>Minute</key><integer>30</integer>
+    </dict>
+
+    <!-- Do not fire on load. Without this, every `launchctl bootstrap`
+         during setup would trigger a full full-registry scrape. -->
+    <key>RunAtLoad</key>
+    <false/>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/aaronguggenheim/oneboard-app</string>
+
+    <!-- launchd's own stderr, separate from the wrapper's dated logs. This
+         is where a failure to even start the wrapper shows up. -->
+    <key>StandardOutPath</key>
+    <string>/Users/aaronguggenheim/oneboard-app/logs/jobsweep/launchd.out</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/aaronguggenheim/oneboard-app/logs/jobsweep/launchd.err</string>
+
+    <!-- A full sweep is minutes, not hours. If it is still alive at 45
+         minutes something is hung; kill it so tomorrow's run is clean. -->
+    <key>ExitTimeOut</key>
+    <integer>2700</integer>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+
+    <!-- Never respawn on exit. This is a cron-shaped job, not a daemon;
+         KeepAlive would turn a crash into a scrape loop against every
+         district's job board. -->
+    <key>KeepAlive</key>
+    <false/>
+</dict>
+</plist>

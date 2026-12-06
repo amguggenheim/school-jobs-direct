@@ -10,7 +10,16 @@ districts:
     city_state: Golden, CO
     url: https://careers.jeffco.k12.co.us/psc/careers/EMPLOYEE/APPLICANT/c/HRS_HRAM_FL.HRS_CG_SEARCH_FL.GBL?FOCUS=Applicant&SiteId=3
     scraper: browser
-    notes: PeopleSoft-based, requires Playwright browser
+    active: false
+    notes: >-
+      PeopleSoft (Playwright). DOWN BY DESIGN, verified live 2026-12-04: the
+      site returns HTTP 403 with a notice that Jeffco's job board is
+      unavailable December 1-15, 2026 while they migrate PeopleSoft ->
+      Workday, effective 2026-12-16. Deactivated so a daily run does not
+      report a silent zero. TODO on/after 2026-12-16: find the new Workday
+      tenant (probe https://<tenant>.wd{1,5}.myworkdayjobs.com/wday/cxs/<tenant>/<site>/jobs;
+      as of 2026-12-04 no jeffco* tenant exists yet), then set
+      scraper: workday, update url, and re-activate. browser
   Cherry Creek School District:
     region: Denver Metro
     city_state: Greenwood Village, CO
@@ -44,9 +53,16 @@ districts:
   Boulder Valley School District:
     region: Denver Metro
     city_state: Boulder, CO
-    url: https://jobs.bvsd.org
+    url: https://css-bouldervalley-prd.inforcloudsuite.com/hcm/Jobs/page/JobsHomePage?csk.showusingxi=true&csk.JobBoard=EXTERNAL&csk.HROrganization=BVSD
     scraper: infor_paradox
-    notes: Infor/Paradox - extract preload state JSON
+    notes: >-
+      Infor CloudSuite HCM "Candidate Experience" (JSON list endpoint, no
+      browser needed). Migrated 2026-12-04 off the old jobs.bvsd.org URL,
+      which now CNAMEs to Finalsite (bvsdorg.finalsite.com), 403s all
+      non-browser clients behind Cloudflare, and redirects to the CMS page
+      www.bvsd.org/careers. This URL is the "External Applicant Career Site"
+      link published on that page. The csk.* query params are required —
+      csk.HROrganization selects the district's board.
   St Vrain Valley Schools:
     region: Northern Colorado
     city_state: Longmont, CO
@@ -155,12 +171,15 @@ districts:
     url: https://www.generalasp.com/D207/onlineapp/
     scraper: applitrack
     notes: Frontline/AppliTrack on generalasp.com (slug D207)
-  Suburban Cook County:
-    region: Chicago Suburbs
-    city_state: Chicago Suburbs, IL
-    url: https://phl.applitrack.com/scook/onlineapp/
-    scraper: applitrack
-    notes: Frontline/AppliTrack consortium (phl.applitrack.com, slug scook)
+  # REMOVED 2026-12-05: "Suburban Cook County" was not a district. It
+  # pointed at a Frontline/AppliTrack *consortium* board
+  # (phl.applitrack.com/scook) shared by many suburban Cook County
+  # employers, so every posting it returned was attributed to a district
+  # that does not exist — including a Saint Ignatius College Prep role,
+  # which is a private school. It did surface real admin jobs (a Building
+  # Principal at Indian Springs SD 109, a Director of Special Education),
+  # but those belong to identifiable districts; the aggregate was a crutch
+  # for missing coverage, not coverage. Add those districts individually.
   Adams County 14:
     region: Denver Metro
     city_state: Commerce City, CO
@@ -379,3 +398,174 @@ districts:
     scraper: generic_html
     notes: TalentEd — no scraper adapter exists yet
     active: false
+
+  # --- Illinois K-8 / middle school feeder districts -------------------
+  # Added 2026-12-05. Illinois uses dual districts (separate K-8 and high
+  # school districts), so the nine Chicago-area HSD entries above could
+  # never surface a middle school assistant principal posting on their
+  # own. Each entry below was verified live via fetch_listings() before
+  # being added; the count in each note is observed, not estimated.
+  # No charter schools or networks, per instruction.
+  "Aptakisic-Tripp CCSD 102":
+    region: "Chicago Suburbs"
+    city_state: "Buffalo Grove, IL"
+    url: "https://www.applitrack.com/d102/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'd102'). Feeds Stevenson HSD 125. Verified 2026-12-05: 12 postings in 8.0s."
+  "Arlington Heights SD 25":
+    region: "Chicago Suburbs"
+    city_state: "Arlington Heights, IL"
+    url: "https://www.applitrack.com/d25/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'd25'). Feeds Township HSD 214. Verified 2026-12-05: 19 postings in 8.8s."
+  "Avoca SD 37":
+    region: "Chicago Suburbs"
+    city_state: "Wilmette, IL"
+    url: "https://www.applitrack.com/avoca/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'avoca'). Feeds New Trier HSD 203. Verified 2026-12-05: 5 postings in 8.4s."
+  "Des Plaines CCSD 62":
+    region: "Chicago Suburbs"
+    city_state: "Des Plaines, IL"
+    url: "https://www.applitrack.com/d62/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'd62'). Feeds Maine Township HSD 207. Verified 2026-12-05: 12 postings in 4.2s."
+  "East Maine SD 63":
+    region: "Chicago Suburbs"
+    city_state: "Des Plaines, IL"
+    url: "https://www.applitrack.com/d63/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'd63'). Feeds Maine Township HSD 207. Verified 2026-12-05: 12 postings in 8.5s."
+  "Hawthorn CCSD 73":
+    region: "Chicago Suburbs"
+    city_state: "Vernon Hills, IL"
+    url: "https://www.applitrack.com/d73/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'd73'). Feeds Community HSD 128. Verified 2026-12-05: 5 postings in 7.8s."
+  "Lincolnwood SD 74":
+    region: "Chicago Suburbs"
+    city_state: "Lincolnwood, IL"
+    url: "https://www.applitrack.com/d74/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'd74'). Feeds Niles Township HSD 219. Verified 2026-12-05: 2 postings in 8.5s."
+  "Mount Prospect SD 57":
+    region: "Chicago Suburbs"
+    city_state: "Mount Prospect, IL"
+    url: "https://www.applitrack.com/d57/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'd57'). Feeds Township HSD 214. Verified 2026-12-05: 7 postings in 7.5s."
+  "Niles SD 71":
+    region: "Chicago Suburbs"
+    city_state: "Niles, IL"
+    url: "https://www.applitrack.com/niles71/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'niles71'). Feeds Niles Township HSD 219. Verified 2026-12-05: 4 postings in 7.4s."
+  "North Shore SD 112":
+    region: "Chicago Suburbs"
+    city_state: "Highland Park, IL"
+    url: "https://www.applitrack.com/nssd112/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'nssd112'). Feeds Township HSD 113. Verified 2026-12-05: 11 postings in 8.4s."
+  "Northbrook/Glenview SD 30":
+    region: "Chicago Suburbs"
+    city_state: "Northbrook, IL"
+    url: "https://www.applitrack.com/d30/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'd30'). Feeds Glenbrook HSD 225. Verified 2026-12-05: 7 postings in 8.2s."
+  "Park Ridge-Niles SD 64":
+    region: "Chicago Suburbs"
+    city_state: "Park Ridge, IL"
+    url: "https://www.applitrack.com/d64/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'd64'). Feeds Maine Township HSD 207. Verified 2026-12-05: 19 postings in 7.5s. Admin/leadership match at verification: Assistant Superintendent for Human Resources."
+  "Prospect Heights SD 23":
+    region: "Chicago Suburbs"
+    city_state: "Prospect Heights, IL"
+    url: "https://www.applitrack.com/d23/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'd23'). Feeds Township HSD 214. Verified 2026-12-05: 7 postings in 8.1s."
+  "Skokie SD 68":
+    region: "Chicago Suburbs"
+    city_state: "Skokie, IL"
+    url: "https://www.applitrack.com/d68/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'd68'). Feeds Niles Township HSD 219. Verified 2026-12-05: 12 postings in 8.3s."
+  "Skokie/Morton Grove SD 69":
+    region: "Chicago Suburbs"
+    city_state: "Skokie, IL"
+    url: "https://www.applitrack.com/d69/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'd69'). Feeds Niles Township HSD 219. Verified 2026-12-05: 18 postings in 8.4s."
+  "Wheeling CCSD 21":
+    region: "Chicago Suburbs"
+    city_state: "Wheeling, IL"
+    url: "https://www.applitrack.com/d21/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'd21'). Feeds Township HSD 214. Verified 2026-12-05: 20 postings in 7.8s. Admin/leadership match at verification: Principal - Elementary School."
+  "Winnetka SD 36":
+    region: "Chicago Suburbs"
+    city_state: "Winnetka, IL"
+    url: "https://www.applitrack.com/winnetka36/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack (slug 'winnetka36'). Feeds New Trier HSD 203. Verified 2026-12-05: 16 postings in 8.6s."
+
+  # --- North Shore K-8 feeders, round 2 (2026-12-05) -------------------
+  # Found by rendering each district's own careers page in a real browser
+  # (scripts/find_district_ats.py). Slug guessing could never have found
+  # these: d34, D39, d65, DPS109Jobs and the bare number 1542 follow no
+  # pattern. Grade spans are from the NCES Common Core of Data directory,
+  # so 'serves grade 8' is verified rather than assumed.
+  "Glenview CCSD 34":
+    region: "Chicago Suburbs"
+    city_state: "Glenview, IL"
+    url: "https://www.applitrack.com/d34/onlineapp/"
+    scraper: "applitrack"
+    notes: "applitrack (slug from rendered careers page). Feeds Glenbrook HSD 225. CCD grade span PK-8; serves grade 8: yes. Verified live 2026-12-05 via browser."
+  "Wilmette SD 39":
+    region: "Chicago Suburbs"
+    city_state: "Wilmette, IL"
+    url: "https://www.applitrack.com/D39/onlineapp/"
+    scraper: "applitrack"
+    notes: "applitrack (slug from rendered careers page). Feeds New Trier HSD 203. CCD grade span PK-8; serves grade 8: yes. Verified live 2026-12-05: 14 postings."
+  "Evanston/Skokie CCSD 65":
+    region: "Chicago Suburbs"
+    city_state: "Evanston, IL"
+    url: "https://www.applitrack.com/d65/onlineapp/"
+    scraper: "applitrack"
+    notes: "applitrack (slug from rendered careers page). Feeds Evanston Township HSD 202. CCD grade span PK-8; serves grade 8: yes. Verified live 2026-12-05: 64 postings."
+  "Community Consolidated SD 59":
+    region: "Chicago Suburbs"
+    city_state: "Elk Grove Village, IL"
+    url: "https://www.applitrack.com/ccsd59/onlineapp/"
+    scraper: "applitrack"
+    notes: "applitrack (slug from rendered careers page). Feeds Township HSD 214. CCD grade span PK-8; serves grade 8: yes. Verified live 2026-12-05: 5 postings."
+  "Kildeer Countryside CCSD 96":
+    region: "Chicago Suburbs"
+    city_state: "Buffalo Grove, IL"
+    url: "https://www.applitrack.com/D96/onlineapp/"
+    scraper: "applitrack"
+    notes: "applitrack (slug from rendered careers page). Feeds Stevenson HSD 125. CCD grade span PK-8; serves grade 8: yes. Verified live 2026-12-05: 10 postings."
+  "River Trails SD 26":
+    region: "Chicago Suburbs"
+    city_state: "Mount Prospect, IL"
+    url: "https://www.applitrack.com/rtsd26/onlineapp/"
+    scraper: "applitrack"
+    notes: "applitrack (slug from rendered careers page). Feeds Township HSD 214. CCD grade span PK-8; serves grade 8: yes. Verified live 2026-12-05: 5 postings."
+  "Lincolnshire-Prairieview SD 103":
+    region: "Chicago Suburbs"
+    city_state: "Lincolnshire, IL"
+    url: "https://www.applitrack.com/district103/onlineapp/"
+    scraper: "applitrack"
+    notes: "applitrack (slug from rendered careers page). Feeds Stevenson HSD 125. CCD grade span PK-8; serves grade 8: yes. Verified live 2026-12-05: 18 postings."
+  "Deerfield SD 109":
+    region: "Chicago Suburbs"
+    city_state: "Deerfield, IL"
+    url: "https://jobs.redroverk12.com/org/DPS109Jobs"
+    scraper: "redrover"
+    notes: "redrover (slug from rendered careers page). Feeds Township HSD 113. CCD grade span PK-8; serves grade 8: yes. Verified live 2026-12-05: 5 postings."
+  "Sunset Ridge SD 29":
+    region: "Chicago Suburbs"
+    city_state: "Northfield, IL"
+    url: "https://jobs.redroverk12.com/org/1542"
+    scraper: "redrover"
+    notes: "redrover (slug from rendered careers page). Feeds New Trier HSD 203. CCD grade span PK-8; serves grade 8: yes. Verified live 2026-12-05: 4 postings."

@@ -65,6 +65,9 @@ class AppliTrackScraper(BaseScraper):
     def fetch_listings(self) -> list[JobListing]:
         base = self.applitrack_url.rstrip("/") + "/"
         blocked = False
+        # Set when the Output.asp fetch raises a transport/server error, so a
+        # server outage can never be reported as an empty job board.
+        fetch_error: str | None = None
 
         # ── Probe 1: Try SPA JSON API first (fast, clean data) ────────
         # Newer AppliTrack sites serve a React SPA backed by a REST API.
@@ -95,6 +98,15 @@ class AppliTrackScraper(BaseScraper):
                 blocked = True
             except Exception as e:
                 logger.error(f"[{self.district_name}] Failed to load Output.asp: {e}")
+                # Remember that the *transport* failed, not just that the page
+                # had no postings. Without this the two are indistinguishable
+                # downstream and a 500 is reported as "scraped fine, found
+                # nothing" — which is what happened to Sheridan School
+                # District on 2026-12-05 (four 500s, reported as a quiet
+                # board, run marked clean). AppliTrack serves 34 of the 50
+                # districts we sweep, so this is the highest-value place in
+                # the project to refuse to guess.
+                fetch_error = str(e)[:200]
 
         has_markers = "VacanciesAreOnThisPage" in html or "applyFor" in html
 
@@ -124,6 +136,26 @@ class AppliTrackScraper(BaseScraper):
                     "[%s] Output.asp response missing expected markers (%d bytes) "
                     "and all fallbacks failed — page may have changed format",
                     self.district_name, len(html),
+                )
+            # A transport or server failure is NOT an empty board. Raising here
+            # is what makes the digest say "this district failed" instead of
+            # "this district has no openings" — the distinction the whole tool
+            # depends on. Per the cross-scraper hardening contract in
+            # CLAUDE.md: content-marker sniff on empty parse, raise rather
+            # than return [].
+            if fetch_error:
+                raise ScraperBlocked(
+                    f"{self.district_name}: AppliTrack fetch failed and every "
+                    f"fallback failed ({fetch_error}) — refusing to report this "
+                    f"as an empty board",
+                    status_code=503,
+                )
+            if not html:
+                raise ScraperBlocked(
+                    f"{self.district_name}: AppliTrack returned no usable page "
+                    f"body and every fallback failed — refusing to report this "
+                    f"as an empty board",
+                    status_code=503,
                 )
             return []
 

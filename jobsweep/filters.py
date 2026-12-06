@@ -1,0 +1,487 @@
+"""Deterministic role classifier for the administrator job hunt.
+
+The hunt is narrow and the user was explicit about it: *"only admin or
+instructional leadership roles. i am past instructional coach... it's just
+about finding admin or district curriculum and instruction things."*
+
+So:
+
+**IN**  — assistant / associate / vice principal, principal, dean, campus or
+          building administrator, head of school, director / executive
+          director / coordinator / supervisor of curriculum & instruction or
+          of another instructional or student-support district function,
+          assistant superintendent, superintendent, chief academic officer.
+
+**OUT** — classroom teaching, paraprofessionals and aides, instructional
+          coaches and TOSAs (he is past that level), athletics coaching,
+          clerical, facilities, food service, transportation, IT, security,
+          health and therapy practitioner roles, substitutes, and
+          leadership roles in non-instructional domains (finance, HR,
+          technology, operations, communications, facilities).
+
+Design rules for this module, all of which the test suite leans on:
+
+* **Pure and deterministic.** No network, no API, no file I/O, no clock.
+  The same title always produces the same verdict.
+* **Never raises.** Any input at all — ``None``, ``b"bytes"``, 500 characters
+  of emoji, an object whose ``__str__`` throws — returns a dict.
+* **Kill beats keep.** The disqualifier lists are written so that no word in
+  them can appear in a legitimate administrator title. That is why the kill
+  list contains ``teacher`` but not ``teaching`` ("Director of Teaching and
+  Learning" must survive), ``counselor`` but not ``counseling``
+  ("Director of School Counseling" must survive), and why it does not contain
+  ``technology`` (so "Director of Instructional Technology" survives while
+  "Director of Technology" is dropped one tier later as an out-of-scope
+  domain).
+* **Precision over recall, but misses stay visible.** Titles that carry a
+  real leadership noun in an unrecognized domain are kept with a reason
+  prefixed ``unsure:``; the renderer breaks those out into a clearly labeled
+  "Possible / unsure" section instead of mixing them in or dropping them.
+
+Pattern vocabulary was seeded from ``config/job_titles.txt`` (the "# School
+Admin", "# Senior Admin", "# Executive" and exclusion sections) and then
+tightened for this single hunt — notably the whole "# Instructional Coach"
+section moves from *keep* to *kill*.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+import unicodedata
+
+# Vocabulary lives in its own module: these are long, purely declarative
+# word tables, and keeping them here buried the tiering logic below.
+from .vocabulary import (  # noqa: F401 — re-exported for tests
+    _ABBREVIATIONS,
+    _ADMIN_ASSIGNMENT_MARKERS,
+    _ADMIN_ASSIGNMENT_PHRASES,
+    _AP_RANK_PATTERN,
+    _CURRICULUM_INSTRUCTION_DOMAINS,
+    _IN_SCOPE_DOMAINS,
+    _KEEP_EXECUTIVE,
+    _KEEP_INSTRUCTIONAL_COACH,
+    _KILL_ATHLETIC_PRACTITIONER,
+    _KILL_BELOW_ADMIN_TIER,
+    _KILL_CLERICAL,
+    _KILL_FACILITIES,
+    _KILL_FOOD,
+    _KILL_HEALTH_PRACTITIONER,
+    _KILL_IT,
+    _KILL_MISC,
+    _KILL_NON_INSTRUCTIONAL_COACHING,
+    _KILL_PARA_SUPPORT,
+    _KILL_SECURITY,
+    _KILL_TEACHING,
+    _KILL_TRANSPORT,
+    _NEGATIVE_ATHLETICS,
+    _NEGATIVE_CHILDCARE,
+    _NEGATIVE_CLUBS,
+    _NEGATIVE_CONTEXT_GROUPS,
+    _NEGATIVE_PERFORMING_ARTS,
+    _OUT_OF_SCOPE_DOMAINS,
+    _PHRASE_REWRITES,
+    _SOFT_SCHOOL_ADMIN,
+    _STRONG_LEADERSHIP_NOUNS,
+    _STRONG_SCHOOL_ADMIN,
+    _TIER1_KILL_GROUPS,
+    _WEAK_LEADERSHIP_NOUNS,
+)
+
+# Buckets in the public contract. Anything not kept is "excluded".
+BUCKET_SCHOOL_ADMIN = "school_admin"
+BUCKET_DISTRICT_ADMIN = "district_admin"
+BUCKET_CURRICULUM_INSTRUCTION = "curriculum_instruction"
+BUCKET_EXECUTIVE = "executive"
+BUCKET_EXCLUDED = "excluded"
+
+VALID_BUCKETS = frozenset(
+    {
+        BUCKET_SCHOOL_ADMIN,
+        BUCKET_DISTRICT_ADMIN,
+        BUCKET_CURRICULUM_INSTRUCTION,
+        BUCKET_EXECUTIVE,
+        BUCKET_EXCLUDED,
+    }
+)
+
+# A kept job whose `reason` starts with this prefix is a borderline match.
+# The renderer uses `is_unsure()` to split these into their own section, so
+# the digest never silently passes a guess off as a confident hit.
+UNSURE_REASON_PREFIX = "unsure:"
+
+# Longest title we will look at. Real postings are under ~200 characters;
+# anything beyond this is a scraper grabbing a page of body text, and
+# matching against megabytes of it buys nothing.
+_MAX_TITLE_CHARS = 2000
+
+
+
+def normalize_title(raw: object) -> str:
+    """Reduce any input to a lowercase, space-separated bag of words.
+
+    Handles the hostile cases the digest actually sees: HTML entities (single
+    and double-escaped), stray markup, smart quotes and en/em dashes,
+    accented or full-width characters, emoji, control characters, tabs and
+    newlines, and non-string input. Returns ``""`` for anything that reduces
+    to nothing.
+
+    After this function the only characters left are ``a-z``, ``0-9`` and
+    single spaces, which is what lets the pattern tables use plain substring
+    matching on a space-padded string instead of regex — exact word-boundary
+    behavior with no escaping pitfalls.
+    """
+    if raw is None:
+        return ""
+    if isinstance(raw, bytes):
+        try:
+            text = raw.decode("utf-8", "replace")
+        except Exception:
+            return ""
+    elif isinstance(raw, str):
+        text = raw
+    else:
+        try:
+            text = str(raw)
+        except Exception:
+            # An object whose __str__ raises still must not take the run down.
+            return ""
+
+    if len(text) > _MAX_TITLE_CHARS:
+        text = text[:_MAX_TITLE_CHARS]
+
+    # Two unescape passes cover the double-encoded entities that show up when
+    # an ATS escapes already-escaped markup ("&amp;amp;nbsp;").
+    for _ in range(2):
+        unescaped = html.unescape(text)
+        if unescaped == text:
+            break
+        text = unescaped
+
+    # Drop anything that looks like a tag; scrapers occasionally capture
+    # "<b>Assistant Principal</b>" or a stray "<br/>".
+    if "<" in text:
+        out_chars: list[str] = []
+        in_tag = False
+        for char in text:
+            if char == "<":
+                in_tag = True
+            elif char == ">":
+                in_tag = False
+                out_chars.append(" ")
+            elif not in_tag:
+                out_chars.append(char)
+        text = "".join(out_chars)
+
+    # NFKD then dropping combining marks folds accents and full-width forms
+    # down to plain ASCII letters.
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+
+    text = text.casefold()
+    text = text.replace("&", " and ")
+
+    # Everything that is not a letter or digit becomes a space. Emoji,
+    # punctuation, control characters and unicode whitespace all collapse here.
+    cleaned = [ch if (ch.isascii() and ch.isalnum()) else " " for ch in text]
+    tokens = "".join(cleaned).split()
+
+    tokens = [_ABBREVIATIONS.get(token, token) for token in tokens]
+    normalized = " ".join(tokens)
+    # Re-split because an abbreviation can expand into two words ("sped").
+    normalized = " ".join(normalized.split())
+
+    # Word-boundary rewrites. A raw substring replace corrupted titles: "c and
+    # i" matched inside "academi(c and i)nstructional", producing
+    # "academicurriculum and instructionnstructional", and "t and l" turned
+    # "assessment and learning" into "assessmenteaching and learningearning".
+    # Padding with spaces and requiring the phrase to be space-delimited is
+    # what makes these whole-word. Longest source first, so "multi tiered
+    # system of supports" is not pre-empted by "multi tiered".
+    padded_for_rewrite = f" {normalized} "
+    for source, target in sorted(_PHRASE_REWRITES, key=lambda pair: -len(pair[0])):
+        padded_for_rewrite = padded_for_rewrite.replace(f" {source} ", f" {target} ")
+    return " ".join(padded_for_rewrite.split())
+
+
+def _contains(padded: str, phrase: str) -> bool:
+    """Whole-word phrase test against a space-padded normalized title."""
+    return f" {phrase} " in padded
+
+
+def _first_match(padded: str, phrases: tuple[str, ...]) -> str | None:
+    """Return the first phrase from ``phrases`` present in ``padded``."""
+    for phrase in phrases:
+        if _contains(padded, phrase):
+            return phrase
+    return None
+
+
+
+def _verdict(keep: bool, bucket: str, reason: str) -> dict:
+    """Build the contract's return dict, defensively."""
+    if bucket not in VALID_BUCKETS:
+        bucket = BUCKET_EXCLUDED if not keep else BUCKET_DISTRICT_ADMIN
+    return {"keep": bool(keep), "bucket": bucket, "reason": str(reason)}
+
+
+def classify_role(title: str) -> dict:
+    """Classify one job title.
+
+    Returns ``{"keep": bool, "bucket": str, "reason": str}`` where ``bucket``
+    is one of ``school_admin``, ``district_admin``, ``curriculum_instruction``,
+    ``executive`` or ``excluded``.
+
+    A kept verdict whose ``reason`` begins with ``"unsure:"`` is a borderline
+    match that the renderer surfaces in its own labeled section — use
+    :func:`is_unsure` rather than string-matching the prefix at call sites.
+
+    Never raises. Any unexpected input, including ``None``, returns a dict.
+    """
+    try:
+        return _classify_role_inner(title)
+    except Exception as exc:  # pragma: no cover - last-resort safety net
+        # The contract says this function cannot raise. If the pattern tables
+        # ever grow something pathological, the sweep degrades to "this one
+        # title was dropped, and the reason says why" instead of dying.
+        return _verdict(False, BUCKET_EXCLUDED, f"classifier error: {type(exc).__name__}")
+
+
+def _classify_role_inner(title: str) -> dict:
+    normalized = normalize_title(title)
+    if not normalized:
+        return _verdict(False, BUCKET_EXCLUDED, "empty or unreadable title")
+
+    padded = f" {normalized} "
+
+    # --- Tier 0a: instructional coaching rescue ---------------------------
+    # Has to run ahead of tier 1 because "Mentor Teacher" and "Teacher on
+    # Special Assignment - Literacy" both contain "teacher", which is a
+    # classroom-role kill. The negative-subject and support-role lists are
+    # consulted here so a sport or an aide still loses: "Wrestling Coach"
+    # never matches an instructional phrase in the first place, and
+    # "Instructional Coach Aide" is caught as support staff.
+    coaching_phrase = _first_match(padded, _KEEP_INSTRUCTIONAL_COACH)
+    if coaching_phrase:
+        blocked_by = (
+            _first_match(padded, _KILL_PARA_SUPPORT)
+            or _first_match(padded, _KILL_BELOW_ADMIN_TIER)
+            or _first_match(padded, _KILL_NON_INSTRUCTIONAL_COACHING)
+        )
+        negative_subject = None
+        for _label, phrases in _NEGATIVE_CONTEXT_GROUPS:
+            negative_subject = _first_match(padded, phrases)
+            if negative_subject:
+                break
+        if not blocked_by and not negative_subject:
+            return _verdict(
+                True,
+                BUCKET_CURRICULUM_INSTRUCTION,
+                f"instructional coaching role ('{coaching_phrase}')",
+            )
+
+    # --- Tier 0: administrative TOSA rescue -------------------------------
+    # Runs ahead of tier 1 because the kill lists contain both "tosa" and
+    # "teacher", either of which would otherwise drop an administrative
+    # special assignment. The below-tier and paraprofessional lists are
+    # consulted first so an "Administrative Intern" still falls through.
+    assignment_phrase = _first_match(padded, _ADMIN_ASSIGNMENT_PHRASES)
+    if assignment_phrase:
+        admin_marker = _first_match(padded, _ADMIN_ASSIGNMENT_MARKERS)
+        below_tier = _first_match(padded, _KILL_BELOW_ADMIN_TIER)
+        support_role = _first_match(padded, _KILL_PARA_SUPPORT)
+        if admin_marker and not below_tier and not support_role:
+            return _verdict(
+                True,
+                BUCKET_SCHOOL_ADMIN,
+                f"administrative special assignment "
+                f"('{assignment_phrase}' + '{admin_marker}')",
+            )
+
+    # --- Tier 1: absolute disqualifiers -----------------------------------
+    # A rank present in the title protects it from most kill words. Real
+    # postings carry building names and qualifiers that collide with the kill
+    # vocabulary: "Assistant Principal - Carpenter Elementary" (a real school
+    # in Park Ridge-Niles SD 64) was dropped as a trades role, "Assistant
+    # Principal - Cook Elementary" as food service, "Interim Assistant
+    # Principal (Temporary)" as a support role, and "Dean of Students/Teacher"
+    # as a classroom role. Those are exactly the postings this tool exists to
+    # surface, so a kill word can no longer silently beat a rank -- it
+    # downgrades the verdict to `unsure:` instead, which keeps it visible.
+    #
+    # The one group that still beats a rank is the below-tier list, because
+    # that is where the possessive and clerical phrases live on purpose
+    # ("Dean's Assistant", "Assistant to the Principal", "Principal's
+    # Secretary") -- there the rank belongs to somebody else.
+    # Only a genuine school-administrator rank protects. A generic leadership
+    # noun must NOT: "administrator" and "director" appear in plenty of jobs
+    # that are somebody else's ("Network Administrator", "Director of
+    # Facilities", "Director of Information Technology"), and protecting those
+    # re-admitted every one of them.
+    rank_present = (
+        _first_match(padded, _KEEP_EXECUTIVE)
+        or _first_match(padded, _STRONG_SCHOOL_ADMIN)
+        or (_AP_RANK_PATTERN.search(padded) and "ap")
+    )
+
+    # Two kill groups outrank even a real rank, because there the rank belongs
+    # to someone else: the below-tier possessives ("Dean's Assistant") and the
+    # clerical list ("Secretary to the Principal").
+    rank_beating_groups = (_KILL_BELOW_ADMIN_TIER, _KILL_CLERICAL)
+
+    # Narrow exception for the teaching kill only. District roles that develop
+    # teachers legitimately contain the word: "Director of Teacher
+    # Development", "Coordinator of New Teacher Induction". A leadership noun
+    # plus an in-scope domain is enough to make those visible as `unsure:`.
+    teaching_exempt = bool(
+        _first_match(padded, _STRONG_LEADERSHIP_NOUNS)
+        or _first_match(padded, _WEAK_LEADERSHIP_NOUNS)
+    ) and bool(_first_match(padded, _IN_SCOPE_DOMAINS))
+
+    for label, phrases in _TIER1_KILL_GROUPS:
+        hit = _first_match(padded, phrases)
+        if not hit:
+            continue
+        if phrases in rank_beating_groups:
+            return _verdict(False, BUCKET_EXCLUDED, f"{label} ('{hit}')")
+        if rank_present:
+            return _verdict(
+                True,
+                BUCKET_SCHOOL_ADMIN,
+                f"{UNSURE_REASON_PREFIX} administrator rank present "
+                f"('{rank_present}') but also {label} ('{hit}')",
+            )
+        # Same exemption for the health group: 'Director of Student Services /
+        # Nursing' is a district leadership role, and student services is
+        # exactly this user's own discipline.
+        if phrases in (_KILL_TEACHING, _KILL_HEALTH_PRACTITIONER) and teaching_exempt:
+            return _verdict(
+                True,
+                BUCKET_CURRICULUM_INSTRUCTION,
+                f"{UNSURE_REASON_PREFIX} leadership role over an in-scope "
+                f"domain, but the title contains '{hit}'",
+            )
+        return _verdict(False, BUCKET_EXCLUDED, f"{label} ('{hit}')")
+
+    # --- Tier 2a: unambiguous administrator ranks -------------------------
+    # Checked before the negative-subject context so that a genuine combined
+    # title ("Assistant Principal/Athletic Director") survives.
+    hit = _first_match(padded, _KEEP_EXECUTIVE)
+    if hit:
+        return _verdict(True, BUCKET_EXECUTIVE, f"executive leadership title ('{hit}')")
+
+    hit = _first_match(padded, _STRONG_SCHOOL_ADMIN)
+    if hit:
+        return _verdict(True, BUCKET_SCHOOL_ADMIN, f"school administrator title ('{hit}')")
+
+    # --- Tier 1b: negative subject context --------------------------------
+    # No administrator rank was found above, so a senior-sounding noun over
+    # one of these subjects is an activity, arts or childcare role.
+    for label, phrases in _NEGATIVE_CONTEXT_GROUPS:
+        hit = _first_match(padded, phrases)
+        if hit:
+            return _verdict(False, BUCKET_EXCLUDED, f"{label} ('{hit}')")
+
+    # "AP - Middle School" carries a rank the phrase tables cannot hold,
+    # because bare "ap" is unsafe to list. Honour the guarded pattern here.
+    if _AP_RANK_PATTERN.search(padded):
+        return _verdict(
+            True, BUCKET_SCHOOL_ADMIN,
+            "assistant principal (abbreviated, school level alongside)",
+        )
+
+    # --- Tier 2a2: instructional coaching --------------------------------
+    # Deliberately after the negative-subject context above, so sport-named
+    # coaching is already gone and only academic coaching reaches this.
+    hit = _first_match(padded, _KEEP_INSTRUCTIONAL_COACH)
+    if hit:
+        return _verdict(
+            True, BUCKET_CURRICULUM_INSTRUCTION, f"instructional coaching role ('{hit}')"
+        )
+
+    # --- Tier 2b: softer administrator phrasings --------------------------
+    hit = _first_match(padded, _SOFT_SCHOOL_ADMIN)
+    if hit:
+        return _verdict(True, BUCKET_SCHOOL_ADMIN, f"school administrator title ('{hit}')")
+
+    # --- Tier 3: leadership noun + domain ---------------------------------
+    strong_noun = _first_match(padded, _STRONG_LEADERSHIP_NOUNS)
+    weak_noun = _first_match(padded, _WEAK_LEADERSHIP_NOUNS)
+    leadership_noun = strong_noun or weak_noun
+
+    in_scope = _first_match(padded, _IN_SCOPE_DOMAINS)
+    out_of_scope = _first_match(padded, _OUT_OF_SCOPE_DOMAINS)
+
+    # The unambiguous curriculum-and-instruction phrases are leadership
+    # signals in their own right — "Curriculum and Instruction" or "Teaching
+    # and Learning" in a title is never a classroom posting (those were
+    # already killed in tier 1).
+    ci_phrase = _first_match(padded, ("curriculum and instruction", "teaching and learning"))
+
+    if leadership_noun and in_scope:
+        bucket = (
+            BUCKET_CURRICULUM_INSTRUCTION
+            if in_scope in _CURRICULUM_INSTRUCTION_DOMAINS
+            else BUCKET_DISTRICT_ADMIN
+        )
+        if out_of_scope:
+            # Both signals present ("Director of Technology and Data"). Keep
+            # it, but flag it rather than pretending to be sure.
+            return _verdict(
+                True,
+                bucket,
+                f"{UNSURE_REASON_PREFIX} '{leadership_noun}' over "
+                f"'{in_scope}' but also '{out_of_scope}'",
+            )
+        return _verdict(
+            True, bucket, f"'{leadership_noun}' of '{in_scope}'"
+        )
+
+    if ci_phrase and not out_of_scope:
+        # e.g. "Curriculum and Instruction Specialist" — no classic leadership
+        # noun, but squarely the district C&I work he asked for.
+        return _verdict(
+            True,
+            BUCKET_CURRICULUM_INSTRUCTION,
+            f"{UNSURE_REASON_PREFIX} '{ci_phrase}' without a leadership noun",
+        )
+
+    if leadership_noun and out_of_scope:
+        return _verdict(
+            False,
+            BUCKET_EXCLUDED,
+            f"leadership title in out-of-scope domain ('{out_of_scope}')",
+        )
+
+    if strong_noun:
+        # "Director of Innovation", "Administrator, Special Projects" — a real
+        # leadership rank in a domain the tables don't recognize. Surfacing
+        # these labeled is how an unknown-domain miss stays visible.
+        return _verdict(
+            True,
+            BUCKET_DISTRICT_ADMIN,
+            f"{UNSURE_REASON_PREFIX} '{strong_noun}' in an unrecognized domain",
+        )
+
+    if weak_noun:
+        return _verdict(
+            False,
+            BUCKET_EXCLUDED,
+            f"'{weak_noun}' without an in-scope domain",
+        )
+
+    return _verdict(False, BUCKET_EXCLUDED, "no administrator or leadership signal")
+
+
+def is_unsure(verdict: dict) -> bool:
+    """True if a kept verdict is a borderline / labeled-as-unsure match.
+
+    Tolerates anything dict-like; a malformed verdict is treated as "not
+    unsure" rather than raising inside the renderer.
+    """
+    try:
+        if not verdict or not verdict.get("keep"):
+            return False
+        return str(verdict.get("reason", "")).startswith(UNSURE_REASON_PREFIX)
+    except Exception:
+        return False

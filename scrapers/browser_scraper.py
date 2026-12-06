@@ -52,7 +52,33 @@ _ERROR_MARKERS = frozenset({
     "the page cannot be displayed",
     "internal server error",
     "this site can",  # "this site can't be reached"
+    # Planned-outage / ATS-migration notices. Districts replace the whole
+    # career site with a short static notice during a cutover, served with
+    # a 403 and no PeopleSoft markup at all. Verified live against Jeffco
+    # 2026-12-04: "Jeffco's Job Board will not be available from December
+    # 1-15, 2026 ... switching from PeopleSoft to Workday effective
+    # December 16, 2026". Without these markers the scraper burned ~450s
+    # (3 attempts x navigation retries x a 60s AJAX poll) before giving up.
+    "will not be available",
+    "job board is not available",
+    "in the process of switching",
+    "is migrating to",
+    "no longer accepting applications through",
 })
+
+# A planned-outage notice is a short static page. If a response is larger
+# than this it is almost certainly a real career site that merely happens
+# to contain one of the phrases above, so the marker check is skipped.
+_OUTAGE_NOTICE_MAX_BYTES = 16 * 1024
+
+
+class PeopleSoftUnavailable(Exception):
+    """The career site answered, but with an outage / migration notice.
+
+    Distinct from a parse failure: retrying will not help, and neither will
+    a browser, so the scraper stops immediately instead of spending minutes
+    polling a page that will never contain jobs.
+    """
 
 
 class BrowserScraper(BaseScraper):
@@ -76,6 +102,18 @@ class BrowserScraper(BaseScraper):
 
         config = PEOPLESOFT_CONFIGS.get(self.district_name, {})
         jobs_url = config.get("jobs_url", self.base_url)
+
+        # Cheap pre-flight: one plain HTTP GET, ~1s, before paying for
+        # Chromium. Catches planned outages and ATS cutovers, where the site
+        # serves a short static notice that no amount of browser automation
+        # will turn into job rows.
+        notice = self._preflight_outage_notice(jobs_url)
+        if notice:
+            raise ScraperBlocked(
+                f"{self.district_name} career site is serving an outage/migration "
+                f"notice, not a job board: {notice}",
+                status_code=503,
+            )
 
         listings = []
         shared = self._get_browser()
@@ -106,11 +144,52 @@ class BrowserScraper(BaseScraper):
         logger.info(f"[{self.district_name}] Found {len(listings)} listings")
         return listings
 
+    def _preflight_outage_notice(self, jobs_url: str) -> str | None:
+        """Return the outage-notice text if the site is serving one, else None.
+
+        Deliberately uses ``self.session`` directly rather than ``_get``:
+        these notices ship with a 4xx status, and ``_get`` would raise on the
+        status before the body could be inspected, losing the explanation.
+
+        Conservative by design — a network error, a large page, or anything
+        without a known notice phrase returns None so the normal browser
+        path still runs. This can only ever make the scraper fail *faster*,
+        never fail where it would otherwise have succeeded.
+        """
+        try:
+            resp = self.session.get(jobs_url, timeout=min(self.timeout, 20), allow_redirects=True)
+        except Exception as exc:
+            logger.debug("[%s] Outage pre-flight could not connect: %s", self.district_name, exc)
+            return None
+
+        body = resp.text or ""
+        if len(body) > _OUTAGE_NOTICE_MAX_BYTES:
+            return None
+        # A page that contains real PeopleSoft markup is a job board having a
+        # bad day, not a decommissioned site — let the browser path judge it.
+        if any(marker in body for marker in _CONTENT_MARKERS):
+            return None
+
+        lowered = body.lower()
+        for marker in _ERROR_MARKERS:
+            if marker in lowered:
+                import re as _re
+                text = _re.sub(r"<[^>]+>", " ", body)
+                text = " ".join(text.split())
+                logger.error(
+                    "[%s] Outage pre-flight matched %r (HTTP %s) — skipping browser scrape",
+                    self.district_name, marker, resp.status_code,
+                )
+                return text[:400]
+        return None
+
     def _scrape_with_browser(self, browser, jobs_url: str) -> list[JobListing]:
         """Run the PeopleSoft scraping logic using an existing browser instance.
 
         PeopleSoft is flaky — retries up to 3 times with fresh contexts.
         Each attempt gets a clean session (new cookies, no stale state).
+        A ``PeopleSoftUnavailable`` short-circuits the retries: an outage
+        page is not flakiness, and two more attempts just burn ~5 minutes.
         """
         saw_content_markers = False
         for attempt in range(3):
@@ -138,6 +217,14 @@ class BrowserScraper(BaseScraper):
                     pass
 
                 logger.info("[%s] Attempt %d/3 got 0 jobs", self.district_name, attempt + 1)
+            except PeopleSoftUnavailable as exc:
+                # An outage / migration page is not flakiness: two more
+                # attempts would just burn another ~5 minutes for the same
+                # answer. Surface it immediately with the notice text.
+                raise ScraperBlocked(
+                    f"{self.district_name} career site unavailable: {exc}",
+                    status_code=503,
+                ) from exc
             finally:
                 # Always close page before context for proper resource cleanup
                 if page:
@@ -255,9 +342,10 @@ class BrowserScraper(BaseScraper):
 
         body_text = page.inner_text("body")
 
-        # Detect error/maintenance pages before proceeding
+        # Detect error/maintenance pages before proceeding. An outage notice
+        # is terminal — signal it so the caller stops retrying.
         if self._check_error_page(body_text):
-            return []
+            raise PeopleSoftUnavailable(" ".join(body_text.split())[:400])
 
         # PeopleSoft sometimes shows "cookies required" on first visit
         # or redirects to a ?cmd=login&errorPg=ckreq URL.
@@ -330,6 +418,22 @@ class BrowserScraper(BaseScraper):
                 job_data_appeared = True
                 logger.info("[%s] Job data appeared after %ds", self.district_name, (wait_round + 1) * 5)
                 break
+            # Early bail: after ~10s, a page with no PeopleSoft markup at all
+            # (no iframe, none of the career-site markers) is not a job board
+            # that is still loading — it is the wrong page. Continuing to poll
+            # costs another 50s per attempt for a guaranteed zero.
+            if wait_round == 1:
+                try:
+                    markup = page.content() or ""
+                except Exception:
+                    markup = ""
+                if not any(marker in markup for marker in _CONTENT_MARKERS) and len(page.frames) <= 1:
+                    logger.warning(
+                        "[%s] No PeopleSoft markers and no content iframe after 10s — "
+                        "abandoning this attempt instead of polling for 60s",
+                        self.district_name,
+                    )
+                    break
             logger.debug("[%s] Waiting for job data (round %d/12)...", self.district_name, wait_round + 1)
 
         if not job_data_appeared:

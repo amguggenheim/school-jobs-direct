@@ -125,35 +125,68 @@ class RedRoverScraper(BaseScraper):
         seen = set()
         listings = []
 
+        # Slice the stream into one block per posting, THEN pull fields out of
+        # each block individually. Matching `id` and `name` as adjacent fields
+        # in one rigid pattern broke on 2026-12-04 when RedRover inserted
+        # `externalId` between them ("id":"219778","externalId":"RR-219778",
+        # "name":"..."), silently dropping every posting. Per-field search
+        # survives that class of change.
+        #
+        # The typename must be anchored with its leading `{` so the nested
+        # `SimpleJobPostingCategory` objects in the org's category list don't
+        # masquerade as postings.
         for m in re.finditer(
-            r'\\\"__typename\\\":\\\"SimpleJobPosting\\\"'
-            r',\\\"id\\\":\\\"(\d+)\\\"'
-            r',\\\"name\\\":\\\"((?:[^\\]|\\.)*?)\\\"'
-            r'(.*?)(?=\\\"__typename\\\":\\\"SimpleJobPosting\\\"|$)',
+            r'\\\"__typename\\\":\\\"SimpleJobPosting\\\",'
+            r'(.*?)(?=\\\"__typename\\\":\\\"SimpleJobPosting\\\",|$)',
             joined,
             re.DOTALL,
         ):
-            job_id = m.group(1)
-            title = m.group(2).strip()
-            if not title or title in seen:
+            block = m.group(1)
+
+            # First `id` / `name` in the block belong to the posting itself;
+            # the nested category object's own id/name come later.
+            id_match = re.search(r'\\\"id\\\":\\\"(\d+)\\\"', block)
+            name_match = re.search(r'\\\"name\\\":\\\"((?:[^\\]|\\.)*?)\\\"', block)
+            if not (id_match and name_match):
                 continue
-            seen.add(title)
+            job_id = id_match.group(1)
+            title = name_match.group(1).strip()
+
+            # Dedupe on posting id, not title: a district legitimately posts
+            # several openings with identical titles ("Paraeducator") and
+            # title-keyed dedup silently collapsed them into one.
+            dedup_key = job_id or title
+            if not title or dedup_key in seen:
+                continue
+            seen.add(dedup_key)
 
             # Build per-job URL from the posting ID
             job_url = self.base_url.rstrip("/") + "/opening/" + job_id
 
             # Resolve location: try each format explicitly, most-specific first.
             # This is more robust than a single regex with a brittle terminator.
-            rest = m.group(3)
+            rest = block
             location = self._extract_location(rest, loc_refs)
             posted_date = ""
 
-            # Extract posted date (ISO format or YYYY-MM-DD)
-            date_match = re.search(
-                r'\\\"(?:postedDate|createdAt|publishedAt)\\\":\\\"([\d\-T:.Z]+?)\\\"', rest
-            )
-            if date_match:
-                posted_date = date_match.group(1)[:10]  # truncate to YYYY-MM-DD
+            # Extract posted date. RedRover's live field names (verified
+            # 2026-12-04) are activePublicOnDateUtc / activeInternalOnDateUtc —
+            # the older postedDate/createdAt/publishedAt names are kept for
+            # back-compat with mid-era payloads. Public date wins: that is
+            # when an external applicant could actually first see the posting.
+            for date_field in (
+                "activePublicOnDateUtc",
+                "activeInternalOnDateUtc",
+                "postedDate",
+                "createdAt",
+                "publishedAt",
+            ):
+                date_match = re.search(
+                    r'\\\"' + date_field + r'\\\":\\\"([\d\-T:.Z]+?)\\\"', rest
+                )
+                if date_match:
+                    posted_date = date_match.group(1)[:10]  # YYYY-MM-DD
+                    break
 
             # Decode unicode escapes safely (e.g. \u0026 -> &)
             if "\\u" in title:

@@ -34,3 +34,11 @@ wireframe_*.html
 data/*_wireframe.html
 data/consult_budget.json
 data/vault/
+
+# jobsweep runtime + test artifacts
+data/jobsweep_seen.json
+data/jobsweep_unsent/
+logs/jobsweep/
+.hypothesis/
+coverage.xml
+.coverage

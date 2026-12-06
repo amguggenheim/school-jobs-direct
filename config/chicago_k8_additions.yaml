@@ -1,0 +1,139 @@
+# Illinois K-8 / middle school feeder districts — Chicago Suburbs
+#
+# WHY THIS FILE EXISTS
+# Illinois uses dual school districts: separate K-8 (elementary) districts and
+# separate high school districts. Every Chicago-area district already in
+# district_registry.yaml is a HIGH SCHOOL district (HSD 128, 202, 225, 207,
+# 203, 219, 125, 113, 214), so the sweep structurally could not surface a
+# middle school assistant principal posting no matter how the filter was tuned.
+# These are the K-8 feeders that close that gap. Denver districts are unified
+# K-12, so they were never affected.
+#
+# Every entry below was verified live on 2026-12-05 by instantiating the real
+# AppliTrack scraper and calling fetch_listings(). The job_count in each note
+# is an observed count, not an estimate. No charter schools or charter
+# networks are included, per instruction.
+#
+# Merge these into config/district_registry.yaml under `districts:`.
+
+districts:
+  Aptakisic-Tripp CCSD 102:
+    region: Chicago Suburbs
+    city_state: "Buffalo Grove, IL"
+    url: https://www.applitrack.com/d102/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'd102'). Feeds Stevenson HSD 125. Verified 2026-12-05: 12 postings in 8.0s."
+  Arlington Heights SD 25:
+    region: Chicago Suburbs
+    city_state: "Arlington Heights, IL"
+    url: https://www.applitrack.com/d25/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'd25'). Feeds Township HSD 214. Verified 2026-12-05: 19 postings in 8.8s."
+  Avoca SD 37:
+    region: Chicago Suburbs
+    city_state: "Wilmette, IL"
+    url: https://www.applitrack.com/avoca/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'avoca'). Feeds New Trier HSD 203. Verified 2026-12-05: 5 postings in 8.4s."
+  Des Plaines CCSD 62:
+    region: Chicago Suburbs
+    city_state: "Des Plaines, IL"
+    url: https://www.applitrack.com/d62/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'd62'). Feeds Maine Township HSD 207. Verified 2026-12-05: 12 postings in 4.2s."
+  East Maine SD 63:
+    region: Chicago Suburbs
+    city_state: "Des Plaines, IL"
+    url: https://www.applitrack.com/d63/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'd63'). Feeds Maine Township HSD 207. Verified 2026-12-05: 12 postings in 8.5s."
+  Hawthorn CCSD 73:
+    region: Chicago Suburbs
+    city_state: "Vernon Hills, IL"
+    url: https://www.applitrack.com/d73/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'd73'). Feeds Community HSD 128. Verified 2026-12-05: 5 postings in 7.8s."
+  Lincolnwood SD 74:
+    region: Chicago Suburbs
+    city_state: "Lincolnwood, IL"
+    url: https://www.applitrack.com/d74/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'd74'). Feeds Niles Township HSD 219. Verified 2026-12-05: 2 postings in 8.5s."
+  Mount Prospect SD 57:
+    region: Chicago Suburbs
+    city_state: "Mount Prospect, IL"
+    url: https://www.applitrack.com/d57/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'd57'). Feeds Township HSD 214. Verified 2026-12-05: 7 postings in 7.5s."
+  Niles SD 71:
+    region: Chicago Suburbs
+    city_state: "Niles, IL"
+    url: https://www.applitrack.com/niles71/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'niles71'). Feeds Niles Township HSD 219. Verified 2026-12-05: 4 postings in 7.4s."
+  North Shore SD 112:
+    region: Chicago Suburbs
+    city_state: "Highland Park, IL"
+    url: https://www.applitrack.com/nssd112/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'nssd112'). Feeds Township HSD 113. Verified 2026-12-05: 11 postings in 8.4s."
+  Northbrook/Glenview SD 30:
+    region: Chicago Suburbs
+    city_state: "Northbrook, IL"
+    url: https://www.applitrack.com/d30/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'd30'). Feeds Glenbrook HSD 225. Verified 2026-12-05: 7 postings in 8.2s."
+  Park Ridge-Niles SD 64:
+    region: Chicago Suburbs
+    city_state: "Park Ridge, IL"
+    url: https://www.applitrack.com/d64/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'd64'). Feeds Maine Township HSD 207. Verified 2026-12-05: 19 postings in 7.5s. Admin/leadership match at verification: Assistant Superintendent for Human Resources."
+  Prospect Heights SD 23:
+    region: Chicago Suburbs
+    city_state: "Prospect Heights, IL"
+    url: https://www.applitrack.com/d23/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'd23'). Feeds Township HSD 214. Verified 2026-12-05: 7 postings in 8.1s."
+  Skokie SD 68:
+    region: Chicago Suburbs
+    city_state: "Skokie, IL"
+    url: https://www.applitrack.com/d68/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'd68'). Feeds Niles Township HSD 219. Verified 2026-12-05: 12 postings in 8.3s."
+  Skokie/Morton Grove SD 69:
+    region: Chicago Suburbs
+    city_state: "Skokie, IL"
+    url: https://www.applitrack.com/d69/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'd69'). Feeds Niles Township HSD 219. Verified 2026-12-05: 18 postings in 8.4s."
+  Wheeling CCSD 21:
+    region: Chicago Suburbs
+    city_state: "Wheeling, IL"
+    url: https://www.applitrack.com/d21/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'd21'). Feeds Township HSD 214. Verified 2026-12-05: 20 postings in 7.8s. Admin/leadership match at verification: Principal - Elementary School."
+  Winnetka SD 36:
+    region: Chicago Suburbs
+    city_state: "Winnetka, IL"
+    url: https://www.applitrack.com/winnetka36/onlineapp/
+    scraper: applitrack
+    notes: "Frontline/AppliTrack (slug 'winnetka36'). Feeds New Trier HSD 203. Verified 2026-12-05: 16 postings in 8.6s."
+
+# ---------------------------------------------------------------------------
+# NOT VERIFIED — do not merge these until the cause is known.
+# ---------------------------------------------------------------------------
+# Evanston/Skokie SD 65 (Evanston, IL, feeds Evanston Township HSD 202)
+#   https://www.applitrack.com/district65/onlineapp/
+#   AppliTrack board loads, but the scraper returned 0 postings in 9.8s.
+#   Zero is NOT verification: either the board is genuinely empty or the
+#   scraper/URL is wrong. Needs a browser check before it can be trusted.
+#
+# Slug probe found no AppliTrack board for these feeders (HTTP 500 on every
+# candidate slug). They use some other ATS and still need identification:
+#   Wilmette SD 39, Glencoe SD 35, Kenilworth SD 38, Sunset Ridge SD 29,
+#   Glenview SD 34, Northbrook SD 28, Northbrook SD 27, West Northfield SD 31,
+#   Deerfield SD 109, River Trails SD 26, Libertyville SD 70,
+#   Lincolnshire-Prairie View SD 103
+#
+# Chicago Public Schools is also still absent and is tracked separately.

@@ -179,8 +179,12 @@ class SchoolSpringScraper(BaseScraper):
                 break
 
             for job in jobs_list:
-                job_id = str(job.get("jobId", ""))
-                title = job.get("title", "").strip()
+                # `or ""` rather than a .get() default: SchoolSpring returns
+                # explicit JSON nulls for absent fields, and .get() hands back
+                # that None instead of the default, so .strip() blew up and
+                # str(None) produced a truthy "None" job_id.
+                job_id = str(job.get("jobId") or "").strip()
+                title = (job.get("title") or "").strip()
                 if not title or not job_id:
                     continue
                 if job_id in seen_ids:
