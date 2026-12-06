@@ -7,6 +7,7 @@ import logging
 import os
 import random
 import signal
+import subprocess
 import threading
 import time
 import weakref
@@ -236,6 +237,34 @@ def _driver_process(playwright_or_browser: object):
         return None
 
 
+def _owner_thread_ident(playwright_object: object) -> int | None:
+    """Ident of the thread sync-Playwright bound this object to, or None.
+
+    Every sync-Playwright object carries the asyncio loop its connection runs
+    on, and that loop records the thread driving it. Reading it lets a foreign
+    browser be refused *without touching it*: an attempted call would leave an
+    orphaned task on the owner's loop, which later surfaces as a stray
+    "Task exception was never retrieved" or a "Failed to find context with id"
+    protocol error.
+
+    Returns None when the answer is not knowable (private-API drift, a test
+    double). Callers then fall back to trying and catching, which is safe —
+    just noisier.
+    """
+    try:
+        impl = getattr(playwright_object, "_impl_obj", playwright_object)
+        loop = getattr(impl, "_loop", None)
+        if loop is None:
+            loop = getattr(getattr(impl, "_connection", None), "_loop", None)
+        ident = getattr(loop, "_thread_id", None)
+        # Strict type check, not int(): a MagicMock answers ``int()`` with 1,
+        # which would declare every mocked browser foreign and break the
+        # (entirely legitimate) mock-based tests of this method.
+        return ident if type(ident) is int and ident else None
+    except Exception:
+        return None
+
+
 def _pid_alive(pid: int) -> bool:
     """True if ``pid`` still exists (a zombie counts as existing)."""
     try:
@@ -267,7 +296,8 @@ class _BrowserLease:
         self.driver_proc = _driver_process(playwright)
         self.driver_pid = getattr(self.driver_proc, "pid", None)
         self.killed = False
-        self.closed = False
+        self.closed = False      # teardown started
+        self.finished = False    # teardown completed, nothing left to signal
         self.kill_reason = ""
         self._lock = threading.Lock()
         self._slot_held = True
@@ -318,7 +348,10 @@ class _BrowserLease:
         Returns True if this call was the one that killed it.
         """
         with self._lock:
-            if self.killed:
+            if self.killed or self.finished:
+                # Nothing to signal. ``finished`` matters: a cleanly torn-down
+                # lease's pid may since have been reused by an unrelated
+                # process, and signalling that would be a real bug.
                 return False
             self.killed = True
             self.kill_reason = reason
@@ -371,6 +404,8 @@ class _BrowserLease:
             # The driver is already dead; browser.close() and
             # playwright.stop() would only talk to a closed pipe.
             self._release_slot()
+            with self._lock:
+                self.finished = True
             return
         try:
             if self.browser is not None and self.browser.is_connected():
@@ -391,6 +426,8 @@ class _BrowserLease:
         if self._driver_alive():
             self.kill("driver still alive after a clean close()")
         self._release_slot()
+        with self._lock:
+            self.finished = True
 
 
 # Live leases, so the reaper can see them, plus the context → lease mapping
@@ -433,7 +470,8 @@ def _lease_for_context(context) -> _BrowserLease | None:
 def _forget_lease(lease: _BrowserLease) -> None:
     with _LEASE_LOCK:
         _LIVE_LEASES.discard(lease)
-        for context in [c for c, l in list(_CONTEXT_LEASES.items()) if l is lease]:
+        bound = [ctx for ctx, owner in list(_CONTEXT_LEASES.items()) if owner is lease]
+        for context in bound:
             _CONTEXT_LEASES.pop(context, None)
 
 
@@ -475,7 +513,7 @@ def _reap_leases_forever() -> None:
                 return
         now = time.time()  # wall clock: see the section comment above
         for lease in leases:
-            if lease.closed and not lease._slot_held:
+            if lease.finished:
                 _forget_lease(lease)
                 continue
             reason = ""
@@ -494,6 +532,51 @@ def _reap_leases_forever() -> None:
                 _forget_lease(lease)
 
 
+def _kill_our_playwright_children() -> None:
+    """Terminate Playwright driver processes this process actually spawned.
+
+    The lease sweep below only knows about browsers obtained through
+    ``_lease_browser``. A scraper that opens its own ``with
+    sync_playwright()`` block never registers a lease, so a browser it leaves
+    behind is invisible to that sweep — and one does survive: a clean
+    48-district sweep went from 0 Chromium processes to 3 Chromium plus 1
+    driver, reproducibly, with no district timing out.
+
+    So this is the unconditional backstop. It looks only at *direct children
+    of this process*, and only at Playwright's own driver, which makes it
+    impossible to touch another sweep's browsers or anything else on the
+    machine. Killing the driver takes its Chromium subtree with it.
+    """
+    try:
+        own_pid = os.getpid()
+        listing = subprocess.run(
+            ["ps", "-o", "pid=,ppid=,command="],
+            capture_output=True, text=True, timeout=10,
+        ).stdout
+    except Exception:
+        return
+
+    for line in listing.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) < 3:
+            continue
+        pid_text, ppid_text, command = parts
+        try:
+            pid, ppid = int(pid_text), int(ppid_text)
+        except ValueError:
+            continue
+        # Direct children only, and only Playwright's driver.
+        if ppid != own_pid or pid == own_pid:
+            continue
+        if "playwright" not in command or "driver" not in command:
+            continue
+        try:
+            os.kill(pid, signal.SIGTERM)
+            logger.debug("[browser-exit] terminated leftover Playwright driver %d", pid)
+        except Exception:
+            pass
+
+
 def _kill_leftover_browsers() -> None:
     """Last resort at interpreter exit: no Chromium outlives the process."""
     with _LEASE_LOCK:
@@ -504,6 +587,8 @@ def _kill_leftover_browsers() -> None:
         else:
             lease.kill("interpreter exiting with this browser still open")
         _forget_lease(lease)
+    # Leases handled; now catch anything that never took one.
+    _kill_our_playwright_children()
 
 
 atexit.register(_kill_leftover_browsers)
@@ -517,10 +602,20 @@ class BaseScraper(ABC):
     # vs heavyweight (sequential) phases — no hardcoded scraper-type list.
     requires_browser: bool = False
 
-    # Shared Playwright browser instance — set by run_scrape() so that
-    # multiple browser-based scrapers reuse one Chromium process instead
-    # of launching a new one per district.
+    # Shared Playwright browser instance — set by run_scrape() (see
+    # web/services/scrape_orchestrator.PlaywrightContext) so that several
+    # browser scrapers in its sequential heavyweight phase reuse one Chromium
+    # instead of launching one per district.
+    #
+    # It is only ever usable from the thread that launched it: sync-Playwright
+    # objects are bound to their thread's greenlet. Scrapers must therefore
+    # reach it through `_get_browser()`, which hands it over only to its owner
+    # and returns None to everybody else, rather than reading it directly.
+    # Nothing in this file publishes a browser here any more; a scrape that
+    # needs one of its own leases it (see `_lease_browser`).
     _shared_browser = None
+    # Retained for compatibility: scrapers and scripts import it, and the
+    # launch it used to guard now happens under a semaphore instead.
     _browser_lock = threading.Lock()
 
     def __init__(self, district_config: dict, scraping_settings: dict):
@@ -706,6 +801,15 @@ class BaseScraper(ABC):
         # Already proved foreign to this thread; don't pay for it twice.
         if (threading.get_ident(), id(browser)) in _FOREIGN_SHARED_BROWSERS:
             return None
+        owner = _owner_thread_ident(browser)
+        if owner is not None and owner != threading.get_ident():
+            logger.info(
+                "[%s] shared browser belongs to thread %s, not this one — "
+                "this scrape will manage its own browser.",
+                self.district_name, owner,
+            )
+            _FOREIGN_SHARED_BROWSERS.add((threading.get_ident(), id(browser)))
+            return None
         try:
             if not browser.is_connected():
                 return None
@@ -832,6 +936,16 @@ class BaseScraper(ABC):
             raise
         return context, page
 
+    def _budget_remaining_seconds(self) -> float:
+        """Seconds left of this scraper's wall-clock budget (0 = no budget)."""
+        if not self.budget_seconds:
+            return _LEASE_HARD_CAP_SECONDS
+        try:
+            spent = time.time() - self._budget_started
+            return float(self.budget_seconds) - spent
+        except Exception:  # pragma: no cover - defensive
+            return _LEASE_HARD_CAP_SECONDS
+
     def _browser_lease_seconds(self) -> float:
         """Wall-clock seconds a leased browser may live for.
 
@@ -839,15 +953,11 @@ class BaseScraper(ABC):
         the same clock as an HTTP one, plus a grace margin so it is never the
         browser path that fails something the HTTP path would have allowed.
         """
-        if not self.budget_seconds:
-            return _LEASE_HARD_CAP_SECONDS
-        try:
-            spent = time.time() - self._budget_started
-            remaining = float(self.budget_seconds) - spent
-        except Exception:  # pragma: no cover - defensive
-            remaining = _LEASE_HARD_CAP_SECONDS
-        return max(_LEASE_MIN_SECONDS, min(remaining + _LEASE_GRACE_SECONDS,
-                                           _LEASE_HARD_CAP_SECONDS))
+        return max(
+            _LEASE_MIN_SECONDS,
+            min(self._budget_remaining_seconds() + _LEASE_GRACE_SECONDS,
+                _LEASE_HARD_CAP_SECONDS),
+        )
 
     def _lease_browser(self) -> _BrowserLease:
         """Launch a Chromium owned by this thread. Raises ``ScraperBlocked``.
@@ -858,8 +968,12 @@ class BaseScraper(ABC):
         loud and attributable — never as a district with no jobs.
         """
         lifetime = self._browser_lease_seconds()
+        # Queue for a slot for no longer than this scrape has left: waiting
+        # past your own budget just converts a browser shortage into a
+        # district that spends its whole timeout in a queue.
         wait = max(_BROWSER_SLOT_WAIT_FLOOR_SECONDS,
-                   min(lifetime, _BROWSER_SLOT_WAIT_CEILING_SECONDS))
+                   min(self._budget_remaining_seconds(),
+                       _BROWSER_SLOT_WAIT_CEILING_SECONDS))
         if not _BROWSER_SLOTS.acquire(timeout=wait):
             raise ScraperBlocked(
                 f"{self.district_name} waited {wait:.0f}s for one of "
