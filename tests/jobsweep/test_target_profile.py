@@ -432,3 +432,17 @@ def test_cps_elpt_stays_dropped():
     from jobsweep.target import resolve_verdict
     for title in ("English Learner Prg Teacher", "ELPT-English Learner Prg Teacher"):
         assert not resolve_verdict(title).get("keep"), title
+
+
+# User decision 2026-12-06: principal / superintendent / chief / executive
+# roles are dropped to the audit, not shown as Other leadership.
+def test_unwanted_leadership_reasons_cover_real_verdicts():
+    from jobsweep.run import UNWANTED_LEADERSHIP_REASONS
+    from jobsweep.target import resolve_verdict, target_decision
+    for title in ("Principal", "High School Principal", "Superintendent",
+                  "Chief Academic Officer", "Executive Director of Teaching and Learning"):
+        is_target, why = target_decision(title, resolve_verdict(title))
+        assert not is_target
+        assert why.split(" [")[0] in UNWANTED_LEADERSHIP_REASONS, (title, why)
+    # Assistant principals are untouched.
+    assert target_decision("Assistant Principal", resolve_verdict("Assistant Principal"))[0]

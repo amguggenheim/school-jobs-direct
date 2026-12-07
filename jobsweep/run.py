@@ -38,6 +38,12 @@ from .export import build_json, make_record, render_target_report, write_json_at
 from .filters import classify_role
 from .scope import parse_location, SCOPE_OUT, SCOPE_UNKNOWN, decide_scope, is_district_level_area
 from .target import grade_level_detail, resolve_verdict, target_decision
+
+# target_decision reasons that are dropped outright rather than shown as Other.
+UNWANTED_LEADERSHIP_REASONS = frozenset({
+    "principal (not assistant/associate)", "superintendent level",
+    "chief level", "executive level",
+})
 from .render import RunMeta, group_by_region, render_table, render_text
 from .scrape import (
     BUDGET_SECONDS_PER_DISTRICT,
@@ -593,6 +599,16 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
         rec = make_record(job, verdict, scope_of.get(id(job), "in"), match, why, meta)
         rec["grade_level"], rec["grade_note"] = grade_level_detail(rec["title"], rec["school"] or "", k8_flag)
         rec["region"] = region_of.get(rec["district"].casefold(), "")
+        # User decision 2026-12-06: principal / superintendent / chief /
+        # executive roles are not wanted even as a safety net. They go to the
+        # dropped audit (still searchable on the page), not Other leadership.
+        if (args.profile == "target" and not match
+                and str(why).split(" [")[0] in UNWANTED_LEADERSHIP_REASONS):
+            meta.filtered_out.append({
+                "title": rec["title"], "district": rec["district"],
+                "url": rec.get("url", ""), "reason": f"not wanted: {why.split(' [')[0]}",
+            })
+            continue
         (target_recs if match else other_recs).append(rec)
     if args.profile == "broad":
         # Without the profile nothing is "other"; everything kept is plain output.
