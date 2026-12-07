@@ -34,7 +34,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import config as sweep_config
+from .export import build_json, make_record, render_target_report, write_json_atomic
 from .filters import classify_role
+from .scope import parse_location, SCOPE_OUT, SCOPE_UNKNOWN, decide_scope, is_district_level_area
+from .target import grade_level_detail, resolve_verdict, target_decision
 from .render import RunMeta, group_by_region, render_table, render_text
 from .scrape import (
     BUDGET_SECONDS_PER_DISTRICT,
@@ -188,6 +191,21 @@ def _build_parser() -> argparse.ArgumentParser:
         help="omit the 'Filtered out' audit section from the report. It is "
              "shown by default: a filter that drops a real role is otherwise "
              "indistinguishable from a quiet job market.",
+    )
+    parser.add_argument(
+        "--profile",
+        choices=("target", "broad"),
+        default="target",
+        help="'target' (default) adds a stricter second layer (AP/dean, coaches, "
+             "district equity/EL/English roles, literacy, English chairs). Kept "
+             "leadership that misses it is listed under 'Other leadership', never "
+             "dropped. 'broad' is the old behavior: every kept role, no second layer.",
+    )
+    parser.add_argument(
+        "--json",
+        default="",
+        metavar="PATH",
+        help="also write the final grouped results as JSON (schema in README)",
     )
     parser.add_argument("--verbose", action="store_true", help="debug-level logging")
     return parser
@@ -401,27 +419,78 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
     # like a quiet job market, and the only way to catch that is to be able
     # to read what was thrown away.
     kept = []
+    verdict_of: dict[int, dict] = {}      # id(job) -> classify verdict
+    scope_of: dict[int, str] = {}         # id(job) -> "in" | "unknown"
+    scope_by_district = {
+        str(d.get("name", "")).strip().casefold(): d.get("location_scope")
+        for d in districts
+    }
+    # Registry flag: a school NAMED "Elementary" is usually K-8 (CPS).
+    k8_by_district = {
+        str(d.get("name", "")).strip().casefold(): bool(d.get("elementary_means_k8"))
+        for d in districts
+    }
     for job in result.jobs:
         title = ""
         try:
             title = job.get("title", "") if isinstance(job, dict) else getattr(job, "title", "")
         except Exception:
             title = ""
-        verdict = classify_role(title)
-        if verdict.get("keep"):
-            kept.append(job)
-            continue
         district = ""
         try:
             district = (job.get("district", "") if isinstance(job, dict)
                         else getattr(job, "district", "")) or ""
         except Exception:
             district = ""
+        # Target profile: classify_role plus the safety-net rescue, so a
+        # posting naming a target-family word is never silently dropped.
+        verdict = resolve_verdict(title, rescue=(args.profile == "target"))
+        if verdict.get("keep"):
+            # Config-driven location scope. Out-of-area postings are COUNTED
+            # (see meta.out_of_area), so "nothing nearby" never looks like
+            # "the scraper broke".
+            location = (job.get("location", "") if isinstance(job, dict)
+                        else getattr(job, "location", "")) or ""
+            status, area = decide_scope(
+                scope_by_district.get(str(district).strip().casefold()),
+                location, verdict.get("bucket", ""),
+            )
+            if status == SCOPE_OUT:
+                per_area = meta.out_of_area.setdefault(str(district), {})
+                per_area[area or "unknown"] = per_area.get(area or "unknown", 0) + 1
+                meta.out_of_area_jobs.append({
+                    "title": title, "district": str(district), "area": area or "unknown",
+                    "url": str((job.get("url", "") if isinstance(job, dict)
+                                else getattr(job, "url", "")) or ""),
+                })
+                continue
+            if status == SCOPE_UNKNOWN:
+                meta.area_unknown_count += 1
+            kept.append(job)
+            verdict_of[id(job)] = verdict
+            scope_of[id(job)] = status
+            continue
+        try:
+            url = (job.get("url", "") if isinstance(job, dict) else getattr(job, "url", "")) or ""
+        except Exception:
+            url = ""
         meta.filtered_out.append({
             "title": title,
             "district": district,
+            "url": str(url),
             "reason": verdict.get("reason", "") or "no reason recorded",
         })
+    for district_name, per_area in meta.out_of_area.items():
+        breakdown = ", ".join(f"{a} {c}" for a, c in sorted(per_area.items(), key=lambda kv: -kv[1]))
+        meta.notes.append(
+            f"Out of area (location_scope): {district_name} - {sum(per_area.values())} "
+            f"leadership posting(s) outside your area, not listed ({breakdown})."
+        )
+    if meta.area_unknown_count:
+        meta.notes.append(
+            f"{meta.area_unknown_count} kept posting(s) had no parseable area "
+            "(empty or ambiguous location) and are shown flagged 'unknown'."
+        )
     meta.total_kept = len(kept)
     logger.info(
         "%d of %d postings matched the admin filter (%d filtered out).",
@@ -492,9 +561,45 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
     meta.finished_at = datetime.now(timezone.utc)
 
     groups = group_by_region(kept, districts)
+    args._districts_info = [
+        {"district": str(d.get("name", "")).strip(),
+         "region": str(d.get("report_region") or d.get("region") or ""),
+         "scraper": str(d.get("scraper", "")),
+         "raw_count": district_counts.get(str(d.get("name", "")).strip(), 0)}
+        for d in districts
+    ]
+
+    # --- target profile / JSON records -----------------------------------
+    region_of = {
+        str(d.get("name", "")).strip().casefold():
+            str(d.get("report_region") or d.get("region") or "")
+        for d in districts
+    }
+    target_recs: list[dict] = []
+    other_recs: list[dict] = []
+    for job in kept:
+        verdict = verdict_of.get(id(job), {})
+        district_key = str(_field(job, "district")).strip().casefold()
+        k8_flag = k8_by_district.get(district_key, False)
+        if args.profile == "target":
+            match, why = target_decision(
+                _title_of(job), verdict, parse_location(_loc_of(job))[1],
+                location=_loc_of(job),
+                district_level_location=is_district_level_area(scope_by_district.get(district_key), _loc_of(job)),
+                elementary_means_k8=k8_flag,
+            )
+        else:
+            match, why = None, ""
+        rec = make_record(job, verdict, scope_of.get(id(job), "in"), match, why, meta)
+        rec["grade_level"], rec["grade_note"] = grade_level_detail(rec["title"], rec["school"] or "", k8_flag)
+        rec["region"] = region_of.get(rec["district"].casefold(), "")
+        (target_recs if match else other_recs).append(rec)
+    if args.profile == "broad":
+        # Without the profile nothing is "other"; everything kept is plain output.
+        target_recs, other_recs = [], target_recs + other_recs
 
     # --- emit -----------------------------------------------------------
-    emitted, report_shown = _emit(args, groups, meta)
+    emitted, report_shown = _emit(args, groups, meta, target_recs, other_recs, kept)
     if not emitted:
         # The user never saw the report, so nothing may be marked as seen.
         logger.error("Report could not be emitted — seen-state left untouched.")
@@ -532,7 +637,78 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
     return EXIT_CLEAN
 
 
-def _emit(args: argparse.Namespace, groups: dict, meta: RunMeta) -> tuple[bool, bool]:
+def _loc_of(job) -> str:
+    try:
+        return str(job.get("location", "") if isinstance(job, dict) else getattr(job, "location", "")) or ""
+    except Exception:
+        return ""
+
+
+def _field(job, name: str) -> str:
+    try:
+        return str(job.get(name, "") if isinstance(job, dict) else getattr(job, name, "")) or ""
+    except Exception:
+        return ""
+
+
+def _title_of(job) -> str:
+    try:
+        return str(job.get("title", "") if isinstance(job, dict) else getattr(job, "title", "")) or ""
+    except Exception:
+        return ""
+
+
+def _district_status(meta: RunMeta, info: list[dict]) -> list[dict]:
+    """Per-district status rows for the JSON: ok / zero / failed / abandoned.
+
+    ``info`` is one {"district","region","scraper","raw_count"} dict per swept
+    district; every swept district gets exactly one row.
+    """
+    failed = {}
+    for entry in meta.districts_failed or []:
+        name, error = (entry if isinstance(entry, (tuple, list)) and len(entry) == 2 else (str(entry), ""))
+        failed[str(name)] = str(error)
+    zero = {str(n) for n in meta.districts_zero or []}
+    abandoned = {str(n) for n in meta.abandoned_districts or []}
+    rows = []
+    for d in info:
+        name = d["district"]
+        if name in abandoned:
+            status, detail = "abandoned", "exceeded its timeout; nothing from it is in this report"
+        elif name in failed:
+            status, detail = "failed", failed[name]
+        elif name in zero:
+            status, detail = "zero", "scraped fine, returned nothing"
+        else:
+            status, detail = "ok", ""
+        rows.append({**d, "status": status, "detail": detail,
+                     "out_of_area": sum(meta.out_of_area.get(name, {}).values())})
+    rows.append({"district": "(all)", "region": "", "scraper": "", "raw_count": meta.total_scraped,
+                 "status": meta.severity, "detail": f"{meta.districts_ok}/{meta.districts_attempted} districts ok",
+                 "out_of_area": sum(sum(v.values()) for v in meta.out_of_area.values())})
+    return rows
+
+
+def _district_status_legacy(meta: RunMeta) -> list[dict]:
+    rows = []
+    for entry in meta.districts_failed or []:
+        name, error = (entry if isinstance(entry, (tuple, list)) and len(entry) == 2 else (str(entry), ""))
+        rows.append({"district": str(name), "status": "failed", "detail": str(error)})
+    for name in meta.districts_zero or []:
+        rows.append({"district": str(name), "status": "zero", "detail": "scraped fine, returned nothing"})
+    for name in meta.abandoned_districts or []:
+        rows.append({"district": str(name), "status": "abandoned", "detail": "timeout"})
+    for name, per_area in sorted(meta.out_of_area.items()):
+        rows.append({"district": name, "status": "info",
+                     "detail": f"{sum(per_area.values())} out-of-area leadership posting(s)"})
+    rows.append({"district": "(all)", "status": meta.severity,
+                 "detail": f"{meta.districts_ok}/{meta.districts_attempted} districts ok"})
+    return rows
+
+
+def _emit(args: argparse.Namespace, groups: dict, meta: RunMeta,
+          target_recs: list | None = None, other_recs: list | None = None,
+          kept: list | None = None) -> tuple[bool, bool]:
     """Render and print. Returns ``(ok, report_shown)``.
 
     ``ok`` is False if nothing reached the user. ``report_shown`` is True only
@@ -548,7 +724,10 @@ def _emit(args: argparse.Namespace, groups: dict, meta: RunMeta) -> tuple[bool, 
         # Table is the default: it puts the comparison that actually gets
         # made — which principalships are open, where, for how much — on
         # one screen. --list restores the region-grouped prose form.
-        report = (render_text if args.list else render_table)(groups, meta)
+        if args.profile == "target":
+            report = render_target_report(target_recs or [], other_recs or [], meta, {})
+        else:
+            report = (render_text if args.list else render_table)(groups, meta)
     except Exception as exc:
         logger.exception("Rendering the report failed: %r", exc)
         print(
@@ -556,6 +735,17 @@ def _emit(args: argparse.Namespace, groups: dict, meta: RunMeta) -> tuple[bool, 
             f"- `{type(exc).__name__}: {exc}`",
         )
         return False, False
+
+    if getattr(args, "json", ""):
+        try:
+            write_json_atomic(args.json, build_json(
+                target_recs or [], other_recs or [], meta, args.profile,
+                _district_status(meta, args._districts_info), tuple(_split_csv(args.regions)) or sweep_config.TARGET_REGIONS,
+                {"districts_requested": _split_csv(args.districts), "force_all": bool(args.force_all)},
+            ))
+        except Exception as exc:
+            logger.error("Could not write --json file: %r", exc)
+            meta.notes.append(f"--json write failed ({type(exc).__name__}: {exc}).")
 
     report_shown = bool(args.report or meta.severity == "broken")
     try:

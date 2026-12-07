@@ -10,17 +10,18 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/aaronguggenheim/oneboard-app/ops/run_jobsweep.sh</string>
+        <string>/Users/aaronguggenheim/oneboard-app/jobsweep/ops/run_jobsweep.sh</string>
     </array>
 
-    <!-- 06:30 local time, daily. StartCalendarInterval is deliberate:
+    <!-- Sunday 18:00 local time, weekly. StartCalendarInterval is deliberate:
          unlike StartInterval it does not drift, and launchd fires a missed
          occurrence once the Mac wakes, so a closed lid overnight delivers
          late rather than not at all. -->
     <key>StartCalendarInterval</key>
     <dict>
-        <key>Hour</key><integer>6</integer>
-        <key>Minute</key><integer>30</integer>
+        <key>Weekday</key><integer>0</integer>
+        <key>Hour</key><integer>18</integer>
+        <key>Minute</key><integer>0</integer>
     </dict>
 
     <!-- Do not fire on load. Without this, every `launchctl bootstrap`
@@ -41,7 +42,7 @@
     <!-- A full sweep is minutes, not hours. If it is still alive at 45
          minutes something is hung; kill it so tomorrow's run is clean. -->
     <key>ExitTimeOut</key>
-    <integer>2700</integer>
+    <integer>3600</integer>
 
     <key>ProcessType</key>
     <string>Background</string>

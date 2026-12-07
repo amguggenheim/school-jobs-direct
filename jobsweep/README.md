@@ -34,9 +34,21 @@ jobsweep is a personal tool with a deliberately small surface:
 | `filters.py` | The tiering logic that decides keep/drop (~490 lines) |
 | `vocabulary.py` | Pure word tables the filter consumes (~540 lines) |
 | `state.py` | `SeenStore` — what has been seen before, atomic writes |
+| `scope.py` | Config-driven location scope (`location_scope` per district) |
+| `target.py` | The stricter target profile layer (default) |
+| `export.py` | Flat records, target report markdown, `--json` writer |
 | `render.py` | Region-grouped markdown report, status block, filter audit |
 | `config.py` | Which districts and regions are in scope |
-| `ops/` | Optional launchd scheduling (not required; see below) |
+| `ops/` | Optional launchd scheduling — not required, and off by default |
+
+`ops/` lives inside the package rather than at the repo root so that the whole
+subproject is one directory. Nothing in it runs unless you choose to install
+it: `jobsweep/ops/install.sh` schedules a 06:30 run, and `check_jobsweep.sh`
+reports whether a scheduled run has gone stale. The wrapper exists because
+launchd gets four things wrong on a laptop — it provides no `HOME` (so
+Playwright cannot find its Chromium), it fires a missed interval before Wi-Fi
+has associated (which would report every district as failed), it will happily
+overlap two runs, and idle sleep kills a multi-minute sweep.
 
 `filters.py` and `vocabulary.py` are split on purpose. Changing *scope* is
 almost always editing the vocabulary; changing *how a decision is made* is the
@@ -72,6 +84,166 @@ The hard case the filter has to get right, and is tested on: `Assistant
 Principal/Athletic Director` is kept, bare `Athletic Director` is dropped, and
 `Middle School Dean's Assistant` is dropped because there the rank belongs to
 someone else.
+
+## Target profile (default) and `--profile broad`
+
+`python -m jobsweep.run --report` now applies the **target profile** to every
+district: a second layer behind `classify_role` (word tables in
+`vocabulary.py`, logic in `target.py`). `--profile broad` restores the old
+behavior (every kept role, no second layer).
+
+A kept posting is a **target match** if it falls in one of these families.
+Each family is a *set of synonyms matched order-independently* on the
+normalized title (case, punctuation, `Dept.`/`Asst`/`Prin`, `&`, `ELL` ->
+`EL` are folded first), so "Chair, English Dept" and "English Department
+Chairperson" are the same thing:
+
+- **Assistant principal**: assistant / associate / vice principal, `Asst
+  Prin`, `Vice-Principal`, `VP`, `A.P.`, `Ass't`, `Principal, Assistant`,
+  `Assistant School Director`, and a bare `AP`. A finance / test / teacher word
+  anywhere vetoes `AP` (Accounts Payable, AP Reader); a subject word vetoes it
+  only directly after `AP` ("AP English"), not after a dash ("AP - Language
+  Academy"). `AP Coordinator` / `AP Test Coordinator` are Other.
+- **Dean**: any `Dean` (of Students/Culture/Academics/Instruction, Assistant
+  Dean) but never Dean's Assistant / Secretary / Aide / Clerk / Intern,
+  "Dean's List", or a person named Dean inside a school name.
+- **Coach / instructional leader**: "coach" plus any of instructional, literacy,
+  reading, ELA, English, content, academic, teacher, curriculum, writing, EL,
+  bilingual..., in any word order ("Coach, Instructional", "Lit. Coach"); instructional
+  specialist / facilitator / leader / support leader; literacy interventionist.
+  A generic coach in another subject (math, science, special education, CTE...)
+  goes to Other, "coach in a subject outside ELA / EL / equity / literacy".
+- **Literacy** (literacy, reading, phonics, dyslexia, writing) at any level.
+- **English / ELA / humanities department leader**: any English-type subject
+  word (English, ELA, Language Arts, Humanities, Communication Arts, Reading,
+  Literacy...) plus any of chair / chairperson / co-chair / head / lead / leader
+  / coordinator / supervisor / facilitator / director / manager, either order.
+  "Lead Teacher, English" counts. "Head Start" does not.
+- **District-level** roles (see "District vs school level" below) in
+  **English learners** (EL, ELL, ESL, ELD, EB, emergent bilingual, bilingual,
+  multilingual, dual language, newcomer, language acquisition, CLD/CLDE),
+  **equity** (equity, DEI, diversity, belonging, culturally responsive, access
+  and opportunity; "inclusion" only beside an equity word, because it is also
+  special-ed inclusion), or **English/ELA instruction**. "Bilingual Preferred /
+  Spanish Bilingual Required" is a hiring requirement, not a topic.
+
+**District vs school level.** EL, equity and English-instruction roles are
+Target only with evidence the role is district-level, never from the
+classifier's bucket: the posting sits at a `district_level_prefixes` area (CPS
+Central) or a location naming a central / district office or service center;
+the title says district / district-wide / K-12 / network / citywide; or it is a
+coordinator / manager / director / specialist / supervisor title with no
+school-level word (teacher, department, chair, school, campus, grade...). Unsure
+-> Other, reason "school-level EL/equity role". Literacy stays Target at any
+level, and English department chairs stay Target.
+
+**Other, by decision.** Never dropped, shown in Other with a label: classroom
+reading / literacy teachers ("classroom literacy role"); culture & climate
+roles; discipline / student-support leaders (Disciplinarian, House Leader,
+Student Support Leader); admin-adjacent coordinators (Title IX, Summer School,
+AP / testing coordinators, Professional Development Facilitator, Peer
+Evaluator); department / division chairs with no subject; interventionists who
+are coaches / leads; strong leadership nouns (director, officer, administrator,
+chief, vice president) over a domain the tables do not know. **Still dropped**:
+non-literacy classroom teaching, paras / aides / clerical / facilities / food /
+transport / IT / security, athletics coaching, grade-level and team-lead
+stipends (Grade Level Chair, Team Leader 7th Grade, Site Leader, Climate Team
+Lead), non-ELA subject chairs and coaches (a title that also names an EL /
+equity / literacy / humanities word is not out of discipline), and coordinators
+or managers over an unrecognized domain (Program Coordinator, Case Manager).
+
+Never target: bare principal, superintendent of any kind, chief, executive
+director, the executive bucket. Judgment call: "Executive Director, Literacy"
+is literacy but executive, so it is Other with reason "executive level".
+World Languages / math / science are not in the profile.
+
+**Secondary only.** Title and school are read for grade level separately
+(`grade_level` in the JSON, plus `grade_note`); the title wins. Within each,
+a grade range beats keywords: ranges ("K-8", "PreK-12", "1st-5th", "Grades K to
+5", "ECE-5") are parsed numerically; upper bound >= 7 is secondary, <= 5 is
+elementary, exactly 6 is elementary only when it starts at K (K-6). A single
+grade ("Fifth Grade", "9th grade") is secondary from 6 up. Otherwise keywords:
+middle school / level / grades / years, junior high, high school, senior high,
+upper school, college prep, early college, freshman, academic center, secondary
+(not after "post") -> `secondary`; elementary, primary, lower school, preschool,
+early learning, early childhood, PreK, kindergarten, child parent center, Head
+Start, early literacy, a trailing "ES" -> `elementary` -> **Other leadership,
+"elementary level"**. Anything else -> `unknown`, eligible and flagged "[grade
+level unknown]". A string containing "district" is never read as a school name.
+Registry flag `elementary_means_k8: true` (CPS): a school NAMED "Elementary" /
+"Elem" is `unknown`, eligible, tagged "CPS elementary, usually K-8"; elementary
+in the TITLE still demotes.
+
+**Safety net (nothing leadership-shaped vanishes).** Every kept leadership
+posting that misses the profile goes under "Other leadership (not on your
+list)" with its reason. In addition, a posting `classify_role` *rejected* for a
+rank / signal / domain judgment ("no leadership signal", "below AP tier",
+"no recognized domain") that still names a family word is rescued into Other
+(or Target) with the original reason, e.g. "English Language Development"
+rejected as "no leadership signal". Only clear non-leadership drops may vanish:
+classroom teaching, paraprofessionals/aides/clerks/tutors, clerical,
+facilities, security, IT, transport, food, wrong subject, translators. Two
+overrides of those: "Lead Teacher, English" (department lead) and a literacy
+interventionist. See "Other, by decision" above for the full list of what is
+shown and what stays dropped. A test walks the real CPS harvest and fails if a family-word
+title is dropped for any other reason.
+
+`classify_role` and `normalize_title` have also grown abbreviation handling
+(dotted initialisms `A.P.` / `E.L.L.`, `Ass't`, `Eng.`, `Rdg.`, `Instr.`,
+`Lit.`, `ISL`, `VP`, `Hd.`, `Chairman`, camel-case `AssistantPrincipal`, common
+misspellings), new EL / ELA vocabulary (MLL, ESOL, ENL, LEP, TBE, TPI, TESOL,
+ELAR, RLA, READ Act), and "instructional support leader" as a coaching phrase.
+`--profile broad` otherwise gives the old behavior.
+
+## Location scope (`location_scope`)
+
+Optional per-district registry block, generic (nothing checks for "CPS"):
+
+```yaml
+location_scope:
+  include_prefixes: ["North/Northwest Side"]  # in scope at any role level
+  district_level_prefixes: ["Central"]        # in scope only for district-level roles (district_admin,
+                                              # curriculum_instruction, executive, unclassified)
+  exclude_prefixes: ["West Side", "South Side"]  # explicitly out of area
+  ambiguous_prefixes: ["Multiple Locations"]  # kept, flagged area_unknown
+elementary_means_k8: true                     # sibling key, see grade level
+```
+
+Location is parsed as `<area>-<address> (<school>)` (the area ends at the first
+hyphen that starts the address, so "North-Northwest Side-4420 ..." keeps its own
+hyphen). An empty location, one with no parseable area, **or an area label
+nobody listed** ("Citywide", "Network 1", "TBD") is **kept and flagged
+`area_unknown`**, never dropped. Out of area is only `exclude_prefixes`, plus a
+`district_level_prefixes` area for a school-level role: counted per district
+and area in the status block (`Out of area (location_scope): ...`) and in the
+JSON, and every such posting is named in `out_of_area_jobs`.
+Other registry keys: `district_timeout_seconds` (per-district timeout, used as
+`max(global, this)`; CPS has 240) and `report_region` (label used for the JSON
+`region`; CPS is "Chicago North Side").
+
+## JSON output (`--json PATH`)
+
+Written atomically alongside the markdown. Flat; `schema_version` 1.
+
+- `run`: `started_at`, `finished_at`, `profile`, `regions`, `severity`,
+  `total_scraped`, `total_kept_in_scope`, `total_new`, `area_unknown_count`,
+  `notes` (includes the out-of-area summary lines), `districts_requested`,
+  `force_all`.
+- `target_matches`, `other_leadership`: lists of jobs, each with `district`,
+  `region`, `title`, `url`, `location`, `area` (parsed prefix or null),
+  `area_unknown` (bool), `grade_level` (`elementary` / `secondary` / `unknown`), `grade_note` (e.g.
+"CPS elementary, usually K-8", else empty), `school` (parenthetical or null), `posted_date`,
+  `salary` (scraped text or null), `salary_min`, `salary_max`,
+  `salary_period` (scraped only, never inferred), `bucket`, `filter_reason`,
+  `target_match` (bool; null under `broad`), `target_reason` (why it matched,
+  or why it missed), `is_new`.
+- `out_of_area`: `[{district, area, count}]`; `out_of_area_total`.
+- `out_of_area_jobs`: `[{title, district, url, area}]`, one per out-of-area
+  posting (same total as the counts), so a mis-scoped real role is findable.
+- `districts`: one row per swept district: `district`, `region`, `scraper`,
+  `raw_count` (pre-filter), `status` (`ok` / `zero` / `failed` / `abandoned`),
+  `detail` (error text), `out_of_area`; plus a final `(all)` row whose status
+  is the run severity (`clean` / `degraded` / `broken`).
 
 ## Invariants
 

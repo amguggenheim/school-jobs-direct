@@ -121,6 +121,14 @@ class RunMeta:
     # the all-districts-empty check in `severity`: without it, ONE district
     # whose selector quietly breaks is indistinguishable from a quiet board.
     suspect_districts: list = field(default_factory=list)
+    # Postings that classify_role kept but location_scope put out of area:
+    # {district: {area: count}}. Counted, never listed, never silent.
+    out_of_area: dict = field(default_factory=dict)
+    # The same postings as a list of {title, district, url, area}, so the JSON
+    # can name them (a count alone hides a mis-scoped real role).
+    out_of_area_jobs: list = field(default_factory=list)
+    # Postings kept with an unparseable / ambiguous location (area unknown).
+    area_unknown_count: int = 0
     # Free-form warnings surfaced in the status block (corrupt state file,
     # unmerged registry additions, send retries, runtime budget exhausted).
     notes: list = field(default_factory=list)

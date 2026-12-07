@@ -1,9 +1,9 @@
 #!/bin/bash
-# install.sh — schedule (or reschedule) the daily sweep via launchd.
+# install.sh — schedule (or reschedule) the weekly sweep via launchd.
 # Idempotent: safe to re-run after editing the plist.
 set -euo pipefail
 PLIST="com.oneboard.jobsweep.plist"
-SRC="/Users/aaronguggenheim/oneboard-app/ops/$PLIST"
+SRC="/Users/aaronguggenheim/oneboard-app/jobsweep/ops/$PLIST"
 DEST="$HOME/Library/LaunchAgents/$PLIST"
 LABEL="com.oneboard.jobsweep"
 
@@ -15,4 +15,4 @@ cp "$SRC" "$DEST"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$DEST"
 echo "Scheduled. Verify with: launchctl list | grep $LABEL"
-echo "Run it once now, without waiting for 06:30:  launchctl kickstart -p gui/$(id -u)/$LABEL"
+echo "Run it once now, without waiting for Sunday 18:00:  launchctl kickstart -p gui/$(id -u)/$LABEL"

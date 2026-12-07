@@ -113,7 +113,16 @@ log "Running pipeline..."
 # and (as a second line of defence) refuses to mark postings seen. The full
 # report lands in the log so the postings it marks seen were actually written
 # down somewhere readable.
-caffeinate -i "$PYTHON" -m jobsweep.run --report >> "$LOG" 2>&1
+# Weekly mode (default): headless Claude runs the /jobsweep skill, which runs
+# the sweep, rebuilds the page and republishes the artifact. JOBSWEEP_MODE=raw
+# runs the bare sweep with no publish, as before.
+if [[ "${JOBSWEEP_MODE:-claude}" == "raw" ]]; then
+    caffeinate -i "$PYTHON" -m jobsweep.run --report >> "$LOG" 2>&1
+else
+    caffeinate -i /Users/aaronguggenheim/.local/bin/claude -p "/jobsweep" \
+        --allowedTools "Bash Read Skill mcp__claude-artifacts__get_artifact mcp__claude-artifacts__publish_files" \
+        >> "$LOG" 2>&1
+fi
 RC=$?
 log "Pipeline exited rc=$RC"
 

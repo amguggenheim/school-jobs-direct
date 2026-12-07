@@ -44,6 +44,18 @@ _ABBREVIATIONS = {
     "ms": "middle school",
     "jhs": "junior high school",
     "k12": "k 12",
+    # Abbreviations and misspellings seen on real boards (Fable review 2026-12-06).
+    "eng": "english", "engl": "english", "englsh": "english", "engish": "english",
+    "englis": "english", "enlgish": "english",
+    "rdg": "reading",
+    "instr": "instructional", "instruc": "instructional", "inst": "instructional",
+    "lit": "literacy",
+    "isl": "instructional support leader",
+    "hd": "head",
+    "chairman": "chairperson", "chairwoman": "chairperson", "chairmen": "chairperson",
+    "assitant": "assistant", "assistent": "assistant", "asistant": "assistant",
+    "assitent": "assistant", "assisstant": "assistant",
+    "ells": "el", "els": "el",
 }
 
 # Multi-word phrase rewrites, applied to the normalized string so that the
@@ -65,6 +77,18 @@ _PHRASE_REWRITES = (
     ("ell", "el"),
     ("career and technical education", "cte"),
     ("title 1", "title i"),
+    ("ass t", "assistant"),                      # "Ass't Principal"
+    ("assistantprincipal", "assistant principal"),
+    ("eng la", "english language arts"),         # "Eng/LA Dept Chair"
+    ("r la", "reading language arts"),           # "R/LA Coach"
+)
+
+# "VP" is a vice principal in a school posting but a vice president of
+# finance/HR/etc. at a central office; the following words decide.
+_VP_NOT_PRINCIPAL_WORDS = (
+    "finance", "financial", "business", "hr", "human", "operations", "technology",
+    "it", "communications", "marketing", "development", "advancement",
+    "admissions", "enrollment", "facilities", "legal", "sales", "engineering",
 )
 
 # ---------------------------------------------------------------------------
@@ -122,7 +146,9 @@ _KILL_ATHLETIC_PRACTITIONER = (
     # Athletics *practitioner* titles, which no administrative title can
     # redeem. The athletics *subject* words live in _NEGATIVE_CONTEXT below,
     # because "Assistant Principal/Athletic Director" is a real AP job.
-    "trainer", "trainers", "equipment manager", "scorekeeper", "umpire",
+    # Only ATHLETIC trainers: "Literacy Trainer" is a professional-learning role.
+    "athletic trainer", "athletic trainers", "sports trainer", "head trainer",
+    "assistant trainer", "equipment manager", "scorekeeper", "umpire",
     "referee", "official", "officials",
 )
 
@@ -289,6 +315,7 @@ _NEGATIVE_CHILDCARE = (
     # "Director of Early Childhood Education" is in scope; it is the site-level
     # childcare vocabulary that is not.
     "before and after school", "before after school", "before school",
+    "onsite director", "on site director", "site director",
     "after school", "afterschool", "extended day", "extended care",
     "out of school time", "latchkey", "childcare", "child care",
     "daycare", "day care", "school age care", "kids club", "kids care",
@@ -333,6 +360,10 @@ _KEEP_INSTRUCTIONAL_COACH = (
     "instructional mentor", "mentor teacher", "new teacher mentor",
     "induction coach", "peer observer", "peer coach",
     "tosa", "teacher on special assignment",
+    # CPS network-level instructional leaders ("Instructional Support Leader,
+    # Network 4"). No rank noun, so without this they die as "no leadership
+    # signal" -- a real miss the CPS harvest exposed.
+    "instructional support leader",
 )
 
 # A Teacher on Special Assignment is normally out of scope — the user said he
@@ -419,6 +450,11 @@ _SOFT_SCHOOL_ADMIN = (
     "building leader",
     "division head",
     "campus director",
+    # Charter / independent-school names for principal and AP.
+    "school director",
+    "upper school director",
+    "middle school director",
+    "associate head",
 )
 
 # Domain words that make a leadership title instructional or student-facing.
@@ -441,17 +477,25 @@ _IN_SCOPE_DOMAINS = (
     "diversity", "dei", "deib", "jedi", "belonging",
     "culturally responsive", "culturally relevant", "culturally sustaining",
     "access and opportunity", "educational equity", "racial equity",
-    "assessment", "assessments", "accountability", "testing",
+    "assessment", "assessments", "accountability",
     "data and assessment", "research and evaluation", "evaluation",
     "federal programs", "title i", "categorical programs",
     "early childhood", "prek", "preschool", "early learning",
     "elementary education", "secondary education",
     "multilingual", "bilingual", "dual language", "el", "esl", "tesol",
+    "eld", "eb", "emergent bilingual", "emergent bilinguals", "mll", "mlls", "ml",
+    "esol", "enl", "lep", "tbe", "tpi", "multilingual learners",
+    "multilingual learner",
+    # School culture / climate work (user: shown as Other, never dropped).
+    "culture and climate", "climate and culture", "school culture",
+    "student culture", "school climate", "culture", "climate",
+    "humanities", "elar", "rla", "read act",
     # CLDE is Colorado's term for Culturally and Linguistically Diverse
     # Education — the state's name for EL/multilingual work. Cherry Creek,
     # Aurora and Adams 14 all use it in posting titles, and without it
     # "ADM - Specialist CLDE Support" read as having no domain at all.
     "clde", "culturally and linguistically diverse",
+    "cultural engagement", "language and cultural", "cultural competency",
     "language acquisition", "newcomer",
     "gifted", "talented", "advanced academics", "cte",
     "counseling", "counseling services", "guidance",
@@ -475,7 +519,7 @@ _IN_SCOPE_DOMAINS = (
     "schools", "school improvement", "turnaround", "innovation and improvement",
     "section 504", "504", "mckinney vento", "homeless education",
     "alternative education", "alternative programs", "online learning",
-    "blended learning", "summer learning", "extended learning",
+    "blended learning",
 )
 
 # Which in-scope domains make a role curriculum-and-instruction rather than
@@ -496,6 +540,7 @@ _CURRICULUM_INSTRUCTION_DOMAINS = (
     "reading", "writing", "composition",
     "gifted", "talented", "advanced academics", "cte",
     "dual language", "multilingual", "bilingual", "language acquisition",
+    "humanities", "elar", "rla", "read act",
 )
 
 # Domain words that mark a leadership title as somebody else's job.
@@ -516,6 +561,8 @@ _OUT_OF_SCOPE_DOMAINS = (
     "business development", "resource development", "fund development",
     "economic development", "community development", "fundraising", "advancement", "philanthropy",
     "alumni", "alumni relations",
+    "extended learning", "summer learning", "student activities",
+    "planning and construction", "fleet", "construction",
     "grants", "grant", "partnerships", "government relations",
     "legal", "general counsel", "compliance and audit", "audit",
     "enrollment", "admissions", "registration", "transportation planning",
@@ -529,6 +576,7 @@ _OUT_OF_SCOPE_DOMAINS = (
 # "Possible / unsure" section on their own.
 _STRONG_LEADERSHIP_NOUNS = (
     "executive director",
+    "vice president",
     "director",
     "directors",
     "administrator",
@@ -561,4 +609,285 @@ _WEAK_LEADERSHIP_NOUNS = (
     "teaching partner",
     "learning partner",
     "curriculum partner",
+)
+
+
+# ---------------------------------------------------------------------------
+# Target profile (default; --profile broad turns it off)
+# ---------------------------------------------------------------------------
+# Every family below is a SET OF SYNONYMS matched against the normalized title
+# (normalize_title: lowercase, punctuation -> spaces, "dept" -> "department",
+# "asst" -> "assistant", "ell"/"english learner" -> "el", "&" -> "and",
+# apostrophes become spaces so "Dean's" is "dean s"), then _TARGET_TOKEN_FIXES.
+# Matching is whole-word and order-independent, because districts reorder
+# titles ("Chair, English Dept" / "English Department Chairperson").
+# See jobsweep/target.py for how the families combine.
+
+
+# Extra token/phrase repairs applied after normalize_title, target layer only.
+_TARGET_TOKEN_FIXES = (
+    ("prin", "principal"),
+    ("lang", "language"),
+    ("multi lingual", "multilingual"),
+    ("co chair", "chair"),
+    ("co chairs", "chair"),
+    ("chairpersons", "chairperson"),
+    ("chairs", "chair"),
+    ("communications arts", "communication arts"),
+    ("english language art", "english language arts"),
+    ("asst", "assistant"),
+)
+
+# Rank: assistant / associate / vice principal. "ap" is handled separately
+# (it is also Advanced Placement and Accounts Payable).
+_TARGET_AP_PHRASES = (
+    "assistant principal", "associate principal", "vice principal",
+    "assistant head of school", "associate head of school",
+    "assistant school director", "assistant middle school director",
+    "assistant upper school director", "assistant lower school director",
+)
+# Words that make a bare "AP" something other than Assistant Principal when
+# they appear ANYWHERE in the title.
+_AP_COURSE_WORDS = (
+    "teacher", "exam", "course", "class", "capstone", "seminar", "coordinator",
+    "ar", "specialist", "finance", "financial", "payable", "accounts", "invoice",
+    "payroll", "reader", "test", "tests", "testing", "proctor", "clerk", "analyst",
+    "accountant", "manager",
+)
+# Subject words that make "AP" a course only when they come DIRECTLY after it
+# ("AP English"), so "AP - Language Academy" is still an assistant principal.
+_AP_SUBJECT_WORDS = (
+    "calculus", "biology", "chemistry", "physics", "english", "literature",
+    "psychology", "statistics", "history", "government", "economics", "language",
+    "spanish", "french", "art", "music", "computer", "environmental", "world",
+    "human", "us", "european", "macroeconomics", "microeconomics", "research",
+)
+
+# A dean, but never the dean's support staff or a person named Dean.
+_TARGET_DEAN_WORDS = ("dean",)
+_TARGET_DEAN_NOT = (
+    "dean s assistant", "deans assistant", "dean assistant", "dean s aide",
+    "dean s secretary", "dean secretary", "dean s clerk", "dean s clerical",
+    "dean s office assistant", "dean s intern", "dean s admin assistant",
+    "dean s list",
+)
+# A "dean" token counts as a rank when at the start, followed by of/for/comma
+# words, or preceded by one of these modifiers. "Coordinator - Dean Morgan
+# Middle School" is a person's name inside a school name.
+_DEAN_PRECEDING_MODIFIERS = (
+    "assistant", "associate", "interim", "acting", "lead", "junior", "senior",
+    "vice", "temporary", "anticipated", "school", "high", "middle", "upper",
+    "lower", "academic", "executive", "head", "of", "and", "or", "the", "a",
+    "student", "students", "culture", "instructional", "grade",
+)
+_DEAN_FOLLOWING_WORDS = ("of", "for", "and", "or", "in", "at", "over")
+
+# Coaching / instructional-leader family (the user put these IN). A title with
+# "coach" and any of the modifiers below is a coach regardless of word order
+# ("Coach, Instructional"; "Lit. Coach"; "R/LA Coach").
+_TARGET_COACH_MODIFIERS = (
+    "instructional", "literacy", "reading", "ela", "english",
+    "english language arts", "language arts", "reading language arts",
+    "content", "academic", "teacher", "curriculum", "learning", "lead",
+    "writing", "humanities", "equity", "el", "bilingual", "multilingual",
+    "esl", "eld", "mll", "elar", "rla", "mentor",
+)
+_TARGET_COACH_PHRASES = (
+    "instructional specialist", "instructional support leader",
+    "instructional facilitator", "instructional lead", "instructional leader",
+    "instructional mentor", "peer coach",
+)
+
+# Literacy-related, any level, any role that survived classify_role.
+_TARGET_LITERACY_WORDS = (
+    "literacy", "biliteracy", "reading", "phonics", "dyslexia", "literate",
+    "writing", "balanced literacy", "read act",
+)
+# "Writing" and "reading" mean something else in these phrases.
+_TARGET_FAMILY_VETO_PHRASES = (
+    "grant writing", "technical writing", "report writing", "proposal writing",
+    "content writing", "copy writing", "copywriting", "speech writing",
+    "reading room", "head start",
+)
+# Classroom literacy teachers: user decision, shown as Other.
+_CLASSROOM_LITERACY_WORDS = (
+    "literacy", "reading", "phonics", "dyslexia", "reading recovery",
+)
+
+# English-language-arts subject words (for chair/lead/coordinator family).
+_TARGET_ENGLISH_WORDS = (
+    "english", "ela", "english language arts", "language arts", "humanities",
+    "communication arts", "reading", "literacy", "writing", "literature",
+    "rhetoric", "composition", "journalism", "elar", "rla",
+    "reading language arts",
+)
+
+# English-learner family.
+_TARGET_LEARNER_WORDS = (
+    "el", "esl", "eld", "eb", "emergent bilingual", "emergent bilinguals",
+    "bilingual", "bilingual education", "multilingual", "dual language",
+    "newcomer", "newcomers", "language acquisition", "cld",
+    "culturally and linguistically diverse", "english learner",
+    "clde", "language and cultural",
+    "mll", "mlls", "ml", "esol", "enl", "lep", "tbe", "tpi", "tesol",
+    "multilingual learners", "multilingual learner",
+)
+# Bare "bilingual" is a topic only beside one of these words.
+_BILINGUAL_COMPANIONS = (
+    "education", "program", "programs", "services", "service", "instruction",
+    "instructional", "coach", "department", "learner", "learners", "students",
+    "student", "teaching", "curriculum",
+)
+# "Bilingual Preferred" / "Spanish Bilingual Required" is a hiring requirement,
+# not a topic. Stripped from a COPY of the title before family detection.
+_BILINGUAL_REQUIREMENT_RE = r"\b(?:\w+\s+)?bilingual\s+(?:\w+\s+)?(?:preferred|required|req|pref|desired|a plus)\b"
+
+# Equity family. "inclusion" counts only beside an equity word (it is also
+# special-education inclusion).
+_TARGET_EQUITY_WORDS = (
+    "equity", "equitable", "dei", "deib", "diversity", "belonging",
+    "culturally responsive", "access and opportunity", "social justice",
+    "anti racism", "antiracism", "anti racist",
+)
+_TARGET_INCLUSION_COMPANIONS = ("equity", "diversity", "belonging", "dei", "culturally", "justice")
+
+# Leadership words that make an English/ELA/literacy/humanities subject word
+# into a department-leader role, in either word order.
+_TARGET_CHAIR_PHRASES = (
+    "chair", "chairperson", "head", "lead", "team lead", "leader",
+    "coordinator", "supervisor", "facilitator", "director", "manager",
+)
+# "head start" is a preschool program, not a department head.
+_TARGET_CHAIR_VETO = ("head start",)
+
+# Subjects outside the user's ELA / EL / equity / literacy focus that the
+# classifier's own list does not cover; a generic coach in one of these is Other.
+_TARGET_OFF_FOCUS_SUBJECTS = (
+    "special education", "career and technical education", "cte", "career",
+    "digital", "blended", "technology", "tech", "educational technology",
+)
+
+# Never in the target profile, whatever else the title says.
+_TARGET_EXCLUDE_WORDS = (
+    ("superintendent", "superintendent"),
+    ("chief", "chief"),
+)
+
+# ---- District-level vs school-level (user decision d) -----------------------
+# EL / equity / English-instruction roles are Target only when district-level.
+_DISTRICT_TITLE_WORDS = (
+    "district", "districtwide", "district wide", "k 12", "network", "networks",
+    "citywide", "city wide", "systemwide", "system wide", "central office",
+    "regional", "office of",
+)
+_DISTRICT_PLACE_WORDS = (
+    "central office", "district office", "service center", "services center",
+    "administration center", "administrative center", "administration building",
+    "education center", "educational services", "support center",
+    # Named central-office sites seen in real postings (Fable round 2):
+    # DPS central office, Douglas County admin building, Adams 14 ESS.
+    "emily griffith campus", "wilcox", "educational support services",
+)
+_DISTRICT_ROLE_NOUNS = (
+    "coordinator", "manager", "director", "specialist", "supervisor",
+    "administrator", "officer", "consultant", "executive director",
+    "program lead", "program leader",
+)
+# Title words that say the role sits in one school.
+_SCHOOL_LEVEL_TITLE_WORDS = (
+    "teacher", "teachers", "teacher leader", "chair", "chairperson", "department",
+    "school", "campus", "building", "classroom", "high school", "middle school",
+    "elementary", "academy", "hs", "ms", "grade", "lead teacher",
+)
+
+# ---- Grade level -------------------------------------------------------------
+# Keyword tables. Ranges ("K-8", "PreK-12", "Grades K to 5") are parsed
+# numerically first (see target.grade_level); these catch the rest.
+_GRADE_SECONDARY = (
+    "middle school", "middle level", "middle grades", "middle years",
+    "junior high", "jr high", "junior high school", "high school",
+    "senior high", "sr high", "jr sr high", "upper school", "college prep",
+    "college preparatory", "freshman", "academic center", "early college",
+    "secondary",
+)
+_GRADE_ELEMENTARY = (
+    "elementary", "primary", "early childhood", "prek", "pre kindergarten",
+    "kindergarten", "lower school", "preschool", "pre school", "early learning",
+    "child parent center", "head start", "early literacy",
+)
+# Spelled-out ordinals for "Fifth Grade", "Third Grade Center".
+_ORDINAL_WORDS = {
+    "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6,
+    "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10, "eleventh": 11,
+    "twelfth": 12,
+}
+
+# ---- Other-leadership phrases (user decision c) ------------------------------
+# classify_role may drop these; they are shown as Other with this label.
+_OTHER_LEADERSHIP_PHRASES = (
+    ("culture and climate", "culture & climate role"),
+    ("climate and culture", "culture & climate role"),
+    ("culture coordinator", "culture & climate role"),
+    ("climate coordinator", "culture & climate role"),
+    ("school culture", "culture & climate role"),
+    ("student culture", "culture & climate role"),
+    ("school climate", "culture & climate role"),
+    ("disciplinarian", "discipline / student-support leader"),
+    ("student support leader", "discipline / student-support leader"),
+    ("house leader", "discipline / student-support leader"),
+    # User decision 2026-12-06 after the first real sweep: shown, not dropped.
+    ("grading practices", "academic program coordinator"),
+    ("transition specialist", "student transition / pathways role"),
+    ("interventionist", "interventionist (focus not stated)"),
+    ("title ix", "administrative-adjacent coordinator"),
+    ("summer school coordinator", "administrative-adjacent coordinator"),
+    ("ap test coordinator", "administrative-adjacent coordinator"),
+    ("ap coordinator", "administrative-adjacent coordinator"),
+    ("testing coordinator", "administrative-adjacent coordinator"),
+    ("test coordinator", "administrative-adjacent coordinator"),
+    ("professional development facilitator", "administrative-adjacent coordinator"),
+    ("peer evaluator", "administrative-adjacent coordinator"),
+)
+# Grade-level / team-lead stipends stay dropped (user decision c).
+_STIPEND_PHRASES = (
+    "grade level chair", "grade level lead", "grade level leader",
+    "grade chair", "grade lead", "team leader", "team lead", "team chair",
+    "site leader",
+)
+# Department/division leaders with no subject named (shown as Other).
+_DEPT_LEAD_PHRASES = (
+    "department chair", "department chairperson", "department head",
+    "division chair", "division chairperson", "division head",
+)
+
+# Non-leadership role nouns: with a family word they are still just a
+# bilingual aide, a literacy tutor, a clerk. Used only by the rescue layer.
+_TARGET_SUPPORT_NOUNS = (
+    "aide", "assistant", "classrm", "classroom", "clerk", "secretary",
+    "custodian", "custodial", "monitor", "translator", "interpreter",
+    "driver", "paraprofessional", "para", "tutor", "substitute", "sub",
+    "intern", "volunteer", "cook", "nurse",
+)
+_TARGET_RANK_BEFORE_ASSISTANT = (
+    "assistant principal", "assistant director", "assistant superintendent",
+    "assistant dean", "assistant head", "assistant chair", "assistant coordinator",
+    "assistant manager", "assistant department chair",
+)
+
+# classify_role rejections the rescue layer may override (rank / signal /
+# domain judgments). Everything else is a clear non-leadership drop.
+_RESCUABLE_REASON_MARKERS = (
+    "below assistant-principal tier",
+    "no administrator or leadership signal",
+    "without an in-scope domain",
+    "no recognized education domain",
+    "leadership title in out-of-scope domain",
+)
+# Reasons that mean "clear non-leadership": the only drops allowed to vanish.
+NON_LEADERSHIP_DROP_MARKERS = (
+    "classroom teaching role", "paraprofessional", "non-instructional support role",
+    "health / therapy practitioner", "clerical", "facilities", "security role",
+    "it role", "transportation role", "food service role", "athletics subject",
+    "athletics practitioner", "non-instructional coaching", "subject outside",
+    "empty or unreadable",
 )

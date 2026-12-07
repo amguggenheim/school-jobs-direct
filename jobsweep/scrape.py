@@ -404,7 +404,14 @@ def sweep(
             # a reported *timeout failure*, which reads as "this district is
             # broken" when the truth is "we ran out of clock". Skipping says
             # the true thing.
-            district_timeout = min(timeout_per_district, remaining)
+            per_district_cap = timeout_per_district
+            try:
+                override = float(district.get("district_timeout_seconds") or 0)
+                if override > 0:
+                    per_district_cap = max(timeout_per_district, override)
+            except (TypeError, ValueError):
+                pass
+            district_timeout = min(per_district_cap, remaining)
             if district_timeout < MIN_VIABLE_DISTRICT_SECONDS:
                 with lock:
                     for _, (pending_index, pending) in enumerate(group[position:]):

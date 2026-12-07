@@ -674,3 +674,46 @@ districts:
     url: "https://www.applitrack.com/fremont/onlineapp/"
     scraper: "applitrack"
     notes: "Frontline/AppliTrack (slug fremont), linked from fsd79.org human-resources. This is the district's OWN board, not the shared Lake County consortium board. Verified live 2026-12-06: 9 postings including 'Executive Director of Student Services'; locations include Fremont Middle School. Feeds Mundelein HSD 120."
+  "Chicago Public Schools":
+    region: "Chicago Suburbs"
+    city_state: "Chicago, IL"
+    url: "https://cpsk12il.taleo.net/careersection/3/jobsearch.ftl?portal=4140430395"
+    scraper: "taleo"
+    # 74s harvest vs the 120s default is tight; give CPS headroom (jobsweep
+    # uses max(global, this)).
+    district_timeout_seconds: 240
+    report_region: "Chicago North Side"   # label used in the JSON; grouping still uses `region`
+    # Personal hunt: North Side only. "Central" (42 W Madison) is the district
+    # office, so only district-level roles there. See jobsweep/scope.py.
+    location_scope:
+      include_prefixes: ["North/Northwest Side"]
+      district_level_prefixes: ["Central"]
+      # Explicitly out of area. Any OTHER unmatched label is kept as "unknown".
+      exclude_prefixes: ["West Side", "Southwest Side", "South Side", "Far South Side", "Far Southwest", "Southeast"]
+      ambiguous_prefixes: ["Multiple Locations"]
+    # CPS schools NAMED "... Elementary" are usually K-8: grade unknown, eligible,
+    # tagged "CPS elementary, usually K-8". Title-level elementary still demotes.
+    elementary_means_k8: true
+    notes: >-
+      Oracle Taleo (career section 3, portal 4140430395), linked from
+      cps.edu/careers. Verified posting count 837 on 2026-12-06 — harvested
+      live end to end in 73.8s over 36 pages of 25, all 837 with distinct
+      job_ids and URLs, every one carrying a title, a per-posting
+      jobdetail.ftl permalink, a location and a posting date (zero blanks in
+      any of those fields). Board identity confirmed by opening a harvested
+      permalink: the posting page names Chicago Public Schools and the
+      district's 42 W. Madison address, so this is CPS's own board and not a
+      shared or mislabelled one. The board's own totalCount read 921 at that
+      moment (939 on 2026-12-05 — it drifts through the day); the ~84-posting
+      gap is server-side, not a parser miss, because Taleo serves short pages
+      near the end (pages 33-36 return 9/21/15/5 rows, page 37 is empty) and
+      the rows it does serve contain no cross-page duplicates. The scraper's
+      truncation guard raises ScraperBlocked below 80% of totalCount, so
+      today's 90.9% yield sits about 11 points above the floor. Postings
+      carry no compensation data at all, so salary_raw is intentionally
+      empty.
+      Two live gotchas the adapter handles and that must not be "simplified"
+      away: the search POST needs a tz header (without it the endpoint is a
+      hard HTTP 500 "An Error Occurred in TEE"), and it needs a desktop
+      User-Agent (Taleo serves a phone a two-column list with the posting
+      date silently dropped).

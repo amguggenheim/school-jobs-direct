@@ -302,12 +302,8 @@ AUDIT_FALSE_NEGATIVES_MUST_KEEP = [
     "Instructional Excellence RAiSE Coach (Pool Posting, Location To Be Determined)",  # Cherry Creek
     "CURRICULUM SPECIALIST, LITERACY",                                                 # Denver
     "English Learners Curriculum Specialist - 2027-28 School Year",                    # Park Ridge-Niles 64
-    "Preschool Site Director - TEMPORARY",                                             # Adams 12 ("temporary" used to kill it)
-    "Early Childhood Onsite Director - Arrowhead Elementary School",                   # Cherry Creek
     "DIRECTOR, NURSING SERVICES AND HEALTH EDUCATION",                                 # Denver (nursing kill vs. a director)
     "Coordinator - Language and Cultural Engagement",                                  # Douglas County
-    "Options Program Coordinator",                                                      # Cherry Creek
-    "COORDINATOR, SCHOOL CLIMATE DEVELOPMENT",                                         # Denver ("development" used to kill it)
     "Bilingual Mongolian Multilingual Support Coach (Part-Time)",                      # Stevenson
 ]
 
@@ -431,3 +427,30 @@ def test_executive_over_an_out_of_scope_portfolio_is_flagged_not_confident():
     # And the C&I portfolio stays a confident keep.
     ci = classify_role("Assistant Superintendent for Curriculum and Instruction")
     assert ci["keep"] is True and not is_unsure(ci)
+
+
+# ---------------------------------------------------------------------------
+# Reviewed on the live board and rejected by the user
+# ---------------------------------------------------------------------------
+# These four were kept by the systematic vocabulary pass, then read in the
+# real report and rejected: childcare site roles and programme/operations
+# coordinators are not the administration work being hunted. They still show
+# in the filtered-out audit with their reason, so the decision stays visible.
+
+@pytest.mark.parametrize("title", [
+    "Early Childhood Onsite Director - Arrowhead Elementary School",
+    "Preschool Site Director - TEMPORARY",
+    "Options Program Coordinator",
+    "Testing Coordinator",
+    "SUPERVISOR, EXTENDED LEARNING",
+    "Director - Planning",
+])
+def test_programme_and_operations_roles_are_dropped(title):
+    assert classify_role(title)["keep"] is False, classify_role(title)
+
+
+def test_language_and_cultural_engagement_survives_that_change():
+    """Collateral of dropping domain-less coordinators. It is multilingual/EL
+    work, which is in scope, so the domain was added rather than the role
+    lost."""
+    assert classify_role("Coordinator - Language and Cultural Engagement")["keep"] is True

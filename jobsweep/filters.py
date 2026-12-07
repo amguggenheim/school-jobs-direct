@@ -88,6 +88,7 @@ from .vocabulary import (  # noqa: F401 — re-exported for tests
     _STRONG_LEADERSHIP_NOUNS,
     _STRONG_SCHOOL_ADMIN,
     _TIER1_KILL_GROUPS,
+    _VP_NOT_PRINCIPAL_WORDS,
     _WEAK_LEADERSHIP_NOUNS,
 )
 
@@ -118,6 +119,10 @@ UNSURE_REASON_PREFIX = "unsure:"
 # matching against megabytes of it buys nothing.
 _MAX_TITLE_CHARS = 2000
 
+
+
+_CAMEL_SPLIT = re.compile(r"(?<=[a-z]{3})(?=[A-Z][a-z])")
+_DOTTED_INITIALISM = re.compile(r"(?<![a-z])(?:[a-z]\.){2,}[a-z]?(?![a-z])")
 
 
 def normalize_title(raw: object) -> str:
@@ -181,7 +186,15 @@ def normalize_title(raw: object) -> str:
     text = unicodedata.normalize("NFKD", text)
     text = "".join(ch for ch in text if not unicodedata.combining(ch))
 
+    # "AssistantPrincipal": split a lowercase run of 3+ letters from a following
+    # capitalized word. (Not "McKinney" or "PreK".)
+    text = _CAMEL_SPLIT.sub(" ", text)
+
     text = text.casefold()
+    # Dotted initialisms collapse to one token: "A.P." -> "ap", "E.L.L." ->
+    # "ell", "V.P." -> "vp". A letter run glued to a word ("Asst.Principal")
+    # is left alone.
+    text = _DOTTED_INITIALISM.sub(lambda m: m.group(0).replace(".", ""), text)
     text = text.replace("&", " and ")
 
     # Everything that is not a letter or digit becomes a space. Emoji,
@@ -189,6 +202,7 @@ def normalize_title(raw: object) -> str:
     cleaned = [ch if (ch.isascii() and ch.isalnum()) else " " for ch in text]
     tokens = "".join(cleaned).split()
 
+    tokens = _expand_vp(tokens)
     tokens = [_ABBREVIATIONS.get(token, token) for token in tokens]
     normalized = " ".join(tokens)
     # Re-split because an abbreviation can expand into two words ("sped").
@@ -204,7 +218,50 @@ def normalize_title(raw: object) -> str:
     padded_for_rewrite = f" {normalized} "
     for source, target in sorted(_PHRASE_REWRITES, key=lambda pair: -len(pair[0])):
         padded_for_rewrite = padded_for_rewrite.replace(f" {source} ", f" {target} ")
-    return " ".join(padded_for_rewrite.split())
+    normalized = " ".join(padded_for_rewrite.split())
+    # "Principal, Assistant" / "Principal (Assistant)": the rank written
+    # backwards. Only when the title STARTS with it ("Principal Assistant to
+    # the Superintendent" is somebody's assistant).
+    if normalized.startswith("principal assistant") and not normalized.startswith(
+        ("principal assistant to", "principal assistant for")
+    ):
+        normalized = "assistant principal" + normalized[len("principal assistant"):]
+    return normalized
+
+
+def _expand_vp(tokens: list[str]) -> list[str]:
+    """"VP" -> "vice principal", unless a finance/HR/etc. word follows it."""
+    out: list[str] = []
+    for index, token in enumerate(tokens):
+        if token != "vp":
+            out.append(token)
+            continue
+        following = [t for t in tokens[index + 1:index + 4] if t not in ("of", "for", "and")]
+        if following and following[0] in _VP_NOT_PRINCIPAL_WORDS:
+            out.extend(["vice", "president"])
+        else:
+            out.extend(["vice", "principal"])
+    return out
+
+
+_AP_DASH_RE = re.compile(r"^\s*A\.?\s?P\.?\s*[-\u2013\u2014|:]\s*\S")
+_AP_DASH_VETO = (
+    "teacher", "specialist", "finance", "financial", "payable", "accounts",
+    "invoice", "payroll", "reader", "test", "proctor", "clerk", "analyst",
+    "coordinator", "manager", "exam", "course", "seminar",
+)
+
+
+def _ap_dash_rank(title: object) -> bool:
+    """True for a title that starts "AP - <something>" and is not finance/course."""
+    try:
+        raw = html.unescape(str(title or ""))
+    except Exception:
+        return False
+    if not _AP_DASH_RE.match(raw):
+        return False
+    padded = f" {normalize_title(raw)} "
+    return not any(_contains(padded, word) for word in _AP_DASH_VETO)
 
 
 def _contains(padded: str, phrase: str) -> bool:
@@ -253,6 +310,12 @@ def _out_of_discipline(padded: str) -> str | None:
     in_discipline = _first_match(padded, (
         "literacy", "biliteracy", "english language arts", "language arts",
         "ela", "english", "reading", "writing", "composition",
+        # A title that ALSO names an EL / equity / humanities word is in
+        # discipline: "Bilingual Spanish Instructional Coach", "Math & ELD
+        # Instructional Coach", "Director of Science and Humanities".
+        "humanities", "elar", "rla", "bilingual", "multilingual", "el", "esl",
+        "eld", "mll", "esol", "enl", "tesol", "dual language", "newcomer",
+        "equity", "dei", "diversity", "belonging", "culturally responsive",
     ))
     if in_discipline:
         return None
@@ -328,6 +391,16 @@ def _classify_role_inner(title: str) -> dict:
     # Coach" at Cherry Creek), so the two words need not be adjacent.
     if not coaching_phrase and _contains(padded, "instructional") and _contains(padded, "coach"):
         coaching_phrase = "instructional ... coach"
+    # "Teacher Mentor/Coach", "Teacher Development Coach", "Teacher
+    # Effectiveness Coach": coaching OF teachers. A sport coach is still caught
+    # by the negative-subject check below.
+    if not coaching_phrase and _contains(padded, "teacher") and _contains(padded, "coach") and any(
+        _contains(padded, w) for w in (
+            "mentor", "development", "effectiveness", "induction", "support",
+            "growth", "improvement", "evaluation", "quality", "leader",
+        )
+    ):
+        coaching_phrase = "teacher ... coach"
     if coaching_phrase:
         blocked_by = (
             _first_match(padded, _KILL_PARA_SUPPORT)
@@ -459,6 +532,14 @@ def _classify_role_inner(title: str) -> dict:
         if hit:
             return _verdict(False, BUCKET_EXCLUDED, f"{label} ('{hit}')")
 
+    # "AP - Language Academy": an AP written with a dash separator is a rank
+    # unless a finance / course / test word says otherwise.
+    if _ap_dash_rank(title):
+        return _verdict(
+            True, BUCKET_SCHOOL_ADMIN,
+            "assistant principal (abbreviated, dash-separated school)",
+        )
+
     # "AP - Middle School" carries a rank the phrase tables cannot hold,
     # because bare "ap" is unsafe to list. Honour the guarded pattern here.
     if _AP_RANK_PATTERN.search(padded):
@@ -568,9 +649,9 @@ def _classify_role_inner(title: str) -> dict:
         # leadership rank in a domain the tables don't recognize. Surfacing
         # these labeled is how an unknown-domain miss stays visible.
         return _verdict(
-            True,
-            BUCKET_DISTRICT_ADMIN,
-            f"{UNSURE_REASON_PREFIX} '{strong_noun}' in an unrecognized domain",
+            False,
+            BUCKET_EXCLUDED,
+            f"'{strong_noun}' but no recognized education domain",
         )
 
     if _contains(padded, "coach"):
@@ -585,13 +666,17 @@ def _classify_role_inner(title: str) -> dict:
         )
 
     if weak_noun in ("coordinator", "coordinators"):
-        # A district "Coordinator - Language and Cultural Engagement" or
-        # "Options Program Coordinator" names a program the tables do not know.
-        # A skim line is cheaper than a missed posting, so flag it.
+        # These were kept as `unsure:` on the reasoning that a skim line is
+        # cheaper than a missed posting. In practice the bucket filled with
+        # programme and operations roles — Options Program Coordinator,
+        # Testing Coordinator, Director - Planning — so the user asked for them
+        # gone. Dropping is safe because every rejection still appears in the
+        # report's filtered-out audit with this reason, so a genuinely novel
+        # C&I title stays findable rather than invisible.
         return _verdict(
-            True,
-            BUCKET_DISTRICT_ADMIN,
-            f"{UNSURE_REASON_PREFIX} '{weak_noun}' without a recognized domain",
+            False,
+            BUCKET_EXCLUDED,
+            f"'{weak_noun}' but no recognized education domain",
         )
 
     if weak_noun:

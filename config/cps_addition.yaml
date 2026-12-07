@@ -11,10 +11,19 @@
 # skips the extra request it would otherwise make to read the id off the
 # landing page. Keep it on the URL.
 #
-# Largest district in the sweep by an order of magnitude: 836 postings against
-# DPS's 426. Measured cost is 73.5s, which fits inside the 120s
-# district_timeout_seconds with ~45s of headroom, and adds ~0s to the sweep's
-# wall clock because taleo.net is its own host and gets its own parallel lane.
+# Largest district in the sweep by a wide margin: 837 postings against DPS's
+# 426. Measured cost is 73.8s end to end, which adds ~0s to the sweep's wall
+# clock because cpsk12il.taleo.net is its own host and so gets its own parallel
+# lane, well inside the sweep's critical path.
+#
+# WATCH THIS: 73.8s sits inside the 120s district_timeout_seconds with only
+# ~46s of headroom, and ~95% of that time is the mandated 2s-per-host
+# politeness gap (36 pages x ~2.05s), not network. So runtime scales linearly
+# with the posting count: past roughly 46 pages (~1,150 postings) CPS will hit
+# the per-district timeout and be dropped whole rather than partially. If this
+# board keeps growing, raise district_timeout_seconds or give taleo.net a
+# shorter host_min_interval — do not reach for a smaller page cap, which would
+# silently truncate.
 
 districts:
   "Chicago Public Schools":
@@ -24,16 +33,22 @@ districts:
     scraper: "taleo"
     notes: >-
       Oracle Taleo (career section 3, portal 4140430395), linked from
-      cps.edu/careers. Verified posting count 836 on 2026-12-06 — harvested
-      live end to end in 73.5s over 36 pages of 25, every posting carrying a
-      title, a per-posting jobdetail.ftl permalink, a location and a posting
-      date. The board's own totalCount says 921; the 85-posting gap is
-      server-side, not a parser miss: Taleo serves short pages near the end
-      (pages 33-36 return 9/21/15/5 rows, page 37 is empty) and the rows it
-      does serve contain no cross-page duplicates. The scraper's truncation
-      guard raises ScraperBlocked below 80% of totalCount, so today's 90.8%
-      yield sits about 11 points above the floor. Postings carry no
-      compensation data at all, so salary_raw is intentionally empty.
+      cps.edu/careers. Verified posting count 837 on 2026-12-06 — harvested
+      live end to end in 73.8s over 36 pages of 25, all 837 with distinct
+      job_ids and URLs, every one carrying a title, a per-posting
+      jobdetail.ftl permalink, a location and a posting date (zero blanks in
+      any of those fields). Board identity confirmed by opening a harvested
+      permalink: the posting page names Chicago Public Schools and the
+      district's 42 W. Madison address, so this is CPS's own board and not a
+      shared or mislabelled one. The board's own totalCount read 921 at that
+      moment (939 on 2026-12-05 — it drifts through the day); the ~84-posting
+      gap is server-side, not a parser miss, because Taleo serves short pages
+      near the end (pages 33-36 return 9/21/15/5 rows, page 37 is empty) and
+      the rows it does serve contain no cross-page duplicates. The scraper's
+      truncation guard raises ScraperBlocked below 80% of totalCount, so
+      today's 90.9% yield sits about 11 points above the floor. Postings
+      carry no compensation data at all, so salary_raw is intentionally
+      empty.
       Two live gotchas the adapter handles and that must not be "simplified"
       away: the search POST needs a tz header (without it the endpoint is a
       hard HTTP 500 "An Error Occurred in TEE"), and it needs a desktop
