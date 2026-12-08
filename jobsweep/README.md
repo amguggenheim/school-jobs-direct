@@ -22,7 +22,8 @@ jobsweep is a personal tool with a deliberately small surface:
 
 - **No database.** "New since last run" is a JSON file of seen-job keys.
 - **No server, nothing public.**
-- **No email.** Output is markdown in a terminal.
+- **No email.** Output is markdown in a terminal, plus (with `--json`) an HTML
+  page built by `html_report.py`.
 - **No LLM in the decision path.** The filter is deterministic and testable.
 
 ## Layout
@@ -36,15 +37,23 @@ jobsweep is a personal tool with a deliberately small surface:
 | `state.py` | `SeenStore` — what has been seen before, atomic writes |
 | `scope.py` | Config-driven location scope (`location_scope` per district) |
 | `target.py` | The stricter target profile layer (default) |
+| `recovery.py` | Failed-district retry, last-good snapshots, stale carry-forward |
 | `export.py` | Flat records, target report markdown, `--json` writer |
+| `html_report.py` | Builds the page from the JSON (`site/` fetches `data.json`; `--inline` embeds it) |
+| `report_page.html` | The page template (OneBoard look, picks in localStorage, audit drawers) |
 | `render.py` | Region-grouped markdown report, status block, filter audit |
 | `config.py` | Which districts and regions are in scope |
 | `ops/` | Optional launchd scheduling — not required, and off by default |
 
 `ops/` lives inside the package rather than at the repo root so that the whole
 subproject is one directory. Nothing in it runs unless you choose to install
-it: `jobsweep/ops/install.sh` schedules a 06:30 run, and `check_jobsweep.sh`
-reports whether a scheduled run has gone stale. The wrapper exists because
+it: `jobsweep/ops/install.sh` schedules a weekly run (Sunday 18:00), and
+`check_jobsweep.sh` reports whether a scheduled run has gone stale. The wrapper
+(`ops/run_jobsweep.sh`, `JOBSWEEP_MODE=local` by default) writes
+`data/jobsweep/latest.json`, builds `data/jobsweep/site/` and an inline copy at
+`~/Desktop/Leadership Openings.html`, and keeps the old page on a hard failure.
+Headless runs cannot publish the online artifact; the `/jobsweep` Claude skill
+does that. The wrapper exists because
 launchd gets four things wrong on a laptop — it provides no `HOME` (so
 Playwright cannot find its Chromium), it fires a missed interval before Wi-Fi
 has associated (which would report every district as failed), it will happily
@@ -242,8 +251,42 @@ Written atomically alongside the markdown. Flat; `schema_version` 1.
   posting (same total as the counts), so a mis-scoped real role is findable.
 - `districts`: one row per swept district: `district`, `region`, `scraper`,
   `raw_count` (pre-filter), `status` (`ok` / `zero` / `failed` / `abandoned`),
-  `detail` (error text), `out_of_area`; plus a final `(all)` row whose status
-  is the run severity (`clean` / `degraded` / `broken`).
+  `detail` (error text), `out_of_area`, `skipped` (`{reason: count}` of rows
+  the parser discarded), `skipped_unexpected` (non-duplicate skips),
+  `skip_samples` (up to 5), `reported_total` (the board's own count, when it
+  gives one), `carried_forward` (stale postings shown for a failed district);
+  plus a final `(all)` row whose status is the run severity (`clean` /
+  `degraded` / `broken`).
+- Each job also has `stale_since` (ISO time of the last good scrape) when it
+  was carried forward rather than scraped this run.
+- `dropped`: `[{district, title, url, reason}]`, every filtered-out posting.
+
+## Failure recovery and completeness
+
+A failed district should cost one week of freshness, never a week of openings.
+Run order in `run.py` (target profile; `--no-recovery` turns it off):
+
+1. Main sweep.
+2. **Retry**: every failed or abandoned district gets one more sequential
+   attempt (`recovery.retry_failed`).
+3. **Snapshot**: every district that scraped (including a clean zero) writes
+   `data/jobsweep/snapshots/<slug>.json` atomically. A clean zero replaces the
+   old snapshot, so closed jobs are never resurrected.
+4. **Carry forward**: districts still failing show their last snapshot's
+   postings (max 21 days old), tagged *Stale · last checked …* on the page.
+   Stale postings are excluded from seen-state and per-district counts, so
+   they can neither consume nor fake a "New" badge.
+
+**Skip ledger.** `BaseScraper._note_skip(reason, sample)` counts every row a
+parser throws away. Taleo (CPS), AppliTrack and RedRover are instrumented;
+Taleo also records the board's `reported_total`. Non-duplicate skips show in
+District status and the page's health banner. Rows dropped inside a parser
+used to sit below the accounting invariant, invisible.
+
+**Truncation checks.** Where a board shows its own total, scrapers raise
+`ScraperBlocked` when they parse under 75–80% of it (`_verify_against_displayed_total`,
+Taleo/SchoolSpring ratios). Page caps: Taleo 48, other paginated ATSs 100.
+`MAX_JOBS_PER_DISTRICT = 3000` truncates runaway parsers with a note.
 
 ## Invariants
 
@@ -261,7 +304,11 @@ These are the promises. Breaking one is a bug even if nothing raises.
 5. **A rejected posting is auditable.** Every drop is listed with its reason,
    because a filter that silently discards a real role is indistinguishable
    from a quiet job market.
-6. **Politeness:** districts sharing a host are scraped strictly one at a time.
+6. **A failed district is shown, not hidden.** Retried once; if still failing,
+   carried forward as stale with its last-checked date, or named as missing in
+   the page's health banner.
+7. **Rows a parser discards are counted.** See the skip ledger above.
+8. **Politeness:** districts sharing a host are scraped strictly one at a time.
    Only different hosts overlap. ~34 of 50 districts are on `applitrack.com`,
    which has throttled us before.
 
@@ -282,6 +329,15 @@ which ~404s is AppliTrack alone.
 Kept here rather than in a tracker, because this is an audience of one.
 
 - Jefferson County's careers site serves an outage notice; nothing to scrape.
+  Expected back ~2026-12-15 on Workday; registry entry needs the new URL.
+- Lake Forest HSD 115 is missing (lfhs.org TLS failure).
+- Glencoe SD 35 and Northbrook ESD 27 return zero although their boards look
+  populated.
+- CPS parses ~834 of ~920 listed; passes the 80% check. The skip ledger is the
+  first diagnostic.
+- Truncation tolerance is loose (75–80%): a board can lose up to a fifth of its
+  postings without failing. A mid-pagination error on SchoolSpring returns the
+  partial list as a success (and would overwrite its snapshot).
 - North Shore Chicago coverage is 26 of 42 districts that serve grade 8.
 - A hung Playwright scrape cannot be cancelled the way an HTTP one can.
 - Salary renders only where a scraper populates the field; most do not yet.

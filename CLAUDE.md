@@ -1,6 +1,9 @@
 # OneBoard K12 — Architecture Guide for Claude
+<!-- Last synced: 2026-12-07 -->
 
 ## What Is This
+
+> **Status (2026-12):** the web app below is frozen (Render service and DB gone). The only live code is **`jobsweep/`**, a personal, private weekly leadership-job sweep (Denver Metro + Chicago North Shore/North Side). Read `jobsweep/README.md` first for anything jobsweep: target profile, failure recovery (retry → snapshots → stale carry-forward), skip ledger, page build, launchd wrapper. Run `.venv/bin/python -m pytest tests/jobsweep -q`. Never make it public.
 
 OneBoard (oneboardk12.com) is a K-12 job + salary intelligence platform. Scrapes 50+ districts, normalizes listings, serves a public job board + salary calculator (89% of CO teachers, 20+ districts). FastAPI on Render (Docker + Postgres). Production = `main`. Local staging on port 8001 (`staging` alias).
 
@@ -11,6 +14,8 @@ OneBoard (oneboardk12.com) is a K-12 job + salary intelligence platform. Scrapes
 - **`web/app.py` stays ~350 lines** — pure wiring. Logic lives in `web/routes/`, `web/middleware.py`, `web/lifecycle.py`.
 - **No over-engineering.** No abstractions for one-time use. No error handling for impossible scenarios.
 - **Staging-first deploys.** `main` (local) → push to `staging` branch → verify on `school-jobs-staging.onrender.com` → fast-forward `main`. Never push directly to main.
+- **Documentation & process:** Update the `Last synced` date on every commit that touches CLAUDE.md.
+- **Loose TypeScript checking on frontend:** `npx tsc` validates `web/static/*.js` files without a build step. Uses `tsconfig.json` with `allowJs: true, checkJs: true, noEmit: true, strict: false`. Add JSDoc annotations (`@param`, `@returns`) to key functions. ~436 type errors on initial run (mostly untyped DOM queries). No build step, not blocking deployment.
 
 ## Architecture
 
@@ -249,6 +254,7 @@ All scrapers follow three points so anomaly detection can distinguish "blocked" 
 1. **Re-raise `ScraperBlocked` before any generic `except Exception`.** 403/429 must propagate, including in probe loops + pagination.
 2. **Content-marker sniff on empty parse.** If page returned valid-looking content but parser got 0, raise `ScraperBlocked(status_code=503)` instead of `[]`.
 3. **Pure-parser unit test** for each scraper using canned response bytes.
+4. **Count discarded rows** with `self._note_skip(reason, sample)` (skip ledger on `BaseScraper`; set `self.reported_total` when the board reports a count). A bare `continue` in a parse loop is a silent drop. Done in Taleo, AppliTrack, RedRover.
 
 AppliTrack-specific: browser-like headers, `allow_redirects=False` (manual handling — base pages redirect through `default.aspx` and corrupt `Output.asp` paths), batch DOM extraction, pre-compiled regex.
 
