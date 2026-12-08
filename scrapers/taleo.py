@@ -64,26 +64,9 @@ from .base import BaseScraper, ScraperBlocked
 logger = logging.getLogger(__name__)
 
 
-# Hard ceiling on pagination. 48 pages x 25 = 1,200 postings, which leaves
-# headroom above the ~920 CPS carries without ever letting a server that
-# mis-reports its total walk us forever. In a sweep the real bound hits first:
-# `district_timeout_seconds` (120s in config/scraper_config.yaml) at roughly
-# 2.4s per page.
-_MAX_PAGES = 48
-
 # Used only to estimate how many pages a reported total implies, when the
 # server has not yet shown us a full page of its own.
 _ASSUMED_PAGE_SIZE = 25
-
-# A reported total this small makes the truncation ratio below meaningless —
-# one dropped row out of 3 reads as 33% missing.
-_MIN_TOTAL_FOR_TRUNCATION_CHECK = 10
-
-# Fraction of the server's own reported total we must come away with before a
-# cleanly-finished pagination is considered trustworthy. CPS measures ~91%
-# (Dec 2026: 840 of 925 — the board's own tail pages are short, see the
-# module docstring), so 80% is a floor, not a target.
-_TRUNCATION_RATIO = 0.80
 
 # Zone used for the mandatory tz header. Taleo renders posting dates in it, so
 # a wrong zone can shift a date by one day either side of midnight; CPS and the
@@ -228,6 +211,14 @@ class TaleoScraper(BaseScraper):
         https://cpsk12il.taleo.net/careersection/3/jobsearch.ftl?portal=4140430395
     """
 
+    # Hard ceiling on pagination — the deliberate exception to the base
+    # class's 100. 48 pages x 25 = 1,200 postings, which leaves headroom
+    # above the ~920 CPS carries without ever letting a server that
+    # mis-reports its total walk us forever. In a sweep the real bound hits
+    # first: `district_timeout_seconds` (120s in config/scraper_config.yaml)
+    # at roughly 2.4s per page.
+    MAX_PAGES = 48
+
     def fetch_listings(self) -> list[JobListing]:
         parsed = urlparse(self.base_url)
         host = parsed.netloc
@@ -253,7 +244,7 @@ class TaleoScraper(BaseScraper):
         widest_page = 0  # largest row count the server has actually returned
         page_no = 1
 
-        while page_no <= _MAX_PAGES:
+        while page_no <= self.MAX_PAGES:
             data = self._fetch_page(api_url, page_no)
             rows = data.get("requisitionList")
             paging = data.get("pagingData")
@@ -306,8 +297,8 @@ class TaleoScraper(BaseScraper):
         else:
             logger.warning(
                 "[%s] Taleo pagination hit the %d-page cap with %d postings "
-                "(reported total %d) — raise _MAX_PAGES if this board grew",
-                self.district_name, _MAX_PAGES, len(listings), reported_total,
+                "(reported total %d) — raise MAX_PAGES if this board grew",
+                self.district_name, self.MAX_PAGES, len(listings), reported_total,
             )
 
         # A board that genuinely has nothing says so with totalCount 0. Zero
@@ -321,15 +312,11 @@ class TaleoScraper(BaseScraper):
                 status_code=503,
             )
 
-        if (
-            reported_total >= _MIN_TOTAL_FOR_TRUNCATION_CHECK
-            and len(listings) < reported_total * _TRUNCATION_RATIO
-        ):
-            raise ScraperBlocked(
-                f"Taleo pagination incomplete: {len(listings)} of "
-                f"{reported_total} reported postings",
-                status_code=503,
-            )
+        # Silent-truncation guard (see BaseScraper._check_pagination_complete).
+        # Taleo has no clean-exit flag: the walk ends on an empty page, the
+        # reported-total page estimate, or an all-duplicates page, and the
+        # check runs unconditionally after it.
+        self._check_pagination_complete("Taleo", listings, reported_total)
 
         # Tripwire, not a failure: a board that hands back postings but not one
         # posting date is the mobile-layout symptom (see _DESKTOP_UA) or a

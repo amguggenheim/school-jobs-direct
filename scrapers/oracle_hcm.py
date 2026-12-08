@@ -14,8 +14,6 @@ from .base import BaseScraper, ScraperBlocked
 
 logger = logging.getLogger(__name__)
 
-_MAX_PAGES = 100  # Safety cap to prevent runaway pagination
-
 # Map district career page URLs to their Oracle cloud API host and site number.
 # The career page URL often proxies to an Oracle cloud host.
 # We hit the Oracle host directly.
@@ -133,7 +131,7 @@ class OracleHCMScraper(BaseScraper):
         total = 0
         clean_exit = False  # True only when we paginated to completion
 
-        while pages_fetched < _MAX_PAGES:
+        while pages_fetched < self.MAX_PAGES:
             params = {
                 "onlyData": "true",
                 "expand": "requisitionList.workLocation",
@@ -224,23 +222,14 @@ class OracleHCMScraper(BaseScraper):
 
         # Silent-truncation guard: only raise when pagination *completed
         # cleanly* and we're still missing >20% of reported total. Mid-page
-        # API errors break out non-cleanly and gracefully return partials.
+        # API errors break out non-cleanly and fail instead of passing off
+        # a partial list (see BaseScraper._check_pagination_complete).
         # Skip the truncation check on tiny totals — a single dedup/empty-title
         # drop on `total=2` would false-positive at 50%. Threshold only fires
         # when there are enough jobs for the percentage to be meaningful.
-        if clean_exit and total >= 10 and len(listings) < total * 0.8:
-            raise ScraperBlocked(
-                f"Oracle pagination incomplete: {len(listings)} of {total} reported",
-                status_code=503,
-            )
-        if not clean_exit and listings:
-            # Nothing at all falls through to the caller's fallbacks (and
-            # shows as a zero). Paging stopped early: fail rather than pass off a partial list
-            # (see SchoolSpring for why).
-            raise ScraperBlocked(
-                f"Oracle pagination ended early: {len(listings)} of {total or 'unknown'} reported",
-                status_code=503,
-            )
+        self._check_pagination_complete(
+            "Oracle", listings, total, clean_exit=clean_exit,
+        )
         return listings
 
     @staticmethod

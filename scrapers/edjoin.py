@@ -23,9 +23,6 @@ def _parse_dotnet_date(date_str: str) -> str:
         return ""
 
 
-_MAX_PAGES = 100  # Safety cap to prevent runaway pagination
-
-
 class EdJoinScraper(BaseScraper):
     """Scraper for EdJoin career pages.
 
@@ -62,7 +59,7 @@ class EdJoinScraper(BaseScraper):
         total_records = 0
         clean_exit = False  # True only when we paginated to completion
 
-        while page <= _MAX_PAGES:
+        while page <= self.MAX_PAGES:
             try:
                 # Temporarily add XHR headers for this API call
                 self.session.headers.update({
@@ -160,20 +157,14 @@ class EdJoinScraper(BaseScraper):
                 status_code=503,
             )
         # Silent-truncation guard: only when pagination *completed cleanly*.
-        # Mid-pagination errors break out non-cleanly and gracefully degrade.
+        # Mid-pagination errors break out non-cleanly and gracefully degrade
+        # (a warning, not a raise — see BaseScraper._check_pagination_complete).
         # Skip the truncation check on tiny totals — a single dedup drop on
         # small samples would false-positive at 50%. Threshold only fires
         # when there are enough jobs for the percentage to be meaningful.
-        if clean_exit and total_records >= 10 and len(listings) < total_records * 0.8:
-            raise ScraperBlocked(
-                f"EdJoin pagination incomplete: {len(listings)} of {total_records} reported",
-                status_code=503,
-            )
-        if not clean_exit and total_records and len(listings) < total_records * 0.8:
-            logger.warning(
-                "[%s] EdJoin returned %d of %d reported jobs after mid-pagination error",
-                self.district_name, len(listings), total_records,
-            )
+        self._check_pagination_complete(
+            "EdJoin", listings, total_records, clean_exit=clean_exit, partial="warn",
+        )
         logger.info(f"[{self.district_name}] Found {len(listings)} total listings")
         return listings
 

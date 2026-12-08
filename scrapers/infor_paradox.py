@@ -13,8 +13,6 @@ from .base import BaseScraper, ScraperBlocked
 logger = logging.getLogger(__name__)
 
 
-_MAX_PAGES = 100  # Safety cap to prevent runaway pagination
-
 # ── Infor CloudSuite HCM "Candidate Experience" ──────────────────────────
 #
 # Some districts (Boulder Valley, confirmed live 2026-12-04) have moved off
@@ -143,7 +141,7 @@ class InforParadoxScraper(BaseScraper):
         listings: list[JobListing] = []
         seen: set[str] = set()
 
-        for page_num in range(1, _MAX_PAGES + 1):
+        for page_num in range(1, self.MAX_PAGES + 1):
             resp = self._get(next_url, headers={"Accept": "application/json"})
             data = self._safe_json(resp)
 
@@ -172,10 +170,10 @@ class InforParadoxScraper(BaseScraper):
             if not (paging.get("hasNext") and follow):
                 break
             next_url = follow
-            if page_num == _MAX_PAGES:
+            if page_num == self.MAX_PAGES:
                 logger.warning(
                     "[%s] Infor CloudSuite pagination hit the %d-page cap",
-                    self.district_name, _MAX_PAGES,
+                    self.district_name, self.MAX_PAGES,
                 )
 
         logger.info(
@@ -283,7 +281,7 @@ class InforParadoxScraper(BaseScraper):
         cookie_retried = False
         clean_exit = False  # True only when we paginated to completion
 
-        while page <= _MAX_PAGES:
+        while page <= self.MAX_PAGES:
             api_url = f"{base_api_url}?page_number={page}"
             try:
                 resp = self._post(api_url, json=post_body, headers=extra_headers)
@@ -325,7 +323,7 @@ class InforParadoxScraper(BaseScraper):
                 break
             page += 1
         else:
-            # Loop exited via _MAX_PAGES — treat as a clean (if defensive) exit
+            # Loop exited via MAX_PAGES — treat as a clean (if defensive) exit
             # for the truncation check. Paginating past 100 pages is itself
             # an unusual state we'd want flagged.
             clean_exit = True
@@ -342,16 +340,11 @@ class InforParadoxScraper(BaseScraper):
 
         # Silent-truncation guard: same pattern as the other API scrapers.
         # Only fires after a clean-exit pagination with total >= 10.
-        if clean_exit and total_jobs and total_jobs >= 10 and len(listings) < total_jobs * 0.8:
-            raise ScraperBlocked(
-                f"Paradox pagination incomplete: {len(listings)} of {total_jobs} reported",
-                status_code=503,
-            )
-        if not clean_exit and total_jobs and total_jobs >= 10 and len(listings) < total_jobs * 0.8:
-            logger.warning(
-                "[%s] Paradox returned %d of %d reported jobs after mid-pagination error",
-                self.district_name, len(listings), total_jobs,
-            )
+        # Mid-pagination errors warn rather than raise (see
+        # BaseScraper._check_pagination_complete).
+        self._check_pagination_complete(
+            "Paradox", listings, total_jobs, clean_exit=clean_exit, partial="warn",
+        )
 
         logger.info(
             f"[{self.district_name}] Paradox API returned {len(listings)} listings "
@@ -602,7 +595,7 @@ class InforParadoxScraper(BaseScraper):
             seen = set()
             pages_scraped = 0
 
-            while pages_scraped < _MAX_PAGES:
+            while pages_scraped < self.MAX_PAGES:
                 links = page.evaluate("""
                     () => {
                         const results = [];

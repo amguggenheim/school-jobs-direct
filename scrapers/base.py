@@ -602,6 +602,65 @@ class BaseScraper(ABC):
     # vs heavyweight (sequential) phases — no hardcoded scraper-type list.
     requires_browser: bool = False
 
+    # Safety cap to prevent runaway pagination. Subclasses with smaller
+    # boards override it (Taleo: 48).
+    MAX_PAGES = 100
+
+    # A truncation check only fires when there are enough jobs for the
+    # percentage to be meaningful — a single dedup drop on a tiny total
+    # would false-positive at 50%. (A reported total this small makes the
+    # ratio below meaningless: one dropped row out of 3 reads as 33%
+    # missing.)
+    _MIN_TOTAL_FOR_TRUNCATION_CHECK = 10
+    # Fraction of the server's own reported total we must come away with
+    # before a cleanly-finished pagination is considered trustworthy. CPS
+    # measures ~91% (Dec 2026: 840 of 925 — the board's own tail pages are
+    # short), so 80% is a floor, not a target.
+    _TRUNCATION_RATIO = 0.80
+
+    def _check_pagination_complete(self, name: str, listings: list,
+                                   total: int | None, *, clean_exit: bool = True,
+                                   partial: str = "raise") -> None:
+        """Silent-truncation guard shared by the paginated API scrapers.
+
+        ``name`` is the board name for messages ("EdJoin", "SchoolSpring",
+        ...); ``total`` is the board's reported total (None when unknown).
+        A clean exit that still misses >20% of the reported total raises
+        ScraperBlocked: a partial list returned as success would read as
+        "these are all the openings" and overwrite the last good snapshot.
+
+        A pagination that ended early (request error, bad payload, page
+        cap) raises "ended early" too when ``partial`` is "raise" (the
+        default), or logs a warning when ``partial`` is "warn" — the
+        EdJoin / Paradox shape, which degrades gracefully to partials.
+        """
+        count = len(listings)
+        if clean_exit:
+            if (total is not None
+                    and total >= self._MIN_TOTAL_FOR_TRUNCATION_CHECK
+                    and count < total * self._TRUNCATION_RATIO):
+                raise ScraperBlocked(
+                    f"{name} pagination incomplete: {count} of {total} reported",
+                    status_code=503,
+                )
+            return
+        if partial == "raise":
+            if listings:
+                raise ScraperBlocked(
+                    f"{name} pagination ended early: {count} of "
+                    f"{total if total is not None else 'unknown'} reported",
+                    status_code=503,
+                )
+        elif partial == "warn":
+            if total and count < total * self._TRUNCATION_RATIO:
+                logger.warning(
+                    "[%s] %s returned %d of %d reported jobs after "
+                    "mid-pagination error",
+                    self.district_name, name, count, total,
+                )
+        else:  # pragma: no cover - defensive, callers pass literals
+            raise ValueError(f"unknown partial mode: {partial!r}")
+
     # Shared Playwright browser instance — set by run_scrape() (see
     # web/services/scrape_orchestrator.PlaywrightContext) so that several
     # browser scrapers in its sequential heavyweight phase reuse one Chromium

@@ -25,9 +25,6 @@ JOBS_API = "https://api.schoolspring.com/api/Jobs/GetPagedJobsWithSearch"
 JOB_URL_TEMPLATE = "https://www.schoolspring.com/jobs?jobid={job_id}"
 
 
-_MAX_PAGES = 100  # Safety cap to prevent runaway pagination
-
-
 class SchoolSpringScraper(BaseScraper):
     """Scraper for SchoolSpring job boards.
 
@@ -129,7 +126,7 @@ class SchoolSpringScraper(BaseScraper):
         total_records = None
         clean_exit = False  # True only when we paginated to completion
 
-        while page_num <= _MAX_PAGES:
+        while page_num <= self.MAX_PAGES:
             params = {
                 "domainName": "",
                 "keyword": "",
@@ -227,26 +224,14 @@ class SchoolSpringScraper(BaseScraper):
             page_num += 1
 
         # Silent-truncation guard: only when pagination *completed cleanly*.
-        # Mid-pagination errors break out non-cleanly and gracefully degrade.
+        # Mid-pagination errors break out non-cleanly and fail instead of
+        # passing off a partial list (see BaseScraper._check_pagination_complete).
         # Skip the truncation check on tiny totals — a single dedup drop on
         # small samples would false-positive at 50%. Threshold only fires
         # when there are enough jobs for the percentage to be meaningful.
-        if clean_exit and total_records is not None and total_records >= 10 and len(listings) < total_records * 0.8:
-            raise ScraperBlocked(
-                f"SchoolSpring pagination incomplete: {len(listings)} of {total_records} reported",
-                status_code=503,
-            )
-        if not clean_exit and listings:
-            # Nothing at all falls through to the caller's fallbacks (and
-            # shows as a zero). Paging stopped early (request error, bad payload, page cap). A
-            # partial list returned as success would read as "these are all
-            # the openings" and overwrite the last good snapshot. Fail instead
-            # so the sweep retries and carries forward.
-            raise ScraperBlocked(
-                f"SchoolSpring pagination ended early: {len(listings)} of "
-                f"{total_records if total_records is not None else 'unknown'} reported",
-                status_code=503,
-            )
+        self._check_pagination_complete(
+            "SchoolSpring", listings, total_records, clean_exit=clean_exit,
+        )
         logger.info(f"[{self.district_name}] API found {len(listings)} listings")
         return listings
 

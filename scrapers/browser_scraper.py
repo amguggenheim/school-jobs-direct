@@ -11,7 +11,6 @@ from .base import BaseScraper, ScraperBlocked
 
 logger = logging.getLogger(__name__)
 
-_MAX_PAGES = 100  # Safety cap to prevent runaway pagination
 _MAX_FRAMES = 5   # Cap iframe iteration to prevent resource exhaustion
 _NAV_TIMEOUT = 60000
 _IDLE_WAIT_MS = 4000  # replaced several hardcoded 5000/6000 waits
@@ -445,7 +444,7 @@ class BrowserScraper(BaseScraper):
                 pass
 
         all_listings: list[JobListing] = []
-        for page_num in range(1, _MAX_PAGES + 1):
+        for page_num in range(1, self.MAX_PAGES + 1):
             page_text = self._get_full_text(page)
 
             # Validate we actually have job content, not an empty/error page
@@ -457,7 +456,7 @@ class BrowserScraper(BaseScraper):
             logger.info("[%s] Page %d: parsed %d jobs (%d chars of text)", self.district_name, page_num, len(batch), len(page_text))
             all_listings.extend(batch)
 
-            if page_num >= _MAX_PAGES:
+            if page_num >= self.MAX_PAGES:
                 break
 
             # PeopleSoft Fluid Recruiting (HRS_HRAM_FL.*) virtualizes the
