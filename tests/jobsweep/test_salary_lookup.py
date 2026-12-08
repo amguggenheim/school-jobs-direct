@@ -207,6 +207,55 @@ def test_resolve_unknown_grade_or_district_is_none_not_a_guess():
     assert resolve("Cherry Creek School District", "CLASSIFIED", cache) is None
 
 
+def _adams12_certified_cache() -> SalaryCache:
+    # Adams 12 caches its certified span under a district-prefixed grade,
+    # the way the real cache does; a posting only ever says "SEE CERTIFIED
+    # SALARY SCHEDULE", which parses to the bare CERTIFIED pointer.
+    cache = _cache()
+    cache._entries[("adams 12 five star schools", "ADAMS12-CERTIFIED")] = {
+        "district": "Adams 12 Five Star Schools",
+        "grade": "ADAMS12-CERTIFIED",
+        "min": 61000,
+        "max": 121391,
+        "period": "year",
+        "schedule_name": "2026-27 Licensed/Certified Salary Schedule (full span)",
+        "school_year": "2026-2027",
+        "source_url": "",
+        "source_note": "",
+    }
+    return cache
+
+
+def test_resolve_certified_pointer_matches_district_prefixed_entry():
+    cache = _adams12_certified_cache()
+    resolution = resolve("Adams 12 Five Star Schools", "CERTIFIED", cache)
+    assert resolution is not None
+    assert resolution.min == 61000 and resolution.max == 121391
+    assert resolution.basis == BASIS_SCHEDULE
+    # No certified entry cached for this district: blank, not a guess,
+    # and never another district's certified span.
+    assert resolve("Boulder Valley School District", "CERTIFIED", cache) is None
+    assert resolve("Nowhere Unified", "CERTIFIED", cache) is None
+
+
+def test_resolve_certified_pointer_ambiguous_is_none_not_a_guess():
+    cache = _adams12_certified_cache()
+    cache._entries[("adams 12 five star schools", "ADAMS12-LICENSED")] = {
+        "district": "Adams 12 Five Star Schools",
+        "grade": "ADAMS12-LICENSED",
+        "min": 61000,
+        "max": 121391,
+        "period": "year",
+        "schedule_name": "2026-27 Licensed/Certified Salary Schedule (full span)",
+        "school_year": "2026-2027",
+        "source_url": "",
+        "source_note": "",
+    }
+    # Two certified/licensed entries for one district: the pointer is
+    # ambiguous, so it resolves to nothing rather than picking one.
+    assert resolve("Adams 12 Five Star Schools", "CERTIFIED", cache) is None
+
+
 def test_real_cache_covers_the_grades_the_dec_7_run_needed():
     cache = SalaryCache.load()
     assert len(cache) >= 20
@@ -219,6 +268,13 @@ def test_real_cache_covers_the_grades_the_dec_7_run_needed():
     assert resolve("Cherry Creek School District", "CERTIFIED", cache) is not None
     assert resolve("Aurora Public Schools", "ATP 3", cache) is not None
     assert resolve("Adams County 14", "ADM-04", cache) is not None
+    # The bare CERTIFIED pointer lands on Adams 12's own prefixed entry.
+    adams12 = resolve("Adams 12 Five Star Schools", "CERTIFIED", cache)
+    assert adams12 is not None
+    assert adams12.min == 61000 and adams12.max == 121391
+    bvsd = resolve("Boulder Valley School District", "CERTIFIED", cache)
+    assert bvsd is not None
+    assert bvsd.min == 63075 and bvsd.max == 140381
 
 
 # ---- enrichment -----------------------------------------------------------

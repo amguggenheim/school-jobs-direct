@@ -181,7 +181,12 @@ _BVSD_DETAIL_RANGES: dict[tuple[str, str], tuple[float, float, str, str]] = {
 }
 
 
-def _load_known_grades() -> dict[tuple[str, str], dict]:
+def load_known_grades() -> dict[tuple[str, str], dict]:
+    """(district, title) -> entry for ``data/known_pay_grades.json``.
+
+    Public because the salary researcher shares it: a grade learned from
+    a detail page is looked up the same way the backfill looks one up.
+    """
     try:
         data = json.loads(KNOWN_GRADES.read_text(encoding="utf-8"))
     except Exception as exc:
@@ -225,7 +230,7 @@ def backfill(sweep_json: Path) -> dict:
     data = json.loads(sweep_json.read_text(encoding="utf-8"))
     cache = SalaryCache.load()
     public_cache = PublicSalaryCache.load()
-    known = _load_known_grades()
+    known = load_known_grades()
     stats = {"grade_resolved": 0, "stated_range": 0, "public_resolved": 0,
              "display_fixed": 0, "skipped": 0, "unresolved": 0}
 

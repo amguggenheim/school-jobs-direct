@@ -177,6 +177,27 @@ class SalaryCache:
     def get(self, district: str, grade: str) -> dict | None:
         return self._entries.get(_cache_key(district, grade))
 
+    def certified_entry(self, district: str) -> dict | None:
+        """The district's own certified/licensed schedule entry, if exactly one.
+
+        Postings point at the certified schedule with a bare pointer
+        ("SEE CERTIFIED SALARY SCHEDULE"); the parser returns the generic
+        label "CERTIFIED". Most districts cache that entry under a
+        district-prefixed grade ("ADAMS12-CERTIFIED", "BVSD-LICENSED",
+        "WESTMINSTER-LICENSED"), so the exact lookup misses. This finds
+        the district's own entry by suffix — strictly same-district, and
+        ``None`` when there is not exactly one (zero, or an ambiguous
+        two), so a pointer never resolves to a guess.
+        """
+        key = _district_key(district)
+        matches = [
+            row for (d, grade), row in self._entries.items()
+            if d == key and (grade.endswith("-CERTIFIED") or grade.endswith("-LICENSED"))
+        ]
+        if len(matches) != 1:
+            return None
+        return matches[0]
+
     def __len__(self) -> int:
         return len(self._entries)
 
@@ -243,6 +264,12 @@ def resolve(district: str, grade: str | None, cache: SalaryCache) -> Resolution 
         # is nothing for a schedule to add.
         return None
     entry = cache.get(district, grade)
+    if entry is None and _lookup_grade(grade) == "CERTIFIED":
+        # A bare certified-schedule pointer ("SEE CERTIFIED SALARY
+        # SCHEDULE"): most districts cache that entry under a
+        # district-prefixed grade, so the exact lookup misses. Fall back
+        # to the district's own certified entry, if it has exactly one.
+        entry = cache.certified_entry(district)
     if entry is None:
         return None
     resolution = Resolution(entry)

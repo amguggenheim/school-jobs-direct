@@ -544,6 +544,31 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
     meta.total_new = len(new_jobs)
     meta.new_keys = {SeenStore.job_key(job) for job in new_jobs}
 
+    # --- salary research (new postings still blank after enrichment) -----
+    # A new posting whose enrichment could not resolve — the scraper never
+    # captured a grade — gets one detail-page fetch: the posting's own
+    # public detail page, resolved through the same resolvers, and a grade
+    # found there is learned into data/known_pay_grades.json so the next
+    # run resolves it without a fetch (jobsweep.salary_researcher).
+    # Bounded (new + blank only, one fetch each, scraper wall-clock
+    # budget) and non-fatal: any failure leaves the posting blank with a
+    # reason and never fails the run. Skipped in full when
+    # --no-salary-lookup is set; dry-run researches but does not learn.
+    if not args.no_salary_lookup and new_jobs:
+        try:
+            from .salary_researcher import research_new_postings, summarize_research
+
+            research = research_new_postings(
+                new_jobs, scraping_settings=scraping_settings,
+                learn=not args.dry_run)
+            research_note = summarize_research(research)
+            if research_note:
+                meta.notes.append(research_note)
+            logger.info("Salary research: %s",
+                        research_note or "nothing to research.")
+        except Exception as exc:  # research must never sink a run
+            logger.error("Salary research failed: %r", exc)
+
     # Per-district RAW posting counts — deliberately pre-admin-filter. A broken
     # selector shows up in the raw count; the admin-filtered count legitimately
     # swings run to run as districts post and fill ordinary jobs. Districts that
