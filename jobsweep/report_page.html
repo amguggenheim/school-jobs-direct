@@ -250,8 +250,11 @@ const cleanReason=s=>String(s||'').replace(/\s*\[grade level unknown\]/i,'').tri
 // (2026-2027 school year) Minimum starting salary ... $56,920 ... $62,042").
 // Display only the compact dollar figure: first to last amount as a range,
 // a single amount as-is, and '' when the text states no dollars at all —
-// callers render nothing in that case.
-function compactSalary(s){const m=String(s||'').match(/\$[\d,]+(?:\.\d{2})?/g);if(!m)return '';if(m.length===1)return m[0];return `${m[0]} – ${m[m.length-1]}`}
+// callers render nothing in that case. A leading "avg " (a district average,
+// never a range) and the trailing "· <basis>" marker (schedule / public data
+// / district avg) are kept, so a reader can tell a schedule lookup from a
+// public-data figure from a posting-stated one (no marker).
+function compactSalary(s){const text=String(s||'');const m=text.match(/\$[\d,]+(?:\.\d{2})?/g);if(!m)return '';const avg=/^\s*avg\s/i.test(text)?'avg ':'';const basis=(text.match(/·\s*(schedule|public data|district avg)\s*$/i)||[])[1]||'';const range=m.length===1?m[0]:`${m[0]} – ${m[m.length-1]}`;return `${avg}${range}${basis?` · ${basis.toLowerCase()}`:''}`}
 const FAMILY_LABEL={'ap':['Assistant principal','t-school'],'english_ci':['English C&I','t-sec'],'english_learners':['English learners','t-support'],'equity':['Equity','t-senior'],'discipline_culture':['Discipline / culture','t-school'],'coaching':['Instructional coach','t-coach'],'english_chair':['English chair / coordinator','t-sec'],'tosa_admin':['TOSA admin','t-support']};
 const FAMILY_ORDER=['ap','english_ci','english_learners','equity','discipline_culture','coaching','english_chair','tosa_admin'];
 let DATA=null,region='All',q='';
