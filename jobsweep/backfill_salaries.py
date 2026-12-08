@@ -4,7 +4,7 @@ The Dec 7, 2026 sweep ran before pay-grade enrichment existed, so its
 records carry no grade and no schedule-resolved dollars. This script
 applies the resolver to that run after the fact:
 
-1. Grade labels from ``data/jobsweep/known_pay_grades.json`` — grades read
+1. Grade labels from ``data/known_pay_grades.json`` — grades read
    off the boards by browser verification that evening (the Oracle HCM
    list API carries no pay field, so the sweep never captured them).
    Each label resolves through ``jobsweep.salary_lookup`` against
@@ -52,7 +52,7 @@ logger = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_JSON = REPO_ROOT / "data" / "jobsweep" / "latest.json"
-KNOWN_GRADES = REPO_ROOT / "data" / "jobsweep" / "known_pay_grades.json"
+KNOWN_GRADES = REPO_ROOT / "data" / "known_pay_grades.json"
 
 # Posting-stated dollar ranges from the DCSD Workday job detail pages,
 # browser-verified Dec 7, 2026. These are the postings' own "Full Salary

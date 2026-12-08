@@ -249,6 +249,20 @@ check` reports staleness, `refresh` prints the per-source checklist, and
 the run logs a warning (plus a report note) when a cache is past due.
 `--no-salary-lookup` skips enrichment entirely.
 
+The three salary caches are committed source data, not run outputs:
+`data/salary_schedules.json` (Colorado pay-grade schedules),
+`data/illinois_public_salaries.json` (Illinois public salaries), and
+`data/known_pay_grades.json` (hand-verified grade labels for postings
+whose board never prints a grade). Each entry records the published
+source it was verified against — never add a figure that was not
+checked against that source. They are refreshed once a year (see
+`refresh_due` in each file; `python -m jobsweep.salary_lookup check`
+reports staleness), and the refresh lands as a normal commit so the
+diff shows exactly which figures changed. The weekly sweep reads
+them from disk; a fresh clone works without any extra step. Run
+outputs (`data/jobsweep/latest.json`, `latest.md`, `site/`, `local/`,
+`snapshots/`) are gitignored and are never committed.
+
 **Old postings stay in.** There is no posted-date cutoff anywhere in the
 pipeline: a posting's age affects only sort order (newest first) and the
 `NEW` badge. The one age rule is the snapshot carry-forward cap
@@ -265,7 +279,11 @@ wins. It is the escape hatch for a title the tables keep getting wrong, and
 the guard against a future "fix" silently re-dropping a title already ruled
 on. `tests/jobsweep/test_decisions.py` replays every entry through the full
 pipeline and fails if the recorded verdict stops holding. Seed a decision for
-a single title; do not edit the tables to force one title.
+a single title; do not edit the tables to force one title. Unlike the
+salary caches above, the sweep's per-run state is gitignored:
+`data/jobsweep/` (latest report, snapshots, HTML site),
+`data/jobsweep_seen.json`, `data/jobsweep_decisions.json`, and
+`data/jobsweep.log`.
 
 **Reviewing near misses (swipe UI).** The HTML report has a "Review near
 misses" button. It opens a one-card-at-a-time deck over the Other list:

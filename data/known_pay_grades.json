@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "district": "Cherry Creek School District",
+      "grade": "ADMIN04",
+      "source": "CCSD Oracle HCM job detail page (ID 1014960), browser-verified Dec 7, 2026: 'Pay Range: Range 4, Grade ADMIN04'",
+      "title": "Assistant Principal - High School (Pool Posting)"
+    },
+    {
+      "district": "Cherry Creek School District",
+      "grade": "ADMIN03",
+      "source": "CCSD Oracle HCM job detail page (ID 1014974), browser-verified Dec 7, 2026: 'Pay Range: Range 2, Grade ADMIN03'. The grade governs: the official schedule puts a Middle School AP on Range 3, and ADMIN03 is that range.",
+      "title": "Assistant Principal - Middle School (Pool Posting)"
+    },
+    {
+      "district": "Cherry Creek School District",
+      "grade": "ADMIN02",
+      "source": "CCSD Oracle HCM job detail page (ID 1014978), browser-verified Dec 7, 2026: 'Pay Range: Range 2, Grade ADMIN02'",
+      "title": "Assistant Principal - Elementary School (Pool Posting)"
+    },
+    {
+      "district": "Cherry Creek School District",
+      "grade": "CERTIFIED",
+      "source": "CCSD Oracle HCM job detail page (ID 1015014), browser-verified Dec 7, 2026: 'Pay Range: Certified/Licensed Salary Schedule'. Resolves to the full certified span (placement by education/experience step).",
+      "title": "Instructional Excellence RAiSE Coach (Pool Posting, Location To Be Determined)"
+    }
+  ],
+  "notes": "Pay grades for Dec 7, 2026 sweep records whose grade text the sweep did not capture. The Oracle HCM list API carries no pay field, so the grade only exists on the job detail page — these labels come from the browser verification of that evening, with the job ID cited per entry. The backfill script (jobsweep/backfill_salaries.py) resolves them through jobsweep.salary_lookup against data/salary_schedules.json. A grade label here is a fact about the posting, not a figure: the dollars still come only from the cached published schedule."
+}
