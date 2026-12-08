@@ -113,16 +113,36 @@ log "Running pipeline..."
 # and (as a second line of defence) refuses to mark postings seen. The full
 # report lands in the log so the postings it marks seen were actually written
 # down somewhere readable.
-# Weekly mode (default): headless Claude runs the /jobsweep skill, which runs
-# the sweep, rebuilds the page and republishes the artifact. JOBSWEEP_MODE=raw
-# runs the bare sweep with no publish, as before.
-if [[ "${JOBSWEEP_MODE:-claude}" == "raw" ]]; then
-    caffeinate -i "$PYTHON" -m jobsweep.run --report >> "$LOG" 2>&1
-else
+# Weekly mode (default "local"): run the sweep with no Claude and no credits,
+# then build the page as a self-contained HTML file on the Desktop. Headless
+# `claude -p` does not load the artifact publishing tools (verified
+# 2026-12-06), so publishing the online page stays a manual step: say
+# "publish my sweep" in any Claude session. JOBSWEEP_MODE=claude keeps the
+# old headless-skill path; JOBSWEEP_MODE=raw is the bare sweep.
+case "${JOBSWEEP_MODE:-local}" in
+  raw)
+    caffeinate -i "$PYTHON" -m jobsweep.run --report >> "$LOG" 2>&1 ;;
+  claude)
     caffeinate -i /Users/aaronguggenheim/.local/bin/claude -p "/jobsweep" \
         --allowedTools "Bash Read Skill mcp__claude-artifacts__get_artifact mcp__claude-artifacts__publish_files" \
-        >> "$LOG" 2>&1
-fi
+        >> "$LOG" 2>&1 ;;
+  *)
+    mkdir -p "$REPO/data/jobsweep"
+    caffeinate -i "$PYTHON" -m jobsweep.run --report \
+        --json "$REPO/data/jobsweep/latest.json" >> "$LOG" 2>&1
+    rc_sweep=$?
+    if [[ -s "$REPO/data/jobsweep/latest.json" && $rc_sweep -ne 2 ]]; then
+        "$PYTHON" -m jobsweep.html_report "$REPO/data/jobsweep/latest.json" \
+            "$REPO/data/jobsweep/site" >> "$LOG" 2>&1
+        "$PYTHON" -m jobsweep.html_report "$REPO/data/jobsweep/latest.json" \
+            "$REPO/data/jobsweep/local" --inline >> "$LOG" 2>&1 \
+          && cp "$REPO/data/jobsweep/local/index.html" "$HOME/Desktop/Leadership Openings.html" \
+          && log "Page written to ~/Desktop/Leadership Openings.html"
+    else
+        log "Sweep hard-failed (rc=$rc_sweep); page NOT rebuilt, so a broken run never looks like a quiet week."
+    fi
+    (exit $rc_sweep) ;;
+esac
 RC=$?
 log "Pipeline exited rc=$RC"
 
