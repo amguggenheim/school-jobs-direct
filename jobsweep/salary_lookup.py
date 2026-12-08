@@ -155,6 +155,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .filters import admin_pay_grade_match, is_admin_pay_grade
 from .job_fields import _field_of
 
 logger = logging.getLogger(__name__)
@@ -241,26 +242,17 @@ _CERTIFIED_PHRASES = (
 # Grade parsing
 # ---------------------------------------------------------------------------
 #
-# Order matters: the most specific patterns first. "Range 9, Grade ADMIN09"
-# must yield ADMIN09 (the grade), not "9" (the Oracle range field, which
-# disagrees with the grade on at least one live posting — Cherry Creek's
-# Middle School AP shows Range 2 with Grade ADMIN03, and the official
-# schedule puts a Middle School AP on Range 3, so the grade governs).
+# The admin branch goes through the filter's detector
+# (filters.admin_pay_grade_match): one definition of "admin grade" for the
+# whole sweep, so the classifier and the resolver can never disagree about
+# a grade. What is left here is only the ESP branch — the support-schedule
+# grades the filter does not care about.
 
-_GRADE_PATTERNS: tuple[tuple[re.Pattern, str], ...] = (
-    # "Range 9, Grade ADMIN09" / "Pay Range: Range 4, Grade ADMIN04"
-    (re.compile(r"grade\s*[:\-]?\s*(ADMIN\s*-?\s*0*(\d{1,2}))", re.IGNORECASE), "ADMIN"),
+_ESP_GRADE_PATTERNS: tuple[re.Pattern, ...] = (
     # "Grade ESP08" / "ESP11"
-    (re.compile(r"grade\s*[:\-]?\s*(ESP\s*-?\s*0*(\d{1,2}))", re.IGNORECASE), "ESP"),
-    # "PAY GRADE: ADM-04" / "ADM04" — the hyphen is optional, mirroring the
-    # filter's detector (filters._ADMIN_PAY_GRADE_RES).
-    (re.compile(r"\b(ADM\s*-?\s*0*(\d{1,2}))\b", re.IGNORECASE), "ADM-"),
-    # "Salary Range: APT 3" / "ATP 3" — Aurora's schedule is ATP; its
-    # postings write APT. Normalised to "ATP n" at lookup.
-    (re.compile(r"\b((?:ATP|APT)\s*-?\s*0*(\d{1,2}))\b", re.IGNORECASE), "ATP"),
+    re.compile(r"grade\s*[:\-]?\s*(ESP\s*-?\s*0*(\d{1,2}))", re.IGNORECASE),
     # Bare grade codes, last resort.
-    (re.compile(r"\b(ADMIN\s*-?\s*0*(\d{1,2}))\b", re.IGNORECASE), "ADMIN"),
-    (re.compile(r"\b(ESP\s*-?\s*0*(\d{1,2}))\b", re.IGNORECASE), "ESP"),
+    re.compile(r"\b(ESP\s*-?\s*0*(\d{1,2}))\b", re.IGNORECASE),
 )
 
 # A classified hourly grade with its own stated rate, e.g. Littleton
@@ -286,6 +278,25 @@ def _normalise_grade(family: str, number: str) -> str:
     return f"{family}{n}"
 
 
+def _canonical_admin_grade(match_text: str) -> str | None:
+    """Canonical cache label for a grade the filter already matched.
+
+    The match is a raw span like ``"ADMIN09"``, ``"APT 3"`` or
+    ``"ADM-04"``; the label is the cache spelling (``"ADMIN09"``,
+    ``"ATP 3"``, ``"ADM-04"`` — Aurora's schedule is ATP while its
+    postings write APT). Splitting letters from digits is enough: the
+    filter already decided this span is an admin grade, so this only
+    re-spells it, it never re-detects.
+    """
+    compact = re.sub(r"[\s-]+", "", match_text).upper()
+    letters = compact.rstrip("0123456789")
+    digits = compact[len(letters):]
+    family = {"ADMIN": "ADMIN", "APT": "ATP", "ATP": "ATP", "ADM": "ADM-"}.get(letters)
+    if family is None or not digits:
+        return None
+    return _normalise_grade(family, digits)
+
+
 def extract_pay_grade(text: str | None, district: str | None = None) -> str | None:
     """Parse the pay-grade label out of posting text, or ``None``.
 
@@ -294,29 +305,28 @@ def extract_pay_grade(text: str | None, district: str | None = None) -> str | No
     certified/licensed schedule with no grade, or ``None`` when no grade
     is present. ``district`` is accepted for future district-specific
     patterns and is currently unused.
+
+    The grade governs over the Oracle range field: Cherry Creek's Middle
+    School AP shows Range 2 with Grade ADMIN03, and the official schedule
+    puts a Middle School AP on Range 3, so "Range 9, Grade ADMIN09"
+    yields ADMIN09, never "9".
     """
     if not text:
         return None
-    lowered = str(text).casefold()
-    for pattern, family in _GRADE_PATTERNS:
+    admin_match = admin_pay_grade_match(str(text))
+    if admin_match:
+        label = _canonical_admin_grade(admin_match)
+        if label is not None:
+            return label
+    for pattern in _ESP_GRADE_PATTERNS:
         match = pattern.search(str(text))
         if match:
-            return _normalise_grade(family, match.group(2))
+            return _normalise_grade("ESP", match.group(2))
     if _CLASSIFIED_HOURLY_RE.search(str(text)):
         return "CLASSIFIED"
-    if any(phrase in lowered for phrase in _CERTIFIED_PHRASES):
+    if any(phrase in str(text).casefold() for phrase in _CERTIFIED_PHRASES):
         return "CERTIFIED"
     return None
-
-
-# The admin-grade test, verbatim from the filter's detector
-# (filters._ADMIN_PAY_GRADE_RES). Keep the two in sync; the cross-check
-# test in test_salary_grade_signal.py fails loudly if they drift.
-_ADMIN_GRADE_RES: tuple[re.Pattern, ...] = (
-    re.compile(r"\badmin\s*\d{1,3}\b", re.IGNORECASE),
-    re.compile(r"\b(?:apt|atp)\s*\d{1,3}\b", re.IGNORECASE),
-    re.compile(r"\badm-?\d{1,3}\b", re.IGNORECASE),
-)
 
 
 def grade_signal(grade: str | None) -> str:
@@ -337,13 +347,11 @@ def grade_signal(grade: str | None) -> str:
         return SIGNAL_CLASSIFIED
     if upper.startswith("ESP"):
         return SIGNAL_SUPPORT
-    # The admin test is the filter's test, verbatim
-    # (filters._ADMIN_PAY_GRADE_RES): the two definitions of "admin" must
-    # never disagree — a grade the filter treats as leadership-level and
-    # the resolver treats as unknown (or vice versa) would silently
-    # re-drop a title the other side kept. Enforced by
+    # The admin test is the filter's test (filters.is_admin_pay_grade):
+    # the two definitions of "admin" can never disagree, because there is
+    # only one. Enforced by
     # test_salary_grade_signal.test_filter_and_resolver_agree_on_what_is_admin.
-    if any(pattern.search(upper) for pattern in _ADMIN_GRADE_RES):
+    if is_admin_pay_grade(grade):
         return SIGNAL_ADMIN
     return SIGNAL_UNKNOWN
 

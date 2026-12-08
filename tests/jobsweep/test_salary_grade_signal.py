@@ -12,9 +12,11 @@ resolver enriches postings before classification and attaches `pay_grade`
 ("ADMIN09", "APT 3", "ADM-04"); run.py passes that grade text into
 resolve_verdict/classify_role, and the filter decides admin-ness itself
 (filters.is_admin_pay_grade) so the classifier stays pure and testable
-without the resolver or its cache. The last test locks the two
-definitions together: for every grade label, the filter's verdict and
-the resolver's grade_signal agree on whether it is admin.
+without the resolver or its cache. The last test pins the shared
+definition: the resolver calls the filter's detector, so agreement is by
+construction — the test verifies the delegation end to end (raw string
+through extract_pay_grade to grade_signal) rather than guarding two
+copies against drift.
 """
 
 from __future__ import annotations
@@ -135,23 +137,21 @@ def test_grade_boost_flows_through_resolve_verdict():
 
 
 def test_filter_and_resolver_agree_on_what_is_admin():
-    """The filter's admin-grade regex and the resolver's grade_signal must
-    agree on every grade label: two definitions of 'admin' that disagree
-    would silently re-drop a title the other side kept. The resolver's
-    signal is defined on the parsed label, so the comparison runs each
-    raw string through extract_pay_grade first (its contract)."""
+    """The filter's admin-grade detector and the resolver's grade_signal
+    agree on every grade label: the resolver calls the filter's detector,
+    so the comparison runs each raw string through extract_pay_grade
+    first (its contract) and checks the signal that comes out."""
     from jobsweep.salary_lookup import extract_pay_grade, grade_signal
 
     cases = {
         "ADMIN09": True, "admin09": True, "Range 9, Grade ADMIN09": True,
-        "APT 3": True, "ATP 3": True, "ADM-04": True,
+        "APT 3": True, "ATP 3": True, "ADM-04": True, "ADM04": True,
         "ESP08": False, "ESP11": False, "CERTIFIED": False,
         "CLASSIFIED": False, "Grade 4, $19.41/hour": False, "": False,
     }
-    # "ADM04" (no hyphen) is deliberately absent: no board writes it —
-    # Adams 14 writes ADM-04 — and the resolver's parser does not accept
-    # it, so it is not a form the two definitions must agree on. The
-    # filter's broader match on it is harmless if it ever appears.
+    # "ADM04" (no hyphen) is in the cases above, not absent: no board
+    # writes it — Adams 14 writes ADM-04 — but the filter matches it and
+    # the resolver canonicalises it to ADM-04, so both agree it is admin.
     for raw, expected_admin in cases.items():
         assert is_admin_pay_grade(raw) is expected_admin, raw
         label = extract_pay_grade(raw)
