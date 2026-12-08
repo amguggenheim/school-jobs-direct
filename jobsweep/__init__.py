@@ -3,21 +3,22 @@
 OneBoard proper (web service + Postgres) is in deep freeze. This package is
 the minimal survivor: one command that re-uses the verified scrapers, keeps
 only administrator / district curriculum-and-instruction postings, works out
-which of those are new since the last run, and emails a region-grouped digest
-with clickable links.
+which of those are new since the last run, and prints a markdown report in
+the terminal (plus an HTML page with ``--json`` + ``html_report.py``).
 
 Design constraints that are load-bearing (do not "fix" these later):
 
 * **No database.** Nothing in here may import ``storage.postgres_db`` or
   ``web.app``. The only cross-package imports are ``scrapers.*`` (which
-  depend on ``storage.models.JobListing`` alone), ``utils.dates``,
-  ``utils.sender`` and ``utils.logging_setup``.
+  depend on ``storage.models.JobListing`` alone), ``utils.dates`` and
+  ``utils.logging_setup``.
 * **No LLM in the critical path.** ``jobsweep.filters.classify_role`` is pure,
   deterministic and offline. The whole pipeline behaves identically whether or
   not an API key is present in the environment.
 * **Never silent.** "No new jobs" and "the pipeline is broken" must look
-  completely different in the recipient's inbox, so every email carries a
-  status block listing failed and zero-result districts.
+  completely different on the terminal, so every report carries a status block
+  listing failed and zero-result districts, and every dropped posting is
+  listed with its reason.
 
 Entry point: ``python -m jobsweep.run --dry-run --report``
 """

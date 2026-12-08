@@ -43,8 +43,17 @@ logger = logging.getLogger(__name__)
 
 SNAPSHOT_DIR = REPO_ROOT / "data" / "jobsweep" / "snapshots"
 # Snapshots older than this are not carried forward: a posting last seen a
-# month ago is more likely closed than open.
-MAX_SNAPSHOT_AGE_DAYS = 21
+# quarter ago is more likely closed than open.
+#
+# Was 21 days. Raised to 90 (2026-12-07) on Aaron's rule that a posting
+# older than 60 days still belongs in the results: a district whose scrape
+# fails for weeks must not silently lose its last-good postings after three
+# weeks, and 90 days covers the 60-day rule with a month of margin. The
+# cap stays — a snapshot from a year ago is stale data, not a live board —
+# and a board that scrapes cleanly with zero postings still replaces its
+# snapshot with an empty one, so a district that genuinely emptied never
+# resurrects old jobs.
+MAX_SNAPSHOT_AGE_DAYS = 90
 
 
 def _slug(name: str) -> str:

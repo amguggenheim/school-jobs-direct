@@ -5,7 +5,10 @@
 # market. This reads the breadcrumb run_jobsweep.sh drops on every
 # successful run and complains if it has gone stale.
 set -uo pipefail
-LOG_DIR="/Users/aaronguggenheim/oneboard-app/logs/jobsweep"
+# The repo root, derived from this script's own location so a fresh clone
+# works wherever it lands (previously hardcoded to one Mac's home directory).
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+LOG_DIR="$REPO/logs/jobsweep"
 STALE_AFTER_HOURS=48
 
 echo "launchd job:"

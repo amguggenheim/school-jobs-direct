@@ -122,13 +122,23 @@ VARIANTS = [
     ("Academic Coach", True), ("Teacher Coach", True), ("Instructional Specialist", True),
     ("Instructional Support Leader, Network 4", True), ("TOSA - Instructional Coach", True),
     ("Literacy Interventionist", True),
-    # English-learner family (district level)
+    # TOSA admin family (2026-12-07: admin TOSA is a target, AP overlap)
+    ("TOSA - Administrative", True), ("Admin. TOSA", True), ("TOSA Admin", True),
+    ("Administrative Teacher on Special Assignment", True),
+    ("TOSA - Administrative Intern", None),
+    # English-learner family (2026-12-07: its own family, matched before
+    # generic English; an EL leadership rank needs no district evidence)
     ("EL Coordinator", True), ("ELL Program Manager", True), ("ESL Coordinator", True),
     ("ELD Specialist | District Office", True), ("Director of Emergent Bilingual Programs", True),
     ("Multilingual Learner Coordinator", True), ("Bilingual Education Manager", True),
     ("Dual Language Program Specialist", True), ("Newcomer Program Coordinator", True),
     ("Director of Language Acquisition", True),
     ("Culturally and Linguistically Diverse Education Coordinator", True),
+    ("Bilingual Coordinator", True),
+    # English-scoped C&I (2026-12-07): target only with an English-domain word
+    ("Director of English Curriculum", True), ("Coordinator of ELA Instruction", True),
+    ("Director of Literacy", True), ("Coordinator of English Language Arts", True),
+    ("Chief of English Curriculum", True),
     # equity family (district level)
     ("Equity Coordinator", True), ("Director of Diversity, Equity & Inclusion", True),
     ("DEI Manager", True), ("Belonging and Inclusion Coordinator", True),
@@ -142,6 +152,9 @@ VARIANTS = [
     ("Director of Facilities", None), ("Inclusion Facilitator", None),
     ("Elementary Literacy Coordinator", False), ("Assistant Principal - Elementary School", False),
     ("Dean of Students, Primary School", False), ("Director of Curriculum and Instruction", False),
+    ("Director of Teaching and Learning", False), ("Coordinator of Curriculum", False),
+    ("Director of Professional Development", False),
+    ("Bilingual Coordinator of Family Engagement", False),
     # may vanish: clear non-leadership
     ("English Teacher", None), ("6th Grade ELA Bilingual Teacher (Spanish)", None),
     ("Bilingual Sp Educ Classrm Asst", None), ("Special Ed Classroom Assist (Bilingual - Spanish)", None),
@@ -320,16 +333,27 @@ def test_pipeline_default_is_target_and_nothing_vanishes(monkeypatch, tmp_path, 
     # out-of-area is counted, not listed, and said in the report
     assert data["out_of_area_total"] > 0
     assert all(r["area"] != "West Side" for r in data["target_matches"] + data["other_leadership"])
-    assert "Out of area" in text and "Other leadership (not on your list)" in text
+    assert "Out of area" in text and "Near misses — other leadership" in text
     # an in-scope leadership role that misses the profile is shown with a reason
     other = {r["title"]: r for r in data["other_leadership"]}
     assert "Manager, OSD Academic Access" in other
     assert other["Manager, OSD Academic Access"]["target_reason"]
     assert other["Manager, OSD Academic Access"]["region"] == "Chicago North Side"
-    # every swept district has a status row; salary never invented
+    # every swept district has a status row; salary is never invented —
+    # a salary appears only when the posting stated it (Denver Test SD)
+    # or a resolver looked it up in the posting's own district's published
+    # data and recorded the source (the CPS Assistant Principal resolves
+    # from CPS's own published range, not from thin air).
     names = {d["district"]: d["status"] for d in data["districts"]}
     assert names["Chicago Public Schools"] == "ok" and names["Denver Test SD"] == "ok"
-    assert all(r["salary"] is None for r in data["target_matches"] if r["district"] != "Denver Test SD")
+    for record in data["target_matches"]:
+        if record["salary"] is None:
+            continue
+        assert record["salary_source"] or record["district"] == "Denver Test SD"
+    cps_ap = [r for r in data["target_matches"]
+              if r["district"] == "Chicago Public Schools" and r["title"] == "Assistant Principal"]
+    assert cps_ap and cps_ap[0]["salary"] == "$127,629–$156,815 · public data"
+    assert cps_ap[0]["salary_basis"] == "public-range"
 
 
 def test_pipeline_broad_escape_hatch(monkeypatch, tmp_path, capsys):

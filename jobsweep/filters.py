@@ -1,10 +1,13 @@
 """Deterministic role classifier for the administrator job hunt.
 
-The hunt is narrow and the user was explicit about it: *"only admin or
-instructional leadership roles. i am past instructional coach... it's just
-about finding admin or district curriculum and instruction things."*
+The hunt targets six role groups (Aaron, 2026-12-07): AP roles, English
+C&I roles, English-learner roles, equity roles, discipline / culture roles,
+and instructional coaching roles — plus the first-class English chair /
+coordinator and TOSA admin families. Instructional coaching is explicitly
+wanted. Classroom teaching is out.
 
-So:
+So, at the classifier level (the target profile in target.py narrows this
+further to the five groups):
 
 **IN**  — assistant / associate / vice principal, principal, dean, campus or
           building administrator, head of school, director / executive
@@ -35,16 +38,22 @@ Design rules for this module, all of which the test suite leans on:
   ``technology`` (so "Director of Instructional Technology" survives while
   "Director of Technology" is dropped one tier later as an out-of-scope
   domain).
-* **Precision over recall, but misses stay visible.** Titles that carry a
+* **Recall over precision: a miss is worse than a borderline hit.**
+  Governing rule, in the user's words: tight enough not to get garbage,
+  loose enough not to accidentally miss something good. Titles that carry a
   real leadership noun in an unrecognized domain are kept with a reason
   prefixed ``unsure:``; the renderer breaks those out into a clearly labeled
   "Possible / unsure" section instead of mixing them in or dropping them.
+  Borderline goes to Other with a reason (a near miss), never silently
+  dropped — and the English chair / coordinator family is kept directly
+  (tier 0b) instead of killed-then-rescued.
 
-Pattern vocabulary was seeded from ``config/job_titles.txt`` (the "# School
-Admin", "# Senior Admin", "# Executive" and exclusion sections) and then
-tightened for this single hunt. (An earlier version of this note said the
-"# Instructional Coach" section moved from keep to kill; that was reversed --
-instructional coaching is in scope.)
+Pattern vocabulary was seeded from ``config/job_titles.txt`` and then
+tightened for this single hunt. That file is now a frozen seed archive;
+``jobsweep/vocabulary.py`` is the live source of truth — do not maintain
+both. (An earlier version of this note said the "# Instructional Coach"
+section moved from keep to kill; that was reversed -- instructional
+coaching is in scope.)
 """
 
 from __future__ import annotations
@@ -87,6 +96,7 @@ from .vocabulary import (  # noqa: F401 — re-exported for tests
     _SOFT_SCHOOL_ADMIN,
     _STRONG_LEADERSHIP_NOUNS,
     _STRONG_SCHOOL_ADMIN,
+    _TARGET_CHAIR_VETO,
     _TIER1_KILL_GROUPS,
     _VP_NOT_PRINCIPAL_WORDS,
     _WEAK_LEADERSHIP_NOUNS,
@@ -113,6 +123,48 @@ VALID_BUCKETS = frozenset(
 # The renderer uses `is_unsure()` to split these into their own section, so
 # the digest never silently passes a guess off as a confident hit.
 UNSURE_REASON_PREFIX = "unsure:"
+
+
+# Administrative pay grades (Aaron, 2026-12-07): a posting that carries one
+# — Cherry Creek "Grade ADMIN09", Aurora "Salary Range: APT 3", Adams 14
+# "ADM-04" — is on an administrator salary schedule, which is a
+# leadership-level signal in classification. A classified hourly grade is
+# NOT a signal: "Grade G18" ($28–$35/hr), "Classified Grade O/N", ESP08 /
+# ESP11, "CS grade" have no admin/apt/adm token followed by digits and
+# never match. The detector reads the grade the salary resolver sets on the
+# posting (`pay_grade`), or the raw salary text when the resolver has
+# not run — a posting with no pay information at all simply has no grade,
+# and a missing dollar salary never counts against a posting (nothing in
+# this module reads dollars; the boost below is additive only).
+_ADMIN_PAY_GRADE_RES = (
+    re.compile(r"\badmin\s*\d{1,3}\b", re.IGNORECASE),
+    # Aurora writes APT 3; the schedule (and the resolver) write ATP 3.
+    re.compile(r"\b(?:apt|atp)\s*\d{1,3}\b", re.IGNORECASE),
+    re.compile(r"\badm-?\d{1,3}\b", re.IGNORECASE),
+)
+
+
+def admin_pay_grade_match(text: object) -> str | None:
+    """The administrative pay grade named in `text`, or None.
+
+    Accepts a bare grade ("ADMIN09") or a longer salary blurb ("Range 9,
+    Grade ADMIN09"). Never raises; anything unparseable is not a grade.
+    """
+    try:
+        if not isinstance(text, str) or not text.strip():
+            return None
+        for rx in _ADMIN_PAY_GRADE_RES:
+            match = rx.search(text)
+            if match:
+                return match.group(0).strip()
+        return None
+    except Exception:  # pragma: no cover - defensive, mirrors module contract
+        return None
+
+
+def is_admin_pay_grade(text: object) -> bool:
+    """True when `text` names an administrative pay grade (see above)."""
+    return admin_pay_grade_match(text) is not None
 
 # Longest title we will look at. Real postings are under ~200 characters;
 # anything beyond this is a scraper grabbing a page of body text, and
@@ -264,6 +316,22 @@ def _ap_dash_rank(title: object) -> bool:
     return not any(_contains(padded, word) for word in _AP_DASH_VETO)
 
 
+def _chair_family_hit(padded: str) -> str | None:
+    """English / ELA / humanities / literacy department chair or coordinator
+    shape: a subject word from the chair family plus a chair / coordinator
+    rank word. Reads the lists from :mod:`jobsweep.families` so the family
+    map stays the single source of truth.
+    """
+    from .families import FAMILY_ENGLISH_CHAIR, TARGET_FAMILIES
+
+    entry = TARGET_FAMILIES[FAMILY_ENGLISH_CHAIR]
+    if _first_match(padded, _TARGET_CHAIR_VETO):
+        return None
+    if not _first_match(padded, entry["domain_words"]):
+        return None
+    return _first_match(padded, entry["rank_words"])
+
+
 def _contains(padded: str, phrase: str) -> bool:
     """Whole-word phrase test against a space-padded normalized title."""
     return f" {phrase} " in padded
@@ -350,7 +418,7 @@ def _verdict(keep: bool, bucket: str, reason: str) -> dict:
     return {"keep": bool(keep), "bucket": bucket, "reason": str(reason)}
 
 
-def classify_role(title: str) -> dict:
+def classify_role(title: str, pay_grade: str | None = None) -> dict:
     """Classify one job title.
 
     Returns ``{"keep": bool, "bucket": str, "reason": str}`` where ``bucket``
@@ -361,10 +429,18 @@ def classify_role(title: str) -> dict:
     match that the renderer surfaces in its own labeled section — use
     :func:`is_unsure` rather than string-matching the prefix at call sites.
 
+    ``pay_grade`` is the posting's pay grade as posted (e.g. "ADMIN09",
+    "APT 3", "ADM-04") or the raw salary text. An administrative pay grade
+    is a leadership-level signal: a title that would otherwise be dropped
+    only for lack of a recognized domain / leadership signal is kept as
+    `unsure:` instead. It never overrides a positive out-of-scope or
+    off-discipline drop, and a missing grade changes nothing — absence of
+    pay information is not evidence about the role.
+
     Never raises. Any unexpected input, including ``None``, returns a dict.
     """
     try:
-        return _classify_role_inner(title)
+        return _classify_role_inner(title, pay_grade)
     except Exception as exc:  # pragma: no cover - last-resort safety net
         # The contract says this function cannot raise. If the pattern tables
         # ever grow something pathological, the sweep degrades to "this one
@@ -372,12 +448,28 @@ def classify_role(title: str) -> dict:
         return _verdict(False, BUCKET_EXCLUDED, f"classifier error: {type(exc).__name__}")
 
 
-def _classify_role_inner(title: str) -> dict:
+def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
     normalized = normalize_title(title)
     if not normalized:
         return _verdict(False, BUCKET_EXCLUDED, "empty or unreadable title")
 
     padded = f" {normalized} "
+
+    # An administrative pay grade is a leadership-level signal (see
+    # is_admin_pay_grade). Where the tiers below drop a title ONLY for lack
+    # of a recognized domain / leadership signal, the grade supplies the
+    # missing signal and the posting is kept as `unsure:` instead. It does
+    # not touch positive out-of-scope / off-discipline / kill-word drops.
+    grade = admin_pay_grade_match(pay_grade)
+
+    def _no_signal_drop(reason: str) -> dict:
+        if grade:
+            return _verdict(
+                True,
+                BUCKET_DISTRICT_ADMIN,
+                f"{UNSURE_REASON_PREFIX} admin pay grade ('{grade}') but {reason}",
+            )
+        return _verdict(False, BUCKET_EXCLUDED, reason)
 
     # --- Tier 0a: instructional coaching rescue ---------------------------
     # Has to run ahead of tier 1 because "Mentor Teacher" and "Teacher on
@@ -432,6 +524,22 @@ def _classify_role_inner(title: str) -> dict:
                 f"administrative special assignment "
                 f"('{assignment_phrase}' + '{admin_marker}')",
             )
+
+    # --- Tier 0b: English department chair / coordinator, kept directly --
+    # Department chairs are a below-tier kill, but an English / ELA /
+    # humanities / literacy chair or coordinator is a target family in its
+    # own right, so it is kept here instead of being killed in tier 1 and
+    # rescued in target.py. Support / clerical words still win ("English
+    # Department Secretary" is not a chair), and the chair veto still
+    # applies ("Head Start" is not a department head).
+    chair_hit = _chair_family_hit(padded)
+    if chair_hit and not _first_match(padded, _KILL_PARA_SUPPORT) \
+            and not _first_match(padded, _KILL_CLERICAL):
+        return _verdict(
+            True,
+            BUCKET_CURRICULUM_INSTRUCTION,
+            f"English/ELA department leader ('{chair_hit}')",
+        )
 
     # --- Tier 1: absolute disqualifiers -----------------------------------
     # A rank present in the title protects it from most kill words. Real
@@ -647,12 +755,10 @@ def _classify_role_inner(title: str) -> dict:
             )
         # "Director of Innovation", "Administrator, Special Projects" — a real
         # leadership rank in a domain the tables don't recognize. Surfacing
-        # these labeled is how an unknown-domain miss stays visible.
-        return _verdict(
-            False,
-            BUCKET_EXCLUDED,
-            f"'{strong_noun}' but no recognized education domain",
-        )
+        # these labeled is how an unknown-domain miss stays visible. An
+        # administrative pay grade is the same signal from the district
+        # itself: the role is on an admin schedule, so keep it as unsure.
+        return _no_signal_drop(f"'{strong_noun}' but no recognized education domain")
 
     if _contains(padded, "coach"):
         # Every sport and every known non-instructional coaching phrase was
@@ -672,21 +778,15 @@ def _classify_role_inner(title: str) -> dict:
         # Testing Coordinator, Director - Planning — so the user asked for them
         # gone. Dropping is safe because every rejection still appears in the
         # report's filtered-out audit with this reason, so a genuinely novel
-        # C&I title stays findable rather than invisible.
-        return _verdict(
-            False,
-            BUCKET_EXCLUDED,
-            f"'{weak_noun}' but no recognized education domain",
-        )
+        # C&I title stays findable rather than invisible. An administrative
+        # pay grade re-admits it: the district itself grades the role as
+        # admin, which the title alone does not say.
+        return _no_signal_drop(f"'{weak_noun}' but no recognized education domain")
 
     if weak_noun:
-        return _verdict(
-            False,
-            BUCKET_EXCLUDED,
-            f"'{weak_noun}' without an in-scope domain",
-        )
+        return _no_signal_drop(f"'{weak_noun}' without an in-scope domain")
 
-    return _verdict(False, BUCKET_EXCLUDED, "no administrator or leadership signal")
+    return _no_signal_drop("no administrator or leadership signal")
 
 
 def is_unsure(verdict: dict) -> bool:

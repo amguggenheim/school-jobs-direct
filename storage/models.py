@@ -23,12 +23,33 @@ class JobListing:
     # is the only field shown when parsing is uncertain ("Commensurate with
     # experience"). min/max are set only on a confident parse, and period is
     # set only when the posting actually said it — an hourly rate is never
-    # annualized. Nothing here is ever inferred from a salary schedule or a
-    # comparable role: if the posting did not state pay, these stay empty.
+    # annualized. The scraper itself never infers from a salary schedule or
+    # a comparable role: if the posting did not state pay, these stay empty
+    # at ingestion. (Schedule resolution happens later, in the enrichment
+    # stage — jobsweep.salary_lookup — which fills min/max from the
+    # district's own published schedule and records the source in
+    # `salary_source`; a resolved figure is a lookup, not an estimate.)
     salary_raw: str = ""
     salary_min: float | None = None
     salary_max: float | None = None
     salary_period: str = ""
+    # Pay-grade enrichment (jobsweep.salary_lookup, applied after scraping
+    # and before classification — see that module for the pipeline plug).
+    # `pay_grade` is the grade label as the posting stated it ("ADMIN04",
+    # "APT 3", "ADM-04", "CERTIFIED"); `pay_grade_signal` is the
+    # leadership signal derived from it ("admin" | "support" | "certified"
+    # | "classified" | "unknown"). `salary_source` names the published
+    # schedule or public data a resolved min/max came from, or "" when the
+    # figures are posting-stated. `salary_basis` says which kind of
+    # resolution it was ("schedule" | "public-range" | "public-average"),
+    # or "" for posting-stated figures. A resolved figure is a lookup in
+    # the posting's own district's published schedule or public data,
+    # recorded with its source — never an estimate, never another
+    # district's numbers.
+    pay_grade: str = ""
+    pay_grade_signal: str = ""
+    salary_source: str = ""
+    salary_basis: str = ""
 
     def __post_init__(self):
         if self.title:

@@ -37,7 +37,7 @@ from . import config as sweep_config
 from .export import build_json, make_record, render_target_report, write_json_atomic
 from .filters import classify_role
 from .scope import parse_location, SCOPE_OUT, SCOPE_UNKNOWN, decide_scope, is_district_level_area
-from .target import grade_level_detail, resolve_verdict, target_decision
+from .target import grade_level_detail, resolve_verdict, target_decision_with_family
 from .recovery import carry_forward, retry_failed, save_snapshots
 
 
@@ -46,6 +46,29 @@ def _is_stale(job) -> bool:
     if isinstance(job, dict):
         return bool(job.get("stale_since"))
     return bool(getattr(job, "stale_since", None))
+
+
+def _job_grade(job) -> str | None:
+    """The pay-grade text classification may use as a leadership signal.
+
+    The meeting point with the salary resolver: the resolver sets
+    ``pay_grade`` on the posting ("ADMIN09", "APT 3", "ADM-04") and this
+    wins. Until it runs, the raw salary text is the fallback — a grade
+    named there ("Range 9, Grade ADMIN09") still signals. A posting with
+    neither simply has no grade, and a missing grade changes nothing.
+    """
+    try:
+        if isinstance(job, dict):
+            grade = (job.get("pay_grade") or "").strip()
+            if grade:
+                return grade
+            return (job.get("salary_raw") or "").strip() or None
+        grade = str(getattr(job, "pay_grade", "") or "").strip()
+        if grade:
+            return grade
+        return str(getattr(job, "salary_raw", "") or "").strip() or None
+    except Exception:
+        return None
 
 # target_decision reasons that are dropped outright rather than shown as Other.
 UNWANTED_LEADERSHIP_REASONS = frozenset({
@@ -225,6 +248,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "--no-recovery",
         action="store_true",
         help="skip the failed-district retry, snapshots and stale carry-forward",
+    )
+    parser.add_argument(
+        "--no-salary-lookup",
+        action="store_true",
+        help="skip pay-grade enrichment (salary resolution from published "
+             "district schedules, jobsweep.salary_lookup). Grades are then "
+             "not parsed and no schedule dollars are resolved.",
     )
     parser.add_argument("--verbose", action="store_true", help="debug-level logging")
     return parser
@@ -448,6 +478,49 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
     meta.total_scraped = len(result.jobs)  # includes carried-forward (stale) postings
     meta.notes.extend(result.notes)
 
+    # --- salary enrichment (before classification) ----------------------
+    # Pay grades resolve to dollars from the district's published schedule
+    # (jobsweep.salary_lookup), and the grade itself is attached as a
+    # filter signal — BEFORE classification runs, so the filter layer can
+    # read it (grade_signal_for). Illinois postings with no grade resolve
+    # from the district's own public salary data instead (role range,
+    # then district average) — always the posting's own district, never
+    # another district's numbers. A posting whose dollars cannot be
+    # resolved is left exactly as it was: a missing dollar figure never
+    # counts against a posting in filtering, and enrichment never raises.
+    if not args.no_salary_lookup:
+        try:
+            from .salary_lookup import PublicSalaryCache, SalaryCache, cache_status, enrich_jobs
+
+            enrichment = enrich_jobs(
+                result.jobs, SalaryCache.load(), PublicSalaryCache.load())
+            logger.info(
+                "Salary enrichment: %d of %d postings carry a pay grade, "
+                "%d resolved to dollars (%d from Illinois public data).",
+                enrichment["graded"], enrichment["total"], enrichment["resolved"],
+                enrichment["public_resolved"],
+            )
+            if enrichment["resolved"]:
+                meta.notes.append(
+                    f"Salary: {enrichment['resolved']} posting(s) resolved to "
+                    "dollars from the district's own published salary schedule "
+                    "or public salary data (source recorded per posting)."
+                )
+            for status in cache_status():
+                if status["stale"]:
+                    logger.warning(
+                        "Salary cache stale: %s (data year %s, refresh was due %s). "
+                        "Run `python -m jobsweep.salary_lookup refresh`.",
+                        status["name"], status["data_year"], status["refresh_due"],
+                    )
+                    meta.notes.append(
+                        f"Salary data note: {status['name']} is past its refresh "
+                        f"date (data year {status['data_year']}); figures are from "
+                        "the last verified year, not the current one."
+                    )
+        except Exception as exc:  # enrichment must never sink a run
+            logger.error("Salary enrichment failed: %r", exc)
+
     # --- filter ---------------------------------------------------------
     # Every rejected posting is recorded with the reason it was rejected, not
     # just counted. A filter that silently drops a real role looks exactly
@@ -479,7 +552,11 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
             district = ""
         # Target profile: classify_role plus the safety-net rescue, so a
         # posting naming a target-family word is never silently dropped.
-        verdict = resolve_verdict(title, rescue=(args.profile == "target"))
+        # The posting's pay grade rides along: an administrative grade is a
+        # leadership-level signal for titles the word tables would drop for
+        # lack of a recognized domain (see _job_grade).
+        verdict = resolve_verdict(
+            title, rescue=(args.profile == "target"), pay_grade=_job_grade(job))
         if verdict.get("keep"):
             # Config-driven location scope. Out-of-area postings are COUNTED
             # (see meta.out_of_area), so "nothing nearby" never looks like
@@ -619,15 +696,15 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
         district_key = str(_field(job, "district")).strip().casefold()
         k8_flag = k8_by_district.get(district_key, False)
         if args.profile == "target":
-            match, why = target_decision(
+            match, why, family = target_decision_with_family(
                 _title_of(job), verdict, parse_location(_loc_of(job))[1],
                 location=_loc_of(job),
                 district_level_location=is_district_level_area(scope_by_district.get(district_key), _loc_of(job)),
                 elementary_means_k8=k8_flag,
             )
         else:
-            match, why = None, ""
-        rec = make_record(job, verdict, scope_of.get(id(job), "in"), match, why, meta)
+            match, why, family = None, "", None
+        rec = make_record(job, verdict, scope_of.get(id(job), "in"), match, why, meta, family=family)
         rec["grade_level"], rec["grade_note"] = grade_level_detail(rec["title"], rec["school"] or "", k8_flag)
         rec["region"] = region_of.get(rec["district"].casefold(), "")
         # User decision 2026-12-06: principal / superintendent / chief /

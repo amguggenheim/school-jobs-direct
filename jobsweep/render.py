@@ -43,6 +43,7 @@ from utils.dates import normalize_posted_date, parse_posted_date
 
 from .config import REGION_DISPLAY_ORDER
 from .filters import classify_role, is_unsure
+from .salary_lookup import display_marker_for_basis
 from .state import SeenStore
 
 logger = logging.getLogger(__name__)
@@ -225,6 +226,16 @@ def _is_new(job: Any, meta: RunMeta) -> bool:
         return False
 
 
+def _grade_of(job: Any) -> str | None:
+    """The pay-grade text for a verdict recompute (same rule as run._job_grade:
+    the resolver's ``pay_grade`` wins, else the raw salary text). The
+    renderers recompute verdicts from titles, so without this a posting kept
+    in run.py on an admin-grade signal would lose its `unsure:` label here.
+    """
+    grade = _text_of(job, "pay_grade")
+    return grade or _text_of(job, "salary_raw") or None
+
+
 # ---------------------------------------------------------------------------
 # Salary
 # ---------------------------------------------------------------------------
@@ -291,11 +302,24 @@ def format_salary(job: Any) -> str:
     not ``(N/A)``, not ``(—)``. Every figure the user sees came from the
     posting itself.
 
+    The one exception is a schedule *lookup* (jobsweep.salary_lookup): when
+    the posting stated a pay grade instead of dollars, the enrichment stage
+    resolves that grade against the district's own published schedule and
+    records the source in ``salary_source``. That is not an estimate — it
+    is the district's published range for that exact grade — but it is
+    still marked: a resolved figure renders with a marker naming its basis
+    (``· schedule`` for a schedule lookup, ``· public data`` for a
+    district's own published range for the role, ``· district avg`` for a
+    district's own ISBE average, shown as ``avg $X`` and never as a
+    range), so a reader can always tell it from a posting-stated figure.
+    A figure with no source and no posting text still renders nothing.
+
     Examples::
 
         ($95,000–$112,000)                   annual range
         ($95,000)                            single annual figure
         ($42.50/hr)                          hourly rate, unit preserved
+        ($99,687–$146,454 · schedule)        schedule-resolved range
         (Per administrator salary schedule)  unparsed source text, cleaned
     """
     try:
@@ -322,6 +346,19 @@ def format_salary(job: Any) -> str:
 
         low = _as_number(_field_of(job, "salary_min", None))
         high = _as_number(_field_of(job, "salary_max", None))
+        # Resolved figures (jobsweep.salary_lookup) carry their source and
+        # no posting-stated text; mark them by basis so they are never
+        # mistaken for a figure the posting itself printed. A district
+        # average renders as "avg $X", never as a range.
+        basis = str(_field_of(job, "salary_basis", "") or "").strip()
+        resolved = bool(str(_field_of(job, "salary_source", "") or "").strip()) and not raw_text.strip()
+        if basis == "public-average" and low is not None:
+            return f"(avg {_money(low, 0)} · district avg)"
+        marker = display_marker_for_basis(basis) if resolved else ""
+        if resolved and not marker:
+            # Records written before the basis field existed carry a source
+            # but no basis; those were schedule lookups.
+            marker = " · schedule"
 
         if low is not None and high is not None:
             # A reversed range is a source-data error, not a reason to hide the
@@ -329,13 +366,13 @@ def format_salary(job: Any) -> str:
             if high < low:
                 low, high = high, low
             if abs(high - low) < 0.005:
-                return f"({_money(low, decimals)}{unit})"
+                return f"({_money(low, decimals)}{unit}{marker})"
             # En dash between the ends, per the display spec.
-            return f"({_money(low, decimals)}–{_money(high, decimals)}{unit})"
+            return f"({_money(low, decimals)}–{_money(high, decimals)}{unit}{marker})"
 
         single = low if low is not None else high
         if single is not None:
-            return f"({_money(single, decimals)}{unit})"
+            return f"({_money(single, decimals)}{unit}{marker})"
 
         cleaned = _clean_salary_text(raw_text) if raw_text.strip() else ""
         if cleaned:
@@ -479,7 +516,7 @@ def _partition_region(jobs: list, meta: RunMeta) -> tuple[list, list, list]:
     standing_rows: list = []
     unsure_rows: list = []
     for job in jobs:
-        verdict = classify_role(_text_of(job, "title"))
+        verdict = classify_role(_text_of(job, "title"), pay_grade=_grade_of(job))
         if is_unsure(verdict):
             unsure_rows.append(job)
         elif _is_new(job, meta):
@@ -490,7 +527,7 @@ def _partition_region(jobs: list, meta: RunMeta) -> tuple[list, list, list]:
 
 
 def _bucket_label(job: Any) -> str:
-    verdict = classify_role(_text_of(job, "title"))
+    verdict = classify_role(_text_of(job, "title"), pay_grade=_grade_of(job))
     return _BUCKET_LABELS.get(verdict.get("bucket", ""), "")
 
 

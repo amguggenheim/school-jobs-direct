@@ -77,4 +77,15 @@ FABLE_CASES = (
            "Science Department Chair", "World Languages Department Chair",
            "Fine Arts Department Chair", "Math Instructional Coach", "Science Instructional Coach")
     + _all("O", "Chief of Staff - Literacy")
+    # --- D. Revival decisions 2026-12-07 (Aaron) ---------------------------
+    # TOSA admin is a Target; English-scoped C&I is a Target; generic C&I
+    # stays Other; Bilingual Coordinator is a Target.
+    + _all("T", "TOSA - Administrative", "Admin. TOSA", "TOSA Admin",
+           "Administrative Teacher on Special Assignment",
+           "Director of English Curriculum", "Coordinator of ELA Instruction",
+           "Director of Literacy", "Coordinator of English Language Arts",
+           "Bilingual Coordinator", "Chief of English Curriculum")
+    + _all("O", "Director of Curriculum and Instruction",
+           "Director of Teaching and Learning", "Coordinator of Curriculum",
+           "Director of Professional Development")
 )

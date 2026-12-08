@@ -30,7 +30,13 @@ def _ok(expected, got):
 
 
 def _load_review_cases():
-    spec = importlib.util.spec_from_file_location("review_cases", REVIEW_DIR / "review_cases.py")
+    # data/jobsweep_review/ is local-only review data (never committed), so a
+    # fresh clone has no review_cases.py. Same treatment as the CPS harvest
+    # below: no data, no cases — rather than failing collection outright.
+    path = REVIEW_DIR / "review_cases.py"
+    if not path.exists():
+        return []
+    spec = importlib.util.spec_from_file_location("review_cases", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     # User correction: a math coach is outside the focus and may be dropped.
@@ -73,7 +79,8 @@ def test_district_level_evidence():
     assert outcome("Equity Lead")[0] == "O"
     assert outcome("ESL Lead", location="Central-1 X (District Office)")[0] == "T"
     assert outcome("ESL Coordinator, District-wide")[0] == "T"
-    assert outcome("ESL Coordinator - Lincoln High School")[0] == "O"
+    # Aaron, 2026-12-07: school-based leadership positions are targets.
+    assert outcome("ESL Coordinator - Lincoln High School")[0] == "T"
     # literacy stays Target at any level; English chair too
     assert outcome("Literacy Specialist")[0] == "T"
     assert outcome("English Department Chair")[0] == "T"

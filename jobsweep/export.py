@@ -12,6 +12,8 @@ import tempfile
 from datetime import datetime, timezone
 from typing import Any
 
+from .families import FAMILY_ORDER, family_index, family_label
+from .salary_lookup import display_marker_for_basis
 from .render import (
     RunMeta,
     _field_of,
@@ -23,6 +25,7 @@ from .render import (
     _plural,
     _render_text_status,
     _short_district,
+    _shorten,
     _text_of,
     format_salary,
 )
@@ -38,11 +41,60 @@ def _num(value: Any):
         return None
 
 
+def _resolved_display(salary_min: float | None, salary_max: float | None,
+                      salary_period: str | None) -> str:
+    """``$99,687–$146,454`` / ``$21.86–$32.12/hr`` for a resolved range.
+
+    Same convention as render.format_salary: annual ranges carry no
+    suffix, hourly/daily ranges keep their unit — an hourly figure is
+    never annualised.
+    """
+    unit = {"hour": "/hr", "day": "/day"}.get(str(salary_period or "").casefold(), "")
+    decimals = 2 if unit else 0
+
+    def money(value: float) -> str:
+        return f"${value:,.{decimals}f}"
+
+    if salary_min is not None and salary_max is not None:
+        if abs(salary_max - salary_min) < 0.005:
+            return f"{money(salary_min)}{unit}"
+        low, high = (salary_min, salary_max) if salary_max >= salary_min else (salary_max, salary_min)
+        return f"{money(low)}–{money(high)}{unit}"
+    single = salary_min if salary_min is not None else salary_max
+    return f"{money(single)}{unit}" if single is not None else ""
+
+
 def make_record(job: Any, verdict: dict, scope_status: str, target_match: bool | None,
-                target_reason: str, meta: RunMeta) -> dict:
+                target_reason: str, meta: RunMeta, family: str | None = None) -> dict:
     """One flat, JSON-safe record for a kept posting."""
     area, school = parse_location(_field_of(job, "location", ""))
     salary_raw = _text_of(job, "salary_raw")
+    salary_min = _num(_field_of(job, "salary_min", None))
+    salary_max = _num(_field_of(job, "salary_max", None))
+    salary_period = _text_of(job, "salary_period") or None
+    pay_grade = _text_of(job, "pay_grade") or None
+    salary_source = _text_of(job, "salary_source") or None
+    salary_basis = _text_of(job, "salary_basis") or None
+    # Resolved, not posting-stated: the dollars came from the posting's own
+    # district's published schedule or public data (jobsweep.salary_lookup)
+    # and the source says so. The display string is the verbatim posting
+    # text when the posting stated pay; otherwise the resolved figure,
+    # marked by its basis so a reader can always tell the kinds apart:
+    # "· schedule" for a schedule lookup, "· public data" for a district's
+    # own published range for the role, "· district avg" for a district's
+    # own ISBE average (shown as "avg $X", never as a range).
+    salary_resolved = bool(salary_source) and not salary_raw
+    if salary_raw:
+        salary_display = salary_raw
+    elif salary_min is not None or salary_max is not None:
+        if salary_basis == "public-average":
+            salary_display = f"avg ${salary_min:,.0f} · district avg"
+        else:
+            salary_display = _resolved_display(salary_min, salary_max, salary_period)
+            if salary_resolved:
+                salary_display += display_marker_for_basis(salary_basis) or " · schedule"
+    else:
+        salary_display = None
     return {
         "district": _text_of(job, "district"),
         "title": _text_of(job, "title"),
@@ -52,14 +104,21 @@ def make_record(job: Any, verdict: dict, scope_status: str, target_match: bool |
         "area_unknown": scope_status == "unknown" or not area,
         "school": school or None,
         "posted_date": _text_of(job, "posted_date") or None,
-        "salary": salary_raw or None,
-        "salary_min": _num(_field_of(job, "salary_min", None)),
-        "salary_max": _num(_field_of(job, "salary_max", None)),
-        "salary_period": _text_of(job, "salary_period") or None,
+        "salary": salary_display,
+        "salary_min": salary_min,
+        "salary_max": salary_max,
+        "salary_period": salary_period,
+        "pay_grade": pay_grade,
+        "salary_source": salary_source,
+        "salary_basis": salary_basis,
+        "salary_resolved": salary_resolved,
         "bucket": verdict.get("bucket", ""),
         "filter_reason": verdict.get("reason", ""),
         "target_match": target_match,
         "target_reason": target_reason,
+        # Which target family matched (jobsweep.families); None for Other and
+        # for the broad profile. The report groups target matches by family.
+        "family": family,
         "is_new": bool(_is_new(job, meta)),
         # ISO time of the last good scrape when carried forward from a
         # snapshot because this run's scrape of the district failed.
@@ -79,13 +138,36 @@ def _row_title(rec: dict) -> str:
     return f"[{title}]({href})" if href else f"**{title}** _(no usable link)_"
 
 
+def _target_table(records: list[dict]) -> list[str]:
+    """The target-matches table for one family group."""
+    lines = ["| | Role | School | Area | District | Posted | Salary | Why |",
+             "|---|---|---|---|---|---|---|---|"]
+    for rec in sorted(records, key=_sort_key, reverse=True):
+        lines.append(
+            f"| {'•' if rec['is_new'] else ''} | {_row_title(rec)} | "
+            f"{_markdown_text(rec['school'] or '—')} | {_markdown_text(rec['area'] or 'unknown')} | "
+            f"{_short_district(rec['district'])} | {rec['posted_date'] or '—'} | "
+            f"{_markdown_text(rec['salary'] or '—')} | {_markdown_text(rec['target_reason'])} |"
+        )
+    return lines
+
+
 def render_target_report(target: list[dict], other: list[dict], meta: RunMeta, jobs_by_key: dict) -> str:
-    """Markdown: target matches first, then the 'Other leadership' group."""
+    """Markdown: target matches grouped by family, then near misses, then the
+    filtered-out audit.
+
+    Target matches are grouped by family (jobsweep.families.FAMILY_ORDER) so
+    the list reads as "APs, then English C&I, then equity..." instead of one
+    undifferentiated table. Other leadership is shown as "Near misses" — the
+    borderline that missed the profile, each with its reason. The
+    filtered-out audit is capped at 30 rows here; the full list is in the
+    JSON (``"dropped"``) and on the HTML page.
+    """
     lines = [
         "# OneBoard target sweep",
         "",
         f"**{len(target)} target {_plural(len(target), 'match', 'matches')}** · "
-        f"{len(other)} other leadership · {_format_run_time(meta.started_at)} · • = new",
+        f"{len(other)} near misses · {_format_run_time(meta.started_at)} · • = new",
         "",
     ]
     lines.extend(_render_text_status(meta, 0))
@@ -95,19 +177,19 @@ def render_target_report(target: list[dict], other: list[dict], meta: RunMeta, j
         lines.append("_None in scope right now. Check the status block above "
                      "(out-of-area counts, failed districts) before reading this as a quiet market._")
     else:
-        lines += ["| | Role | School | Area | District | Posted | Salary | Why |",
-                  "|---|---|---|---|---|---|---|---|"]
-        for rec in sorted(target, key=_sort_key, reverse=True):
-            lines.append(
-                f"| {'•' if rec['is_new'] else ''} | {_row_title(rec)} | "
-                f"{_markdown_text(rec['school'] or '—')} | {_markdown_text(rec['area'] or 'unknown')} | "
-                f"{_short_district(rec['district'])} | {rec['posted_date'] or '—'} | "
-                f"{_markdown_text(rec['salary'] or '—')} | {_markdown_text(rec['target_reason'])} |"
-            )
+        by_family: dict[str, list[dict]] = {}
+        for rec in target:
+            by_family.setdefault(str(rec.get("family") or ""), []).append(rec)
+        for family in sorted(by_family, key=family_index):
+            group = by_family[family]
+            label = family_label(family) if family else "Other targets"
+            lines += ["", f"### {label} ({len(group)})", ""]
+            lines.extend(_target_table(group))
 
-    lines += ["", f"## Other leadership (not on your list) ({len(other)})", "",
+    lines += ["", f"## Near misses — other leadership ({len(other)})", "",
               "_Kept leadership postings that missed the target profile, with why. "
-              "Use this to narrow down._", ""]
+              "If one of these should have been on your list, that's a filter miss: "
+              "record the decision and it becomes a permanent test._", ""]
     if other:
         lines += ["| | Role | School | Area | Posted | Why not |", "|---|---|---|---|---|---|"]
         for rec in sorted(other, key=lambda r: (r["target_reason"], tuple(-ord(c) for c in (r["posted_date"] or "")))):
@@ -118,6 +200,27 @@ def render_target_report(target: list[dict], other: list[dict], meta: RunMeta, j
             )
     else:
         lines.append("_None._")
+
+    # The dropped audit on the primary surface: the terminal report is the
+    # thing actually read, and it previously could not answer "did it drop
+    # something I wanted?" Capped here; the JSON and the HTML page carry all.
+    filtered = list(getattr(meta, "filtered_out", None) or [])
+    lines += ["", f"## Filtered out ({len(filtered)})", ""]
+    if not filtered:
+        lines.append("_Nothing was dropped._")
+    else:
+        shown = sorted(filtered, key=lambda e: str(e.get("title") or ""))[:30]
+        lines.append("_First 30 by title; the full list is in the JSON "
+                     "(`\"dropped\"`) and on the HTML page._")
+        lines.append("")
+        for entry in shown:
+            title = _markdown_text(_shorten(str(entry.get("title") or "(untitled)"), 90))
+            district = _markdown_text(_shorten(str(entry.get("district") or ""), 40))
+            reason = _markdown_text(_shorten(str(entry.get("reason") or "no reason recorded"), 70))
+            lines.append(f"- {title}" + (f" — {district}" if district else "") + f"  _[{reason}]_")
+        if len(filtered) > len(shown):
+            lines.append("")
+            lines.append(f"_...and {len(filtered) - len(shown)} more in the JSON / HTML audit._")
     return "\n".join(lines)
 
 

@@ -722,12 +722,17 @@ _TARGET_ENGLISH_WORDS = (
     "reading language arts",
 )
 
-# English-learner family.
+# English-learner family. "ell" and "english learners" are absent on purpose:
+# normalize_title collapses them to the token "el" before matching
+# ("ELL Program Manager" -> "el program manager"), so they are already
+# covered. "english language development" has no such collapse and must be
+# listed.
 _TARGET_LEARNER_WORDS = (
     "el", "esl", "eld", "eb", "emergent bilingual", "emergent bilinguals",
     "bilingual", "bilingual education", "multilingual", "dual language",
     "newcomer", "newcomers", "language acquisition", "cld",
     "culturally and linguistically diverse", "english learner",
+    "english language development",
     "clde", "language and cultural",
     "mll", "mlls", "ml", "esol", "enl", "lep", "tbe", "tpi", "tesol",
     "multilingual learners", "multilingual learner",
@@ -737,6 +742,9 @@ _BILINGUAL_COMPANIONS = (
     "education", "program", "programs", "services", "service", "instruction",
     "instructional", "coach", "department", "learner", "learners", "students",
     "student", "teaching", "curriculum",
+    # 2026-12-07: "Bilingual Coordinator" missed on this one word while
+    # "Coordinator, Bilingual Education" and "EL Coordinator" both hit.
+    "coordinator", "director", "manager", "supervisor", "specialist",
 )
 # "Bilingual Preferred" / "Spanish Bilingual Required" is a hiring requirement,
 # not a topic. Stripped from a COPY of the title before family detection.

@@ -34,6 +34,19 @@ career section's own configuration (25 for CPS) and *cannot* be raised from the
 client: sending ``pageSize: 100`` is echoed back in ``pagingData.pageSize`` but
 still yields 25 rows. ``pagingData.pageSize`` is therefore the echo of what we
 asked for, not what we got, and is never trusted here.
+
+Live-measured tail behavior (CPS, Dec 2026): the board reports
+``totalCount`` 925 but serves 840 rows — pages 1-27 full at 25, then short
+tail pages (23/25/25/20/20/7/22/17/6), final page empty. The shortfall is the
+board's own serving, not the walk: ascending and descending walks return the
+identical 840 ids, repeat fetches of the same page are bit-identical, and a
+session warmed by the landing page changes nothing. So a header count of 925
+against 840 parsed is ~91%, not a pagination failure — the 80% truncation
+floor passes, and the <98% soft flag still fires, which is correct: the board
+overstates its own inventory. Do not "fix" the walk by stopping at the first
+short page; the short pages are where the tail lives. (A browser check that
+derived 881 from header ranges — 35 full pages assumed — was a miscount: the
+ranges overstate the rows served on pages 28-35 by 41.)
 """
 
 from __future__ import annotations
@@ -67,8 +80,9 @@ _ASSUMED_PAGE_SIZE = 25
 _MIN_TOTAL_FOR_TRUNCATION_CHECK = 10
 
 # Fraction of the server's own reported total we must come away with before a
-# cleanly-finished pagination is considered trustworthy. CPS measures ~94%
-# (the board's own last pages are short), so 80% is a floor, not a target.
+# cleanly-finished pagination is considered trustworthy. CPS measures ~91%
+# (Dec 2026: 840 of 925 — the board's own tail pages are short, see the
+# module docstring), so 80% is a floor, not a target.
 _TRUNCATION_RATIO = 0.80
 
 # Zone used for the mandatory tz header. Taleo renders posting dates in it, so

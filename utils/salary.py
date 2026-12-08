@@ -27,7 +27,11 @@ report what a posting itself stated. Concretely:
   * `salary_min` / `salary_max` are populated ONLY on a confident parse.
     Ambiguous prose ("Commensurate with experience", "Per administrator
     salary schedule", Cherry Creek's "PAY RANGE: Range 9") leaves them
-    `None` and lets the renderer show the prose instead.
+    `None` here — the *parser* never resolves a grade. Grade resolution
+    happens later, in the enrichment stage (``jobsweep.salary_lookup``),
+    which looks the grade up in the district's own published schedule
+    and records the source. The parser's job stays what it was: report
+    only what the posting stated.
   * `salary_period` is "" unless the posting actually said the period. We
     do NOT guess "year" from a figure's magnitude, and we never annualize
     an hourly rate.

@@ -39,6 +39,7 @@ jobsweep is a personal tool with a deliberately small surface:
 | `target.py` | The stricter target profile layer (default) |
 | `recovery.py` | Failed-district retry, last-good snapshots, stale carry-forward |
 | `export.py` | Flat records, target report markdown, `--json` writer |
+| `apply_decisions.py` | Merges a swipe-review export into the decisions file |
 | `html_report.py` | Builds the page from the JSON (`site/` fetches `data.json`; `--inline` embeds it) |
 | `report_page.html` | The page template (OneBoard look, picks in localStorage, audit drawers) |
 | `render.py` | Region-grouped markdown report, status block, filter audit |
@@ -78,16 +79,61 @@ Deliberately shared, not duplicated:
 
 Everything else under `jobsweep/` is owned by jobsweep.
 
+## Running the tests
+
+```bash
+pip install -r requirements.txt
+pytest tests/jobsweep
+```
+
+The suite is hermetic: no network, no real email, no live scraping
+(`tests/jobsweep/conftest.py` guards the send paths). It covers the classifier
+and the target profile (`test_target_profile.py`, `fable_cases.py`), the
+recorded decisions (`test_decisions.py`), the run pipeline, the scrapers'
+parsers, and the HTML page. If `data/jobsweep_review/review_cases.py` is
+absent from a fresh clone, the fable-review loader returns `[]` and those
+cases are skipped (on the author's machine the file exists and they run).
+
+## Title vocabulary
+
+The live source of truth for title words is `jobsweep/vocabulary.py` (word
+tables) plus `data/jobsweep_decisions.json` (recorded decisions, applied
+before the tables — see "Recorded decisions" below). `config/job_titles.txt`
+(1,235 lines) is a **frozen seed archive** used only by the frozen web app;
+the sweep never reads it. Do not edit it to change sweep behavior — edit the
+vocabulary, or record a decision.
+
 ## Scope of roles
 
-**In:** principal, assistant/associate principal, dean, campus administrator;
-district leadership; curriculum & instruction; equity/DEI; instructional
-coaching; administrative Teacher-on-Special-Assignment. ELA and literacy
-subjects are in scope; other academic subjects are deliberately not.
+Six target groups (2026-12-07), plus the English-leadership families below.
+The governing rule: **tight enough not to get garbage, loose enough not to
+accidentally miss something good** — borderline goes to Other (near misses)
+with a reason, never silently dropped.
 
-**Out:** classroom teaching, paraprofessionals, athletic and non-academic
-coaching, clerical, facilities, food service, IT, transport, security. Charter
-networks are excluded by config (`--include-charters` to override).
+**In:** (1) AP roles — assistant/associate principal; (2) C&I roles, English-
+scoped only (see below); (3) English-learner leadership roles — an EL-domain
+word plus a leadership rank (Director of English Learner Programs, EL
+Coordinator, ESL Coordinator), its own family separate from English (ELA),
+matched before generic English; (4) equity roles; (5) discipline / culture roles
+(dean, Dean of Students/Culture, House Leader, Disciplinarian, student
+support); (6) instructional coaching roles — explicitly wanted (the old
+"past instructional coach" charter quote in `filters.py` was wrong and is
+fixed). Plus two English-leadership families: English department chairs /
+coordinators (English/ELA/humanities/literacy/reading, kept directly, not via
+kill-then-rescue) and admin TOSAs (TOSA - Administrative, Admin. TOSA, TOSA
+Admin, Administrative Teacher on Special Assignment — AP overlap).
+
+C&I is Target ONLY when scoped to English education / English leadership
+(Director of English Curriculum, ELA Instructional Coordinator, Director of
+Literacy, Coordinator of English Language Arts). Generic C&I stays Other:
+Director of Curriculum and Instruction, Director of Teaching and Learning,
+Coordinator of Curriculum, Director of Professional Development.
+
+**Out:** classroom teaching — including classroom English teachers ("I'm not
+interested in going back to the classroom yet"), paraprofessionals, athletic
+and non-academic coaching, clerical, facilities, food service, IT, transport,
+security. Charter networks are excluded by config (`--include-charters` to
+override).
 
 The hard case the filter has to get right, and is tested on: `Assistant
 Principal/Athletic Director` is kept, bare `Athletic Director` is dropped, and
@@ -115,7 +161,19 @@ Chairperson" are the same thing:
   Academy"). `AP Coordinator` / `AP Test Coordinator` are Other.
 - **Dean**: any `Dean` (of Students/Culture/Academics/Instruction, Assistant
   Dean) but never Dean's Assistant / Secretary / Aide / Clerk / Intern,
-  "Dean's List", or a person named Dean inside a school name.
+  "Dean's List", or a person named Dean inside a school name. Deans are the
+  discipline / culture family, alongside House Leader and Disciplinarian.
+- **English C&I**: an English/ELA/literacy/humanities domain word (English,
+  ELA, literacy, reading...) plus a curriculum/instruction leadership word
+  (curriculum, instruction, teaching and learning, professional learning,
+  professional development) plus a leadership rank (director, coordinator,
+  supervisor, chief). Generic C&I without the English domain is Other.
+  "Chief of English Curriculum" counts; "Chief Academic Officer" and
+  "Executive Director of English Curriculum" do not.
+- **TOSA admin**: TOSA / teacher on special assignment plus an admin marker
+  (administrative, admin, administration) — "TOSA - Administrative",
+  "Admin. TOSA", "TOSA Admin", "Administrative Teacher on Special
+  Assignment". Instructional TOSAs are coaching, not admin.
 - **Coach / instructional leader**: "coach" plus any of instructional, literacy,
   reading, ELA, English, content, academic, teacher, curriculum, writing, EL,
   bilingual..., in any word order ("Coach, Instructional", "Lit. Coach"); instructional
@@ -125,35 +183,127 @@ Chairperson" are the same thing:
 - **Literacy** (literacy, reading, phonics, dyslexia, writing) at any level.
 - **English / ELA / humanities department leader**: any English-type subject
   word (English, ELA, Language Arts, Humanities, Communication Arts, Reading,
-  Literacy...) plus any of chair / chairperson / co-chair / head / lead / leader
-  / coordinator / supervisor / facilitator / director / manager, either order.
+  Literacy...) plus a department-leader word (chair / chairperson / co-chair /
+  head / lead / leader / department / division). A director / coordinator /
+  supervisor / manager / facilitator of an English subject with no
+  department-leader word is English C&I, not a chair — unless the title is
+  school-scoped ("ELA Program Coordinator (High School)"), which is a chair.
   "Lead Teacher, English" counts. "Head Start" does not.
 - **District-level** roles (see "District vs school level" below) in
-  **English learners** (EL, ELL, ESL, ELD, EB, emergent bilingual, bilingual,
-  multilingual, dual language, newcomer, language acquisition, CLD/CLDE),
   **equity** (equity, DEI, diversity, belonging, culturally responsive, access
   and opportunity; "inclusion" only beside an equity word, because it is also
-  special-ed inclusion), or **English/ELA instruction**. "Bilingual Preferred /
-  Spanish Bilingual Required" is a hiring requirement, not a topic.
+  special-ed inclusion), or **English/ELA instruction** — and rank-less
+  English-learner titles, which still need district evidence. Rank-bearing EL
+  leadership is its own family above and carries no district gate.
+  "Bilingual Preferred / Spanish Bilingual Required" is a hiring requirement,
+  not a topic.
 
-**District vs school level.** EL, equity and English-instruction roles are
-Target only with evidence the role is district-level, never from the
-classifier's bucket: the posting sits at a `district_level_prefixes` area (CPS
-Central) or a location naming a central / district office or service center;
-the title says district / district-wide / K-12 / network / citywide; or it is a
-coordinator / manager / director / specialist / supervisor title with no
+**District vs school level.** Equity and English-instruction roles (and
+rank-less EL titles) are Target only with evidence the role is district-level,
+never from the classifier's bucket: the posting sits at a `district_level_prefixes`
+area (CPS Central) or a location naming a central / district office or service
+center; the title says district / district-wide / K-12 / network / citywide; or
+it is a coordinator / manager / director / specialist / supervisor title with no
 school-level word (teacher, department, chair, school, campus, grade...). Unsure
 -> Other, reason "school-level EL/equity role". Literacy stays Target at any
-level, and English department chairs stay Target.
+level, and English department chairs stay Target. EL leadership ranks need no
+district evidence — the rank itself is the district shape, the way a C&I rank
+is — but the grade-level check still demotes elementary.
+
+**Pay grades are a filter signal.** A posting that carries an administrative
+pay grade — Cherry Creek `ADMIN09`, Aurora `APT 3`, Adams 14 `ADM-04` — is on
+an administrator salary schedule, so classification treats the grade as a
+leadership-level signal: a title the word tables would otherwise drop only
+for lack of a recognized domain / leadership signal ("Coordinator of Special
+Projects", "Director - Planning") is kept as `unsure:` instead. A classified
+hourly grade (`G18`, `Classified Grade O/N`, `ESP08`) is not a signal, and an
+admin grade never overrides a positive out-of-scope / off-discipline drop
+("Director of Facilities" stays dropped). A missing dollar salary never
+counts against a posting — classification never reads dollars; the grade
+boost is additive only. The grade arrives on `JobListing.pay_grade`, set
+by the salary resolver that enriches postings before classification; until
+it runs, the raw salary text is the fallback (`run._job_grade`, same rule
+in `render._grade_of`). The resolved grade is carried in the JSON record
+as `pay_grade`.
+
+**Salary resolution (jobsweep.salary_lookup).** After scraping and before
+classification, `run.py` enriches every posting: the pay grade is parsed
+off the posting text (`extract_pay_grade`) and attached as `pay_grade` /
+`pay_grade_signal`, and dollars are resolved — posting-stated dollars win;
+otherwise the grade looks up the posting's own district's published
+schedule (`data/salary_schedules.json`: Cherry Creek ADMIN01–09 / ESP /
+CERTIFIED, Aurora ATP 1–11, Adams 14 ADM-04, 2026-2027), and an Illinois
+posting with no grade resolves from its own district's public data
+(`data/illinois_public_salaries.json`: CPS's own published role ranges,
+then the district's own ISBE average administrator / teacher salary).
+District by district, always: a schedule or average cached for one
+district never resolves for another's posting, and a district with no
+verified same-district data stays blank. Every resolved figure records
+its source (`salary_source`) and its kind (`salary_basis`: `schedule` /
+`public-range` / `public-average`), and renders marked (`· schedule` /
+`· public data` / `· district avg`; an average shows as `avg $X`, never
+as a range). A missing dollar figure never counts against a posting.
+Both caches are refreshed once a year, not every sweep: each records its
+data year and `refresh_due` (2027-08-01); `python -m jobsweep.salary_lookup
+check` reports staleness, `refresh` prints the per-source checklist, and
+the run logs a warning (plus a report note) when a cache is past due.
+`--no-salary-lookup` skips enrichment entirely.
+
+**Old postings stay in.** There is no posted-date cutoff anywhere in the
+pipeline: a posting's age affects only sort order (newest first) and the
+`NEW` badge. The one age rule is the snapshot carry-forward cap
+(`recovery.MAX_SNAPSHOT_AGE_DAYS`): when a district's scrape fails, its
+last-good postings are carried forward for 90 days, so a posting older than
+60 days still shows. The seen-state prune (120 days of *silence*) only
+affects whether a posting is badged NEW, never whether it appears.
+
+**Recorded decisions.** `data/jobsweep_decisions.json` (gitignored, like the
+seen-state) maps a normalized title to `{verdict: target|other|drop, reason,
+date, family}`. It is applied at the top of `resolve_verdict` /
+`target_decision`, before the word tables: an exact normalized-title match
+wins. It is the escape hatch for a title the tables keep getting wrong, and
+the guard against a future "fix" silently re-dropping a title already ruled
+on. `tests/jobsweep/test_decisions.py` replays every entry through the full
+pipeline and fails if the recorded verdict stops holding. Seed a decision for
+a single title; do not edit the tables to force one title.
+
+**Reviewing near misses (swipe UI).** The HTML report has a "Review near
+misses" button. It opens a one-card-at-a-time deck over the Other list:
+title, district, school, posted date, and why it was a near miss. Swipe the
+card right (or → / "Yes") to make it a target, left (or ← / "No") to keep it
+a near miss, down (or ↓ / "Skip") to set it aside. A Yes is filed in a
+family the page guesses from the title and reason — change it on the summary
+screen if the guess is wrong. Decisions accumulate in the page (backed by
+localStorage, so a refresh does not lose a half-finished review) and are
+exported with "Download decisions (.json)". A static page cannot write to
+disk, so there is deliberately no server: apply the export by hand with
+
+```bash
+python -m jobsweep.apply_decisions <downloaded file>
+```
+
+which normalizes each title with the real `normalize_title`, merges it into
+`data/jobsweep_decisions.json` (same verdict re-applied is a no-op; a
+different verdict is a conflict, skipped unless `--force`), and the next
+sweep applies the decisions before the word tables. `--dry-run` previews the
+merge without writing. `tests/jobsweep/test_apply_decisions.py` covers the
+merge rules; the page's JavaScript is syntax-checked with `node --check`.
+Decisions are per-title, not per-posting: the same title at another district
+gets the same verdict next sweep, which is the point — and the reason to
+swipe carefully.
 
 **Other, by decision.** Never dropped, shown in Other with a label: classroom
 reading / literacy teachers ("classroom literacy role"); culture & climate
-roles; discipline / student-support leaders (Disciplinarian, House Leader,
-Student Support Leader); admin-adjacent coordinators (Title IX, Summer School,
+roles; admin-adjacent coordinators (Title IX, Summer School,
 AP / testing coordinators, Professional Development Facilitator, Peer
 Evaluator); department / division chairs with no subject; interventionists who
 are coaches / leads; strong leadership nouns (director, officer, administrator,
-chief, vice president) over a domain the tables do not know. **Still dropped**:
+chief, vice president) over a domain the tables do not know. Generic C&I
+(Director of Curriculum and Instruction, Director of Teaching and Learning,
+Coordinator of Curriculum, Director of Professional Development) is Other here.
+Discipline / student-support leaders (Disciplinarian, House Leader, Student
+Support Leader) are **targets**, not Other — family discipline / culture.
+**Still dropped**:
 non-literacy classroom teaching, paras / aides / clerical / facilities / food /
 transport / IT / security, athletics coaching, grade-level and team-lead
 stipends (Grade Level Chair, Team Leader 7th Grade, Site Leader, Climate Team
@@ -162,9 +312,11 @@ equity / literacy / humanities word is not out of discipline), and coordinators
 or managers over an unrecognized domain (Program Coordinator, Case Manager).
 
 Never target: bare principal, superintendent of any kind, chief, executive
-director, the executive bucket. Judgment call: "Executive Director, Literacy"
-is literacy but executive, so it is Other with reason "executive level".
-World Languages / math / science are not in the profile.
+director, the executive bucket. "Executive Director, Literacy" is literacy but
+executive, so it is **dropped to the filtered-out audit** via
+`UNWANTED_LEADERSHIP_REASONS` in `run.py` — it is not shown as Other, and the
+README used to say otherwise. World Languages / math / science are not in the
+profile.
 
 **Secondary only.** Title and school are read for grade level separately
 (`grade_level` in the JSON, plus `grade_note`); the title wins. Within each,
@@ -184,8 +336,8 @@ Registry flag `elementary_means_k8: true` (CPS): a school NAMED "Elementary" /
 in the TITLE still demotes.
 
 **Safety net (nothing leadership-shaped vanishes).** Every kept leadership
-posting that misses the profile goes under "Other leadership (not on your
-list)" with its reason. In addition, a posting `classify_role` *rejected* for a
+posting that misses the profile goes under "Near misses — other leadership"
+with its reason. In addition, a posting `classify_role` *rejected* for a
 rank / signal / domain judgment ("no leadership signal", "below AP tier",
 "no recognized domain") that still names a family word is rescued into Other
 (or Target) with the original reason, e.g. "English Language Development"
@@ -243,7 +395,12 @@ Written atomically alongside the markdown. Flat; `schema_version` 1.
   `area_unknown` (bool), `grade_level` (`elementary` / `secondary` / `unknown`), `grade_note` (e.g.
 "CPS elementary, usually K-8", else empty), `school` (parenthetical or null), `posted_date`,
   `salary` (scraped text or null), `salary_min`, `salary_max`,
-  `salary_period` (scraped only, never inferred), `bucket`, `filter_reason`,
+  `salary_period` (scraped only, never inferred), `pay_grade` (grade as
+  stated on the posting, or null), `salary_source` (published schedule or
+  public data a resolved figure came from, or null), `salary_basis`
+  (`schedule` / `public-range` / `public-average`, or null for
+  posting-stated figures), `salary_resolved` (bool: dollars came from a
+  lookup, not the posting), `bucket`, `filter_reason`,
   `target_match` (bool; null under `broad`), `target_reason` (why it matched,
   or why it missed), `is_new`.
 - `out_of_area`: `[{district, area, count}]`; `out_of_area_total`.
@@ -284,9 +441,12 @@ District status and the page's health banner. Rows dropped inside a parser
 used to sit below the accounting invariant, invisible.
 
 **Pagination and truncation.** Each paginated scraper (Taleo, SchoolSpring,
-Workday, Oracle HCM) pages until an empty page, a short page, or the board's
-reported total. Page caps: Taleo 48, the others 100. AppliTrack and RedRover
-serve one page.
+Workday, Oracle HCM) pages until an empty page or the board's reported total.
+Taleo in particular keeps going past short mid-run pages — CPS's tail pages
+are short by design (pages 28+ serve 23/25/25/20/20/7/22/17/6 rows, measured
+Dec 2026; see `scrapers/taleo.py`) — and stops only on an empty page, a page
+of nothing but duplicates, or the reported-total page estimate. Page caps:
+Taleo 48, the others 100. AppliTrack and RedRover serve one page.
 
 - **Stopped early = failed.** If paging stops for any other reason (request
   error, bad payload, page cap) *after* some postings came back, the scraper
@@ -314,8 +474,10 @@ These are the promises. Breaking one is a bug even if nothing raises.
 3. **A transport failure is never reported as an empty board.** A scraper that
    cannot reach a host raises; it does not return `[]`. (This was a real bug:
    AppliTrack reported four HTTP 500s as "scraped fine, found nothing".)
-4. **Nothing about compensation is ever inferred.** Scraped from the posting or
-   absent — never estimated from a salary schedule or a comparable role.
+4. **Nothing about compensation is ever inferred.** Scraped from the posting,
+   or looked up in the posting's own district's published schedule / public
+   data with the source recorded — never estimated, never borrowed from
+   another district. A figure with no source is absent.
 5. **A rejected posting is auditable.** Every drop is listed with its reason,
    because a filter that silently discards a real role is indistinguishable
    from a quiet job market.
@@ -352,4 +514,7 @@ Kept here rather than in a tracker, because this is an audience of one.
   first diagnostic.
 - North Shore Chicago coverage is 26 of 42 districts that serve grade 8.
 - A hung Playwright scrape cannot be cancelled the way an HTTP one can.
-- Salary renders only where a scraper populates the field; most do not yet.
+- Salary: the Dec 7, 2026 run was backfilled from the caches (targets 25/32,
+  near misses 39/64 carry dollars). Still blank: DPS (grades not captured,
+  detail pages not fetched) and Illinois districts with no verified
+  same-district public data (Park Ridge-Niles, Diamond Lake, Skokie 73-5).

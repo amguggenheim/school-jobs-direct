@@ -6,15 +6,15 @@
 <title>Leadership Openings</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Newsreader:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE: OneBoard's own job board, quiet and editorial, a personal edition.
+/* VOICE: calm and informed. A personal list to check once a week, not a dashboard to manage.
    IDEA: the OneBoard browse page, filtered to one reader's qualifications.
-   PICTURE: the job list itself, with a sweep funnel showing nothing was lost.
-   COLOUR and TYPE: OneBoard tokens (cream, slate-blue accent, earth-tone tags); Playfair Display + Newsreader.
-   LAYOUT: sticky navbar, hero with counts and funnel, pills and search, card list, audit drawers, picks bar. */
+   PICTURE: the job list itself; the sweep's accounting lives in Audit, not on the front page.
+   COLOUR and TYPE: OneBoard tokens (cream, slate-blue accent); Playfair Display for the headline only, system sans for everything else. One distinct hue per family on tags and group dots; colour is also reserved for meaning (new, stale, yes/no).
+   LAYOUT: one sticky bar (the navbar), a short hero with a single summary line, search, card list, audit drawers. */
 :root{color-scheme:light dark;
---font-display:'Playfair Display',Georgia,serif;--font-body:'Newsreader',Georgia,serif;
+--font-display:'Playfair Display',Georgia,serif;--font-sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
 --white:light-dark(#ffffff,#211d1a);--cream:light-dark(#faf8f5,#171412);--card:light-dark(#fdfcfa,#221e1b);
 --sand-50:light-dark(#f5f0eb,#2a2522);--sand-100:light-dark(#ede5db,#3a332e);--sand-200:light-dark(#d6cbbf,#4a423b);--sand-300:light-dark(#b8a898,#5e544b);
 --warm-400:light-dark(#7d6b5a,#b3a493);--warm-500:light-dark(#6b5c4d,#c2b4a4);--warm-600:light-dark(#56493c,#d0c3b4);--warm-700:light-dark(#44403c,#e0d6cb);--warm-800:light-dark(#332e2a,#ece4da);--warm-900:light-dark(#241f1c,#f7f1ea);
@@ -23,7 +23,7 @@
 --shadow-md:0 4px 12px rgba(36,31,28,.07);--radius-sm:6px;--radius-md:10px;--radius-full:9999px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--cream);color:var(--warm-700);font:17px/1.7 var(--font-body);overflow-x:clip}
+body{margin:0;background:var(--cream);color:var(--warm-700);font:17px/1.7 var(--font-sans);overflow-x:clip}
 a{color:inherit;text-decoration:none}
 html{scroll-padding-top:84px}
 .navbar{background:var(--white);border-bottom:1px solid var(--sand-100);position:sticky;top:0;z-index:100}
@@ -36,74 +36,74 @@ html{scroll-padding-top:84px}
 .nav-link.active{color:var(--warm-900);background:var(--sand-50)}
 .nav-link.active::after{content:'';position:absolute;bottom:-2px;left:50%;transform:translateX(-50%);width:18px;height:2px;background:var(--accent);border-radius:2px}
 .nav-meta{justify-self:end;font-size:.85rem;color:var(--warm-400);font-style:italic;text-align:right}
-.hero{padding:48px 24px 28px;color:var(--warm-900)}
+.hero{padding:34px 24px 18px;color:var(--warm-900)}
 .hero-inner{max-width:960px;margin:0 auto}
-.hero h1{font-family:var(--font-display);font-size:clamp(1.6rem,4vw,2.4rem);font-weight:700;line-height:1.15;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+.hero h1{font-family:var(--font-display);font-size:clamp(1.5rem,3.5vw,2.1rem);font-weight:700;line-height:1.15;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
 .hero h1 span{color:var(--accent)}
-.hero-subtitle{font-size:1.05rem;color:var(--warm-500);margin:0 0 26px;max-width:68ch}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:22px}
-.health{border-radius:var(--radius-md);padding:12px 16px;margin:-8px 0 18px;font-size:.95rem;background:light-dark(#fdf3e7,#3a2a18);color:light-dark(#7a3d0a,#f6d2aa);border:1px solid light-dark(#e8b77e,#8a5a2a)}
+.hero-subtitle{font-size:1rem;color:var(--warm-500);margin:0 0 14px;max-width:68ch}
+.summary{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;font-size:.98rem;color:var(--warm-500);margin:0 0 2px}
+.summary b{color:var(--warm-900);font-weight:700;font-variant-numeric:tabular-nums}
+.summary-segment{white-space:nowrap}
+.summary-separator{color:var(--sand-300)}
+.health{border-radius:var(--radius-md);padding:12px 16px;margin:0 0 16px;font-size:.95rem;background:light-dark(#fdf3e7,#3a2a18);color:light-dark(#7a3d0a,#f6d2aa);border:1px solid light-dark(#e8b77e,#8a5a2a)}
 .health.ok{background:var(--white);color:var(--warm-500);border-color:var(--sand-100)}
 .health.bad{background:light-dark(#fde8e6,#3d1d1a);color:light-dark(#8a1c12,#f4b8b0);border-color:light-dark(#e79a90,#8f4038)}
-.stat{background:var(--white);border:1px solid var(--sand-100);border-radius:var(--radius-md);padding:14px 16px}
-.stat-number{font-family:var(--font-display);font-size:1.7rem;font-weight:700;color:var(--warm-900);line-height:1.1}
-.stat-label{font-size:.8rem;color:var(--warm-400);font-weight:500}
-.stat.warn .stat-number{color:#b45309}
 .funnel{background:var(--white);border:1px solid var(--sand-100);border-radius:var(--radius-md);padding:16px 18px}
-.funnel h2{font-family:var(--font-display);font-size:1rem;font-weight:600;margin:0 0 10px;color:var(--warm-900)}
+.funnel h2{font-family:var(--font-sans);font-size:.95rem;font-weight:600;margin:0 0 10px;color:var(--warm-900)}
 .frow{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 4.5em;gap:12px;align-items:center;font-size:.9rem;padding:3px 0}
 .ftrack{height:12px;background:var(--sand-50);border-radius:var(--radius-full);overflow:hidden}
 .fbar{height:100%;background:var(--sand-300);border-radius:var(--radius-full)}
-.frow.you .fbar{background:var(--accent)}.frow.other .fbar{background:#aa90c8}
+.frow.you .fbar{background:var(--accent)}.frow.other .fbar{background:var(--sand-300)}
 .fnum{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--warm-900)}
 .fnote{font-size:.82rem;color:var(--warm-400);margin:8px 0 0;font-style:italic}
-.search-section{max-width:960px;margin:0 auto 8px;padding:0 24px;position:sticky;top:68px;z-index:50;background:var(--cream);padding-top:12px;padding-bottom:10px}
+.search-section{max-width:960px;margin:0 auto 8px;padding:12px 24px 10px;background:var(--cream)}
 .search-bar{background:var(--white);border:1px solid var(--sand-200);border-radius:var(--radius-md);box-shadow:var(--shadow-md);padding:4px 4px 4px 16px;display:flex;align-items:center;gap:12px}
 .search-bar:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px rgba(58,90,120,.15),var(--shadow-md)}
 .search-bar svg{width:20px;height:20px;color:var(--warm-400);flex:none}
-.search-bar input{flex:1;border:0;background:transparent;font:16px var(--font-body);color:var(--warm-900);padding:10px 0;outline:none}
+.search-bar input{flex:1;border:0;background:transparent;font:16px var(--font-sans);color:var(--warm-900);padding:10px 0;outline:none}
 .pills{display:flex;gap:8px;margin-top:12px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
-.pill{flex:none;padding:7px 16px;min-height:40px;border:1px solid var(--sand-200);border-radius:var(--radius-full);background:var(--white);color:var(--warm-600);font:500 .9rem var(--font-body);cursor:pointer}
+.pill{flex:none;padding:7px 16px;min-height:40px;border:1px solid var(--sand-200);border-radius:var(--radius-full);background:var(--white);color:var(--warm-600);font:500 .9rem var(--font-sans);cursor:pointer}
 .pill:hover{border-color:var(--sand-300);background:var(--sand-50)}
 .pill.active{background:var(--warm-800);color:var(--cream);border-color:var(--warm-800);font-weight:600}
-.pill:focus-visible,.btn-sm:focus-visible,.pick:focus-visible,summary:focus-visible{outline:3px solid rgba(58,90,120,.45);outline-offset:2px}
+.pill:focus-visible,.btn-sm:focus-visible,summary:focus-visible{outline:3px solid rgba(58,90,120,.45);outline-offset:2px}
 .jobs-container{max-width:960px;margin:12px auto 48px;padding:0 24px}
-.jobs-header{font-family:var(--font-display);font-size:1.35rem;font-weight:700;color:var(--warm-900);margin:34px 0 4px;display:flex;align-items:baseline;gap:10px}
-.jobs-header small{font:500 .9rem var(--font-body);color:var(--warm-400)}
+.jobs-header{font-family:var(--font-sans);font-size:1.2rem;font-weight:600;color:var(--warm-900);margin:30px 0 4px;display:flex;align-items:baseline;gap:10px}
+.jobs-header small{font:500 .9rem var(--font-sans);color:var(--warm-400)}
 .section-note{font-size:.92rem;color:var(--warm-500);margin:0 0 14px;max-width:70ch}
-.region-head{font-family:var(--font-display);font-size:.85rem;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--warm-400);display:flex;align-items:center;gap:12px;margin:22px 0 10px}
+.region-head{font-family:var(--font-sans);font-size:.82rem;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--warm-400);display:flex;align-items:center;gap:12px;margin:28px 0 10px}
 .region-head::after{content:'';flex:1;height:1px;background:var(--sand-200)}
-.job-card{display:flex;align-items:flex-start;justify-content:space-between;padding:16px 20px;border:1px solid var(--sand-100);border-radius:var(--radius-md);background:var(--card);box-shadow:0 2px 6px rgba(36,31,28,.05);margin-bottom:8px;gap:16px;transition:box-shadow .15s,transform .15s}
-.job-card:hover{box-shadow:0 5px 16px rgba(36,31,28,.10);transform:translateY(-1px)}
-.job-card.no{opacity:.55}
-.job-card.yes{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.job-card-body{flex:1;min-width:0}
-.job-card-title{font-family:var(--font-display);font-size:1.1rem;font-weight:600;color:var(--warm-900);line-height:1.3;margin-bottom:6px;overflow-wrap:anywhere}
+.job-card{padding:16px 20px;border:1px solid var(--sand-100);border-radius:var(--radius-md);background:var(--card);box-shadow:0 1px 3px rgba(36,31,28,.05);margin-bottom:10px;transition:box-shadow .15s}
+.job-card:hover{box-shadow:0 3px 10px rgba(36,31,28,.08)}
+.job-card-top{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+.job-card-title{font-family:var(--font-sans);font-size:1.05rem;font-weight:600;color:var(--warm-900);line-height:1.3;overflow-wrap:anywhere;min-width:0}
+.job-card-salary{margin-left:auto;flex:none;font-variant-numeric:tabular-nums;font-weight:600;font-size:.95rem;color:var(--warm-900);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.job-link{margin-left:auto;color:var(--accent);font-weight:500;white-space:nowrap}
 .job-card-title .tag{margin-left:8px;vertical-align:middle;position:relative;top:-1px}
 .job-card-category{margin-bottom:4px;display:flex;flex-wrap:wrap;gap:6px}
 .job-card-location,.job-card-meta{font-size:.85rem;color:var(--warm-500);display:flex;align-items:center;flex-wrap:wrap;gap:5px 16px;margin-bottom:4px}
 .job-card-meta span,.job-card-location span{display:inline-flex;align-items:center;gap:5px}
 .job-card svg{width:14px;height:14px;color:var(--warm-400);flex:none}
-.reason{font-size:.85rem;color:var(--warm-500);font-style:italic;margin-top:4px}
-.salary{color:var(--warm-900);font-weight:600}
-.job-card-actions{flex:none;align-self:center;display:flex;flex-direction:column;gap:6px;align-items:stretch}
-.btn-sm{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:8px 20px;min-height:40px;border:1px solid var(--warm-900);border-radius:var(--radius-sm);color:var(--warm-900);font:500 .85rem var(--font-body);white-space:nowrap;background:transparent;cursor:pointer;transition:all .2s}
+.reason{font-size:.85rem;color:var(--warm-500);font-style:italic;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.salary{color:var(--warm-900);font-weight:600;font-variant-numeric:tabular-nums}
+.btn-sm{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:8px 20px;min-height:40px;border:1px solid var(--warm-900);border-radius:var(--radius-sm);color:var(--warm-900);font:500 .85rem var(--font-sans);white-space:nowrap;background:transparent;cursor:pointer;transition:all .2s}
 .btn-sm:hover{background:var(--warm-900);color:var(--cream)}
-.picks{display:flex;gap:6px}
-.pick{flex:1;min-height:40px;padding:4px 10px;border:1px solid var(--sand-200);border-radius:var(--radius-sm);background:var(--white);color:var(--warm-500);font:500 .8rem var(--font-body);cursor:pointer;white-space:nowrap}
-.pick[aria-pressed=true].p-yes{background:var(--accent);border-color:var(--accent);color:#fff}
-.pick[aria-pressed=true].p-no{background:var(--sand-100);color:var(--warm-700)}
+.btn-sm:disabled{opacity:.4;cursor:not-allowed}
+.btn-sm:disabled:hover{background:transparent;color:var(--warm-900)}
 .tag{display:inline-block;font-size:.72rem;font-weight:600;padding:2px 10px;border-radius:var(--radius-full);line-height:1.4;white-space:nowrap;letter-spacing:.03em;border:1px solid transparent}
-.t-school{background:light-dark(#eae6f0,#2f2740);color:light-dark(#3e2858,#d6c6ec);border-color:light-dark(#aa90c8,#6b5590)}
-.t-coach{background:light-dark(#ebf0e6,#26301f);color:light-dark(#3a5228,#c6dcb4);border-color:light-dark(#a8c298,#5d7550)}
-.t-senior{background:light-dark(#e2ecec,#1d2f2f);color:light-dark(#1e4848,#b4dada);border-color:light-dark(#80b0b0,#4c7777)}
-.t-support{background:light-dark(#e6e8f0,#23263a);color:light-dark(#282e68,#c2c8f0);border-color:light-dark(#9098c8,#5a6198)}
-.t-lit{background:light-dark(#f5e8b8,#3a3014);color:light-dark(#553500,#f0d98a);border-color:light-dark(#c49020,#8a6a1c)}
-.t-sec{background:light-dark(#e6ecf2,#1f2a36);color:light-dark(#1e3e5e,#bcd2ea);border-color:light-dark(#8aaac8,#557494)}
-.t-exec{background:light-dark(#f0e6e2,#3a2520);color:light-dark(#6a2a1e,#f0c2b4);border-color:light-dark(#c8907a,#8c5a48)}
-.t-early{background:light-dark(#e4f0e8,#1a3022);color:light-dark(#1c4a2c,#b4e0c2);border-color:light-dark(#5a9a6a,#4a7a56)}
-.t-check{background:light-dark(#fde0c8,#3e2412);color:light-dark(#5e2400,#f6c39a);border-color:light-dark(#d46020,#9a5222)}
-.t-other{background:light-dark(#edeeed,#2a2c2a);color:light-dark(#3e4a3e,#cdd5cd);border-color:light-dark(#b0b8b0,#646c64)}
+/* One distinct hue per family, muted to sit with the warm palette; colour is
+   also reserved for meaning (t-new, t-check). --family-color is the strong hue, used
+   for the family dot in group headers. */
+.t-school{background:light-dark(#e4ecf3,#22303d);color:light-dark(#2f4d68,#a9c5dd);border-color:light-dark(#b9cddd,#3a5068);--family-color:light-dark(#2f4d68,#a9c5dd)}
+.t-sec{background:light-dark(#e4efe7,#1f3527);color:light-dark(#2e5d3a,#aad7b4);border-color:light-dark(#b5d3bd,#3d5c48);--family-color:light-dark(#2e5d3a,#aad7b4)}
+.t-support{background:light-dark(#f3e7f0,#372130);color:light-dark(#6d3a5c,#dbafcb);border-color:light-dark(#d9b8cf,#5a3a4f);--family-color:light-dark(#6d3a5c,#dbafcb)}
+.t-senior{background:light-dark(#f9e9df,#3e251a);color:light-dark(#8a4526,#ecb69d);border-color:light-dark(#e5c3ae,#6b4536);--family-color:light-dark(#8a4526,#ecb69d)}
+.t-coach{background:light-dark(#e8e6f5,#282544);color:light-dark(#4a4480,#bcb6e3);border-color:light-dark(#c6c2e4,#4d4a70);--family-color:light-dark(#4a4480,#bcb6e3)}
+.t-lit{background:light-dark(#fae8e4,#3d221d);color:light-dark(#7c3b31,#eba99f);border-color:light-dark(#e6c0b8,#6b4038);--family-color:light-dark(#7c3b31,#eba99f)}
+.t-exec{background:light-dark(#eaeae8,#2f2d2b);color:light-dark(#4c4a48,#cbc6c2);border-color:light-dark(#cfcdc9,#4d4a47);--family-color:light-dark(#4c4a48,#cbc6c2)}
+.t-early{background:light-dark(#eff1e1,#2c301d);color:light-dark(#57602e,#c7d29c);border-color:light-dark(#d3d8b4,#4e5536);--family-color:light-dark(#57602e,#c7d29c)}
+.t-other{background:var(--sand-50);color:var(--warm-500);border-color:var(--sand-200);--family-color:var(--warm-500)}
+.family-dot{width:10px;height:10px;border-radius:50%;background:var(--family-color);flex:none}
+.t-check{background:light-dark(#fdf3e7,#3a2a18);color:light-dark(#7a3d0a,#f6d2aa);border-color:light-dark(#e8b77e,#8a5a2a)}
 .t-new{background:var(--new-bg);color:var(--new-text);text-transform:uppercase;font-size:.68rem;letter-spacing:.06em}
 .t-muted{background:transparent;color:var(--warm-400);border-color:var(--sand-200);font-weight:500}
 .empty{padding:28px 20px;background:var(--white);border:1px dashed var(--sand-200);border-radius:var(--radius-md);color:var(--warm-500);text-align:center;font-size:.95rem}
@@ -111,7 +111,7 @@ details.drawer{background:var(--white);border:1px solid var(--sand-100);border-r
 details.drawer>summary{cursor:pointer;padding:14px 18px;font-weight:600;color:var(--warm-900);list-style-position:inside;min-height:44px}
 details.drawer>summary small{font-weight:400;color:var(--warm-400);margin-left:6px}
 .drawer-body{padding:0 18px 16px}
-.drawer-body input{width:100%;font:16px var(--font-body);padding:10px 14px;border:1px solid var(--sand-200);border-radius:var(--radius-sm);background:var(--cream);color:var(--warm-900);margin-bottom:10px}
+.drawer-body input{width:100%;font:16px var(--font-sans);padding:10px 14px;border:1px solid var(--sand-200);border-radius:var(--radius-sm);background:var(--cream);color:var(--warm-900);margin-bottom:10px}
 table{width:100%;border-collapse:collapse;font-size:.88rem}
 th{text-align:left;font-weight:600;color:var(--warm-500);border-bottom:1px solid var(--sand-200);padding:6px 8px}
 td{border-bottom:1px solid var(--sand-100);padding:6px 8px;vertical-align:top}
@@ -119,16 +119,43 @@ td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
 .st-ok{color:var(--new-text)}.st-bad{color:#b45309;font-weight:600}
 .reasons{display:grid;gap:4px;margin-bottom:12px}
-.more{display:block;margin:12px auto 0;padding:8px 24px;min-height:44px;border:1px solid var(--sand-200);border-radius:var(--radius-sm);background:var(--white);color:var(--warm-600);font:.9rem var(--font-body);cursor:pointer}
+.more{display:block;margin:12px auto 0;padding:8px 24px;min-height:44px;border:1px solid var(--sand-200);border-radius:var(--radius-sm);background:var(--white);color:var(--warm-600);font:.9rem var(--font-sans);cursor:pointer}
 .notes{font-size:.88rem;color:var(--warm-500);padding-left:1.2em}
-.pickbar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:120;background:var(--warm-900);color:var(--cream);border-radius:var(--radius-full);padding:8px 8px 8px 20px;display:none;align-items:center;gap:14px;box-shadow:0 8px 24px rgba(36,31,28,.25);font-size:.92rem;max-width:calc(100vw - 24px)}
-.pickbar.show{display:flex}
-.pickbar button{min-height:40px;border:0;border-radius:var(--radius-full);padding:6px 16px;font:600 .88rem var(--font-body);cursor:pointer;background:var(--cream);color:var(--warm-900);white-space:nowrap}
-.pickbar .ghost{background:transparent;color:var(--cream);border:1px solid rgba(255,255,255,.3)}
-.footer{background:var(--sand-50);border-top:1px solid var(--sand-200);padding:28px 24px 90px;text-align:center;font-size:.82rem;color:var(--warm-400);font-style:italic}
+.footer{background:var(--sand-50);border-top:1px solid var(--sand-200);padding:28px 24px;text-align:center;font-size:.82rem;color:var(--warm-400);font-style:italic}
 .loading{padding:60px 24px;text-align:center;color:var(--warm-400)}
-@media(max-width:768px){.nav-inner{grid-template-columns:auto 1fr;height:auto;padding:10px 12px}.nav-meta{display:none}.nav-links{justify-content:flex-end;overflow-x:auto}.nav-link{padding:8px 10px;font-size:.9rem}.search-section{top:auto;position:static}
-.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.job-card{flex-direction:column;gap:12px}.job-card-actions{align-self:stretch;flex-direction:row}.job-card-actions .btn-sm{flex:1}.picks{flex:2}.frow{grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.5em}}
+.review-btn{margin-left:auto}
+.review-overlay{position:fixed;inset:0;z-index:200;background:var(--cream);display:none;flex-direction:column;overflow-y:auto}
+.review-overlay.open{display:flex}
+.review-top{position:sticky;top:0;z-index:5;background:var(--cream);border-bottom:1px solid var(--sand-100);padding:14px 20px;display:flex;align-items:center;gap:16px}
+.review-top strong{font-family:var(--font-sans);font-size:1.15rem;color:var(--warm-900)}
+.review-top span{font-size:.9rem;color:var(--warm-400)}
+.review-progress{flex:1;height:8px;background:var(--sand-100);border-radius:var(--radius-full);overflow:hidden}
+.review-progress div{height:100%;background:var(--accent);border-radius:var(--radius-full);transition:width .25s}
+.review-deck{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 16px 8px;min-height:340px}
+.swipe-card{width:min(560px,calc(100vw - 32px));background:var(--card);border:1px solid var(--sand-100);border-radius:var(--radius-md);box-shadow:0 10px 32px rgba(36,31,28,.14);padding:26px 28px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;position:relative;will-change:transform}
+.swipe-card.dragging{cursor:grabbing;transition:none}
+.swipe-card.fly{transition:transform .28s ease,opacity .28s ease}
+.swipe-card h3{font-family:var(--font-sans);font-size:1.45rem;font-weight:700;color:var(--warm-900);line-height:1.25;margin:0 0 8px;overflow-wrap:anywhere}
+.swipe-card .why{font-size:1rem;color:var(--warm-500);font-style:italic;margin:12px 0 0;border-top:1px solid var(--sand-100);padding-top:12px}
+.swipe-stamp{position:absolute;top:18px;font:700 1rem var(--font-sans);letter-spacing:.12em;padding:4px 14px;border:3px solid;border-radius:var(--radius-sm);opacity:0;pointer-events:none;text-transform:uppercase}
+.swipe-stamp.yes{right:18px;color:#166534;border-color:#166534;transform:rotate(8deg)}
+.swipe-stamp.no{left:18px;color:#8a1c12;border-color:#8a1c12;transform:rotate(-8deg)}
+.review-next{margin-top:14px;font-size:.88rem;color:var(--warm-400);font-style:italic;text-align:center}
+.review-actions{display:flex;gap:14px;justify-content:center;padding:8px 16px 4px}
+.review-actions button{min-width:96px;min-height:52px;border-radius:var(--radius-full);border:1px solid var(--sand-200);background:var(--white);font:600 1rem var(--font-sans);cursor:pointer;padding:10px 22px}
+.review-actions button:hover{transform:translateY(-1px)}
+.review-yes{color:#166534;border-color:#166534!important}
+.review-no{color:#8a1c12;border-color:#8a1c12!important}
+.review-hint{text-align:center;font-size:.85rem;color:var(--warm-400);padding:4px 16px 28px}
+.review-summary{max-width:720px;margin:0 auto;padding:0 20px 40px;width:100%}
+.review-summary table{margin-top:8px}
+.review-summary select{font:14px var(--font-sans);padding:4px 6px;border:1px solid var(--sand-200);border-radius:var(--radius-sm);background:var(--white);color:var(--warm-900);max-width:170px}
+.review-export{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.review-export .btn-sm{flex:1;justify-content:center}
+.review-cmd{background:var(--sand-50);border:1px solid var(--sand-100);border-radius:var(--radius-sm);padding:10px 14px;font-size:.85rem;margin-top:14px;overflow-x:auto;white-space:nowrap}
+.review-cmd code{font-family:ui-monospace,Menlo,monospace}
+@media(max-width:768px){.nav-inner{grid-template-columns:auto 1fr;height:auto;padding:10px 12px}.nav-meta{display:none}.nav-links{justify-content:flex-end;overflow-x:auto}.nav-link{padding:8px 10px;font-size:.9rem}
+.job-card-salary{margin-left:0}.frow{grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.5em}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--warm-400)}.stack td:empty{display:none}.nav-links .nav-link:nth-child(3){display:none}}
 @media(prefers-reduced-motion:reduce){.job-card{transition:none}.job-card:hover{transform:none}}
 </style>
@@ -140,7 +167,7 @@ td a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
     <a href="#list" class="logo">One<span class="logo-accent">Board</span></a>
     <div class="nav-links">
       <a href="#list" class="nav-link active" data-sec="list">Your list</a>
-      <a href="#other" class="nav-link" data-sec="other">Other leadership</a>
+      <a href="#other" class="nav-link" data-sec="other">Near misses</a>
       <a href="#audit" class="nav-link" data-sec="audit">Audit</a>
     </div>
     <div class="nav-meta" id="navmeta">Personal edition</div>
@@ -150,10 +177,9 @@ td a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
 <header class="hero">
   <div class="hero-inner">
     <h1>Leadership openings, <span>Denver &amp; Chicago</span></h1>
-    <p class="hero-subtitle" id="subtitle">Assistant principal, dean, instructional coach, district English learner, equity and English roles, anything literacy, and English department chairs. Middle and high school only.</p>
+    <p class="hero-subtitle" id="subtitle">Assistant principals, English C&amp;I and department chairs, equity, discipline and culture, instructional coaches, and admin TOSAs. Middle and high school only.</p>
     <div class="health" id="health" hidden></div>
-    <div class="stats" id="stats"></div>
-    <div class="funnel" id="funnel"><h2>Where every posting went</h2><div class="loading">Loading the latest sweep…</div></div>
+    <p class="summary" id="summary">Loading the latest sweep…</p>
   </div>
 </header>
 
@@ -167,18 +193,30 @@ td a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
 
 <main class="jobs-container">
   <section id="list"><h2 class="jobs-header">On your list <small id="listcount"></small></h2><div id="listbody"></div></section>
-  <section id="other"><h2 class="jobs-header">Other leadership <small id="othercount"></small></h2>
-    <p class="section-note">The safety net. Leadership roles that missed your list, each with the reason. If one of these should have been on your list, that's a filter miss: tell Claude and it becomes a permanent test.</p>
+  <section id="other"><h2 class="jobs-header">Near misses <small id="othercount"></small>
+    <button type="button" class="btn-sm review-btn" id="reviewBtn">Review near misses &rarr;</button></h2>
+    <p class="section-note">The safety net. Leadership roles that missed your list, each with the reason. If one of these should have been on your list, that's a filter miss: review it below and it becomes a permanent decision.</p>
     <div id="otherbody"></div></section>
   <section id="audit"><h2 class="jobs-header">Audit</h2>
     <p class="section-note">Everything the sweep set aside, so a quiet week never hides a broken scraper or an over-tight filter.</p>
     <div id="auditbody"></div></section>
 </main>
 
-<div class="pickbar" id="pickbar" role="status" aria-live="polite">
-  <span id="picksum"></span>
-  <button id="copy" type="button">Copy my picks</button>
-  <button id="clear" type="button" class="ghost">Clear</button>
+<div class="review-overlay" id="review" role="dialog" aria-modal="true" aria-label="Review near misses" hidden>
+  <div class="review-top">
+    <div><strong>Review near misses</strong> <span id="reviewCount"></span></div>
+    <div class="review-progress" aria-hidden="true"><div id="reviewBar" style="width:0%"></div></div>
+    <button type="button" class="btn-sm" id="reviewCopyTop">Copy decisions</button>
+    <button type="button" class="btn-sm" id="reviewClose">Done for now</button>
+  </div>
+  <div class="review-deck" id="reviewDeck"></div>
+  <div class="review-actions" id="reviewActions">
+    <button type="button" class="review-no" id="reviewNo" aria-label="Not a target (left arrow)">✕ No</button>
+    <button type="button" class="review-skip" id="reviewSkip" aria-label="Skip for now (down arrow)">Skip</button>
+    <button type="button" class="review-yes" id="reviewYes" aria-label="Target (right arrow)">✓ Yes</button>
+  </div>
+  <p class="review-hint">Drag the card, or use ← No · → Yes · ↓ Skip. Decisions save on this device — Copy decisions above copies them to paste to Juno, or export below.</p>
+  <div class="review-summary" id="reviewSummary" hidden></div>
 </div>
 <footer class="footer" id="foot">OneBoard jobsweep · personal edition · links go to each district's own posting. Salary is shown only when the posting states it.</footer>
 
@@ -199,7 +237,7 @@ function short(d){return !!d&&d.status==='ok'&&d.reported_total>0&&typeof d.raw_
 function fmtDate(s){if(!s)return'';const m=String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return String(s);return `${+m[2]}/${+m[3]}/${m[1].slice(2)}`}
 function ageDays(s){const m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return null;const d=new Date(+m[1],+m[2]-1,+m[3]);const t=new Date();t.setHours(0,0,0,0);return Math.round((t-d)/864e5)}
 function cat(r,target){const w=String(r.target_reason||'').toLowerCase();
-  if(target){if(w.startsWith('assistant/associate'))return['Assistant principal','t-school'];if(w.startsWith('dean'))return['Dean','t-school'];if(w.startsWith('discipline'))return['Discipline / student support','t-school'];
+  if(target){if(r.family&&FAMILY_LABEL[r.family])return FAMILY_LABEL[r.family];if(w.startsWith('assistant/associate'))return['Assistant principal','t-school'];if(w.startsWith('dean'))return['Dean','t-school'];if(w.startsWith('discipline'))return['Discipline / student support','t-school'];
     if(w.includes('coach')||w.includes('instructional leader'))return['Instructional coach','t-coach'];if(w.includes('department leader')||w.includes('chair'))return['English department','t-sec'];
     if(w.includes('equity'))return['Equity','t-senior'];if(w.includes('learner')||w.includes('bilingual'))return['English learners','t-support'];
     if(w.includes('literacy'))return['Literacy','t-lit'];if(w.includes('english'))return['English / ELA','t-sec'];return['On your list','t-other']}
@@ -208,34 +246,44 @@ function cat(r,target){const w=String(r.target_reason||'').toLowerCase();
   if(w.includes('classroom literacy'))return['Classroom literacy','t-lit'];if(w.startsWith('principal'))return['Principal','t-school'];
   if(/executive|superintendent|chief/.test(w))return['Executive','t-exec'];if(w.includes('coach'))return['Other-subject coach','t-coach'];return['Other leadership','t-other']}
 const cleanReason=s=>String(s||'').replace(/\s*\[grade level unknown\]/i,'').trim();
+// Scraped salary text is often a whole paragraph ("Compensation and Benefits
+// (2026-2027 school year) Minimum starting salary ... $56,920 ... $62,042").
+// Display only the compact dollar figure: first to last amount as a range,
+// a single amount as-is, and '' when the text states no dollars at all —
+// callers render nothing in that case.
+function compactSalary(s){const m=String(s||'').match(/\$[\d,]+(?:\.\d{2})?/g);if(!m)return '';if(m.length===1)return m[0];return `${m[0]} – ${m[m.length-1]}`}
+const FAMILY_LABEL={'ap':['Assistant principal','t-school'],'english_ci':['English C&I','t-sec'],'english_learners':['English learners','t-support'],'equity':['Equity','t-senior'],'discipline_culture':['Discipline / culture','t-school'],'coaching':['Instructional coach','t-coach'],'english_chair':['English chair / coordinator','t-sec'],'tosa_admin':['TOSA admin','t-support']};
+const FAMILY_ORDER=['ap','english_ci','english_learners','equity','discipline_culture','coaching','english_chair','tosa_admin'];
 let DATA=null,region='All',q='';
-let picks={};try{picks=JSON.parse(localStorage.getItem('jobsweep-picks')||'{}')||{}}catch(e){picks={}}
-const savePicks=()=>{try{localStorage.setItem('jobsweep-picks',JSON.stringify(picks))}catch(e){}};
 const keyOf=r=>r.url||`${r.district}|${r.title}`;
-function card(r,target){const [label,cls]=cat(r,target);const url=safeUrl(r.url);const k=keyOf(r);const p=picks[k]?.v||'';
+function card(r,target){const [label,cls]=cat(r,target);const url=safeUrl(r.url);
   const where=[r.school,r.area&&r.area!==r.school?r.area:''].filter(Boolean).join(' · ');const age=ageDays(r.posted_date);
   const grade=String(r.grade_level||'')==='unknown'?'<span class="tag t-muted">grade level not stated</span>':'';
   const flag=String(r.target_reason||'').match(/CPS elementary[^;\]]*/i);
-  return `<article class="job-card ${p}" data-k="${esc(k)}"><div class="job-card-body">
-<div class="job-card-title">${esc(niceTitle(r.title))}${r.is_new?'<span class="tag t-new">New</span>':''}${r.stale_since?`<span class="tag t-check" title="This district's board failed this run; shown from its last good sweep">Stale · last checked ${esc(fmtDate(r.stale_since))}</span>`:''}</div>
-<div class="job-card-category"><span class="tag ${cls}">${esc(label)}</span>${grade}${flag?`<span class="tag t-muted">${esc(flag[0])}</span>`:''}</div>
+  const reason=cleanReason(r.target_reason);
+  const salaryText=compactSalary(r.salary);
+  // Targets are grouped by family, so the family tag would repeat the group
+  // header on every card; near misses are grouped by region, so they keep it.
+  const tags=`${target?'':`<span class="tag ${cls}">${esc(label)}</span>`}${grade}${flag?`<span class="tag t-muted">${esc(flag[0])}</span>`:''}`;
+  return `<article class="job-card">
+<div class="job-card-top"><div class="job-card-title">${esc(niceTitle(r.title))}${r.is_new?'<span class="tag t-new">New</span>':''}${r.stale_since?`<span class="tag t-check" title="This district's board failed this run; shown from its last good sweep">Stale · last checked ${esc(fmtDate(r.stale_since))}</span>`:''}</div>
+${salaryText?`<div class="job-card-salary">${esc(salaryText)}</div>`:''}</div>
+${tags?`<div class="job-card-category">${tags}</div>`:''}
 ${where?`<div class="job-card-location"><span>${ICON.pin}${esc(where)}</span></div>`:''}
-<div class="job-card-meta"><span>${ICON.bld}${esc(r.district)}</span>${r.posted_date?`<span>${ICON.cal}${esc(fmtDate(r.posted_date))}${age!=null&&age>60?` · ${age} days ago`:''}</span>`:'<span>No posted date</span>'}${r.salary?`<span class="salary">${esc(r.salary)}</span>`:''}</div>
-${target?'':`<div class="reason">Why it's here: ${esc(cleanReason(r.target_reason))}</div>`}
-</div><div class="job-card-actions">${url?`<a class="btn-sm" href="${esc(url)}" target="_blank" rel="noopener">View &rarr;</a>`:''}
-<div class="picks"><button type="button" class="pick p-yes" data-v="yes" aria-pressed="${p==='yes'}">Interested</button><button type="button" class="pick p-no" data-v="no" aria-pressed="${p==='no'}">Not for me</button></div></div></article>`}
+<div class="job-card-meta"><span>${ICON.bld}${esc(r.district)}</span>${r.posted_date?`<span>${ICON.cal}${esc(fmtDate(r.posted_date))}${age!=null&&age>60?` · ${age} days ago`:''}</span>`:'<span>No posted date</span>'}${url?`<a class="job-link" href="${esc(url)}" target="_blank" rel="noopener">View &rarr;</a>`:''}</div>
+${target?'':`<div class="reason" title="${esc(reason)}">Why it's here: ${esc(reason)}</div>`}
+</article>`}
 const REGIONS=['Denver Metro','Chicago Suburbs','Chicago North Side'];
 function match(r){if(region!=='All'&&r.region!==region)return false;if(!q)return true;return `${r.title} ${r.school||''} ${r.district} ${r.area||''}`.toLowerCase().includes(q)}
 function sortJobs(a){return a.slice().sort((x,y)=>String(y.posted_date||'').localeCompare(String(x.posted_date||'')))}
 function grouped(rows,target){const regs=[...REGIONS,...new Set(rows.map(r=>r.region).filter(r=>!REGIONS.includes(r)))];
+  if(target){return [...FAMILY_ORDER,''].map(f=>{const rs=sortJobs(rows.filter(r=>String(r.family||'')===f));if(!rs.length)return'';const label=f&&FAMILY_LABEL[f]?FAMILY_LABEL[f][0]:'Other targets';const familyClass=f&&FAMILY_LABEL[f]?FAMILY_LABEL[f][1]:'t-other';return `<div class="region-head"><span class="family-dot ${familyClass}"></span>${esc(label)} · ${rs.length}</div>${rs.map(r=>card(r,target)).join('')}`}).join('')}
   return regs.map(g=>{const rs=sortJobs(rows.filter(r=>(r.region||'')===g));return rs.length?`<div class="region-head">${esc(g||'Unassigned')} · ${rs.length}</div>${rs.map(r=>card(r,target)).join('')}`:''}).join('')}
 function renderLists(){const T=(DATA.target_matches||[]).filter(match),O=(DATA.other_leadership||[]).filter(match);
   $('#listcount').textContent=`${T.length}${T.length!==(DATA.target_matches||[]).length?' shown':''}`;$('#othercount').textContent=`${O.length}${O.length!==(DATA.other_leadership||[]).length?' shown':''}`;
+  const rb=$('#reviewBtn');if(rb)rb.disabled=!O.length;
   $('#listbody').innerHTML=T.length?grouped(T,true):`<div class="empty">${q||region!=='All'?'Nothing matches this filter.':'No openings on your list this sweep. Check the audit below to confirm every district was reached.'}</div>`;
-  $('#otherbody').innerHTML=O.length?grouped(O,false):'<div class="empty">Nothing here for this filter.</div>';renderPickbar()}
-function renderPickbar(){const all=[...(DATA.target_matches||[]),...(DATA.other_leadership||[])];const live=new Set(all.map(keyOf));
-  const y=Object.keys(picks).filter(k=>live.has(k)&&picks[k].v==='yes').length,n=Object.keys(picks).filter(k=>live.has(k)&&picks[k].v==='no').length;
-  $('#picksum').textContent=`${y} interested · ${n} not for me`;$('#pickbar').classList.toggle('show',y+n>0)}
+  $('#otherbody').innerHTML=O.length?grouped(O,false):'<div class="empty">Nothing here for this filter.</div>';}
 function pills(){$('#pills').innerHTML=['All',...REGIONS].map(r=>`<button type="button" class="pill${r===region?' active':''}" data-r="${esc(r)}" aria-pressed="${r===region}">${esc(r==='All'?'All regions':r)}</button>`).join('')}
 function header(){const run=DATA.run||{},D=(DATA.districts||[]).filter(d=>d.district!=='(all)');const T=(DATA.target_matches||[]).length,O=(DATA.other_leadership||[]).length;
   const OKS=['ok','clean','zero'];const bad=D.filter(d=>!OKS.includes(String(d.status))),ok=D.length-bad.length,zero=D.filter(d=>String(d.status)==='zero');const fresh=[...(DATA.target_matches||[])].filter(r=>r.is_new).length;
@@ -250,13 +298,14 @@ function header(){const run=DATA.run||{},D=(DATA.districts||[]).filter(d=>d.dist
   const sh=D.filter(short);if(sh.length)msgs.push(`Parsed fewer postings than the board lists: ${sh.map(d=>`${d.district} (${d.raw_count} of ${d.reported_total})`).join(', ')}. Some openings may be missing.`);
   const sk=D.filter(d=>d.skipped_unexpected);if(sk.length)msgs.push(`Rows the scraper could not read: ${sk.map(d=>`${d.district} (${d.skipped_unexpected})`).join(', ')}. See District status.`);
   if(bad.length>=Math.max(3,D.length*.15))severe=true;
-  const hb=$('#health');hb.hidden=false;hb.className='health'+(severe?' bad':msgs.length?'':' ok');hb.textContent=(ws?`Swept ${ws}. `:'')+(msgs.length?msgs.join(' '):`All ${D.length} districts reached.`);
-  $('#stats').innerHTML=[[T,'On your list'],[fresh,'New on your list'],[O,'Other leadership'],[`${ok}/${D.length}`,'Districts reached',bad.length>0]]
-    .map(([n,l,w])=>`<div class="stat${w?' warn':''}"><div class="stat-number">${esc(n)}</div><div class="stat-label">${esc(l)}</div></div>`).join('');
+  const hb=$('#health');hb.hidden=false;hb.className='health'+(severe?' bad':msgs.length?'':' ok');hb.textContent=msgs.length?msgs.join(' '):`All ${D.length} districts reached.`;
+  $('#summary').innerHTML=`<span class="summary-segment"><b>${T}</b> on your list</span><span class="summary-separator">·</span><span class="summary-segment"><b>${fresh}</b> new</span><span class="summary-separator">·</span><span class="summary-segment"><b>${O}</b> near misses</span><span class="summary-separator">·</span><span class="summary-segment"><b>${ok}</b> of ${D.length} districts reached</span>${ws?`<span class="summary-separator">·</span><span class="summary-segment">Swept ${ws}</span>`:''}`;}
+function funnelHTML(){const run=DATA.run||{},D=(DATA.districts||[]).filter(d=>d.district!=='(all)');const T=(DATA.target_matches||[]).length,O=(DATA.other_leadership||[]).length;
+  const bad=D.filter(d=>!['ok','clean','zero'].includes(String(d.status))),zero=D.filter(d=>String(d.status)==='zero');
   const scraped=+run.total_scraped||0,hasDrop=Array.isArray(DATA.dropped),dropped=hasDrop?DATA.dropped.length:null,ooa=+DATA.out_of_area_total||0;
   const rows=[['Postings scraped',scraped,''],['Not leadership (dropped)',dropped,''],['Leadership outside your area',ooa,''],['Other leadership',O,'other'],['On your list',T,'you']];
   const max=Math.max(1,scraped);const sum=(dropped||0)+ooa+O+T;
-  $('#funnel').innerHTML=`<h2>Where every posting went</h2>${rows.map(([l,n,c])=>`<div class="frow ${c}"><span>${esc(l)}</span><div class="ftrack"><div class="fbar" style="width:${Math.max(n?1.2:0,(n||0)/max*100).toFixed(1)}%"></div></div><span class="fnum">${n==null?'not recorded':esc(n.toLocaleString())}</span></div>`).join('')}
+  return `${rows.map(([l,n,c])=>`<div class="frow ${c}"><span>${esc(l)}</span><div class="ftrack"><div class="fbar" style="width:${Math.max(n?1.2:0,(n||0)/max*100).toFixed(1)}%"></div></div><span class="fnum">${n==null?'not recorded':esc(n.toLocaleString())}</span></div>`).join('')}
   <p class="fnote">${DATA.dropped?(sum===scraped?'Every scraped posting is accounted for.':`${(scraped-sum).toLocaleString()} posting(s) unaccounted for between the stages; worth a look.`):'This sweep predates the dropped-postings audit.'}${bad.length?` ${bad.length} district(s) failed; see District status.`:''}${zero.length?` ${zero.length} board(s) returned no postings at all (${esc(zero.map(d=>d.district).join(', '))}); empty boards happen, but check them if it persists.`:''}</p>`}
 function audit(){const D=(DATA.districts||[]).filter(d=>d.district!=='(all)'),drop=DATA.dropped||[],oj=DATA.out_of_area_jobs||[],ooa=DATA.out_of_area||[];
   const rc={};for(const r of drop){const k=String(r.reason||'').replace(/\s*\(.*$/,'');rc[k]=(rc[k]||0)+1}
@@ -267,6 +316,7 @@ function audit(){const D=(DATA.districts||[]).filter(d=>d.district!=='(all)'),dr
 <table class="stack"><thead><tr><th>District</th><th>Region</th><th>Status</th><th>Postings</th><th>Rows skipped</th><th>Note</th></tr></thead><tbody>
 ${D.slice().sort((a,b)=>(['ok','clean'].includes(a.status)?1:0)-(['ok','clean'].includes(b.status)?1:0)||String(a.district).localeCompare(String(b.district))).map(d=>`<tr><td>${esc(d.district)}</td><td>${esc(d.region)}</td><td class="${['ok','clean'].includes(d.status)?'st-ok':'st-bad'}">${esc(d.status)}</td><td class="n">${esc(d.raw_count??'')}${d.reported_total?` <small class="${short(d)?'st-bad':''}">of ${esc(d.reported_total)} listed</small>`:''}</td><td class="n${d.skipped_unexpected?' st-bad':''}" title="${esc((d.skip_samples||[]).join(' | '))}">${d.skipped_unexpected?esc(d.skipped_unexpected):(d.skipped&&Object.keys(d.skipped).length?'0':'')}</td><td>${esc(d.detail||'')}${d.carried_forward?` Showing ${esc(d.carried_forward)} posting(s) from its last good sweep, marked stale.`:''}${d.out_of_area?` ${esc(d.out_of_area)} outside your area.`:''}${d.skipped_unexpected?` Skipped rows: ${esc(Object.entries(d.skipped||{}).filter(([k])=>!k.startsWith('duplicate')).map(([k,v])=>k+' '+v).join(', '))}.`:''}</td></tr>`).join('')}
 </tbody></table>${(DATA.run?.notes||[]).length?`<ul class="notes">${DATA.run.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}</div></details>
+<details class="drawer"><summary>Where every posting went <small>the sweep's accounting</small></summary><div class="drawer-body"><div class="funnel" id="auditFunnel"></div></div></details>
 <details class="drawer" id="dd"><summary>Dropped as not leadership <small>${drop.length.toLocaleString()} postings</small></summary><div class="drawer-body">
 ${drop.length?`<div class="reasons">${top.slice(0,8).map(([k,n])=>`<div class="frow"><span>${esc(k)}</span><div class="ftrack"><div class="fbar" style="width:${(n/mx*100).toFixed(1)}%"></div></div><span class="fnum">${n}</span></div>`).join('')}</div>
 <input id="dq" type="search" placeholder="Search dropped titles, e.g. coach, chair, literacy" aria-label="Search dropped postings"><div id="dlist"></div>`:'<p>No dropped list in this sweep file.</p>'}</div></details>
@@ -274,28 +324,130 @@ ${drop.length?`<div class="reasons">${top.slice(0,8).map(([k,n])=>`<div class="f
 <p class="section-note">Chicago Public Schools outside the North/Northwest Side. Downtown (Central) counts only for district-level roles.</p>
 ${oj.length?`<table class="stack"><thead><tr><th>Title</th><th>Area</th></tr></thead><tbody>${oj.map(r=>{const u=safeUrl(r.url);return `<tr><td>${u?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(niceTitle(r.title))}</a>`:esc(niceTitle(r.title))}</td><td>${esc(r.area)}</td></tr>`}).join('')}</tbody></table>`
 :`<table><tbody>${ooa.map(r=>`<tr><td>${esc(r.district)}: ${esc(r.area)}</td><td class="n">${esc(r.count)}</td></tr>`).join('')}</tbody></table>`}</div></details>`;
+  const af=$('#auditFunnel');if(af)af.innerHTML=funnelHTML();
   let shown=150;const dl=()=>{const box=$('#dlist');if(!box)return;const qq=($('#dq')?.value||'').toLowerCase().trim();
     const rs=drop.filter(r=>!qq||`${r.title} ${r.district} ${r.reason}`.toLowerCase().includes(qq));
     box.innerHTML=`<table class="stack"><thead><tr><th>Title</th><th>District</th><th>Reason</th></tr></thead><tbody>${rs.slice(0,shown).map(r=>{const u=safeUrl(r.url);return `<tr><td>${u?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(niceTitle(r.title))}</a>`:esc(niceTitle(r.title))}</td><td>${esc(r.district)}</td><td>${esc(r.reason)}</td></tr>`}).join('')}</tbody></table>${rs.length>shown?`<button type="button" class="more" id="dmore">Show ${Math.min(300,rs.length-shown)} more of ${rs.length-shown}</button>`:''}`};
   const dd=$('#dd');if(dd)dd.addEventListener('toggle',()=>{if(dd.open&&!$('#dlist').innerHTML)dl()});
   $('#auditbody').addEventListener('input',e=>{if(e.target.id==='dq'){shown=150;dl()}});
   $('#auditbody').addEventListener('click',e=>{if(e.target.id==='dmore'){shown+=300;dl()}})}
-function copyText(){const all=[...(DATA.target_matches||[]).map(r=>[r,'list']),...(DATA.other_leadership||[]).map(r=>[r,'other'])];
-  const line=([r,s])=>`- ${niceTitle(r.title)} | ${r.district}${r.school?` | ${r.school}`:''}${s==='other'?` | (Other leadership: ${cleanReason(r.target_reason)})`:''}\n  ${r.url||''}`;
-  const y=all.filter(([r])=>picks[keyOf(r)]?.v==='yes'),n=all.filter(([r])=>picks[keyOf(r)]?.v==='no');
-  return `My jobsweep picks (${$('#navmeta').textContent})\n\nINTERESTED (${y.length})\n${y.map(line).join('\n')||'- none'}\n\nNOT FOR ME (${n.length})\n${n.map(line).join('\n')||'- none'}\n`}
-document.addEventListener('click',async e=>{const b=e.target.closest('.pick');if(b){const c=b.closest('.job-card'),k=c.dataset.k,v=b.dataset.v;
-  if(picks[k]?.v===v)delete picks[k];else picks[k]={v,at:new Date().toISOString()};savePicks();
-  c.classList.remove('yes','no');if(picks[k])c.classList.add(picks[k].v);c.querySelectorAll('.pick').forEach(x=>x.setAttribute('aria-pressed',String(picks[k]?.v===x.dataset.v)));renderPickbar();return}
+
+/* ---- Review near misses: a swipe deck over the Other list ----
+   A static page cannot write to disk, so there is no server here and no
+   direct write to data/jobsweep_decisions.json. Decisions accumulate in
+   memory (and in localStorage, so a refresh does not lose a half-finished
+   review). Copy decisions (top bar, any time) copies the JSON to paste to
+   Juno, or export it as a file below; `python -m
+   jobsweep.apply_decisions <file>` merges a file into the decisions file,
+   and the next sweep applies them before the word tables. */
+function guessFamily(r){const t=`${r.title||''} ${r.target_reason||''}`.toLowerCase();
+  if(/assistant principal|\bap\b/.test(t))return 'ap';
+  if(/tosa/.test(t))return 'tosa_admin';
+  if(/dean|disciplin|house leader|student support|\bculture\b|climate|restorative/.test(t))return 'discipline_culture';
+  if(/coach|instructional leader|facilitator/.test(t))return 'coaching';
+  if(/equity|\bdei\b|diversity|belonging/.test(t))return 'equity';
+  if(/english|\bela\b|literacy|reading|language arts/.test(t))return 'english_ci';
+  return ''}
+let review=null;
+const reviewKey=()=>`jobsweep-review-${String(DATA.run?.finished_at||'').slice(0,10)||'unknown'}`;
+function loadReview(){try{return JSON.parse(localStorage.getItem(reviewKey())||'{}')||{}}catch(e){return{}}}
+function saveReview(){try{localStorage.setItem(reviewKey(),JSON.stringify(review.decided))}catch(e){}}
+function reviewQueue(){return sortJobs(DATA.other_leadership||[]).filter(r=>!review.decided[keyOf(r)])}
+function startReview(){
+  review={decided:loadReview(),skipped:[],idx:0};
+  review.queue=reviewQueue();
+  $('#review').hidden=false;$('#review').classList.add('open');document.body.style.overflow='hidden';
+  renderReviewCard()}
+function closeReview(){$('#review').hidden=true;$('#review').classList.remove('open');document.body.style.overflow='';review=null}
+function renderReviewCard(){
+  const deck=$('#reviewDeck'),sum=$('#reviewSummary'),act=$('#reviewActions');
+  const done=review.idx>=review.queue.length;
+  const total=review.queue.length,decidedN=Object.keys(review.decided).length;
+  $('#reviewCount').textContent=done?`${decidedN} decided`:`${Math.min(review.idx+1,total)} of ${total} · ${decidedN} decided`;
+  $('#reviewBar').style.width=total?`${Math.round(review.idx/total*100)}%`:'100%';
+  if(done){deck.innerHTML='';act.style.display='none';renderReviewSummary();return}
+  act.style.display='';sum.hidden=true;
+  const r=review.queue[review.idx];
+  const [label,cls]=cat(r,false);
+  const url=safeUrl(r.url);
+  const where=[r.school,r.area&&r.area!==r.school?r.area:''].filter(Boolean).join(' · ');
+  const next=review.queue[review.idx+1];
+  const salaryText=compactSalary(r.salary);
+  deck.innerHTML=`<div class="swipe-card" id="swipeCard">
+    <div class="swipe-stamp yes" id="stampYes">Yes · target</div>
+    <div class="swipe-stamp no" id="stampNo">No</div>
+    <h3>${esc(niceTitle(r.title))}</h3>
+    <div class="job-card-category"><span class="tag ${cls}">${esc(label)}</span></div>
+    <div class="job-card-location"><span>${ICON.bld}${esc(r.district)}</span></div>
+    ${where?`<div class="job-card-location"><span>${ICON.pin}${esc(where)}</span></div>`:''}
+    <div class="job-card-meta">${r.posted_date?`<span>${ICON.cal}${esc(fmtDate(r.posted_date))}</span>`:''}${salaryText?`<span class="salary">${esc(salaryText)}</span>`:''}</div>
+    <p class="why">Why it's a near miss: ${esc(cleanReason(r.target_reason))}</p>
+    ${url?`<p style="margin:12px 0 0"><a href="${esc(url)}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">View the posting &rarr;</a></p>`:''}
+  </div>
+  ${next?`<div class="review-next">Up next: ${esc(niceTitle(next.title))} — ${esc(next.district)}</div>`:'<div class="review-next">Last one.</div>'}`;
+  bindSwipe($('#swipeCard'))}
+function decide(v){
+  const r=review.queue[review.idx];if(!r)return;
+  if(v==='skip'){review.skipped.push(r);review.queue.splice(review.idx,1);renderReviewCard();return}
+  review.decided[keyOf(r)]={key:keyOf(r),title:r.title,verdict:v==='yes'?'target':'other',
+    family:v==='yes'?guessFamily(r):null,bucket:r.bucket||'',reason:r.target_reason||'',url:r.url||''};
+  saveReview();review.idx++;renderReviewCard()}
+function bindSwipe(card){
+  let x0=0,y0=0,dx=0,drag=false;
+  card.addEventListener('pointerdown',e=>{if(e.target.closest('a'))return;drag=true;x0=e.clientX;y0=e.clientY;dx=0;card.classList.add('dragging');try{card.setPointerCapture(e.pointerId)}catch(err){}});
+  card.addEventListener('pointermove',e=>{if(!drag)return;dx=e.clientX-x0;const dy=e.clientY-y0;if(Math.abs(dy)>Math.abs(dx)*1.5)dx=0;
+    card.style.transform=`translate(${dx}px,${dy*0.2}px) rotate(${dx*0.05}deg)`;
+    $('#stampYes').style.opacity=Math.max(0,Math.min(1,dx/90));$('#stampNo').style.opacity=Math.max(0,Math.min(1,-dx/90))});
+  const end=()=>{if(!drag)return;drag=false;card.classList.remove('dragging');
+    if(dx>110){fly(card,1);return}if(dx<-110){fly(card,-1);return}
+    card.style.transform='';$('#stampYes').style.opacity=0;$('#stampNo').style.opacity=0};
+  card.addEventListener('pointerup',end);card.addEventListener('pointercancel',end);
+  function fly(el,dir){el.classList.add('fly');el.style.transform=`translate(${dir*120}vw,0) rotate(${dir*20}deg)`;el.style.opacity='0';setTimeout(()=>decide(dir>0?'yes':'no'),260)}}
+function renderReviewSummary(){
+  const sum=$('#reviewSummary');sum.hidden=false;
+  const items=Object.values(review.decided);
+  const yes=items.filter(d=>d.verdict==='target').length,no=items.length-yes;
+  const famOpts=d=>['',...FAMILY_ORDER].map(f=>`<option value="${esc(f)}"${(d.family||'')===f?' selected':''}>${esc(f?FAMILY_LABEL[f][0]:'Other targets')}</option>`).join('');
+  sum.innerHTML=`<h2 class="jobs-header">Your decisions <small>${items.length} (${yes} yes · ${no} no)</small></h2>
+  <p class="section-note">Yes means "target" on the next sweep, in the family shown — change it here if the guess is wrong. No means "other": the title stays a near miss. Skipped postings (${review.skipped.length}) are not recorded; reopen the review to see them again.</p>
+  ${items.length?`<table class="stack"><thead><tr><th>Title</th><th>Decision</th><th>Family (targets)</th></tr></thead><tbody>
+  ${items.map(d=>`<tr><td>${esc(niceTitle(d.title))}</td><td>${d.verdict==='target'?'✓ Target':'✕ Other'}</td><td>${d.verdict==='target'?`<select data-k="${esc(d.key)}" aria-label="Family for ${esc(d.title)}">${famOpts(d)}</select>`:'—'}</td></tr>`).join('')}
+  </tbody></table>`:'<p>No decisions yet — swipe through the near misses first.</p>'}
+  <div class="review-export">
+    <button type="button" class="btn-sm" id="reviewDownload">Download decisions (.json)</button>
+    <button type="button" class="btn-sm" id="reviewCopy">Copy JSON</button>
+    <button type="button" class="btn-sm" id="reviewClear">Start over</button>
+  </div>
+  <div class="review-cmd">To apply them, run: <code>python -m jobsweep.apply_decisions &lt;downloaded file&gt;</code><br>The next sweep then treats each decided title as recorded — yes becomes a target, no stays a near miss.</div>`;
+  sum.querySelectorAll('select').forEach(sel=>sel.addEventListener('change',()=>{
+    const d=Object.values(review.decided).find(x=>x.key===sel.dataset.k);if(d){d.family=sel.value||null;saveReview()}}))}
+function reviewExport(){
+  return {reviewed_at:new Date().toISOString(),decisions:Object.values(review.decided).map(d=>({
+    title:d.title,verdict:d.verdict,family:d.family||null,bucket:d.bucket,reason:d.reason,url:d.url}))}}
+document.addEventListener('keydown',e=>{
+  if(!review||!$('#review').classList.contains('open'))return;
+  if(/^(SELECT|INPUT|TEXTAREA)$/.test(document.activeElement?.tagName||''))return;
+  if(e.key==='ArrowRight'){decide('yes');e.preventDefault()}
+  else if(e.key==='ArrowLeft'){decide('no');e.preventDefault()}
+  else if(e.key==='ArrowDown'||e.key===' '){decide('skip');e.preventDefault()}
+  else if(e.key==='Escape'){closeReview()}});
+document.addEventListener('click',async e=>{
   const p=e.target.closest('.pill');if(p){region=p.dataset.r;pills();renderLists();return}
-  if(e.target.id==='copy'){const t=copyText();try{await navigator.clipboard.writeText(t);e.target.textContent='Copied';}catch(err){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(x){}ta.remove();e.target.textContent=ok?'Copied':'Copy blocked'}setTimeout(()=>e.target.textContent='Copy my picks',1800);return}
-  if(e.target.id==='clear'){picks={};savePicks();renderLists()}});
+  if(e.target.id==='reviewBtn'){startReview();return}
+  if(e.target.id==='reviewClose'){closeReview();return}
+  if(e.target.id==='reviewYes'){decide('yes');return}
+  if(e.target.id==='reviewNo'){decide('no');return}
+  if(e.target.id==='reviewSkip'){decide('skip');return}
+  if(e.target.id==='reviewCopyTop'){const t=JSON.stringify(reviewExport(),null,2);const done=ok=>{e.target.textContent=ok?'Copied':'Copy blocked';setTimeout(()=>e.target.textContent='Copy decisions',1800)};if(navigator.clipboard?.writeText)navigator.clipboard.writeText(t).then(()=>done(true)).catch(()=>done(false));else done(false);return}
+  if(e.target.id==='reviewDownload'){const blob=new Blob([JSON.stringify(reviewExport(),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`jobsweep-decisions-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);return}
+  if(e.target.id==='reviewCopy'){const t=JSON.stringify(reviewExport(),null,2);navigator.clipboard?.writeText(t).then(()=>{e.target.textContent='Copied'}).catch(()=>{e.target.textContent='Copy blocked'});setTimeout(()=>e.target.textContent='Copy JSON',1800);return}
+  if(e.target.id==='reviewClear'){review.decided={};saveReview();review.skipped=[];review.queue=reviewQueue();review.idx=0;renderReviewCard();return}});
 $('#q').addEventListener('input',e=>{q=e.target.value.toLowerCase().trim();renderLists()});
 const secs=['list','other','audit'];const io=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting)document.querySelectorAll('.nav-link').forEach(a=>a.classList.toggle('active',a.dataset.sec===en.target.id))},{rootMargin:'-40% 0px -55% 0px'});
 function boot(d){DATA=d;header();pills();renderLists();audit();secs.forEach(s=>io.observe(document.getElementById(s)))}
 const inline=document.getElementById('sweep-data');
-if(inline){try{boot(JSON.parse(inline.textContent))}catch(e){$('#funnel').innerHTML='<div class="empty">The embedded sweep data could not be read.</div>'}}
-else fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(boot).catch(err=>{$('#funnel').innerHTML=`<div class="empty">Could not load the sweep data (${esc(err.message)}).</div>`})
+if(inline){try{boot(JSON.parse(inline.textContent))}catch(e){$('#summary').textContent='The embedded sweep data could not be read.'}}
+else fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(boot).catch(err=>{$('#summary').textContent='Could not load the sweep data ('+err.message+').'})
 }
 </script>
 </body>

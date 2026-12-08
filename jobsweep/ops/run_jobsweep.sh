@@ -28,14 +28,18 @@
 
 set -uo pipefail
 
-REPO="/Users/aaronguggenheim/oneboard-app"
+# The repo root, derived from this script's own location so a fresh clone
+# works wherever it lands (previously hardcoded to one Mac's home directory).
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 PYTHON="$REPO/.venv/bin/python"
 LOG_DIR="$REPO/logs/jobsweep"
 LOCK_DIR="$REPO/logs/jobsweep/.run.lock"
 LOG_RETENTION_DAYS=30
 
 # launchd gives us no HOME. Playwright needs it (see note 1 above).
-export HOME="${HOME:-/Users/aaronguggenheim}"
+# (Deriving it from the repo path would only work if the checkout sits
+# directly under $HOME, so resolve the user's home directory instead.)
+export HOME="${HOME:-$(eval echo "~$(whoami)")}"
 # Homebrew paths are not on launchd's default PATH.
 export PATH="/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
@@ -89,20 +93,22 @@ done
 
 # ── Credentials ───────────────────────────────────────────────────────
 # Prefer a dedicated env file so this one job's secrets are separable from
-# the frozen app's. Falls back to the demo env.
+# the frozen app's. Falls back to the demo env. The sweep itself needs no
+# secrets (deterministic, offline classifier, public boards), so a missing
+# env file is a warning, not a fatal error.
 ENV_FILE=""
 for candidate in "$REPO/.env.jobsweep" "$REPO/.env.local-demo"; do
     [[ -f "$candidate" ]] && { ENV_FILE="$candidate"; break; }
 done
 if [[ -z "$ENV_FILE" ]]; then
-    log "FATAL: no env file found. Expected .env.jobsweep or .env.local-demo."
-    exit 2
+    log "WARN: no env file found (.env.jobsweep or .env.local-demo) — continuing without one; the sweep needs no secrets."
+else
+    log "Using env file: $(basename "$ENV_FILE")"
+    set -a
+    # shellcheck disable=SC1090
+    source "$ENV_FILE"
+    set +a
 fi
-log "Using env file: $(basename "$ENV_FILE")"
-set -a
-# shellcheck disable=SC1090
-source "$ENV_FILE"
-set +a
 
 # ── Run, held awake ───────────────────────────────────────────────────
 # caffeinate -ims blocks idle sleep for the child's lifetime. It cannot stop a
@@ -123,7 +129,7 @@ case "${JOBSWEEP_MODE:-local}" in
   raw)
     caffeinate -ims "$PYTHON" -m jobsweep.run --report >> "$LOG" 2>&1 ;;
   claude)
-    caffeinate -ims /Users/aaronguggenheim/.local/bin/claude -p "/jobsweep" \
+    caffeinate -ims "$HOME/.local/bin/claude" -p "/jobsweep" \
         --allowedTools "Bash Read Skill mcp__claude-artifacts__get_artifact mcp__claude-artifacts__publish_files" \
         >> "$LOG" 2>&1 ;;
   *)

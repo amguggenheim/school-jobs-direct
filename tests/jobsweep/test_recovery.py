@@ -34,6 +34,27 @@ def test_old_snapshot_is_not_carried(tmp_path):
     assert later.jobs == []
 
 
+def test_snapshot_older_than_60_days_still_carried(tmp_path):
+    """Aaron, 2026-12-07: a posting older than 60 days stays included. The
+    carry-forward cap is 90 days, so a district whose scrape has failed
+    for two months still shows its last-good postings."""
+    rec.save_snapshots(SweepResult(jobs_by_district={"Alpha SD": [_job()]}), tmp_path)
+    later = SweepResult(districts_failed=[("Alpha SD", "x")])
+    future = datetime.now(timezone.utc) + timedelta(days=60)
+    assert rec.carry_forward(later, tmp_path, now=future) == {"Alpha SD": 1}
+    assert len(later.jobs) == 1
+
+
+def test_snapshot_older_than_90_days_is_not_carried(tmp_path):
+    """The cap stays: a snapshot from over a quarter ago is stale data,
+    not a live board."""
+    rec.save_snapshots(SweepResult(jobs_by_district={"Alpha SD": [_job()]}), tmp_path)
+    later = SweepResult(districts_failed=[("Alpha SD", "x")])
+    future = datetime.now(timezone.utc) + timedelta(days=100)
+    assert rec.carry_forward(later, tmp_path, now=future) == {}
+    assert later.jobs == []
+
+
 def test_board_that_emptied_does_not_resurrect_old_jobs(tmp_path):
     rec.save_snapshots(SweepResult(jobs_by_district={"Alpha SD": [_job()]}), tmp_path)
     # Next run: scraped cleanly, zero postings -> empty snapshot replaces old one.

@@ -38,10 +38,6 @@ PENDING_ADDITIONS_PATH = REPO_ROOT / "config" / "chicago_k8_additions.yaml"
 DEFAULT_STATE_PATH = REPO_ROOT / "data" / "jobsweep_seen.json"
 DEFAULT_LOG_PATH = REPO_ROOT / "data" / "jobsweep.log"
 
-# Where a digest gets parked when the email send fails outright, so a send
-# outage never destroys the day's findings.
-UNSENT_DIGEST_DIR = REPO_ROOT / "data" / "jobsweep_unsent"
-
 # The regions this hunt covers. Denver Metro is where the user lives and works;
 # Chicago Suburbs is the secondary market he is willing to move for.
 TARGET_REGIONS: tuple[str, ...] = ("Denver Metro", "Chicago Suburbs")

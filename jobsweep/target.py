@@ -2,6 +2,9 @@
 
 Pipeline per posting, see :func:`resolve_verdict` and :func:`target_decision`:
 
+0. A recorded decision (``jobsweep/decisions.py``, ``data/jobsweep_decisions.json``)
+   wins outright: an exact normalized-title match is Target / Other / dropped
+   before any word table is consulted.
 1. ``classify_role`` decides keep / drop.
 2. :func:`rescue_rejected` (safety net): a posting classify_role dropped for a
    rank / signal / domain judgment that still names a target-family word, or
@@ -13,17 +16,39 @@ Pipeline per posting, see :func:`resolve_verdict` and :func:`target_decision`:
    vanish.
 3. :func:`target_decision` says Target or Other, with a reason, and applies the
    secondary-school-only rule (elementary -> Other, "elementary level") and the
-   district-level rule (EL / equity / English-instruction roles are Target only
-   when there is evidence the role is district-level).
+   district-level rule (equity / English-instruction roles, and rank-less EL
+   titles, are Target only when there is evidence the role is district-level).
+   EL *leadership* roles are their own family and carry no district gate: an
+   EL-domain word plus a leadership rank is district-shaped the way a C&I
+   rank is.
 
 Families are synonym sets matched order-independently on the normalized title;
-the tables live in vocabulary.py. Pure, deterministic, never raises.
+the tables live in vocabulary.py and the family map in families.py
+(``TARGET_FAMILIES`` — the one place that defines the families, their labels
+and their report order). The six target groups are AP, English C&I, English
+learners, equity, discipline / culture, and instructional coaching, plus the
+first-class English chair / coordinator and TOSA admin families. Classroom
+teaching is out. Governing rule: tight enough not to get garbage, loose
+enough not to accidentally miss something good. Pure, deterministic, never
+raises.
 """
 
 from __future__ import annotations
 
 import re
 
+from .decisions import lookup_decision
+from .families import (
+    FAMILY_AP,
+    FAMILY_COACHING,
+    FAMILY_DISCIPLINE_CULTURE,
+    FAMILY_ENGLISH_CHAIR,
+    FAMILY_ENGLISH_CI,
+    FAMILY_ENGLISH_LEARNERS,
+    FAMILY_EQUITY,
+    FAMILY_TOSA_ADMIN,
+    TARGET_FAMILIES,
+)
 from .filters import (
     BUCKET_CURRICULUM_INSTRUCTION,
     BUCKET_DISTRICT_ADMIN,
@@ -94,6 +119,8 @@ _ASSISTANT_RANK_RE = re.compile(
 )
 _C_AND_I_WORDS = ("curriculum", "instruction", "instructional", "academic",
                   "academics", "teaching", "learning")
+# Rank words among _BILINGUAL_COMPANIONS (added 2026-12-07): see _learner_strict.
+_BILINGUAL_RANK_COMPANIONS = ("coordinator", "director", "manager", "supervisor", "specialist")
 
 
 # ---------------------------------------------------------------------------
@@ -195,13 +222,35 @@ def _learner_strict(fam: str) -> str | None:
             for index, token in enumerate(tokens):
                 if token != "bilingual":
                     continue
-                neighbours = tokens[max(0, index - 1):index] + tokens[index + 1:index + 2]
-                if any(n in _BILINGUAL_COMPANIONS for n in neighbours):
+                prev = tokens[index - 1] if index else ""
+                nxt = tokens[index + 1] if index + 1 < len(tokens) else ""
+                after_next = tokens[index + 2] if index + 2 < len(tokens) else ""
+                for neighbour in (prev, nxt):
+                    if neighbour not in _BILINGUAL_COMPANIONS:
+                        continue
+                    # A rank companion ("coordinator", "director", ...) counts
+                    # only when it does not head a different domain:
+                    # "Bilingual Coordinator of Family Engagement" is a
+                    # family-engagement role whose coordinator happens to be
+                    # bilingual, not an EL role — unless what follows "of"
+                    # is itself EL work ("Bilingual Coordinator of EL
+                    # Services"). Added with the rank companions, 2026-12-07.
+                    if neighbour in _BILINGUAL_RANK_COMPANIONS and neighbour == nxt \
+                            and after_next == "of":
+                        rest = tokens[index + 3:]
+                        if not any(t in _TARGET_LEARNER_WORDS for t in rest):
+                            continue
                     return "bilingual"
             continue
         if _contains(fam, word):
             return word
     return None
+
+
+# Words that make an English leadership title a department chair / coordinator
+# shape (as opposed to admin-shaped English C&I). See _positive_reason.
+_CHAIR_SHAPE_WORDS = ("chair", "chairperson", "head", "lead", "leader",
+                      "department", "division", "team lead")
 
 
 def _chair_hit(fam: str, padded: str) -> str | None:
@@ -219,6 +268,76 @@ def _coach_hit(fam: str) -> str | None:
         if modifier:
             return f"{modifier} coach"
     return _first_match(fam, _TARGET_COACH_PHRASES)
+
+
+def _ci_english_hit(padded: str, fam: str) -> str | None:
+    """English-scoped C&I leadership: an English-domain word AND a C&I word
+    AND a leadership rank. All three are required — that is the line Aaron
+    drew (2026-12-07): "Director of English Curriculum" is a target, generic
+    "Director of Curriculum and Instruction" is not. "Executive director"
+    and superintendent never match, whatever else the title says.
+    """
+    entry = TARGET_FAMILIES[FAMILY_ENGLISH_CI]
+    if _first_match(padded, entry["excluded_phrases"]):
+        return None
+    domain = _first_match(fam, entry["domain_words"])
+    if not domain:
+        return None
+    ci_word = _first_match(padded, entry["ci_words"])
+    if not ci_word:
+        return None
+    rank = _first_match(padded, entry["rank_words"])
+    if not rank:
+        return None
+    return f"{rank} of {domain} ({ci_word})"
+
+
+def _el_hit(padded: str, fam: str) -> str | None:
+    """English-learner leadership: an EL-domain word AND a leadership rank.
+
+    Matches BEFORE generic English (C&I, chairs, the topic path): "Director
+    of English Learner Programs" and "EL Coordinator" are English learners,
+    not English C&I. The bilingual-companion rule rides along via
+    _learner_strict, so "Bilingual Coordinator of Family Engagement" does
+    NOT match — family engagement is not EL work. A "chief" over EL is a
+    target, not an executive exclusion (see _decide). No district-evidence
+    gate for district-shaped titles: an EL leadership rank is district-shaped
+    the way a C&I rank is; the grade-level check still demotes elementary,
+    and classroom EL teaching has no rank word here so it never matches.
+
+    School-based leadership is in scope (Aaron, 2026-12-07): a title
+    that names a specific school ("ESL Coordinator - Lincoln High School")
+    is a Target, the same as a bare "EL Coordinator" — the old Dec 6
+    district-level rule no longer applies to rank-bearing EL titles.
+    """
+    entry = TARGET_FAMILIES[FAMILY_ENGLISH_LEARNERS]
+    domain = _learner_strict(fam)
+    if not domain:
+        return None
+    rank = _first_match(padded, entry["rank_words"])
+    if not rank:
+        return None
+    return f"{rank} of {domain}"
+
+
+def _tosa_admin_hit(padded: str, verdict: dict | None = None) -> str | None:
+    """Administrative TOSA: a TOSA / special-assignment title carrying an
+    administrative marker. The recognized stepping stone into an AP seat.
+
+    Title-based on purpose: the classifier's Tier 0a coaching rescue claims
+    every "tosa" title first (bucket ``curriculum_instruction``), so the
+    Tier 0 admin-TOSA rescue almost never runs — the bucket cannot tell an
+    admin TOSA from an instructional one. The marker does: "TOSA -
+    Administrative" has one, "TOSA - Instructional Coach" does not.
+    """
+    entry = TARGET_FAMILIES[FAMILY_TOSA_ADMIN]
+    assignment = _first_match(padded, entry["phrases"])
+    if not assignment:
+        return None
+    marker = _first_match(padded, entry["admin_markers"])
+    if not marker:
+        return None
+    return f"{assignment} + {marker}"
 
 
 def _non_instructional_domain(fam: str) -> str | None:
@@ -250,6 +369,14 @@ def family_words(title: object) -> list[str]:
     eq = _equity_hit(fam)
     if eq:
         found.append(eq)
+    if _ci_english_hit(padded, fam):
+        found.append("english ci")
+    if _el_hit(padded, fam):
+        found.append("english learners")
+    if _chair_hit(fam, padded):
+        found.append("english chair")
+    if _tosa_admin_hit(padded):
+        found.append("tosa admin")
     return found
 
 
@@ -479,9 +606,29 @@ def rescue_rejected(title: object, verdict: dict) -> dict | None:
         return None
 
 
-def resolve_verdict(title: object, *, rescue: bool = True) -> dict:
-    """classify_role, then the safety-net rescue. What run.py calls."""
-    verdict = classify_role(title)
+def resolve_verdict(title: object, *, rescue: bool = True, decisions: dict | None = None,
+                    pay_grade: str | None = None) -> dict:
+    """classify_role, then the safety-net rescue. What run.py calls.
+
+    A recorded decision wins before any of that: an exact normalized-title
+    match in the decisions file is Target / Other / dropped outright.
+    ``decisions=None`` loads the default file; pass ``{}`` to disable
+    overrides (tests that need the bare tables do this).
+    ``pay_grade`` is the posting's pay grade (see filters.classify_role):
+    an administrative pay grade is a leadership-level signal for titles the
+    word tables would otherwise drop for lack of a recognized domain.
+    """
+    decision = lookup_decision(normalize_title(title), decisions)
+    if decision is not None:
+        verdict = str(decision.get("verdict", ""))
+        label = f"recorded decision ({decision.get('date', 'undated')}): {decision.get('reason', '')}"
+        if verdict == "drop":
+            return {"keep": False, "bucket": "excluded", "reason": label,
+                    "decision": True, "decision_verdict": verdict}
+        return {"keep": True,
+                "bucket": str(decision.get("bucket") or "curriculum_instruction"),
+                "reason": label, "decision": True, "decision_verdict": verdict}
+    verdict = classify_role(title, pay_grade=pay_grade)
     if rescue and not verdict.get("keep"):
         return rescue_rejected(title, verdict) or verdict
     return verdict
@@ -493,17 +640,36 @@ def resolve_verdict(title: object, *, rescue: bool = True) -> dict:
 
 def target_decision(title: object, verdict: dict, school: object = "", *,
                     location: object = "", district_level_location: bool = False,
-                    elementary_means_k8: bool = False) -> tuple[bool, str]:
+                    elementary_means_k8: bool = False,
+                    decisions: dict | None = None) -> tuple[bool, str]:
     """``(is_target, reason)``.
 
     ``school`` feeds the grade-level check; ``location`` / ``district_level_location``
     (the posting sits at the district office) feed the district-level check.
+    ``decisions=None`` loads the recorded-decisions file; pass ``{}`` to
+    disable overrides.
+    """
+    match, reason, _family = target_decision_with_family(
+        title, verdict, school, location=location,
+        district_level_location=district_level_location,
+        elementary_means_k8=elementary_means_k8, decisions=decisions)
+    return match, reason
+
+
+def target_decision_with_family(title: object, verdict: dict, school: object = "", *,
+                                location: object = "", district_level_location: bool = False,
+                                elementary_means_k8: bool = False,
+                                decisions: dict | None = None) -> tuple[bool, str, str | None]:
+    """``(is_target, reason, family)`` — the family key is one of
+    :mod:`jobsweep.families` (``None`` when not a target). The report groups
+    target matches by family; ``target_decision`` is the 2-tuple wrapper.
     """
     try:
         return _decide(title, verdict or {}, school, str(location or ""),
-                       bool(district_level_location), bool(elementary_means_k8))
+                       bool(district_level_location), bool(elementary_means_k8),
+                       decisions)
     except Exception as exc:  # pragma: no cover
-        return False, f"target check error: {type(exc).__name__}"
+        return False, f"target check error: {type(exc).__name__}", None
 
 
 def _district_evidence(padded: str, school: object, location: str, at_district_office: bool) -> str:
@@ -532,21 +698,37 @@ def _district_evidence(padded: str, school: object, location: str, at_district_o
 
 
 def _decide(title: object, verdict: dict, school: object, location: str,
-            at_district_office: bool, k8_flag: bool) -> tuple[bool, str]:
+            at_district_office: bool, k8_flag: bool,
+            decisions: dict | None = None) -> tuple[bool, str, str | None]:
     padded = _norm(title)
     fam = _family_text(padded)
     bucket = verdict.get("bucket", "")
 
+    # A dropped posting is never a target, even if the title names a family
+    # word ("TOSA - Administrative Intern" names the TOSA family but is an
+    # internship below the rank). run.py only calls this on kept postings;
+    # this is the backstop for direct callers. A verdict with no "keep" key
+    # (synthetic test verdicts) still flows through.
+    if verdict.get("keep") is False:
+        return False, "classifier dropped it", None
+
+    # The English-C&I and English-learner hits are computed up front: a
+    # "chief" over English curriculum / instruction or over EL programs is a
+    # target, not an executive exclusion.
+    ci_hit = _ci_english_hit(padded, fam)
+    el_hit = _el_hit(padded, fam)
+
     if _contains(padded, "executive director"):
-        return False, "executive level"
+        return False, "executive level", None
     # "Assistant Principal - Chief Sealth High School": "chief" inside a school
     # name does not make the role executive when an AP rank is present.
     ap_rank = _has_rank_ap(title, padded)
     for word, label in _TARGET_EXCLUDE_WORDS:
-        if _contains(padded, word) and not (word == "chief" and ap_rank):
-            return False, f"{label} level"
+        if _contains(padded, word) and not (word == "chief" and ap_rank) \
+                and not (word == "chief" and (ci_hit or el_hit)):
+            return False, f"{label} level", None
     if bucket == BUCKET_EXECUTIVE:
-        return False, "executive level"
+        return False, "executive level", None
     if verdict.get("other_reason"):
         label = str(verdict["other_reason"])
         # User decision 2026-12-06: discipline / student-support leadership is
@@ -554,40 +736,74 @@ def _decide(title: object, verdict: dict, school: object, location: str,
         if label.startswith("discipline / student-support"):
             grade = grade_level(title, school, k8_flag)
             if grade == GRADE_ELEMENTARY:
-                return False, "elementary level"
-            return True, label + (" [grade level unknown]" if grade == GRADE_UNKNOWN else "")
-        return False, label
+                return False, "elementary level", None
+            return True, label + (" [grade level unknown]" if grade == GRADE_UNKNOWN else ""), FAMILY_DISCIPLINE_CULTURE
+        return False, label, None
 
-    match, why = _positive_reason(title, padded, fam, bucket, school, location, at_district_office)
+    match, why, family = _positive_reason(
+        title, padded, fam, bucket, school, location, at_district_office, verdict, decisions)
     if not match:
         if verdict.get("rescued") and not why.startswith("school-level"):
             return False, (f"classifier rejected it ({verdict.get('original_reason', '')}) but it "
-                           f"names '{verdict.get('family_word', '')}'; shown so nothing is silently dropped")
-        return False, why
+                           f"names '{verdict.get('family_word', '')}'; shown so nothing is silently dropped"), None
+        if str(verdict.get("reason", "")).startswith("unsure:"):
+            # An unsure keep no family claims: keep the filter's reason
+            # visible, so the evidence that kept it (e.g. an admin pay
+            # grade) is not replaced by a generic "outside your target
+            # list". Same " [...]" annotation convention as the grade-level
+            # flag above.
+            return False, f"{why} [{verdict['reason']}]", None
+        return False, why, None
 
     grade, note = grade_level_detail(title, school, k8_flag)
     if grade == GRADE_ELEMENTARY:
-        return False, "elementary level"
+        return False, "elementary level", None
     if grade == GRADE_UNKNOWN:
         why += f" [{note}]" if note else " [grade level unknown]"
-    return True, why
+    return True, why, family
 
 
 def _positive_reason(title: object, padded: str, fam: str, bucket: str, school: object,
-                     location: str, at_district_office: bool) -> tuple[bool, str]:
+                     location: str, at_district_office: bool, verdict: dict,
+                     decisions: dict | None = None) -> tuple[bool, str, str | None]:
+    # A recorded decision wins before the word tables (the family is recorded
+    # with it when the decision was made; without one the report groups it
+    # under "Other targets").
+    decision = lookup_decision(normalize_title(title), decisions)
+    if decision is not None:
+        dverdict = str(decision.get("verdict", ""))
+        why = f"recorded decision ({decision.get('date', 'undated')}): {decision.get('reason', '')}"
+        if dverdict == "target":
+            return True, why, str(decision.get("family") or "")
+        return False, why, None
+
     ap = _has_rank_ap(title, padded)
     if ap:
-        return True, f"assistant/associate principal ('{ap}')"
+        return True, f"assistant/associate principal ('{ap}')", FAMILY_AP
 
     # "(Lead Coach) Regular Teacher": a classroom posting that mentions coaching.
     if _contains(padded, "regular teacher"):
-        return False, "classroom teacher posting that mentions a coach role"
+        return False, "classroom teacher posting that mentions a coach role", None
 
     if bucket == BUCKET_SCHOOL_ADMIN and _contains(padded, "principal"):
-        return False, "principal (not assistant/associate)"
+        return False, "principal (not assistant/associate)", None
+
+    tosa = _tosa_admin_hit(padded, verdict)
+    if tosa:
+        return True, f"administrative TOSA ('{tosa}')", FAMILY_TOSA_ADMIN
+
+    # English learners BEFORE generic English: an EL title never lands in
+    # English C&I or English chair.
+    el_hit = _el_hit(padded, fam)
+    if el_hit:
+        return True, f"English-learner leader ('{el_hit}')", FAMILY_ENGLISH_LEARNERS
+
+    ci_hit = _ci_english_hit(padded, fam)
+    if ci_hit:
+        return True, f"English curriculum & instruction leader ('{ci_hit}')", FAMILY_ENGLISH_CI
 
     if _dean_hit(padded):
-        return True, "dean"
+        return True, "dean", FAMILY_DISCIPLINE_CULTURE
 
     coach = _coach_hit(fam)
     on_focus = bool(
@@ -598,46 +814,61 @@ def _positive_reason(title: object, padded: str, fam: str, bucket: str, school: 
         _out_of_discipline(fam) or _first_match(fam, _TARGET_OFF_FOCUS_SUBJECTS)
     )
     if (coach or _contains(padded, "coach")) and off_subject:
-        return False, f"coach in a subject outside ELA / EL / equity / literacy ('{off_subject}')"
+        return False, f"coach in a subject outside ELA / EL / equity / literacy ('{off_subject}')", None
     if coach:
-        return True, f"coach / instructional leader ('{coach}')"
+        return True, f"coach / instructional leader ('{coach}')", FAMILY_COACHING
     if _contains(padded, "coach") and on_focus:
-        return True, "coach in an ELA / EL / equity / literacy area"
+        return True, "coach in an ELA / EL / equity / literacy area", FAMILY_COACHING
 
     offdomain = _non_instructional_domain(fam)
 
     chair = _chair_hit(fam, padded)
     if chair:
         if offdomain:
-            return False, f"leadership role outside your target list (non-instructional domain '{offdomain}')"
-        return True, f"English/ELA/humanities department leader ('{chair}')"
+            return False, f"leadership role outside your target list (non-instructional domain '{offdomain}')", None
+        if _first_match(padded, _CHAIR_SHAPE_WORDS):
+            return True, f"English/ELA/humanities department leader ('{chair}')", FAMILY_ENGLISH_CHAIR
+        if _first_match(padded, _SCHOOL_LEVEL_TITLE_WORDS):
+            # School-scoped English coordinator ("ELA Program Coordinator
+            # (High School)"): department-level leadership at one school,
+            # not district C&I — same family as the department chairs.
+            return True, f"English/ELA/humanities department leader ('{chair}')", FAMILY_ENGLISH_CHAIR
+        # Admin-shaped English leadership (director / coordinator / ...) with
+        # no department-leader word ("department", "chair", "head", "lead")
+        # and no school scope: not a chair — fall through to the literacy /
+        # district-topic checks, which file it as English C&I. ("Director of
+        # Literacy" and "Coordinator of English Language Arts" live here,
+        # not in chairs.)
 
     lit = _first_match(fam, _TARGET_LITERACY_WORDS)
     if lit:
         if offdomain:
-            return False, f"leadership role outside your target list (non-instructional domain '{offdomain}')"
-        return True, f"literacy-related ('{lit}')"
+            return False, f"leadership role outside your target list (non-instructional domain '{offdomain}')", None
+        return True, f"literacy-related ('{lit}')", FAMILY_ENGLISH_CI
 
     # EL / equity / English instruction: Target only when district-level.
+    # (Rank-bearing EL titles never reach here — the EL family above claims
+    # them first. What reaches here is a rank-less EL title, e.g. an EL
+    # program name, which still needs district evidence.)
     topic = None
     eq = _equity_hit(fam)
     if eq:
-        topic = ("equity", eq)
+        topic = ("equity", eq, FAMILY_EQUITY)
     else:
         learner = _learner_strict(fam)
         if learner:
-            topic = ("English learner / bilingual", learner)
+            topic = ("English learner / bilingual", learner, FAMILY_ENGLISH_LEARNERS)
         else:
             english = _first_match(fam, _TARGET_ENGLISH_WORDS)
             if english:
-                topic = ("English / ELA instruction", english)
+                topic = ("English / ELA instruction", english, FAMILY_ENGLISH_CI)
     if topic:
         if offdomain:
-            return False, f"leadership role outside your target list (non-instructional domain '{offdomain}')"
+            return False, f"leadership role outside your target list (non-instructional domain '{offdomain}')", None
         evidence = _district_evidence(padded, school, location, at_district_office)
         if evidence:
-            return True, f"district-level {topic[0]} role ('{topic[1]}'; {evidence})"
+            return True, f"district-level {topic[0]} role ('{topic[1]}'; {evidence})", topic[2]
         return False, (REASON_SCHOOL_LEVEL_ENGLISH if topic[0].startswith("English /")
-                       else REASON_SCHOOL_LEVEL_EL_EQUITY)
+                       else REASON_SCHOOL_LEVEL_EL_EQUITY), None
 
-    return False, "leadership role outside your target list"
+    return False, "leadership role outside your target list", None

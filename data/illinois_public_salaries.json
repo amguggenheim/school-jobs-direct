@@ -1,0 +1,146 @@
+{
+  "data_year": "2024-2025",
+  "entries": [
+    {
+      "admin_average": 131785,
+      "data_year": "2024-2025",
+      "district": "Chicago Public Schools",
+      "kind": "district_average",
+      "source_name": "ISBE 2025 Illinois Report Card (SY 2024-25) — Average administrator salary / Average teacher salary",
+      "source_note": "DistrictFacts payroll page republishing ISBE's figures for Dist 299. The administrator average mixes every administrator in the district (superintendent $349,607 included), so it is context for an administrator posting, not that role's pay.",
+      "source_url": "https://www.districtfacts.com/il/payroll/chicago-public-schools-dist-299/",
+      "teacher_average": 88269
+    },
+    {
+      "admin_average": 200839,
+      "data_year": "2024-2025",
+      "district": "New Trier HSD 203",
+      "kind": "district_average",
+      "source_name": "ISBE 2025 Illinois Report Card (SY 2024-25) — Average administrator salary / Average teacher salary",
+      "source_note": "ISBE table as reproduced in the 2025 Report Card coverage; New Trier led the state on administrator average. Administrator average mixes every administrator in the district, so it is context, not that role's pay.",
+      "source_url": "https://cyberwizardproductions.com/interviews/20260908f-0",
+      "teacher_average": 141632
+    },
+    {
+      "admin_average": 188167,
+      "data_year": "2024-2025",
+      "district": "Stevenson HSD 125",
+      "kind": "district_average",
+      "source_name": "ISBE 2025 Illinois Report Card (SY 2024-25) — Average administrator salary / Average teacher salary",
+      "source_note": "ISBE table as reproduced in the 2025 Report Card coverage. Administrator average mixes every administrator in the district, so it is context, not that role's pay.",
+      "source_url": "https://cyberwizardproductions.com/interviews/20260908f-0",
+      "teacher_average": 119923
+    },
+    {
+      "admin_average": 187879,
+      "data_year": "2024-2025",
+      "district": "Community HSD 128",
+      "kind": "district_average",
+      "source_name": "ISBE 2025 Illinois Report Card (SY 2024-25) — Average administrator salary / Average teacher salary",
+      "source_note": "DistrictFacts payroll page republishing ISBE's figures for CHSD 128 (Libertyville). Administrator average mixes every administrator in the district, so it is context, not that role's pay.",
+      "source_url": "https://www.districtfacts.com/il/payroll/chsd-128/",
+      "teacher_average": 131920
+    },
+    {
+      "admin_average": 164780,
+      "data_year": "2024-2025",
+      "district": "Township HSD 214",
+      "kind": "district_average",
+      "source_name": "ISBE 2025 Illinois Report Card (SY 2024-25) — Average administrator salary / Average teacher salary",
+      "source_note": "ISBE table as reproduced in the 2025 Report Card coverage. Administrator average mixes every administrator in the district, so it is context, not that role's pay.",
+      "source_url": "https://cyberwizardproductions.com/interviews/20260908f-0",
+      "teacher_average": 119882
+    },
+    {
+      "admin_average": 167611,
+      "data_year": "2024-2025",
+      "district": "Niles Township HSD 219",
+      "kind": "district_average",
+      "source_name": "ISBE 2025 Illinois Report Card (SY 2024-25) — Average administrator salary / Average teacher salary",
+      "source_note": "ISBE Report Card figures for Niles 219 as tabulated from the 2025-2026 Illinois Report Card (FY25 column: admin $167,611, teacher $121,272). Administrator average mixes every administrator in the district, so it is context, not that role's pay.",
+      "source_url": "https://irc.isbe.net/District.aspx?source=admins&source2=avgadminsalary&Districtid=05016219017",
+      "teacher_average": 121272
+    },
+    {
+      "admin_average": 158239,
+      "data_year": "2024-2025",
+      "district": "Winnetka SD 36",
+      "kind": "district_average",
+      "source_name": "ISBE 2025 Illinois Report Card (SY 2024-25) — Average administrator salary / Average teacher salary",
+      "source_note": "ISBE table as reproduced in the 2025 Report Card coverage. Administrator average mixes every administrator in the district, so it is context, not that role's pay.",
+      "source_url": "https://cyberwizardproductions.com/interviews/20260908f-0",
+      "teacher_average": 100277
+    },
+    {
+      "admin_average": 159157,
+      "data_year": "2024-2025",
+      "district": "Northbrook SD 28",
+      "kind": "district_average",
+      "source_name": "ISBE 2025 Illinois Report Card (SY 2024-25) — Average administrator salary / Average teacher salary",
+      "source_note": "ISBE table as reproduced in the 2025 Report Card coverage. Administrator average mixes every administrator in the district, so it is context, not that role's pay.",
+      "source_url": "https://cyberwizardproductions.com/interviews/20260908f-0",
+      "teacher_average": 97989
+    },
+    {
+      "admin_average": 154874,
+      "data_year": "2024-2025",
+      "district": "Evanston/Skokie CCSD 65",
+      "kind": "district_average",
+      "source_name": "ISBE 2025 Illinois Report Card (SY 2024-25) — Average administrator salary / Average teacher salary",
+      "source_note": "ISBE table as reproduced in the 2025 Report Card coverage (also DistrictFacts: admin $154,874 for 2024-25). Administrator average mixes every administrator in the district, so it is context, not that role's pay.",
+      "source_url": "https://cyberwizardproductions.com/interviews/20260908f-0",
+      "teacher_average": 94901
+    },
+    {
+      "admin_average": 144612,
+      "data_year": "2024-2025",
+      "district": "Aptakisic-Tripp CCSD 102",
+      "kind": "district_average",
+      "source_name": "ISBE 2025 Illinois Report Card (SY 2024-25) — Average administrator salary / Average teacher salary",
+      "source_note": "DistrictFacts payroll page republishing ISBE's figures for CCSD 102. Administrator average mixes every administrator in the district, so it is context, not that role's pay.",
+      "source_url": "https://www.districtfacts.com/il/payroll/aptakisic-tripp-ccsd-102/",
+      "teacher_average": 93594
+    }
+  ],
+  "notes": "Illinois public salaries for the job sweep, SY 2024-2025 throughout (the last school year fully published for every district below). DISTRICT-BY-DISTRICT RULE: an entry is used ONLY for a posting from that same district — never for another district, never a regional or statewide average. Two tiers, both from the posting's own district: (1) role ranges — the district's own published range for that exact role (CPS postings state their range; these come from CPS's own posting text). (2) district averages — ISBE Report Card average administrator / average teacher salary for the district, used ONLY as a labelled average ('avg $X · district avg') when no role range exists, and only for a posting whose title class matches the average (administrator titles -> admin average, teacher-scale titles -> teacher average; hourly or unclassifiable titles get nothing). If a district has no entry here, the posting stays blank. Every figure records its source. NOT in this file: Park Ridge-Niles SD 64, Diamond Lake SD 76, Skokie SD 73-5 — no usable same-district public figure was verified for them in Dec 2026, so their postings stay blank rather than borrowing another district's numbers. SY 2025-26 Report Card figures are already appearing for a few districts (e.g. New Trier admin $204,784); adopt them wholesale at the next annual refresh, never one district at a time.",
+  "refresh_due": "2027-08-01",
+  "refreshed_on": "2026-12-07",
+  "role_ranges": [
+    {
+      "data_year": "2026-2027",
+      "district": "Chicago Public Schools",
+      "max": 156815,
+      "min": 127629,
+      "period": "year",
+      "role_key": "assistant_principal",
+      "role_label": "Assistant Principal",
+      "source_name": "Chicago Public Schools job posting (Taleo) — 'Salary Range: $127,629.00 to $156,815.00' as stated on CPS Assistant Principal postings, SY 2026-27",
+      "source_note": "The range appears identically on CPS Assistant Principal postings across the board (e.g. Job P177230, P177727, P174083); this is CPS's own published range for the role, not a third-party estimate.",
+      "source_url": "https://www.careerbuilder.com/job-details/anticipated-assistant-principal-chicago-il--60666f04-0be6-47d0-a63e-13cc91863985"
+    },
+    {
+      "data_year": "2026-2027",
+      "district": "Chicago Public Schools",
+      "max": 111000,
+      "min": 78700,
+      "period": "year",
+      "role_key": "instructional_support_leader",
+      "role_label": "Instructional Support Leader",
+      "source_name": "Chicago Public Schools job posting (Taleo) — 'Salary Range: $78,700.00 to $111,000.00', Job 260002TU (Instructional Support Leader, Network 4), posted Dec 3, 2026",
+      "source_note": "The Dec 3, 2026 Network 4 posting in the sweep states this range; it is identical on every CPS Instructional Support Leader posting. CPS Non-Union Job Grade A07.",
+      "source_url": "https://aylagov.com/jobs/instructional-support-leader-network-4-chicago-public-schools-il/cab170df-e411-465a-b326-b9829816e4a1"
+    },
+    {
+      "data_year": "2026-2027",
+      "district": "Chicago Public Schools",
+      "max": 136000,
+      "min": 105000,
+      "period": "year",
+      "role_key": "director_case_coordination",
+      "role_label": "Director, Case Coordination & Support",
+      "source_name": "Chicago Public Schools job posting (Taleo) — 'Estimated Annual Salary Range: 105,000.00 - 136,000.00', Job 2600007P, posted Feb 13, 2026",
+      "source_note": "CPS Non-Union Job Grade S10. The range is the posting's own estimated annual range.",
+      "source_url": "https://www.careerbuilder.com/job-details/director-case-coordination-support-chicago-il--282ecac5-9f29-44f0-8a6c-cc22eb8c89fc"
+    }
+  ]
+}
