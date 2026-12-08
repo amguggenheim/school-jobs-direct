@@ -254,9 +254,11 @@ def build_json(target: list[dict], other: list[dict], meta: RunMeta, profile: st
             for r in (meta.out_of_area_jobs or [])
         ],
         "districts": district_status,
-        # Every posting classify_role dropped (in-scope districts, before the
-        # location check), with its reason. The audit trail for "did it miss
-        # something?" — never trimmed.
+        # Every posting dropped, with its reason. The audit trail for "did it
+        # miss something?" — never trimmed. That is the classify_role drops
+        # (in-scope districts, before the location check) plus the
+        # target-profile exclusions: principal / superintendent / chief /
+        # executive roles the user ruled not wanted ("not wanted: ...").
         "dropped": [
             {"district": str(r.get("district", "")), "title": str(r.get("title", "")),
              "url": str(r.get("url", "")), "reason": str(r.get("reason", ""))}

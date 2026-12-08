@@ -468,3 +468,68 @@ def test_unwanted_leadership_reasons_cover_real_verdicts():
         assert why.split(" [")[0] in UNWANTED_LEADERSHIP_REASONS, (title, why)
     # Assistant principals are untouched.
     assert target_decision("Assistant Principal", resolve_verdict("Assistant Principal"))[0]
+
+
+# Kept-count accounting (Dec 7, 2026: the run reported total_kept_in_scope
+# 118 while target + other + out-of-area summed to 119). Root cause: 22
+# not-wanted postings were counted in total_kept AND in dropped — the
+# exclusion ran after total_kept was frozen. They are now excluded before
+# kept is counted, so the parts add up: kept = target + other, and
+# scraped = dropped + out-of-area + other + target, with no posting in
+# two buckets at once.
+def test_kept_count_reconciles_with_lists(monkeypatch, tmp_path):
+    districts = [
+        {"name": "Denver Test SD", "region": "Denver Metro",
+         "url": "https://y.test", "scraper": "generic_html"},
+        {"name": "Chicago Public Schools", "region": "Chicago Suburbs",
+         "url": "https://x.test", "scraper": "taleo",
+         "location_scope": {
+             "include_prefixes": ["North/Northwest Side"],
+             "district_level_prefixes": ["Central"],
+             "exclude_prefixes": ["West Side", "South Side"],
+             "ambiguous_prefixes": ["Multiple Locations"],
+         }},
+    ]
+    jobs = [
+        {"district": "Denver Test SD", "title": "Assistant Principal",
+         "url": "https://y.test/1", "location": ""},
+        {"district": "Denver Test SD", "title": "Director of Curriculum and Instruction",
+         "url": "https://y.test/2", "location": ""},
+        {"district": "Denver Test SD", "title": "Principal",
+         "url": "https://y.test/3", "location": ""},
+        {"district": "Denver Test SD", "title": "5th Grade Teacher",
+         "url": "https://y.test/4", "location": ""},
+        {"district": "Chicago Public Schools", "title": "Assistant Principal",
+         "url": "https://x.test/5", "location": "West Side-1234 W St (Some School)"},
+    ]
+    monkeypatch.setattr(run_mod.sweep_config, "load_districts", lambda *a, **k: districts)
+    monkeypatch.setattr(run_mod.sweep_config, "load_scraping_settings", lambda: {})
+    monkeypatch.setattr(run_mod, "sweep", lambda *a, **k: SweepResult(
+        jobs=[dict(j) for j in jobs], districts_attempted=2, districts_ok=2))
+    out = tmp_path / "out.json"
+    code = run_mod.main(["--report", "--no-jitter", "--state", str(tmp_path / "seen.json"),
+                         "--json", str(out)])
+    assert code == 0
+    data = json.loads(out.read_text())
+    run = data["run"]
+    assert run["total_scraped"] == 5
+    assert len(data["target_matches"]) == 1
+    assert len(data["other_leadership"]) == 1
+    assert data["out_of_area_total"] == 1
+    # kept-in-scope is exactly the two shown lists: the not-wanted principal
+    # is in dropped, not in kept.
+    assert run["total_kept_in_scope"] == 2
+    assert run["total_kept_in_scope"] == len(data["target_matches"]) + len(data["other_leadership"])
+    assert run["total_new"] == 2
+    reasons = [r["reason"] for r in data["dropped"]]
+    assert reasons.count("not wanted: principal (not assistant/associate)") == 1
+    assert len(data["dropped"]) == 2
+    # The funnel closes, and no posting sits in two buckets at once.
+    assert (len(data["dropped"]) + data["out_of_area_total"]
+            + len(data["other_leadership"]) + len(data["target_matches"])) == 5
+    keys = ([r["url"] for r in data["target_matches"]]
+            + [r["url"] for r in data["other_leadership"]]
+            + [r["url"] for r in data["out_of_area_jobs"]]
+            + [r["url"] for r in data["dropped"]])
+    assert len(keys) == len(set(keys)) == 5
+    assert any("set aside as not-wanted leadership" in n for n in run["notes"])

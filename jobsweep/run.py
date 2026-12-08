@@ -529,6 +529,8 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
     kept = []
     verdict_of: dict[int, dict] = {}      # id(job) -> classify verdict
     scope_of: dict[int, str] = {}         # id(job) -> "in" | "unknown"
+    profile_of: dict[int, tuple] = {}     # id(job) -> (is_target, reason, family)
+    not_wanted_count = 0
     scope_by_district = {
         str(d.get("name", "")).strip().casefold(): d.get("location_scope")
         for d in districts
@@ -578,6 +580,33 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
                 continue
             if status == SCOPE_UNKNOWN:
                 meta.area_unknown_count += 1
+            # User decision 2026-12-06: principal / superintendent / chief /
+            # executive roles are not wanted even as a safety net. They are
+            # excluded here, before kept is counted, so total_kept never
+            # counts a posting that also sits in the dropped audit: the Dec 7
+            # run counted 22 of them twice (118 kept, 96 shown). They still
+            # go to the dropped audit (searchable on the page), not Other
+            # leadership. The target decision is made once here and reused
+            # below, so no posting is classified twice.
+            if args.profile == "target":
+                district_key = str(district).strip().casefold()
+                match, why, family = target_decision_with_family(
+                    title, verdict, parse_location(location)[1],
+                    location=location,
+                    district_level_location=is_district_level_area(
+                        scope_by_district.get(district_key), location),
+                    elementary_means_k8=k8_by_district.get(district_key, False),
+                )
+                if not match and str(why).split(" [")[0] in UNWANTED_LEADERSHIP_REASONS:
+                    meta.filtered_out.append({
+                        "title": title, "district": str(district),
+                        "url": str((job.get("url", "") if isinstance(job, dict)
+                                    else getattr(job, "url", "")) or ""),
+                        "reason": f"not wanted: {why.split(' [')[0]}",
+                    })
+                    not_wanted_count += 1
+                    continue
+                profile_of[id(job)] = (match, why, family)
             kept.append(job)
             verdict_of[id(job)] = verdict
             scope_of[id(job)] = status
@@ -602,6 +631,13 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
         meta.notes.append(
             f"{meta.area_unknown_count} kept posting(s) had no parseable area "
             "(empty or ambiguous location) and are shown flagged 'unknown'."
+        )
+    if not_wanted_count:
+        meta.notes.append(
+            f"{not_wanted_count} leadership posting(s) matched the admin filter "
+            "but were set aside as not-wanted leadership (principal / "
+            "superintendent / chief / executive) and moved to the dropped "
+            "audit instead of the list."
         )
     meta.total_kept = len(kept)
     logger.info(
@@ -696,27 +732,23 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
         district_key = str(_text_of(job, "district")).strip().casefold()
         k8_flag = k8_by_district.get(district_key, False)
         if args.profile == "target":
-            match, why, family = target_decision_with_family(
-                _text_of(job, "title"), verdict, parse_location(_text_of(job, "location"))[1],
-                location=_text_of(job, "location"),
-                district_level_location=is_district_level_area(scope_by_district.get(district_key), _text_of(job, "location")),
-                elementary_means_k8=k8_flag,
-            )
+            # Decided once in the first loop above (which also excluded the
+            # not-wanted roles before kept was counted); the recompute here
+            # is only a backstop for a job that somehow missed that pass.
+            if id(job) in profile_of:
+                match, why, family = profile_of[id(job)]
+            else:
+                match, why, family = target_decision_with_family(
+                    _text_of(job, "title"), verdict, parse_location(_text_of(job, "location"))[1],
+                    location=_text_of(job, "location"),
+                    district_level_location=is_district_level_area(scope_by_district.get(district_key), _text_of(job, "location")),
+                    elementary_means_k8=k8_flag,
+                )
         else:
             match, why, family = None, "", None
         rec = make_record(job, verdict, scope_of.get(id(job), "in"), match, why, meta, family=family)
         rec["grade_level"], rec["grade_note"] = grade_level_detail(rec["title"], rec["school"] or "", k8_flag)
         rec["region"] = region_of.get(rec["district"].casefold(), "")
-        # User decision 2026-12-06: principal / superintendent / chief /
-        # executive roles are not wanted even as a safety net. They go to the
-        # dropped audit (still searchable on the page), not Other leadership.
-        if (args.profile == "target" and not match
-                and str(why).split(" [")[0] in UNWANTED_LEADERSHIP_REASONS):
-            meta.filtered_out.append({
-                "title": rec["title"], "district": rec["district"],
-                "url": rec.get("url", ""), "reason": f"not wanted: {why.split(' [')[0]}",
-            })
-            continue
         (target_recs if match else other_recs).append(rec)
     if args.profile == "broad":
         # Without the profile nothing is "other"; everything kept is plain output.
