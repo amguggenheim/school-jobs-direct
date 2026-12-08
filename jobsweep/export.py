@@ -14,7 +14,7 @@ from typing import Any
 
 from .families import family_index, family_label
 from .job_fields import _field_of, _text_of
-from .salary_lookup import display_marker_for_basis
+from .salary_lookup import display_marker_for_basis, format_money_range
 from .render import (
     RunMeta,
     _format_run_time,
@@ -42,23 +42,12 @@ def _resolved_display(salary_min: float | None, salary_max: float | None,
                       salary_period: str | None) -> str:
     """``$99,687–$146,454`` / ``$21.86–$32.12/hr`` for a resolved range.
 
-    Same convention as render.format_salary: annual ranges carry no
-    suffix, hourly/daily ranges keep their unit — an hourly figure is
-    never annualised.
+    The range itself is formatted once, in
+    ``salary_lookup.format_money_range`` — same convention as
+    render.format_salary: annual ranges carry no suffix, hourly/daily
+    ranges keep their unit, an hourly figure is never annualised.
     """
-    unit = {"hour": "/hr", "day": "/day"}.get(str(salary_period or "").casefold(), "")
-    decimals = 2 if unit else 0
-
-    def money(value: float) -> str:
-        return f"${value:,.{decimals}f}"
-
-    if salary_min is not None and salary_max is not None:
-        if abs(salary_max - salary_min) < 0.005:
-            return f"{money(salary_min)}{unit}"
-        low, high = (salary_min, salary_max) if salary_max >= salary_min else (salary_max, salary_min)
-        return f"{money(low)}–{money(high)}{unit}"
-    single = salary_min if salary_min is not None else salary_max
-    return f"{money(single)}{unit}" if single is not None else ""
+    return format_money_range(salary_min, salary_max, salary_period)
 
 
 def make_record(job: Any, verdict: dict, scope_status: str, target_match: bool | None,

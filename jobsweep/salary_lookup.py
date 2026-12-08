@@ -191,6 +191,39 @@ def display_marker_for_basis(basis: str | None) -> str:
     """The ``· ...`` marker for a resolved figure's basis, or ``""``."""
     return BASIS_MARKERS.get(str(basis or ""), "")
 
+
+def format_money_range(low: float | None, high: float | None,
+                       period: str | None = "", basis: str | None = None) -> str:
+    """The bare salary-range string: ``$95,000–$112,000`` / ``$42.50/hr`` / ``avg $131,785``.
+
+    The one money-range formatter for the sweep: ``render.format_salary``,
+    ``export._resolved_display`` and ``Resolution.display`` all call this
+    and add only their own wrapping (parentheses, basis marker). Annual
+    ranges carry no suffix; hourly and daily ranges keep their unit with
+    cents — an hourly figure is never annualised. A district average
+    (``basis == "public-average"``) renders as a single ``avg $X`` figure,
+    never as a range. A reversed range is a source-data error, not a
+    reason to hide the figures, so the ends are swapped into order;
+    equal ends render as a single figure. Returns ``""`` when there is
+    no number.
+    """
+    if basis == BASIS_PUBLIC_AVERAGE:
+        value = low if low is not None else high
+        return f"avg ${value:,.0f}" if value is not None else ""
+    unit = {"hour": "/hr", "day": "/day"}.get(str(period or "").casefold(), "")
+    decimals = 2 if unit else 0
+
+    def money(amount: float) -> str:
+        return f"${amount:,.{decimals}f}"
+
+    if low is not None and high is not None:
+        if abs(high - low) < 0.005:
+            return f"{money(low)}{unit}"
+        first, second = (low, high) if high >= low else (high, low)
+        return f"{money(first)}–{money(second)}{unit}"
+    single = low if low is not None else high
+    return f"{money(single)}{unit}" if single is not None else ""
+
 #: The grade families that indicate a leadership-level role. An admin grade
 #: means the district pays the role on its administrator schedule.
 ADMIN_GRADE_PREFIXES = ("ADMIN", "ATP", "APT", "ADM-")
@@ -342,8 +375,34 @@ def grade_signal_for(job: Any) -> str:
 DEFAULT_CACHE_PATH = Path(__file__).resolve().parent.parent / "data" / "salary_schedules.json"
 
 
+def _district_key(district: str) -> str:
+    """Normalised district name for exact matching.
+
+    Whitespace/case normalisation only — this is still an exact match on
+    the district, never a fuzzy one: two different districts never share
+    a key. The ``split()`` also collapses internal whitespace, so a name
+    typed with a double space keys the same as the clean spelling.
+    """
+    return " ".join(str(district or "").split()).casefold()
+
+
 def _cache_key(district: str, grade: str) -> tuple[str, str]:
-    return (str(district or "").strip().casefold(), _lookup_grade(grade))
+    return (_district_key(district), _lookup_grade(grade))
+
+
+def _load_cache_json(path: str | Path | None, default_path: Path,
+                     label: str) -> dict | None:
+    """Read a salary-cache JSON file; ``None`` when missing or unreadable.
+
+    A missing or unreadable cache yields an empty cache rather than
+    failing a run — resolution silently does nothing.
+    """
+    target = Path(path) if path is not None else default_path
+    try:
+        return json.loads(target.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.warning("%s cache unreadable (%s): %r", label, target, exc)
+        return None
 
 
 def _lookup_grade(grade: str) -> str:
@@ -383,11 +442,8 @@ class SalaryCache:
         """Load the cache file. A missing or unreadable file yields an empty
         cache (resolution silently does nothing) rather than failing a run.
         """
-        target = Path(path) if path is not None else DEFAULT_CACHE_PATH
-        try:
-            data = json.loads(target.read_text(encoding="utf-8"))
-        except Exception as exc:
-            logger.warning("Salary schedule cache unreadable (%s): %r", target, exc)
+        data = _load_cache_json(path, DEFAULT_CACHE_PATH, "Salary schedule")
+        if data is None:
             return cls()
         entries: dict[tuple[str, str], dict] = {}
         for row in data.get("schedules", []) or []:
@@ -453,19 +509,8 @@ class Resolution:
         display must not let it be read as the role's pay band.
         """
         if self.basis == BASIS_PUBLIC_AVERAGE and self.average is not None:
-            return f"avg ${self.average:,.0f}"
-        if self.min is None and self.max is None:
-            return ""
-        unit = {"hour": "/hr", "day": "/day"}.get(self.period, "")
-        decimals = 2 if self.period in ("hour", "day") else 0
-        def money(value: float) -> str:
-            return f"${value:,.{decimals}f}"
-        if self.min is not None and self.max is not None:
-            if abs(self.max - self.min) < 0.005:
-                return f"{money(self.min)}{unit}"
-            return f"{money(self.min)}–{money(self.max)}{unit}"
-        single = self.min if self.min is not None else self.max
-        return f"{money(single)}{unit}"  # type: ignore[arg-type]
+            return format_money_range(self.average, None, self.period, self.basis)
+        return format_money_range(self.min, self.max, self.period, self.basis)
 
 
 def resolve(district: str, grade: str | None, cache: SalaryCache) -> Resolution | None:
@@ -497,16 +542,6 @@ def resolve(district: str, grade: str | None, cache: SalaryCache) -> Resolution 
 DEFAULT_PUBLIC_CACHE_PATH = (
     Path(__file__).resolve().parent.parent / "data" / "illinois_public_salaries.json"
 )
-
-
-def _district_key(district: str) -> str:
-    """Normalised district name for exact matching.
-
-    Whitespace/case normalisation only — this is still an exact match on
-    the district, never a fuzzy one: two different districts never share
-    a key.
-    """
-    return " ".join(str(district or "").split()).casefold()
 
 
 # Role keys with a verified same-district published range in the cache.
@@ -596,11 +631,8 @@ class PublicSalaryCache:
         """Load the public-salary cache. A missing or unreadable file
         yields an empty cache (public resolution silently does nothing)
         rather than failing a run."""
-        target = Path(path) if path is not None else DEFAULT_PUBLIC_CACHE_PATH
-        try:
-            data = json.loads(target.read_text(encoding="utf-8"))
-        except Exception as exc:
-            logger.warning("Illinois public-salary cache unreadable (%s): %r", target, exc)
+        data = _load_cache_json(path, DEFAULT_PUBLIC_CACHE_PATH, "Illinois public-salary")
+        if data is None:
             return cls()
         role_ranges: dict[tuple[str, str], dict] = {}
         for row in data.get("role_ranges", []) or []:

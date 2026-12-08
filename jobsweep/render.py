@@ -51,7 +51,7 @@ from .filters import (
     is_unsure,
 )
 from .job_fields import _field_of, _text_of
-from .salary_lookup import display_marker_for_basis
+from .salary_lookup import display_marker_for_basis, format_money_range
 from .state import SeenStore
 
 logger = logging.getLogger(__name__)
@@ -252,11 +252,6 @@ def _as_number(raw: Any) -> float | None:
     return value
 
 
-def _money(value: float, decimals: int) -> str:
-    """``95000`` → ``$95,000``; ``42.5`` with 2 decimals → ``$42.50``."""
-    return f"${value:,.{decimals}f}"
-
-
 def _clean_salary_text(raw: str) -> str:
     """Collapse whitespace, unescape entities, truncate to the display cap."""
     text = html.unescape(str(raw))
@@ -271,10 +266,10 @@ def _clean_salary_text(raw: str) -> str:
 def format_salary(job: Any) -> str:
     """Return the parenthesised salary display string, or ``""`` if unknown.
 
-    Salary display is formatted here and in sibling places that share the
-    convention (``export._resolved_display``,
-    ``salary_lookup.Resolution.display``); keep them in step when this
-    changes. Resolution order:
+    The range itself is formatted once, in
+    ``salary_lookup.format_money_range``; this keeps only the job-record
+    work — the ``salary_raw`` text fallback and the ``· schedule`` marker
+    logic. Resolution order:
 
     1. ``salary_min`` / ``salary_max`` when either is a usable positive number
     2. ``salary_raw`` when it is a non-empty string
@@ -322,17 +317,17 @@ def format_salary(job: Any) -> str:
         # hourly rate rendered as "($42)", losing both the unit and the cents.
         period = str(_field_of(job, "salary_period", "") or "").casefold()
         if period in ("hour", "hourly", "hr"):
-            unit, decimals = "/hr", 2
+            unit = "/hr"
         elif period in ("day", "daily"):
-            unit, decimals = "/day", 2
+            unit = "/day"
         elif period in ("year", "yearly", "annual", "annually"):
-            unit, decimals = "", 0
+            unit = ""
         elif any(marker in lowered for marker in _HOURLY_MARKERS):
-            unit, decimals = "/hr", 2
+            unit = "/hr"
         elif any(marker in lowered for marker in _DAILY_MARKERS):
-            unit, decimals = "/day", 2
+            unit = "/day"
         else:
-            unit, decimals = "", 0
+            unit = ""
 
         low = _as_number(_field_of(job, "salary_min", None))
         high = _as_number(_field_of(job, "salary_max", None))
@@ -343,26 +338,22 @@ def format_salary(job: Any) -> str:
         basis = str(_field_of(job, "salary_basis", "") or "").strip()
         resolved = bool(str(_field_of(job, "salary_source", "") or "").strip()) and not raw_text.strip()
         if basis == "public-average" and low is not None:
-            return f"(avg {_money(low, 0)} · district avg)"
+            return f"({format_money_range(low, None, period, basis)} · district avg)"
         marker = display_marker_for_basis(basis) if resolved else ""
         if resolved and not marker:
             # Records written before the basis field existed carry a source
             # but no basis; those were schedule lookups.
             marker = " · schedule"
 
+        # The unit was settled above from the posting's period or its raw
+        # text; hand the helper the canonical period for that unit.
+        range_period = "hour" if unit == "/hr" else "day" if unit == "/day" else ""
         if low is not None and high is not None:
-            # A reversed range is a source-data error, not a reason to hide the
-            # figures; present the ends in order.
-            if high < low:
-                low, high = high, low
-            if abs(high - low) < 0.005:
-                return f"({_money(low, decimals)}{unit}{marker})"
-            # En dash between the ends, per the display spec.
-            return f"({_money(low, decimals)}–{_money(high, decimals)}{unit}{marker})"
+            return f"({format_money_range(low, high, range_period)}{marker})"
 
         single = low if low is not None else high
         if single is not None:
-            return f"({_money(single, decimals)}{unit}{marker})"
+            return f"({format_money_range(single, None, range_period)}{marker})"
 
         cleaned = _clean_salary_text(raw_text) if raw_text.strip() else ""
         if cleaned:
