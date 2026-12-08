@@ -50,15 +50,22 @@ from .families import (
     FAMILY_TOSA_ADMIN,
     TARGET_FAMILIES,
 )
+from .grade_level import (
+    CPS_ELEMENTARY_NOTE,
+    GRADE_ELEMENTARY,
+    GRADE_SECONDARY,
+    GRADE_UNKNOWN,
+    grade_level_detail,
+)
 from .filters import (
     BUCKET_CURRICULUM_INSTRUCTION,
     BUCKET_EXECUTIVE,
     BUCKET_SCHOOL_ADMIN,
-    _ap_dash_rank,
+    ap_dash_rank,
     _chair_family_hit,
-    _contains,
-    _first_match,
-    _out_of_discipline,
+    contains,
+    first_match,
+    out_of_discipline,
     classify_role,
     normalize_title,
 )
@@ -74,9 +81,6 @@ from .vocabulary import (
     _DISTRICT_PLACE_WORDS,
     _DISTRICT_ROLE_NOUNS,
     _DISTRICT_TITLE_WORDS,
-    _GRADE_ELEMENTARY,
-    _GRADE_SECONDARY,
-    _ORDINAL_WORDS,
     _OTHER_LEADERSHIP_PHRASES,
     _OUT_OF_SCOPE_DOMAINS,
     _RESCUABLE_REASON_MARKERS,
@@ -102,14 +106,9 @@ from .vocabulary import (
     NON_LEADERSHIP_DROP_MARKERS,
 )
 
-GRADE_ELEMENTARY = "elementary"
-GRADE_SECONDARY = "secondary"
-GRADE_UNKNOWN = "unknown"
-
 REASON_CLASSROOM_LITERACY = "classroom literacy role"
 REASON_SCHOOL_LEVEL_EL_EQUITY = "school-level EL/equity role"
 REASON_SCHOOL_LEVEL_ENGLISH = "school-level English/ELA role"
-CPS_ELEMENTARY_NOTE = "CPS elementary, usually K-8"
 
 _REQ_RE = re.compile(_BILINGUAL_REQUIREMENT_RE)
 # "El Sol Academy": a Spanish article in a school name, not "English learner".
@@ -148,7 +147,7 @@ def _has_rank_ap(title: object, padded: str) -> str | None:
     word ANYWHERE vetoes it; a subject word vetoes it only directly after "AP"
     ("AP English") and not after a dash ("AP - Language Academy").
     """
-    hit = _first_match(padded, _TARGET_AP_PHRASES)
+    hit = first_match(padded, _TARGET_AP_PHRASES)
     if hit:
         return hit
     tokens = _tokens(padded)
@@ -158,7 +157,7 @@ def _has_rank_ap(title: object, padded: str) -> str | None:
         return None
     index = tokens.index("ap")
     following = tokens[index + 1] if index + 1 < len(tokens) else ""
-    if following in _AP_SUBJECT_WORDS and not _ap_dash_rank(title):
+    if following in _AP_SUBJECT_WORDS and not ap_dash_rank(title):
         return None
     return "ap"
 
@@ -169,12 +168,12 @@ def is_support_role(title_or_padded: object) -> bool:
     for rank in _TARGET_RANK_BEFORE_ASSISTANT:
         stripped = stripped.replace(f" {rank} ", " ")
     stripped = _ASSISTANT_RANK_RE.sub(" ", stripped)
-    return any(_contains(stripped, noun) for noun in _TARGET_SUPPORT_NOUNS)
+    return any(contains(stripped, noun) for noun in _TARGET_SUPPORT_NOUNS)
 
 
 def _dean_hit(padded: str) -> bool:
     """A dean rank: not the dean's staff, not "Dean's List", not a person named Dean."""
-    if not _first_match(padded, _TARGET_DEAN_WORDS) or _first_match(padded, _TARGET_DEAN_NOT):
+    if not first_match(padded, _TARGET_DEAN_WORDS) or first_match(padded, _TARGET_DEAN_NOT):
         return False
     if is_support_role(padded):
         return False
@@ -200,17 +199,17 @@ def _family_text(padded: str) -> str:
 
 
 def _equity_hit(fam: str) -> str | None:
-    hit = _first_match(fam, _TARGET_EQUITY_WORDS)
+    hit = first_match(fam, _TARGET_EQUITY_WORDS)
     if hit:
         return hit
-    if _contains(fam, "inclusion") and _first_match(fam, _TARGET_INCLUSION_COMPANIONS):
+    if contains(fam, "inclusion") and first_match(fam, _TARGET_INCLUSION_COMPANIONS):
         return "inclusion"
     return None
 
 
 def _learner_any(fam: str) -> str | None:
     """Any English-learner word (bare 'bilingual' included): safety net / coaches."""
-    return _first_match(fam, _TARGET_LEARNER_WORDS)
+    return first_match(fam, _TARGET_LEARNER_WORDS)
 
 
 def _learner_strict(fam: str) -> str | None:
@@ -242,7 +241,7 @@ def _learner_strict(fam: str) -> str | None:
                             continue
                     return "bilingual"
             continue
-        if _contains(fam, word):
+        if contains(fam, word):
             return word
     return None
 
@@ -268,11 +267,11 @@ def _chair_hit(fam: str, padded: str) -> str | None:
 
 def _coach_hit(fam: str) -> str | None:
     """Instructional-coach family, any word order."""
-    if _contains(fam, "coach") or _contains(fam, "coaches"):
-        modifier = _first_match(fam, _TARGET_COACH_MODIFIERS)
+    if contains(fam, "coach") or contains(fam, "coaches"):
+        modifier = first_match(fam, _TARGET_COACH_MODIFIERS)
         if modifier:
             return f"{modifier} coach"
-    return _first_match(fam, _TARGET_COACH_PHRASES)
+    return first_match(fam, _TARGET_COACH_PHRASES)
 
 
 def _ci_english_hit(padded: str, fam: str) -> str | None:
@@ -283,15 +282,15 @@ def _ci_english_hit(padded: str, fam: str) -> str | None:
     and superintendent never match, whatever else the title says.
     """
     entry = TARGET_FAMILIES[FAMILY_ENGLISH_CI]
-    if _first_match(padded, entry["excluded_phrases"]):
+    if first_match(padded, entry["excluded_phrases"]):
         return None
-    domain = _first_match(fam, entry["domain_words"])
+    domain = first_match(fam, entry["domain_words"])
     if not domain:
         return None
-    ci_word = _first_match(padded, entry["ci_words"])
+    ci_word = first_match(padded, entry["ci_words"])
     if not ci_word:
         return None
-    rank = _first_match(padded, entry["rank_words"])
+    rank = first_match(padded, entry["rank_words"])
     if not rank:
         return None
     return f"{rank} of {domain} ({ci_word})"
@@ -319,7 +318,7 @@ def _el_hit(padded: str, fam: str) -> str | None:
     domain = _learner_strict(fam)
     if not domain:
         return None
-    rank = _first_match(padded, entry["rank_words"])
+    rank = first_match(padded, entry["rank_words"])
     if not rank:
         return None
     return f"{rank} of {domain}"
@@ -336,10 +335,10 @@ def _tosa_admin_hit(padded: str, verdict: dict | None = None) -> str | None:
     Administrative" has one, "TOSA - Instructional Coach" does not.
     """
     entry = TARGET_FAMILIES[FAMILY_TOSA_ADMIN]
-    assignment = _first_match(padded, entry["phrases"])
+    assignment = first_match(padded, entry["phrases"])
     if not assignment:
         return None
-    marker = _first_match(padded, entry["admin_markers"])
+    marker = first_match(padded, entry["admin_markers"])
     if not marker:
         return None
     return f"{assignment} + {marker}"
@@ -349,9 +348,9 @@ def _non_instructional_domain(fam: str) -> str | None:
     """An out-of-scope domain (finance, communications, grants...) beside a
     family word, with no curriculum/instruction word to say it is academic."""
     blanked = fam.replace(" communication arts ", " english ")
-    if any(_contains(blanked, w) for w in _C_AND_I_WORDS):
+    if any(contains(blanked, w) for w in _C_AND_I_WORDS):
         return None
-    return _first_match(blanked, _OUT_OF_SCOPE_DOMAINS)
+    return first_match(blanked, _OUT_OF_SCOPE_DOMAINS)
 
 
 def family_words(title: object) -> list[str]:
@@ -368,7 +367,7 @@ def family_words(title: object) -> list[str]:
     if coach:
         found.append(coach)
     for words in (_TARGET_LITERACY_WORDS, _TARGET_ENGLISH_WORDS, _TARGET_LEARNER_WORDS):
-        hit = _first_match(fam, words)
+        hit = first_match(fam, words)
         if hit:
             found.append(hit)
     eq = _equity_hit(fam)
@@ -383,94 +382,6 @@ def family_words(title: object) -> list[str]:
     if _tosa_admin_hit(padded):
         found.append("tosa admin")
     return found
-
-
-# ---------------------------------------------------------------------------
-# Grade level
-# ---------------------------------------------------------------------------
-
-_LOW_ALPHA = r"prek|pre k|pk|tk|ece|ec|kindergarten|k|p"
-_RANGE_RE = re.compile(
-    rf"(?<![a-z0-9])({_LOW_ALPHA}|\d{{1,2}})(?:st|nd|rd|th)?(?: (?:to|thru|through))? "
-    rf"(\d{{1,2}})(?:st|nd|rd|th)?(?: grades?)?(?![a-z0-9])"
-)
-_SINGLE_GRADE_RES = (
-    re.compile(r"(?<![a-z0-9])grades? (\d{1,2})(?![a-z0-9])"),
-    re.compile(r"(?<![a-z0-9])(\d{1,2})(?:st|nd|rd|th) grades?(?![a-z0-9])"),
-    re.compile(rf"(?<![a-z0-9])({'|'.join(_ORDINAL_WORDS)}) grades?(?![a-z0-9])"),
-)
-
-
-def _range_grade(low: str, high: int) -> str | None:
-    """Numeric rule: upper >= 7 secondary; <= 5 elementary; 6 -> elementary only
-    when the range starts at K or below (K-6)."""
-    if high > 12 or high < 1:
-        return None
-    if low.isdigit():
-        low_n = int(low)
-        if low_n > high or low_n < 1:
-            return None
-    else:
-        low_n = 0
-    if high >= 7:
-        return GRADE_SECONDARY
-    if high <= 5:
-        return GRADE_ELEMENTARY
-    return GRADE_ELEMENTARY if low_n == 0 else GRADE_SECONDARY
-
-
-def _segment_grade(padded: str) -> tuple[str, set[str]]:
-    """(grade, elementary keywords hit) for ONE text segment (title or school).
-
-    Range beats keyword; within keywords a secondary marker wins ("Elementary
-    and Middle School" is eligible).
-    """
-    grades = [g for g in (
-        _range_grade(m.group(1), int(m.group(2))) for m in _RANGE_RE.finditer(padded)
-    ) if g]
-    if grades:
-        return (GRADE_SECONDARY if GRADE_SECONDARY in grades else GRADE_ELEMENTARY), set()
-
-    singles: list[str] = []
-    for regex in _SINGLE_GRADE_RES:
-        for match in regex.finditer(padded):
-            word = match.group(1)
-            number = _ORDINAL_WORDS.get(word) if not word.isdigit() else int(word)
-            if number:
-                singles.append(GRADE_SECONDARY if number >= 6 else GRADE_ELEMENTARY)
-    if singles:
-        return (GRADE_SECONDARY if GRADE_SECONDARY in singles else GRADE_ELEMENTARY), set()
-
-    scrubbed = padded.replace(" post secondary ", " ").replace(" postsecondary ", " ")
-    if _first_match(scrubbed, _GRADE_SECONDARY):
-        return GRADE_SECONDARY, set()
-    elementary = {w for w in _GRADE_ELEMENTARY if _contains(scrubbed, w)}
-    tokens = _tokens(scrubbed)
-    if tokens and tokens[-1] == "es":
-        elementary.add("es")
-    if elementary:
-        return GRADE_ELEMENTARY, elementary
-    return GRADE_UNKNOWN, set()
-
-
-def grade_level_detail(title: object, school: object = "", elementary_means_k8: bool = False) -> tuple[str, str]:
-    """``(grade, note)``: 'secondary' (incl. K-8, K-12, 6-12), 'elementary' or 'unknown'.
-
-    Title and school are read separately and the title wins. A string containing
-    "district" is never treated as a school name. With ``elementary_means_k8``
-    (CPS), a school NAMED "Elementary" is grade unknown with a note, because
-    those schools are usually K-8; title-level elementary still demotes.
-    """
-    grade, _ = _segment_grade(_norm(title))
-    if grade != GRADE_UNKNOWN:
-        return grade, ""
-    school_padded = _norm(school)
-    if not school_padded.strip() or _contains(school_padded, "district"):
-        return GRADE_UNKNOWN, ""
-    grade, elementary_words = _segment_grade(school_padded)
-    if grade == GRADE_ELEMENTARY and elementary_means_k8 and elementary_words <= {"elementary"}:
-        return GRADE_UNKNOWN, CPS_ELEMENTARY_NOTE
-    return grade, ""
 
 
 # ---------------------------------------------------------------------------
@@ -515,7 +426,7 @@ def rescue_rejected(title: object, verdict: dict) -> dict | None:
         support = is_support_role(padded)
 
         def rescued(why: str, other_reason: str | None = None) -> dict:
-            leader = _first_match(padded, _TARGET_CHAIR_PHRASES + ("coach", "specialist", "dean", "principal"))
+            leader = first_match(padded, _TARGET_CHAIR_PHRASES + ("coach", "specialist", "dean", "principal"))
             out = {
                 "keep": True,
                 "bucket": BUCKET_CURRICULUM_INSTRUCTION if leader else "unclassified",
@@ -530,12 +441,12 @@ def rescue_rejected(title: object, verdict: dict) -> dict | None:
 
         # Grade-level / team-lead stipends stay dropped, unless an English-type
         # subject makes it a department lead ("ELA Team Lead").
-        if _first_match(padded, _STIPEND_PHRASES) and not _chair_hit(fam, padded):
+        if first_match(padded, _STIPEND_PHRASES) and not _chair_hit(fam, padded):
             return None
 
         # User decision c: culture & climate, discipline / student-support
         # leaders and admin-adjacent coordinators are Other, never dropped.
-        other = next((label for phrase, label in _OTHER_LEADERSHIP_PHRASES if _contains(padded, phrase)), None)
+        other = next((label for phrase, label in _OTHER_LEADERSHIP_PHRASES if contains(padded, phrase)), None)
         # A bare "interventionist" is Other only when no target-family word is
         # present; "Literacy Interventionist" keeps flowing to the target path.
         if other and other.startswith("interventionist") and words:
@@ -547,39 +458,39 @@ def rescue_rejected(title: object, verdict: dict) -> dict | None:
             # "Specialist, ELA Teacher Qualification" (DPS central office): the
             # word "teacher" names the subject of the job, not the job.
             # "Reading Teacher/Specialist" stays a classroom literacy role.
-            if words and not support and not _first_match(
-                    padded, ("teacher specialist", "specialist teacher")) and _first_match(
+            if words and not support and not first_match(
+                    padded, ("teacher specialist", "specialist teacher")) and first_match(
                     padded, ("specialist", "coordinator", "manager", "director", "supervisor")):
                 return rescued(f"program role naming '{words[0]}'")
-            teacherish = _contains(padded, "teacher") or _contains(padded, "teachers")
+            teacherish = contains(padded, "teacher") or contains(padded, "teachers")
             if teacherish and not support:
                 # Department lead of an English-type subject: "Lead Teacher, English".
                 if _chair_hit(fam, padded):
                     return rescued("English/ELA/literacy department lead (lead teacher)")
                 # User decision a: classroom reading / literacy teachers are Other.
-                if _first_match(fam, _CLASSROOM_LITERACY_WORDS):
+                if first_match(fam, _CLASSROOM_LITERACY_WORDS):
                     return rescued("classroom literacy teacher", REASON_CLASSROOM_LITERACY)
                 # "Lead ESL Teacher", "Bilingual Lead Teacher".
-                if _learner_any(fam) and (_contains(padded, "lead") or _contains(padded, "leader")):
+                if _learner_any(fam) and (contains(padded, "lead") or contains(padded, "leader")):
                     return rescued("lead teacher in an EL / bilingual program", REASON_SCHOOL_LEVEL_EL_EQUITY)
             # "Early Childhood Professional Learning Specialist (Teacher-Citywide)":
             # a specialist/coordinator over professional learning or curriculum
             # that only mentions a teacher in a qualifier.
-            if _first_match(padded, ("specialist", "coordinator", "manager", "director")) and _first_match(
+            if first_match(padded, ("specialist", "coordinator", "manager", "director")) and first_match(
                 padded, ("professional learning", "professional development", "curriculum",
                          "instruction", "instructional")
-            ) and not support and not _out_of_discipline(padded):
+            ) and not support and not out_of_discipline(padded):
                 return rescued("instructional specialist whose title mentions a teacher",
                                "specialist over professional learning / curriculum")
             return None
 
         if "health / therapy" in reason:
-            if _contains(padded, "interventionist") or _contains(padded, "interventionists"):
-                if _first_match(fam, _TARGET_LITERACY_WORDS):
+            if contains(padded, "interventionist") or contains(padded, "interventionists"):
+                if first_match(fam, _TARGET_LITERACY_WORDS):
                     return rescued("literacy interventionist")
-                if _first_match(fam, _TARGET_ENGLISH_WORDS) or _learner_any(fam):
+                if first_match(fam, _TARGET_ENGLISH_WORDS) or _learner_any(fam):
                     return rescued("English / EL interventionist")
-                if any(_contains(padded, w) for w in ("coach", "lead", "mtss", "academic", "rti")):
+                if any(contains(padded, w) for w in ("coach", "lead", "mtss", "academic", "rti")):
                     return rescued("interventionist with a coach / lead / MTSS role",
                                    "interventionist / coach (not classroom)")
             return None
@@ -589,14 +500,14 @@ def rescue_rejected(title: object, verdict: dict) -> dict | None:
         if hit in ("developer", "developers") and words and not support:
             return rescued("curriculum developer")
         if hit in ("monitor", "monitors") and words and (
-            _contains(padded, "compliance") or _contains(padded, "title iii")
+            contains(padded, "compliance") or contains(padded, "title iii")
         ):
             return rescued("compliance monitor", REASON_SCHOOL_LEVEL_EL_EQUITY)
 
         if any(marker in reason for marker in _RESCUABLE_REASON_MARKERS):
             # Department / division leader with no subject named.
-            if (_first_match(padded, _DEPT_LEAD_PHRASES) and not _chair_hit(fam, padded)
-                    and not _out_of_discipline(padded) and not words):
+            if (first_match(padded, _DEPT_LEAD_PHRASES) and not _chair_hit(fam, padded)
+                    and not out_of_discipline(padded) and not words):
                 return rescued("department / division leader (subject not named)",
                                "department leader, subject not stated")
             # A strong leadership noun over a domain the tables do not know.
@@ -683,7 +594,7 @@ def _district_evidence(padded: str, school: object, location: str, at_district_o
     if at_district_office:
         return "posted at the district office"
     place = _norm(f"{school or ''} {location}")
-    place_hit = _first_match(place, _DISTRICT_PLACE_WORDS)
+    place_hit = first_match(place, _DISTRICT_PLACE_WORDS)
     if place_hit:
         return f"location names '{place_hit}'"
     # A bare district-wide location ("District", "Districtwide", "District 207").
@@ -692,12 +603,12 @@ def _district_evidence(padded: str, school: object, location: str, at_district_o
         return "location is district-wide"
     # "... 2027-28 School Year" / "SY26-27" is a date, not a school.
     padded = re.sub(r" (sy )?\d{2,4} \d{2,4} school year | school year | sy ?\d{2} \d{2} ", " ", padded)
-    title_hit = _first_match(padded, _DISTRICT_TITLE_WORDS)
+    title_hit = first_match(padded, _DISTRICT_TITLE_WORDS)
     if title_hit:
         return f"title says '{title_hit}'"
-    if _first_match(padded, _SCHOOL_LEVEL_TITLE_WORDS):
+    if first_match(padded, _SCHOOL_LEVEL_TITLE_WORDS):
         return ""
-    noun = _first_match(padded, _DISTRICT_ROLE_NOUNS)
+    noun = first_match(padded, _DISTRICT_ROLE_NOUNS)
     if noun:
         return f"program {noun} title"
     return ""
@@ -729,13 +640,13 @@ def _decide(title: object, verdict: dict, school: object, location: str,
     ci_hit = _ci_english_hit(padded, fam)
     el_hit = _el_hit(padded, fam)
 
-    if _contains(padded, "executive director"):
+    if contains(padded, "executive director"):
         return False, "executive level", None
     # "Assistant Principal - Chief Sealth High School": "chief" inside a school
     # name does not make the role executive when an AP rank is present.
     ap_rank = _has_rank_ap(title, padded)
     for word, label in _TARGET_EXCLUDE_WORDS:
-        if _contains(padded, word) and not (word == "chief" and ap_rank) \
+        if contains(padded, word) and not (word == "chief" and ap_rank) \
                 and not (word == "chief" and (ci_hit or el_hit)):
             return False, f"{label} level", None
     if bucket == BUCKET_EXECUTIVE:
@@ -803,10 +714,10 @@ def _positive_reason(title: object, padded: str, fam: str, bucket: str, school: 
         return True, f"assistant/associate principal ('{ap}')", FAMILY_AP
 
     # "(Lead Coach) Regular Teacher": a classroom posting that mentions coaching.
-    if _contains(padded, "regular teacher"):
+    if contains(padded, "regular teacher"):
         return False, "classroom teacher posting that mentions a coach role", None
 
-    if bucket == BUCKET_SCHOOL_ADMIN and _contains(padded, "principal"):
+    if bucket == BUCKET_SCHOOL_ADMIN and contains(padded, "principal"):
         return False, "principal (not assistant/associate)", None
 
     tosa = _tosa_admin_hit(padded, verdict)
@@ -830,17 +741,17 @@ def _positive_reason(title: object, padded: str, fam: str, bucket: str, school: 
 
     coach = _coach_hit(fam)
     on_focus = bool(
-        _first_match(fam, _TARGET_LITERACY_WORDS) or _first_match(fam, _TARGET_ENGLISH_WORDS)
+        first_match(fam, _TARGET_LITERACY_WORDS) or first_match(fam, _TARGET_ENGLISH_WORDS)
         or _learner_any(fam) or _equity_hit(fam)
     )
     off_subject = None if on_focus else (
-        _out_of_discipline(fam) or _first_match(fam, _TARGET_OFF_FOCUS_SUBJECTS)
+        out_of_discipline(fam) or first_match(fam, _TARGET_OFF_FOCUS_SUBJECTS)
     )
-    if (coach or _contains(padded, "coach")) and off_subject:
+    if (coach or contains(padded, "coach")) and off_subject:
         return False, f"coach in a subject outside ELA / EL / equity / literacy ('{off_subject}')", None
     if coach:
         return True, f"coach / instructional leader ('{coach}')", FAMILY_COACHING
-    if _contains(padded, "coach") and on_focus:
+    if contains(padded, "coach") and on_focus:
         return True, "coach in an ELA / EL / equity / literacy area", FAMILY_COACHING
 
     offdomain = _non_instructional_domain(fam)
@@ -849,9 +760,9 @@ def _positive_reason(title: object, padded: str, fam: str, bucket: str, school: 
     if chair:
         if offdomain:
             return False, f"leadership role outside your target list (non-instructional domain '{offdomain}')", None
-        if _first_match(padded, _CHAIR_SHAPE_WORDS):
+        if first_match(padded, _CHAIR_SHAPE_WORDS):
             return True, f"English/ELA/humanities department leader ('{chair}')", FAMILY_ENGLISH_CHAIR
-        if _first_match(padded, _SCHOOL_LEVEL_TITLE_WORDS):
+        if first_match(padded, _SCHOOL_LEVEL_TITLE_WORDS):
             # School-scoped English coordinator ("ELA Program Coordinator
             # (High School)"): department-level leadership at one school,
             # not district C&I — same family as the department chairs.
@@ -863,7 +774,7 @@ def _positive_reason(title: object, padded: str, fam: str, bucket: str, school: 
         # Literacy" and "Coordinator of English Language Arts" live here,
         # not in chairs.)
 
-    lit = _first_match(fam, _TARGET_LITERACY_WORDS)
+    lit = first_match(fam, _TARGET_LITERACY_WORDS)
     if lit:
         if offdomain:
             return False, f"leadership role outside your target list (non-instructional domain '{offdomain}')", None
@@ -882,7 +793,7 @@ def _positive_reason(title: object, padded: str, fam: str, bucket: str, school: 
         if learner:
             topic = ("English learner / bilingual", learner, FAMILY_ENGLISH_LEARNERS)
         else:
-            english = _first_match(fam, _TARGET_ENGLISH_WORDS)
+            english = first_match(fam, _TARGET_ENGLISH_WORDS)
             if english:
                 topic = ("English / ELA instruction", english, FAMILY_ENGLISH_CI)
     if topic:

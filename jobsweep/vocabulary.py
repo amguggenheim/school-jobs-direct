@@ -562,7 +562,7 @@ _OUT_OF_SCOPE_DOMAINS = (
 # need math and below". The README says the same. The filter drops these
 # outright ("no math district jobs needed"); a title naming BOTH an
 # in-discipline and an out-of-discipline subject ("Math and Literacy
-# Coach") is treated as in-discipline — see _out_of_discipline.
+# Coach") is treated as in-discipline — see out_of_discipline.
 #
 # Why this is a separate list from _OUT_OF_SCOPE_DOMAINS above and
 # _TARGET_OFF_FOCUS_SUBJECTS below, rather than one merged list: the

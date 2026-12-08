@@ -37,7 +37,8 @@ from . import config as sweep_config
 from .export import build_json, make_record, render_target_report, write_json_atomic
 from .job_fields import _text_of
 from .scope import parse_location, SCOPE_OUT, SCOPE_UNKNOWN, decide_scope, is_district_level_area
-from .target import grade_level_detail, resolve_verdict, target_decision_with_family
+from .grade_level import grade_level_detail
+from .target import resolve_verdict, target_decision_with_family
 from .recovery import carry_forward, retry_failed, save_snapshots
 
 

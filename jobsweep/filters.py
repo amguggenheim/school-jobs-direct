@@ -304,7 +304,7 @@ _AP_DASH_VETO = (
 )
 
 
-def _ap_dash_rank(title: object) -> bool:
+def ap_dash_rank(title: object) -> bool:
     """True for a title that starts "AP - <something>" and is not finance/course."""
     try:
         raw = html.unescape(str(title or ""))
@@ -313,7 +313,7 @@ def _ap_dash_rank(title: object) -> bool:
     if not _AP_DASH_RE.match(raw):
         return False
     padded = f" {normalize_title(raw)} "
-    return not any(_contains(padded, word) for word in _AP_DASH_VETO)
+    return not any(contains(padded, word) for word in _AP_DASH_VETO)
 
 
 def _chair_family_hit(padded: str, domain_text: str | None = None) -> str | None:
@@ -329,36 +329,36 @@ def _chair_family_hit(padded: str, domain_text: str | None = None) -> str | None
     English chair there — while this tier reads the title as printed.
     """
     entry = TARGET_FAMILIES[FAMILY_ENGLISH_CHAIR]
-    if _first_match(padded, _TARGET_CHAIR_VETO):
+    if first_match(padded, _TARGET_CHAIR_VETO):
         return None
-    if not _first_match(domain_text if domain_text is not None else padded,
+    if not first_match(domain_text if domain_text is not None else padded,
                        entry["domain_words"]):
         return None
-    return _first_match(padded, entry["rank_words"])
+    return first_match(padded, entry["rank_words"])
 
 
-def _contains(padded: str, phrase: str) -> bool:
+def contains(padded: str, phrase: str) -> bool:
     """Whole-word phrase test against a space-padded normalized title."""
     return f" {phrase} " in padded
 
 
-def _first_match(padded: str, phrases: tuple[str, ...]) -> str | None:
+def first_match(padded: str, phrases: tuple[str, ...]) -> str | None:
     """Return the first phrase from ``phrases`` present in ``padded``."""
     for phrase in phrases:
-        if _contains(padded, phrase):
+        if contains(padded, phrase):
             return phrase
     return None
 
 
 
-def _out_of_discipline(padded: str) -> str | None:
+def out_of_discipline(padded: str) -> str | None:
     """The out-of-discipline subject named in a title, if any and if no ELA one.
 
     A title naming BOTH an in-discipline and an out-of-discipline subject
     ("Math and Literacy Coach") is treated as in-discipline — the asymmetry
     says keep it confidently rather than bury it.
     """
-    in_discipline = _first_match(padded, (
+    in_discipline = first_match(padded, (
         "literacy", "biliteracy", "english language arts", "language arts",
         "ela", "english", "reading", "writing", "composition",
         # A title that ALSO names an EL / equity / humanities word is in
@@ -370,7 +370,7 @@ def _out_of_discipline(padded: str) -> str | None:
     ))
     if in_discipline:
         return None
-    return _first_match(padded, _OUT_OF_DISCIPLINE_SUBJECTS)
+    return first_match(padded, _OUT_OF_DISCIPLINE_SUBJECTS)
 
 
 def _coaching_verdict(padded: str, phrase: str) -> dict:
@@ -382,7 +382,7 @@ def _coaching_verdict(padded: str, phrase: str) -> dict:
     line. They still appear in the report's "Filtered out" audit with this
     reason, so the decision stays visible and reversible.
     """
-    subject = _out_of_discipline(padded)
+    subject = out_of_discipline(padded)
     if subject:
         return _verdict(
             False,
@@ -461,16 +461,16 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
     # consulted here so a sport or an aide still loses: "Wrestling Coach"
     # never matches an instructional phrase in the first place, and
     # "Instructional Coach Aide" is caught as support staff.
-    coaching_phrase = _first_match(padded, _KEEP_INSTRUCTIONAL_COACH)
+    coaching_phrase = first_match(padded, _KEEP_INSTRUCTIONAL_COACH)
     # Districts brand their coaching roles ("Instructional Excellence RAiSE
     # Coach" at Cherry Creek), so the two words need not be adjacent.
-    if not coaching_phrase and _contains(padded, "instructional") and _contains(padded, "coach"):
+    if not coaching_phrase and contains(padded, "instructional") and contains(padded, "coach"):
         coaching_phrase = "instructional ... coach"
     # "Teacher Mentor/Coach", "Teacher Development Coach", "Teacher
     # Effectiveness Coach": coaching OF teachers. A sport coach is still caught
     # by the negative-subject check below.
-    if not coaching_phrase and _contains(padded, "teacher") and _contains(padded, "coach") and any(
-        _contains(padded, w) for w in (
+    if not coaching_phrase and contains(padded, "teacher") and contains(padded, "coach") and any(
+        contains(padded, w) for w in (
             "mentor", "development", "effectiveness", "induction", "support",
             "growth", "improvement", "evaluation", "quality", "leader",
         )
@@ -478,13 +478,13 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
         coaching_phrase = "teacher ... coach"
     if coaching_phrase:
         blocked_by = (
-            _first_match(padded, _KILL_PARA_SUPPORT)
-            or _first_match(padded, _KILL_BELOW_ADMIN_TIER)
-            or _first_match(padded, _KILL_NON_INSTRUCTIONAL_COACHING)
+            first_match(padded, _KILL_PARA_SUPPORT)
+            or first_match(padded, _KILL_BELOW_ADMIN_TIER)
+            or first_match(padded, _KILL_NON_INSTRUCTIONAL_COACHING)
         )
         negative_subject = None
         for _label, phrases in _NEGATIVE_CONTEXT_GROUPS:
-            negative_subject = _first_match(padded, phrases)
+            negative_subject = first_match(padded, phrases)
             if negative_subject:
                 break
         if not blocked_by and not negative_subject:
@@ -498,11 +498,11 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
     # The phrases and markers come from the families map — the single
     # source of truth — not a second copy.
     tosa_entry = TARGET_FAMILIES[FAMILY_TOSA_ADMIN]
-    assignment_phrase = _first_match(padded, tosa_entry["phrases"])
+    assignment_phrase = first_match(padded, tosa_entry["phrases"])
     if assignment_phrase:
-        admin_marker = _first_match(padded, tosa_entry["admin_markers"])
-        below_tier = _first_match(padded, _KILL_BELOW_ADMIN_TIER)
-        support_role = _first_match(padded, _KILL_PARA_SUPPORT)
+        admin_marker = first_match(padded, tosa_entry["admin_markers"])
+        below_tier = first_match(padded, _KILL_BELOW_ADMIN_TIER)
+        support_role = first_match(padded, _KILL_PARA_SUPPORT)
         if admin_marker and not below_tier and not support_role:
             return _verdict(
                 True,
@@ -519,8 +519,8 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
     # Department Secretary" is not a chair), and the chair veto still
     # applies ("Head Start" is not a department head).
     chair_hit = _chair_family_hit(padded)
-    if chair_hit and not _first_match(padded, _KILL_PARA_SUPPORT) \
-            and not _first_match(padded, _KILL_CLERICAL):
+    if chair_hit and not first_match(padded, _KILL_PARA_SUPPORT) \
+            and not first_match(padded, _KILL_CLERICAL):
         return _verdict(
             True,
             BUCKET_CURRICULUM_INSTRUCTION,
@@ -548,8 +548,8 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
     # Facilities", "Director of Information Technology"), and protecting those
     # re-admitted every one of them.
     rank_present = (
-        _first_match(padded, _KEEP_EXECUTIVE)
-        or _first_match(padded, _STRONG_SCHOOL_ADMIN)
+        first_match(padded, _KEEP_EXECUTIVE)
+        or first_match(padded, _STRONG_SCHOOL_ADMIN)
         or (_AP_RANK_PATTERN.search(padded) and "ap")
     )
 
@@ -564,12 +564,12 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
     # Development", "Coordinator of New Teacher Induction". A leadership noun
     # plus an in-scope domain is enough to make those visible as `unsure:`.
     teaching_exempt = bool(
-        _first_match(padded, _STRONG_LEADERSHIP_NOUNS)
-        or _first_match(padded, _WEAK_LEADERSHIP_NOUNS)
-    ) and bool(_first_match(padded, _IN_SCOPE_DOMAINS))
+        first_match(padded, _STRONG_LEADERSHIP_NOUNS)
+        or first_match(padded, _WEAK_LEADERSHIP_NOUNS)
+    ) and bool(first_match(padded, _IN_SCOPE_DOMAINS))
 
     for label, phrases in _TIER1_KILL_GROUPS:
-        hit = _first_match(padded, phrases)
+        hit = first_match(padded, phrases)
         if not hit:
             continue
         if phrases in rank_beating_groups:
@@ -588,7 +588,7 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
         # and Health Education") is leadership, not a practitioner -- keep it
         # visible as unsure even though no in-scope domain word is present.
         health_leader = phrases is _KILL_HEALTH_PRACTITIONER and bool(
-            _first_match(padded, ("executive director", "director", "directors", "chief"))
+            first_match(padded, ("executive director", "director", "directors", "chief"))
         )
         if phrases in (_KILL_TEACHING, _KILL_HEALTH_PRACTITIONER) and (teaching_exempt or health_leader):
             return _verdict(
@@ -602,9 +602,9 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
     # --- Tier 2a: unambiguous administrator ranks -------------------------
     # Checked before the negative-subject context so that a genuine combined
     # title ("Assistant Principal/Athletic Director") survives.
-    hit = _first_match(padded, _KEEP_EXECUTIVE)
+    hit = first_match(padded, _KEEP_EXECUTIVE)
     if hit:
-        exec_off_domain = _first_match(padded, _OUT_OF_SCOPE_DOMAINS)
+        exec_off_domain = first_match(padded, _OUT_OF_SCOPE_DOMAINS)
         if exec_off_domain:
             return _verdict(
                 True,
@@ -614,7 +614,7 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
             )
         return _verdict(True, BUCKET_EXECUTIVE, f"executive leadership title ('{hit}')")
 
-    hit = _first_match(padded, _STRONG_SCHOOL_ADMIN)
+    hit = first_match(padded, _STRONG_SCHOOL_ADMIN)
     if hit:
         return _verdict(True, BUCKET_SCHOOL_ADMIN, f"school administrator title ('{hit}')")
 
@@ -622,13 +622,13 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
     # No administrator rank was found above, so a senior-sounding noun over
     # one of these subjects is an activity, arts or childcare role.
     for label, phrases in _NEGATIVE_CONTEXT_GROUPS:
-        hit = _first_match(padded, phrases)
+        hit = first_match(padded, phrases)
         if hit:
             return _verdict(False, BUCKET_EXCLUDED, f"{label} ('{hit}')")
 
     # "AP - Language Academy": an AP written with a dash separator is a rank
     # unless a finance / course / test word says otherwise.
-    if _ap_dash_rank(title):
+    if ap_dash_rank(title):
         return _verdict(
             True, BUCKET_SCHOOL_ADMIN,
             "assistant principal (abbreviated, dash-separated school)",
@@ -645,12 +645,12 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
     # --- Tier 2a2: instructional coaching --------------------------------
     # Deliberately after the negative-subject context above, so sport-named
     # coaching is already gone and only academic coaching reaches this.
-    hit = _first_match(padded, _KEEP_INSTRUCTIONAL_COACH)
+    hit = first_match(padded, _KEEP_INSTRUCTIONAL_COACH)
     if hit:
         return _coaching_verdict(padded, hit)
 
     # --- Tier 2b: softer administrator phrasings --------------------------
-    hit = _first_match(padded, _SOFT_SCHOOL_ADMIN)
+    hit = first_match(padded, _SOFT_SCHOOL_ADMIN)
     if hit:
         return _verdict(True, BUCKET_SCHOOL_ADMIN, f"school administrator title ('{hit}')")
 
@@ -659,9 +659,9 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
     # "SPECIALIST, CAREER & TECHNICAL EDUCATION (CTE) CURRICULUM". The keep
     # phrase requires the two words adjacent, so the second spelling was
     # dropped as having no leadership signal at all.
-    if _contains(padded, "specialist"):
-        off_discipline = _out_of_discipline(padded)
-        specialist_domain = _first_match(padded, _IN_SCOPE_DOMAINS)
+    if contains(padded, "specialist"):
+        off_discipline = out_of_discipline(padded)
+        specialist_domain = first_match(padded, _IN_SCOPE_DOMAINS)
         if off_discipline:
             return _verdict(
                 False,
@@ -676,18 +676,18 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
             )
 
     # --- Tier 3: leadership noun + domain ---------------------------------
-    strong_noun = _first_match(padded, _STRONG_LEADERSHIP_NOUNS)
-    weak_noun = _first_match(padded, _WEAK_LEADERSHIP_NOUNS)
+    strong_noun = first_match(padded, _STRONG_LEADERSHIP_NOUNS)
+    weak_noun = first_match(padded, _WEAK_LEADERSHIP_NOUNS)
     leadership_noun = strong_noun or weak_noun
 
-    in_scope = _first_match(padded, _IN_SCOPE_DOMAINS)
-    out_of_scope = _first_match(padded, _OUT_OF_SCOPE_DOMAINS)
+    in_scope = first_match(padded, _IN_SCOPE_DOMAINS)
+    out_of_scope = first_match(padded, _OUT_OF_SCOPE_DOMAINS)
 
     # The unambiguous curriculum-and-instruction phrases are leadership
     # signals in their own right — "Curriculum and Instruction" or "Teaching
     # and Learning" in a title is never a classroom posting (those were
     # already killed in tier 1).
-    ci_phrase = _first_match(padded, ("curriculum and instruction", "teaching and learning"))
+    ci_phrase = first_match(padded, ("curriculum and instruction", "teaching and learning"))
 
     if leadership_noun and in_scope:
         bucket = (
@@ -732,7 +732,7 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
         # surfaced as unsure. The user's instruction is explicit — "no math
         # district jobs needed" — so it drops, with the reason recorded in the
         # filtered-out audit.
-        off_discipline = _out_of_discipline(padded)
+        off_discipline = out_of_discipline(padded)
         if off_discipline:
             return _verdict(
                 False,
@@ -746,7 +746,7 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
         # itself: the role is on an admin schedule, so keep it as unsure.
         return _no_signal_drop(f"'{strong_noun}' but no recognized education domain")
 
-    if _contains(padded, "coach"):
+    if contains(padded, "coach"):
         # Every sport and every known non-instructional coaching phrase was
         # already dropped above, so a "coach" that reaches here is an unnamed
         # kind ("Bilingual Mongolian Multilingual Support Coach"). He asked for
