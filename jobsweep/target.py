@@ -55,6 +55,7 @@ from .filters import (
     BUCKET_EXECUTIVE,
     BUCKET_SCHOOL_ADMIN,
     _ap_dash_rank,
+    _chair_family_hit,
     _contains,
     _first_match,
     _out_of_discipline,
@@ -83,7 +84,6 @@ from .vocabulary import (
     _STIPEND_PHRASES,
     _TARGET_AP_PHRASES,
     _TARGET_CHAIR_PHRASES,
-    _TARGET_CHAIR_VETO,
     _TARGET_COACH_MODIFIERS,
     _TARGET_COACH_PHRASES,
     _TARGET_DEAN_NOT,
@@ -254,11 +254,16 @@ _CHAIR_SHAPE_WORDS = ("chair", "chairperson", "head", "lead", "leader",
 
 
 def _chair_hit(fam: str, padded: str) -> str | None:
-    if _first_match(padded, _TARGET_CHAIR_VETO):
-        return None
-    if not _first_match(fam, _TARGET_ENGLISH_WORDS):
-        return None
-    return _first_match(padded, _TARGET_CHAIR_PHRASES)
+    """English-chair shape, via the filter's single chair-hit function.
+
+    The domain is checked against the family text (``fam``), which strips
+    hiring requirements and phrases where a family word means something
+    else — a chair over grant writing is not an English chair. The veto
+    and rank checks run against the title as printed. The shape-word
+    handling that tells a chair apart from an admin-shaped English C&I
+    title lives in :func:`_positive_reason` (``_CHAIR_SHAPE_WORDS``).
+    """
+    return _chair_family_hit(padded, domain_text=fam)
 
 
 def _coach_hit(fam: str) -> str | None:

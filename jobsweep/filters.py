@@ -64,10 +64,9 @@ import unicodedata
 
 # Vocabulary lives in its own module: these are long, purely declarative
 # word tables, and keeping them here buried the tiering logic below.
+from .families import FAMILY_ENGLISH_CHAIR, FAMILY_TOSA_ADMIN, TARGET_FAMILIES
 from .vocabulary import (  # noqa: F401 — re-exported for tests
     _ABBREVIATIONS,
-    _ADMIN_ASSIGNMENT_MARKERS,
-    _ADMIN_ASSIGNMENT_PHRASES,
     _AP_RANK_PATTERN,
     _CURRICULUM_INSTRUCTION_DOMAINS,
     _IN_SCOPE_DOMAINS,
@@ -316,18 +315,23 @@ def _ap_dash_rank(title: object) -> bool:
     return not any(_contains(padded, word) for word in _AP_DASH_VETO)
 
 
-def _chair_family_hit(padded: str) -> str | None:
+def _chair_family_hit(padded: str, domain_text: str | None = None) -> str | None:
     """English / ELA / humanities / literacy department chair or coordinator
     shape: a subject word from the chair family plus a chair / coordinator
     rank word. Reads the lists from :mod:`jobsweep.families` so the family
     map stays the single source of truth.
-    """
-    from .families import FAMILY_ENGLISH_CHAIR, TARGET_FAMILIES
 
+    The domain is checked against ``domain_text`` when given, else against
+    ``padded``: the target layer passes its family text, which strips
+    hiring requirements and phrases where a family word means something
+    else ("Grant Writing"), so a chair over grant writing is not an
+    English chair there — while this tier reads the title as printed.
+    """
     entry = TARGET_FAMILIES[FAMILY_ENGLISH_CHAIR]
     if _first_match(padded, _TARGET_CHAIR_VETO):
         return None
-    if not _first_match(padded, entry["domain_words"]):
+    if not _first_match(domain_text if domain_text is not None else padded,
+                       entry["domain_words"]):
         return None
     return _first_match(padded, entry["rank_words"])
 
@@ -512,9 +516,12 @@ def _classify_role_inner(title: str, pay_grade: str | None = None) -> dict:
     # "teacher", either of which would otherwise drop an administrative
     # special assignment. The below-tier and paraprofessional lists are
     # consulted first so an "Administrative Intern" still falls through.
-    assignment_phrase = _first_match(padded, _ADMIN_ASSIGNMENT_PHRASES)
+    # The phrases and markers come from the families map — the single
+    # source of truth — not a second copy.
+    tosa_entry = TARGET_FAMILIES[FAMILY_TOSA_ADMIN]
+    assignment_phrase = _first_match(padded, tosa_entry["phrases"])
     if assignment_phrase:
-        admin_marker = _first_match(padded, _ADMIN_ASSIGNMENT_MARKERS)
+        admin_marker = _first_match(padded, tosa_entry["admin_markers"])
         below_tier = _first_match(padded, _KILL_BELOW_ADMIN_TIER)
         support_role = _first_match(padded, _KILL_PARA_SUPPORT)
         if admin_marker and not below_tier and not support_role:

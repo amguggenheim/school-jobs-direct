@@ -367,23 +367,6 @@ _KEEP_INSTRUCTIONAL_COACH = (
     "instructional support leader",
 )
 
-# A Teacher on Special Assignment is normally out of scope — the user said he
-# is past coach/TOSA level. But an *administrative* TOSA is the recognized
-# stepping stone into an AP seat, and he asked for "dean, TOSA Admin all
-# that" by name. So a TOSA posting is rescued when it carries an
-# administrative marker, and only then.
-#
-# "TOSA - Instructional Coach" has no marker and stays excluded.
-# "TOSA - Administrative Intern" is caught by the below-tier/para lists first,
-# because an internship sits under the rank he already holds.
-_ADMIN_ASSIGNMENT_PHRASES = (
-    "tosa", "teacher on special assignment", "on special assignment",
-)
-_ADMIN_ASSIGNMENT_MARKERS = (
-    "administration", "administrative", "administrator", "admin",
-    "principal", "dean", "leadership",
-)
-
 _KEEP_EXECUTIVE = (
     "superintendent",          # covers assistant / associate / deputy / area
     "chief academic officer",

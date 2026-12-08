@@ -49,12 +49,8 @@ private copies.
 from __future__ import annotations
 
 from .vocabulary import (
-    _TARGET_AP_PHRASES,
     _TARGET_CHAIR_PHRASES,
-    _TARGET_COACH_MODIFIERS,
-    _TARGET_COACH_PHRASES,
     _TARGET_ENGLISH_WORDS,
-    _TARGET_EQUITY_WORDS,
     _TARGET_LITERACY_WORDS,
 )
 
@@ -102,19 +98,6 @@ _CI_DOMAIN_WORDS: tuple[str, ...] = tuple(
     dict.fromkeys(_TARGET_ENGLISH_WORDS + _TARGET_LITERACY_WORDS)
 )
 
-# English-learner domain words (Aaron, 2026-12-07): the EL family matches
-# these before generic English does. "ell" and "english learners" are in
-# the list as written; normalize_title collapses both to the token "el"
-# before matching, and "english language development" is listed in
-# vocabulary._TARGET_LEARNER_WORDS (it has no such collapse). Matching runs
-# through target._learner_strict, so the bare-"bilingual" companion rule
-# rides along: "Bilingual Coordinator of Family Engagement" is not EL.
-_EL_DOMAIN_WORDS: tuple[str, ...] = (
-    "english learner", "english learners", "ell", "esl", "eld", "mll",
-    "esol", "enl", "tesol", "clde", "multilingual learner",
-    "multilingual learners", "dual language", "newcomer", "newcomers",
-    "language acquisition", "english language development",
-)
 # Leadership ranks for the EL family: an EL-domain word plus one of these
 # is an EL leader. "teacher" / "lead teacher" are deliberately absent —
 # classroom EL teaching is out, and a lead teacher files under the
@@ -130,6 +113,15 @@ _EL_RANK_WORDS: tuple[str, ...] = (
 )
 
 # Words that make a TOSA posting administrative rather than instructional.
+# A Teacher on Special Assignment is normally out of scope — the user said
+# he is past coach/TOSA level. But an *administrative* TOSA is the
+# recognized stepping stone into an AP seat, and he asked for "dean, TOSA
+# Admin all that" by name. So a TOSA posting is rescued when it carries an
+# administrative marker, and only then.
+#
+# "TOSA - Instructional Coach" has no marker and is not an admin TOSA.
+# "TOSA - Administrative Intern" is caught by the below-tier/para lists
+# first, because an internship sits under the rank he already holds.
 _TOSA_ADMIN_MARKERS: tuple[str, ...] = (
     "administration",
     "administrative",
@@ -143,7 +135,6 @@ _TOSA_ADMIN_MARKERS: tuple[str, ...] = (
 TARGET_FAMILIES: dict[str, dict] = {
     FAMILY_AP: {
         "label": "Assistant principal",
-        "phrases": _TARGET_AP_PHRASES,
     },
     FAMILY_ENGLISH_CI: {
         "label": "English C&I",
@@ -164,34 +155,19 @@ TARGET_FAMILIES: dict[str, dict] = {
         # chair; the grade-level check still demotes elementary). A "chief"
         # over EL is a target, not an executive exclusion — see
         # target._decide, which exempts chiefs with an EL hit.
-        "domain_words": _EL_DOMAIN_WORDS,
+        # The domain words live in vocabulary._TARGET_LEARNER_WORDS and
+        # are matched through target._learner_strict (which carries the
+        # bare-"bilingual" companion rule); no second copy here.
         "rank_words": _EL_RANK_WORDS,
     },
     FAMILY_EQUITY: {
         "label": "Equity",
-        "words": _TARGET_EQUITY_WORDS,
     },
     FAMILY_DISCIPLINE_CULTURE: {
         "label": "Discipline / culture",
-        # Dean ranks and the discipline / student-support / culture phrases
-        # (the latter live in vocabulary._OTHER_LEADERSHIP_PHRASES and in
-        # target.py's other_reason path; listed here for the map's sake).
-        "phrases": (
-            "dean",
-            "disciplinarian",
-            "house leader",
-            "student support leader",
-            "culture and climate",
-            "climate and culture",
-            "school culture",
-            "student culture",
-            "school climate",
-        ),
     },
     FAMILY_COACHING: {
         "label": "Instructional coaching",
-        "modifiers": _TARGET_COACH_MODIFIERS,
-        "phrases": _TARGET_COACH_PHRASES,
     },
     FAMILY_ENGLISH_CHAIR: {
         "label": "English chair / coordinator",
