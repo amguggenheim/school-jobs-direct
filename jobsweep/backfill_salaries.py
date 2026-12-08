@@ -35,7 +35,7 @@ import json
 import logging
 from pathlib import Path
 
-from .export import _resolved_display, render_target_report, write_json_atomic
+from .export import render_target_report, resolved_display, write_json_atomic
 from .html_report import build as build_html
 from .render import RunMeta
 from .salary_lookup import (
@@ -118,7 +118,7 @@ def _apply_stated_range(rec: dict, low: float, high: float, period: str, source:
     rec["salary_source"] = source
     rec["salary_basis"] = ""
     rec["salary_resolved"] = False
-    rec["salary"] = _resolved_display(low, high, period) or None
+    rec["salary"] = resolved_display(low, high, period) or None
 
 
 def backfill(sweep_json: Path) -> dict:
@@ -138,7 +138,7 @@ def backfill(sweep_json: Path) -> dict:
                 # their dollars. Fill the display from the figures already
                 # there — no lookup, no new numbers, posting-stated only.
                 if not rec.get("salary") and rec.get("salary_min") is not None:
-                    rec["salary"] = _resolved_display(
+                    rec["salary"] = resolved_display(
                         rec.get("salary_min"), rec.get("salary_max"),
                         rec.get("salary_period")) or None
                     stats["display_fixed"] += 1

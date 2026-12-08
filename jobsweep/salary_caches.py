@@ -57,8 +57,8 @@ def format_money_range(low: float | None, high: float | None,
                        period: str | None = "", basis: str | None = None) -> str:
     """The bare salary-range string: ``$95,000–$112,000`` / ``$42.50/hr`` / ``avg $131,785``.
 
-    The one money-range formatter for the sweep: ``render.format_salary``,
-    ``export._resolved_display`` and ``Resolution.display`` all call this
+    The one money-range formatter for the sweep: ``salary_format.format_salary``,
+    ``export.resolved_display`` and ``Resolution.display`` all call this
     and add only their own wrapping (parentheses, basis marker). Annual
     ranges carry no suffix; hourly and daily ranges keep their unit with
     cents — an hourly figure is never annualised. A district average

@@ -1,8 +1,10 @@
 """Rendering: region-grouped digest as markdown for the terminal.
 
 The workflow is on-demand: the user asks, the sweep runs, and he reads the
-list in the terminal. There is no email path; this module has exactly one
-renderer, :func:`render_text`.
+list in the terminal. There is no email path. The default renderer is :func:`render_table`
+(one table per role type); :func:`render_text` (in
+:mod:`jobsweep.render_text`, re-exported here) is the region-grouped
+list used with ``--list``.
 
 Digest shape: the **full standing list** of currently-open matching roles,
 grouped by region, with anything new since the last run badged ``NEW`` and
@@ -22,7 +24,8 @@ What this module is careful about:
   emits ``http``/``https``. A posting with a relative, missing, ``javascript:``
   or otherwise unusable URL renders as plain text with a note: never dropped,
   never linked to nowhere.
-* **Salary is never invented.** See :func:`format_salary`.
+* **Salary is never invented.** See
+  :func:`jobsweep.salary_format.format_salary`.
 * **The filter audit is catchable.** Rejected titles that contain a leadership
   word are surfaced in a short block at the top, because a wrongly rejected
   assistant principal is one line among ~1,800 in the full discard list.
@@ -30,9 +33,6 @@ What this module is careful about:
 
 from __future__ import annotations
 
-import html
-import logging
-import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -51,10 +51,8 @@ from .filters import (
     is_unsure,
 )
 from .job_fields import _field_of, _text_of
-from .salary_lookup import display_marker_for_basis, format_money_range
+from .salary_format import format_salary
 from .state import SeenStore
-
-logger = logging.getLogger(__name__)
 
 # Timestamps are stored and compared in UTC and displayed in the user's
 # timezone. He reads the Chicago-suburb postings from Denver too, so one
@@ -63,14 +61,6 @@ DISPLAY_TZ = ZoneInfo("America/Denver")
 
 # Jobs whose district is not in the registry land here rather than vanishing.
 UNKNOWN_REGION = "Other / unmatched district"
-
-# Row caps for the *console report*. The terminal has no size limit and the
-# standing list is the whole point, so these exist only as a runaway guard.
-MAX_ROWS_PER_REGION_TEXT = 500
-MAX_ROWS_TOTAL_TEXT = 2000
-
-# Longest salary string we will display.
-MAX_SALARY_CHARS = 60
 
 # Human labels for the classifier's buckets.
 _BUCKET_LABELS = {
@@ -224,145 +214,20 @@ def _grade_of(job: Any) -> str | None:
     return grade or _text_of(job, "salary_raw") or None
 
 
-# ---------------------------------------------------------------------------
-# Salary
-# ---------------------------------------------------------------------------
 
-# Markers that tell us the figure is a rate, not an annual salary. Keeping the
-# unit visible is the honest option — annualizing would invent a number.
-_HOURLY_MARKERS = ("per hour", "/hour", "/hr", "hourly", "an hour")
-_DAILY_MARKERS = ("per day", "/day", "daily", "per diem", "a day")
+def __getattr__(name: str):
+    """Lazily expose ``render_text`` (defined in :mod:`jobsweep.render_text`).
 
-
-def _as_number(raw: Any) -> float | None:
-    """Coerce to a usable positive finite number, else ``None``.
-
-    Zero is treated as unknown on purpose: platforms with a salary column use
-    ``0`` as their "not provided" placeholder, and rendering ``($0)`` would be
-    worse than rendering nothing.
+    ``render_text.py`` imports shared helpers from this module, so this
+    module cannot import it at the top level without a cycle. The lazy
+    attribute keeps ``from jobsweep.render import render_text`` working
+    exactly as before.
     """
-    if raw is None or isinstance(raw, bool):
-        return None
-    try:
-        value = float(raw)
-    except (TypeError, ValueError):
-        return None
-    if math.isnan(value) or math.isinf(value) or value <= 0:
-        return None
-    return value
+    if name == "render_text":
+        from .render_text import render_text
 
-
-def _clean_salary_text(raw: str) -> str:
-    """Collapse whitespace, unescape entities, truncate to the display cap."""
-    text = html.unescape(str(raw))
-    text = " ".join(text.split())
-    # Trim punctuation that reads as noise at the end of a parenthetical.
-    text = text.strip(" .,;:-–—|/")
-    if len(text) > MAX_SALARY_CHARS:
-        text = text[: MAX_SALARY_CHARS - 1].rstrip() + "…"
-    return text
-
-
-def format_salary(job: Any) -> str:
-    """Return the parenthesised salary display string, or ``""`` if unknown.
-
-    The range itself is formatted once, in
-    ``salary_lookup.format_money_range``; this keeps only the job-record
-    work — the ``salary_raw`` text fallback and the ``· schedule`` marker
-    logic. Resolution order:
-
-    1. ``salary_min`` / ``salary_max`` when either is a usable positive number
-    2. ``salary_raw`` when it is a non-empty string
-    3. nothing — return ``""``
-
-    Fields are read with ``getattr``-style access and defaults, so this works
-    today against the current ``storage.models.JobListing`` (which has no
-    salary fields at all) and keeps working unchanged once the scraper agent
-    adds them.
-
-    **Nothing is ever inferred.** No estimating from a salary schedule, no
-    interpolating from a similar role, no carrying a figure over from another
-    district, no annualizing an hourly rate. If the posting did not state a
-    number this returns ``""`` and the digest shows no parenthetical at all —
-    not ``(N/A)``, not ``(—)``. Every figure the user sees came from the
-    posting itself.
-
-    The one exception is a schedule *lookup* (jobsweep.salary_lookup): when
-    the posting stated a pay grade instead of dollars, the enrichment stage
-    resolves that grade against the district's own published schedule and
-    records the source in ``salary_source``. That is not an estimate — it
-    is the district's published range for that exact grade — but it is
-    still marked: a resolved figure renders with a marker naming its basis
-    (``· schedule`` for a schedule lookup, ``· public data`` for a
-    district's own published range for the role, ``· district avg`` for a
-    district's own ISBE average, shown as ``avg $X`` and never as a
-    range), so a reader can always tell it from a posting-stated figure.
-    A figure with no source and no posting text still renders nothing.
-
-    Examples::
-
-        ($95,000–$112,000)                   annual range
-        ($95,000)                            single annual figure
-        ($42.50/hr)                          hourly rate, unit preserved
-        ($99,687–$146,454 · schedule)        schedule-resolved range
-        (Per administrator salary schedule)  unparsed source text, cleaned
-    """
-    try:
-        raw_text = str(_field_of(job, "salary_raw", "") or "")
-        lowered = raw_text.casefold()
-        # `salary_period` is authoritative when the parser set it: it is read
-        # from what the posting actually said. Sniffing `salary_raw` for unit
-        # words is only a fallback, and it silently failed for "Pay:
-        # $42.50/hour" — the period was known but never consulted, so an
-        # hourly rate rendered as "($42)", losing both the unit and the cents.
-        period = str(_field_of(job, "salary_period", "") or "").casefold()
-        if period in ("hour", "hourly", "hr"):
-            unit = "/hr"
-        elif period in ("day", "daily"):
-            unit = "/day"
-        elif period in ("year", "yearly", "annual", "annually"):
-            unit = ""
-        elif any(marker in lowered for marker in _HOURLY_MARKERS):
-            unit = "/hr"
-        elif any(marker in lowered for marker in _DAILY_MARKERS):
-            unit = "/day"
-        else:
-            unit = ""
-
-        low = _as_number(_field_of(job, "salary_min", None))
-        high = _as_number(_field_of(job, "salary_max", None))
-        # Resolved figures (jobsweep.salary_lookup) carry their source and
-        # no posting-stated text; mark them by basis so they are never
-        # mistaken for a figure the posting itself printed. A district
-        # average renders as "avg $X", never as a range.
-        basis = str(_field_of(job, "salary_basis", "") or "").strip()
-        resolved = bool(str(_field_of(job, "salary_source", "") or "").strip()) and not raw_text.strip()
-        if basis == "public-average" and low is not None:
-            return f"({format_money_range(low, None, period, basis)} · district avg)"
-        marker = display_marker_for_basis(basis) if resolved else ""
-        if resolved and not marker:
-            # Records written before the basis field existed carry a source
-            # but no basis; those were schedule lookups.
-            marker = " · schedule"
-
-        # The unit was settled above from the posting's period or its raw
-        # text; hand the helper the canonical period for that unit.
-        range_period = "hour" if unit == "/hr" else "day" if unit == "/day" else ""
-        if low is not None and high is not None:
-            return f"({format_money_range(low, high, range_period)}{marker})"
-
-        single = low if low is not None else high
-        if single is not None:
-            return f"({format_money_range(single, None, range_period)}{marker})"
-
-        cleaned = _clean_salary_text(raw_text) if raw_text.strip() else ""
-        if cleaned:
-            return f"({cleaned})"
-        return ""
-    except Exception as exc:  # pragma: no cover - salary must never break a digest
-        logger.warning("format_salary failed (%r) — omitting salary.", exc)
-        return ""
-
+        return render_text
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # ---------------------------------------------------------------------------
 # URLs
@@ -481,32 +346,6 @@ def _job_sort_key(job: Any):
     )
 
 
-def _partition_region(jobs: list, meta: RunMeta) -> tuple[list, list, list]:
-    """Split one region's jobs into ``(new, standing, unsure)``.
-
-    ``unsure`` takes precedence over the new/standing split: a borderline
-    title belongs in the clearly-labeled section wherever it came from, so a
-    guess is never presented with the same confidence as a hit.
-
-    The verdict is recomputed with :func:`classify_role` rather than stashed on
-    the job object. It is pure and deterministic, so recomputing cannot
-    disagree with the filtering pass, and the renderers stay usable on any
-    list of jobs with no preparation step.
-    """
-    new_rows: list = []
-    standing_rows: list = []
-    unsure_rows: list = []
-    for job in jobs:
-        verdict = classify_role(_text_of(job, "title"), pay_grade=_grade_of(job))
-        if is_unsure(verdict):
-            unsure_rows.append(job)
-        elif _is_new(job, meta):
-            new_rows.append(job)
-        else:
-            standing_rows.append(job)
-    return new_rows, standing_rows, unsure_rows
-
-
 def _bucket_label(job: Any) -> str:
     verdict = classify_role(_text_of(job, "title"), pay_grade=_grade_of(job))
     return _BUCKET_LABELS.get(verdict.get("bucket", ""), "")
@@ -562,32 +401,6 @@ def _shorten(value: Any, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def _apply_caps(
-    groups: dict[str, list], per_region: int, total: int
-) -> tuple[dict[str, list], dict[str, int], int]:
-    """Truncate ``groups`` to the row caps.
-
-    Returns ``(capped_groups, omitted_per_region, omitted_total)`` so the
-    renderers can print an honest "N more" note. Truncation is always visible;
-    rows are never dropped quietly.
-    """
-    capped: dict[str, list] = {}
-    omitted: dict[str, int] = {}
-    budget = max(total, 0)
-    omitted_total = 0
-
-    for region, jobs in groups.items():
-        allowed = max(min(per_region, budget), 0)
-        kept = jobs[:allowed]
-        dropped = len(jobs) - len(kept)
-        budget -= len(kept)
-        capped[region] = kept
-        if dropped > 0:
-            omitted[region] = dropped
-            omitted_total += dropped
-    return capped, omitted, omitted_total
-
-
 # ---------------------------------------------------------------------------
 # Markdown / plain text — the primary output
 # ---------------------------------------------------------------------------
@@ -628,6 +441,8 @@ def render_table(groups: dict, meta: "RunMeta") -> str:
     already says it; district boilerplate trimmed; and a NEW marker rather
     than a column.
     """
+    from .render_text import render_text_leadership_rejects, render_text_status
+
     groups = groups or {}
     meta = meta or RunMeta()
 
@@ -658,7 +473,7 @@ def render_table(groups: dict, meta: "RunMeta") -> str:
         f"{_format_run_time(meta.started_at)} · • = new since last run",
         "",
     ]
-    lines.extend(_render_text_status(meta, 0))
+    lines.extend(render_text_status(meta, 0))
 
     ordered = [b for b in _BUCKET_ORDER if b in rows_by_bucket]
     ordered += [b for b in sorted(rows_by_bucket) if b not in _BUCKET_ORDER]
@@ -676,369 +491,7 @@ def render_table(groups: dict, meta: "RunMeta") -> str:
             )
 
     lines.append("")
-    lines.extend(_render_text_leadership_rejects(meta))
+    lines.extend(render_text_leadership_rejects(meta))
     return "\n".join(lines)
 
 
-def render_text(groups: dict, meta: "RunMeta") -> str:
-    """Markdown digest — the console report, and the record written to disk.
-
-    Structure, top to bottom: headline counts, status block (loud if anything
-    failed), then one section per region. Inside a region: everything new
-    since the last run first, badged ``NEW``, then the rest of the standing
-    list, then the labeled "Possible / unsure" rows.
-
-    One line per posting so the report stays scannable in a terminal:
-    ``- **NEW** [Title](url) ($min–$max) - District - Location - posted DATE``
-    """
-    groups = groups or {}
-    meta = meta or RunMeta()
-    capped, omitted, omitted_total = _apply_caps(
-        groups, MAX_ROWS_PER_REGION_TEXT, MAX_ROWS_TOTAL_TEXT
-    )
-    total_open = sum(len(jobs) for jobs in groups.values())
-    total_new = meta.total_new or 0
-
-    lines: list[str] = []
-    lines.append("# OneBoard admin sweep")
-    lines.append("")
-    lines.append(
-        f"**{total_open} open {_plural(total_open, 'role')}** matching the admin / "
-        f"district C&I filter across {len(groups)} "
-        f"{_plural(len(groups), 'region')} &middot; **{total_new} new** since the "
-        f"last run &middot; {_format_run_time(meta.started_at)}".replace("&middot;", "·")
-    )
-    lines.append("")
-
-    # Status first: broken must never hide below the fold.
-    lines.extend(_render_text_status(meta, omitted_total))
-    lines.append("")
-
-    # The leadership-word audit goes right under the status block, before any
-    # job rows, so a wrongly rejected "Assistant Principal - ..." is seen first.
-    lines.extend(_render_text_leadership_rejects(meta))
-
-    if not groups:
-        if meta.severity == "broken":
-            lines.append(
-                "**No postings are shown because the sweep itself failed.** "
-                "This is not a quiet day - see the status block above."
-            )
-        else:
-            lines.append(
-                "No open administrator or district curriculum-and-instruction "
-                "postings matched the filter. " + _coverage_sentence(meta)
-            )
-        lines.append("")
-        # Zero matches is exactly when the discard pile matters most, so the
-        # audit is printed here too rather than returning early without it.
-        lines.extend(_render_text_filtered_out(meta))
-        return "\n".join(lines)
-
-    for region, jobs in capped.items():
-        new_rows, standing_rows, unsure_rows = _partition_region(jobs, meta)
-        headline = f"## {region} - {len(jobs)} open"
-        if new_rows:
-            headline += f", {len(new_rows)} new"
-        lines.append(headline)
-        lines.append("")
-
-        if new_rows:
-            lines.append(f"**New since the last run ({len(new_rows)})**")
-            lines.append("")
-            lines.extend(_render_text_rows(new_rows, badge=True, meta=meta))
-            lines.append("")
-
-        if standing_rows:
-            if new_rows:
-                lines.append(f"**Still open ({len(standing_rows)})**")
-                lines.append("")
-            lines.extend(_render_text_rows(standing_rows, badge=False, meta=meta))
-            lines.append("")
-
-        if unsure_rows:
-            lines.append(f"**Possible / unsure ({len(unsure_rows)})** - "
-                         "leadership-level titles the filter could not place "
-                         "confidently, shown so a near-miss stays visible")
-            lines.append("")
-            lines.extend(_render_text_rows(unsure_rows, badge=False, meta=meta))
-            lines.append("")
-
-        if omitted.get(region):
-            lines.append(
-                f"_...and {omitted[region]} more in {region} not shown "
-                f"(row cap {MAX_ROWS_PER_REGION_TEXT})._"
-            )
-            lines.append("")
-
-    lines.extend(_render_text_filtered_out(meta))
-
-    return "\n".join(lines)
-
-
-def _coverage_sentence(meta: "RunMeta") -> str:
-    """Say whether every district reported in, without overclaiming.
-
-    "Every district reported in." is only true when every attempted district
-    answered, none returned an empty board, none were abandoned on timeout and
-    none were skipped. Anything else is spelled out.
-    """
-    attempted = meta.districts_attempted or 0
-    skipped = max(attempted - (meta.districts_ok or 0) - meta.failed_count, 0)
-    abandoned = len(getattr(meta, "abandoned_districts", None) or [])
-    problems = []
-    if meta.failed_count:
-        problems.append(f"{meta.failed_count} failed")
-    if meta.zero_count:
-        problems.append(f"{meta.zero_count} returned zero postings")
-    if abandoned:
-        problems.append(f"{abandoned} timed out")
-    if skipped:
-        problems.append(f"{skipped} were skipped")
-    if not problems and meta.severity == "clean" and attempted:
-        return "Every district reported in."
-    if not problems:
-        return "The run was not clean - see the status block above."
-    return "NOT every district reported in: " + ", ".join(problems) + " (see the status block above)."
-
-
-# Words that make a rejected title worth a human look. Matched on word starts
-# so "Principals" and "Instructional" count but "Deanna" does not.
-_LEADERSHIP_WORD_RE = re.compile(
-    r"\b(?:principal|dean|director|superintendent|administrator|coordinator|"
-    r"supervisor|curriculum|instruction(?:al)?)s?\b",
-    re.IGNORECASE,
-)
-
-
-def _render_text_leadership_rejects(meta: "RunMeta") -> list[str]:
-    """Short top-of-report block: rejected titles that contain a leadership word.
-
-    The full "Filtered out" section has ~1,800 lines and ranks tier-1 kills
-    last, so a wrongly dropped "Assistant Principal - Carpenter Elementary"
-    is nearly invisible there. This block is the ten-line version of it.
-    """
-    hits = []
-    for entry in list(getattr(meta, "filtered_out", None) or []):
-        if isinstance(entry, dict) and _LEADERSHIP_WORD_RE.search(str(entry.get("title") or "")):
-            hits.append(entry)
-    if not hits:
-        return []
-
-    lines = [
-        f"## Rejected despite a leadership word ({len(hits)})",
-        "",
-        "_Titles the filter dropped that contain principal, dean, director, "
-        "superintendent, administrator, coordinator, supervisor, curriculum or "
-        "instruction. Most are correct — an Athletic Director or a Drama "
-        "Production Assistant Director is not an administrator posting. Scan "
-        "for any that are: a wrongly-rejected AP is the one error nothing "
-        "else in this report can show you._",
-        "",
-    ]
-    for entry in sorted(hits, key=lambda e: (str(e.get("title") or "").lower(), str(e.get("district") or ""))):
-        title = _markdown_text(_shorten(entry.get("title") or "(untitled)", 90))
-        district = _markdown_text(_shorten(entry.get("district") or "", 40))
-        reason = _markdown_text(_shorten(entry.get("reason") or "no reason recorded", 70))
-        lines.append(f"- {title}" + (f" - {district}" if district else "") + f"  _[{reason}]_")
-    lines.append("")
-    return lines
-
-
-# Exclusion reasons ordered by how likely they are to hide a genuine miss.
-# A leadership title rejected over its *domain* or its *tier* is a judgment
-# call worth reading; a wrestling coach is not. Groups are printed in this
-# order so the rows that deserve a human eye come first.
-_FILTER_REASON_RISK_ORDER = (
-    "unrecognized domain",
-    "out-of-scope domain",
-    "below assistant-principal tier",
-    "no administrator or leadership signal",
-    "athletics subject",
-    "performing-arts",
-    "before/after-school",
-    "club / camp",
-    "classifier error",
-)
-
-
-def _filter_reason_rank(reason: str) -> int:
-    """Sort key placing judgment-call rejections ahead of obvious ones."""
-    lowered = (reason or "").lower()
-    for index, marker in enumerate(_FILTER_REASON_RISK_ORDER):
-        if marker in lowered:
-            return index
-    return len(_FILTER_REASON_RISK_ORDER)
-
-
-def _render_text_filtered_out(meta: "RunMeta") -> list[str]:
-    """Render the discard pile, grouped by the reason each posting was cut.
-
-    This exists because a filter miss is invisible by construction. If
-    "Coordinator of English Language Arts" is dropped, the digest looks like
-    a normal quiet day — there is no error, no zero count, nothing to notice.
-    Printing what was thrown away, with the reason, is what makes that
-    catchable. Judgment-call reasons sort first; obvious ones last.
-    """
-    filtered = list(getattr(meta, "filtered_out", None) or [])
-    if not filtered:
-        return []
-
-    by_reason: dict[str, list[dict]] = {}
-    for entry in filtered:
-        if not isinstance(entry, dict):
-            continue
-        reason = str(entry.get("reason") or "no reason recorded")
-        by_reason.setdefault(reason, []).append(entry)
-
-    if not by_reason:
-        return []
-
-    lines = [
-        "---",
-        "",
-        f"## Filtered out ({len(filtered)})",
-        "",
-        "_Everything the filter rejected, and why. Scan the top groups — those "
-        "are the judgment calls. If a real role is in here, the filter needs "
-        "fixing, and this list is the only place it would show up._",
-        "",
-    ]
-
-    ordered_reasons = sorted(
-        by_reason, key=lambda r: (_filter_reason_rank(r), -len(by_reason[r]), r)
-    )
-    for reason in ordered_reasons:
-        entries = by_reason[reason]
-        lines.append(f"**{_markdown_text(reason)}** ({len(entries)})")
-        lines.append("")
-        for entry in sorted(entries, key=lambda e: str(e.get("title") or "")):
-            title = _markdown_text(_shorten(entry.get("title") or "(untitled)", 110))
-            district = _markdown_text(_shorten(entry.get("district") or "", 44))
-            lines.append(f"- {title}" + (f" — {district}" if district else ""))
-        lines.append("")
-
-    return lines
-
-
-def _render_text_rows(jobs: list, *, badge: bool, meta: "RunMeta | None" = None) -> list[str]:
-    """One markdown bullet per posting.
-
-    District, location, posted date and bucket all live on the same line after
-    the link, which keeps the report scannable without sub-headings.
-    """
-    lines: list[str] = []
-    for job in jobs:
-        title = _markdown_text(_text_of(job, "title")) or "(untitled posting)"
-        href = _markdown_href(_field_of(job, "url", ""))
-        salary = format_salary(job)
-
-        # A retitled posting is one we have already shown under a different
-        # title. Badging it NEW would be a lie; hiding it would bury the fact
-        # that a district edited the role. So it gets its own badge.
-        retitles = getattr(meta, "retitled_keys", None) or {} if meta else {}
-        retitle = None
-        if retitles:
-            try:
-                from .state import SeenStore
-                retitle = retitles.get(SeenStore.job_key(job))
-            except Exception:
-                retitle = None
-        if retitle is not None:
-            head = "- **RETITLED** "
-        else:
-            head = "- **NEW** " if badge else "- "
-        if href:
-            head += f"[{title}]({href})"
-        else:
-            # Honest about the dead link rather than linking nowhere.
-            head += f"**{title}** _(no usable link in the posting)_"
-        if salary:
-            head += f" {salary}"
-        if retitle is not None:
-            previous = _markdown_text(_shorten(getattr(retitle, "previous_title", ""), 70))
-            if previous:
-                head += f" _(was: {previous})_"
-
-        tail = [bit for bit in (
-            _markdown_text(_text_of(job, "district")),
-            _markdown_text(_text_of(job, "location")),
-            (f"posted {_format_posted(job)}" if _format_posted(job) else ""),
-            _bucket_label(job),
-        ) if bit]
-        lines.append(f"{head} - {' · '.join(tail)}" if tail else head)
-    return lines
-
-
-def _render_text_status(meta: RunMeta, omitted_total: int) -> list[str]:
-    """Status block for the markdown report."""
-    attempted = meta.districts_attempted or 0
-    clean_header = f"## STATUS: clean - all {attempted} districts reported"
-    if meta.zero_count:
-        # A clean run with empty boards in it is still worth a caveat in the
-        # heading, not just a bullet further down.
-        clean_header += f" ({meta.zero_count} returned nothing)"
-    header = {
-        "broken": f"## !! STATUS: BROKEN - {meta.broken_reason}",
-        "degraded": f"## STATUS: partial - {meta.failed_count} of {attempted} districts failed",
-        "clean": clean_header,
-    }[meta.severity]
-
-    lines = [header, ""]
-    lines.append(
-        f"- Districts: **{attempted}** attempted · **{meta.districts_ok}** ok · "
-        f"**{meta.failed_count}** failed · **{meta.zero_count}** returned nothing"
-    )
-    lines.append(
-        f"- Postings: **{meta.total_scraped}** scraped · **{meta.total_kept}** matched "
-        f"the admin filter · **{meta.total_new}** new since last run"
-    )
-    suspects = list(getattr(meta, "suspect_districts", None) or [])
-    if suspects:
-        lines.append(
-            "- **SUSPECT districts** (returned far fewer postings than last run "
-            "— the likely shape of a scraper that quietly stopped matching):"
-        )
-        for entry in suspects:
-            try:
-                district_name, previous_count, current_count = entry
-            except Exception:
-                continue
-            lines.append(
-                f"    - {district_name}: {previous_count} -> {current_count} postings"
-            )
-    lines.append(
-        f"- Window: {_format_run_time(meta.started_at)} -> {_format_run_time(meta.finished_at)}"
-    )
-
-    if meta.districts_failed:
-        lines.append("- **Failed districts:**")
-        for entry in meta.districts_failed:
-            name, error = _unpack_failure(entry)
-            lines.append(f"    - {name}: {_shorten(error, 160)}")
-    if meta.districts_zero:
-        lines.append(
-            "- **Returned zero postings** (scraped fine, found nothing - a quiet "
-            "board, or a broken selector): "
-            + ", ".join(str(n) for n in meta.districts_zero)
-        )
-    if getattr(meta, "abandoned_districts", None):
-        lines.append(
-            "- **Abandoned after timeout** (their HTTP sessions were revoked; "
-            "whatever they would have returned is NOT in this list): "
-            + ", ".join(str(n) for n in meta.abandoned_districts)
-        )
-    if omitted_total:
-        lines.append(f"- **{omitted_total} row(s) omitted** by the report size caps.")
-    for note in meta.notes or []:
-        lines.append(f"- **Note:** {_shorten(note, 300)}")
-    return lines
-
-
-def _unpack_failure(entry: Any) -> tuple[str, str]:
-    """Tolerate a failure entry that is not a clean ``(name, error)`` pair."""
-    try:
-        name, error = entry
-        return str(name), str(error)
-    except Exception:
-        return str(entry), "(unparseable failure record)"

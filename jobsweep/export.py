@@ -22,10 +22,10 @@ from .render import (
     _markdown_href,
     _markdown_text,
     _plural,
-    _render_text_status,
     _short_district,
     _shorten,
 )
+from .render_text import render_text_status
 from .scope import parse_location
 
 SCHEMA_VERSION = 1
@@ -38,13 +38,13 @@ def _num(value: Any):
         return None
 
 
-def _resolved_display(salary_min: float | None, salary_max: float | None,
-                      salary_period: str | None) -> str:
+def resolved_display(salary_min: float | None, salary_max: float | None,
+                     salary_period: str | None) -> str:
     """``$99,687–$146,454`` / ``$21.86–$32.12/hr`` for a resolved range.
 
     The range itself is formatted once, in
-    ``salary_lookup.format_money_range`` — same convention as
-    render.format_salary: annual ranges carry no suffix, hourly/daily
+    ``salary_caches.format_money_range`` — same convention as
+    ``salary_format.format_salary``: annual ranges carry no suffix, hourly/daily
     ranges keep their unit, an hourly figure is never annualised.
     """
     return format_money_range(salary_min, salary_max, salary_period)
@@ -76,7 +76,7 @@ def make_record(job: Any, verdict: dict, scope_status: str, target_match: bool |
         if salary_basis == "public-average":
             salary_display = f"avg ${salary_min:,.0f} · district avg"
         else:
-            salary_display = _resolved_display(salary_min, salary_max, salary_period)
+            salary_display = resolved_display(salary_min, salary_max, salary_period)
             if salary_resolved:
                 salary_display += display_marker_for_basis(salary_basis) or " · schedule"
     else:
@@ -156,7 +156,7 @@ def render_target_report(target: list[dict], other: list[dict], meta: RunMeta, j
         f"{len(other)} near misses · {_format_run_time(meta.started_at)} · • = new",
         "",
     ]
-    lines.extend(_render_text_status(meta, 0))
+    lines.extend(render_text_status(meta, 0))
 
     lines += ["", f"## Target matches ({len(target)})", ""]
     if not target:
