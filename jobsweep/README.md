@@ -506,6 +506,13 @@ These are the promises. Breaking one is a bug even if nothing raises.
 8. **Politeness:** districts sharing a host are scraped strictly one at a time.
    Only different hosts overlap. ~34 of 50 districts are on `applitrack.com`,
    which has throttled us before.
+9. **Public boards only. Ever.** The sweep touches only what any member of
+   the public can open in a browser with no login — no accounts, no
+   credentials, no internal-only postings, no employee portals. A board
+   that requires signing in is out of scope, full stop, even if the
+   posting itself would be a perfect fit. Several boards (Brighton, Morton
+   Grove, Littleton, Lake Forest) have login-gated internal boards that
+   were never checked: that is the rule working, not a gap.
 
 ## Measuring
 
