@@ -107,6 +107,7 @@ class WorkdayScraper(BaseScraper):
                     ext_path = posting.get("externalPath", "")
                     dedup_key = ext_path or posting.get("bulletinId", "") or posting.get("id", "")
                     if dedup_key and dedup_key in seen_ids:
+                        self._note_skip("duplicate job id")
                         continue
                     if dedup_key:
                         seen_ids.add(dedup_key)
@@ -159,6 +160,7 @@ class WorkdayScraper(BaseScraper):
                 page_total = data.get("total", 0) if isinstance(data, dict) else 0
                 if isinstance(page_total, int) and page_total > total:
                     total = page_total
+                    self.reported_total = total
                 offset += limit
                 pages_fetched += 1
                 if offset >= total:
@@ -184,9 +186,12 @@ class WorkdayScraper(BaseScraper):
                 f"Workday pagination incomplete: {len(listings)} of {total} reported",
                 status_code=503,
             )
-        if not clean_exit and total and len(listings) < total * 0.8:
-            logger.warning(
-                "[%s] Workday returned %d of %d reported jobs after mid-pagination error",
-                self.district_name, len(listings), total,
+        if not clean_exit and listings:
+            # Nothing at all falls through to the caller's fallbacks (and
+            # shows as a zero). Paging stopped early: fail rather than pass off a partial list
+            # (see SchoolSpring for why).
+            raise ScraperBlocked(
+                f"Workday pagination ended early: {len(listings)} of {total or 'unknown'} reported",
+                status_code=503,
             )
         return listings

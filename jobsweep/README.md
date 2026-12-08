@@ -283,10 +283,25 @@ Taleo also records the board's `reported_total`. Non-duplicate skips show in
 District status and the page's health banner. Rows dropped inside a parser
 used to sit below the accounting invariant, invisible.
 
-**Truncation checks.** Where a board shows its own total, scrapers raise
-`ScraperBlocked` when they parse under 75–80% of it (`_verify_against_displayed_total`,
-Taleo/SchoolSpring ratios). Page caps: Taleo 48, other paginated ATSs 100.
-`MAX_JOBS_PER_DISTRICT = 3000` truncates runaway parsers with a note.
+**Pagination and truncation.** Each paginated scraper (Taleo, SchoolSpring,
+Workday, Oracle HCM) pages until an empty page, a short page, or the board's
+reported total. Page caps: Taleo 48, the others 100. AppliTrack and RedRover
+serve one page.
+
+- **Stopped early = failed.** If paging stops for any other reason (request
+  error, bad payload, page cap) *after* some postings came back, the scraper
+  raises `ScraperBlocked`. A partial list must never pass as the whole board,
+  and it must never overwrite the last good snapshot. Recovery then retries and
+  carries forward. (If nothing came back at all, the scraper's own fallbacks
+  run as before and the district shows as zero.)
+- **Hard fail under 75–80% of the board's total** (`_verify_against_displayed_total`,
+  Taleo/SchoolSpring/Workday/Oracle ratios). Kept loose because some boards
+  count internal or closed postings.
+- **Soft flag under 98%.** Every scraper that can read the board's count stores
+  it as `reported_total`. The page highlights "N of M listed" in District
+  status and names the district in the health banner, so a 90% board is
+  visible without failing.
+- `MAX_JOBS_PER_DISTRICT = 3000` truncates runaway parsers with a note.
 
 ## Invariants
 
@@ -335,9 +350,6 @@ Kept here rather than in a tracker, because this is an audience of one.
   populated.
 - CPS parses ~834 of ~920 listed; passes the 80% check. The skip ledger is the
   first diagnostic.
-- Truncation tolerance is loose (75–80%): a board can lose up to a fifth of its
-  postings without failing. A mid-pagination error on SchoolSpring returns the
-  partial list as a success (and would overwrite its snapshot).
 - North Shore Chicago coverage is 26 of 42 districts that serve grade 8.
 - A hung Playwright scrape cannot be cancelled the way an HTTP one can.
 - Salary renders only where a scraper populates the field; most do not yet.

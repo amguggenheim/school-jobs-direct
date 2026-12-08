@@ -1125,6 +1125,8 @@ class BaseScraper(ABC):
         Skipped silently when no displayed total is findable.
         """
         displayed = self._extract_displayed_total(page_text)
+        if displayed is not None:
+            self.reported_total = displayed
         if displayed is None or displayed < min_displayed:
             return
         if listings_count < int(displayed * threshold):

@@ -161,6 +161,8 @@ class OracleHCMScraper(BaseScraper):
 
             item = items[0]
             total = item.get("TotalJobsCount", 0)
+            if isinstance(total, int):
+                self.reported_total = total
             req_list = item.get("requisitionList", [])
 
             if not req_list:
@@ -171,7 +173,11 @@ class OracleHCMScraper(BaseScraper):
                 job_id = str(req.get("Id", ""))
                 title = req.get("Title", "")
 
-                if not title or job_id in seen_ids:
+                if title and job_id in seen_ids:
+                    self._note_skip("duplicate job id")
+                    continue
+                if not title:
+                    self._note_skip("empty title", f"id {job_id}")
                     continue
                 seen_ids.add(job_id)
 
@@ -227,10 +233,13 @@ class OracleHCMScraper(BaseScraper):
                 f"Oracle pagination incomplete: {len(listings)} of {total} reported",
                 status_code=503,
             )
-        if not clean_exit and total and len(listings) < total * 0.8:
-            logger.warning(
-                "[%s] Oracle returned %d of %d reported jobs after mid-pagination error",
-                self.district_name, len(listings), total,
+        if not clean_exit and listings:
+            # Nothing at all falls through to the caller's fallbacks (and
+            # shows as a zero). Paging stopped early: fail rather than pass off a partial list
+            # (see SchoolSpring for why).
+            raise ScraperBlocked(
+                f"Oracle pagination ended early: {len(listings)} of {total or 'unknown'} reported",
+                status_code=503,
             )
         return listings
 

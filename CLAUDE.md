@@ -249,12 +249,13 @@ All extend `BaseScraper`. Playwright scrapers share a single browser via `BaseSc
 
 ### Cross-scraper hardening contract
 
-All scrapers follow three points so anomaly detection can distinguish "blocked" from "silent zero":
+All scrapers follow these points so anomaly detection can distinguish "blocked" from "silent zero":
 
 1. **Re-raise `ScraperBlocked` before any generic `except Exception`.** 403/429 must propagate, including in probe loops + pagination.
 2. **Content-marker sniff on empty parse.** If page returned valid-looking content but parser got 0, raise `ScraperBlocked(status_code=503)` instead of `[]`.
 3. **Pure-parser unit test** for each scraper using canned response bytes.
-4. **Count discarded rows** with `self._note_skip(reason, sample)` (skip ledger on `BaseScraper`; set `self.reported_total` when the board reports a count). A bare `continue` in a parse loop is a silent drop. Done in Taleo, AppliTrack, RedRover.
+4. **Count discarded rows** with `self._note_skip(reason, sample)` (skip ledger on `BaseScraper`; set `self.reported_total` when the board reports a count). A bare `continue` in a parse loop is a silent drop. Done in Taleo, AppliTrack, RedRover, SchoolSpring, Workday, Oracle HCM.
+5. **A pagination loop that stops early with a partial list raises `ScraperBlocked`** (never returns the partial as success). Empty-on-first-page still returns `[]` so per-scraper fallbacks run. Done in SchoolSpring, Workday, Oracle HCM; Taleo already did.
 
 AppliTrack-specific: browser-like headers, `allow_redirects=False` (manual handling — base pages redirect through `default.aspx` and corrupt `Output.asp` paths), batch DOM extraction, pre-compiled regex.
 

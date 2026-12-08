@@ -185,9 +185,11 @@ class SchoolSpringScraper(BaseScraper):
                 # str(None) produced a truthy "None" job_id.
                 job_id = str(job.get("jobId") or "").strip()
                 title = (job.get("title") or "").strip()
-                if not title or not job_id:
+                if job_id and job_id in seen_ids:
+                    self._note_skip("duplicate job id")
                     continue
-                if job_id in seen_ids:
+                if not title or not job_id:
+                    self._note_skip("row missing title or id", job)
                     continue
                 seen_ids.add(job_id)
 
@@ -212,6 +214,8 @@ class SchoolSpringScraper(BaseScraper):
 
             # Check if there are more pages
             total_records = value.get("totalRecords", None)
+            if isinstance(total_records, int):
+                self.reported_total = total_records
             fetched_so_far = (page_num - 1) * page_size + len(jobs_list)
             if total_records is not None and fetched_so_far >= total_records:
                 clean_exit = True
@@ -232,10 +236,16 @@ class SchoolSpringScraper(BaseScraper):
                 f"SchoolSpring pagination incomplete: {len(listings)} of {total_records} reported",
                 status_code=503,
             )
-        if not clean_exit and total_records is not None and len(listings) < total_records * 0.8:
-            logger.warning(
-                "[%s] SchoolSpring returned %d of %d reported jobs after mid-pagination error",
-                self.district_name, len(listings), total_records,
+        if not clean_exit and listings:
+            # Nothing at all falls through to the caller's fallbacks (and
+            # shows as a zero). Paging stopped early (request error, bad payload, page cap). A
+            # partial list returned as success would read as "these are all
+            # the openings" and overwrite the last good snapshot. Fail instead
+            # so the sweep retries and carries forward.
+            raise ScraperBlocked(
+                f"SchoolSpring pagination ended early: {len(listings)} of "
+                f"{total_records if total_records is not None else 'unknown'} reported",
+                status_code=503,
             )
         logger.info(f"[{self.district_name}] API found {len(listings)} listings")
         return listings
