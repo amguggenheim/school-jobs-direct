@@ -127,7 +127,7 @@ def test_cps_elementary_means_k8_flag():
     assert grade_level_detail("Assistant Principal", "Smith Early Childhood Center", True)[0] == "elementary"
     verdict = resolve_verdict("Assistant Principal")
     match, why = target_decision("Assistant Principal", verdict, "Smith Elementary", elementary_means_k8=True)
-    assert match and "CPS elementary, usually K-8" in why
+    assert match and "CPS elementary" not in why
     assert target_decision("Assistant Principal", verdict, "Smith Elementary")[1] == "elementary level"
 
 

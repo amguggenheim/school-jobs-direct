@@ -72,6 +72,14 @@ html{scroll-padding-top:84px}
 .section-note{font-size:.92rem;color:var(--warm-500);margin:0 0 14px;max-width:70ch}
 .region-head{font-family:var(--font-sans);font-size:.82rem;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--warm-400);display:flex;align-items:center;gap:12px;margin:28px 0 10px}
 .region-head::after{content:'';flex:1;height:1px;background:var(--sand-200)}
+/* Family groups collapse like the audit drawers (details/summary, open by
+   default). The summary reuses .region-head, plus a chevron that turns when
+   the group opens: the native marker is unreliable on a flex summary, so the
+   chevron is the collapse control in every browser. */
+details.family-group>summary.region-head{cursor:pointer;list-style:none}
+details.family-group>summary.region-head::-webkit-details-marker{display:none}
+details.family-group>summary.region-head::before{content:'▸';color:var(--warm-400);flex:none;transition:transform .15s ease}
+details.family-group[open]>summary.region-head::before{transform:rotate(90deg)}
 .job-card{padding:16px 20px;border:1px solid var(--sand-100);border-radius:var(--radius-md);background:var(--card);box-shadow:0 1px 3px rgba(36,31,28,.05);margin-bottom:10px;transition:box-shadow .15s}
 .job-card:hover{box-shadow:0 3px 10px rgba(36,31,28,.08)}
 .job-card-top{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
@@ -233,7 +241,10 @@ function niceTitle(t){t=String(t||'').trim();const letters=t.replace(/[^A-Za-z]/
   if(!letters||caps/letters.length<.6)return t;
   return t.toLowerCase().replace(/[a-z0-9][a-z0-9'\-]*/g,(w,i)=>{const U=w.toUpperCase();if(ACR.has(U))return U;if(i>0&&/^(of|and|for|the|to|in|a|an|at|or)$/.test(w))return w;return w[0].toUpperCase()+w.slice(1)})}
 // A district that scraped but parsed under 98% of the board's own count.
-function short(d){return !!d&&d.status==='ok'&&d.reported_total>0&&typeof d.raw_count==='number'&&d.raw_count<d.reported_total*0.98}
+// Districts flagged known_served_shortfall in the registry are skipped:
+// their board is known to serve fewer postings than its header claims,
+// so the shortfall is a board defect, not a parser miss.
+function short(d){return !!d&&!d.known_served_shortfall&&d.status==='ok'&&d.reported_total>0&&typeof d.raw_count==='number'&&d.raw_count<d.reported_total*0.98}
 function fmtDate(s){if(!s)return'';const m=String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return String(s);return `${+m[2]}/${+m[3]}/${m[1].slice(2)}`}
 function ageDays(s){const m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return null;const d=new Date(+m[1],+m[2]-1,+m[3]);const t=new Date();t.setHours(0,0,0,0);return Math.round((t-d)/864e5)}
 function cat(r,target){const w=String(r.target_reason||'').toLowerCase();
@@ -245,7 +256,6 @@ function cat(r,target){const w=String(r.target_reason||'').toLowerCase();
   if(w.includes('elementary'))return['Elementary level','t-early'];if(w.includes('school-level'))return['School-level EL / equity','t-support'];
   if(w.includes('classroom literacy'))return['Classroom literacy','t-lit'];if(w.startsWith('principal'))return['Principal','t-school'];
   if(/executive|superintendent|chief/.test(w))return['Executive','t-exec'];if(w.includes('coach'))return['Other-subject coach','t-coach'];return['Other leadership','t-other']}
-const cleanReason=s=>String(s||'').replace(/\s*\[grade level unknown\]/i,'').trim();
 // Scraped salary text is often a whole paragraph ("Compensation and Benefits
 // (2026-2027 school year) Minimum starting salary ... $56,920 ... $62,042").
 // Display only the compact dollar figure: first to last amount as a range,
@@ -261,13 +271,11 @@ let DATA=null,region='All',q='';
 const keyOf=r=>r.url||`${r.district}|${r.title}`;
 function card(r,target){const [label,cls]=cat(r,target);const url=safeUrl(r.url);
   const where=[r.school,r.area&&r.area!==r.school?r.area:''].filter(Boolean).join(' · ');const age=ageDays(r.posted_date);
-  const grade=String(r.grade_level||'')==='unknown'?'<span class="tag t-muted">grade level not stated</span>':'';
-  const flag=String(r.target_reason||'').match(/CPS elementary[^;\]]*/i);
-  const reason=cleanReason(r.target_reason);
+  const reason=String(r.target_reason||'').trim();
   const salaryText=compactSalary(r.salary);
   // Targets are grouped by family, so the family tag would repeat the group
   // header on every card; near misses are grouped by region, so they keep it.
-  const tags=`${target?'':`<span class="tag ${cls}">${esc(label)}</span>`}${grade}${flag?`<span class="tag t-muted">${esc(flag[0])}</span>`:''}`;
+  const tags=`${target?'':`<span class="tag ${cls}">${esc(label)}</span>`}`;
   return `<article class="job-card">
 <div class="job-card-top"><div class="job-card-title">${esc(niceTitle(r.title))}${r.is_new?'<span class="tag t-new">New</span>':''}${r.stale_since?`<span class="tag t-check" title="This district's board failed this run; shown from its last good sweep">Stale · last checked ${esc(fmtDate(r.stale_since))}</span>`:''}</div>
 ${salaryText?`<div class="job-card-salary">${esc(salaryText)}</div>`:''}</div>
@@ -280,7 +288,7 @@ const REGIONS=['Denver Metro','Chicago Suburbs','Chicago North Side'];
 function match(r){if(region!=='All'&&r.region!==region)return false;if(!q)return true;return `${r.title} ${r.school||''} ${r.district} ${r.area||''}`.toLowerCase().includes(q)}
 function sortJobs(a){return a.slice().sort((x,y)=>String(y.posted_date||'').localeCompare(String(x.posted_date||'')))}
 function grouped(rows,target){const regs=[...REGIONS,...new Set(rows.map(r=>r.region).filter(r=>!REGIONS.includes(r)))];
-  if(target){return [...FAMILY_ORDER,''].map(f=>{const rs=sortJobs(rows.filter(r=>String(r.family||'')===f));if(!rs.length)return'';const label=f&&FAMILY_LABEL[f]?FAMILY_LABEL[f][0]:'Other targets';const familyClass=f&&FAMILY_LABEL[f]?FAMILY_LABEL[f][1]:'t-other';return `<div class="region-head"><span class="family-dot ${familyClass}"></span>${esc(label)} · ${rs.length}</div>${rs.map(r=>card(r,target)).join('')}`}).join('')}
+  if(target){return [...FAMILY_ORDER,''].map(f=>{const rs=sortJobs(rows.filter(r=>String(r.family||'')===f));if(!rs.length)return'';const label=f&&FAMILY_LABEL[f]?FAMILY_LABEL[f][0]:'Other targets';const familyClass=f&&FAMILY_LABEL[f]?FAMILY_LABEL[f][1]:'t-other';return `<details class="family-group" open><summary class="region-head"><span class="family-dot ${familyClass}"></span>${esc(label)} · ${rs.length}</summary>${rs.map(r=>card(r,target)).join('')}</details>`}).join('')}
   return regs.map(g=>{const rs=sortJobs(rows.filter(r=>(r.region||'')===g));return rs.length?`<div class="region-head">${esc(g||'Unassigned')} · ${rs.length}</div>${rs.map(r=>card(r,target)).join('')}`:''}).join('')}
 function renderLists(){const T=(DATA.target_matches||[]).filter(match),O=(DATA.other_leadership||[]).filter(match);
   $('#listcount').textContent=`${T.length}${T.length!==(DATA.target_matches||[]).length?' shown':''}`;$('#othercount').textContent=`${O.length}${O.length!==(DATA.other_leadership||[]).length?' shown':''}`;
@@ -384,7 +392,7 @@ function renderReviewCard(){
     <div class="job-card-location"><span>${ICON.bld}${esc(r.district)}</span></div>
     ${where?`<div class="job-card-location"><span>${ICON.pin}${esc(where)}</span></div>`:''}
     <div class="job-card-meta">${r.posted_date?`<span>${ICON.cal}${esc(fmtDate(r.posted_date))}</span>`:''}${salaryText?`<span class="salary">${esc(salaryText)}</span>`:''}</div>
-    <p class="why">Why it's a near miss: ${esc(cleanReason(r.target_reason))}</p>
+    <p class="why">Why it's a near miss: ${esc(String(r.target_reason||'').trim())}</p>
     ${url?`<p style="margin:12px 0 0"><a href="${esc(url)}" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">View the posting &rarr;</a></p>`:''}
   </div>
   ${next?`<div class="review-next">Up next: ${esc(niceTitle(next.title))} — ${esc(next.district)}</div>`:'<div class="review-next">Last one.</div>'}`;

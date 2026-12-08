@@ -496,15 +496,16 @@ def test_resolve_public_never_borrows_another_districts_numbers():
 
 def test_real_public_cache_covers_the_dec_7_illinois_districts():
     cache = PublicSalaryCache.load()
-    assert len(cache.districts()) == 10
+    assert len(cache.districts()) == 12
     for district in ("Chicago Public Schools", "New Trier HSD 203",
                      "Stevenson HSD 125", "Community HSD 128",
                      "Township HSD 214", "Niles Township HSD 219",
                      "Winnetka SD 36", "Northbrook SD 28",
-                     "Evanston/Skokie CCSD 65", "Aptakisic-Tripp CCSD 102"):
+                     "Evanston/Skokie CCSD 65", "Aptakisic-Tripp CCSD 102",
+                     "Park Ridge-Niles SD 64", "Skokie SD 73-5"):
         assert cache.district_average(district) is not None, district
-    # The three districts with no verified same-district figure stay out.
-    for district in ("Park Ridge-Niles SD 64", "Diamond Lake SD 76", "Skokie SD 73-5"):
+    # The one district with no verified same-district figure stays out.
+    for district in ("Diamond Lake SD 76",):
         assert cache.district_average(district) is None, district
     assert resolve_public("Chicago Public Schools", "Assistant Principal", cache) is not None
     assert resolve_public("Chicago Public Schools", "Instructional Support Leader", cache) is not None

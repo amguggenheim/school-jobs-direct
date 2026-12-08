@@ -216,11 +216,11 @@ def test_grade_level(title, school, expected):
     assert grade_level_detail(title, school)[0] == expected
 
 
-def test_elementary_goes_to_other_and_unknown_is_flagged():
+def test_elementary_goes_to_other_and_unknown_is_not_flagged():
     verdict = _resolved("Assistant Principal")
     assert target_decision("Assistant Principal", verdict, "Lincoln Elementary School") == (False, "elementary level")
     match, reason = target_decision("Assistant Principal", verdict, "")
-    assert match and "grade level unknown" in reason
+    assert match and "grade level unknown" not in reason
     match, reason = target_decision("Assistant Principal", verdict, "Roosevelt High School")
     assert match and "unknown" not in reason
 
@@ -386,7 +386,7 @@ def test_out_of_area_jobs_are_named_in_the_json(monkeypatch, tmp_path):
     assert by_area == {r["area"]: r["count"] for r in data["out_of_area"]}
 
 
-def test_cps_elementary_school_name_is_unknown_and_tagged(monkeypatch, tmp_path):
+def test_cps_elementary_school_name_is_unknown_and_untagged(monkeypatch, tmp_path):
     districts_extra = [{"district": "Chicago Public Schools", "title": "Assistant Principal", "url": "https://x.test/e1",
                         "location": "North/Northwest Side-1 Main St (Lincoln Elementary School)"},
                        {"district": "Chicago Public Schools", "title": "Assistant Principal - Elementary", "url": "https://x.test/e2",
@@ -395,19 +395,23 @@ def test_cps_elementary_school_name_is_unknown_and_tagged(monkeypatch, tmp_path)
     reg = yaml.safe_load((Path(__file__).resolve().parents[2] / "config" / "district_registry.yaml").read_text())
     cps = reg["districts"]["Chicago Public Schools"] if "districts" in reg else reg["Chicago Public Schools"]
     assert cps["elementary_means_k8"] is True
+    assert cps["known_served_shortfall"] is True
     # run with the flag set on the test district
     monkeypatch.setattr(run_mod.sweep_config, "load_districts", lambda *a, **k: [
         {"name": "Chicago Public Schools", "region": "Chicago Suburbs", "report_region": "Chicago North Side",
-         "url": "https://x.test", "scraper": "taleo", "location_scope": SCOPE, "elementary_means_k8": True}])
+         "url": "https://x.test", "scraper": "taleo", "location_scope": SCOPE, "elementary_means_k8": True,
+         "known_served_shortfall": True}])
     monkeypatch.setattr(run_mod.sweep_config, "load_scraping_settings", lambda: {})
     monkeypatch.setattr(run_mod, "sweep", lambda *a, **k: SweepResult(jobs=districts_extra, districts_attempted=1, districts_ok=1))
     out = tmp_path / "o.json"
     run_mod.main(["--report", "--no-jitter", "--state", str(tmp_path / "s.json"), "--json", str(out)])
     data = json.loads(out.read_text())
     target = [r for r in data["target_matches"] if r["url"] == "https://x.test/e1"]
-    assert target and target[0]["grade_level"] == "unknown" and "CPS elementary, usually K-8" in target[0]["target_reason"]
+    assert target and target[0]["grade_level"] == "unknown" and "CPS elementary" not in target[0]["target_reason"]
     other = [r for r in data["other_leadership"] if r["url"] == "https://x.test/e2"]
     assert other and other[0]["target_reason"] == "elementary level"
+    cps_row = [d for d in data["districts"] if d.get("district") == "Chicago Public Schools"]
+    assert cps_row and cps_row[0].get("known_served_shortfall") is True
 
 
 # User decision 2026-12-06: these real CPS titles were dropped in the first

@@ -23,7 +23,85 @@
       "grade": "CERTIFIED",
       "source": "CCSD Oracle HCM job detail page (ID 1015014), browser-verified Dec 7, 2026: 'Pay Range: Certified/Licensed Salary Schedule'. Resolves to the full certified span (placement by education/experience step).",
       "title": "Instructional Excellence RAiSE Coach (Pool Posting, Location To Be Determined)"
+    },
+    {
+      "district": "Denver Public Schools",
+      "grade": "DSLA-AP",
+      "source": "DPS School Leader Grade & Step Schedule 2026-27 (official DPS PDF, effective July 16, 2026): the schedule's own Assistant Principal table, steps 1-20. The AP Pool posting links to the DSLA schedule and states no school level, so the overall span applies.",
+      "title": "ASSISTANT PRINCIPAL - POOL 26-27 SCHOOL YEAR"
+    },
+    {
+      "district": "Denver Public Schools",
+      "grade": "DSLA-DEAN-OF-CULTURE",
+      "source": "DPS School Leader Grade & Step Schedule 2026-27 (official DPS PDF, effective July 16, 2026): the schedule's own Dean of Culture table, steps 1-20. The Dean of Culture posting links to the DSLA schedule.",
+      "title": "DEAN OF CULTURE"
+    },
+    {
+      "district": "Denver Public Schools",
+      "grade": "DCTA-TEACHER",
+      "source": "DPS Teacher and SSP Step and Grade Schedule 2026-2027 (official DPS PDF, effective Aug 1, 2026): the posting is unambiguously a teacher role paid on the DCTA grid. Resolves to the full grid span (placement by lane/step).",
+      "title": "TEACHER, READING INTERVENTION"
+    },
+    {
+      "district": "Boulder Valley School District",
+      "grade": "BVSD-LICENSED",
+      "source": "BVSD posting (Fairview High, published 2026-11-06), mirror thejobsmap: 'Position Title: TOSA-Dean of Students', 'Position Type: Teachers-Licensed', 186 days. Resolves to the full BVEA licensed span (placement by lane/step).",
+      "title": "TOSA-Dean of Students"
+    },
+    {
+      "district": "Adams 12 Five Star Schools",
+      "grade": "ADAMS12-CERTIFIED",
+      "source": "Adams 12 posting (Malley Drive Elementary, 0.5 FTE): 'SALARY INFORMATION: SEE CERTIFIED SALARY SCHEDULE'. Resolves to the full certified span (placement by lane/step).",
+      "title": "English Language Development"
+    },
+    {
+      "district": "Adams 12 Five Star Schools",
+      "grade": "ADAMS12-CERTIFIED",
+      "source": "Adams 12 posting, Job Code 176099, mirrors (career.io, breakroom.cc, hiring.cafe): 'SALARY INFORMATION: SEE CERTIFIED SALARY SCHEDULE'. Resolves to the full certified span (placement by lane/step).",
+      "title": "Learning Specialist - Special Education"
+    },
+    {
+      "district": "Aurora Public Schools",
+      "grade": "AURORA-EDUCATOR",
+      "source": "APS posting in the Licensed Jobs category (Job ID 260104), Rangeview HS: a licensed educator role paid on Appendix A of the APS-AEA agreement. Resolves to the full Appendix A span (placement by lane/step).",
+      "title": "26-27 Rangeview HS : 1/2 CLDE Teacher Leader 1/2 CLDE Teacher - 187 Days"
+    },
+    {
+      "district": "Aurora Public Schools",
+      "grade": "AURORA-EDUCATOR",
+      "source": "APS 'Teacher, Reading Intervention' licensed posting (Escuela Bilingue Betty Benavidez, Dual Language): a licensed educator role paid on Appendix A of the APS-AEA agreement. Resolves to the full Appendix A span (placement by lane/step).",
+      "title": "26-27 Escuela Bilingue Betty Benavidez (Dual Language): Teacher, Reading Intervention"
+    },
+    {
+      "district": "Westminster Public Schools",
+      "grade": "WESTMINSTER-LICENSED",
+      "source": "WPS posting (Josephine Hodgkins Leadership Academy; also Orchard Park Academy, posted Nov 18, 2026): Position Type 'Licensed - Mental Health, Occ Therapist', 185 days/yr; requires a Colorado Special Services Provider license (School Psychology, School Social Work, or School Counseling). Paid on the Licensed Teacher schedule; resolves to the full span (placement by lane/step).",
+      "title": "Mental Health Interventionist"
+    },
+    {
+      "district": "Cherry Creek School District",
+      "grade": "CERTIFIED",
+      "source": "CCSD posting (Independence Elementary School), mirrors (emploive, thejobsmap): 'COMPENSATION PLAN: Certified/Licensed / PAY RANGE: Certified/Licensed Salary Schedule'; requires a CDE teaching license. Resolves to the full certified span (placement by education/experience step).",
+      "title": "Math Interventionist - Independence Elementary School"
+    },
+    {
+      "district": "Boulder Valley School District",
+      "title": "TOSA-Multi Tiered System of Supports-Title I",
+      "grade": "BVSD-LICENSED",
+      "source": "Aaron's ruling Dec 8, 2026: TOSA roles are teacher salary; every other BVSD TOSA posting is Teachers-Licensed."
+    },
+    {
+      "district": "Denver Public Schools",
+      "title": "COACH, MIDDLE SCHOOL (2026-2027 POOL)",
+      "grade": "DCTA-TEACHER",
+      "source": "Aaron's ruling Dec 8, 2026: instructional coach roles are teacher salary (DCTA teacher schedule)."
+    },
+    {
+      "district": "Denver Public Schools",
+      "title": "COACH, CAREER",
+      "grade": "DCTA-TEACHER",
+      "source": "Aaron's ruling Dec 8, 2026: coach roles are teacher salary (DCTA teacher schedule)."
     }
   ],
-  "notes": "Pay grades for Dec 7, 2026 sweep records whose grade text the sweep did not capture. The Oracle HCM list API carries no pay field, so the grade only exists on the job detail page — these labels come from the browser verification of that evening, with the job ID cited per entry. The backfill script (jobsweep/backfill_salaries.py) resolves them through jobsweep.salary_lookup against data/salary_schedules.json. A grade label here is a fact about the posting, not a figure: the dollars still come only from the cached published schedule."
+  "notes": "Pay grades for Dec 7, 2026 sweep records whose grade text the sweep did not capture. The Oracle HCM list API carries no pay field, so the grade only exists on the job detail page \u2014 these labels come from the browser verification of that evening, with the job ID cited per entry. The backfill script (jobsweep/backfill_salaries.py) resolves them through jobsweep.salary_lookup against data/salary_schedules.json. A grade label here is a fact about the posting, not a figure: the dollars still come only from the cached published schedule."
 }

@@ -53,8 +53,6 @@ from .families import (
 from .grade_level import (
     CPS_ELEMENTARY_NOTE,
     GRADE_ELEMENTARY,
-    GRADE_SECONDARY,
-    GRADE_UNKNOWN,
     grade_level_detail,
 )
 from .filters import (
@@ -659,7 +657,7 @@ def _decide(title: object, verdict: dict, school: object, location: str,
             grade = grade_level_detail(title, school, k8_flag)[0]
             if grade == GRADE_ELEMENTARY:
                 return False, "elementary level", None
-            return True, label + (" [grade level unknown]" if grade == GRADE_UNKNOWN else ""), FAMILY_DISCIPLINE_CULTURE
+            return True, label, FAMILY_DISCIPLINE_CULTURE
         return False, label, None
 
     match, why, family = _positive_reason(
@@ -671,18 +669,15 @@ def _decide(title: object, verdict: dict, school: object, location: str,
                            f"names '{verdict.get('family_word', '')}'; shown so nothing is silently dropped"), None
         if str(verdict.get("reason", "")).startswith("unsure:"):
             # An unsure keep no family claims: keep the filter's reason
-            # visible, so the evidence that kept it (e.g. an admin pay
-            # grade) is not replaced by a generic "outside your target
-            # list". Same " [...]" annotation convention as the grade-level
-            # flag above.
+            # visible in brackets, so the evidence that kept it (e.g. an
+            # admin pay grade) is not replaced by a generic "outside your
+            # target list".
             return False, f"{why} [{verdict['reason']}]", None
         return False, why, None
 
-    grade, note = grade_level_detail(title, school, k8_flag)
+    grade, _ = grade_level_detail(title, school, k8_flag)
     if grade == GRADE_ELEMENTARY:
         return False, "elementary level", None
-    if grade == GRADE_UNKNOWN:
-        why += f" [{note}]" if note else " [grade level unknown]"
     return True, why, family
 
 

@@ -100,11 +100,31 @@
       "source_note": "DistrictFacts payroll page republishing ISBE's figures for CCSD 102. Administrator average mixes every administrator in the district, so it is context, not that role's pay.",
       "source_url": "https://www.districtfacts.com/il/payroll/aptakisic-tripp-ccsd-102/",
       "teacher_average": 93594
+    },
+    {
+      "admin_average": 129429,
+      "data_year": "2024-2025",
+      "district": "Park Ridge-Niles SD 64",
+      "kind": "district_average",
+      "source_name": "ISBE 2025 Illinois Report Card (SY 2024-25) — Average administrator salary / Average teacher salary",
+      "source_note": "DistrictFacts payroll page republishing ISBE's figures for Park Ridge-Niles SD 64. Administrator average mixes every administrator in the district, so it is context, not that role's pay.",
+      "source_url": "https://www.districtfacts.com/il/payroll/park-ridge-ccsd-64/",
+      "teacher_average": 96943
+    },
+    {
+      "admin_average": 138575,
+      "data_year": "2024-2025",
+      "district": "Skokie SD 73-5",
+      "kind": "district_average",
+      "source_name": "ISBE 2025 Illinois Report Card (SY 2024-25) — Average administrator salary / Average teacher salary",
+      "source_note": "DistrictFacts payroll page republishing ISBE's figures for Skokie SD 73-5. Administrator average mixes every administrator in the district, so it is context, not that role's pay.",
+      "source_url": "https://www.districtfacts.com/il/payroll/skokie-sd-73-5/",
+      "teacher_average": 79907
     }
   ],
-  "notes": "Illinois public salaries for the job sweep, SY 2024-2025 throughout (the last school year fully published for every district below). DISTRICT-BY-DISTRICT RULE: an entry is used ONLY for a posting from that same district — never for another district, never a regional or statewide average. Two tiers, both from the posting's own district: (1) role ranges — the district's own published range for that exact role (CPS postings state their range; these come from CPS's own posting text). (2) district averages — ISBE Report Card average administrator / average teacher salary for the district, used ONLY as a labelled average ('avg $X · district avg') when no role range exists, and only for a posting whose title class matches the average (administrator titles -> admin average, teacher-scale titles -> teacher average; hourly or unclassifiable titles get nothing). If a district has no entry here, the posting stays blank. Every figure records its source. NOT in this file: Park Ridge-Niles SD 64, Diamond Lake SD 76, Skokie SD 73-5 — no usable same-district public figure was verified for them in Dec 2026, so their postings stay blank rather than borrowing another district's numbers. SY 2025-26 Report Card figures are already appearing for a few districts (e.g. New Trier admin $204,784); adopt them wholesale at the next annual refresh, never one district at a time.",
+  "notes": "Illinois public salaries for the job sweep, SY 2024-2025 throughout (the last school year fully published for every district below). DISTRICT-BY-DISTRICT RULE: an entry is used ONLY for a posting from that same district — never for another district, never a regional or statewide average. Two tiers, both from the posting's own district: (1) role ranges — the district's own published range for that exact role (CPS postings state their range; these come from CPS's own posting text). (2) district averages — ISBE Report Card average administrator / average teacher salary for the district, used ONLY as a labelled average ('avg $X · district avg') when no role range exists, and only for a posting whose title class matches the average (administrator titles -> admin average, teacher-scale titles -> teacher average; hourly or unclassifiable titles get nothing). If a district has no entry here, the posting stays blank. Every figure records its source. NOT in this file: Diamond Lake SD 76 — no usable same-district public figure was verified for it in Dec 2026, so its postings stay blank rather than borrowing another district's numbers. Park Ridge-Niles SD 64 and Skokie SD 73-5 were added Dec 8, 2026 from their ISBE 2025 Report Card figures. SY 2025-26 Report Card figures are already appearing for a few districts (e.g. New Trier admin $204,784); adopt them wholesale at the next annual refresh, never one district at a time.",
   "refresh_due": "2027-08-01",
-  "refreshed_on": "2026-12-07",
+  "refreshed_on": "2026-12-08",
   "role_ranges": [
     {
       "data_year": "2026-2027",

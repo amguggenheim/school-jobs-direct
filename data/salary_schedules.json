@@ -1,7 +1,7 @@
 {
   "notes": "Pay-grade -> dollar ranges, resolved ONLY from districts' published salary schedules (or, for Adams 14 ADM-04, from the district's own job board stating the same grade's range). Every entry records its source. A grade is added here only after its figures were verified against the published document — never inferred from a neighbouring grade. If a grade is missing here, the resolver leaves the salary blank and says why.",
   "refresh_due": "2027-08-01",
-  "refreshed_on": "2026-12-07",
+  "refreshed_on": "2026-12-08",
   "schedules": [
     {
       "district": "Cherry Creek School District",
@@ -290,6 +290,114 @@
       "school_year": "2026-2027",
       "source_note": "Adams 14's own job board states this range for pay grade ADM-04 on the ADM - Specialist CLDE Support posting (2026-2027, browser-verified Dec 7, 2026). Same district, same grade, same school year — so it resolves any other ADM-04 posting. No published ADM schedule PDF was found; if one surfaces, replace this entry with the schedule figures.",
       "source_url": "https://www.applitrack.com/adams14/onlineapp/"
+    },
+    {
+      "district": "Denver Public Schools",
+      "grade": "DSLA-AP",
+      "max": 149440.48,
+      "midpoint": 124650.12,
+      "min": 99859.76,
+      "period": "year",
+      "schedule_name": "School Leader Grade & Step Schedule 2026-27 — Assistant Principal",
+      "school_year": "2026-2027",
+      "source_note": "Denver Public Schools, School Leader Grade & Step Schedule 2026-27 (official DPS PDF, effective July 16, 2026), Assistant Principal table, steps 1-20 across Elementary / ECE-8 & Middle / High. Overall span across the three level columns; the AP Pool posting states no school level, so the full span is the range.",
+      "source_url": "https://files-backend.assets.thrillshare.com/documents/asset/uploaded_file/4086/Talent/c770b62b-f660-4583-8848-af401450172d/DSLA-26-27-Grade-and-Step-Schedule-effective-7-16-2026.pdf"
+    },
+    {
+      "district": "Denver Public Schools",
+      "grade": "DSLA-PRINCIPAL",
+      "max": 196763.84,
+      "midpoint": 156441.38,
+      "min": 116118.92,
+      "period": "year",
+      "schedule_name": "School Leader Grade & Step Schedule 2026-27 — Principal",
+      "school_year": "2026-2027",
+      "source_note": "Denver Public Schools, School Leader Grade & Step Schedule 2026-27 (official DPS PDF, effective July 16, 2026), Principal table, steps 1-20 across Elementary / ECE-8 & Middle / High. Overall span; no principal posting in the Dec 7 sweep, cached with the rest of the schedule.",
+      "source_url": "https://files-backend.assets.thrillshare.com/documents/asset/uploaded_file/4086/Talent/c770b62b-f660-4583-8848-af401450172d/DSLA-26-27-Grade-and-Step-Schedule-effective-7-16-2026.pdf"
+    },
+    {
+      "district": "Denver Public Schools",
+      "grade": "DSLA-DEAN-OF-CULTURE",
+      "max": 109037.68,
+      "midpoint": 89099.44,
+      "min": 69161.2,
+      "period": "year",
+      "schedule_name": "School Leader Grade & Step Schedule 2026-27 — Dean of Culture",
+      "school_year": "2026-2027",
+      "source_note": "Denver Public Schools, School Leader Grade & Step Schedule 2026-27 (official DPS PDF, effective July 16, 2026), Dean of Culture table, steps 1-20 across HD Diploma + Cert / Bachelor's / Master's. Overall span; placement depends on education lane, which the posting does not state.",
+      "source_url": "https://files-backend.assets.thrillshare.com/documents/asset/uploaded_file/4086/Talent/c770b62b-f660-4583-8848-af401450172d/DSLA-26-27-Grade-and-Step-Schedule-effective-7-16-2026.pdf"
+    },
+    {
+      "district": "Denver Public Schools",
+      "grade": "DSLA-DEAN-OF-INSTRUCTION",
+      "max": 117465.68,
+      "midpoint": 97849.08,
+      "min": 78232.48,
+      "period": "year",
+      "schedule_name": "School Leader Grade & Step Schedule 2026-27 — Dean of Instruction",
+      "school_year": "2026-2027",
+      "source_note": "Denver Public Schools, School Leader Grade & Step Schedule 2026-27 (official DPS PDF, effective July 16, 2026), Dean of Instruction table, steps 1-20 across Bachelor's / Master's. Overall span; no Dean of Instruction posting in the Dec 7 sweep, cached with the rest of the schedule.",
+      "source_url": "https://files-backend.assets.thrillshare.com/documents/asset/uploaded_file/4086/Talent/c770b62b-f660-4583-8848-af401450172d/DSLA-26-27-Grade-and-Step-Schedule-effective-7-16-2026.pdf"
+    },
+    {
+      "district": "Denver Public Schools",
+      "grade": "DCTA-TEACHER",
+      "max": 125235,
+      "midpoint": null,
+      "min": 58667,
+      "period": "year",
+      "schedule_name": "Teacher and SSP Step and Grade Schedule 2026-2027 (full grid span)",
+      "school_year": "2026-2027",
+      "source_note": "Denver Public Schools, Teacher and SSP Step and Grade Schedule 2026-2027 (official DPS PDF, effective Aug 1, 2026). Full grid span: $58,667 (BA, step 1) to $125,235 (Doctorate, step 20). Like the Cherry Creek CERTIFIED entry, this is the whole schedule's span, NOT a hiring range — placement depends on lane and step, so treat the span as the scale, not the offer.",
+      "source_url": "https://files-backend.assets.thrillshare.com/documents/asset/uploaded_file/4086/Talent/9149a4f3-0272-487c-ac07-4895b92f48c1/26-27-DCTA-Step-and-Grade-Schedule-Effective-8-1-2026.pdf"
+    },
+    {
+      "district": "Boulder Valley School District",
+      "grade": "BVSD-LICENSED",
+      "max": 140381,
+      "midpoint": null,
+      "min": 63075,
+      "period": "year",
+      "schedule_name": "BVEA Salary Schedule 2026-2027, 186-day calendar (full span)",
+      "school_year": "2026-2027",
+      "source_note": "Boulder Valley School District, BVEA Salary Schedule 2026-2027 (district Google Sheet, effective Aug 1, 2026), 186-day calendar. Full span: $63,075 (BA, step A) to $140,381 (PhD, step V). Like the Cherry Creek CERTIFIED entry, this is the whole schedule's span, NOT a hiring range — placement depends on lane and step, so treat the span as the scale, not the offer. TOSA postings are 186-day Teachers-Licensed roles, so the 186-day calendar applies (a 196-day version of the same schedule tops at $147,928).",
+      "source_url": "https://docs.google.com/spreadsheets/d/1Pk-vtHDcFWbTffaI7UpVBAnyytVFiEXrkgXtbrj112Q/edit"
+    },
+    {
+      "district": "Adams 12 Five Star Schools",
+      "grade": "ADAMS12-CERTIFIED",
+      "max": 121391,
+      "midpoint": null,
+      "min": 61000,
+      "period": "year",
+      "schedule_name": "2026-27 Licensed/Certified Salary Schedule (full span)",
+      "school_year": "2026-2027",
+      "source_note": "Adams 12 Five Star Schools, 2026-27 Licensed/Certified Salary Schedule (official district PDF, effective Aug 1, 2026). Full span: $61,000 (BA, step 1) to $121,391 (Doctorate, step 30). Like the Cherry Creek CERTIFIED entry, this is the whole schedule's span, NOT a hiring range — placement depends on lane and step. The district's careers page calls these the tentative schedules for 2026-27.",
+      "source_url": "https://resources.finalsite.net/images/v1781735280/adams12org/zs8mlaylfevzlfx22qnd/202627CertifiedSalarySchedule.pdf"
+    },
+    {
+      "district": "Aurora Public Schools",
+      "grade": "AURORA-EDUCATOR",
+      "max": 127750,
+      "midpoint": null,
+      "min": 61805,
+      "period": "year",
+      "schedule_name": "Educator Salary Schedule, Appendix A (full span)",
+      "school_year": "2026-2027",
+      "source_note": "Aurora Public Schools / Aurora Education Association collective bargaining agreement, July 1, 2026-June 30, 2028, Appendix A, Educator Salary Schedule, effective July 1, 2026 (official AEA PDF, p. 81). Full span: $61,805 (BA, step 1) to $127,750 (DOC, reached at step 17). Like the Cherry Creek CERTIFIED entry, this is the whole schedule's span, NOT a hiring range — placement depends on lane and step. Based on 187 duty days (returning) / 190 (new hires). A separate grandfathered Appendix A1 exists for staff who made a one-time 2020-21 election; the span shown is Appendix A.",
+      "source_url": "https://auroraea.org/wp-content/uploads/2026/08/Collective-Bargaining-Agreement-July-1-2026-June-30-2028-FINAL.pdf"
+    },
+    {
+      "district": "Westminster Public Schools",
+      "grade": "WESTMINSTER-LICENSED",
+      "max": 124946,
+      "midpoint": null,
+      "min": 65299,
+      "period": "year",
+      "schedule_name": "Licensed Teacher Salary Schedule 2026-2027 (full span)",
+      "school_year": "2026-2027",
+      "source_note": "Westminster Public Schools, Licensed Teacher Salary Schedule 2026-2027 (official district PDF, linked from the WPS Salary Schedules page). Full span: $65,299 (BA+0, step A) to $124,946 (DOC, step Q). Like the Cherry Creek CERTIFIED entry, this is the whole schedule's span, NOT a hiring range — placement depends on lane and step. Doctorate stipend $1,500 and longevity stipends ($1,000 at 10-19 years, $3,000 at 20+ years) are not included in the span.",
+      "source_url": "https://www.wps.org/fs/resource-manager/view/c050d9f2-1e0e-46d9-bde5-6d5b4d2f5170"
     }
   ],
   "school_year": "2026-2027",

@@ -700,6 +700,11 @@ districts:
     # CPS schools NAMED "... Elementary" are usually K-8: grade unknown, eligible,
     # tagged "CPS elementary, usually K-8". Title-level elementary still demotes.
     elementary_means_k8: true
+    # Known board defect, verified live 2026-12-07: Taleo's API
+    # deterministically serves exactly ~840 postings; the ~85 more the board
+    # header claims are never served. Nothing is missing — the health banner
+    # must not warn about the shortfall.
+    known_served_shortfall: true
     notes: >-
       Oracle Taleo (career section 3, portal 4140430395), linked from
       cps.edu/careers. Verified posting count 837 on 2026-12-06 — harvested

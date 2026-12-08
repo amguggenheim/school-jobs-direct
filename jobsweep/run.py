@@ -585,7 +585,11 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
         {"district": str(d.get("name", "")).strip(),
          "region": str(d.get("report_region") or d.get("region") or ""),
          "scraper": str(d.get("scraper", "")),
-         "raw_count": district_counts.get(str(d.get("name", "")).strip(), 0)}
+         "raw_count": district_counts.get(str(d.get("name", "")).strip(), 0),
+         # Known board defect (CPS): the board serves fewer postings than its
+         # header claims. Carried into the JSON so the health banner can skip
+         # warning about it; only present when the registry flags it.
+         **({"known_served_shortfall": True} if d.get("known_served_shortfall") else {})}
         for d in districts
     ]
 
