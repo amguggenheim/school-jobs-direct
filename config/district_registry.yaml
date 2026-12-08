@@ -588,6 +588,12 @@ districts:
     url: "https://www.applitrack.com/d72/onlineapp/"
     scraper: "applitrack"
     notes: "Frontline/AppliTrack, slug 'd72'. NCES grade span K-8; serves grade 8: yes; enrollment 702. Verified posting count 1 on 2026-12-05. Feeds Niles Township HSD 219. Board identity confirmed (header 'Fairview School District 72', 7040 Laramie Ave, Skokie). Sole posting is an Assistant Superintendent for Finance and Operations/CSBO (admin-classified)."
+  "Lake Forest HSD 115":
+    region: "Chicago Suburbs"
+    city_state: "Lake Forest, IL"
+    url: "https://www.applitrack.com/lfsd/onlineapp/"
+    scraper: "applitrack"
+    notes: "Frontline/AppliTrack, slug 'lfsd': SHARED board for Lake Forest School Districts 67 & 115 (header 'Lake Forest School Districts 67 & 115', 300 S. Waukegan Rd). lfhs.org fails TLS from our client; found via search 2026-12-07. Board mixes D67 elementary and D115 high school postings (Lake Forest High School / Community High School). Superseded the TLS-failing lfhs.org entry."
   "Glencoe SD 35":
     region: "Chicago Suburbs"
     city_state: "Glencoe, IL"
