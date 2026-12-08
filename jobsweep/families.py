@@ -1,6 +1,7 @@
 """TARGET_FAMILIES: the one map of target role families.
 
-The sweep targets exactly six role groups (Aaron, 2026-12-07):
+The sweep targets six role groups (Aaron, 2026-12-07), plus two first-class
+families:
 
 1. **AP** — assistant / associate / vice principal roles.
 2. **English C&I** — curriculum & instruction leadership scoped to English
@@ -21,7 +22,7 @@ The sweep targets exactly six role groups (Aaron, 2026-12-07):
    so an EL title never lands in English C&I or English chair. Both
    families are targets.
 
-Three more families are first-class in the map because the report groups by
+Two more families are first-class in the map because the report groups by
 family and the filter treats them as their own shapes:
 
 7. **English chair / coordinator** — department chair / coordinator roles
@@ -54,7 +55,6 @@ from .vocabulary import (
     _TARGET_COACH_PHRASES,
     _TARGET_ENGLISH_WORDS,
     _TARGET_EQUITY_WORDS,
-    _TARGET_LEARNER_WORDS,
     _TARGET_LITERACY_WORDS,
 )
 

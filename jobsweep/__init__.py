@@ -10,8 +10,7 @@ Design constraints that are load-bearing (do not "fix" these later):
 
 * **No database.** Nothing in here may import ``storage.postgres_db`` or
   ``web.app``. The only cross-package imports are ``scrapers.*`` (which
-  depend on ``storage.models.JobListing`` alone), ``utils.dates`` and
-  ``utils.logging_setup``.
+  depend on ``storage.models.JobListing`` alone), ``utils.dates``.
 * **No LLM in the critical path.** ``jobsweep.filters.classify_role`` is pure,
   deterministic and offline. The whole pipeline behaves identically whether or
   not an API key is present in the environment.

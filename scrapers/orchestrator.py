@@ -43,7 +43,7 @@ def main():
 
     # Import here to avoid circular deps
     from artemis.district_registry import DistrictRegistry
-    from artemis.utils.ats_detector import detect_ats, group_districts_by_ats, ATS
+    from artemis.utils.ats_detector import group_districts_by_ats, ATS
 
     # Load districts
     registry = DistrictRegistry()
@@ -123,20 +123,20 @@ def main():
 
         orchestrator = ScrapeOrchestrator(db, Path(__file__).parent.parent)
 
-        print(f"\nConnecting to database and starting harvest...")
+        print("\nConnecting to database and starting harvest...")
         result = orchestrator.run_scrape()
 
         # Summary
         total_new = result.total_new_jobs
         successful = len(result.district_job_counts) - len(result.district_errors)
         print(f"\n{'='*70}")
-        print(f"HARVEST COMPLETE")
+        print("HARVEST COMPLETE")
         print(f"{'='*70}")
         print(f"Districts scraped: {len(result.district_job_counts)}")
         print(f"Successful: {successful}")
         print(f"Failed/Blocked: {len(result.district_errors)}")
         print(f"New jobs found: {total_new}")
-        print(f"\n✅ Jobs are being categorized and will appear in admin UI.")
+        print("\n✅ Jobs are being categorized and will appear in admin UI.")
 
         return 0
 

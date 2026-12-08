@@ -35,7 +35,6 @@ from pathlib import Path
 
 from . import config as sweep_config
 from .export import build_json, make_record, render_target_report, write_json_atomic
-from .filters import classify_role
 from .scope import parse_location, SCOPE_OUT, SCOPE_UNKNOWN, decide_scope, is_district_level_area
 from .target import grade_level_detail, resolve_verdict, target_decision_with_family
 from .recovery import carry_forward, retry_failed, save_snapshots
@@ -819,23 +818,6 @@ def _district_status(meta: RunMeta, info: list[dict]) -> list[dict]:
     rows.append({"district": "(all)", "region": "", "scraper": "", "raw_count": meta.total_scraped,
                  "status": meta.severity, "detail": f"{meta.districts_ok}/{meta.districts_attempted} districts ok",
                  "out_of_area": sum(sum(v.values()) for v in meta.out_of_area.values())})
-    return rows
-
-
-def _district_status_legacy(meta: RunMeta) -> list[dict]:
-    rows = []
-    for entry in meta.districts_failed or []:
-        name, error = (entry if isinstance(entry, (tuple, list)) and len(entry) == 2 else (str(entry), ""))
-        rows.append({"district": str(name), "status": "failed", "detail": str(error)})
-    for name in meta.districts_zero or []:
-        rows.append({"district": str(name), "status": "zero", "detail": "scraped fine, returned nothing"})
-    for name in meta.abandoned_districts or []:
-        rows.append({"district": str(name), "status": "abandoned", "detail": "timeout"})
-    for name, per_area in sorted(meta.out_of_area.items()):
-        rows.append({"district": name, "status": "info",
-                     "detail": f"{sum(per_area.values())} out-of-area leadership posting(s)"})
-    rows.append({"district": "(all)", "status": meta.severity,
-                 "detail": f"{meta.districts_ok}/{meta.districts_attempted} districts ok"})
     return rows
 
 

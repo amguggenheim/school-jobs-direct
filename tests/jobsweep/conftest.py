@@ -96,12 +96,6 @@ def send_recorder(monkeypatch, block_real_email):
     return helpers.install_send_recorder(monkeypatch)
 
 
-@pytest.fixture
-def render_recorder(monkeypatch):
-    """Spy on ``render_html`` to get at the ``RunMeta`` for a run."""
-    return helpers.install_render_recorder(monkeypatch)
-
-
 @pytest.fixture(autouse=True)
 def hermetic_recovery(monkeypatch, tmp_path):
     """run.main's recovery step must never scrape for real or write real snapshots.

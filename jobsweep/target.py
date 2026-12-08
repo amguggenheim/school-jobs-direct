@@ -9,7 +9,8 @@ Pipeline per posting, see :func:`resolve_verdict` and :func:`target_decision`:
 2. :func:`rescue_rejected` (safety net): a posting classify_role dropped for a
    rank / signal / domain judgment that still names a target-family word, or
    that matches one of the explicit "show it as Other" rules, is re-admitted so
-   it lands in Target or "Other leadership" with a reason. Only clear
+   it lands in Target or "Other leadership" with a reason (or as a plain keep
+   carrying ``other_reason``). Only clear
    non-leadership drops (non-literacy classroom teaching, aides, clerks,
    facilities, food, transport, IT, security, athletics coaching,
    grade-level / team-lead stipends, non-ELA subject chairs and coaches) may
@@ -51,7 +52,6 @@ from .families import (
 )
 from .filters import (
     BUCKET_CURRICULUM_INSTRUCTION,
-    BUCKET_DISTRICT_ADMIN,
     BUCKET_EXECUTIVE,
     BUCKET_SCHOOL_ADMIN,
     _ap_dash_rank,
@@ -468,16 +468,17 @@ def grade_level_detail(title: object, school: object = "", elementary_means_k8: 
     return grade, ""
 
 
-def grade_level(title: object, school: object = "", elementary_means_k8: bool = False) -> str:
-    return grade_level_detail(title, school, elementary_means_k8)[0]
-
-
 # ---------------------------------------------------------------------------
 # Safety net
 # ---------------------------------------------------------------------------
 
 def is_clear_non_leadership(reason: str) -> bool:
-    """True when a classify_role drop reason is a clear non-leadership role."""
+    """True when a classify_role drop reason is a clear non-leadership role.
+
+    Kept as a test helper: its only caller is
+    tests/jobsweep/test_target_profile.py, which uses it to check that no
+    family-named title is silently dropped. Not used in production.
+    """
     lowered = (reason or "").lower()
     return any(marker in lowered for marker in NON_LEADERSHIP_DROP_MARKERS)
 
@@ -734,7 +735,7 @@ def _decide(title: object, verdict: dict, school: object, location: str,
         # User decision 2026-12-06: discipline / student-support leadership is
         # real admin work and belongs on the list (secondary / unknown only).
         if label.startswith("discipline / student-support"):
-            grade = grade_level(title, school, k8_flag)
+            grade = grade_level_detail(title, school, k8_flag)[0]
             if grade == GRADE_ELEMENTARY:
                 return False, "elementary level", None
             return True, label + (" [grade level unknown]" if grade == GRADE_UNKNOWN else ""), FAMILY_DISCIPLINE_CULTURE

@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 import importlib.util
-import json
 from pathlib import Path
 
 import pytest
 
 from jobsweep.target import (
-    grade_level, grade_level_detail, resolve_verdict, target_decision,
+    grade_level_detail, resolve_verdict, target_decision,
 )
 
 from .fable_cases import FABLE_CASES
@@ -117,7 +116,7 @@ def test_stipends_stay_dropped(title):
     ("Assistant Principal - Elementary", "Lane Tech High School", "elementary"),   # title wins
 ])
 def test_grade_rule(title, school, expected):
-    assert grade_level(title, school) == expected
+    assert grade_level_detail(title, school)[0] == expected
 
 
 def test_cps_elementary_means_k8_flag():

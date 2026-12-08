@@ -144,22 +144,6 @@ def hash_categories_by_section(categories: dict[str, list[str]]) -> dict[str, st
     return out
 
 
-def find_pattern_section(
-    pattern: str,
-    categories: dict[str, list[str]],
-) -> str | None:
-    """Return the section name that contains a given pattern, or None.
-
-    For exclusions, pass the bare term (without the '!' prefix) — they live
-    under '_exclusions'.
-    """
-    needle = pattern.strip().lower()
-    for section, terms in categories.items():
-        if needle in terms:
-            return section
-    return None
-
-
 def load_yaml(filepath: str) -> dict:
     """Load a YAML file with environment variable substitution."""
     path = Path(filepath)

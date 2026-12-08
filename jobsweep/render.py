@@ -283,8 +283,10 @@ def _clean_salary_text(raw: str) -> str:
 def format_salary(job: Any) -> str:
     """Return the parenthesised salary display string, or ``""`` if unknown.
 
-    This is the single place salary is formatted — when extraction improves,
-    this is the only function to change. Resolution order:
+    Salary display is formatted here and in sibling places that share the
+    convention (``export._resolved_display``,
+    ``salary_lookup.Resolution.display``); keep them in step when this
+    changes. Resolution order:
 
     1. ``salary_min`` / ``salary_max`` when either is a usable positive number
     2. ``salary_raw`` when it is a non-empty string

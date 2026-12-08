@@ -16,7 +16,7 @@ from jobsweep.filters import classify_role
 from jobsweep.scope import SCOPE_IN, SCOPE_OUT, SCOPE_UNKNOWN, decide_scope, parse_location
 from jobsweep.scrape import SweepResult
 from jobsweep.target import (
-    family_words, grade_level, is_clear_non_leadership, is_support_role, resolve_verdict, target_decision,
+    family_words, grade_level_detail, is_clear_non_leadership, is_support_role, resolve_verdict, target_decision,
 )
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "cps_sample.json").read_text())
@@ -213,7 +213,7 @@ def test_bilingual_requirement_is_not_a_topic():
     ("Literacy Coordinator K-12", "", "secondary"),
 ])
 def test_grade_level(title, school, expected):
-    assert grade_level(title, school) == expected
+    assert grade_level_detail(title, school)[0] == expected
 
 
 def test_elementary_goes_to_other_and_unknown_is_flagged():
@@ -430,7 +430,7 @@ def test_user_requested_other_leadership(title):
 
 # Fable round 2 (real sweep 2026-12-06): two real target losses.
 def test_dps_ela_teacher_qualification_specialist_is_target():
-    from jobsweep.target import resolve_verdict, target_decision
+    from jobsweep.target import resolve_verdict
     title = "SPECIALIST, ELA TEACHER QUALIFICATION"
     v = resolve_verdict(title)
     assert v.get("keep"), v
@@ -444,9 +444,7 @@ def test_school_year_suffix_does_not_make_role_school_level():
 
 
 def test_dps_ela_specialist_at_central_office_is_target():
-    from jobsweep.target import resolve_verdict, target_decision
     title = "SPECIALIST, ELA TEACHER QUALIFICATION"
-    v = resolve_verdict(title)
     from jobsweep.target import _district_evidence, _norm
     assert _district_evidence(_norm(title), "", "Emily Griffith Campus", False)
 

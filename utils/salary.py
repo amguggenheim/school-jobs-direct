@@ -14,9 +14,12 @@ Every ATS states compensation differently. Observed live, verbatim:
   SchoolSpring(HSD 128)    payMin=100000.0 payMax=120000.0 salaryCode="Per Year"
   RedRover    (Weld RE-4)  payTypeId="HOURLY" minPay=21.93 maxPay=26.74
 
-This module is the single parser for all of them, mirroring how
+This module is the single parser for the posting text, mirroring how
 `utils/dates.py` is the single posted-date parser. Normalization happens
-here, at the scraper boundary, not in downstream consumers.
+here, at the scraper boundary, not in downstream consumers. (The
+structured-number and JSON-LD paths — SchoolSpring / RedRover / EdJoin
+numeric fields, Schema.org baseSalary — were removed 2026-12-07: no caller
+used them, so only the posting's own text is parsed now.)
 
 THE ABSOLUTE RULE
 -----------------
@@ -42,7 +45,6 @@ user makes real decisions on it.
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from html import unescape as _html_unescape
@@ -109,31 +111,6 @@ _PERIOD_RE = re.compile(
 )
 _PERIOD_BY_GROUP = {f"p{i}": period for i, (_, period) in enumerate(_PERIOD_PATTERNS)}
 
-# Structured period codes emitted by ATS APIs, mapped to our vocabulary.
-# RedRover uses payTypeId; SchoolSpring uses salaryCode; Schema.org JSON-LD
-# uses unitText. STIPEND is deliberately absent — see _STIPEND_PAY_TYPES.
-_PERIOD_CODES: dict[str, str] = {
-    "hour": PERIOD_HOUR, "hourly": PERIOD_HOUR, "per hour": PERIOD_HOUR,
-    "h": PERIOD_HOUR,
-    "day": PERIOD_DAY, "daily": PERIOD_DAY, "per day": PERIOD_DAY,
-    "d": PERIOD_DAY,
-    "week": PERIOD_WEEK, "weekly": PERIOD_WEEK, "per week": PERIOD_WEEK,
-    "w": PERIOD_WEEK,
-    "month": PERIOD_MONTH, "monthly": PERIOD_MONTH, "per month": PERIOD_MONTH,
-    "m": PERIOD_MONTH,
-    "year": PERIOD_YEAR, "yearly": PERIOD_YEAR, "annual": PERIOD_YEAR,
-    "annually": PERIOD_YEAR, "per year": PERIOD_YEAR, "salaried": PERIOD_YEAR,
-    "salary": PERIOD_YEAR, "y": PERIOD_YEAR, "per annum": PERIOD_YEAR,
-    "per school year": PERIOD_YEAR,
-}
-
-# Pay-type codes that denote supplemental money, not a base salary. A
-# RedRover posting with payTypeId=STIPEND and minPay=2641 is an extra-duty
-# stipend; reporting it as the job's salary would be flatly wrong.
-_STIPEND_PAY_TYPES = frozenset(
-    {"stipend", "extra duty", "extra_duty", "extraduty", "supplemental",
-     "bonus", "differential", "per_diem_stipend"}
-)
 
 # ── Plausibility bounds ──────────────────────────────────────────────────
 #
@@ -485,34 +462,6 @@ def _in_bounds(value: float, period: str) -> bool:
     return low <= value <= high
 
 
-def normalize_period(raw: Any) -> str:
-    """Map an ATS period code or phrase to our vocabulary, else "".
-
-    Accepts Schema.org `unitText` ("YEAR"), RedRover `payTypeId`
-    ("HOURLY"), SchoolSpring `salaryCode` ("Per Year"), and free text.
-    """
-    if not raw:
-        return ""
-    s = _clean_text(raw).strip().lower().strip(".")
-    if not s:
-        return ""
-    if s in _PERIOD_CODES:
-        return _PERIOD_CODES[s]
-    return _detect_period(s)
-
-
-def is_stipend_pay_type(raw: Any) -> bool:
-    """True if an ATS pay-type code marks this as supplemental pay.
-
-    RedRover emits payTypeId=STIPEND with real amounts (e.g. 2641-3782)
-    for extra-duty assignments. Those are not the role's salary.
-    """
-    if not raw:
-        return False
-    s = _clean_text(raw).strip().lower().replace("-", " ")
-    return s in _STIPEND_PAY_TYPES or bool(_NOT_BASE_PAY_RE.search(s))
-
-
 # ── Core parsing ─────────────────────────────────────────────────────────
 
 
@@ -736,147 +685,6 @@ def extract_salary_from_text(text: Any) -> SalaryParse:
         start = max(0, phrase.start() - 30)
         return SalaryParse(raw=_truncate_raw(body[start:phrase.end() + 30]))
     return EMPTY
-
-
-def salary_from_numbers(
-    minimum: Any = None,
-    maximum: Any = None,
-    period: Any = "",
-    *,
-    pay_type: Any = None,
-    raw: str = "",
-) -> SalaryParse:
-    """Build a SalaryParse from an ATS's own structured numeric fields.
-
-    Used by SchoolSpring (`payMin`/`payMax`/`salaryCode`), RedRover
-    (`minPay`/`maxPay`/`payTypeId`), EdJoin (`salaryMin`/`salaryMax`) and
-    Schema.org JSON-LD. No text parsing is involved, so this is the
-    highest-confidence path.
-
-    Returns `EMPTY` when `pay_type` marks the money as supplemental, so a
-    RedRover STIPEND row never becomes a salary.
-    """
-    if pay_type is not None and is_stipend_pay_type(pay_type):
-        return EMPTY
-
-    canonical = normalize_period(period) or normalize_period(pay_type)
-
-    def _num(value: Any) -> float | None:
-        if value is None or value == "":
-            return None
-        if isinstance(value, bool):
-            return None
-        if isinstance(value, (int, float)):
-            out = float(value)
-        else:
-            out = _to_float(_clean_text(value))
-        if out is None or out <= 0:
-            return None
-        return out
-
-    low, high = _num(minimum), _num(maximum)
-    if low is None and high is None:
-        return parse_salary(raw) if raw else EMPTY
-
-    if low is not None and high is not None and low > high:
-        low, high = high, low
-    for value in (low, high):
-        if value is not None and not _in_bounds(value, canonical):
-            return parse_salary(raw) if raw else EMPTY
-
-    return SalaryParse(
-        raw=_truncate_raw(raw) if raw else format_salary(low, high, canonical),
-        minimum=low,
-        maximum=high,
-        period=canonical,
-    )
-
-
-# Schema.org JobPosting.baseSalary — emitted by JazzHR and by any ATS that
-# bothers with structured data. Highest-confidence text-side source.
-_JSONLD_RE = re.compile(
-    r'<script[^>]*type\s*=\s*["\']application/ld\+json["\'][^>]*>(.*?)</script>',
-    re.IGNORECASE | re.DOTALL,
-)
-
-
-def extract_jsonld_salary(html: Any) -> SalaryParse:
-    """Pull `baseSalary` out of a page's Schema.org JobPosting JSON-LD.
-
-    Returns `EMPTY` when the page has no JSON-LD, no JobPosting node, or
-    no `baseSalary`. Malformed JSON is skipped rather than raised.
-    """
-    if not html:
-        return EMPTY
-    text = str(html)
-    if "ld+json" not in text.lower():
-        return EMPTY
-
-    for block in _JSONLD_RE.finditer(text):
-        payload = block.group(1).strip()
-        if not payload:
-            continue
-        try:
-            data = json.loads(payload)
-        except (ValueError, TypeError):
-            continue
-        found = _walk_jsonld(data)
-        if found:
-            return found
-    return EMPTY
-
-
-def _walk_jsonld(node: Any, _depth: int = 0) -> SalaryParse | None:
-    """Depth-first search for a baseSalary node in parsed JSON-LD."""
-    if _depth > 8:
-        return None
-    if isinstance(node, list):
-        for item in node:
-            found = _walk_jsonld(item, _depth + 1)
-            if found:
-                return found
-        return None
-    if not isinstance(node, dict):
-        return None
-
-    for key in ("baseSalary", "estimatedSalary"):
-        if key in node:
-            parsed = _parse_monetary_amount(node[key])
-            if parsed:
-                return parsed
-    for value in node.values():
-        if isinstance(value, (dict, list)):
-            found = _walk_jsonld(value, _depth + 1)
-            if found:
-                return found
-    return None
-
-
-def _parse_monetary_amount(node: Any) -> SalaryParse | None:
-    """Parse a Schema.org MonetaryAmount / QuantitativeValue node."""
-    if isinstance(node, (int, float)) and not isinstance(node, bool):
-        return salary_from_numbers(node, node) or None
-    if isinstance(node, str):
-        return parse_salary(node) or None
-    if not isinstance(node, dict):
-        return None
-
-    value = node.get("value", node)
-    period = node.get("unitText") or ""
-    if isinstance(value, dict):
-        period = value.get("unitText") or period
-        low = value.get("minValue")
-        high = value.get("maxValue")
-        single = value.get("value")
-        if low is None and high is None and single is not None:
-            low = high = single
-    elif isinstance(value, (int, float, str)):
-        low = high = value
-    else:
-        return None
-
-    parsed = salary_from_numbers(low, high, period)
-    return parsed or None
 
 
 # ── Rendering ────────────────────────────────────────────────────────────

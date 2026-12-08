@@ -240,7 +240,7 @@ class BrowserScraper(BaseScraper):
 
         if saw_content_markers:
             raise ScraperBlocked(
-                f"PeopleSoft rendered but 0 listings parsed across 3 attempts",
+                "PeopleSoft rendered but 0 listings parsed across 3 attempts",
                 status_code=503,
             )
         return []

@@ -33,7 +33,6 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-from datetime import datetime, timezone
 from pathlib import Path
 
 from .export import _resolved_display, render_target_report, write_json_atomic

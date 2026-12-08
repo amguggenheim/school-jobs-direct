@@ -18,7 +18,6 @@ from typing import Any, Dict, List, Optional, Tuple
 from scrapers.base import BaseScraper, ScraperBlocked
 from storage.postgres_db import PostgresDB, _now
 from utils.config_loader import (
-    find_pattern_section,
     hash_categories_by_section,
     load_job_titles,
 )

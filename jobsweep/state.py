@@ -58,7 +58,7 @@ import os
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Iterable, NamedTuple
+from typing import Any, NamedTuple
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 logger = logging.getLogger(__name__)
@@ -904,8 +904,3 @@ def _parse_state_timestamp(raw: Any) -> datetime | None:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed
-
-
-def job_keys(jobs: Iterable) -> list[str]:
-    """Convenience: keys for a batch, used in debug logging."""
-    return [SeenStore.job_key(job) for job in jobs]

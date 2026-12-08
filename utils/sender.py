@@ -38,16 +38,6 @@ def get_send_stats() -> dict:
         }
 
 
-def reset_send_stats() -> None:
-    """Reset counters — called at start of daily stats job if we want a window."""
-    with _stats_lock:
-        _send_stats["sent"] = 0
-        _send_stats["failed"] = 0
-        _send_stats["last_failure_reason"] = ""
-        _send_stats["last_failure_at"] = ""
-        _send_stats["recent_failures"].clear()
-
-
 def _record_success() -> None:
     with _stats_lock:
         _send_stats["sent"] += 1

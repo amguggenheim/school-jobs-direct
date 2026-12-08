@@ -478,44 +478,6 @@ def install_send_recorder(monkeypatch, result: bool = True, exception: BaseExcep
     return recorder
 
 
-class RenderRecorder:
-    """Captures the ``(groups, meta)`` handed to ``render_html``."""
-
-    def __init__(self) -> None:
-        self.calls: list[tuple] = []
-        self.patched_targets: list[str] = []
-
-    @property
-    def last_meta(self):
-        if not self.calls:
-            raise AssertionError("render_html was never called")
-        return self.calls[-1][1]
-
-    @property
-    def last_groups(self):
-        if not self.calls:
-            raise AssertionError("render_html was never called")
-        return self.calls[-1][0]
-
-
-def install_render_recorder(monkeypatch) -> RenderRecorder:
-    """Spy on ``render_html`` while letting the real one run.
-
-    This is how the suite inspects ``RunMeta`` -- the send signature only
-    carries rendered strings.
-    """
-    recorder = RenderRecorder()
-
-    def _factory(original):
-        def _render(groups=None, meta=None, *args, **kwargs):
-            recorder.calls.append((groups, meta))
-            return original(groups, meta, *args, **kwargs)
-        return _render
-
-    recorder.patched_targets = patch_callable_everywhere(monkeypatch, ("render_html",), _factory)
-    return recorder
-
-
 # ---------------------------------------------------------------------------
 # HTML inspection
 # ---------------------------------------------------------------------------
@@ -694,7 +656,7 @@ def line_index_of(text: str, needle: str) -> int:
 # ---------------------------------------------------------------------------
 #
 # The digest is a full standing list with new items badged, but the contract
-# for render_html/render_text passes only (groups, meta) -- so the new-ness
+# for render_table/render_text passes only (groups, meta) -- so the new-ness
 # flag has to travel on the job object, and the contract does not say what it
 # is called. These helpers set every plausible signal at once so a
 # render-level test can exercise badging without guessing. Run-level tests

@@ -438,8 +438,6 @@ def sweep(
             if district_timeout < MIN_VIABLE_DISTRICT_SECONDS:
                 with lock:
                     for _, (pending_index, pending) in enumerate(group[position:]):
-                        pending_name = (str(pending.get("name", "")).strip()
-                                        or "(unnamed district)")
                         skipped[pending_index] = (
                             f"skipped: only {max(remaining, 0):.0f}s of the "
                             f"{total_budget_seconds:.0f}s budget left, under the "

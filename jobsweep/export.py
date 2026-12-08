@@ -12,12 +12,11 @@ import tempfile
 from datetime import datetime, timezone
 from typing import Any
 
-from .families import FAMILY_ORDER, family_index, family_label
+from .families import family_index, family_label
 from .salary_lookup import display_marker_for_basis
 from .render import (
     RunMeta,
     _field_of,
-    _format_posted,
     _format_run_time,
     _is_new,
     _markdown_href,
@@ -27,7 +26,6 @@ from .render import (
     _short_district,
     _shorten,
     _text_of,
-    format_salary,
 )
 from .scope import parse_location
 

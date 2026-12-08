@@ -2,11 +2,12 @@
 
 This module is **data only** — word lists, phrase tables and the one compiled
 pattern that needs a guard. The matching logic that consumes them lives in
-``jobsweep/filters.py``, which stays small enough to read in one sitting.
+``jobsweep/filters.py``, the tier machine (803 lines of ordered tiers; tier
+order is the logic).
 
 They were split apart because the tables are long by nature (a few hundred
-lines of real-world job-title vocabulary) and they were burying the roughly
-250 lines of tiering logic that actually decides anything. Editing scope is
+lines of real-world job-title vocabulary) and they were burying the tiering
+logic that actually decides anything. Editing scope is
 almost always editing this file; changing *how* a decision is made is almost
 always the other one.
 
