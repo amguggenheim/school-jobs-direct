@@ -19,6 +19,12 @@ from __future__ import annotations
 
 import re
 
+from .filters import (
+    BUCKET_CURRICULUM_INSTRUCTION,
+    BUCKET_DISTRICT_ADMIN,
+    BUCKET_EXECUTIVE,
+)
+
 SCOPE_IN = "in"
 SCOPE_OUT = "out"
 SCOPE_UNKNOWN = "unknown"  # kept, but the area could not be determined
@@ -26,8 +32,10 @@ SCOPE_UNKNOWN = "unknown"  # kept, but the area could not be determined
 # Buckets that count as "district level" for district_level_prefixes.
 # Executive and unclassified (safety-net rescued) roles count as district-level:
 # "Executive Director of Literacy" and "ELA Curriculum Writer" belong at Central.
+# ("unclassified" has no filters.py constant: it is the fallback bucket for
+# roles no classifier bucket claimed.)
 DISTRICT_LEVEL_BUCKETS = frozenset(
-    {"district_admin", "curriculum_instruction", "executive", "unclassified"}
+    {BUCKET_DISTRICT_ADMIN, BUCKET_CURRICULUM_INSTRUCTION, BUCKET_EXECUTIVE, "unclassified"}
 )
 
 _SCHOOL_PAREN = re.compile(r"\(([^()]*)\)\s*$")

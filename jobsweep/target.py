@@ -713,6 +713,11 @@ def _decide(title: object, verdict: dict, school: object, location: str,
     if verdict.get("keep") is False:
         return False, "classifier dropped it", None
 
+    # The recorded decision and the English-C&I / English-learner hits are
+    # computed once here and passed down to _positive_reason, which used to
+    # re-look all three up for the same title.
+    decision = lookup_decision(normalize_title(title), decisions)
+
     # The English-C&I and English-learner hits are computed up front: a
     # "chief" over English curriculum / instruction or over EL programs is a
     # target, not an executive exclusion.
@@ -742,7 +747,8 @@ def _decide(title: object, verdict: dict, school: object, location: str,
         return False, label, None
 
     match, why, family = _positive_reason(
-        title, padded, fam, bucket, school, location, at_district_office, verdict, decisions)
+        title, padded, fam, bucket, school, location, at_district_office, verdict, decisions,
+        decision=decision, ci_hit=ci_hit, el_hit=el_hit)
     if not match:
         if verdict.get("rescued") and not why.startswith("school-level"):
             return False, (f"classifier rejected it ({verdict.get('original_reason', '')}) but it "
@@ -764,13 +770,22 @@ def _decide(title: object, verdict: dict, school: object, location: str,
     return True, why, family
 
 
+# Sentinel for _positive_reason: _decide passes the decision and the CI / EL
+# hits it already computed; a direct caller leaves them unset and they are
+# looked up inside.
+_NOT_COMPUTED = object()
+
+
 def _positive_reason(title: object, padded: str, fam: str, bucket: str, school: object,
                      location: str, at_district_office: bool, verdict: dict,
-                     decisions: dict | None = None) -> tuple[bool, str, str | None]:
+                     decisions: dict | None = None, decision: object = _NOT_COMPUTED,
+                     ci_hit: object = _NOT_COMPUTED, el_hit: object = _NOT_COMPUTED
+                     ) -> tuple[bool, str, str | None]:
     # A recorded decision wins before the word tables (the family is recorded
     # with it when the decision was made; without one the report groups it
     # under "Other targets").
-    decision = lookup_decision(normalize_title(title), decisions)
+    if decision is _NOT_COMPUTED:
+        decision = lookup_decision(normalize_title(title), decisions)
     if decision is not None:
         dverdict = str(decision.get("verdict", ""))
         why = f"recorded decision ({decision.get('date', 'undated')}): {decision.get('reason', '')}"
@@ -795,11 +810,13 @@ def _positive_reason(title: object, padded: str, fam: str, bucket: str, school: 
 
     # English learners BEFORE generic English: an EL title never lands in
     # English C&I or English chair.
-    el_hit = _el_hit(padded, fam)
+    if el_hit is _NOT_COMPUTED:
+        el_hit = _el_hit(padded, fam)
     if el_hit:
         return True, f"English-learner leader ('{el_hit}')", FAMILY_ENGLISH_LEARNERS
 
-    ci_hit = _ci_english_hit(padded, fam)
+    if ci_hit is _NOT_COMPUTED:
+        ci_hit = _ci_english_hit(padded, fam)
     if ci_hit:
         return True, f"English curriculum & instruction leader ('{ci_hit}')", FAMILY_ENGLISH_CI
 

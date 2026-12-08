@@ -155,6 +155,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .job_fields import _field_of
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -322,11 +324,11 @@ def grade_signal_for(job: Any) -> str:
     enriched. Works on a ``JobListing`` or a plain dict. Never raises.
     """
     try:
-        signal = _field(job, "pay_grade_signal")
+        signal = _field_of(job, "pay_grade_signal")
         if signal:
             return str(signal)
-        grade = _field(job, "pay_grade") or extract_pay_grade(
-            _posting_text(job), _field(job, "district")
+        grade = _field_of(job, "pay_grade") or extract_pay_grade(
+            _posting_text(job), _field_of(job, "district")
         )
         return grade_signal(grade)
     except Exception:  # pragma: no cover - signal must never break filtering
@@ -698,12 +700,6 @@ def resolve_public(district: str, title: str | None,
 # ---------------------------------------------------------------------------
 
 
-def _field(job: Any, name: str, default: Any = "") -> Any:
-    if isinstance(job, dict):
-        return job.get(name, default)
-    return getattr(job, name, default)
-
-
 def _set(job: Any, name: str, value: Any) -> None:
     if isinstance(job, dict):
         job[name] = value
@@ -725,9 +721,9 @@ def _as_float(value: Any) -> float | None:
 def _posting_text(job: Any) -> str:
     """All text the scraper already captured that can carry a grade."""
     parts = [
-        _field(job, "salary_raw"),
-        _field(job, "description_snippet"),
-        _field(job, "location"),
+        _field_of(job, "salary_raw"),
+        _field_of(job, "description_snippet"),
+        _field_of(job, "location"),
     ]
     return " ".join(str(part) for part in parts if part)
 
@@ -747,8 +743,8 @@ def enrich_listing(job: Any, cache: SalaryCache,
     was (blank salary, no penalty — see the module docstring). Returns a
     small stats dict (``graded``, ``resolved``, ``basis``) for the run log.
     """
-    district = str(_field(job, "district") or "")
-    grade = _field(job, "pay_grade") or extract_pay_grade(_posting_text(job), district)
+    district = str(_field_of(job, "district") or "")
+    grade = _field_of(job, "pay_grade") or extract_pay_grade(_posting_text(job), district)
     if grade:
         _set(job, "pay_grade", grade)
         _set(job, "pay_grade_signal", grade_signal(grade))
@@ -763,12 +759,12 @@ def enrich_listing(job: Any, cache: SalaryCache,
     # resolution exists for. A posting-stated figure always wins over a
     # schedule lookup.
     captured_text = " ".join(
-        str(_field(job, field) or "")
+        str(_field_of(job, field) or "")
         for field in ("salary_raw", "description_snippet")
     )
     has_dollars = (
-        _as_float(_field(job, "salary_min", None)) is not None
-        or _as_float(_field(job, "salary_max", None)) is not None
+        _as_float(_field_of(job, "salary_min", None)) is not None
+        or _as_float(_field_of(job, "salary_max", None)) is not None
         or bool(re.search(r"\$\s*\d", captured_text))
     )
     if grade and not has_dollars:
@@ -782,7 +778,7 @@ def enrich_listing(job: Any, cache: SalaryCache,
             resolved = True
             basis = resolution.basis
     if not resolved and not has_dollars and public_cache is not None:
-        resolution = resolve_public(district, str(_field(job, "title") or ""), public_cache)
+        resolution = resolve_public(district, str(_field_of(job, "title") or ""), public_cache)
         if resolution is not None:
             _set(job, "salary_min", resolution.min)
             _set(job, "salary_max", resolution.max)

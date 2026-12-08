@@ -35,6 +35,7 @@ from pathlib import Path
 
 from . import config as sweep_config
 from .export import build_json, make_record, render_target_report, write_json_atomic
+from .job_fields import _text_of
 from .scope import parse_location, SCOPE_OUT, SCOPE_UNKNOWN, decide_scope, is_district_level_area
 from .target import grade_level_detail, resolve_verdict, target_decision_with_family
 from .recovery import carry_forward, retry_failed, save_snapshots
@@ -692,13 +693,13 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
     other_recs: list[dict] = []
     for job in kept:
         verdict = verdict_of.get(id(job), {})
-        district_key = str(_field(job, "district")).strip().casefold()
+        district_key = str(_text_of(job, "district")).strip().casefold()
         k8_flag = k8_by_district.get(district_key, False)
         if args.profile == "target":
             match, why, family = target_decision_with_family(
-                _title_of(job), verdict, parse_location(_loc_of(job))[1],
-                location=_loc_of(job),
-                district_level_location=is_district_level_area(scope_by_district.get(district_key), _loc_of(job)),
+                _text_of(job, "title"), verdict, parse_location(_text_of(job, "location"))[1],
+                location=_text_of(job, "location"),
+                district_level_location=is_district_level_area(scope_by_district.get(district_key), _text_of(job, "location")),
                 elementary_means_k8=k8_flag,
             )
         else:
@@ -759,27 +760,6 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
     if meta.severity == "degraded":
         return EXIT_PARTIAL
     return EXIT_CLEAN
-
-
-def _loc_of(job) -> str:
-    try:
-        return str(job.get("location", "") if isinstance(job, dict) else getattr(job, "location", "")) or ""
-    except Exception:
-        return ""
-
-
-def _field(job, name: str) -> str:
-    try:
-        return str(job.get(name, "") if isinstance(job, dict) else getattr(job, name, "")) or ""
-    except Exception:
-        return ""
-
-
-def _title_of(job) -> str:
-    try:
-        return str(job.get("title", "") if isinstance(job, dict) else getattr(job, "title", "")) or ""
-    except Exception:
-        return ""
 
 
 def _district_status(meta: RunMeta, info: list[dict]) -> list[dict]:

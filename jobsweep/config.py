@@ -12,6 +12,7 @@ instead of an exception that kills the whole sweep.
 
 from __future__ import annotations
 
+import functools
 import logging
 from pathlib import Path
 from typing import Any
@@ -223,17 +224,19 @@ def load_districts(
     return ordered
 
 
-def load_scraping_settings() -> dict:
-    """Return the per-request settings dict that scrapers are constructed with.
+@functools.lru_cache(maxsize=1)
+def _scraper_config() -> dict:
+    """The parsed ``scraper_config.yaml``, read once per process.
 
-    ``BaseScraper.__init__`` reads ``request_delay_seconds``,
-    ``request_timeout_seconds`` and ``max_retries``. The short aliases
-    (``request_delay``, ``timeout``) are included too because they appear in
-    other call sites in this repo and in the sweep's own contract; populating
-    both spellings means a key-name drift degrades to "the other spelling is
-    still right" instead of silently falling back to hardcoded defaults.
+    Both loaders below read the same file; caching the parse keeps a run
+    to one disk read. The loaders still build fresh dicts on every call,
+    so callers can mutate the result freely.
     """
-    config = _load_yaml_safely(SCRAPER_CONFIG_PATH)
+    return _load_yaml_safely(SCRAPER_CONFIG_PATH)
+
+
+def _scraping_settings_from(config: dict) -> dict:
+    """Build the per-request settings dict from a parsed scraper config."""
     scraper_section = config.get("scraper") or {}
     request = scraper_section.get("request") if isinstance(scraper_section, dict) else None
     if not isinstance(request, dict):
@@ -276,9 +279,21 @@ def load_scraping_settings() -> dict:
     }
 
 
-def load_district_timeout_seconds() -> float:
-    """Per-district hard wall-clock timeout, from ``scraper_config.yaml``."""
-    config = _load_yaml_safely(SCRAPER_CONFIG_PATH)
+def load_scraping_settings() -> dict:
+    """Return the per-request settings dict that scrapers are constructed with.
+
+    ``BaseScraper.__init__`` reads ``request_delay_seconds``,
+    ``request_timeout_seconds`` and ``max_retries``. The short aliases
+    (``request_delay``, ``timeout``) are included too because they appear in
+    other call sites in this repo and in the sweep's own contract; populating
+    both spellings means a key-name drift degrades to "the other spelling is
+    still right" instead of silently falling back to hardcoded defaults.
+    """
+    return _scraping_settings_from(_scraper_config())
+
+
+def _district_timeout_from(config: dict) -> float:
+    """Per-district hard wall-clock timeout, from a parsed scraper config."""
     scraper_section = config.get("scraper") or {}
     raw = (
         scraper_section.get("district_timeout_seconds")
@@ -290,6 +305,11 @@ def load_district_timeout_seconds() -> float:
     except (TypeError, ValueError):
         return float(FALLBACK_DISTRICT_TIMEOUT_SECONDS)
     return value if value > 0 else float(FALLBACK_DISTRICT_TIMEOUT_SECONDS)
+
+
+def load_district_timeout_seconds() -> float:
+    """Per-district hard wall-clock timeout, from ``scraper_config.yaml``."""
+    return _district_timeout_from(_scraper_config())
 
 
 def warn_if_unmerged_additions() -> str | None:

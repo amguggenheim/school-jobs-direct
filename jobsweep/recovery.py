@@ -27,9 +27,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
-import os
 import re
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -37,6 +35,7 @@ from typing import Any
 from storage.models import JobListing
 
 from .config import REPO_ROOT
+from .export import write_json_atomic
 from .scrape import SweepResult, scrape_district
 
 logger = logging.getLogger(__name__)
@@ -73,20 +72,8 @@ def _job_to_dict(job: Any) -> dict:
 
 
 def _write_atomic(path: Path, payload: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-", suffix=".json")
-    try:
-        with os.fdopen(fd, "w") as handle:
-            json.dump(payload, handle)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    """Atomic snapshot write — delegates to the one writer in export."""
+    write_json_atomic(str(path), payload)
 
 
 def _failed_name(entry: Any) -> str:

@@ -13,10 +13,10 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .families import family_index, family_label
+from .job_fields import _field_of, _text_of
 from .salary_lookup import display_marker_for_basis
 from .render import (
     RunMeta,
-    _field_of,
     _format_run_time,
     _is_new,
     _markdown_href,
@@ -25,7 +25,6 @@ from .render import (
     _render_text_status,
     _short_district,
     _shorten,
-    _text_of,
 )
 from .scope import parse_location
 
@@ -272,15 +271,25 @@ def _iso(value: Any):
     return str(value) if value else None
 
 
-def write_json_atomic(path: str, payload: dict) -> None:
-    """Write via temp file + rename so a crash never leaves half a file."""
+def write_json_atomic(path: str, payload: dict, *, fsync: bool = True,
+                      sort_keys: bool = False) -> None:
+    """Write via temp file + rename so a crash never leaves half a file.
+
+    The one atomic JSON writer in the sweep: the seen-state store and the
+    snapshot writer both delegate here. ``fsync`` (on by default) flushes
+    the temp file to disk before the rename; ``sort_keys`` keeps the
+    seen-state file's key order stable.
+    """
     directory = os.path.dirname(os.path.abspath(path)) or "."
     os.makedirs(directory, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=directory, suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(payload, handle, indent=2, ensure_ascii=False)
+            json.dump(payload, handle, indent=2, ensure_ascii=False, sort_keys=sort_keys)
             handle.write("\n")
+            if fsync:
+                handle.flush()
+                os.fsync(handle.fileno())
         os.replace(tmp, path)
     except Exception:
         try:

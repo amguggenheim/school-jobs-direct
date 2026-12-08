@@ -55,11 +55,12 @@ import hashlib
 import json
 import logging
 import os
-import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from .job_fields import _field_of
 
 logger = logging.getLogger(__name__)
 
@@ -108,20 +109,6 @@ _MAX_STORED_TITLE = 160
 def _utc_now_iso() -> str:
     """Current time as UTC ISO-8601 with a trailing Z (storage format)."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _field(job: Any, name: str, default: str = "") -> Any:
-    """Read ``name`` off a JobListing-like object or a plain dict.
-
-    Scrapers hand back ``JobListing`` dataclasses, but tests and fixtures
-    sometimes use dicts; supporting both costs one function and removes a
-    whole class of ``AttributeError``.
-    """
-    if isinstance(job, dict):
-        value = job.get(name, default)
-    else:
-        value = getattr(job, name, default)
-    return default if value is None else value
 
 
 def _normalize_for_key(text: Any) -> str:
@@ -362,37 +349,20 @@ class SeenStore:
 
     def _write(self, seen: dict[str, dict], counts: dict[str, dict]) -> None:
         """Atomically persist state: temp file, fsync, ``os.replace``."""
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {
-            "version": STATE_VERSION,
-            "updated_at": _utc_now_iso(),
-            "seen": seen,
-            "district_counts": counts,
-        }
-        # NamedTemporaryFile in the *same directory* so os.replace is a true
-        # atomic rename (it is not atomic across filesystems).
-        handle = tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=str(self.path.parent),
-            prefix=f".{self.path.name}.",
-            suffix=".tmp",
-            delete=False,
+        # Local import: export imports render, which imports this module —
+        # a top-level import would be circular.
+        from .export import write_json_atomic
+
+        write_json_atomic(
+            str(self.path),
+            {
+                "version": STATE_VERSION,
+                "updated_at": _utc_now_iso(),
+                "seen": seen,
+                "district_counts": counts,
+            },
+            sort_keys=True,
         )
-        tmp_name = handle.name
-        try:
-            with handle:
-                json.dump(payload, handle, indent=2, sort_keys=True)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(tmp_name, self.path)
-        except Exception:
-            # Never leave a stray temp file behind on failure.
-            try:
-                os.unlink(tmp_name)
-            except OSError:
-                pass
-            raise
 
     # -- keys ------------------------------------------------------------
 
@@ -435,10 +405,10 @@ class SeenStore:
         ``description_snippet`` all change after a posting has been reported,
         and mixing any of them in would re-report everything on every run.
         """
-        district = _normalize_for_key(_field(job, "district"))
-        job_id = _normalize_for_key(_field(job, "job_id"))
-        url = _canonical_url(_field(job, "url"))
-        title = _normalize_for_key(_field(job, "title"))
+        district = _normalize_for_key(_field_of(job, "district"))
+        job_id = _normalize_for_key(_field_of(job, "job_id"))
+        url = _canonical_url(_field_of(job, "url"))
+        title = _normalize_for_key(_field_of(job, "title"))
 
         if job_id:
             locator = f"id:{job_id}"
@@ -465,10 +435,10 @@ class SeenStore:
 
         Deletable once every state file in use has been through one commit.
         """
-        district = _normalize_for_key(_field(job, "district"))
-        job_id = _normalize_for_key(_field(job, "job_id"))
-        url = _canonical_url(_field(job, "url"))
-        title = _normalize_for_key(_field(job, "title"))
+        district = _normalize_for_key(_field_of(job, "district"))
+        job_id = _normalize_for_key(_field_of(job, "job_id"))
+        url = _canonical_url(_field_of(job, "url"))
+        title = _normalize_for_key(_field_of(job, "title"))
 
         if job_id:
             locator = f"id:{job_id}"
@@ -562,14 +532,14 @@ class SeenStore:
             if not isinstance(entry, dict):
                 continue
             previous = str(entry.get("title") or "")
-            current = str(_field(job, "title") or "")
+            current = str(_field_of(job, "title") or "")
             if not previous or not current:
                 continue
             if _normalize_for_key(previous) == _normalize_for_key(current):
                 continue
             found[key] = Retitle(
                 key=key,
-                district=str(_field(job, "district") or entry.get("district") or ""),
+                district=str(_field_of(job, "district") or entry.get("district") or ""),
                 previous_title=previous,
                 current_title=current,
             )
@@ -649,8 +619,8 @@ class SeenStore:
                     # Stored so a human can read the state file and recognize
                     # what a key refers to — and, for the title, so a changed
                     # title is detectable (see retitles()).
-                    "district": str(_field(job, "district"))[:_MAX_STORED_DISTRICT],
-                    "title": str(_field(job, "title"))[:_MAX_STORED_TITLE],
+                    "district": str(_field_of(job, "district"))[:_MAX_STORED_DISTRICT],
+                    "title": str(_field_of(job, "title"))[:_MAX_STORED_TITLE],
                 }
                 added += 1
             else:
@@ -856,8 +826,8 @@ def _touched(entry: Any, now: str, job: Any) -> dict:
         # malformed one kept rather than dropped) gets dated from here.
         fields["first_seen"] = now
     fields["last_seen"] = now
-    district = str(_field(job, "district"))[:_MAX_STORED_DISTRICT]
-    title = str(_field(job, "title"))[:_MAX_STORED_TITLE]
+    district = str(_field_of(job, "district"))[:_MAX_STORED_DISTRICT]
+    title = str(_field_of(job, "title"))[:_MAX_STORED_TITLE]
     if district:
         fields["district"] = district
     if title:

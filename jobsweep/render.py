@@ -42,7 +42,15 @@ from zoneinfo import ZoneInfo
 from utils.dates import normalize_posted_date, parse_posted_date
 
 from .config import REGION_DISPLAY_ORDER
-from .filters import classify_role, is_unsure
+from .filters import (
+    BUCKET_CURRICULUM_INSTRUCTION,
+    BUCKET_DISTRICT_ADMIN,
+    BUCKET_EXECUTIVE,
+    BUCKET_SCHOOL_ADMIN,
+    classify_role,
+    is_unsure,
+)
+from .job_fields import _field_of, _text_of
 from .salary_lookup import display_marker_for_basis
 from .state import SeenStore
 
@@ -66,10 +74,10 @@ MAX_SALARY_CHARS = 60
 
 # Human labels for the classifier's buckets.
 _BUCKET_LABELS = {
-    "school_admin": "School administration",
-    "district_admin": "District leadership",
-    "curriculum_instruction": "Curriculum & instruction",
-    "executive": "Executive",
+    BUCKET_SCHOOL_ADMIN: "School administration",
+    BUCKET_DISTRICT_ADMIN: "District leadership",
+    BUCKET_CURRICULUM_INSTRUCTION: "Curriculum & instruction",
+    BUCKET_EXECUTIVE: "Executive",
 }
 
 
@@ -191,28 +199,8 @@ class RunMeta:
 
 
 # ---------------------------------------------------------------------------
-# Field access helpers (JobListing dataclass or plain dict)
+# Per-job helpers (field access lives in jobsweep.job_fields)
 # ---------------------------------------------------------------------------
-
-
-def _field_of(job: Any, name: str, default: Any = "") -> Any:
-    """Read ``name`` off a JobListing-like object or a dict, never raising."""
-    try:
-        if isinstance(job, dict):
-            value = job.get(name, default)
-        else:
-            value = getattr(job, name, default)
-    except Exception:
-        return default
-    return default if value is None else value
-
-
-def _text_of(job: Any, name: str) -> str:
-    """String field, whitespace-collapsed."""
-    try:
-        return " ".join(str(_field_of(job, name, "")).split())
-    except Exception:
-        return ""
 
 
 def _is_new(job: Any, meta: RunMeta) -> bool:
