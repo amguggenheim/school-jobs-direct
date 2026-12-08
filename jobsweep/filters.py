@@ -90,6 +90,7 @@ from .vocabulary import (  # noqa: F401 — re-exported for tests
     _NEGATIVE_CLUBS,
     _NEGATIVE_CONTEXT_GROUPS,
     _NEGATIVE_PERFORMING_ARTS,
+    _OUT_OF_DISCIPLINE_SUBJECTS,
     _OUT_OF_SCOPE_DOMAINS,
     _PHRASE_REWRITES,
     _SOFT_SCHOOL_ADMIN,
@@ -348,28 +349,6 @@ def _first_match(padded: str, phrases: tuple[str, ...]) -> str | None:
             return phrase
     return None
 
-
-
-# Academic subjects outside the user's own discipline. A coaching or specialist
-# posting in one of these is real work, but it is not HIS work — he asked for
-# ELA and literacy and said plainly of the rest, "we don't need math and
-# below". The README says the same.
-#
-# These are NOT dropped, because a drop is silent and expensive: "Instructional
-# Coach - Math and Literacy" would be a genuine miss. They are demoted to the
-# labeled `unsure:` section instead, which costs one skim line and keeps the
-# confident list his.
-_OUT_OF_DISCIPLINE_SUBJECTS = (
-    "math", "mathematics", "numeracy", "algebra", "geometry", "calculus",
-    "science", "biology", "chemistry", "physics", "stem", "steam",
-    "social studies", "social science", "history", "civics", "geography",
-    "world language", "world languages", "foreign language", "spanish",
-    "french", "mandarin", "german", "latin",
-    "music", "general music", "vocal", "band", "orchestra", "choral",
-    "art", "visual art", "visual arts", "fine arts",
-    "physical education", "health education", "driver education",
-    "computer science", "technology education", "engineering", "robotics",
-)
 
 
 def _out_of_discipline(padded: str) -> str | None:

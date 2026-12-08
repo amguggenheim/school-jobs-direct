@@ -556,6 +556,37 @@ _OUT_OF_SCOPE_DOMAINS = (
     "print services", "nutrition services", "wellness center",
 )
 
+# Academic subjects outside the user's own discipline. A coaching or
+# specialist posting in one of these is real work, but it is not HIS work
+# — he asked for ELA and literacy and said plainly of the rest, "we don't
+# need math and below". The README says the same. The filter drops these
+# outright ("no math district jobs needed"); a title naming BOTH an
+# in-discipline and an out-of-discipline subject ("Math and Literacy
+# Coach") is treated as in-discipline — see _out_of_discipline.
+#
+# Why this is a separate list from _OUT_OF_SCOPE_DOMAINS above and
+# _TARGET_OFF_FOCUS_SUBJECTS below, rather than one merged list: the
+# three lists encode three different decisions, and merging them changes
+# who is shown as a target. Measured 2026-12-07 with a 47-title probe:
+# a merged list drops the coaches the target layer is supposed to veto
+# to Other ("Special Education Instructional Coach", "CTE Instructional
+# Coach", "Technology Coach" — the suite pins the first as kept), and
+# _non_instructional_domain starts vetoing literacy titles that also
+# name a subject ("Director of Literacy and Mathematics" and "Literacy
+# Coordinator - Math" fall out of Target). So the lists stay three, all
+# owned here, each consulted only where its decision applies.
+_OUT_OF_DISCIPLINE_SUBJECTS = (
+    "math", "mathematics", "numeracy", "algebra", "geometry", "calculus",
+    "science", "biology", "chemistry", "physics", "stem", "steam",
+    "social studies", "social science", "history", "civics", "geography",
+    "world language", "world languages", "foreign language", "spanish",
+    "french", "mandarin", "german", "latin",
+    "music", "general music", "vocal", "band", "orchestra", "choral",
+    "art", "visual art", "visual arts", "fine arts",
+    "physical education", "health education", "driver education",
+    "computer science", "technology education", "engineering", "robotics",
+)
+
 # Leadership nouns strong enough to carry an unknown domain into the
 # "Possible / unsure" section on their own.
 _STRONG_LEADERSHIP_NOUNS = (
@@ -753,7 +784,9 @@ _TARGET_CHAIR_PHRASES = (
 _TARGET_CHAIR_VETO = ("head start",)
 
 # Subjects outside the user's ELA / EL / equity / literacy focus that the
-# classifier's own list does not cover; a generic coach in one of these is Other.
+# classifier's own list does not cover; a generic coach in one of these is
+# Other (vetoed by the target layer), not dropped by the filter — see the
+# note at _OUT_OF_DISCIPLINE_SUBJECTS for why this stays a separate list.
 _TARGET_OFF_FOCUS_SUBJECTS = (
     "special education", "career and technical education", "cte", "career",
     "digital", "blended", "technology", "tech", "educational technology",
