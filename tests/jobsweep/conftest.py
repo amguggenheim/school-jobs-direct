@@ -100,3 +100,18 @@ def send_recorder(monkeypatch, block_real_email):
 def render_recorder(monkeypatch):
     """Spy on ``render_html`` to get at the ``RunMeta`` for a run."""
     return helpers.install_render_recorder(monkeypatch)
+
+
+@pytest.fixture(autouse=True)
+def hermetic_recovery(monkeypatch, tmp_path):
+    """run.main's recovery step must never scrape for real or write real snapshots.
+
+    Tests that exercise recovery call jobsweep.recovery directly with a tmp dir.
+    """
+    try:
+        import jobsweep.run as run_mod
+    except Exception:
+        return
+    monkeypatch.setattr(run_mod, "retry_failed", lambda *a, **k: [])
+    monkeypatch.setattr(run_mod, "save_snapshots", lambda *a, **k: 0)
+    monkeypatch.setattr(run_mod, "carry_forward", lambda *a, **k: {})

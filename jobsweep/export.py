@@ -61,6 +61,9 @@ def make_record(job: Any, verdict: dict, scope_status: str, target_match: bool |
         "target_match": target_match,
         "target_reason": target_reason,
         "is_new": bool(_is_new(job, meta)),
+        # ISO time of the last good scrape when carried forward from a
+        # snapshot because this run's scrape of the district failed.
+        "stale_since": (_text_of(job, "stale_since") or None),
     }
 
 

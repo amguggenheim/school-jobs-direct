@@ -105,7 +105,7 @@ source "$ENV_FILE"
 set +a
 
 # ── Run, held awake ───────────────────────────────────────────────────
-# caffeinate -i blocks idle sleep for the child's lifetime. It cannot stop a
+# caffeinate -ims blocks idle sleep for the child's lifetime. It cannot stop a
 # lid close, which is the accepted tradeoff: a missed delivery is fine.
 cd "$REPO" || { log "FATAL: cannot cd to $REPO"; exit 2; }
 log "Running pipeline..."
@@ -121,14 +121,14 @@ log "Running pipeline..."
 # old headless-skill path; JOBSWEEP_MODE=raw is the bare sweep.
 case "${JOBSWEEP_MODE:-local}" in
   raw)
-    caffeinate -i "$PYTHON" -m jobsweep.run --report >> "$LOG" 2>&1 ;;
+    caffeinate -ims "$PYTHON" -m jobsweep.run --report >> "$LOG" 2>&1 ;;
   claude)
-    caffeinate -i /Users/aaronguggenheim/.local/bin/claude -p "/jobsweep" \
+    caffeinate -ims /Users/aaronguggenheim/.local/bin/claude -p "/jobsweep" \
         --allowedTools "Bash Read Skill mcp__claude-artifacts__get_artifact mcp__claude-artifacts__publish_files" \
         >> "$LOG" 2>&1 ;;
   *)
     mkdir -p "$REPO/data/jobsweep"
-    caffeinate -i "$PYTHON" -m jobsweep.run --report \
+    caffeinate -ims "$PYTHON" -m jobsweep.run --report \
         --json "$REPO/data/jobsweep/latest.json" >> "$LOG" 2>&1
     rc_sweep=$?
     if [[ -s "$REPO/data/jobsweep/latest.json" && $rc_sweep -ne 2 ]]; then

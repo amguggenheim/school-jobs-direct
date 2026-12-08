@@ -249,6 +249,7 @@ class TaleoScraper(BaseScraper):
                 # total must not shrink the truncation threshold below.
                 if isinstance(total, int) and total > reported_total:
                     reported_total = total
+                    self.reported_total = total
 
             if not rows:
                 # The end of the result set. Taleo answers a past-the-end
@@ -260,8 +261,10 @@ class TaleoScraper(BaseScraper):
             for row in rows:
                 listing = self._parse_row(row, detail_base)
                 if listing is None:
+                    self._note_skip("unparseable row", row)
                     continue
                 if listing.job_id in seen_ids:
+                    self._note_skip("duplicate job id")
                     continue
                 seen_ids.add(listing.job_id)
                 listings.append(listing)

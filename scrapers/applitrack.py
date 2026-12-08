@@ -509,10 +509,15 @@ class AppliTrackScraper(BaseScraper):
             seen_ids: set[str] = set()
             for job in jobs:
                 if not isinstance(job, dict):
+                    self._note_skip("non-object row", job)
                     continue
                 job_id = str(job.get("jobId", job.get("id", job.get("JobID", ""))))
                 title = str(job.get("title", job.get("Title", job.get("jobTitle", ""))))
-                if not title or not job_id or job_id in seen_ids:
+                if job_id and job_id in seen_ids:
+                    self._note_skip("duplicate job id")
+                    continue
+                if not title or not job_id:
+                    self._note_skip("row missing title or id", job)
                     continue
                 seen_ids.add(job_id)
                 location = str(job.get("location", job.get("Location", "")))
@@ -595,11 +600,13 @@ class AppliTrackScraper(BaseScraper):
             job_id = match.group(2)
 
             if job_id in seen_ids:
+                self._note_skip("duplicate job id")
                 continue
             seen_ids.add(job_id)
 
             title = self._clean_text(_HTML_TAG.sub("", raw_title))
             if not title:
+                self._note_skip("empty title", f"JobID {job_id}: {raw_title}")
                 continue
 
             listing = JobListing(
@@ -621,10 +628,12 @@ class AppliTrackScraper(BaseScraper):
                 title = match.group(3)
 
                 if job_code in seen_ids:
+                    self._note_skip("duplicate job id")
                     continue
                 seen_ids.add(job_code)
 
                 if not title:
+                    self._note_skip("empty title", f"job code {job_code}")
                     continue
 
                 listing = JobListing(

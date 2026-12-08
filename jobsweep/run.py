@@ -38,6 +38,14 @@ from .export import build_json, make_record, render_target_report, write_json_at
 from .filters import classify_role
 from .scope import parse_location, SCOPE_OUT, SCOPE_UNKNOWN, decide_scope, is_district_level_area
 from .target import grade_level_detail, resolve_verdict, target_decision
+from .recovery import carry_forward, retry_failed, save_snapshots
+
+
+def _is_stale(job) -> bool:
+    """True for a posting carried forward from a last-good snapshot."""
+    if isinstance(job, dict):
+        return bool(job.get("stale_since"))
+    return bool(getattr(job, "stale_since", None))
 
 # target_decision reasons that are dropped outright rather than shown as Other.
 UNWANTED_LEADERSHIP_REASONS = frozenset({
@@ -212,6 +220,11 @@ def _build_parser() -> argparse.ArgumentParser:
         default="",
         metavar="PATH",
         help="also write the final grouped results as JSON (schema in README)",
+    )
+    parser.add_argument(
+        "--no-recovery",
+        action="store_true",
+        help="skip the failed-district retry, snapshots and stale carry-forward",
     )
     parser.add_argument("--verbose", action="store_true", help="debug-level logging")
     return parser
@@ -411,12 +424,28 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
         jitter=not args.no_jitter,
     )
 
+    # --- recovery (target profile runs only; see jobsweep/recovery.py) ----
+    # One sequential retry for failed districts, a last-good snapshot for every
+    # district that scraped, and stale carry-forward for any still failing, so
+    # a flaky week never silently empties a district from the page.
+    meta.carried_forward = {}
+    if not args.no_recovery:
+        try:
+            retry_failed(result, districts, scraping_settings, timeout_per_district)
+            if not args.dry_run:
+                save_snapshots(result)
+            meta.carried_forward = carry_forward(result)
+        except Exception as exc:  # recovery must never sink the report
+            logger.error("Recovery step failed: %r", exc)
+            meta.notes.append(f"Recovery step failed ({type(exc).__name__}); see log.")
+    meta.district_diag = dict(result.district_diag or {})
+
     meta.districts_attempted = result.districts_attempted
     meta.districts_ok = result.districts_ok
     meta.districts_failed = result.districts_failed
     meta.districts_zero = result.districts_zero
     meta.abandoned_districts = result.abandoned
-    meta.total_scraped = len(result.jobs)
+    meta.total_scraped = len(result.jobs)  # includes carried-forward (stale) postings
     meta.notes.extend(result.notes)
 
     # --- filter ---------------------------------------------------------
@@ -512,7 +541,7 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
     store: SeenStore | None = None
     new_jobs: list = []
     if args.force_all:
-        new_jobs = list(kept)
+        new_jobs = [j for j in kept if not _is_stale(j)]
         meta.notes.append(
             "--force-all: the seen-state file was ignored, so every role below is "
             "badged NEW whether or not you have already seen it."
@@ -521,7 +550,7 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
         store = SeenStore(args.state)
         if store.load_error:
             meta.notes.append(store.load_error)
-        new_jobs = store.filter_new(kept)
+        new_jobs = store.filter_new([j for j in kept if not _is_stale(j)])
         logger.info(
             "%d of %d matches are new (%d keys already remembered).",
             len(new_jobs),
@@ -539,6 +568,8 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
     # failures, and recording 0 for them would poison the baseline.
     district_counts: dict[str, int] = {}
     for job in result.jobs:
+        if _is_stale(job):
+            continue  # carried-forward postings are not this run's scrape
         job_district = str(
             (job.get("district") if isinstance(job, dict) else getattr(job, "district", ""))
             or ""
@@ -639,7 +670,8 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
             # `new_jobs` creates entries; `seen_jobs` only refreshes last_seen
             # on keys already remembered, which is what stops a long-open
             # posting ageing out and returning badged NEW.
-            store.commit(new_jobs, seen_jobs=kept, district_counts=district_counts)
+            store.commit(new_jobs, seen_jobs=[j for j in kept if not _is_stale(j)],
+                         district_counts=district_counts)
             store.prune(args.prune_days)
         except Exception as exc:
             logger.error("Could not write seen-state: %r", exc)
@@ -697,8 +729,16 @@ def _district_status(meta: RunMeta, info: list[dict]) -> list[dict]:
             status, detail = "zero", "scraped fine, returned nothing"
         else:
             status, detail = "ok", ""
+        diag = (getattr(meta, "district_diag", None) or {}).get(name, {}) or {}
+        skipped = dict(diag.get("skipped") or {})
         rows.append({**d, "status": status, "detail": detail,
-                     "out_of_area": sum(meta.out_of_area.get(name, {}).values())})
+                     "out_of_area": sum(meta.out_of_area.get(name, {}).values()),
+                     "skipped": skipped,
+                     "skipped_unexpected": sum(v for k, v in skipped.items()
+                                               if not str(k).startswith("duplicate")),
+                     "skip_samples": list(diag.get("samples") or []),
+                     "reported_total": diag.get("reported_total"),
+                     "carried_forward": (getattr(meta, "carried_forward", None) or {}).get(name, 0)})
     rows.append({"district": "(all)", "region": "", "scraper": "", "raw_count": meta.total_scraped,
                  "status": meta.severity, "detail": f"{meta.districts_ok}/{meta.districts_attempted} districts ok",
                  "out_of_area": sum(sum(v.values()) for v in meta.out_of_area.values())})

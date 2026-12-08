@@ -154,6 +154,9 @@ class DistrictResult:
     error: str | None = None
     elapsed_seconds: float = 0.0
     timed_out: bool = False
+    # Parser skip ledger read off the scraper: {"skipped": {reason: n},
+    # "samples": [...], "reported_total": int|None}.
+    diag: dict = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -174,6 +177,9 @@ class SweepResult:
     # than being buried in a log line.
     abandoned: list = field(default_factory=list)           # names
     notes: list = field(default_factory=list)
+    district_diag: dict = field(default_factory=dict)       # name -> DistrictResult.diag
+    # Jobs per successfully scraped district, for last-good snapshots.
+    jobs_by_district: dict = field(default_factory=dict)    # name -> [jobs]
 
 
 def _run_with_timeout(work: Callable[[], Any], timeout: float, label: str) -> Any:
@@ -271,6 +277,20 @@ def _normalise_jobs(raw_jobs: Any, district: dict) -> tuple[list, str | None]:
     return jobs, note
 
 
+def _diag_of(scraper: Any) -> dict:
+    """Read the skip ledger off a scraper, defensively."""
+    if scraper is None:
+        return {}
+    try:
+        return {
+            "skipped": dict(getattr(scraper, "skip_counts", {}) or {}),
+            "samples": list(getattr(scraper, "skip_samples", []) or [])[:5],
+            "reported_total": getattr(scraper, "reported_total", None),
+        }
+    except Exception:
+        return {}
+
+
 def scrape_district(
     district: dict,
     scraping_settings: dict,
@@ -304,14 +324,16 @@ def scrape_district(
         # Stop the abandoned thread doing more work on a host nobody is
         # waiting for.
         _cancel_abandoned_scrape(holder.get("scraper"), name)
-        return DistrictResult(name=name, error=f"timeout: {exc}", elapsed_seconds=elapsed, timed_out=True)
+        return DistrictResult(name=name, error=f"timeout: {exc}", elapsed_seconds=elapsed, timed_out=True,
+                              diag=_diag_of(holder.get("scraper")))
     except BaseException as exc:  # noqa: BLE001 - every failure mode is per-district
         elapsed = time.monotonic() - started
         # ScraperBlocked, requests exceptions, Playwright errors, ImportError,
         # SystemExit from a library, a KeyError in a parser — all the same here.
         reason = f"{type(exc).__name__}: {exc}"
         logger.error("[%s] FAILED after %.1fs: %s", name, elapsed, reason)
-        return DistrictResult(name=name, error=reason[:500], elapsed_seconds=elapsed)
+        return DistrictResult(name=name, error=reason[:500], elapsed_seconds=elapsed,
+                              diag=_diag_of(holder.get("scraper")))
 
     elapsed = time.monotonic() - started
     jobs, note = _normalise_jobs(raw_jobs, district)
@@ -319,7 +341,8 @@ def scrape_district(
         return DistrictResult(name=name, error=note, elapsed_seconds=elapsed)
 
     logger.info("[%s] %d posting(s) in %.1fs", name, len(jobs), elapsed)
-    result = DistrictResult(name=name, jobs=jobs, elapsed_seconds=elapsed)
+    result = DistrictResult(name=name, jobs=jobs, elapsed_seconds=elapsed,
+                            diag=_diag_of(holder.get("scraper")))
     if note:
         # Attach the truncation note without marking the district failed.
         result.error = None
@@ -491,6 +514,8 @@ def sweep(
             )
             continue
         result.districts_attempted += 1
+        if outcome.diag:
+            result.district_diag[outcome.name] = outcome.diag
         for note in getattr(outcome, "_notes", []) or []:
             result.notes.append(note)
         if outcome.error:
@@ -505,6 +530,7 @@ def sweep(
                 # way the user gets told.
                 result.districts_zero.append(outcome.name)
             result.jobs.extend(outcome.jobs)
+            result.jobs_by_district[outcome.name] = list(outcome.jobs)
 
     if skipped:
         result.notes.append(

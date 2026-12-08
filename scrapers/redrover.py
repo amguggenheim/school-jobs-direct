@@ -148,6 +148,7 @@ class RedRoverScraper(BaseScraper):
             id_match = re.search(r'\\\"id\\\":\\\"(\d+)\\\"', block)
             name_match = re.search(r'\\\"name\\\":\\\"((?:[^\\]|\\.)*?)\\\"', block)
             if not (id_match and name_match):
+                self._note_skip("posting block without id or name", block[:160])
                 continue
             job_id = id_match.group(1)
             title = name_match.group(1).strip()
@@ -156,7 +157,11 @@ class RedRoverScraper(BaseScraper):
             # several openings with identical titles ("Paraeducator") and
             # title-keyed dedup silently collapsed them into one.
             dedup_key = job_id or title
-            if not title or dedup_key in seen:
+            if title and dedup_key in seen:
+                self._note_skip("duplicate job id")
+                continue
+            if not title:
+                self._note_skip("empty title", f"id {job_id}")
                 continue
             seen.add(dedup_key)
 
@@ -167,6 +172,7 @@ class RedRoverScraper(BaseScraper):
             # This is more robust than a single regex with a brittle terminator.
             rest = block
             location = self._extract_location(rest, loc_refs)
+            pay_low, pay_high, pay_period = self._extract_pay(rest)
             posted_date = ""
 
             # Extract posted date. RedRover's live field names (verified
@@ -196,7 +202,8 @@ class RedRoverScraper(BaseScraper):
                 except (ValueError, _json.JSONDecodeError):
                     pass
 
-            # Fallback to district city if no location found
+            # A "@@IDX:n" placeholder is resolved after the loop, once every
+            # posting's own location is known, so do not fall back yet.
             if not location and "city_state" in self.config:
                 location = self.config["city_state"]
 
@@ -205,8 +212,34 @@ class RedRoverScraper(BaseScraper):
                 title=title,
                 url=job_url,
                 location=location,
+                salary_min=pay_low,
+                salary_max=pay_high,
+                salary_period=pay_period,
                 posted_date=posted_date,
             ))
+
+        # Resolve path-style location refs. RedRover points a repeated
+        # location at an earlier posting's rather than repeating the object,
+        # so this can only be done once every posting has been seen.
+        resolved = 0
+        for listing in listings:
+            if not str(listing.location).startswith("@@IDX:"):
+                continue
+            try:
+                index = int(str(listing.location).split(":", 1)[1])
+                target = listings[index].location
+            except (ValueError, IndexError):
+                target = ""
+            if target and not str(target).startswith("@@IDX:"):
+                listing.location = target
+                resolved += 1
+            else:
+                listing.location = self.config.get("city_state", "")
+        if resolved:
+            logger.info(
+                "[%s] resolved %d location reference(s) to their school name",
+                self.district_name, resolved,
+            )
 
         logger.info(
             f"[{self.district_name}] RSC extraction found {len(listings)} postings"
@@ -221,6 +254,50 @@ class RedRoverScraper(BaseScraper):
             pass
         return listings
 
+    # RedRover states the unit separately from the figures, so a number is
+    # meaningless without it. Decoded against 82 live postings across five
+    # districts on 2026-12-06:
+    #
+    #   SALARIED  20   annual        $51,175 - $87,461   School Nurse
+    #   HOURLY    20   per hour      $15 - $15           Student Worker
+    #   DAILY      8   per day       $150 - $221.77      Long-term Substitute
+    #   STIPEND   18   extra duty    $9,000 - $11,875    Assistant Girls Soccer Coach
+    #   UNKNOWN   16   always null
+    #
+    # STIPEND is refused: "$9,000" beside a job title reads as a salary, and an
+    # extra-duty stipend is not one. UNKNOWN is refused because it carries no
+    # figures anyway. The rest map cleanly onto JobListing's period field.
+    _PAY_PERIODS = {"SALARIED": "year", "HOURLY": "hour", "DAILY": "day"}
+
+    @staticmethod
+    def _extract_pay(rest: str):
+        """Return (min, max, period) for a posting block, or (None, None, "").
+
+        Refuses anything whose unit is not a recognised wage period, so a
+        stipend never reaches the report as a salary.
+        """
+        type_m = re.search(r'\\"payTypeId\\":\\"([A-Z_]+)\\"', rest)
+        if not type_m:
+            return None, None, ""
+        period = RedRoverScraper._PAY_PERIODS.get(type_m.group(1))
+        if not period:
+            return None, None, ""
+
+        def _num(field):
+            m = re.search(rf'\\"{field}\\":([0-9]+(?:\.[0-9]+)?)', rest)
+            if not m:
+                return None
+            try:
+                value = float(m.group(1))
+            except ValueError:
+                return None
+            return value if value > 0 else None
+
+        low, high = _num("minPay"), _num("maxPay")
+        if low is None and high is None:
+            return None, None, ""
+        return low, high, period
+
     @staticmethod
     def _extract_location(rest: str, loc_refs: dict[str, str]) -> str:
         """Extract the ``location`` value from a job block, in any of three forms.
@@ -232,7 +309,19 @@ class RedRoverScraper(BaseScraper):
 
         The first match wins. Returns ``""`` when nothing extractable is found.
         """
-        # 1. $ref form — cheapest, most common
+        # 1a. Path-style ref: "location":"$8:props:jobPostings:3:location".
+        # RedRover deduplicates repeated locations by pointing at an earlier
+        # posting's location rather than repeating the object. The old pattern
+        # below only matched a bare "$8" key, so every path ref failed its
+        # lookup and the posting fell back to the district's city — losing the
+        # school name on 31 of Glenbrook's 39 postings.
+        path_m = re.search(
+            r'\\\"location\\\":\\\"\$[0-9a-z]+:props:jobPostings:(\d+):location\\\"', rest
+        )
+        if path_m:
+            return f"@@IDX:{path_m.group(1)}"
+
+        # 1b. Simple $ref form
         ref_m = re.search(r'\\\"location\\\":\\\"(\$[0-9a-z]+)\\\"', rest)
         if ref_m:
             return loc_refs.get(ref_m.group(1), "")
@@ -340,11 +429,16 @@ class RedRoverScraper(BaseScraper):
             listings = []
             for job in raw_jobs:
                 if not isinstance(job, dict):
+                    self._note_skip("non-object row", job)
                     continue
                 title = str(job.get("title", "") or "").strip()
                 url = job.get("url", "") or self.base_url
                 key = url if url != self.base_url else title
-                if not title or key in seen:
+                if title and key in seen:
+                    self._note_skip("duplicate job id")
+                    continue
+                if not title:
+                    self._note_skip("empty title", url)
                     continue
                 seen.add(key)
 

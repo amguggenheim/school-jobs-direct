@@ -618,10 +618,27 @@ class BaseScraper(ABC):
     # launch it used to guard now happens under a semaphore instead.
     _browser_lock = threading.Lock()
 
+    def _note_skip(self, reason: str, sample: object = "") -> None:
+        """Record one row the parser discarded (see the skip ledger)."""
+        try:
+            self.skip_counts[reason] = self.skip_counts.get(reason, 0) + 1
+            if sample and len(self.skip_samples) < 5 and not reason.startswith("duplicate"):
+                self.skip_samples.append(f"{reason}: {str(sample)[:160]}")
+        except Exception:  # never let bookkeeping break a scrape
+            pass
+
     def __init__(self, district_config: dict, scraping_settings: dict):
         self.district_name = district_config["name"]
         self.base_url = district_config["url"]
         self.config = district_config
+        # Skip ledger: every row a parser throws away is counted here with a
+        # reason (and a few samples), so a parser-level drop can never vanish
+        # below the sweep's "every posting accounted for" check. Duplicate
+        # rows are recorded too but are expected; anything else is suspicious.
+        self.skip_counts: dict[str, int] = {}
+        self.skip_samples: list[str] = []
+        # The board's own count of its postings, when it reports one.
+        self.reported_total: int | None = None
         self.delay = scraping_settings.get("request_delay_seconds", 2)
         self.timeout = scraping_settings.get("request_timeout_seconds", 30)
         # `or` rather than a .get default: callers (health checks, ad-hoc
