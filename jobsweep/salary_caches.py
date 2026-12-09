@@ -19,6 +19,7 @@ import logging
 import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 logger = logging.getLogger(__name__)
 
@@ -292,6 +293,92 @@ def resolve(district: str, grade: str | None, cache: SalaryCache,
         return None
     resolution.basis = BASIS_SCHEDULE
     return resolution
+
+# ---------------------------------------------------------------------------
+# Verified posting ranges: a figure verified from one posting's own page
+# ---------------------------------------------------------------------------
+
+DEFAULT_VERIFIED_RANGES_PATH = (
+    Path(__file__).resolve().parent.parent / "data" / "verified_posting_ranges.json"
+)
+
+#: Query parameters that carry no posting identity — analytics and ad
+#: tracking. Stripped when a URL is normalised for matching. Everything
+#: else is kept, including ID parameters like ``JobID`` and ``job``,
+#: which are what distinguish one posting from the next.
+_TRACKING_PARAMS = frozenset({
+    "gclid", "gbraid", "wbraid", "fbclid", "msclkid", "mc_cid", "mc_eid",
+    "_ga", "_gl", "dclid", "yclid", "twclid", "li_fat_id", "igshid",
+    "vero_id", "srsltid", "_hsenc", "_hsmi", "mkt_tok",
+})
+
+
+def normalize_posting_url(url: str | None) -> str:
+    """The canonical form of a posting URL for matching.
+
+    Lowercases the host and strips tracking parameters; the path, the
+    remaining query (including ID parameters like ``JobID`` and ``job``)
+    and the fragment are kept as-is. A URL that normalises differently
+    is a different posting — that is the point: a reposted title next
+    year gets a new URL and inherits nothing from this file.
+    """
+    if not url:
+        return ""
+    parsed = urlparse(str(url).strip())
+    kept = [
+        (key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+        if key.lower() not in _TRACKING_PARAMS
+        and not key.lower().startswith("utm_")
+    ]
+    return urlunparse((
+        parsed.scheme.lower(),
+        parsed.netloc.lower(),
+        parsed.path,
+        parsed.params,
+        urlencode(kept),
+        parsed.fragment,
+    ))
+
+
+def load_verified_ranges(path: Path | None = None) -> list[dict]:
+    """The verified posting ranges from ``data/verified_posting_ranges.json``.
+
+    Each entry carries the posting's URL, district, title, min/max/period,
+    the date the range was captured, and its source. A missing or
+    unreadable file yields an empty list rather than failing a run.
+    """
+    source = path or DEFAULT_VERIFIED_RANGES_PATH
+    try:
+        data = json.loads(source.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.warning("Verified posting ranges unreadable (%s): %r", source, exc)
+        return []
+    entries = data.get("entries", []) or []
+    return [dict(entry) for entry in entries if isinstance(entry, dict)]
+
+
+def verified_range_for(url: str | None, title: str | None,
+                       ranges: list[dict] | None) -> dict | None:
+    """The verified range for exactly this posting, or ``None``.
+
+    Both checks must pass: the normalised URL must match an entry's URL
+    and the title must match the entry's title. A title alone never
+    matches — that is what let a December figure attach to a future
+    repost. A changed URL drops the posting to blank, which is safe.
+    """
+    if not url or not title or not ranges:
+        return None
+    wanted_url = normalize_posting_url(url)
+    wanted_title = " ".join(str(title).split()).casefold()
+    for entry in ranges:
+        if normalize_posting_url(entry.get("url")) != wanted_url:
+            continue
+        if " ".join(str(entry.get("title") or "").split()).casefold() != wanted_title:
+            continue
+        return entry
+    return None
+
 
 # ---------------------------------------------------------------------------
 # Illinois public salaries (same district only)

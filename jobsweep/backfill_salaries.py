@@ -9,14 +9,13 @@ applies the resolver to that run after the fact:
    list API carries no pay field, so the sweep never captured them).
    Each label resolves through ``jobsweep.salary_lookup`` against
    ``data/salary_schedules.json``; unresolvable grades stay blank.
-2. Posting-stated dollar ranges (``_DCSD_DETAIL_RANGES``,
-   ``_DPS_DETAIL_RANGES``, ``_BVSD_DETAIL_RANGES``) — figures the postings themselves state,
-   recorded with that source, not schedule resolutions. DCSD's were
-   verified by browser on the Workday detail pages; DPS's against the
-   posting text as reproduced by independent mirrors (and the live board
-   for the two directors); BVSD's Testing Coordinator rate against the
-   posting text as reproduced by a mirror (the only Testing Coordinator
-   posting on the BVSD board at sweep time).
+2. Posting-stated dollar ranges (``data/verified_posting_ranges.json``)
+   — figures the postings themselves state, recorded with that source,
+   not schedule resolutions, keyed by the posting's normalized URL plus
+   its title so a range is never applied to a different posting. DCSD's
+   were verified by browser on the Workday detail pages; DPS's against
+   the posting text as reproduced by independent mirrors (and the live
+   board for the two directors).
 3. Illinois public data (``resolve_public``): the posting's own
    district's published range for the role, else its ISBE district
    average for the title's class — strictly same-district, never
@@ -43,6 +42,7 @@ from pathlib import Path
 from .export import render_target_report, resolved_display, write_json_atomic
 from .html_report import build as build_html
 from .render import RunMeta
+from .salary_caches import load_verified_ranges, verified_range_for
 from .salary_lookup import (
     PublicSalaryCache,
     Resolution,
@@ -57,128 +57,6 @@ logger = logging.getLogger(__name__)
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_JSON = REPO_ROOT / "data" / "jobsweep" / "latest.json"
 KNOWN_GRADES = REPO_ROOT / "data" / "known_pay_grades.json"
-
-# Posting-stated dollar ranges from the DCSD Workday job detail pages,
-# browser-verified Dec 7, 2026. These are the postings' own "Full Salary
-# Range" figures — recorded, not resolved — because the Workday list API
-# returns no pay field and the sweep never fetched the detail pages.
-# (district, title) -> (min, max, period, source)
-_DCSD_DETAIL_RANGES: dict[tuple[str, str], tuple[float, float, str, str]] = {
-    ("Douglas County School District", "Dean - High School"): (
-        56366.00, 119121.00, "year",
-        "DCSD Workday job detail page (Req-00083532, Castle View High School), "
-        "browser-verified Dec 7, 2026: Full Salary Range $56,366.00–$119,121.00",
-    ),
-    ("Douglas County School District", "Director - Planning"): (
-        105073.06, 165248.87, "year",
-        "DCSD Workday job detail page (Req-00083498), browser-verified Dec 7, "
-        "2026: Full Salary Range $105,073.06–$165,248.87",
-    ),
-    ("Douglas County School District", "Coordinator - SPED"): (
-        87792.74, 128406.98, "year",
-        "DCSD Workday job detail page (Req-00083234), browser-verified Dec 7, "
-        "2026: Full Salary Range $87,792.74–$128,406.98",
-    ),
-    ("Douglas County School District", "Coordinator - Language and Cultural Engagement"): (
-        87792.74, 128406.98, "year",
-        "DCSD Workday job detail page (Req-00083543, Wilcox), browser-verified "
-        "Dec 7, 2026: Full Salary Range $87,792.74–$128,406.98",
-    ),
-}
-
-# Posting-stated dollar ranges from the DPS (Oracle HCM) job detail
-# pages, verified Dec 8, 2026 against the DPS posting text as reproduced
-# by multiple independent mirrors (and, for the two directors, against the
-# Dec 7, 2026 live-board verification). Same pattern as
-# _DCSD_DETAIL_RANGES: these are figures the postings themselves state,
-# recorded, not resolved. DPS central-office roles are paid under the
-# ProTech structure, for which no public schedule document exists — the
-# ranges below are the postings' own stated figures, not schedule bands.
-# Deliberately NOT here: COORDINATOR, RESTORATIVE PRACTICE (two live
-# postings, same title, different hourly ranges — $22.465-$26.958 and
-# $22.690-$27.228 — and one title key cannot hold both without misstating
-# one) and OFFICER, CAMPUS SAFETY (the current posting's range is
-# unverified; only a stale Nov 2025 posting was found).
-# (district, title) -> (min, max, period, source)
-_DPS_DETAIL_RANGES: dict[tuple[str, str], tuple[float, float, str, str]] = {
-    ("Denver Public Schools", "INSTRUCTIONAL SPECIALIST, SECONDARY LITERACY"): (
-        75457.00, 90548.00, "year",
-        "DPS job posting text (Oracle HCM job 82217), verified Dec 8, 2026 via "
-        "independent mirrors (metaintro, jobless.dev, hiring.cafe, career.io): "
-        "'Salary Range: $75,457 - $90,548'",
-    ),
-    ("Denver Public Schools", "CURRICULUM SPECIALIST, LITERACY"): (
-        77961.00, 93204.00, "year",
-        "DPS job posting text (Oracle HCM job 84657), verified Dec 8, 2026 via "
-        "independent mirrors (ihireschooladministrators, Glassdoor): "
-        "'Salary Range is $77,961-$93,204'",
-    ),
-    ("Denver Public Schools", "SPECIALIST, ELA TEACHER QUALIFICATION"): (
-        65948.00, 79138.00, "year",
-        "DPS job posting text (Oracle HCM job 84718), verified Dec 8, 2026 via "
-        "independent mirrors (hello.cv, denverjobs.dev, edujobs.org): "
-        "'Salary Range: $65,948 - $79,138'",
-    ),
-    ("Denver Public Schools", "SPECIALIST, CAREER & TECHNICAL EDUCATION (CTE) CURRICULUM"): (
-        76211.00, 91454.00, "year",
-        "DPS job posting text (Oracle HCM job 84547), verified Dec 8, 2026 via "
-        "independent mirrors (Built In, Jobply, ApplyAll, Base Career, "
-        "Sparcwork): 'Salary Range: $76,211-$91,454'",
-    ),
-    ("Denver Public Schools", "INSTRUCTIONAL SPECIALIST, ELEMENTARY HUMANITIES"): (
-        76211.00, 91454.00, "year",
-        "DPS job posting text (Oracle HCM job 84151), verified Dec 8, 2026 via "
-        "independent mirrors (globalwork.ai, jobless.dev): "
-        "'Salary Range is $76,211-$91,454'",
-    ),
-    ("Denver Public Schools", "DIRECTOR, SPECIAL EDUCATION"): (
-        117624.00, 144066.00, "year",
-        "DPS job posting text (Oracle HCM job 84513), verified Dec 7, 2026 on "
-        "the live board and Dec 8, 2026 via multiple mirrors (metaintro, "
-        "theladders, Built In, Tallo, edujobs, Zuno, OpeningsFirst): "
-        "'Salary Range: $117,624 - $144,066/annually'",
-    ),
-    ("Denver Public Schools", "DIRECTOR, NURSING SERVICES AND HEALTH EDUCATION"): (
-        117624.00, 144066.00, "year",
-        "DPS job posting text (Oracle HCM job 83586), verified Dec 7, 2026 on "
-        "the live board and Dec 8, 2026 via multiple mirrors (theladders, "
-        "metaintro, LinkedIn): 'Salary Range: $117,624-$144,066'",
-    ),
-    ("Denver Public Schools", "SENIOR MANAGER, SPECIAL EDUCATION"): (
-        94682.00, 115967.00, "year",
-        "DPS job posting text (Oracle HCM job 84669), verified Dec 8, 2026 via "
-        "mirrors (Jooble, HiringCafe): "
-        "'Salary Range: $94,682 - $115,967 Annually'",
-    ),
-    ("Denver Public Schools", "COORDINATOR, SCHOOL CLIMATE DEVELOPMENT"): (
-        56505.00, 67805.00, "year",
-        "DPS job posting text (Oracle HCM job 82460) as reproduced by mirrors "
-        "(metaintro, JobMESH): the posting itself misprints the range as "
-        "'$56-505- $67,805'; $56,505 is the intended lower bound — the same "
-        "$56,505-$67,805 band appears cleanly on other DPS coordinator "
-        "postings of the same cycle",
-    ),
-}
-
-# Posting-stated pay from the BVSD (Frontline) job detail page, verified
-# Dec 8, 2026 against the posting text as reproduced by a mirror. Same
-# pattern as _DCSD_DETAIL_RANGES / _DPS_DETAIL_RANGES: a figure the
-# posting itself states, recorded, not resolved. The Testing Coordinator
-# is an as-needed Non-Rep role paid a single hourly rate — no annual
-# range exists for it, and it sits on neither the licensed nor the
-# administrator schedule. Equal ends render as a single figure
-# ($35.00/hr) via the shared money-range formatter.
-# (district, title) -> (min, max, period, source)
-_BVSD_DETAIL_RANGES: dict[tuple[str, str], tuple[float, float, str, str]] = {
-    ("Boulder Valley School District", "Testing Coordinator"): (
-        35.00, 35.00, "hour",
-        "BVSD job posting (Boulder High, start Jan 4, 2027), verified Dec 8, "
-        "2026 via mirror (ihireschooladministrators, published 2026-12-03): "
-        "'Position Type: Non-Rep', 'Work Schedule: As Needed', 'Hourly Pay "
-        "Rate: $35.00 per hour', closing Dec 7, 2026 — the only Testing "
-        "Coordinator posting on the BVSD board at sweep time.",
-    ),
-}
 
 
 def load_known_grades() -> dict[tuple[str, str], dict]:
@@ -231,6 +109,7 @@ def backfill(sweep_json: Path) -> dict:
     cache = SalaryCache.load()
     public_cache = PublicSalaryCache.load()
     known = load_known_grades()
+    verified_ranges = load_verified_ranges()
     stats = {"grade_resolved": 0, "stated_range": 0, "public_resolved": 0,
              "display_fixed": 0, "skipped": 0, "unresolved": 0}
 
@@ -263,19 +142,14 @@ def backfill(sweep_json: Path) -> dict:
                     entry["grade"], district, title,
                 )
                 continue
-            stated = _DCSD_DETAIL_RANGES.get((district, title))
-            if stated is not None:
-                _apply_stated_range(rec, *stated)
-                stats["stated_range"] += 1
-                continue
-            dps_stated = _DPS_DETAIL_RANGES.get((district, title))
-            if dps_stated is not None:
-                _apply_stated_range(rec, *dps_stated)
-                stats["stated_range"] += 1
-                continue
-            bvsd_stated = _BVSD_DETAIL_RANGES.get((district, title))
-            if bvsd_stated is not None:
-                _apply_stated_range(rec, *bvsd_stated)
+            # A verified range applies only to the posting it was
+            # verified for: the normalized URL plus the title must both
+            # match. A reposted title with a new URL gets nothing.
+            verified = verified_range_for(rec.get("url"), title, verified_ranges)
+            if verified is not None:
+                _apply_stated_range(
+                    rec, verified["min"], verified["max"],
+                    verified["period"], verified["source"])
                 stats["stated_range"] += 1
                 continue
             public_resolution = resolve_public(district, title, public_cache)
