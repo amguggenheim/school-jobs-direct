@@ -139,7 +139,7 @@ import logging
 import re
 from typing import Any
 
-from .job_fields import _field_of, _set_field
+from .job_fields import _collapse, _field_of, _set_field
 from .pay_grades import (
     ADMIN_GRADE_PREFIXES,
     SIGNAL_ADMIN,
@@ -250,8 +250,13 @@ def resolve_chain(*, district: str, title: str, url: str | None = None,
     ``grade_used`` the grade label when a grade step resolved, else
     ``None``. ``None`` for the resolution means: leave the salary blank,
     never a guess.
+
+    District and title are whitespace-collapsed before any lookup: board
+    APIs serve titles with irregular whitespace, and the curated files
+    hold the collapsed form.
     """
-    title = title or ""
+    district = _collapse(district)
+    title = _collapse(title)
     if "grade" in steps and grade and cache is not None:
         resolution = resolve(district, grade, cache, title=title)
         if resolution is not None:

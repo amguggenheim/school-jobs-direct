@@ -30,6 +30,22 @@ def _text_of(job: Any, name: str) -> str:
         return ""
 
 
+def _collapse(text: Any) -> str:
+    """Whitespace-collapsed string: the form titles are compared in.
+
+    Board APIs serve titles with irregular whitespace — the Aurora
+    Oracle HCM title for one posting has two spaces after the colon
+    ("...:  Teacher, ...") while the curated files and the record
+    (built with ``_text_of``) have one. Any exact (district, title)
+    lookup must collapse both sides, or the posting silently misses
+    its known grade / verified range.
+    """
+    try:
+        return " ".join(str(text).split())
+    except Exception:
+        return ""
+
+
 def _set_field(job: Any, name: str, value: Any) -> None:
     """Set a field on a JobListing or a dict, never raising.
 

@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
+from .job_fields import _collapse
+
 logger = logging.getLogger(__name__)
 
 
@@ -416,8 +418,13 @@ def load_known_grades(path: Path | None = None) -> dict[tuple[str, str], dict]:
         return {}
     out: dict[tuple[str, str], dict] = {}
     for entry in data.get("entries", []) or []:
-        district = str(entry.get("district", ""))
-        title = str(entry.get("title", ""))
+        # Collapsed keys: board APIs serve titles with irregular
+        # whitespace, and the chain collapses the posting's title before
+        # looking it up — the keys must be in the same form, or a posting
+        # silently misses its grade (Aurora, Dec 9, 2026: the API title
+        # has two spaces after the colon, the file has one).
+        district = _collapse(entry.get("district", ""))
+        title = _collapse(entry.get("title", ""))
         grade = str(entry.get("grade", ""))
         if district and title and grade:
             out[(district, title)] = entry

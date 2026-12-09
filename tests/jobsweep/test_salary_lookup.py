@@ -79,6 +79,18 @@ _FIXTURE_SCHEDULES = {
             "source_url": "https://salaryschedule.org/colorado/aurora-public-schools/administrative-professional-technical/",
             "source_note": "",
         },
+        {
+            "district": "Aurora Public Schools",
+            "grade": "AURORA-EDUCATOR",
+            "min": 61805,
+            "midpoint": None,
+            "max": 127750,
+            "period": "year",
+            "schedule_name": "Educator Salary Schedule, Appendix A",
+            "school_year": "2026-2027",
+            "source_url": "https://auroraea.org/",
+            "source_note": "Full Appendix A span.",
+        },
     ],
     "version": 1,
 }
@@ -912,3 +924,53 @@ def test_resolve_chain_steps_limits_to_one_step():
         district="Chicago Public Schools", title="Assistant Principal",
         grade="ADMIN04", known_grades={}, cache=_cache(),
         public_cache=_public_cache(), steps=("known",)) == (None, None, None)
+
+
+def test_enrich_listing_matches_known_grade_despite_double_space_title():
+    # Dec 9, 2026, live: the Aurora Oracle HCM API serves "…:  Teacher, …"
+    # (two spaces after the colon) while the known-grades file holds the
+    # collapsed title. The record (built with _text_of) shows one space,
+    # so the backfill matched and the fresh run's enrichment did not —
+    # the posting lost its salary. Lookups collapse both sides.
+    known = {("Aurora Public Schools",
+              "26-27 Escuela Bilingue Betty Benavidez (Dual Language): Teacher, Reading Intervention"): {
+                  "district": "Aurora Public Schools",
+                  "grade": "AURORA-EDUCATOR", "source": "verified",
+                  "title": "26-27 Escuela Bilingue Betty Benavidez (Dual Language): Teacher, Reading Intervention",
+              }}
+    job = _listing(
+        district="Aurora Public Schools",
+        title="26-27 Escuela Bilingue Betty Benavidez (Dual Language):  Teacher, Reading Intervention",
+        url="https://fa-epop-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/256033")
+    stats = enrich_listing(job, _cache(), None, known, None)
+    assert stats["resolved"] is True and stats["basis"] == "schedule"
+    assert job.pay_grade == "AURORA-EDUCATOR"
+    assert job.salary_min == 61805.0 and job.salary_max == 127750.0
+
+
+def test_resolve_chain_collapses_title_for_known_and_verified():
+    # Same whitespace trap, at the chain level, for both lookups that
+    # key on the title.
+    known = {("Cherry Creek School District",
+              "Assistant Principal - High School (Pool Posting)"): {
+        "district": "Cherry Creek School District",
+        "grade": "ADMIN04", "source": "learned",
+        "title": "Assistant Principal - High School (Pool Posting)",
+    }}
+    resolution, grade_used, via = resolve_chain(
+        district="Cherry Creek School District",
+        title="Assistant Principal  -  High School (Pool Posting)",
+        known_grades=known, cache=_cache())
+    assert via == "known" and grade_used == "ADMIN04"
+    verified = [{
+        "url": "https://example.invalid/job/1",
+        "district": "Douglas County School District",
+        "title": "Dean - High School",
+        "min": 1.0, "max": 2.0, "period": "year",
+        "captured": "2026-12-08", "source": "verified range",
+    }]
+    resolution, _, via = resolve_chain(
+        district="Douglas County School District",
+        title="Dean  -  High School", url="https://example.invalid/job/1",
+        verified_ranges=verified, cache=None)
+    assert via == "verified" and resolution is not None and resolution.min == 1.0
