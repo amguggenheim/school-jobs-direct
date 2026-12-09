@@ -631,6 +631,60 @@ def test_page_without_posting_title_is_blank():
     assert job.salary_min is None and job.salary_max is None
 
 
+def test_list_page_with_one_other_posting_figure_is_blank():
+    # The Dec 9 review case the exactly-one rule missed: a list page with
+    # ONE salary statement — the paraprofessional's — and this Assistant
+    # Principal's title further down. The title is on the page, but not
+    # in its heading ("Job Listings"), so the para's pay is not ours.
+    job = JobListing(
+        district="Adams 12 Five Star Schools",
+        title="Assistant Principal - Lincoln High School",
+        url="https://example.invalid/job/ap",
+    )
+    html = (
+        "<html><head><title>Job Listings</title></head><body>"
+        "<h1>Job Listings</h1>"
+        "<div><h2>Paraprofessional - Special Education</h2>"
+        "<p>Salary Range: $18.50 - $22.00 per hour</p></div>"
+        "<div><h2>Assistant Principal - Lincoln High School</h2>"
+        "<p>Location: Lincoln HS</p></div></body></html>"
+    )
+    outcome = research_posting(job, _cache(), _public_cache(), {}, _page(html))
+    assert not outcome["resolved"]
+    assert outcome["reason"] == REASON_TITLE_NOT_FOUND
+    assert outcome["learned"] is None
+    assert job.salary_min is None and job.salary_max is None
+
+
+def test_title_in_html_title_tag_counts_as_heading():
+    # A detail page that names its posting only in <title> is still this
+    # posting's page.
+    job = _listing()
+    html = (
+        "<html><head><title>Assistant Principal - High School (Pool Posting)"
+        " | Careers</title></head><body><div>Posting details</div>"
+        "<p>Salary Range: $75,457 - $90,548</p></body></html>"
+    )
+    outcome = research_posting(job, _cache(), _public_cache(), {}, _page(html))
+    assert outcome["resolved"] and outcome["via"] == "stated"
+    assert job.salary_min == 75457.0
+
+
+def test_title_only_in_body_text_is_blank():
+    # Title present only in body text (no <title>, no <h1> naming it):
+    # not provably this posting's page, so a missed figure, never a
+    # borrowed one.
+    job = _listing()
+    html = (
+        "<html><body><div>Assistant Principal - High School (Pool Posting)</div>"
+        "<p>Salary Range: $75,457 - $90,548</p></body></html>"
+    )
+    outcome = research_posting(job, _cache(), _public_cache(), {}, _page(html))
+    assert not outcome["resolved"]
+    assert outcome["reason"] == REASON_TITLE_NOT_FOUND
+    assert job.salary_min is None
+
+
 def test_admin_title_with_certified_pointer_is_blank_and_learns_nothing():
     # The Dec 8 second scenario: a list page whose paraprofessional line
     # says "SEE CERTIFIED SALARY SCHEDULE" must not hand an Assistant

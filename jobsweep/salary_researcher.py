@@ -117,7 +117,7 @@ REASON_NO_SALARY_TEXT = "no salary or grade on detail page"
 REASON_NO_PUBLIC_RANGE = "no public range found"
 REASON_AMBIGUOUS_SALARY = "ambiguous: multiple salary statements"
 REASON_AMBIGUOUS_GRADES = "ambiguous: multiple pay grades"
-REASON_TITLE_NOT_FOUND = "posting title not found on detail page"
+REASON_TITLE_NOT_FOUND = "posting title not in detail page heading"
 REASON_BUDGET_SPENT = "salary research stopped early (time budget spent)"
 
 #: Blank reasons that are temporary: the next run retries the posting
@@ -181,20 +181,26 @@ def _is_blank(job: Any) -> bool:
     return not has_dollars(job)
 
 
-def _parse_detail_page(html: str) -> tuple[str, bool]:
-    """Readable text of a detail page plus whether it carries a password field.
+def _parse_detail_page(html: str) -> tuple[str, bool, str]:
+    """Text of a detail page, whether it has a password field, and its heading.
 
     Scripts/styles are dropped before the text is read, so a login form
     hidden in page furniture is still found by the field check while its
-    script text never pollutes the salary extraction. One parse serves
-    both the login check and the extraction below.
+    script text never pollutes the salary extraction. The heading is the
+    page's ``<title>`` plus its ``<h1>`` text: what the page says it is
+    about, as opposed to everything it mentions. One parse serves the
+    login check, the title gate and the extraction below.
     """
     soup = BeautifulSoup(html or "", "lxml")
     for dead in soup(["script", "style", "noscript"]):
         dead.decompose()
+    heading = " ".join(
+        tag.get_text(" ", strip=True) for tag in soup.find_all(["title", "h1"])
+    )
     return (
         soup.get_text(" ", strip=True),
         soup.find("input", {"type": "password"}) is not None,
+        heading,
     )
 
 
@@ -250,22 +256,28 @@ def _apply_stated(job: Any, parsed, source: str) -> None:
     _set_field(job, "salary_basis", "")
 
 
-def _title_on_page(title: str, text: str) -> bool:
-    """True when the posting's title appears in the page text.
+def _title_on_page(title: str, heading: str) -> bool:
+    """True when the posting's title appears in the page's heading.
 
-    Whitespace-collapsed and case-insensitive: a detail page's heading
-    may wrap or case the title differently from the scraped title, but
-    it is the same title. An empty title never matches — a page with no
-    title to check cannot prove it is this posting's page.
+    The heading (``<title>`` + ``<h1>``), not the whole text: a list page
+    mentions every posting's title somewhere, so "the title is on the
+    page" proved nothing — a list headed "Job Listings" with a
+    paraprofessional's lone "$18.50 - $22.00 per hour" and this
+    Assistant Principal's title further down attached the para's pay to
+    the AP. A real detail page names its posting in its heading.
+    Whitespace-collapsed and case-insensitive. An empty title never
+    matches. A detail page that keeps its title outside ``<title>`` and
+    ``<h1>`` stays blank: a missed figure, never a borrowed one.
     """
     if not title or not title.strip():
         return False
     squashed_title = " ".join(title.split()).casefold()
-    squashed_text = " ".join(text.split()).casefold()
-    return squashed_title in squashed_text
+    squashed_heading = " ".join(heading.split()).casefold()
+    return squashed_title in squashed_heading
 
 
-def _resolve_detail_text(job: Any, text: str, schedule_cache: SalaryCache,
+def _resolve_detail_text(job: Any, text: str, heading: str,
+                         schedule_cache: SalaryCache,
                          public_cache: PublicSalaryCache
                          ) -> tuple[str | None, str | None, str | None]:
     """Resolve one posting from its detail-page text.
@@ -286,8 +298,10 @@ def _resolve_detail_text(job: Any, text: str, schedule_cache: SalaryCache,
     Assistant Principal posting. Several different figures mean the page
     is not clearly this one posting: blank, reason "ambiguous: multiple
     salary statements", learn nothing. The same rule applies to grades.
-    And a figure or grade on a page that never names this posting's
-    title is not this posting's figure: blank, learn nothing. When in
+    And a figure or grade on a page whose heading (``<title>`` / ``<h1>``)
+    does not name this posting's title is not this posting's figure:
+    blank, learn nothing. That second check is what stops a list page
+    carrying exactly one figure — another posting's — from passing. When in
     doubt the page leaves a blank, never a wrong figure.
     """
     district = str(_field_of(job, "district") or "")
@@ -298,7 +312,7 @@ def _resolve_detail_text(job: Any, text: str, schedule_cache: SalaryCache,
         return None, None, REASON_AMBIGUOUS_SALARY
     if len(grades) > 1 and not statements:
         return None, None, REASON_AMBIGUOUS_GRADES
-    if (statements or grades) and not _title_on_page(title, text):
+    if (statements or grades) and not _title_on_page(title, heading):
         return None, None, REASON_TITLE_NOT_FOUND
     # (a') exactly one salary statement, title on the page: the dollars
     # the detail page states win over everything else. A grade alongside
@@ -389,12 +403,12 @@ def research_posting(job: Any, schedule_cache: SalaryCache,
         except DetailFetchFailed:
             detail_reason = REASON_FETCH_FAILED
         else:
-            text, has_password_field = _parse_detail_page(html)
+            text, has_password_field, heading = _parse_detail_page(html)
             if _is_login_page(final_url, text, has_password_field, title):
                 detail_reason = REASON_LOGIN_GATED
             else:
                 via, grade_found, blank_reason = _resolve_detail_text(
-                    job, text, schedule_cache, public_cache)
+                    job, text, heading, schedule_cache, public_cache)
                 if via is not None:
                     outcome.update(resolved=True, via=via)
                     # Learnable only when the grade actually resolves: the
