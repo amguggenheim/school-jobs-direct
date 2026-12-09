@@ -126,14 +126,14 @@ def _row_title(rec: dict) -> str:
 
 def _target_table(records: list[dict]) -> list[str]:
     """The target-matches table for one family group."""
-    lines = ["| | Role | School | Area | District | Posted | Salary | Why |",
-             "|---|---|---|---|---|---|---|---|"]
+    lines = ["| | Role | School | Area | District | Posted | Salary |",
+             "|---|---|---|---|---|---|---|"]
     for rec in sorted(records, key=_sort_key, reverse=True):
         lines.append(
             f"| {'•' if rec['is_new'] else ''} | {_row_title(rec)} | "
             f"{_markdown_text(rec['school'] or '—')} | {_markdown_text(rec['area'] or 'unknown')} | "
             f"{_short_district(rec['district'])} | {rec['posted_date'] or '—'} | "
-            f"{_markdown_text(rec['salary'] or '—')} | {_markdown_text(rec['target_reason'])} |"
+            f"{_markdown_text(rec['salary'] or '—')} |"
         )
     return lines
 
@@ -145,7 +145,7 @@ def render_target_report(target: list[dict], other: list[dict], meta: RunMeta, j
     Target matches are grouped by family (jobsweep.families.FAMILY_ORDER) so
     the list reads as "APs, then English C&I, then equity..." instead of one
     undifferentiated table. Other leadership is shown as "Near misses" — the
-    borderline that missed the profile, each with its reason. The
+    borderline that missed the profile. The
     filtered-out audit is capped at 30 rows here; the full list is in the
     JSON (``"dropped"``) and on the HTML page.
     """
@@ -173,16 +173,16 @@ def render_target_report(target: list[dict], other: list[dict], meta: RunMeta, j
             lines.extend(_target_table(group))
 
     lines += ["", f"## Near misses — other leadership ({len(other)})", "",
-              "_Kept leadership postings that missed the target profile, with why. "
+              "_Kept leadership postings that missed the target profile. "
               "If one of these should have been on your list, that's a filter miss: "
               "record the decision and it becomes a permanent test._", ""]
     if other:
-        lines += ["| | Role | School | Area | Posted | Why not |", "|---|---|---|---|---|---|"]
-        for rec in sorted(other, key=lambda r: (r["target_reason"], tuple(-ord(c) for c in (r["posted_date"] or "")))):
+        lines += ["| | Role | School | Area | Posted |", "|---|---|---|---|---|"]
+        for rec in sorted(other, key=_sort_key, reverse=True):
             lines.append(
                 f"| {'•' if rec['is_new'] else ''} | {_row_title(rec)} | "
                 f"{_markdown_text(rec['school'] or '—')} | {_markdown_text(rec['area'] or 'unknown')} | "
-                f"{rec['posted_date'] or '—'} | {_markdown_text(rec['target_reason'])} |"
+                f"{rec['posted_date'] or '—'} |"
             )
     else:
         lines.append("_None._")

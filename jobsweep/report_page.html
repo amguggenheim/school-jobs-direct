@@ -46,7 +46,6 @@ html{scroll-padding-top:84px}
 .summary-segment{white-space:nowrap}
 .summary-separator{color:var(--sand-300)}
 .health{border-radius:var(--radius-md);padding:12px 16px;margin:0 0 16px;font-size:.95rem;background:light-dark(#fdf3e7,#3a2a18);color:light-dark(#7a3d0a,#f6d2aa);border:1px solid light-dark(#e8b77e,#8a5a2a)}
-.health.ok{background:var(--white);color:var(--warm-500);border-color:var(--sand-100)}
 .health.bad{background:light-dark(#fde8e6,#3d1d1a);color:light-dark(#8a1c12,#f4b8b0);border-color:light-dark(#e79a90,#8f4038)}
 .funnel{background:var(--white);border:1px solid var(--sand-100);border-radius:var(--radius-md);padding:16px 18px}
 .funnel h2{font-family:var(--font-sans);font-size:.95rem;font-weight:600;margin:0 0 10px;color:var(--warm-900)}
@@ -91,7 +90,6 @@ details.family-group[open]>summary.region-head::before{transform:rotate(90deg)}
 .job-card-location,.job-card-meta{font-size:.85rem;color:var(--warm-500);display:flex;align-items:center;flex-wrap:wrap;gap:5px 16px;margin-bottom:4px}
 .job-card-meta span,.job-card-location span{display:inline-flex;align-items:center;gap:5px}
 .job-card svg{width:14px;height:14px;color:var(--warm-400);flex:none}
-.reason{font-size:.85rem;color:var(--warm-500);font-style:italic;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .salary{color:var(--warm-900);font-weight:600;font-variant-numeric:tabular-nums}
 .btn-sm{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:8px 20px;min-height:40px;border:1px solid var(--warm-900);border-radius:var(--radius-sm);color:var(--warm-900);font:500 .85rem var(--font-sans);white-space:nowrap;background:transparent;cursor:pointer;transition:all .2s}
 .btn-sm:hover{background:var(--warm-900);color:var(--cream)}
@@ -185,7 +183,7 @@ td a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
 <header class="hero">
   <div class="hero-inner">
     <h1>Leadership openings, <span>Denver &amp; Chicago</span></h1>
-    <p class="hero-subtitle" id="subtitle">Assistant principals, English C&amp;I and department chairs, equity, discipline and culture, instructional coaches, and admin TOSAs. Middle and high school only.</p>
+    <p class="hero-subtitle" id="subtitle">Assistant principals, English leadership, equity, discipline, and coaching.</p>
     <div class="health" id="health" hidden></div>
     <p class="summary" id="summary">Loading the latest sweep…</p>
   </div>
@@ -203,7 +201,7 @@ td a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
   <section id="list"><h2 class="jobs-header">On your list <small id="listcount"></small></h2><div id="listbody"></div></section>
   <section id="other"><h2 class="jobs-header">Near misses <small id="othercount"></small>
     <button type="button" class="btn-sm review-btn" id="reviewBtn">Review near misses &rarr;</button></h2>
-    <p class="section-note">The safety net. Leadership roles that missed your list, each with the reason. If one of these should have been on your list, that's a filter miss: review it below and it becomes a permanent decision.</p>
+    <p class="section-note">Leadership roles that missed your list. If one should have been on it, review it below and it becomes a permanent decision.</p>
     <div id="otherbody"></div></section>
   <section id="audit"><h2 class="jobs-header">Audit</h2>
     <p class="section-note">Everything the sweep set aside, so a quiet week never hides a broken scraper or an over-tight filter.</p>
@@ -226,7 +224,7 @@ td a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
   <p class="review-hint">Drag the card, or use ← No · → Yes · ↓ Skip. Decisions save on this device — Copy decisions above copies them to paste to Juno, or export below.</p>
   <div class="review-summary" id="reviewSummary" hidden></div>
 </div>
-<footer class="footer" id="foot">OneBoard jobsweep · personal edition · links go to each district's own posting. Salary is shown only when the posting states it.</footer>
+<footer class="footer" id="foot">OneBoard jobsweep · personal edition · links go to each district's own posting.</footer>
 
 <script>
 {
@@ -271,7 +269,6 @@ let DATA=null,region='All',q='';
 const keyOf=r=>r.url||`${r.district}|${r.title}`;
 function card(r,target){const [label,cls]=cat(r,target);const url=safeUrl(r.url);
   const where=[r.school,r.area&&r.area!==r.school?r.area:''].filter(Boolean).join(' · ');const age=ageDays(r.posted_date);
-  const reason=String(r.target_reason||'').trim();
   const salaryText=compactSalary(r.salary);
   // Targets are grouped by family, so the family tag would repeat the group
   // header on every card; near misses are grouped by region, so they keep it.
@@ -282,7 +279,6 @@ ${salaryText?`<div class="job-card-salary">${esc(salaryText)}</div>`:''}</div>
 ${tags?`<div class="job-card-category">${tags}</div>`:''}
 ${where?`<div class="job-card-location"><span>${ICON.pin}${esc(where)}</span></div>`:''}
 <div class="job-card-meta"><span>${ICON.bld}${esc(r.district)}</span>${r.posted_date?`<span>${ICON.cal}${esc(fmtDate(r.posted_date))}${age!=null&&age>60?` · ${age} days ago`:''}</span>`:'<span>No posted date</span>'}${url?`<a class="job-link" href="${esc(url)}" target="_blank" rel="noopener">View &rarr;</a>`:''}</div>
-${target?'':`<div class="reason" title="${esc(reason)}">Why it's here: ${esc(reason)}</div>`}
 </article>`}
 const REGIONS=['Denver Metro','Chicago Suburbs','Chicago North Side'];
 function match(r){if(region!=='All'&&r.region!==region)return false;if(!q)return true;return `${r.title} ${r.school||''} ${r.district} ${r.area||''}`.toLowerCase().includes(q)}
@@ -297,7 +293,7 @@ function renderLists(){const T=(DATA.target_matches||[]).filter(match),O=(DATA.o
   $('#otherbody').innerHTML=O.length?grouped(O,false):'<div class="empty">Nothing here for this filter.</div>';}
 function pills(){$('#pills').innerHTML=['All',...REGIONS].map(r=>`<button type="button" class="pill${r===region?' active':''}" data-r="${esc(r)}" aria-pressed="${r===region}">${esc(r==='All'?'All regions':r)}</button>`).join('')}
 function header(){const run=DATA.run||{},D=(DATA.districts||[]).filter(d=>d.district!=='(all)');const T=(DATA.target_matches||[]).length,O=(DATA.other_leadership||[]).length;
-  const OKS=['ok','clean','zero'];const bad=D.filter(d=>!OKS.includes(String(d.status))),ok=D.length-bad.length,zero=D.filter(d=>String(d.status)==='zero');const fresh=[...(DATA.target_matches||[])].filter(r=>r.is_new).length;
+  const OKS=['ok','clean','zero'];const bad=D.filter(d=>!OKS.includes(String(d.status))),ok=D.length-bad.length,zero=D.filter(d=>String(d.status)==='zero');const fresh=[...(DATA.target_matches||[]),...(DATA.other_leadership||[])].filter(r=>r.is_new).length;
   const when=run.finished_at?new Date(run.finished_at):null;const ws=when&&!isNaN(when)?when.toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
   $('#navmeta').textContent=ws?`Swept ${ws}`:'Personal edition';
   const ageH=when&&!isNaN(when)?(Date.now()-when.getTime())/36e5:null;
@@ -309,7 +305,7 @@ function header(){const run=DATA.run||{},D=(DATA.districts||[]).filter(d=>d.dist
   const sh=D.filter(short);if(sh.length)msgs.push(`Parsed fewer postings than the board lists: ${sh.map(d=>`${d.district} (${d.raw_count} of ${d.reported_total})`).join(', ')}. Some openings may be missing.`);
   const sk=D.filter(d=>d.skipped_unexpected);if(sk.length)msgs.push(`Rows the scraper could not read: ${sk.map(d=>`${d.district} (${d.skipped_unexpected})`).join(', ')}. See District status.`);
   if(bad.length>=Math.max(3,D.length*.15))severe=true;
-  const hb=$('#health');hb.hidden=false;hb.className='health'+(severe?' bad':msgs.length?'':' ok');hb.textContent=msgs.length?msgs.join(' '):`All ${D.length} districts reached.`;
+  const hb=$('#health');hb.hidden=!msgs.length;hb.className='health'+(severe?' bad':'');hb.textContent=msgs.join(' ');
   $('#summary').innerHTML=`<span class="summary-segment"><b>${T}</b> on your list</span><span class="summary-separator">·</span><span class="summary-segment"><b>${fresh}</b> new</span><span class="summary-separator">·</span><span class="summary-segment"><b>${O}</b> near misses</span><span class="summary-separator">·</span><span class="summary-segment"><b>${ok}</b> of ${D.length} districts reached</span>${ws?`<span class="summary-separator">·</span><span class="summary-segment">Swept ${ws}</span>`:''}`;}
 function funnelHTML(){const run=DATA.run||{},D=(DATA.districts||[]).filter(d=>d.district!=='(all)');const T=(DATA.target_matches||[]).length,O=(DATA.other_leadership||[]).length;
   const bad=D.filter(d=>!['ok','clean','zero'].includes(String(d.status))),zero=D.filter(d=>String(d.status)==='zero');
