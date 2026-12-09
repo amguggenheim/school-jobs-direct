@@ -227,10 +227,17 @@ class Resolution:
         self.source_url = str(entry.get("source_url") or "")
         self.source_note = str(entry.get("source_note") or "")
         self.basis = str(entry.get("basis") or BASIS_SCHEDULE)
+        # A verified posting range carries its provenance as one literal
+        # string ("DCSD Workday job detail page (Req-...), ..."), not as
+        # schedule fields — see ``verified_range_for``. When present it
+        # is the source, verbatim.
+        self._source_literal = str(entry.get("source") or "")
 
     @property
     def source(self) -> str:
         """Short, complete provenance string for display and records."""
+        if self._source_literal:
+            return self._source_literal
         bits = [self.schedule_name]
         if self.school_year:
             bits.append(self.school_year)
@@ -378,6 +385,43 @@ def verified_range_for(url: str | None, title: str | None,
             continue
         return entry
     return None
+
+
+# ---------------------------------------------------------------------------
+# Known pay grades: grades learned from detail pages
+# ---------------------------------------------------------------------------
+
+DEFAULT_KNOWN_GRADES_PATH = (
+    Path(__file__).resolve().parent.parent / "data" / "known_pay_grades.json"
+)
+
+#: The checked-in known-grades file (same path, short name).
+KNOWN_GRADES = DEFAULT_KNOWN_GRADES_PATH
+
+
+def load_known_grades(path: Path | None = None) -> dict[tuple[str, str], dict]:
+    """(district, title) -> entry for ``data/known_pay_grades.json``.
+
+    A grade the researcher read off an earlier posting's detail page
+    (or a person verified by browser) is looked up the same way in
+    enrichment and in research. A missing or unreadable file yields an
+    empty map rather than failing a run. Moved here from the deleted
+    backfill script: the file is a cache like the others, not a one-off.
+    """
+    source = path or DEFAULT_KNOWN_GRADES_PATH
+    try:
+        data = json.loads(source.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.warning("Known pay grades unreadable (%s): %r", source, exc)
+        return {}
+    out: dict[tuple[str, str], dict] = {}
+    for entry in data.get("entries", []) or []:
+        district = str(entry.get("district", ""))
+        title = str(entry.get("title", ""))
+        grade = str(entry.get("grade", ""))
+        if district and title and grade:
+            out[(district, title)] = entry
+    return out
 
 
 # ---------------------------------------------------------------------------

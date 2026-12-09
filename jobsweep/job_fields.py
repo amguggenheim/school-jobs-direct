@@ -28,3 +28,19 @@ def _text_of(job: Any, name: str) -> str:
         return " ".join(str(_field_of(job, name, "")).split())
     except Exception:
         return ""
+
+
+def _set_field(job: Any, name: str, value: Any) -> None:
+    """Set a field on a JobListing or a dict, never raising.
+
+    The write half of :func:`_field_of`: the salary resolver and the
+    salary researcher both mutate postings in place, and each had its
+    own copy of this. One home, one rule.
+    """
+    try:
+        if isinstance(job, dict):
+            job[name] = value
+        else:
+            setattr(job, name, value)
+    except Exception:
+        pass

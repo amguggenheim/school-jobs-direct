@@ -360,12 +360,12 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
     # counts against a posting in filtering, and enrichment never raises.
     if not args.no_salary_lookup:
         try:
-            from .backfill_salaries import load_known_grades
+            from .salary_caches import load_known_grades, load_verified_ranges
             from .salary_lookup import PublicSalaryCache, SalaryCache, cache_status, enrich_jobs
 
             enrichment = enrich_jobs(
                 result.jobs, SalaryCache.load(), PublicSalaryCache.load(),
-                load_known_grades())
+                load_known_grades(), load_verified_ranges())
             logger.info(
                 "Salary enrichment: %d of %d postings carry a pay grade, "
                 "%d resolved to dollars (%d from Illinois public data).",

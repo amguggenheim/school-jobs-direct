@@ -31,11 +31,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .decisions import clear_decisions_cache, load_decisions
+from .decisions import DEFAULT_DECISIONS_PATH, clear_decisions_cache, load_decisions
 from .families import FAMILY_ORDER
 from .filters import normalize_title
 
-DEFAULT_PATH = Path(__file__).resolve().parents[1] / "data" / "jobsweep_decisions.json"
+# One definition of the decisions file path: decisions.py owns it.
+DEFAULT_PATH = DEFAULT_DECISIONS_PATH
 VERDICTS = ("target", "other", "drop")
 VALID_FAMILIES = frozenset(FAMILY_ORDER)
 

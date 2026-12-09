@@ -11,16 +11,16 @@ dropped — no URL is recoverable for it.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
-from jobsweep.backfill_salaries import backfill
 from jobsweep.salary_caches import (
     DEFAULT_VERIFIED_RANGES_PATH,
     load_verified_ranges,
     normalize_posting_url,
     verified_range_for,
 )
+from jobsweep.salary_lookup import enrich_listing, resolve_chain
+from storage.models import JobListing
 
 _DCSD_DEAN_URL = (
     "https://dcsd.wd5.myworkdayjobs.com/en-US/DCSD/job/"
@@ -111,70 +111,41 @@ def test_verified_ranges_file_has_twelve_entries_and_no_inference():
     assert len(set(map(normalize_posting_url, urls))) == 12
 
 
-def test_backfill_applies_verified_range_and_leaves_climate_blank(tmp_path):
-    # End to end through backfill(): the verified DCSD posting gets its
-    # range; the climate-development posting (inferred $56,505 removed)
-    # stays blank.
-    sweep = {
-        "schema_version": 1,
-        "run": {"started_at": None, "finished_at": None,
-                "total_scraped": 2, "total_kept_in_scope": 2, "total_new": 0,
-                "area_unknown_count": 0, "notes": []},
-        "districts": [],
-        "target_matches": [
-            {
-                "district": "Douglas County School District",
-                "title": "Dean - High School",
-                "url": _DCSD_DEAN_URL,
-                "location": "Castle View High School",
-                "area": "Castle View High School", "area_unknown": False,
-                "school": "Castle View High School",
-                "posted_date": "2026-12-01",
-                "salary": None, "salary_min": None, "salary_max": None,
-                "salary_period": None, "pay_grade": None,
-                "salary_source": None, "salary_basis": "",
-                "salary_resolved": False,
-                "bucket": "district_admin", "filter_reason": "",
-                "target_match": True, "target_reason": "",
-                "family": "assistant_principal", "is_new": False,
-                "stale_since": None, "grade_level": "unknown",
-                "grade_note": "", "region": "Denver Metro",
-            },
-        ],
-        "other_leadership": [
-            {
-                "district": "Denver Public Schools",
-                "title": "COORDINATOR, SCHOOL CLIMATE DEVELOPMENT",
-                "url": _DPS_CLIMATE_URL,
-                "location": "Emily Griffith Campus",
-                "area": "Emily Griffith Campus", "area_unknown": False,
-                "school": None, "posted_date": "2026-07-20",
-                "salary": None, "salary_min": None, "salary_max": None,
-                "salary_period": None, "pay_grade": None,
-                "salary_source": None, "salary_basis": "",
-                "salary_resolved": False,
-                "bucket": "district_admin",
-                "filter_reason": "'coordinator' of 'school climate'",
-                "target_match": False,
-                "target_reason": "leadership role outside your target list",
-                "family": None, "is_new": False, "stale_since": None,
-                "grade_level": "unknown", "grade_note": "",
-                "region": "Denver Metro",
-            },
-        ],
-        "dropped": [],
-        "out_of_area": [],
-        "out_of_area_jobs": [],
-    }
-    sweep_json = tmp_path / "latest.json"
-    sweep_json.write_text(json.dumps(sweep), encoding="utf-8")
-    stats = backfill(sweep_json)
-    assert stats["stated_range"] == 1
-    data = json.loads(sweep_json.read_text(encoding="utf-8"))
-    dean = data["target_matches"][0]
-    assert dean["salary_min"] == 56366.0 and dean["salary_max"] == 119121.0
-    climate = data["other_leadership"][0]
-    assert climate["salary_min"] is None and climate["salary"] is None
+def test_chain_applies_verified_range_and_leaves_climate_blank():
+    # Through the single chain (the backfill is deleted; enrichment runs
+    # this step): the verified DCSD posting gets its range as a
+    # posting-stated figure; the climate-development posting (inferred
+    # $56,505 removed) resolves to nothing.
+    ranges = load_verified_ranges()
+    resolution, grade_used, via = resolve_chain(
+        district="Douglas County School District",
+        title="Dean - High School", url=_DCSD_DEAN_URL,
+        verified_ranges=ranges, cache=None)
+    assert via == "verified"
+    assert grade_used is None
+    assert resolution is not None
+    assert resolution.min == 56366.0 and resolution.max == 119121.0
+    assert resolution.basis == ""
+    assert "Req-00083532" in resolution.source
+    assert resolve_chain(
+        district="Denver Public Schools",
+        title="COORDINATOR, SCHOOL CLIMATE DEVELOPMENT",
+        url=_DPS_CLIMATE_URL, verified_ranges=ranges,
+        cache=None) == (None, None, None)
+
+
+def test_enrich_listing_applies_verified_range():
+    # End to end through enrichment: a blank DCSD Dean posting resolves
+    # from the verified range, with no grade attached (the figure is the
+    # posting's own words, not a schedule lookup).
+    job = JobListing(
+        district="Douglas County School District",
+        title="Dean - High School", url=_DCSD_DEAN_URL)
+    stats = enrich_listing(job, None, None, None, load_verified_ranges())
+    assert stats == {"graded": False, "resolved": True, "basis": ""}
+    assert job.salary_min == 56366.0 and job.salary_max == 119121.0
+    assert job.pay_grade in (None, "")
+    assert job.salary_basis == ""
 
 
 def test_verified_ranges_default_path_is_the_checked_in_file():

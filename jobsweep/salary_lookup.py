@@ -70,7 +70,8 @@ cache file records ``school_year`` / ``data_year``, ``refreshed_on`` and
 is past its refresh date; ``python -m jobsweep.salary_lookup refresh``
 prints the per-source checklist. The refresh itself is a person
 re-verifying each source against the new year's publication, updating the
-JSON, bumping the year, and rerunning the tests and the backfill. Cadence:
+JSON, bumping the year, and rerunning the tests and regenerating the
+report. Cadence:
 Colorado schedules each August (new school year); ISBE Report Card each
 fall.
 
@@ -138,7 +139,7 @@ import logging
 import re
 from typing import Any
 
-from .job_fields import _field_of
+from .job_fields import _field_of, _set_field
 from .pay_grades import (
     ADMIN_GRADE_PREFIXES,
     SIGNAL_ADMIN,
@@ -168,6 +169,7 @@ from .salary_caches import (
     resolve_public,
     role_key_for_title,
     title_salary_class,
+    verified_range_for,
 )
 
 # Re-exported so the existing import surface is untouched: everything
@@ -182,118 +184,168 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 
-def _set(job: Any, name: str, value: Any) -> None:
-    if isinstance(job, dict):
-        job[name] = value
-    else:
-        try:
-            setattr(job, name, value)
-        except Exception:
-            pass
+def has_dollars(job: Any) -> bool:
+    """True when the posting itself stated a dollar figure.
 
-
-def enrich_listing(job: Any, cache: SalaryCache,
-                   public_cache: PublicSalaryCache | None = None,
-                   known_grades: dict | None = None) -> dict:
-    """Enrich one posting with its pay grade and resolved salary.
-
-    Sets ``pay_grade`` and ``pay_grade_signal`` whenever a grade is found
-    in the posting's own text, and ``salary_min`` / ``salary_max`` /
-    ``salary_period`` / ``salary_source`` / ``salary_basis`` when the
-    salary resolves. Resolution order, all strictly same-district: a
-    dollar figure the posting itself stated is never overwritten; then
-    the pay grade against the district's published schedule; then a grade
-    already learned for this (district, title) — a grade the researcher
-    read off an earlier posting's detail page and filed in
-    ``data/known_pay_grades.json``; then the district's own public
-    salary data (role range, then district average). ``known_grades`` is
-    the (district, title) -> entry map; when it is ``None`` the lookup is
-    skipped (the caller — the run — loads the file and passes it in, so
-    unit tests that do not pass it see no file I/O). A posting that
-    cannot be resolved is left exactly as it was (blank salary, no
-    penalty — see the module docstring). Returns a small stats dict
-    (``graded``, ``resolved``, ``basis``) for the run log.
+    Parsed min/max, or a ``$<digits>`` in the captured text. A non-empty
+    salary_raw alone does NOT count: grade-only prose such as "Salary
+    Range: APT 3" is text, not dollars, and is exactly what resolution
+    exists for. One definition for the whole pipeline: enrichment and
+    the researcher both read it (the researcher's ``_is_blank`` is its
+    negation), so a posting can never be "blank" in one stage and
+    "has dollars" in the other.
     """
-    district = str(_field_of(job, "district") or "")
-    grade = _field_of(job, "pay_grade") or extract_pay_grade(_posting_text(job), district)
-    if grade:
-        _set(job, "pay_grade", grade)
-        _set(job, "pay_grade_signal", grade_signal(grade))
-    else:
-        _set(job, "pay_grade_signal", SIGNAL_UNKNOWN)
-    resolved = False
-    basis = ""
-    # "Has dollars" means the posting itself stated a figure — parsed
-    # min/max, or a "$<digits>" in the captured text. A non-empty
-    # salary_raw alone does NOT count: grade-only prose such as
-    # "Salary Range: APT 3" is text, not dollars, and is exactly what
-    # resolution exists for. A posting-stated figure always wins over a
-    # schedule lookup.
     captured_text = " ".join(
         str(_field_of(job, field) or "")
         for field in ("salary_raw", "description_snippet")
     )
-    has_dollars = (
+    return (
         _as_float(_field_of(job, "salary_min", None)) is not None
         or _as_float(_field_of(job, "salary_max", None)) is not None
         or bool(re.search(r"\$\s*\d", captured_text))
     )
-    if grade and not has_dollars:
-        resolution = resolve(
-            district, grade, cache, title=str(_field_of(job, "title") or ""))
+
+
+def apply_resolution(job: Any, resolution: Resolution) -> None:
+    """Attach a resolved figure to a posting.
+
+    The one place that writes the five salary fields, shared by
+    enrichment and the researcher — a resolution is applied the same way
+    wherever it came from. It does not set ``pay_grade``: the caller
+    sets that when the resolving step used a grade. It does not set the
+    display string: the record builder computes that from these fields.
+    """
+    _set_field(job, "salary_min", resolution.min)
+    _set_field(job, "salary_max", resolution.max)
+    _set_field(job, "salary_period", resolution.period)
+    _set_field(job, "salary_source", resolution.source)
+    _set_field(job, "salary_basis", resolution.basis)
+
+
+#: The resolver chain's steps, in order. Live text first, then a figure
+#: recorded from the posting's own page, then a grade learned for the
+#: title, then the district's own public data. A caller that only needs
+#: one step (the researcher's known-grade check) passes ``steps`` with
+#: just that step.
+CHAIN_STEPS = ("grade", "verified", "known", "public")
+
+
+def resolve_chain(*, district: str, title: str, url: str | None = None,
+                  grade: str | None = None,
+                  known_grades: dict | None = None,
+                  verified_ranges: list | None = None,
+                  cache: SalaryCache | None = None,
+                  public_cache: PublicSalaryCache | None = None,
+                  steps: tuple[str, ...] = CHAIN_STEPS
+                  ) -> tuple[Resolution | None, str | None, str | None]:
+    """The single salary resolution chain.
+
+    Every salary path in the pipeline runs these steps, in this order —
+    enrichment, the researcher's known-grade check, and (before it was
+    deleted) the backfill all resolved the same way, so a posting gets
+    the same figure whichever stage reaches it first. All steps are
+    strictly same-district; the first resolution wins. Returns
+    ``(resolution, grade_used, via)``: ``via`` is the step that resolved
+    (``"grade"`` / ``"verified"`` / ``"known"`` / ``"public"``),
+    ``grade_used`` the grade label when a grade step resolved, else
+    ``None``. ``None`` for the resolution means: leave the salary blank,
+    never a guess.
+    """
+    title = title or ""
+    if "grade" in steps and grade and cache is not None:
+        resolution = resolve(district, grade, cache, title=title)
         if resolution is not None:
-            _set(job, "salary_min", resolution.min)
-            _set(job, "salary_max", resolution.max)
-            _set(job, "salary_period", resolution.period)
-            _set(job, "salary_source", resolution.source)
-            _set(job, "salary_basis", resolution.basis)
-            resolved = True
-            basis = resolution.basis
-    # A grade learned for this (district, title) — the researcher read it
-    # off an earlier posting's detail page. Before this step a learned
-    # grade only helped if the same title was re-posted as brand-new and
-    # researched; now it resolves here, before classification, so the
-    # grade can feed the filter the first time the posting is seen. The
-    # posting's own text grade, when it resolved above, wins over a
-    # learned one; a learned grade only fills the gap the text left.
-    if not resolved and not has_dollars and known_grades:
-        title = str(_field_of(job, "title") or "")
+            return resolution, grade, "grade"
+    if "verified" in steps and url and verified_ranges:
+        entry = verified_range_for(url, title, verified_ranges)
+        if entry is not None:
+            # A figure verified from the posting's own page: its own
+            # stated dollars, recorded — basis "" (posting-stated), not
+            # a schedule lookup.
+            resolution = Resolution({
+                "min": entry.get("min"), "max": entry.get("max"),
+                "period": entry.get("period") or "year",
+                "source": entry.get("source") or "",
+            })
+            resolution.basis = ""
+            return resolution, None, "verified"
+    if "known" in steps and known_grades:
         entry = known_grades.get((district, title))
         if entry is not None:
             known_grade = str(entry.get("grade") or "")
             resolution = (
                 resolve(district, known_grade, cache, title=title)
-                if known_grade else None
+                if known_grade and cache is not None else None
             )
             if resolution is not None:
-                _set(job, "pay_grade", known_grade)
-                _set(job, "pay_grade_signal", grade_signal(known_grade))
-                _set(job, "salary_min", resolution.min)
-                _set(job, "salary_max", resolution.max)
-                _set(job, "salary_period", resolution.period)
-                _set(job, "salary_source", resolution.source)
-                _set(job, "salary_basis", resolution.basis)
-                resolved = True
-                basis = resolution.basis
-    if not resolved and not has_dollars and public_cache is not None:
-        resolution = resolve_public(district, str(_field_of(job, "title") or ""), public_cache)
+                return resolution, known_grade, "known"
+    if "public" in steps and public_cache is not None:
+        resolution = resolve_public(district, title, public_cache)
         if resolution is not None:
-            _set(job, "salary_min", resolution.min)
-            _set(job, "salary_max", resolution.max)
-            _set(job, "salary_period", resolution.period)
-            _set(job, "salary_source", resolution.source)
-            _set(job, "salary_basis", resolution.basis)
+            return resolution, None, "public"
+    return None, None, None
+
+
+def enrich_listing(job: Any, cache: SalaryCache,
+                   public_cache: PublicSalaryCache | None = None,
+                   known_grades: dict | None = None,
+                   verified_ranges: list | None = None) -> dict:
+    """Enrich one posting with its pay grade and resolved salary.
+
+    Sets ``pay_grade`` and ``pay_grade_signal`` whenever a grade is found
+    in the posting's own text, and ``salary_min`` / ``salary_max`` /
+    ``salary_period`` / ``salary_source`` / ``salary_basis`` when the
+    salary resolves. The resolution is the single chain
+    (:func:`resolve_chain`): a dollar figure the posting itself stated
+    is never overwritten; then the pay grade against the district's
+    published schedule; then a figure verified from the posting's own
+    page (``data/verified_posting_ranges.json``); then a grade already
+    learned for this (district, title); then the district's own public
+    salary data (role range, then district average). ``known_grades`` is
+    the (district, title) -> entry map and ``verified_ranges`` the
+    verified-range entries; when either is ``None`` that lookup is
+    skipped (the caller — the run — loads the files and passes them in,
+    so unit tests that do not pass them see no file I/O). A posting that
+    cannot be resolved is left exactly as it was (blank salary, no
+    penalty — see the module docstring). Returns a small stats dict
+    (``graded``, ``resolved``, ``basis``) for the run log.
+    """
+    district = str(_field_of(job, "district") or "")
+    title = str(_field_of(job, "title") or "")
+    grade = _field_of(job, "pay_grade") or extract_pay_grade(_posting_text(job), district)
+    if grade:
+        _set_field(job, "pay_grade", grade)
+        _set_field(job, "pay_grade_signal", grade_signal(grade))
+    else:
+        _set_field(job, "pay_grade_signal", SIGNAL_UNKNOWN)
+    resolved = False
+    basis = ""
+    # A posting-stated figure is never overwritten: the chain runs only
+    # for a posting with no dollars of its own.
+    if not has_dollars(job):
+        resolution, grade_used, _via = resolve_chain(
+            district=district, title=title,
+            url=str(_field_of(job, "url") or ""),
+            grade=grade, known_grades=known_grades,
+            verified_ranges=verified_ranges, cache=cache,
+            public_cache=public_cache)
+        if resolution is not None:
+            if grade_used:
+                _set_field(job, "pay_grade", grade_used)
+                _set_field(job, "pay_grade_signal", grade_signal(grade_used))
+            apply_resolution(job, resolution)
             resolved = True
             basis = resolution.basis
     # "Carries a grade" counts a grade from the posting's own text and a
-    # grade the known-grade step just attached — both feed the filter.
+    # grade the chain just attached — both feed the filter.
     return {"graded": bool(_field_of(job, "pay_grade")),
             "resolved": resolved, "basis": basis}
 
 
 def enrich_jobs(jobs: list, cache: SalaryCache | None = None,
                 public_cache: PublicSalaryCache | None = None,
-                known_grades: dict | None = None) -> dict:
+                known_grades: dict | None = None,
+                verified_ranges: list | None = None) -> dict:
     """Enrich every scraped posting before classification runs.
 
     Loads the default caches when none are supplied. Never raises: a failure
@@ -301,9 +353,9 @@ def enrich_jobs(jobs: list, cache: SalaryCache | None = None,
     postings and the failure is logged. Returns ``{"graded": n,
     "resolved": n, "public_resolved": n, "total": n}`` (``public_resolved``
     counts the Illinois public-data resolutions among the resolved).
-    ``known_grades`` is passed through to :func:`enrich_listing`; when it
-    is ``None`` the known-grade lookup is skipped (the run loads the file
-    and passes it in).
+    ``known_grades`` and ``verified_ranges`` are passed through to
+    :func:`enrich_listing`; when either is ``None`` that lookup is
+    skipped (the run loads the files and passes them in).
     """
     total = len(jobs or [])
     graded = resolved = public_resolved = 0
@@ -312,13 +364,18 @@ def enrich_jobs(jobs: list, cache: SalaryCache | None = None,
         public_cache = public_cache if public_cache is not None else PublicSalaryCache.load()
         for job in jobs or []:
             try:
-                stats = enrich_listing(job, cache, public_cache, known_grades)
+                stats = enrich_listing(job, cache, public_cache, known_grades,
+                                       verified_ranges)
             except Exception as exc:  # one bad posting must not stop the run
                 logger.warning("Salary enrichment failed for a posting: %r", exc)
                 continue
             graded += int(stats["graded"])
             resolved += int(stats["resolved"])
-            public_resolved += int(bool(stats["resolved"] and stats["basis"] != BASIS_SCHEDULE))
+            # Only a public-data basis counts here: a verified range has
+            # basis "" (posting-stated) and is not public data.
+            public_resolved += int(bool(
+                stats["resolved"]
+                and stats["basis"] in (BASIS_PUBLIC_RANGE, BASIS_PUBLIC_AVERAGE)))
     except Exception as exc:  # pragma: no cover - enrichment must never sink a run
         logger.error("Salary enrichment failed: %r", exc)
     return {"graded": graded, "resolved": resolved,
@@ -441,7 +498,9 @@ def _print_refresh_checklist():
     print()
     print("3. After updating both files: bump data_year / refreshed_on /")
     print("   refresh_due in each file, run `pytest tests/jobsweep`, then")
-    print("   rerun the backfill (`python -m jobsweep.backfill_salaries`).")
+    print("   regenerate the HTML outputs:")
+    print("   `python -m jobsweep.html_report data/jobsweep/latest.json data/jobsweep/site`")
+    print("   `python -m jobsweep.html_report data/jobsweep/latest.json data/jobsweep/local --inline`")
     return 0
 
 

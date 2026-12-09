@@ -3,17 +3,19 @@
 The gap it closes: inline enrichment (``jobsweep.salary_lookup``) can only
 resolve what the scrapers already captured, and the scrapers do not capture
 pay grades — the Dec 7, 2026 run carried 0 of 96 records with a grade, so
-coverage came only from the one-off backfill plus hand-written cache
-entries. Aaron should not have to ask for salary research by hand. This
-module runs automatically, for every NEW posting that is still blank after
-enrichment, and does the research the backfill used to do by hand.
+coverage came only from hand-written cache entries. Aaron should not have
+to ask for salary research by hand. This module runs automatically, for
+every NEW posting that is still blank after enrichment, and reads the
+posting's own public detail page for the figure enrichment could not
+reach.
 
 RESOLUTION ORDER PER POSTING (public sources only, never guess, never
 borrow another district's schedule, range, or average)
 ------------------------------------------------------------------------
-Steps (a)–(c) already ran in enrichment / the backfill path; the researcher
-re-checks them cheaply because it runs after enrichment, on a posting
-enrichment left blank:
+Steps (a)–(c) already ran in enrichment (the single resolver chain,
+``salary_lookup.resolve_chain``); the researcher re-checks (c) cheaply
+because the known-grade map grows during the run, and the rest because
+it runs after enrichment, on a posting enrichment left blank:
 
 a. dollars the posting itself stated (enrichment, listing text).
 b. a grade in the listing text -> the district's schedule cache
@@ -85,17 +87,19 @@ from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 
-from .backfill_salaries import KNOWN_GRADES, load_known_grades
 from .export import write_json_atomic
-from .job_fields import _field_of
+from .job_fields import _field_of, _set_field
 from .pay_grades import find_pay_grades, grade_signal
 from .salary_caches import (
+    KNOWN_GRADES,
     PublicSalaryCache,
     SalaryCache,
+    load_known_grades,
     normalize_posting_url,
     resolve,
     resolve_public,
 )
+from .salary_lookup import apply_resolution, has_dollars, resolve_chain
 from utils.salary import find_salary_statements
 
 logger = logging.getLogger(__name__)
@@ -165,41 +169,16 @@ class ResearchBudgetSpent(Exception):
     """The scraper's wall-clock budget for the research phase ran out."""
 
 
-def _set(job: Any, name: str, value: Any) -> None:
-    """Set a field on a JobListing or a dict, never raising.
-
-    Same shape as ``salary_lookup._set``: the researcher mutates the
-    posting in place so the record builder downstream picks the fields
-    up, exactly like enrichment does.
-    """
-    if isinstance(job, dict):
-        job[name] = value
-    else:
-        try:
-            setattr(job, name, value)
-        except Exception:
-            pass
-
-
 def _is_blank(job: Any) -> bool:
     """True when the posting has no dollars yet.
 
-    Same rule enrichment uses: parsed min/max, or a ``$<digits>`` in the
-    text the scraper captured. A posting whose raw text only says
+    The negation of :func:`salary_lookup.has_dollars` — one definition
+    for the whole pipeline, so a posting can never be "blank" here and
+    "has dollars" in enrichment. A posting whose raw text only says
     "Commensurate with experience" (no figure) is blank; one whose raw
     text carries a dollar figure is not, even if the figure never parsed.
     """
-    from .salary_caches import _as_float
-
-    if _as_float(_field_of(job, "salary_min", None)) is not None:
-        return False
-    if _as_float(_field_of(job, "salary_max", None)) is not None:
-        return False
-    captured = " ".join(
-        str(_field_of(job, field) or "")
-        for field in ("salary_raw", "description_snippet")
-    )
-    return not bool(re.search(r"\$\s*\d", captured))
+    return not has_dollars(job)
 
 
 def _parse_detail_page(html: str) -> tuple[str, bool]:
@@ -250,15 +229,6 @@ def _detail_source(job: Any, snippet: str) -> str:
     )
 
 
-def _apply_resolution_fields(job: Any, resolution) -> None:
-    """Attach a resolved figure to the posting (same fields enrichment sets)."""
-    _set(job, "salary_min", resolution.min)
-    _set(job, "salary_max", resolution.max)
-    _set(job, "salary_period", resolution.period)
-    _set(job, "salary_source", resolution.source)
-    _set(job, "salary_basis", resolution.basis)
-
-
 def _apply_stated(job: Any, parsed, source: str) -> None:
     """Attach dollars the posting itself stated on its detail page.
 
@@ -269,15 +239,15 @@ def _apply_stated(job: Any, parsed, source: str) -> None:
     here — the posting is blank — so the fields are set directly.
     """
     if parsed.raw:
-        _set(job, "salary_raw", parsed.raw)
+        _set_field(job, "salary_raw", parsed.raw)
     if parsed.minimum is not None:
-        _set(job, "salary_min", parsed.minimum)
+        _set_field(job, "salary_min", parsed.minimum)
     if parsed.maximum is not None:
-        _set(job, "salary_max", parsed.maximum)
+        _set_field(job, "salary_max", parsed.maximum)
     if parsed.period:
-        _set(job, "salary_period", parsed.period)
-    _set(job, "salary_source", source)
-    _set(job, "salary_basis", "")
+        _set_field(job, "salary_period", parsed.period)
+    _set_field(job, "salary_source", source)
+    _set_field(job, "salary_basis", "")
 
 
 def _title_on_page(title: str, text: str) -> bool:
@@ -339,8 +309,8 @@ def _resolve_detail_text(job: Any, text: str, schedule_cache: SalaryCache,
         _apply_stated(job, parsed, _detail_source(job, parsed.raw))
         grade = grades[0] if len(grades) == 1 else None
         if grade:
-            _set(job, "pay_grade", grade)
-            _set(job, "pay_grade_signal", grade_signal(grade))
+            _set_field(job, "pay_grade", grade)
+            _set_field(job, "pay_grade_signal", grade_signal(grade))
         return "stated", grade, None
     # (b') a single grade on the detail page against the district's
     # schedule. The certified-schedule pointer only resolves for a
@@ -348,11 +318,11 @@ def _resolve_detail_text(job: Any, text: str, schedule_cache: SalaryCache,
     # administrator never takes the teacher span.
     if grades:
         grade = grades[0]
-        _set(job, "pay_grade", grade)
-        _set(job, "pay_grade_signal", grade_signal(grade))
+        _set_field(job, "pay_grade", grade)
+        _set_field(job, "pay_grade_signal", grade_signal(grade))
         resolution = resolve(district, grade, schedule_cache, title=title)
         if resolution is not None:
-            _apply_resolution_fields(job, resolution)
+            apply_resolution(job, resolution)
             return "grade", grade, None
         return None, grade, None
     # (e) the district's own public data — same-district only, same lookup
@@ -362,7 +332,7 @@ def _resolve_detail_text(job: Any, text: str, schedule_cache: SalaryCache,
     # the page, so the title gate above does not apply to it.
     resolution = resolve_public(district, title, public_cache)
     if resolution is not None:
-        _apply_resolution_fields(job, resolution)
+        apply_resolution(job, resolution)
         return "public", None, None
     return None, None, None
 
@@ -391,18 +361,18 @@ def research_posting(job: Any, schedule_cache: SalaryCache,
         outcome["researched"] = False
         return outcome
     # (c) a grade already learned for this (district, title) resolves
-    # without a fetch.
-    entry = (known_grades or {}).get((district, title))
-    if entry is not None:
-        grade = str(entry.get("grade") or "")
-        resolution = (
-            resolve(district, grade, schedule_cache, title=title) if grade else None
-        )
-        if resolution is not None:
-            _set(job, "pay_grade", grade)
-            _apply_resolution_fields(job, resolution)
-            outcome.update(resolved=True, via="known-grade")
-            return outcome
+    # without a fetch. The chain's known-grade step only — enrichment
+    # already ran the other steps, and the detail fetch below is what
+    # is left. The map here is the run's evolving one, so a grade
+    # learned from an earlier posting this run resolves the next.
+    resolution, grade_used, _via = resolve_chain(
+        district=district, title=title, known_grades=known_grades,
+        cache=schedule_cache, steps=("known",))
+    if resolution is not None:
+        _set_field(job, "pay_grade", grade_used)
+        apply_resolution(job, resolution)
+        outcome.update(resolved=True, via="known-grade")
+        return outcome
     # (d) the posting's own public detail page.
     url = str(_field_of(job, "url") or "").strip()
     detail_reason: str | None = None
@@ -460,7 +430,7 @@ def research_posting(job: Any, schedule_cache: SalaryCache,
     # needs no fetch.
     resolution = resolve_public(district, title, public_cache)
     if resolution is not None:
-        _apply_resolution_fields(job, resolution)
+        apply_resolution(job, resolution)
         outcome.update(resolved=True, via="public")
         return outcome
     outcome["reason"] = detail_reason or REASON_NO_PUBLIC_RANGE
@@ -607,7 +577,7 @@ def research_new_postings(jobs, schedule_cache: SalaryCache | None = None,
             # lack of pay text" — it simply never got its fetch).
             stats["stopped_early"] = True
             for pending in (jobs or [])[index:]:
-                _set(pending, "salary_blank_reason", REASON_BUDGET_SPENT)
+                _set_field(pending, "salary_blank_reason", REASON_BUDGET_SPENT)
             break
         except Exception as exc:  # one bad posting must not stop the run
             logger.warning("Salary research failed for a posting: %r", exc)
@@ -633,7 +603,7 @@ def research_new_postings(jobs, schedule_cache: SalaryCache | None = None,
         stats["blank"] += 1
         reason = str(outcome.get("reason") or REASON_NO_PUBLIC_RANGE)
         stats["reasons"][reason] = stats["reasons"].get(reason, 0) + 1
-        _set(job, "salary_blank_reason", reason)
+        _set_field(job, "salary_blank_reason", reason)
     if learn:
         stats["learned"] = _learn_grades(learned, known_grades_path)
     elif learned:

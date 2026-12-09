@@ -22,6 +22,7 @@ from jobsweep.salary_lookup import (
     SIGNAL_UNKNOWN,
     PublicSalaryCache,
     SalaryCache,
+    apply_resolution,
     cache_status,
     display_marker_for_basis,
     enrich_jobs,
@@ -29,7 +30,9 @@ from jobsweep.salary_lookup import (
     extract_pay_grade,
     grade_signal,
     grade_signal_for,
+    has_dollars,
     resolve,
+    resolve_chain,
     resolve_public,
     role_key_for_title,
     school_year_for_date,
@@ -810,3 +813,102 @@ def test_make_record_carries_blank_reason_for_retry():
         plain, {"grade": None, "signal": "unknown"}, "in", False, "",
         RunMeta(), family=None)
     assert rec2["salary_blank_reason"] is None
+
+
+# ---- the single resolver chain (Dec 9, 2026) -------------------------------
+
+
+def test_has_dollars_counts_figures_not_prose():
+    assert has_dollars(_listing(salary_min=100000.0)) is True
+    assert has_dollars(_listing(salary_raw="Salary is $91,000 to $130,000")) is True
+    assert has_dollars(_listing(salary_raw="Commensurate with experience")) is False
+    assert has_dollars(_listing()) is False
+
+
+def test_apply_resolution_sets_the_five_fields():
+    job = _listing()
+    resolution, _, _ = resolve_chain(
+        district="Cherry Creek School District",
+        title="Assistant Principal - High School (Pool Posting)",
+        grade="ADMIN04", cache=_cache())
+    assert resolution is not None
+    apply_resolution(job, resolution)
+    assert job.salary_min == 99687.07 and job.salary_max == 146453.85
+    assert job.salary_period == "year"
+    assert job.salary_basis == "schedule"
+    assert "2026-2027 Administrators Salary Schedule" in job.salary_source
+    assert job.pay_grade in (None, "")  # apply does not set a grade
+
+
+def test_resolve_chain_order_is_grade_then_verified_then_known_then_public():
+    # All four steps could resolve: the live text grade wins.
+    verified = [{
+        "url": "https://example.invalid/job/1",
+        "district": "Cherry Creek School District",
+        "title": "Assistant Principal - High School (Pool Posting)",
+        "min": 1.0, "max": 2.0, "period": "year",
+        "captured": "2026-12-08", "source": "verified range",
+    }]
+    known = {("Cherry Creek School District",
+              "Assistant Principal - High School (Pool Posting)"): {
+                  "district": "Cherry Creek School District",
+                  "grade": "ADMIN04", "source": "learned",
+                  "title": "Assistant Principal - High School (Pool Posting)",
+              }}
+    resolution, grade_used, via = resolve_chain(
+        district="Cherry Creek School District",
+        title="Assistant Principal - High School (Pool Posting)",
+        url="https://example.invalid/job/1", grade="ADMIN04",
+        known_grades=known, verified_ranges=verified,
+        cache=_cache(), public_cache=_public_cache())
+    assert via == "grade" and grade_used == "ADMIN04"
+    assert resolution is not None and resolution.min == 99687.07
+    # No live grade: the verified range (the posting's own recorded
+    # figure) beats the learned grade.
+    resolution, grade_used, via = resolve_chain(
+        district="Cherry Creek School District",
+        title="Assistant Principal - High School (Pool Posting)",
+        url="https://example.invalid/job/1",
+        known_grades=known, verified_ranges=verified,
+        cache=_cache(), public_cache=_public_cache())
+    assert via == "verified" and grade_used is None
+    assert resolution is not None and resolution.min == 1.0
+    assert resolution.basis == ""
+    # No verified range either: the learned grade resolves.
+    resolution, grade_used, via = resolve_chain(
+        district="Cherry Creek School District",
+        title="Assistant Principal - High School (Pool Posting)",
+        url="https://example.invalid/job/1",
+        known_grades=known, verified_ranges=[],
+        cache=_cache(), public_cache=_public_cache())
+    assert via == "known" and grade_used == "ADMIN04"
+    # Nothing but public data: the district's own range.
+    resolution, grade_used, via = resolve_chain(
+        district="Chicago Public Schools", title="Assistant Principal",
+        cache=_cache(), public_cache=_public_cache())
+    assert via == "public" and grade_used is None
+    assert resolution is not None and resolution.min == 127629
+
+
+def test_resolve_chain_steps_limits_to_one_step():
+    # The researcher calls the chain with steps=("known",) for its
+    # known-grade check: the other steps must not fire, even when they
+    # could resolve.
+    known = {("Cherry Creek School District",
+              "Assistant Principal - High School (Pool Posting)"): {
+                  "district": "Cherry Creek School District",
+                  "grade": "ADMIN04", "source": "learned",
+                  "title": "Assistant Principal - High School (Pool Posting)",
+              }}
+    resolution, grade_used, via = resolve_chain(
+        district="Cherry Creek School District",
+        title="Assistant Principal - High School (Pool Posting)",
+        grade="ADMIN04", known_grades=known, cache=_cache(),
+        public_cache=_public_cache(), steps=("known",))
+    assert via == "known" and grade_used == "ADMIN04"
+    # No known entry: nothing resolves, even though the grade and the
+    # public data would have.
+    assert resolve_chain(
+        district="Chicago Public Schools", title="Assistant Principal",
+        grade="ADMIN04", known_grades={}, cache=_cache(),
+        public_cache=_public_cache(), steps=("known",)) == (None, None, None)
