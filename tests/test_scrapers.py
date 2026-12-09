@@ -890,8 +890,19 @@ class TestWorkdayFallback:
 
         assert listings[0].posted_date == yesterday
 
-    def test_api_error_returns_partial_results(self):
-        """If API throws mid-pagination, returns whatever was collected before error."""
+    def test_api_error_raises_instead_of_returning_partial_results(self):
+        """If the API throws mid-pagination, the run fails, not a partial list.
+
+        Deliberate (e10cffe, before the revival baseline 5ad7bae): a
+        partial list returned as success would read as "these are all
+        the openings" and overwrite the last good snapshot. The
+        silent-truncation guard (BaseScraper._check_pagination_complete,
+        partial="raise") raises ScraperBlocked when pagination ends
+        early with listings collected. The old name and expectation
+        (return page 1) predated that change and was already failing at
+        5ad7bae.
+        """
+        from scrapers.base import ScraperBlocked
         from scrapers.workday import WorkdayScraper
 
         config = _make_config("DCSD", "https://dcsd.wd5.myworkdayjobs.com/DCSD", "workday")
@@ -914,9 +925,11 @@ class TestWorkdayFallback:
             raise Exception("network error")
 
         with patch.object(scraper, "_post", side_effect=mock_post):
-            listings = scraper.fetch_listings()
+            with pytest.raises(ScraperBlocked) as exc_info:
+                scraper.fetch_listings()
 
-        assert len(listings) == 1  # got page 1 before error
+        assert "ended early" in str(exc_info.value)
+        assert "1 of 40" in str(exc_info.value)
 
 
 class TestOracleHCMFallback:
