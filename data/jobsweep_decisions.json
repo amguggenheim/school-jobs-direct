@@ -1,0 +1,89 @@
+{
+  "tosa administrative": {
+    "verdict": "target",
+    "bucket": "school_admin",
+    "reason": "TOSA admin is a target (AP overlap)",
+    "date": "2026-12-07",
+    "family": "tosa_admin"
+  },
+  "administrator tosa": {
+    "verdict": "target",
+    "bucket": "school_admin",
+    "reason": "TOSA admin is a target (AP overlap)",
+    "date": "2026-12-07",
+    "family": "tosa_admin"
+  },
+  "tosa administrator": {
+    "verdict": "target",
+    "bucket": "school_admin",
+    "reason": "TOSA admin is a target (AP overlap)",
+    "date": "2026-12-07",
+    "family": "tosa_admin"
+  },
+  "administrative teacher on special assignment": {
+    "verdict": "target",
+    "bucket": "school_admin",
+    "reason": "TOSA admin is a target (AP overlap)",
+    "date": "2026-12-07",
+    "family": "tosa_admin"
+  },
+  "director of english curriculum": {
+    "verdict": "target",
+    "bucket": "curriculum_instruction",
+    "reason": "English-scoped C&I is a target",
+    "date": "2026-12-07",
+    "family": "english_ci"
+  },
+  "coordinator of ela instruction": {
+    "verdict": "target",
+    "bucket": "curriculum_instruction",
+    "reason": "English-scoped C&I is a target",
+    "date": "2026-12-07",
+    "family": "english_ci"
+  },
+  "director of literacy": {
+    "verdict": "target",
+    "bucket": "curriculum_instruction",
+    "reason": "English-scoped C&I is a target",
+    "date": "2026-12-07",
+    "family": "english_ci"
+  },
+  "coordinator of english language arts": {
+    "verdict": "target",
+    "bucket": "curriculum_instruction",
+    "reason": "English-scoped C&I is a target",
+    "date": "2026-12-07",
+    "family": "english_ci"
+  },
+  "bilingual coordinator": {
+    "verdict": "target",
+    "bucket": "district_admin",
+    "reason": "Bilingual Coordinator is a target (EL family)",
+    "date": "2026-12-07",
+    "family": "english_learners"
+  },
+  "director of curriculum and instruction": {
+    "verdict": "other",
+    "bucket": "curriculum_instruction",
+    "reason": "generic C&I is Other, not a target",
+    "date": "2026-12-07"
+  },
+  "director of teaching and learning": {
+    "verdict": "other",
+    "bucket": "curriculum_instruction",
+    "reason": "generic C&I is Other, not a target",
+    "date": "2026-12-07"
+  },
+  "coordinator of curriculum": {
+    "verdict": "other",
+    "bucket": "curriculum_instruction",
+    "reason": "generic C&I is Other, not a target",
+    "date": "2026-12-07"
+  },
+  "director of professional development": {
+    "verdict": "other",
+    "bucket": "curriculum_instruction",
+    "reason": "generic C&I is Other, not a target",
+    "date": "2026-12-07"
+  }
+}
