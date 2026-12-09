@@ -21,7 +21,7 @@ import logging
 import re
 from typing import Any
 
-from .filters import admin_pay_grade_match, is_admin_pay_grade
+from .filters import admin_pay_grade_match, admin_pay_grade_matches, is_admin_pay_grade
 from .job_fields import _field_of
 
 logger = logging.getLogger(__name__)
@@ -140,6 +140,36 @@ def extract_pay_grade(text: str | None, district: str | None = None) -> str | No
     if any(phrase in str(text).casefold() for phrase in _CERTIFIED_PHRASES):
         return "CERTIFIED"
     return None
+
+
+def find_pay_grades(text: str | None, district: str | None = None) -> list[str]:
+    """Every distinct pay-grade label named in `text`, in document order.
+
+    Same branches as :func:`extract_pay_grade`, but nothing is returned
+    early: a list page carries several postings' grades, and the first
+    one is usually another job's grade. The salary researcher trusts a
+    page only when this returns exactly one grade (and learns nothing
+    from a page with several). ``district`` is accepted for future
+    district-specific patterns and is currently unused.
+    """
+    if not text:
+        return []
+    found: list[str] = []
+
+    def _add(label: str | None) -> None:
+        if label and label not in found:
+            found.append(label)
+
+    for span in admin_pay_grade_matches(text):
+        _add(_canonical_admin_grade(span))
+    for pattern in _ESP_GRADE_PATTERNS:
+        for match in pattern.finditer(str(text)):
+            _add(_normalise_grade("ESP", match.group(2)))
+    if _CLASSIFIED_HOURLY_RE.search(str(text)):
+        _add("CLASSIFIED")
+    if any(phrase in str(text).casefold() for phrase in _CERTIFIED_PHRASES):
+        _add("CERTIFIED")
+    return found
 
 
 def grade_signal(grade: str | None) -> str:

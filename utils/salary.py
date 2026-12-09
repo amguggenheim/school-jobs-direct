@@ -687,6 +687,47 @@ def extract_salary_from_text(text: Any) -> SalaryParse:
     return EMPTY
 
 
+def find_salary_statements(text: Any) -> list[SalaryParse]:
+    """Every distinct labeled salary figure in `text`, in scan order.
+
+    Same labels and windows as :func:`extract_salary_from_text`, but
+    nothing is returned early: a list page or a "similar jobs" sidebar
+    carries several postings' figures, and the first one is usually
+    another job's pay. The salary researcher trusts a page only when
+    this returns exactly one figure (see ``jobsweep.salary_researcher``).
+    Numberless phrases ("Commensurate with experience") are not figures
+    and are not counted — they cannot be borrowed. A figure refused by
+    ``_build`` (a disqualifier in the window) is not counted either.
+    """
+    body = _clean_text(text)
+    if not body:
+        return []
+    found: list[SalaryParse] = []
+    seen: set[tuple[float | None, float | None, str]] = set()
+    for tier in _LABEL_TIERS:
+        tier_re = re.compile(
+            r"(?:^|[\s>•(\[])(" + "|".join(tier) + r")\s*[:\-–]?\s*",
+            re.IGNORECASE,
+        )
+        for m in tier_re.finditer(body):
+            window = body[m.end():m.end() + _LABEL_WINDOW]
+            if not window:
+                continue
+            amounts = _find_amounts(window, strict=True)
+            if not amounts:
+                continue
+            end = amounts[min(1, len(amounts) - 1)][1]
+            raw = body[m.start(1):m.end() + end]
+            parsed = _build(window, amounts, raw)
+            if not parsed.has_number:
+                continue
+            key = (parsed.minimum, parsed.maximum, parsed.period)
+            if key not in seen:
+                seen.add(key)
+                found.append(parsed)
+    return found
+
+
 # ── Rendering ────────────────────────────────────────────────────────────
 
 _PERIOD_LABELS = {

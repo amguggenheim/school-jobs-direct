@@ -166,6 +166,27 @@ def is_admin_pay_grade(text: object) -> bool:
     """True when `text` names an administrative pay grade (see above)."""
     return admin_pay_grade_match(text) is not None
 
+
+def admin_pay_grade_matches(text: object) -> list[str]:
+    """Every distinct administrative pay grade named in `text`, in order.
+
+    Same patterns as :func:`admin_pay_grade_match`, but nothing is
+    returned early: a list page carries several postings' grades, and
+    the first one is usually another job's grade. The salary researcher
+    trusts a page only when it carries exactly one grade.
+    """
+    try:
+        if not isinstance(text, str) or not text.strip():
+            return []
+        spans: dict[str, int] = {}
+        for rx in _ADMIN_PAY_GRADE_RES:
+            for match in rx.finditer(text):
+                span = match.group(0).strip()
+                spans.setdefault(span, match.start())
+        return [span for span, _ in sorted(spans.items(), key=lambda kv: kv[1])]
+    except Exception:  # pragma: no cover - defensive, mirrors module contract
+        return []
+
 # Longest title we will look at. Real postings are under ~200 characters;
 # anything beyond this is a scraper grabbing a page of body text, and
 # matching against megabytes of it buys nothing.

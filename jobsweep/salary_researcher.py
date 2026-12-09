@@ -88,14 +88,14 @@ from bs4 import BeautifulSoup
 from .backfill_salaries import KNOWN_GRADES, load_known_grades
 from .export import write_json_atomic
 from .job_fields import _field_of
-from .pay_grades import extract_pay_grade, grade_signal
+from .pay_grades import find_pay_grades, grade_signal
 from .salary_caches import (
     PublicSalaryCache,
     SalaryCache,
     resolve,
     resolve_public,
 )
-from utils.salary import extract_salary_from_text
+from utils.salary import find_salary_statements
 
 logger = logging.getLogger(__name__)
 
@@ -110,6 +110,9 @@ REASON_RATE_LIMITED = "detail fetch rate-limited"
 REASON_NO_URL = "no detail page URL"
 REASON_NO_SALARY_TEXT = "no salary or grade on detail page"
 REASON_NO_PUBLIC_RANGE = "no public range found"
+REASON_AMBIGUOUS_SALARY = "ambiguous: multiple salary statements"
+REASON_AMBIGUOUS_GRADES = "ambiguous: multiple pay grades"
+REASON_TITLE_NOT_FOUND = "posting title not found on detail page"
 
 #: Via labels for the run summary (keys are the ``via`` values below).
 VIA_LABELS = {
@@ -267,44 +270,91 @@ def _apply_stated(job: Any, parsed, source: str) -> None:
     _set(job, "salary_basis", "")
 
 
+def _title_on_page(title: str, text: str) -> bool:
+    """True when the posting's title appears in the page text.
+
+    Whitespace-collapsed and case-insensitive: a detail page's heading
+    may wrap or case the title differently from the scraped title, but
+    it is the same title. An empty title never matches — a page with no
+    title to check cannot prove it is this posting's page.
+    """
+    if not title or not title.strip():
+        return False
+    squashed_title = " ".join(title.split()).casefold()
+    squashed_text = " ".join(text.split()).casefold()
+    return squashed_title in squashed_text
+
+
 def _resolve_detail_text(job: Any, text: str, schedule_cache: SalaryCache,
-                         public_cache: PublicSalaryCache) -> tuple[str | None, str | None]:
+                         public_cache: PublicSalaryCache
+                         ) -> tuple[str | None, str | None, str | None]:
     """Resolve one posting from its detail-page text.
 
-    Returns ``(via, grade_found)``: ``via`` is ``"stated"`` (dollars the
-    page states), ``"grade"`` (a grade on the page, resolved against the
-    district's schedule), ``"public"`` (the district's own public data),
-    or ``None`` when nothing resolved. ``grade_found`` is the grade label
-    on the page, if any — the caller decides whether it is learnable
-    (it is, when it resolves against the schedule cache).
+    Returns ``(via, grade_found, blank_reason)``: ``via`` is ``"stated"``
+    (dollars the page states), ``"grade"`` (a grade on the page, resolved
+    against the district's schedule), ``"public"`` (the district's own
+    public data), or ``None`` when nothing resolved. ``grade_found`` is
+    the grade label on the page, if any — the caller decides whether it
+    is learnable (it is, when it resolves against the schedule cache).
+    ``blank_reason`` names why the page yielded nothing, when the reason
+    is more specific than "no salary or grade".
+
+    Exactly-one rule (Dec 8, 2026): a detail page is trusted only when
+    it carries exactly one salary figure and the posting's title. A list
+    page or a "similar jobs" sidebar carries several postings' figures —
+    taking the first one attached a paraprofessional's $18.50/hr to an
+    Assistant Principal posting. Several different figures mean the page
+    is not clearly this one posting: blank, reason "ambiguous: multiple
+    salary statements", learn nothing. The same rule applies to grades.
+    And a figure or grade on a page that never names this posting's
+    title is not this posting's figure: blank, learn nothing. When in
+    doubt the page leaves a blank, never a wrong figure.
     """
     district = str(_field_of(job, "district") or "")
     title = str(_field_of(job, "title") or "")
-    # (a') dollars the detail page states win over everything else.
-    parsed = extract_salary_from_text(text)
-    grade = extract_pay_grade(text, district)
-    if parsed.has_number:
+    statements = find_salary_statements(text)
+    grades = find_pay_grades(text, district)
+    if len(statements) > 1:
+        return None, None, REASON_AMBIGUOUS_SALARY
+    if len(grades) > 1 and not statements:
+        return None, None, REASON_AMBIGUOUS_GRADES
+    if (statements or grades) and not _title_on_page(title, text):
+        return None, None, REASON_TITLE_NOT_FOUND
+    # (a') exactly one salary statement, title on the page: the dollars
+    # the detail page states win over everything else. A grade alongside
+    # the dollars is learned only when there is exactly one of it — with
+    # several grades, none of them is attributable to this posting.
+    if statements:
+        parsed = statements[0]
         _apply_stated(job, parsed, _detail_source(job, parsed.raw))
+        grade = grades[0] if len(grades) == 1 else None
         if grade:
             _set(job, "pay_grade", grade)
             _set(job, "pay_grade_signal", grade_signal(grade))
-        return "stated", grade
-    # (b') a grade on the detail page against the district's schedule.
-    if grade:
+        return "stated", grade, None
+    # (b') a single grade on the detail page against the district's
+    # schedule. The certified-schedule pointer only resolves for a
+    # teacher-scale title (see ``salary_caches.resolve``): an
+    # administrator never takes the teacher span.
+    if grades:
+        grade = grades[0]
         _set(job, "pay_grade", grade)
         _set(job, "pay_grade_signal", grade_signal(grade))
-        resolution = resolve(district, grade, schedule_cache)
+        resolution = resolve(district, grade, schedule_cache, title=title)
         if resolution is not None:
             _apply_resolution_fields(job, resolution)
-            return "grade", grade
+            return "grade", grade, None
+        return None, grade, None
     # (e) the district's own public data — same-district only, same lookup
     # enrichment uses. A grade that did not resolve does not block this:
     # an Illinois posting can still resolve from its district's data.
+    # The public lookup reads the posting's own district and title, not
+    # the page, so the title gate above does not apply to it.
     resolution = resolve_public(district, title, public_cache)
     if resolution is not None:
         _apply_resolution_fields(job, resolution)
-        return "public", grade
-    return None, grade
+        return "public", None, None
+    return None, None, None
 
 
 def research_posting(job: Any, schedule_cache: SalaryCache,
@@ -335,7 +385,9 @@ def research_posting(job: Any, schedule_cache: SalaryCache,
     entry = (known_grades or {}).get((district, title))
     if entry is not None:
         grade = str(entry.get("grade") or "")
-        resolution = resolve(district, grade, schedule_cache) if grade else None
+        resolution = (
+            resolve(district, grade, schedule_cache, title=title) if grade else None
+        )
         if resolution is not None:
             _set(job, "pay_grade", grade)
             _apply_resolution_fields(job, resolution)
@@ -361,7 +413,7 @@ def research_posting(job: Any, schedule_cache: SalaryCache,
             if _is_login_page(final_url, text, has_password_field, title):
                 detail_reason = REASON_LOGIN_GATED
             else:
-                via, grade_found = _resolve_detail_text(
+                via, grade_found, blank_reason = _resolve_detail_text(
                     job, text, schedule_cache, public_cache)
                 if via is not None:
                     outcome.update(resolved=True, via=via)
@@ -369,9 +421,13 @@ def research_posting(job: Any, schedule_cache: SalaryCache,
                     # "grade" path resolved by construction, and a "stated"
                     # page can carry a resolvable grade alongside its
                     # dollars. A "public" resolution never learns — a grade
-                    # found there did not resolve, by definition.
+                    # found there did not resolve, by definition. The
+                    # title-gated resolve below is what keeps a borrowed
+                    # CERTIFIED pointer from being learned for an
+                    # administrator title.
                     if (via in ("stated", "grade") and grade_found
-                            and resolve(district, grade_found, schedule_cache) is not None):
+                            and resolve(district, grade_found, schedule_cache,
+                                        title=title) is not None):
                         outcome["learned"] = {
                             "district": district,
                             "grade": grade_found,
@@ -384,9 +440,10 @@ def research_posting(job: Any, schedule_cache: SalaryCache,
                         }
                     return outcome
                 detail_reason = (
-                    f"grade {grade_found} found but no schedule cached"
-                    if grade_found
-                    else REASON_NO_SALARY_TEXT
+                    blank_reason
+                    or (f"grade {grade_found} found but no schedule cached"
+                        if grade_found
+                        else REASON_NO_SALARY_TEXT)
                 )
     # (e) Illinois public data — the posting's own district only. This runs
     # even when the detail page was gated or failed: the public lookup

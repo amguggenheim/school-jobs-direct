@@ -251,13 +251,26 @@ class Resolution:
         return format_money_range(self.min, self.max, self.period, self.basis)
 
 
-def resolve(district: str, grade: str | None, cache: SalaryCache) -> Resolution | None:
+def resolve(district: str, grade: str | None, cache: SalaryCache,
+            title: str | None = None) -> Resolution | None:
     """Resolve (district, grade) to dollars from the cache, or ``None``.
 
     ``None`` means: no grade, or no cached schedule for this district and
     grade. The caller leaves the salary blank in that case — never a guess.
     District-strict: a grade cached for one district never resolves for
     another (the cache key is the (district, grade) pair).
+
+    The bare certified-schedule pointer ("SEE CERTIFIED SALARY SCHEDULE")
+    falls back to the district's certified entry only for teacher-scale
+    titles (``title_salary_class`` == ``"teacher"``). An administrator
+    title — Assistant Principal, Director of Literacy, Coordinator -
+    SPED — never takes the teacher span, and neither does an
+    unclassified title (Dean of Students). A list page that borrows
+    another posting's "SEE CERTIFIED SALARY SCHEDULE" line must not
+    hand an administrator the teacher schedule. Edge case, left blank
+    on purpose: "TOSA - Assistant Principal" classifies as admin
+    (the title names the rank), though TOSAs are usually paid on the
+    teacher scale — blank is the safe answer, not a special case.
     """
     if not grade or grade in ("CLASSIFIED",):
         # CLASSIFIED means the posting stated its own hourly rate; there
@@ -268,8 +281,10 @@ def resolve(district: str, grade: str | None, cache: SalaryCache) -> Resolution 
         # A bare certified-schedule pointer ("SEE CERTIFIED SALARY
         # SCHEDULE"): most districts cache that entry under a
         # district-prefixed grade, so the exact lookup misses. Fall back
-        # to the district's own certified entry, if it has exactly one.
-        entry = cache.certified_entry(district)
+        # to the district's own certified entry, if it has exactly one —
+        # and only for a teacher-scale title (see docstring).
+        if title_salary_class(title) == "teacher":
+            entry = cache.certified_entry(district)
     if entry is None:
         return None
     resolution = Resolution(entry)

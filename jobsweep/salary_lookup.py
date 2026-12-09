@@ -232,7 +232,8 @@ def enrich_listing(job: Any, cache: SalaryCache,
         or bool(re.search(r"\$\s*\d", captured_text))
     )
     if grade and not has_dollars:
-        resolution = resolve(district, grade, cache)
+        resolution = resolve(
+            district, grade, cache, title=str(_field_of(job, "title") or ""))
         if resolution is not None:
             _set(job, "salary_min", resolution.min)
             _set(job, "salary_max", resolution.max)

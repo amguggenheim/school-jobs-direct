@@ -252,7 +252,7 @@ def backfill(sweep_json: Path) -> dict:
             title = str(rec.get("title", ""))
             entry = known.get((district, title))
             if entry is not None:
-                resolution = resolve(district, entry["grade"], cache)
+                resolution = resolve(district, entry["grade"], cache, title=title)
                 if resolution is not None:
                     _apply_resolution(rec, entry["grade"], resolution)
                     stats["grade_resolved"] += 1

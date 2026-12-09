@@ -228,7 +228,11 @@ def _adams12_certified_cache() -> SalaryCache:
 
 def test_resolve_certified_pointer_matches_district_prefixed_entry():
     cache = _adams12_certified_cache()
-    resolution = resolve("Adams 12 Five Star Schools", "CERTIFIED", cache)
+    # Teacher-scale title: the bare pointer falls back to the district's
+    # own certified entry (see the teacher-only gate below).
+    resolution = resolve(
+        "Adams 12 Five Star Schools", "CERTIFIED", cache,
+        title="Learning Specialist - Special Education")
     assert resolution is not None
     assert resolution.min == 61000 and resolution.max == 121391
     assert resolution.basis == BASIS_SCHEDULE
@@ -253,7 +257,11 @@ def test_resolve_certified_pointer_ambiguous_is_none_not_a_guess():
     }
     # Two certified/licensed entries for one district: the pointer is
     # ambiguous, so it resolves to nothing rather than picking one.
-    assert resolve("Adams 12 Five Star Schools", "CERTIFIED", cache) is None
+    # (Teacher title, so the gate lets the fallback run — the ambiguity
+    # itself is what returns None here, not the gate.)
+    assert resolve(
+        "Adams 12 Five Star Schools", "CERTIFIED", cache,
+        title="Learning Specialist - Special Education") is None
 
 
 def test_real_cache_covers_the_grades_the_dec_7_run_needed():
@@ -265,16 +273,58 @@ def test_real_cache_covers_the_grades_the_dec_7_run_needed():
     assert resolve("Cherry Creek School District", "ADMIN09", cache) is not None
     assert resolve("Cherry Creek School District", "ESP08", cache) is not None
     assert resolve("Cherry Creek School District", "ESP11", cache) is not None
-    assert resolve("Cherry Creek School District", "CERTIFIED", cache) is not None
+    # The bare CERTIFIED pointer lands on the district's own certified
+    # entry — for teacher-scale titles only (see the gate tests below).
+    teacher = "Learning Specialist - Special Education"
+    assert resolve(
+        "Cherry Creek School District", "CERTIFIED", cache, title=teacher
+    ) is not None
     assert resolve("Aurora Public Schools", "ATP 3", cache) is not None
     assert resolve("Adams County 14", "ADM-04", cache) is not None
     # The bare CERTIFIED pointer lands on Adams 12's own prefixed entry.
-    adams12 = resolve("Adams 12 Five Star Schools", "CERTIFIED", cache)
+    adams12 = resolve("Adams 12 Five Star Schools", "CERTIFIED", cache,
+                      title=teacher)
     assert adams12 is not None
     assert adams12.min == 61000 and adams12.max == 121391
-    bvsd = resolve("Boulder Valley School District", "CERTIFIED", cache)
+    bvsd = resolve("Boulder Valley School District", "CERTIFIED", cache,
+                   title=teacher)
     assert bvsd is not None
     assert bvsd.min == 63075 and bvsd.max == 140381
+
+
+def test_resolve_certified_pointer_is_teacher_only():
+    # Dec 8, 2026: the bare certified-schedule pointer never hands an
+    # administrator the teacher span — a list page borrowing another
+    # posting's "SEE CERTIFIED SALARY SCHEDULE" line must leave an AP
+    # blank, not resolve it to $61,000–$121,391. Same for an unclassified
+    # title (Dean of Students) and for no title at all.
+    cache = _adams12_certified_cache()
+    assert resolve(
+        "Adams 12 Five Star Schools", "CERTIFIED", cache,
+        title="Assistant Principal - Lincoln High School") is None
+    assert resolve(
+        "Adams 12 Five Star Schools", "CERTIFIED", cache,
+        title="Director of Literacy") is None
+    assert resolve(
+        "Adams 12 Five Star Schools", "CERTIFIED", cache,
+        title="Coordinator - SPED") is None
+    assert resolve(
+        "Adams 12 Five Star Schools", "CERTIFIED", cache,
+        title="ESL Coordinator - Lincoln HS") is None
+    assert resolve(
+        "Adams 12 Five Star Schools", "CERTIFIED", cache,
+        title="Dean of Students") is None
+    assert resolve("Adams 12 Five Star Schools", "CERTIFIED", cache) is None
+    assert resolve(
+        "Adams 12 Five Star Schools", "CERTIFIED", cache,
+        title="TOSA - Assistant Principal") is None
+    # Teacher-scale titles still resolve (verified classes).
+    assert resolve(
+        "Adams 12 Five Star Schools", "CERTIFIED", cache,
+        title="Instructional Coach") is not None
+    assert resolve(
+        "Adams 12 Five Star Schools", "CERTIFIED", cache,
+        title="Learning Specialist - Special Education") is not None
 
 
 # ---- enrichment -----------------------------------------------------------

@@ -13,11 +13,14 @@ import json
 
 from jobsweep.salary_caches import PublicSalaryCache, SalaryCache
 from jobsweep.salary_researcher import (
+    REASON_AMBIGUOUS_GRADES,
+    REASON_AMBIGUOUS_SALARY,
     REASON_FETCH_FAILED,
     REASON_LOGIN_GATED,
     REASON_NO_SALARY_TEXT,
     REASON_NO_URL,
     REASON_RATE_LIMITED,
+    REASON_TITLE_NOT_FOUND,
     DetailFetchBlocked,
     DetailFetchFailed,
     DetailFetchRateLimited,
@@ -563,3 +566,98 @@ def test_detail_page_certified_pointer_resolves_district_prefixed_entry():
     assert job.salary_basis == "schedule"
     assert outcome["learned"] is not None
     assert outcome["learned"]["grade"] == "CERTIFIED"
+
+
+# ---- exactly-one rule (Dec 8, 2026): a list page must not lend its figures
+
+
+def test_list_page_with_two_salary_statements_is_blank_ambiguous():
+    # Two postings, each with its own range: the page is not clearly this
+    # one posting, so the AP leaves blank instead of taking the first
+    # figure (the paraprofessional's $18.50/hr) — the Dec 8 bug.
+    job = JobListing(
+        district="Adams 12 Five Star Schools",
+        title="Assistant Principal - Lincoln High School",
+        url="https://example.invalid/job/ap",
+    )
+    html = (
+        "<html><body><h2>Paraprofessional - Special Education</h2>"
+        "<p>Salary Range: $18.50 - $22.00 per hour</p>"
+        "<h2>Assistant Principal - Lincoln High School</h2>"
+        "<p>Salary Range: $95,000 - $120,000 per year</p></body></html>"
+    )
+    outcome = research_posting(job, _cache(), _public_cache(), {}, _page(html))
+    assert not outcome["resolved"]
+    assert outcome["reason"] == REASON_AMBIGUOUS_SALARY
+    assert outcome["learned"] is None
+    assert job.salary_min is None and job.salary_max is None
+
+
+def test_list_page_with_two_grades_is_blank_ambiguous():
+    # Two different grades on one page: neither is attributable to this
+    # posting, so nothing resolves and nothing is learned.
+    job = _listing()
+    html = (
+        "<html><body><h1>Assistant Principal - High School (Pool Posting)</h1>"
+        "<p>Pay Range: Range 9, Grade ADMIN09</p>"
+        "<p>Pay Range: Range 4, Grade ADMIN04</p></body></html>"
+    )
+    outcome = research_posting(job, _cache(), _public_cache(), {}, _page(html))
+    assert not outcome["resolved"]
+    assert outcome["reason"] == REASON_AMBIGUOUS_GRADES
+    assert outcome["learned"] is None
+    assert job.salary_min is None and job.salary_max is None
+
+
+def test_page_without_posting_title_is_blank():
+    # One salary statement, but the page never names this posting's
+    # title — it is another posting's page, and its figure is not ours.
+    job = JobListing(
+        district="Adams 12 Five Star Schools",
+        title="Assistant Principal - Lincoln High School",
+        url="https://example.invalid/job/ap",
+    )
+    html = (
+        "<html><body><h1>Paraprofessional - Special Education</h1>"
+        "<p>Salary Range: $18.50 - $22.00 per hour</p></body></html>"
+    )
+    outcome = research_posting(job, _cache(), _public_cache(), {}, _page(html))
+    assert not outcome["resolved"]
+    assert outcome["reason"] == REASON_TITLE_NOT_FOUND
+    assert outcome["learned"] is None
+    assert job.salary_min is None and job.salary_max is None
+
+
+def test_admin_title_with_certified_pointer_is_blank_and_learns_nothing():
+    # The Dec 8 second scenario: a list page whose paraprofessional line
+    # says "SEE CERTIFIED SALARY SCHEDULE" must not hand an Assistant
+    # Principal the Adams 12 teacher span ($61,000–$121,391), and must
+    # not learn CERTIFIED for that AP title. A teacher title on the same
+    # page still resolves (test_detail_page_certified_pointer_* above).
+    cache = _cache()
+    cache._entries[("adams 12 five star schools", "ADAMS12-CERTIFIED")] = {
+        "district": "Adams 12 Five Star Schools",
+        "grade": "ADAMS12-CERTIFIED",
+        "min": 61000,
+        "max": 121391,
+        "period": "year",
+        "schedule_name": "2026-27 Licensed/Certified Salary Schedule (full span)",
+        "school_year": "2026-2027",
+        "source_url": "",
+        "source_note": "",
+    }
+    job = JobListing(
+        district="Adams 12 Five Star Schools",
+        title="Assistant Principal - Lincoln High School",
+        url="https://example.invalid/job/ap",
+    )
+    html = (
+        "<html><body><h2>Paraprofessional - Special Education</h2>"
+        "<p>SALARY INFORMATION: SEE CERTIFIED SALARY SCHEDULE</p>"
+        "<h2>Assistant Principal - Lincoln High School</h2>"
+        "<p>Apply now.</p></body></html>"
+    )
+    outcome = research_posting(job, cache, _public_cache(), {}, _page(html))
+    assert not outcome["resolved"]
+    assert outcome["learned"] is None
+    assert job.salary_min is None and job.salary_max is None
