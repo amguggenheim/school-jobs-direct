@@ -36,7 +36,7 @@ from pathlib import Path
 from . import config as sweep_config
 from .cli import _build_parser
 from .export import build_json, make_record, render_target_report, write_json_atomic
-from .job_fields import _text_of
+from .job_fields import _field_of, _text_of
 from .scope import parse_location, SCOPE_OUT, SCOPE_UNKNOWN, decide_scope, is_district_level_area
 from .grade_level import grade_level_detail
 from .target import resolve_verdict, target_decision_with_family
@@ -60,15 +60,10 @@ def _job_grade(job) -> str | None:
     neither simply has no grade, and a missing grade changes nothing.
     """
     try:
-        if isinstance(job, dict):
-            grade = (job.get("pay_grade") or "").strip()
-            if grade:
-                return grade
-            return (job.get("salary_raw") or "").strip() or None
-        grade = str(getattr(job, "pay_grade", "") or "").strip()
+        grade = str(_field_of(job, "pay_grade") or "").strip()
         if grade:
             return grade
-        return str(getattr(job, "salary_raw", "") or "").strip() or None
+        return str(_field_of(job, "salary_raw") or "").strip() or None
     except Exception:
         return None
 
@@ -415,13 +410,12 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
     for job in result.jobs:
         title = ""
         try:
-            title = job.get("title", "") if isinstance(job, dict) else getattr(job, "title", "")
+            title = _field_of(job, "title")
         except Exception:
             title = ""
         district = ""
         try:
-            district = (job.get("district", "") if isinstance(job, dict)
-                        else getattr(job, "district", "")) or ""
+            district = _field_of(job, "district") or ""
         except Exception:
             district = ""
         # Target profile: classify_role plus the safety-net rescue, so a
@@ -435,8 +429,7 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
             # Config-driven location scope. Out-of-area postings are COUNTED
             # (see meta.out_of_area), so "nothing nearby" never looks like
             # "the scraper broke".
-            location = (job.get("location", "") if isinstance(job, dict)
-                        else getattr(job, "location", "")) or ""
+            location = _field_of(job, "location") or ""
             status, area = decide_scope(
                 scope_by_district.get(str(district).strip().casefold()),
                 location, verdict.get("bucket", ""),
@@ -446,8 +439,7 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
                 per_area[area or "unknown"] = per_area.get(area or "unknown", 0) + 1
                 meta.out_of_area_jobs.append({
                     "title": title, "district": str(district), "area": area or "unknown",
-                    "url": str((job.get("url", "") if isinstance(job, dict)
-                                else getattr(job, "url", "")) or ""),
+                    "url": str(_field_of(job, "url") or ""),
                 })
                 continue
             if status == SCOPE_UNKNOWN:
@@ -472,8 +464,7 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
                 if not match and str(why).split(" [")[0] in UNWANTED_LEADERSHIP_REASONS:
                     meta.filtered_out.append({
                         "title": title, "district": str(district),
-                        "url": str((job.get("url", "") if isinstance(job, dict)
-                                    else getattr(job, "url", "")) or ""),
+                        "url": str(_field_of(job, "url") or ""),
                         "reason": f"not wanted: {why.split(' [')[0]}",
                     })
                     not_wanted_count += 1
@@ -484,7 +475,7 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
             scope_of[id(job)] = status
             continue
         try:
-            url = (job.get("url", "") if isinstance(job, dict) else getattr(job, "url", "")) or ""
+            url = _field_of(job, "url") or ""
         except Exception:
             url = ""
         meta.filtered_out.append({
@@ -594,10 +585,7 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
     for job in result.jobs:
         if _is_stale(job):
             continue  # carried-forward postings are not this run's scrape
-        job_district = str(
-            (job.get("district") if isinstance(job, dict) else getattr(job, "district", ""))
-            or ""
-        ).strip()
+        job_district = str(_field_of(job, "district") or "").strip()
         if job_district:
             district_counts[job_district] = district_counts.get(job_district, 0) + 1
     for zero_district in result.districts_zero:

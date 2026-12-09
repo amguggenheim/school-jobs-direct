@@ -9,10 +9,18 @@ families:
    Instructional Coordinator, Director of Literacy, Coordinator of English
    Language Arts). Generic C&I (Director of Curriculum and Instruction,
    Director of Teaching and Learning, Coordinator of Curriculum, Director of
-   Professional Development) is NOT a target — it is a near miss.
+   Professional Development) is NOT a target — it is a near miss. And a
+   literacy word alone makes an English C&I target with no rank and no C&I
+   word needed (Reading Specialist, Literacy Specialist, Interventionist -
+   Reading, Assistant Director of Literacy) — Aaron's explicit Dec 8, 2026
+   ruling that rank-less literacy roles stay targets (target.py, the
+   literacy rule; test_fable_review.py pins "Literacy Specialist").
 3. **Equity** — district-level equity / DEI roles.
 4. **Discipline / culture** — deans, house leaders, disciplinarians,
-   student-support leaders, culture & climate roles.
+   student-support leaders. NOT restorative or climate roles: Restorative
+   Practices Coordinator and Coordinator, Climate and Culture are Other /
+   near misses, per Aaron's explicit Dec 8, 2026 ruling (target.py:445,
+   "User decision c").
 5. **Instructional coaching** — coaches and instructional leaders.
    Explicitly wanted (this overrides an older charter note that said the user
    was "past instructional coach").
@@ -38,13 +46,16 @@ Governing rule, in Aaron's words: tight enough not to get garbage, loose
 enough not to accidentally miss something good. Borderline goes to Other
 with a reason (a near miss), never silently dropped.
 
-This module is the single source of truth for family identity: the keys,
-the display labels, the report order, and the word lists the new families
-(C&I, TOSA admin, English chair/coordinator) match on. The matching logic
-lives in :mod:`jobsweep.target` (and the family-first chair keep in
-:mod:`jobsweep.filters`); the legacy helpers there still own their own
-vetoes and strictness, but they read the lists below rather than keeping
-private copies.
+This module is the single source of truth for family *identity* only: the
+keys, the display labels, and the report order. It is NOT the single
+source of truth for what matches: AP, equity, discipline/culture, and
+coaching have only a label here, and their word lists live in
+:mod:`jobsweep.vocabulary` and :mod:`jobsweep.target` (this module imports
+a few of those lists, underscore-private names included, rather than
+owning them). The lists below are the ones this module owns — the C&I
+words, the EL ranks, the TOSA markers, and the chair phrases — and the
+matching logic lives in :mod:`jobsweep.target` (and the family-first chair
+keep in :mod:`jobsweep.filters`).
 """
 from __future__ import annotations
 
@@ -77,7 +88,9 @@ FAMILY_ORDER: tuple[str, ...] = (
 )
 
 # Words that make a C&I title English-scoped. The C&I family requires one
-# English-domain word AND one C&I word AND a leadership rank.
+# English-domain word AND one C&I word AND a leadership rank — except a
+# literacy word alone is enough, no rank or C&I word needed (Aaron's Dec 8,
+# 2026 ruling; the literacy rule lives in target.py, not here).
 _CI_WORDS: tuple[str, ...] = (
     "curriculum",
     "instruction",
@@ -140,7 +153,10 @@ TARGET_FAMILIES: dict[str, dict] = {
         "label": "English C&I",
         # All three must be present: an English-domain word, a C&I word,
         # and a leadership rank. Generic C&I has the last two but not the
-        # first, which is exactly the line Aaron drew.
+        # first, which is exactly the line Aaron drew. Exception: a
+        # literacy word alone is a target with no rank or C&I word needed
+        # (Reading Specialist, Literacy Specialist, Interventionist -
+        # Reading) — Aaron's Dec 8, 2026 ruling; the rule is in target.py.
         "domain_words": _CI_DOMAIN_WORDS,
         "ci_words": _CI_WORDS,
         "rank_words": _CI_RANK_WORDS,

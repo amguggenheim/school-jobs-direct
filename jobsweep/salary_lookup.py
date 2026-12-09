@@ -462,7 +462,7 @@ def _print_refresh_checklist():
     The refresh itself is manual by design — each source is a published
     document that must be read, not scraped: open each URL, confirm the
     new year's figures, update the JSON, bump the year and refresh date,
-    then rerun the tests and the backfill.
+    then rerun the tests and regenerate the outputs.
     """
     schedule_cache = SalaryCache.load()
     public_cache = PublicSalaryCache.load()

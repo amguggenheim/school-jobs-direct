@@ -43,7 +43,5 @@ logs/jobsweep/
 coverage.xml
 .coverage
 
-data/jobsweep_decisions.json
-
 data/jobsweep/
 jobsweep/swipe_widget.html
