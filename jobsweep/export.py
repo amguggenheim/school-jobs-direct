@@ -98,6 +98,11 @@ def make_record(job: Any, verdict: dict, scope_status: str, target_match: bool |
         "salary_source": salary_source,
         "salary_basis": salary_basis,
         "salary_resolved": salary_resolved,
+        # Why the salary is blank, when the researcher left a reason
+        # (login-gated, fetch failed, ambiguous page, ...). The next run
+        # reads this back to retry the transient ones; None when the
+        # posting was never researched or resolved.
+        "salary_blank_reason": _text_of(job, "salary_blank_reason") or None,
         "bucket": verdict.get("bucket", ""),
         "filter_reason": verdict.get("reason", ""),
         "target_match": target_match,

@@ -193,7 +193,8 @@ def _set(job: Any, name: str, value: Any) -> None:
 
 
 def enrich_listing(job: Any, cache: SalaryCache,
-                   public_cache: PublicSalaryCache | None = None) -> dict:
+                   public_cache: PublicSalaryCache | None = None,
+                   known_grades: dict | None = None) -> dict:
     """Enrich one posting with its pay grade and resolved salary.
 
     Sets ``pay_grade`` and ``pay_grade_signal`` whenever a grade is found
@@ -201,11 +202,17 @@ def enrich_listing(job: Any, cache: SalaryCache,
     ``salary_period`` / ``salary_source`` / ``salary_basis`` when the
     salary resolves. Resolution order, all strictly same-district: a
     dollar figure the posting itself stated is never overwritten; then
-    the pay grade against the district's published schedule; then the
-    district's own public salary data (role range, then district
-    average). A posting that cannot be resolved is left exactly as it
-    was (blank salary, no penalty — see the module docstring). Returns a
-    small stats dict (``graded``, ``resolved``, ``basis``) for the run log.
+    the pay grade against the district's published schedule; then a grade
+    already learned for this (district, title) — a grade the researcher
+    read off an earlier posting's detail page and filed in
+    ``data/known_pay_grades.json``; then the district's own public
+    salary data (role range, then district average). ``known_grades`` is
+    the (district, title) -> entry map; when it is ``None`` the lookup is
+    skipped (the caller — the run — loads the file and passes it in, so
+    unit tests that do not pass it see no file I/O). A posting that
+    cannot be resolved is left exactly as it was (blank salary, no
+    penalty — see the module docstring). Returns a small stats dict
+    (``graded``, ``resolved``, ``basis``) for the run log.
     """
     district = str(_field_of(job, "district") or "")
     grade = _field_of(job, "pay_grade") or extract_pay_grade(_posting_text(job), district)
@@ -242,6 +249,32 @@ def enrich_listing(job: Any, cache: SalaryCache,
             _set(job, "salary_basis", resolution.basis)
             resolved = True
             basis = resolution.basis
+    # A grade learned for this (district, title) — the researcher read it
+    # off an earlier posting's detail page. Before this step a learned
+    # grade only helped if the same title was re-posted as brand-new and
+    # researched; now it resolves here, before classification, so the
+    # grade can feed the filter the first time the posting is seen. The
+    # posting's own text grade, when it resolved above, wins over a
+    # learned one; a learned grade only fills the gap the text left.
+    if not resolved and not has_dollars and known_grades:
+        title = str(_field_of(job, "title") or "")
+        entry = known_grades.get((district, title))
+        if entry is not None:
+            known_grade = str(entry.get("grade") or "")
+            resolution = (
+                resolve(district, known_grade, cache, title=title)
+                if known_grade else None
+            )
+            if resolution is not None:
+                _set(job, "pay_grade", known_grade)
+                _set(job, "pay_grade_signal", grade_signal(known_grade))
+                _set(job, "salary_min", resolution.min)
+                _set(job, "salary_max", resolution.max)
+                _set(job, "salary_period", resolution.period)
+                _set(job, "salary_source", resolution.source)
+                _set(job, "salary_basis", resolution.basis)
+                resolved = True
+                basis = resolution.basis
     if not resolved and not has_dollars and public_cache is not None:
         resolution = resolve_public(district, str(_field_of(job, "title") or ""), public_cache)
         if resolution is not None:
@@ -252,11 +285,15 @@ def enrich_listing(job: Any, cache: SalaryCache,
             _set(job, "salary_basis", resolution.basis)
             resolved = True
             basis = resolution.basis
-    return {"graded": bool(grade), "resolved": resolved, "basis": basis}
+    # "Carries a grade" counts a grade from the posting's own text and a
+    # grade the known-grade step just attached — both feed the filter.
+    return {"graded": bool(_field_of(job, "pay_grade")),
+            "resolved": resolved, "basis": basis}
 
 
 def enrich_jobs(jobs: list, cache: SalaryCache | None = None,
-                public_cache: PublicSalaryCache | None = None) -> dict:
+                public_cache: PublicSalaryCache | None = None,
+                known_grades: dict | None = None) -> dict:
     """Enrich every scraped posting before classification runs.
 
     Loads the default caches when none are supplied. Never raises: a failure
@@ -264,6 +301,9 @@ def enrich_jobs(jobs: list, cache: SalaryCache | None = None,
     postings and the failure is logged. Returns ``{"graded": n,
     "resolved": n, "public_resolved": n, "total": n}`` (``public_resolved``
     counts the Illinois public-data resolutions among the resolved).
+    ``known_grades`` is passed through to :func:`enrich_listing`; when it
+    is ``None`` the known-grade lookup is skipped (the run loads the file
+    and passes it in).
     """
     total = len(jobs or [])
     graded = resolved = public_resolved = 0
@@ -272,7 +312,7 @@ def enrich_jobs(jobs: list, cache: SalaryCache | None = None,
         public_cache = public_cache if public_cache is not None else PublicSalaryCache.load()
         for job in jobs or []:
             try:
-                stats = enrich_listing(job, cache, public_cache)
+                stats = enrich_listing(job, cache, public_cache, known_grades)
             except Exception as exc:  # one bad posting must not stop the run
                 logger.warning("Salary enrichment failed for a posting: %r", exc)
                 continue

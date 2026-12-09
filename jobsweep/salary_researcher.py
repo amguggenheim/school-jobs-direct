@@ -92,6 +92,7 @@ from .pay_grades import find_pay_grades, grade_signal
 from .salary_caches import (
     PublicSalaryCache,
     SalaryCache,
+    normalize_posting_url,
     resolve,
     resolve_public,
 )
@@ -113,6 +114,15 @@ REASON_NO_PUBLIC_RANGE = "no public range found"
 REASON_AMBIGUOUS_SALARY = "ambiguous: multiple salary statements"
 REASON_AMBIGUOUS_GRADES = "ambiguous: multiple pay grades"
 REASON_TITLE_NOT_FOUND = "posting title not found on detail page"
+REASON_BUDGET_SPENT = "salary research stopped early (time budget spent)"
+
+#: Blank reasons that are temporary: the next run retries the posting
+#: instead of leaving it blank forever. A login gate, a page with no pay
+#: text, an ambiguous page, or a missing URL are not transient — retrying
+#: them would fetch the same answer every week.
+TRANSIENT_BLANK_REASONS = frozenset({
+    REASON_FETCH_FAILED, REASON_RATE_LIMITED, REASON_BUDGET_SPENT,
+})
 
 #: Via labels for the run summary (keys are the ``via`` values below).
 VIA_LABELS = {
@@ -551,19 +561,24 @@ def research_new_postings(jobs, schedule_cache: SalaryCache | None = None,
                           known_grades: dict | None = None,
                           fetch_page=None, scraping_settings: dict | None = None,
                           learn: bool = True,
-                          known_grades_path: str | Path | None = None) -> dict:
+                          known_grades_path: str | Path | None = None,
+                          retried: int = 0) -> dict:
     """Research every new, still-blank posting in ``jobs``.
 
     The run-level entry point. ``jobs`` is the run's new jobs (the caller
-    passes only those); carried-forward postings (``stale_since`` set)
-    and postings that already have dollars are skipped and never counted.
-    One detail fetch per researched posting; any failure leaves that
-    posting blank with a reason. Never raises. Returns stats::
+    passes only those) plus any retried postings — carried-over postings
+    whose last run left them blank for a transient reason (see
+    :func:`transient_retry_jobs`); ``retried`` is how many of the input
+    jobs are retries, so the summary can say so. Carried-forward
+    postings (``stale_since`` set) and postings that already have dollars
+    are skipped and never counted. One detail fetch per researched
+    posting; any failure leaves that posting blank with a reason. Never
+    raises. Returns stats::
 
         {"researched": n, "resolved": n,
          "by_via": {"stated": n, "grade": n, "known-grade": n, "public": n},
          "blank": n, "reasons": {reason: count}, "learned": n,
-         "stopped_early": bool}
+         "stopped_early": bool, "retried": n}
     """
     cache = schedule_cache if schedule_cache is not None else SalaryCache.load()
     public = public_cache if public_cache is not None else PublicSalaryCache.load()
@@ -571,10 +586,11 @@ def research_new_postings(jobs, schedule_cache: SalaryCache | None = None,
     stats: dict = {
         "researched": 0, "resolved": 0, "by_via": {}, "blank": 0,
         "reasons": {}, "learned": 0, "stopped_early": False,
+        "retried": int(retried or 0),
     }
     fetch = fetch_page
     learned: dict = {}
-    for job in jobs or []:
+    for index, job in enumerate(jobs or []):
         if _field_of(job, "stale_since"):
             continue  # carried forward: not new, never re-researched
         if not _is_blank(job):
@@ -585,9 +601,13 @@ def research_new_postings(jobs, schedule_cache: SalaryCache | None = None,
             outcome = research_posting(job, cache, public, known, fetch)
         except ResearchBudgetSpent:
             # The phase ran out of wall clock: stop here. The postings
-            # after this one stay unresearched (not counted, not blanked
-            # with a reason they never earned) and the summary says so.
+            # from this one on stay unresearched and uncounted, but they
+            # are marked with the budget reason so the next run retries
+            # them (a posting that was never researched is not "blank for
+            # lack of pay text" — it simply never got its fetch).
             stats["stopped_early"] = True
+            for pending in (jobs or [])[index:]:
+                _set(pending, "salary_blank_reason", REASON_BUDGET_SPENT)
             break
         except Exception as exc:  # one bad posting must not stop the run
             logger.warning("Salary research failed for a posting: %r", exc)
@@ -623,21 +643,72 @@ def research_new_postings(jobs, schedule_cache: SalaryCache | None = None,
     return stats
 
 
+def transient_retry_jobs(kept_jobs, new_jobs,
+                         previous_json_path: str | Path | None) -> list:
+    """Carried-over postings to research again this run.
+
+    Reads the previous run's JSON (``data/jobsweep/latest.json``) and
+    returns the kept postings whose last run left them blank for a
+    transient reason — a fetch that failed, a rate limit, or a research
+    phase that ran out of time. Those are the only blanks worth a second
+    fetch: a login gate or a page with no pay text will give the same
+    answer every week. A posting is retried only when it is still in
+    this run's kept set, still blank, not carried forward as stale, and
+    not already being researched as new. Matching is by normalized URL —
+    the same posting, not the same title. Never raises: an unreadable
+    previous run means no retries.
+    """
+    if not previous_json_path:
+        return []
+    try:
+        data = json.loads(Path(previous_json_path).read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.warning("Previous sweep JSON unreadable (%s): %r",
+                       previous_json_path, exc)
+        return []
+    retry_urls: set[str] = set()
+    for section in ("target_matches", "other_leadership"):
+        for rec in data.get(section, []) or []:
+            if rec.get("salary_min") is not None or rec.get("salary"):
+                continue  # resolved since: nothing to retry
+            reason = str(rec.get("salary_blank_reason") or "")
+            if reason in TRANSIENT_BLANK_REASONS and rec.get("url"):
+                retry_urls.add(normalize_posting_url(rec.get("url")))
+    if not retry_urls:
+        return []
+    new_ids = {id(job) for job in new_jobs or []}
+    return [
+        job for job in kept_jobs or []
+        if id(job) not in new_ids
+        and not _field_of(job, "stale_since")
+        and _is_blank(job)
+        and normalize_posting_url(_field_of(job, "url")) in retry_urls
+    ]
+
+
 def summarize_research(stats: dict | None) -> str:
     """The run's one-line salary-research summary, or ``""`` when nothing ran.
 
     ``"Salary research: 9 new posting(s) researched, 5 resolved to
     dollars (3 posting-stated, 2 detail-page grade), 4 still blank
     (2 login-gated, 2 no salary or grade on detail page)."`` Reasons are
-    grouped so the run output says why the blanks are blank.
+    grouped so the run output says why the blanks are blank. Retried
+    postings (blank for a transient reason last run) are counted
+    separately so "new" stays true.
     """
     if not stats or not stats.get("researched"):
         return ""
     researched = int(stats["researched"])
     resolved = int(stats.get("resolved") or 0)
     blank = int(stats.get("blank") or 0)
-    parts = [f"Salary research: {researched} new posting(s) researched, "
-             f"{resolved} resolved to dollars"]
+    retried = int(stats.get("retried") or 0)
+    if retried:
+        parts = [f"Salary research: {researched} posting(s) researched "
+                 f"({researched - retried} new, {retried} retried), "
+                 f"{resolved} resolved to dollars"]
+    else:
+        parts = [f"Salary research: {researched} new posting(s) researched, "
+                 f"{resolved} resolved to dollars"]
     by_via = stats.get("by_via") or {}
     if resolved and by_via:
         breakdown = ", ".join(

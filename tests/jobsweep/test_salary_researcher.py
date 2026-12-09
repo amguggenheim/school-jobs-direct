@@ -15,6 +15,7 @@ from jobsweep.salary_caches import PublicSalaryCache, SalaryCache
 from jobsweep.salary_researcher import (
     REASON_AMBIGUOUS_GRADES,
     REASON_AMBIGUOUS_SALARY,
+    REASON_BUDGET_SPENT,
     REASON_FETCH_FAILED,
     REASON_LOGIN_GATED,
     REASON_NO_SALARY_TEXT,
@@ -24,9 +25,11 @@ from jobsweep.salary_researcher import (
     DetailFetchBlocked,
     DetailFetchFailed,
     DetailFetchRateLimited,
+    ResearchBudgetSpent,
     research_new_postings,
     research_posting,
     summarize_research,
+    transient_retry_jobs,
 )
 from storage.models import JobListing
 
@@ -522,7 +525,7 @@ def test_summary_counts_and_grouped_reasons():
     assert stats == {
         "researched": 3, "resolved": 1, "by_via": {"stated": 1}, "blank": 2,
         "reasons": {REASON_LOGIN_GATED: 1, REASON_NO_SALARY_TEXT: 1},
-        "learned": 0, "stopped_early": False,
+        "learned": 0, "stopped_early": False, "retried": 0,
     }
     assert summarize_research(stats) == (
         "Salary research: 3 new posting(s) researched, 1 resolved to dollars "
@@ -661,3 +664,115 @@ def test_admin_title_with_certified_pointer_is_blank_and_learns_nothing():
     assert not outcome["resolved"]
     assert outcome["learned"] is None
     assert job.salary_min is None and job.salary_max is None
+
+
+# ---- transient retries (Dec 9, 2026): a one-time failure must not blank a posting forever
+
+
+def _previous_run(tmp_path, records):
+    path = tmp_path / "latest.json"
+    path.write_text(json.dumps({
+        "target_matches": records, "other_leadership": [],
+    }), encoding="utf-8")
+    return path
+
+
+def test_transient_retry_jobs_retries_only_transient_blanks(tmp_path):
+    url = "https://example.invalid/job/1"
+    previous = _previous_run(tmp_path, [
+        {"district": "Cherry Creek School District",
+         "title": "Assistant Principal - High School (Pool Posting)",
+         "url": url, "salary": None, "salary_min": None,
+         "salary_blank_reason": REASON_FETCH_FAILED},
+        {"district": "Cherry Creek School District",
+         "title": "Assistant Principal - Middle School (Pool Posting)",
+         "url": "https://example.invalid/job/2", "salary": None,
+         "salary_min": None,
+         "salary_blank_reason": REASON_NO_SALARY_TEXT},
+        {"district": "Cherry Creek School District",
+         "title": "Assistant Principal - Elementary School (Pool Posting)",
+         "url": "https://example.invalid/job/3", "salary": "$100,000",
+         "salary_min": 100000.0,
+         "salary_blank_reason": REASON_RATE_LIMITED},
+    ])
+    carried = _listing(url=url)
+    no_pay_text = _listing(
+        title="Assistant Principal - Middle School (Pool Posting)",
+        url="https://example.invalid/job/2")
+    resolved = _listing(
+        title="Assistant Principal - Elementary School (Pool Posting)",
+        url="https://example.invalid/job/3",
+        salary_min=100000.0, salary_max=120000.0)
+    # Only the fetch-failed posting is retried: the no-pay-text posting
+    # would give the same answer, and the resolved one needs nothing.
+    assert transient_retry_jobs(
+        [carried, no_pay_text, resolved], [], previous) == [carried]
+
+
+def test_transient_retry_jobs_skips_new_stale_and_missing_previous(tmp_path):
+    url = "https://example.invalid/job/1"
+    previous = _previous_run(tmp_path, [
+        {"district": "Cherry Creek School District",
+         "title": "Assistant Principal - High School (Pool Posting)",
+         "url": url, "salary": None, "salary_min": None,
+         "salary_blank_reason": REASON_RATE_LIMITED},
+    ])
+    carried = _listing(url=url)
+    new = _listing(url=url)
+    stale = _listing(url=url)
+    stale.stale_since = "2026-12-01"
+    # New jobs are researched as new, not as retries; stale postings are
+    # never re-researched; a missing previous run means no retries.
+    assert transient_retry_jobs([carried], [new], previous) == [carried]
+    assert transient_retry_jobs([carried], [carried], previous) == []
+    assert transient_retry_jobs([stale], [], previous) == []
+    assert transient_retry_jobs(
+        [carried], [], tmp_path / "no-such-file.json") == []
+
+
+def test_budget_spent_marks_remaining_jobs_for_retry():
+    # The research phase runs out of time on the second posting: the
+    # second and third postings stay uncounted but carry the budget
+    # reason, so the next run retries them.
+    jobs = [
+        _listing(title="Assistant Principal - High School (Pool Posting)"),
+        _listing(title="Assistant Principal - Middle School (Pool Posting)"),
+        _listing(title="Assistant Principal - Elementary School (Pool Posting)"),
+    ]
+    jobs[0].url = "https://example.invalid/job/1"
+    jobs[1].url = "https://example.invalid/job/2"
+    jobs[2].url = "https://example.invalid/job/3"
+    stated_html = (
+        "<html><body><h1>Assistant Principal - High School (Pool Posting)</h1>"
+        "<p>Salary Range: $75,457 - $90,548</p></body></html>"
+    )
+
+    def fetch(url: str):
+        if "job/1" in url:
+            return stated_html, url
+        raise ResearchBudgetSpent("budget spent")
+
+    stats = research_new_postings(
+        jobs, schedule_cache=_cache(), public_cache=_public_cache(),
+        known_grades={}, fetch_page=fetch, learn=False)
+    assert stats["stopped_early"] is True
+    assert stats["researched"] == 1
+    assert jobs[1].salary_blank_reason == REASON_BUDGET_SPENT
+    assert jobs[2].salary_blank_reason == REASON_BUDGET_SPENT
+
+
+def test_retried_count_appears_in_stats_and_summary():
+    job = _listing()
+    html = (
+        "<html><body><h1>Assistant Principal - High School (Pool Posting)</h1>"
+        "<p>Pay Range: Range 9, Grade ADMIN09</p></body></html>"
+    )
+    stats = research_new_postings(
+        [job], schedule_cache=_cache(), public_cache=_public_cache(),
+        known_grades={}, fetch_page=_page(html), learn=False, retried=1)
+    assert stats["retried"] == 1
+    assert stats["researched"] == 1
+    summary = summarize_research(stats)
+    # The one researched posting was a retry, not a new posting — the
+    # summary says so instead of calling it new.
+    assert "(0 new, 1 retried)" in summary

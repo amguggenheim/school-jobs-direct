@@ -360,10 +360,12 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
     # counts against a posting in filtering, and enrichment never raises.
     if not args.no_salary_lookup:
         try:
+            from .backfill_salaries import load_known_grades
             from .salary_lookup import PublicSalaryCache, SalaryCache, cache_status, enrich_jobs
 
             enrichment = enrich_jobs(
-                result.jobs, SalaryCache.load(), PublicSalaryCache.load())
+                result.jobs, SalaryCache.load(), PublicSalaryCache.load(),
+                load_known_grades())
             logger.info(
                 "Salary enrichment: %d of %d postings carry a pay grade, "
                 "%d resolved to dollars (%d from Illinois public data).",
@@ -550,17 +552,31 @@ def _run(args: argparse.Namespace, meta: RunMeta) -> int:
     # public detail page, resolved through the same resolvers, and a grade
     # found there is learned into data/known_pay_grades.json so the next
     # run resolves it without a fetch (jobsweep.salary_researcher).
-    # Bounded (new + blank only, one fetch each, scraper wall-clock
-    # budget) and non-fatal: any failure leaves the posting blank with a
-    # reason and never fails the run. Skipped in full when
-    # --no-salary-lookup is set; dry-run researches but does not learn.
-    if not args.no_salary_lookup and new_jobs:
+    # Carried-over postings whose last run left them blank for a
+    # transient reason (fetch failed, rate-limited, budget spent) are
+    # researched again too — a one-time failure must not blank a posting
+    # forever. Bounded (new + retried + blank only, one fetch each,
+    # scraper wall-clock budget) and non-fatal: any failure leaves the
+    # posting blank with a reason and never fails the run. Skipped in
+    # full when --no-salary-lookup is set; dry-run researches but does
+    # not learn.
+    retry_jobs: list = []
+    if not args.no_salary_lookup:
+        try:
+            from .salary_researcher import transient_retry_jobs
+
+            retry_jobs = transient_retry_jobs(kept, new_jobs, args.json)
+        except Exception as exc:  # retries are a bonus, never a blocker
+            logger.warning("Transient-retry lookup failed: %r", exc)
+            retry_jobs = []
+    research_jobs = new_jobs + retry_jobs
+    if not args.no_salary_lookup and research_jobs:
         try:
             from .salary_researcher import research_new_postings, summarize_research
 
             research = research_new_postings(
-                new_jobs, scraping_settings=scraping_settings,
-                learn=not args.dry_run)
+                research_jobs, scraping_settings=scraping_settings,
+                learn=not args.dry_run, retried=len(retry_jobs))
             research_note = summarize_research(research)
             if research_note:
                 meta.notes.append(research_note)

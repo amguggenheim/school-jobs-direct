@@ -703,3 +703,110 @@ def test_cache_status_reports_current_and_stale():
 
     stale = cache_status(date(2027, 8, 2))
     assert all(status["stale"] is True for status in stale)
+
+
+# ---- known-grade lookup in enrichment (Dec 9, 2026) ------------------------
+
+
+def test_enrich_listing_resolves_known_grade_before_classification():
+    # A blank posting with no grade in its text, but a grade learned for
+    # this (district, title): enrichment resolves it now, before
+    # classification, so the grade can feed the filter the first time
+    # the posting is seen — not only if it is re-posted as brand-new.
+    job = _listing()
+    known = {("Cherry Creek School District",
+              "Assistant Principal - High School (Pool Posting)"): {
+                  "district": "Cherry Creek School District",
+                  "grade": "ADMIN04",
+                  "source": "learned earlier",
+                  "title": "Assistant Principal - High School (Pool Posting)",
+              }}
+    stats = enrich_listing(job, _cache(), _public_cache(), known)
+    assert stats == {"graded": True, "resolved": True, "basis": "schedule"}
+    assert job.pay_grade == "ADMIN04"
+    assert job.pay_grade_signal == SIGNAL_ADMIN
+    assert job.salary_min == 99687.07 and job.salary_max == 146453.85
+
+
+def test_enrich_listing_known_grade_not_used_when_not_passed():
+    # Without known grades the lookup is skipped — and no file is read.
+    # (The real known-grades file holds this exact (district, title), so
+    # passing nothing must not silently resolve from it.)
+    job = _listing()
+    stats = enrich_listing(job, _cache(), _public_cache())
+    assert stats == {"graded": False, "resolved": False, "basis": ""}
+    assert job.pay_grade in (None, "")
+    assert job.salary_min is None
+
+
+def test_enrich_listing_text_grade_wins_over_known_grade():
+    # The posting's own text names ADMIN04 and it resolves: a learned
+    # grade for the same title does not override the posting's own words.
+    job = _listing(description_snippet="Pay Range: Range 4, Grade ADMIN04")
+    known = {("Cherry Creek School District",
+              "Assistant Principal - High School (Pool Posting)"): {
+                  "district": "Cherry Creek School District",
+                  "grade": "ADMIN09",
+                  "source": "learned earlier",
+                  "title": "Assistant Principal - High School (Pool Posting)",
+              }}
+    stats = enrich_listing(job, _cache(), _public_cache(), known)
+    assert stats["resolved"] and job.pay_grade == "ADMIN04"
+    assert job.salary_min == 99687.07  # Range 4, not Range 9
+
+
+def test_enrich_listing_known_certified_grade_is_teacher_only():
+    # A learned CERTIFIED grade for an administrator title must not
+    # resolve to the teacher span — the same gate as the researcher
+    # (see test_resolve_certified_pointer_is_teacher_only).
+    cache = _cache()
+    cache._entries[("adams 12 five star schools", "ADAMS12-CERTIFIED")] = {
+        "district": "Adams 12 Five Star Schools",
+        "grade": "ADAMS12-CERTIFIED",
+        "min": 61000, "max": 121391, "period": "year",
+        "schedule_name": "2026-27 Licensed/Certified Salary Schedule (full span)",
+        "school_year": "2026-2027", "source_url": "", "source_note": "",
+    }
+    known = {("Adams 12 Five Star Schools",
+              "Assistant Principal - Lincoln High School"): {
+                  "district": "Adams 12 Five Star Schools",
+                  "grade": "CERTIFIED", "source": "learned earlier",
+                  "title": "Assistant Principal - Lincoln High School",
+              }}
+    ap = JobListing(
+        district="Adams 12 Five Star Schools",
+        title="Assistant Principal - Lincoln High School",
+        url="https://example.invalid/job/ap")
+    assert enrich_listing(ap, cache, _public_cache(), known)["resolved"] is False
+    assert ap.salary_min is None
+    teacher = JobListing(
+        district="Adams 12 Five Star Schools",
+        title="Learning Specialist - Special Education",
+        url="https://example.invalid/job/ls")
+    known[("Adams 12 Five Star Schools",
+           "Learning Specialist - Special Education")] = {
+        "district": "Adams 12 Five Star Schools",
+        "grade": "CERTIFIED", "source": "learned earlier",
+        "title": "Learning Specialist - Special Education",
+    }
+    assert enrich_listing(teacher, cache, _public_cache(), known)["resolved"] is True
+    assert teacher.salary_min == 61000 and teacher.salary_max == 121391
+
+
+def test_make_record_carries_blank_reason_for_retry():
+    # The researcher leaves salary_blank_reason on the job; the record
+    # carries it so the next run can retry the transient blanks.
+    from jobsweep.salary_researcher import REASON_FETCH_FAILED
+
+    job = _listing()
+    job.salary_blank_reason = REASON_FETCH_FAILED
+    rec = make_record(
+        job, {"grade": None, "signal": "unknown"}, "in", False, "",
+        RunMeta(), family=None)
+    assert rec["salary_blank_reason"] == REASON_FETCH_FAILED
+    assert rec["salary_min"] is None
+    plain = _listing()
+    rec2 = make_record(
+        plain, {"grade": None, "signal": "unknown"}, "in", False, "",
+        RunMeta(), family=None)
+    assert rec2["salary_blank_reason"] is None
